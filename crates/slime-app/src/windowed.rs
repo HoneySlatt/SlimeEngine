@@ -788,17 +788,21 @@ fn is_input(event: &Event) -> bool {
 /// nor the value that a screen reader sets, for a field may hold a secret, which the log would give
 /// to whoever reads it, agents among them
 /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
-/// A key is written by its name where it has one, as `Enter`, and as a character otherwise.
+/// A key that types text, Space among them, is written as a character, its press and its release,
+/// and one that types nothing, or a control character, by its name, as `Enter`.
 struct Logged<'a>(&'a Event);
 
 impl std::fmt::Debug for Logged<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        use slime_platform::{Ime, Key};
+        use slime_platform::{Ime, Key, NamedKey};
         match self.0 {
             Event::Key(key) => {
                 let mut written = f.debug_struct("Key");
                 match &key.logical {
-                    Key::Named(named) => written.field("logical", named),
+                    // Space is the one named key that types a character of its own.
+                    Key::Named(named) if *named != NamedKey::Space => {
+                        written.field("logical", named)
+                    }
                     _ => written.field("logical", &format_args!("a character")),
                 };
                 written
@@ -1001,6 +1005,13 @@ mod tests {
         let typed = written(&key(Key::Character("ж".to_owned()), Some("ж")));
         assert!(!typed.contains('ж'), "{typed}");
         assert!(!typed.contains("KeyS"), "where it was typed: {typed}");
+        for text in [Some(" "), None] {
+            let space = written(&key(Key::Named(NamedKey::Space), text));
+            assert!(
+                !space.contains("Space"),
+                "where a secret's words end: {space}"
+            );
+        }
         let enter = written(&key(Key::Named(NamedKey::Enter), Some("\r")));
         assert!(enter.contains("Enter"), "{enter}");
         assert!(!enter.contains("\\r"), "{enter}");
