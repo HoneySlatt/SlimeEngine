@@ -25,8 +25,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), the element's contract designed
     before M6d.10a ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md)).
   - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7, cut in six, done to
-    [M6d.7c1](stage-6d.md#m6d7c1--windows-window-frames-and-pointer); in progress,
-    [M6d.7c2](stage-6d.md#m6d7c2--windows-keyboard-focus-and-touch).
+    [M6d.7c2](stage-6d.md#m6d7c2--windows-keyboard-focus-and-touch); next,
+    [M6d.7c3](stage-6d.md#m6d7c3--the-images-times-a-covered-window-and-the-resume).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures, and edits of shared files, one session at a time.
@@ -43,8 +43,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 |---|---|
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
-| [M6d.7a1 to M6d.7c1 — The host's core, Wayland, X11, resumes, Windows' window](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
-| [M6d.7c2 to M6d.7e — The rest of M6d.7](stage-6d.md#m6d7c2--windows-keyboard-focus-and-touch) | Planned |
+| [M6d.7a1 to M6d.7c2 — The host's core, Wayland, X11, resumes, Windows' window and input](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
+| [M6d.7c3 to M6d.7e — The rest of M6d.7](stage-6d.md#m6d7c3--the-images-times-a-covered-window-and-the-resume) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a2c4b — The wire, the library, the engine on it, families, waits](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3a to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a--attaching-and-the-persons-consent) | Planned |
@@ -60,9 +60,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 ## Decisions for the owner's review
 
 Taken by an agent in the owner's absence, on the owner's delegation of 2026-12-12; each ADR says so.
-
-- [ADR-0318](adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md):
-  Windows' keys, focus, touch and the pen (M6d.7c2).
+None waits: the owner approved ADR-0318 (M6d.7c2) on 2026-12-12.
 
 ## Ideas waiting for their milestone
 

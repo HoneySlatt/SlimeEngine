@@ -2960,7 +2960,7 @@ The second part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-win
   at its logical size as it leaves the display; the example's keys that fill the display and leave
   it, and that ask for the front a few seconds later, so that another program can be brought
   forward first.
-- **Decided** at its start ([ADR-0318](adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)), by an agent in the owner's absence: the keys
+- **Decided** at its start ([ADR-0318](adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)), by an agent in the owner's absence, approved by the owner the same day: the keys
   from their messages and `TranslateMessage`'s text, the modifiers from Windows' own state, AltGr
   neither Control nor Alt, Alt and F10 kept from the system's menu, touch through `Fingers` and the
   pen as the mouse, both read from pointer messages; the translation tested on every platform.
@@ -2970,12 +2970,34 @@ The second part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-win
   with the person's layouts, dead keys, AltGr and both Shift keys; Alt alone and F10 opening no
   menu, Alt+Space its system's menu, Alt+F4 closing it, Win+V pasting, the media keys; the focus
   left and given back by Alt+Tab, Alt held; a touch screen and a pen where a device gives them, a
-  press of *Add*, a drag, the pen's hover and lift. `F11` filling the display and leaving it, and
+  press of *Add*, a drag, the pen's hover and lift. `F11` filling the display and leaving it
   across a change of the display's scale, of its size, and a display of another, the window back
   at its logical size after each, the example writing `window <w>x<h> …`
   ([`debt.md`](debt.md)); `F8`, then another program brought forward within 5 s: `asking for the
   front` written, the task bar's entry flashing, the focus left where it is; `F8` alone: the
   window in front, no flash; `F9`: `asking for attention`, flashing.
+- **Result.** Done on 2026-12-12, CI green on `6417ecb2`
+  ([ADR-0318](adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)):
+  - `uwui-windowing`'s Win32 layer takes the keys from their messages and their text from
+    `TranslateMessage`, each layout's table built with `ToUnicodeEx` without touching the system's
+    dead keys; AltGr neither Control nor Alt, both Shift keys apart, the modifiers from Windows'
+    own state; Alt alone and F10 kept from the system's menu; the focus; touch through `Fingers`
+    and the pen as the mouse, from pointer messages at their own times; the window back at its
+    logical size as it leaves the display. The translation is a pure function, unit-tested on
+    every platform. The example gained F11, F8 and F9.
+  - Tested in CI on the Windows runner's desktop: `s` and `a` typed by scan codes into the field,
+    *Add* tapped through touch injection, which the runner must allow, F11 there and back, the
+    window at its place and size; the layouts' tables of French and German built on Windows.
+  - One closing review, after a first cut off before its report: nothing unsound; a key whose press
+    went elsewhere told as a fresh press, the space bar's other characters lost, Alt's release
+    after a declined Alt+F4 opening the bar of menus, the second Control or Alt untold, F11's way
+    back and touch untried in CI, the ADR behind the code; all fixed, with tests.
+  - Measured ([`measurements.md`](measurements.md#m6d7c2-windows-keyboard-focus-and-touch)): every
+    CI job within 20 minutes, `windows (host)` 5 min 12 s.
+  - Left for later ([`debt.md`](debt.md)): an input method's composition at M6d.8; the pen's
+    pressure and tilt at uwui's first stage; the first of two Shift keys let go told late; a
+    pointer whose capture Windows changes to the window itself; what CI's runner cannot show, the
+    person's layouts, AltGr, dead keys, a touch screen, a pen, the media keys, by hand.
 
 ### M6d.7c3 — The images' times, a covered window, and the resume
 

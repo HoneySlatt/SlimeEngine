@@ -5300,3 +5300,33 @@ run no new test of the milestone's, took about 5 min more, keeping 1 min 39 s an
 while `weston` and `mutter` took about 4 min less: the runners'
 swings, not diagnosed, as at M6d.7b3; the next runs tell whether these two stay within their
 limit.
+
+## M6d.7c2, Windows' keyboard, focus and touch
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-12-12, on `6417ecb2`, the
+milestone's last code: CI's run 49006777928 and Compositors' run 49006777933, both green.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 1 s |
+| `check (headless)` | 13 min 41 s |
+| `check (windowed)` | 13 min 57 s |
+| `check (game)` | 10 min 14 s |
+| `check (gles)` | 3 min 22 s |
+| `windows (tests)` | 16 min 48 s |
+| `windows (render)` | 7 min 13 s |
+| `windows (game)` | 4 min 38 s |
+| `windows (host)` | 5 min 12 s |
+| `windows-release` | 17 min 40 s |
+| `compositors (sway)` | 13 min 57 s |
+| `compositors (weston)` | 16 min 24 s |
+| `compositors (mutter)` | 12 min 28 s |
+| `compositors (kwin)` | 18 min 1 s |
+| `compositors (x11)` | 15 min 26 s |
+
+Every job stays within its limit of 20 minutes. `windows (host)`'s `windows` test of
+`uwui-desktop`, now with typing, touch and F11 there and back, takes 1 min 47 s, against 1 min
+37 s at M6d.7c1. On `c8e5231e`, the same branch before its review's fixes, `windows-release` took
+10 min 27 s and `windows (tests)` 11 min 49 s: the fixes added unit tests that take milliseconds,
+so the 7 min and 5 min more are taken for the runners' swings, not diagnosed; the two jobs keep
+2 min 20 s and 3 min 12 s of margin, which the next runs watch.
