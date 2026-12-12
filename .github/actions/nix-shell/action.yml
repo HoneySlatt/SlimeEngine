@@ -22,11 +22,12 @@ runs:
       with:
         path: ${{ runner.temp }}/yuna-cache
         key: yuna-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}
+    # Only where it was found: Nix's daemon, which reads it as root, would make the folders that a
+    # copy into it then needs, and that the runner's user could not write.
     - name: Read Yuna from the kept cache
+      if: steps.restore.outputs.cache-hit == 'true'
       shell: bash
-      run: |
-        mkdir -p "$RUNNER_TEMP/yuna-cache"
-        echo "NIX_CONFIG=extra-substituters = file://$RUNNER_TEMP/yuna-cache?trusted=1" >> "$GITHUB_ENV"
+      run: echo "NIX_CONFIG=extra-substituters = file://$RUNNER_TEMP/yuna-cache?trusted=1" >> "$GITHUB_ENV"
     - name: The development shell
       shell: bash
       run: nix develop --no-update-lock-file '${{ inputs.shell }}' --command true
