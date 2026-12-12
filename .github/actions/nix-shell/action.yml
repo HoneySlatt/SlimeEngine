@@ -1,15 +1,16 @@
 # Enters the Nix development shell once, so that the steps after it find it built, with Yuna's
 # build kept between runs (docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md).
-# Yuna has no public binary cache: built from its source, it would take minutes of each job's 20
-# (docs/adr/0228-ci-split-again-each-job-within-20-minutes.md). Its store path alone is kept, in a
-# binary cache of files that GitHub's cache holds, keyed on flake.lock, which pins Yuna and the
-# nixpkgs and rust-overlay that build it; the paths it refers to come from nixpkgs' own cache. The
-# file cache is unsigned, and trusted as the runner's own: a run reads only the caches of its own
-# branch and of the default branch, so that one a pull request wrote reaches no other. Every later
-# step of the job reads it through NIX_CONFIG. Actions are pinned to commit SHAs, their release in
-# a comment.
+# Yuna has no public binary cache: each job would build it from its source
+# (docs/adr/0228-ci-split-again-each-job-within-20-minutes.md). Its store path alone is kept, as
+# `nix-store --export` writes it, with the paths it refers to, in GitHub's cache, keyed on
+# flake.lock, which pins Yuna and the nixpkgs and rust-overlay that build it. A run that finds it
+# fetches those paths from nixpkgs' cache, then imports Yuna, unsigned, as the runner's user, whom
+# the Nix installer trusts: a run reads only the caches of its own branch and of the default
+# branch, so that one a pull request wrote reaches no other. A file binary cache would refuse a
+# path whose references it does not hold, and those are hundreds of megabytes. Actions are pinned
+# to commit SHAs, their release in a comment.
 name: Nix development shell
-description: Builds the development shell, Yuna fetched from GitHub's cache or built and kept there.
+description: Builds the development shell, Yuna imported from GitHub's cache or built and kept there.
 inputs:
   shell:
     description: The flake's shell, as `nix develop` takes it.
@@ -22,23 +23,25 @@ runs:
       with:
         path: ${{ runner.temp }}/yuna-cache
         key: yuna-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}
-    # Only where it was found: Nix's daemon, which reads it as root, would make the folders that a
-    # copy into it then needs, and that the runner's user could not write.
-    - name: Read Yuna from the kept cache
+    - name: Import Yuna's kept build
       if: steps.restore.outputs.cache-hit == 'true'
       shell: bash
-      run: echo "NIX_CONFIG=extra-substituters = file://$RUNNER_TEMP/yuna-cache?trusted=1" >> "$GITHUB_ENV"
+      run: |
+        xargs -r nix-store --realise < "$RUNNER_TEMP/yuna-cache/references" > /dev/null
+        nix-store --import < "$RUNNER_TEMP/yuna-cache/yuna.export"
     - name: The development shell
       shell: bash
       run: nix develop --no-update-lock-file '${{ inputs.shell }}' --command true
-    # Yuna's own path, not its closure, which nixpkgs' cache holds. Saved whatever the checks
-    # then give, so that a red run still keeps the build.
+    # Saved whatever the checks then give, so that a red run still keeps the build.
     - name: Keep Yuna's build
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        nix develop --no-update-lock-file '${{ inputs.shell }}' --command bash -c \
-          'nix copy --no-recursive --to "file://$RUNNER_TEMP/yuna-cache" "$(dirname "$(dirname "$(command -v yuna)")")"'
+        yuna=$(nix develop --no-update-lock-file '${{ inputs.shell }}' --command \
+          bash -c 'dirname "$(dirname "$(command -v yuna)")"')
+        mkdir -p "$RUNNER_TEMP/yuna-cache"
+        nix-store --query --references "$yuna" | grep -vxF "$yuna" > "$RUNNER_TEMP/yuna-cache/references"
+        nix-store --export "$yuna" > "$RUNNER_TEMP/yuna-cache/yuna.export"
     - if: steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
