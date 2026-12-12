@@ -20,8 +20,9 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 - Two tracks at most, the owner's choice of 2026-11-11, each milestone in its own session:
   - Track A, uwui's core, in the main checkout: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
-    M6d.9a1 and M6d.9a2 done, with V1, S1 and R1 beside; next,
-    [M6d.9a3a](stage-6d.md#m6d9a3a--attaching-and-the-persons-consent);
+    M6d.9a1 and M6d.9a2 done; M6d.9a3a cut in two
+    ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)): next,
+    [M6d.9a3a1](stage-6d.md#m6d9a3a1--secrets-and-what-a-person-types);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), the element's contract designed
     before M6d.10a ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md)).
   - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7, cut in six, done to
@@ -47,7 +48,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.7c3 to M6d.7e — The rest of M6d.7](stage-6d.md#m6d7c3--the-images-times-a-covered-window-and-the-resume) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a2c4b — The wire, the library, the engine on it, families, waits](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
-| [M6d.9a3a to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a--attaching-and-the-persons-consent) | Planned |
+| [M6d.9a3a1 to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a1--secrets-and-what-a-person-types) | Planned |
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
 | [E1 — The element's contract](stage-6d.md#e1--the-elements-contract) | Planned |

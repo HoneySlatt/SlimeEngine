@@ -168,7 +168,10 @@ in git.
   ([ADR-0314](adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)):
   [M6d.9a2c4a](#m6d9a2c4a--the-library-that-waits-on-the-interface), done on the same day, and
   [M6d.9a2c4b](#m6d9a2c4b--the-engine-that-waits-on-the-interface), done on 2026-11-25, closing
-  M6d.9a2; next, [M6d.9a3a](#m6d9a3a--attaching-and-the-persons-consent) and
+  M6d.9a2; next, M6d.9a3a, cut in two on 2026-12-12
+  ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)):
+  [M6d.9a3a1](#m6d9a3a1--secrets-and-what-a-person-types) and
+  [M6d.9a3a2](#m6d9a3a2--attaching-and-the-persons-consent); then
   [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
   compiling within its budgets ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
@@ -3760,22 +3763,42 @@ M6d.9a2c4, "The interface that waits", is cut in two
   - Left for later ([`debt.md`](debt.md)): the waits that a host keeps past a panicked run, uwui
     telling no target closed, and the two calls untested, for uwui's first stage.
 
-### M6d.9a3a — Attaching, and the person's consent
+### M6d.9a3a1 — Secrets, and what a person types
+
+M6d.9a3a, "Attaching, and the person's consent", is cut in two
+([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)).
+
+- **Goal.** A secret field that no agent, capture or clipboard reads; what a person types kept as
+  the program changes the interface under it.
+- **Crates.** `uwui`, `uwui-accesskit`, `uwui-agent`, `uwui-mcp`, `slime-app`, `slime-editor`.
+- **Delivers.** `Element::secret_field`, drawn masked, one mask's character for each character
+  typed, the caret and the selection on the mask; given to screen readers as `PasswordInput`, its
+  value the mask and no runs; given to agents by its role, without a value, an agent's setting of
+  it refused; nothing copied or cut, no undo, nothing for the host's questions; the interface
+  family's new version naming its role, with its kept copy. The engine's log of platform events
+  without a key's or an input method's text; uwui's screen readers' log without a value. A field
+  removed, or made another kind under its key, while it holds what the person typed, gives the
+  program that text as committed. The editor's hierarchy keeps a rename on its entity: its text
+  and focus come back in the entity's new row.
+- **Debt settled.** uwui has no secret text; a field removed loses what the person typed, but for
+  a kept field given another text ([`debt.md`](debt.md)).
+- **Done when.** An agent reads no secret field's text, nor sees it in a capture, and cannot set
+  it; a screen reader reads its role and its mask; copy and cut give nothing; an entity added
+  above a row being renamed loses nothing typed, and the rename goes on; CI is green, Windows
+  included.
+- **Measured.** The counters of `editor.hierarchy.100k`, as before.
+
+### M6d.9a3a2 — Attaching, and the person's consent
 
 - **Goal.** An agent attaches to a program already running, as the person consents.
 - **Crates.** `uwui-agent`, uwui's MCP library, `uwui`, `slime-channel`, `slime-app`,
   `slime-editor`, `slime-mcp`.
 - **Delivers.** A program that listens as the person allows, found by the tools; the person's
-  consent agent by agent; the agent named in what it changes. Secrets never shown to an agent
-  ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)): a
-  field of text marked secret, drawn masked, its text given to no reader of meaning, no agent's
-  summary and no clipboard. What a person types kept as the program changes the interface under it:
-  a field removed, or made another kind under its key, while it holds what the person typed, gives
-  the program that text as committed; the editor's hierarchy keeps a rename on its entity, not on
-  its row's number.
+  consent agent by agent; the agent named in what it changes; a program on uwui alone attached
+  ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md),
+  [ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). Its questions are put to the owner at its start.
 - **Done when.** A named agent attaches to the example already running in a headless Weston and
-  drives it, and one without consent is refused; an agent reads no secret field's text, nor sees it
-  in a capture; an entity added above a row being renamed loses nothing typed; CI is green.
+  drives it, and one without consent is refused; CI is green.
 
 ### M6d.9a3b — Rights, and previews before applying
 

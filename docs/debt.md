@@ -1173,10 +1173,10 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **A field removed loses what the person typed.**
   A field that a builder removes, or makes another kind under its key, while it holds what the person typed, is freed without a commit (`crates/uwui/src/tree.rs`, `Children::finish` and `Children::place`); a kept field that the program gives another text drops its composition and its undo (`crates/uwui/src/tree/field.rs`, `Field::give`).
   A list's rows are keyed by their number: a row that reorders moves the typing onto another item, and the editor's hierarchy keeps a rename on its row (`crates/slime-editor/src/hierarchy.rs`).
-  The commit and the editor's rename by entity are [M6d.9a3a](stage-6d.md#m6d9a3a--attaching-and-the-persons-consent)'s, whose agents change a program under a person's hands; items keyed by what they show are [E1](stage-6d.md#e1--the-elements-contract)'s.
+  The commit and the editor's rename by entity are [M6d.9a3a1](stage-6d.md#m6d9a3a1--secrets-and-what-a-person-types)'s, whose agents change a program under a person's hands; items keyed by what they show are [E1](stage-6d.md#e1--the-elements-contract)'s.
 - **uwui has no secret text.**
   Every field gives its text to readers of meaning and to agents (`crates/uwui/src/tree/meaning.rs`); no field is drawn masked.
-  Followed at [M6d.9a3a](stage-6d.md#m6d9a3a--attaching-and-the-persons-consent) ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)).
+  Followed at [M6d.9a3a1](stage-6d.md#m6d9a3a1--secrets-and-what-a-person-types) ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)).
 - **An agent's command is any name.**
   `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`), and no right guards it.
   Followed at [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying), then refused unless declared at M6d.9b ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)).
