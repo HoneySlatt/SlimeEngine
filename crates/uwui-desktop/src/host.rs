@@ -122,7 +122,7 @@ impl<A: App> Host<A> {
     /// from how the layer's run `ran`. Once: called again, it answers the status that it gave.
     /// At the run's end, the window is gone, its device perhaps lost, and the application is
     /// dropped before its crash record ends, as `dropped` says; at the session's end, the window
-    /// still shows, and the application is kept, the process soon ended
+    /// still shows, and the application is kept, the layer ending the process at once
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     /// Never after a panic, when the session is gone.
     fn end_application(&mut self, ran: Result<(), uwui_windowing::Error>, dropped: bool) -> i32 {
@@ -896,8 +896,8 @@ mod tests {
         assert_eq!(Handler::session_ends(&mut host), 0);
         // Stopped, not dropped: the process ends at once.
         assert_eq!(*calls.borrow(), ["start", "stop"]);
-        // An installer's end then ends the run: the status given, no second stop; the application
-        // goes with the host.
+        // Called again, as the run's end would: the status given, no second stop; the
+        // application goes with the host.
         assert_eq!(host.end_application(Ok(()), true), 0);
         assert_eq!(*calls.borrow(), ["start", "stop"]);
         drop(host);

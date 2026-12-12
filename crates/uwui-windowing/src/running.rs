@@ -4,7 +4,8 @@
 //!
 //! The handler is dropped before the platform, so that what it made on the window's raw handles,
 //! a GPU's surface, goes before the window, a panic's unwinding included; [`Handler::closing`] is
-//! called once the window opened, however the run ends but by a panic.
+//! called once the window opened, however the run ends but by a panic or by the session's end that
+//! ends the process.
 //!
 //! A platform whose system holds the thread in a loop of its own, as Win32 does while the person
 //! moves or resizes a window, turns the host from within its wait, through [`Turn`]

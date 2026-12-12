@@ -458,23 +458,31 @@ fn cloak(cloaks: bool) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
-    use windows_sys::Win32::UI::WindowsAndMessaging::EnumThreadWindows;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumThreadWindows, GW_OWNER, GetWindow, IsWindowVisible,
+    };
     use windows_sys::core::BOOL;
 
-    /// Keeps the first window that Windows names, and stops.
-    unsafe extern "system" fn first(window: HWND, found: LPARAM) -> BOOL {
+    /// Keeps the first window shown that no other window owns, and stops: the host's, not the
+    /// hidden windows of the input method that Windows gives the same thread, which it owns.
+    unsafe extern "system" fn host_window(window: HWND, found: LPARAM) -> BOOL {
+        // SAFETY: a window that Windows names, live during the enumeration.
+        let owned = unsafe { !GetWindow(window, GW_OWNER).is_null() };
+        // SAFETY: as above.
+        if owned || unsafe { IsWindowVisible(window) } == 0 {
+            return 1;
+        }
         // SAFETY: the value that `cloak` gives, live during the enumeration.
         unsafe { *(found as *mut HWND) = window };
         0
     }
 
     let mut window: HWND = std::ptr::null_mut();
-    // SAFETY: a callback that writes the value given, which lives during the call. The host's
-    // window is the only window of the application's thread.
+    // SAFETY: a callback that writes the value given, which lives during the call.
     unsafe {
         EnumThreadWindows(
             GetCurrentThreadId(),
-            Some(first),
+            Some(host_window),
             std::ptr::addr_of_mut!(window) as LPARAM,
         );
     }

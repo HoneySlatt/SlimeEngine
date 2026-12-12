@@ -170,7 +170,7 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 - **Each window's size and scale** (M6d.5e2): the editor in the Windows virtual machine moved
   between screens of two scales, and its scale changed while it runs: laid out again at once,
   sharp; minimized and restored as it was.
-- **An application on uwui's desktop host** (M6d.7a1 to M6d.7c1): `UWUI_TRACE=<file> cargo run
+- **An application on uwui's desktop host** (M6d.7a1 to M6d.7c3a): `UWUI_TRACE=<file> cargo run
   -p uwui-desktop --example application` on the owner's desktop: its window and bar, pointer on its
   buttons, list and dialog, rest; closed by its button, then Ctrl+C; typing
   with the owner's layout: dead keys, Compose, a key held, the I-beam over its field; sharp on

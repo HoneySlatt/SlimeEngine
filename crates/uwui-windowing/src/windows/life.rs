@@ -4,7 +4,8 @@
 //!
 //! A window holds its signal while one reason at least hides it: minimized, cloaked (on another
 //! virtual desktop, or hidden by the shell), its session locked, its session's display off. Windows
-//! tells each apart: `WM_SIZE`, a WinEvent hook on the cloak's two events, `WM_WTSSESSION_CHANGE`,
+//! tells each apart: `WM_SIZE`, a WinEvent hook on the cloak's two events of the program's own
+//! windows, `WM_WTSSESSION_CHANGE`,
 //! and `PBT_POWERSETTINGCHANGE` of the session's display. The window is also registered for the
 //! suspend's and the resume's notices, which Modern Standby sends only to a window registered so.
 //! A registration that fails is logged, its reason then never heard; each is undone before the
@@ -23,6 +24,7 @@ use windows_sys::Win32::System::RemoteDesktop::{
     NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
 };
 use windows_sys::Win32::System::SystemServices::GUID_SESSION_DISPLAY_STATUS;
+use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::Accessibility::{
     HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent, WINEVENTPROC,
 };
@@ -56,6 +58,11 @@ impl Hiding {
         } else {
             Self(self.0 & !bit)
         }
+    }
+
+    /// Whether `reason` hides the window.
+    pub(super) fn has(self, reason: Hidden) -> bool {
+        self.0 & (1 << reason as u8) != 0
     }
 
     /// Whether a reason at least hides the window.
@@ -113,9 +120,10 @@ pub(super) struct Notices {
 
 impl Notices {
     /// Registers `hwnd` for the suspend's and the resume's notices, its session's lock and its
-    /// display's state, and hooks `cloak_changed` on the cloak's events of every process, which
-    /// the hook then calls on this thread, within its calls that read messages. Each failure is
-    /// logged and leaves its notice unheard.
+    /// display's state, and hooks `cloak_changed` on the cloak's events of the program's own
+    /// windows, which Windows then calls on this thread, within its calls that read messages: the
+    /// cloaks of other programs' windows wake nothing. Each failure is logged and leaves its notice
+    /// unheard.
     pub(super) fn register(hwnd: HWND, cloak_changed: WINEVENTPROC) -> Self {
         // SAFETY: the live window, which receives the notices as `WM_POWERBROADCAST`.
         let suspends =
@@ -149,14 +157,15 @@ impl Notices {
                 "the session's lock is not registered: a locked session holds no frame"
             );
         }
-        // SAFETY: a callback of this program, out of context, which Windows calls on this thread.
+        // SAFETY: a callback of this program, out of context, which Windows calls on this thread,
+        // for the windows of this process.
         let cloak = unsafe {
             SetWinEventHook(
                 EVENT_OBJECT_CLOAKED,
                 EVENT_OBJECT_UNCLOAKED,
                 std::ptr::null_mut(),
                 cloak_changed,
-                0,
+                GetCurrentProcessId(),
                 0,
                 WINEVENT_OUTOFCONTEXT,
             )
@@ -171,6 +180,13 @@ impl Notices {
             session,
             cloak,
         }
+    }
+}
+
+impl Notices {
+    /// Whether the cloak's events are hooked.
+    pub(super) fn hooks_the_cloak(&self) -> bool {
+        !self.cloak.is_null()
     }
 }
 
@@ -208,6 +224,8 @@ mod tests {
         assert!(locked.hides());
         // Minimized and shown again while locked: still hidden.
         let both = locked.with(Hidden::Minimized, true);
+        assert!(both.has(Hidden::Minimized) && both.has(Hidden::Locked));
+        assert!(!both.has(Hidden::Cloaked));
         assert!(both.with(Hidden::Minimized, false).hides());
         // A reason told twice, or told gone when absent, changes nothing.
         assert_eq!(both.with(Hidden::Locked, true), both);
@@ -231,37 +249,40 @@ mod tests {
     #[repr(C)]
     struct Told {
         setting: POWERBROADCAST_SETTING,
-        rest: [u8; 7],
+        rest: [u8; 4],
     }
 
-    fn told(guid: GUID, length: u32, value: u32) -> Told {
+    /// Whether the display shows, as `display_shown` reads a change of `guid`, `length` bytes long,
+    /// whose value is `value`, written in place.
+    fn shown(guid: GUID, length: u32, value: u32) -> Option<bool> {
         let mut told = Told {
             setting: POWERBROADCAST_SETTING {
                 PowerSetting: guid,
                 DataLength: length,
                 Data: [0],
             },
-            rest: [0; 7],
+            rest: [0; 4],
         };
-        // SAFETY: the setting's data and the bytes that follow it, eight in all, in one value.
+        // SAFETY: four bytes from the setting's data on, within the value, which is not moved
+        // before it is read.
         unsafe {
             std::ptr::addr_of_mut!(told.setting.Data)
                 .cast::<u32>()
                 .write_unaligned(value);
         }
-        told
+        display_shown(&told.setting)
     }
 
     #[test]
     fn the_sessions_display_shows_unless_it_is_off() {
         let display = GUID_SESSION_DISPLAY_STATUS;
-        assert_eq!(display_shown(&told(display, 4, 0).setting), Some(false));
-        assert_eq!(display_shown(&told(display, 4, 1).setting), Some(true));
+        assert_eq!(shown(display, 4, 0), Some(false));
+        assert_eq!(shown(display, 4, 1), Some(true));
         // Dimmed: it still shows.
-        assert_eq!(display_shown(&told(display, 4, 2).setting), Some(true));
+        assert_eq!(shown(display, 4, 2), Some(true));
         // Too short to read, or another setting's.
-        assert_eq!(display_shown(&told(display, 1, 0).setting), None);
+        assert_eq!(shown(display, 1, 0), None);
         let other = GUID::from_u128(0x6fe6_9556_704a_47a0_8f24_c28d_936f_da47);
-        assert_eq!(display_shown(&told(other, 4, 0).setting), None);
+        assert_eq!(shown(other, 4, 0), None);
     }
 }

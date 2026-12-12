@@ -3018,7 +3018,7 @@ choice ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidd
   `Handler::session_ends`, then the process ended, but for an installer's Restart Manager.
 - **Done when.** In CI on Windows: the example's endless progress bar draws, stops drawing while
   its session is told locked and while its window is cloaked, and draws again after each; a suspend
-  and a resume posted a second apart write `resumed after 1 s`; `WM_ENDSESSION` writes `stopped`
+  and a resume posted a second and a half apart write `resumed after 1 s`; `WM_ENDSESSION` writes `stopped`
   and ends the process with status 0, and with `ENDSESSION_CLOSEAPP` ends the run as a close does;
   CI is green.
 - **By hand.** The Windows virtual machine: another virtual desktop, the session locked, the

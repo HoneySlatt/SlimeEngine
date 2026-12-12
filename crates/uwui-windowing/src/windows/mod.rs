@@ -86,6 +86,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
 use windows_sys::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows_sys::Win32::UI::Accessibility::HWINEVENTHOOK;
 use windows_sys::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
@@ -217,7 +218,6 @@ struct State {
     dpi: Cell<u32>,
     /// How the window's images were last told drawn.
     drawn: Cell<Drawn>,
-    minimized: Cell<bool>,
     /// The reasons that hide the window, which then holds its signal.
     hiding: Cell<Hiding>,
     /// The window's registrations for the system's notices, undone before it goes.
@@ -276,7 +276,6 @@ impl State {
                 pixels: [1, 1],
                 scale: 1.0,
             }),
-            minimized: Cell::new(false),
             hiding: Cell::new(Hiding::default()),
             notices: RefCell::new(None),
             session_ended: Cell::new(false),
@@ -368,27 +367,43 @@ impl State {
         }
     }
 
-    /// The session ends, as `WM_ENDSESSION` tells, ending it or not, with its `flags`: the host's
-    /// last call, a reason given to Windows' screen of the programs that hold the end back while it
-    /// runs, then the process's end with its status; but for an installer's Restart Manager, whose
-    /// end ends the run. Once for the process; told while the host is not lent to the procedure,
-    /// within its own turn, the end is logged and left to Windows.
+    /// The session ends, as `WM_ENDSESSION` tells, ending it or not, with its `flags`, once for the
+    /// process. At an installer's end of the program (Windows' Restart Manager), which leaves the
+    /// process to end itself, the run ends, as after a turn that answers [`Control::Exit`]. Else
+    /// Windows may end the process as soon as the message returns: the host's last call, then the
+    /// process ended at once with the host's status, as Chromium ends it, without the libraries'
+    /// handlers of a process's exit, which may wait for threads that Windows already stopped.
     fn session_ends(&self, ending: bool, flags: LPARAM) -> LRESULT {
         if !ending || self.session_ended.replace(true) {
             return 0;
         }
-        let Some(mut host) = self.host.get() else {
-            tracing::warn!(
-                "the session ends within the host's turn: the application is not stopped"
-            );
-            return 0;
-        };
-        if self.turning.get() || self.ended.get() || self.panic.borrow().is_some() {
-            tracing::warn!(
-                "the session ends within the host's turn: the application is not stopped"
-            );
+        if flags as u32 & ENDSESSION_CLOSEAPP != 0 {
+            self.ended.set(true);
+            if self.modal.get() > 0 {
+                self.end_modal();
+            }
             return 0;
         }
+        if let Some(status) = self.end_host() {
+            // The application's last lines, which a buffer may still hold.
+            let _ = std::io::Write::flush(&mut std::io::stdout());
+            // SAFETY: the program's own process, which this call ends at once.
+            unsafe { TerminateProcess(GetCurrentProcess(), status as u32) };
+        }
+        0
+    }
+
+    /// The host's last call as the session ends, a reason shown meanwhile on Windows' screen of the
+    /// programs that hold the end back: the process's exit status that it answers. None while the
+    /// host's own turn runs, or while no wait lends it, as before the first: the end is then left
+    /// to Windows, with a warning.
+    fn end_host(&self) -> Option<i32> {
+        let Some(mut host) = self.host.get().filter(|_| !self.turning.get()) else {
+            tracing::warn!(
+                "the session ends during the host's own turn: the application is not stopped"
+            );
+            return None;
+        };
         let reason = wide("Saving its work");
         // SAFETY: the live window, on its own thread, and a reason ended by a null that lives
         // during the call.
@@ -402,14 +417,7 @@ impl State {
         };
         // SAFETY: the live window, on its own thread.
         unsafe { ShutdownBlockReasonDestroy(self.hwnd()) };
-        if flags as u32 & ENDSESSION_CLOSEAPP != 0 {
-            self.ended.set(true);
-            if self.modal.get() > 0 {
-                self.end_modal();
-            }
-            return 0;
-        }
-        std::process::exit(status);
+        Some(status)
     }
 
     /// Arms the deadline, none to disarm it.
@@ -465,7 +473,7 @@ impl State {
 
     /// Tells the host the window's size, and how its images are drawn where that changed.
     fn tell_size(&self) {
-        if self.minimized.get() {
+        if self.hiding.get().has(Hidden::Minimized) {
             return;
         }
         let pixels = self.client_pixels().map(|side| side.max(1));
@@ -690,7 +698,6 @@ impl State {
             }
             WM_SIZE => {
                 let minimized = wparam == SIZE_MINIMIZED as usize;
-                self.minimized.set(minimized);
                 self.hide(Hidden::Minimized, minimized);
                 if !minimized {
                     self.tell_size();
@@ -702,7 +709,7 @@ impl State {
                 if self.restore.get().is_some() {
                     // Filling its display, the window keeps filling it, whatever Windows suggests:
                     // neither raised nor activated by Windows' notice, nor moved while minimized.
-                    if !self.minimized.get() {
+                    if !self.hiding.get().has(Hidden::Minimized) {
                         self.fill_monitor(SWP_NOZORDER | SWP_NOACTIVATE);
                     }
                     self.tell_size();
@@ -1339,11 +1346,17 @@ impl Platform {
             state.set_fullscreen(true);
         }
         // Before the window shows: Windows tells its display's state at once.
-        *state.notices.borrow_mut() = Some(Notices::register(hwnd, Some(cloak_changed)));
+        let notices = Notices::register(hwnd, Some(cloak_changed));
+        let hooked = notices.hooks_the_cloak();
+        *state.notices.borrow_mut() = Some(notices);
         CLOAK_FOLLOWED.set(Some((hwnd, platform.state)));
         // SAFETY: the live window, shown as the program's start asks.
         unsafe { ShowWindow(hwnd, SW_SHOWDEFAULT) };
-        state.hide(Hidden::Cloaked, life::cloaked(hwnd));
+        // Read where the hook will tell its end alone: a cloak never told gone would hold the
+        // frames for good.
+        if hooked {
+            state.hide(Hidden::Cloaked, life::cloaked(hwnd));
+        }
         state.resume_panic();
         state.tell_size();
         let drawn = state.drawn.get();
@@ -1465,7 +1478,8 @@ impl Drop for Platform {
     fn drop(&mut self) {
         // The threads end first, and the waker posts no more: nothing posts to a window that went.
         // SAFETY: no other reference to the state lives: no message is dispatched while the
-        // threads are joined, and the procedure reaches the state only within a message.
+        // threads are joined, and the procedure and the cloak's hook reach the state only within
+        // the calls that read messages.
         drop(unsafe { self.state.as_mut() }.threads.take());
         let state = self.state();
         state.alive.store(false, Ordering::Release);
@@ -1602,35 +1616,38 @@ mod tests {
             ends: Rc::clone(&ends),
         };
         let state = State::new(std::ptr::null_mut(), None, std::ptr::null_mut());
-        let lent: NonNull<dyn Turn> = NonNull::<Host>::from(&mut host);
-        state.host.set(Some(lent));
         // Asked: yes at once, the host not called.
         assert_eq!(state.message(WM_QUERYENDSESSION, 0, 0), Some(1));
-        assert_eq!(ends.get(), 0);
         // Another program held it back: the session goes on.
         assert_eq!(state.message(WM_ENDSESSION, 0, 0), Some(0));
-        assert_eq!(ends.get(), 0);
         assert!(!state.ended.get());
-        // Within the host's own turn: left to Windows, the host not called again within it.
-        state.turning.set(true);
-        assert_eq!(
-            state.message(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as LPARAM),
-            Some(0)
-        );
-        assert_eq!(ends.get(), 0);
-        // An installer's Restart Manager: the host's last call, then the run's end.
-        let state = State::new(std::ptr::null_mut(), None, std::ptr::null_mut());
+        // No wait lends the host: nothing to call.
+        assert_eq!(state.end_host(), None);
+        let lent: NonNull<dyn Turn> = NonNull::<Host>::from(&mut host);
         state.host.set(Some(lent));
+        // Within the host's own turn: not called again within it.
+        state.turning.set(true);
+        assert_eq!(state.end_host(), None);
+        assert_eq!(ends.get(), 0);
+        state.turning.set(false);
+        // Lent: its last call, its status answered, the host free again.
+        assert_eq!(state.end_host(), Some(0));
+        assert_eq!(ends.get(), 1);
+        assert!(!state.turning.get());
+        // An installer's Restart Manager: the run ends, the host not called; once for the
+        // process, as each window is told.
         assert_eq!(
             state.message(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as LPARAM),
             Some(0)
         );
-        assert_eq!(ends.get(), 1);
         assert!(state.ended.get(), "the run ends");
-        assert!(!state.turning.get());
-        // Once for the process, as each window is told.
-        state.message(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as LPARAM);
         assert_eq!(ends.get(), 1);
+        state.ended.set(false);
+        assert_eq!(
+            state.message(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as LPARAM),
+            Some(0)
+        );
+        assert!(!state.ended.get(), "told once for the process");
     }
 
     #[test]

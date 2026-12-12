@@ -83,7 +83,8 @@ onto it.
   waited for through the display driver's `D3DKMTWaitForVerticalBlankEvent` on a thread of its
   own, only while the host asks, a timer at the display's period where the wait fails or returns at
   once, as with the display off; the signal held while the window is minimized, cloaked (on
-  another virtual desktop, through a WinEvent hook on the cloak's events), its session locked or
+  another virtual desktop, through a WinEvent hook on its own process's cloak events), its session
+  locked or
   its display off, each a reason of its own; the mouse's moves,
   buttons and wheel with their messages' times, its capture while a button is held, its leaving,
   which it does not tell while the pen lies near the window; touch and the pen
@@ -104,8 +105,8 @@ onto it.
   from the clocks, else from Windows' notice of the suspend; the session's end never held back,
   `WM_QUERYENDSESSION` answered yes, `WM_ENDSESSION` giving the host its last call,
   `Handler::session_ends`, within the message, a reason shown on Windows' screen meanwhile, then
-  the process ended with the host's status, but for an installer's Restart Manager, whose end ends
-  the run ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
+  the process ended at once with the host's status (`TerminateProcess`), but for an installer's
+  Restart Manager, whose end ends the run without that call ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
   The images' times come at M6d.7c3b, a window covered by others at M6d.7c4.
 - Holds the translation of Windows' keyboard (`win32_keys`), which knows Win32 by its numbers
   alone, so that every platform compiles and tests it: Win32's messages of the keys, Windows'
@@ -154,7 +155,7 @@ what remains, an output's opening again for a new monitor or changed displays, W
 turning nothing while a panic is held, the reasons that hide a window and the signal asked again
 once none does, the display's state read from Windows' notice, a resume's notice ending the wait,
 the session's end answered yes and handed to the host once, the run ended at an installer's end
-and nothing handed within the host's own turn, and the display driver's own wait for the primary display's
+without the host's call, and nothing handed within the host's own turn or before a wait, and the display driver's own wait for the primary display's
 vertical blank, which needs a display: it fails in a session without one, a service's or one over
 SSH. The calls of Win32 around those translations, a pointer's state read and the window's
 placement given back, no unit test makes: a touch screen, a pen and a display's scale changed are

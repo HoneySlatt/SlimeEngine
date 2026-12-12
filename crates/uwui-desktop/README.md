@@ -19,8 +19,8 @@ MIT OR Apache-2.0.
   runs as the run ends, after a failure of the host too, so that it may keep its work; never after
   a panic, nor after a second termination signal, which ends the process at once. On Windows, the
   session's end, a restart, a shutdown or a log-off, gives the application its `stop` with its
-  window still open, within five seconds, then ends the process, the application never dropped;
-  the layer calls the host for it (`Handler::session_ends`,
+  window still open, then ends the process, the application never dropped; an installer's end of
+  the program ends the run as a close allowed does; the layer calls the host for it (`Handler::session_ends`,
   [ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
 - Stands on a platform layer, `uwui-windowing`, which runs the platform's loop and calls the host
   back at each turn, and knows neither the interface nor the GPU
@@ -104,8 +104,9 @@ it has no layer and ends; a bar drawn by uwui where the compositor draws none, W
   writes `resumed after <seconds> s` when the system resumes; `F11` fills the display and leaves
   it, `F8` and `F9` ask for the front and for attention five seconds later, so that another
   program can be brought forward first, each written as the window asks, with the window's size
-  and state once `F11` was pressed; with `--commands`, the losses, a panic and a window kept open
-  taken on its standard input.
+  and state once `F11` was pressed; with `--commands`, the losses, a panic, a window kept open, an
+  endless bar of progress (`spin`) and, on Windows, its window cloaked (`cloak`, `uncloak`) taken
+  on its standard input.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its
   window and presents it again at each input, and nothing at rest; it writes the same trace, with
   the host's `trace.rs`; with `--fullscreen`, it opens filling its display.

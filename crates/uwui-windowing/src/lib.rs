@@ -13,7 +13,8 @@
 //!    ([`Happened`]); the host steps, draws, makes its requests of the [`Window`], and says when to
 //!    call it again ([`Control`]);
 //! 3. as the window closes, it calls [`Handler::closing`], where the host lets go of what it made
-//!    on the handles, then hands the host back.
+//!    on the handles, then hands the host back; but as the session ends on Windows, which may end
+//!    the process at once, it calls [`Handler::session_ends`] instead, and ends the process.
 //!
 //! Its *core*, which knows no platform, is tested without a window on every platform: the run that
 //! calls the handler back on a platform's window and lets go of both in order (`running`), the
@@ -231,8 +232,9 @@ pub struct Happened {
     /// that stops while the machine sleeps. On Linux, a suspend to idle whose timekeeping keeps
     /// running, as without a driver of the processor's idle states, stops neither and is not told
     /// (`docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md`);
-    /// on Windows, where the clocks part by less than a second, the time since Windows told the
-    /// suspend is told instead, as perhaps on Modern Standby
+    /// on Windows, where the clocks part by less than a second once Windows told the resume, the
+    /// time since Windows told the suspend is told instead, if it is a second or more, as perhaps
+    /// on Modern Standby
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     pub resumed: Option<Duration>,
 }
@@ -287,11 +289,11 @@ pub trait Handler {
     /// The system's session ends, a restart, a shutdown or a log-off, and the system may end the
     /// process as soon as this returns: the host ends its application here, at once, and answers
     /// the process's exit status. On Windows alone, within `WM_ENDSESSION`, with the window still
-    /// open and no turn after it; Windows waits five seconds before it offers the person to end
-    /// the program. The layer then ends the process with the status, without
-    /// [`closing`](Self::closing) nor the run's return; but at an installer's end of the program
-    /// (Windows' Restart Manager), the run then ends as after a turn that answers [`Control::Exit`].
-    /// Not called while a turn runs, which the system's end then cuts short
+    /// open and no turn after it; the layer then ends the process at once with the status, without
+    /// [`closing`](Self::closing) nor the run's return. An installer's end of the program (Windows'
+    /// Restart Manager), which leaves the process to end itself, makes no such call: the run ends
+    /// as after a turn that answers [`Control::Exit`]. Not called while the host's own turn runs,
+    /// nor before the first wait: Windows then ends the process without it
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     fn session_ends(&mut self) -> i32;
 }

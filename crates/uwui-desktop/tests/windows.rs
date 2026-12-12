@@ -15,14 +15,17 @@
 //! makes the window cover its display without a frame; pressed again, it brings the window back,
 //! framed, at its place and size.
 //!
-//! Another shows the example's endless bar of progress, which draws a frame at each refresh, then
+//! Another shows the example's endless bar of progress, which draws as fast as the runner lets it, then
 //! tells its window that its session is locked, as Windows' `WM_WTSSESSION_CHANGE` does, then has
 //! the example cloak its own window, as Windows cloaks one on another virtual desktop: its frames
-//! stop while either hides it, and run again once it shows. A suspend and a resume told a second
+//! stop while either hides it, once those already on their way are drawn, and run again once it
+//! shows. A suspend and a resume told a second
 //! and a half apart, as Windows' `WM_POWERBROADCAST` tells them, write `resumed after 1 s`. The
 //! session's end, `WM_QUERYENDSESSION` answered yes, then `WM_ENDSESSION`, writes `stopped` and
-//! ends the process with success, the application never dropped; told as an installer's Restart
-//! Manager tells it, it ends the run as a close does, without asking the application.
+//! ends the process with success, the application never dropped, its crash record ended cleanly;
+//! with a `stop` that panics, the process ends with `EXIT_PANICKED`, its report written and its
+//! marker left. Told as an installer's Restart Manager tells it, the end ends the run as a close
+//! does, without asking the application.
 //!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
@@ -423,6 +426,8 @@ struct Example {
     lines: mpsc::Receiver<String>,
     trace: PathBuf,
     commands: Option<ChildStdin>,
+    /// Its crash directory, in the state directory of its own.
+    crashes: PathBuf,
 }
 
 impl Example {
@@ -466,6 +471,7 @@ impl Example {
             lines,
             trace,
             commands,
+            crashes: state.join("dev.uwui.Application").join("crashes"),
         }
     }
 
@@ -566,7 +572,13 @@ impl Example {
     }
 
     /// Waits for it to end, for at most 10 s: whether it ended with success, and its last lines.
-    fn ended(mut self) -> (bool, Vec<String>) {
+    fn ended(self) -> (bool, Vec<String>) {
+        let (code, rest) = self.ended_with();
+        (code == Some(0), rest)
+    }
+
+    /// Waits for it to end, for at most 10 s: its exit code, and its last lines.
+    fn ended_with(mut self) -> (Option<i32>, Vec<String>) {
         let deadline = Instant::now() + Duration::from_secs(10);
         let status = loop {
             if let Some(status) = self.child.try_wait().expect("the example's status") {
@@ -577,7 +589,22 @@ impl Example {
         };
         // Its output ended with it: the thread sends what is left, then stops.
         let rest = self.lines.iter().collect();
-        (status.success(), rest)
+        (status.code(), rest)
+    }
+
+    /// Waits until it draws no frame for a second, for at most 10 s: whether it did.
+    fn stopped_drawing(&self) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let before = self.frames();
+            std::thread::sleep(STILL);
+            if self.frames() == before {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+        }
     }
 
     /// Waits for a line that ends with `end`, for at most 10 s, skipping the others; fails with
@@ -1226,15 +1253,12 @@ fn the_blank_window_opens_filling_its_display_without_borders() {
     assert!(success, "the blank window did not end with status 0");
 }
 
-/// How long a window given a reason to hide takes to hold its frames: the frame that awaits its
-/// signal waits for it 100 ms at most, the host's longest wait for a signal, then one frame checks.
-const HOLDS: Duration = Duration::from_millis(500);
-
 /// The span over which a window's frames are counted.
 const COUNTED: Duration = Duration::from_secs(2);
 
 /// The fewest frames that an endless bar of progress draws in [`COUNTED`] on the runner, whose
-/// WARP draws about six a second; a window that holds its frames draws one at most.
+/// WARP draws about six a second; a window that holds its frames draws none, once the frames
+/// already on their way, up to three, are drawn.
 const SPINNING: usize = 6;
 
 #[test]
@@ -1256,12 +1280,13 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
 
     // Its session locked, then unlocked.
     example.post(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK as usize, 0);
-    let locked = example.frames_in(HOLDS, COUNTED);
-    println!("hidden: {locked} frames in {COUNTED:?} locked");
     assert!(
-        locked <= 1,
-        "the window drew {locked} frames while its session was locked"
+        example.stopped_drawing(),
+        "the window kept drawing while its session was locked"
     );
+    let locked = example.frames_in(Duration::ZERO, COUNTED);
+    println!("hidden: {locked} frames in {COUNTED:?} locked");
+    assert_eq!(locked, 0, "the window drew while its session was locked");
     let before = example.frames();
     example.post(WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK as usize, 0);
     example.drawn_after(before, "the session unlocked");
@@ -1273,12 +1298,13 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
 
     // Cloaked by the program, then shown: Windows tells the cloak's events of every process.
     example.command("cloak", "cloaking");
-    let cloaked = example.frames_in(HOLDS, COUNTED);
-    println!("hidden: {cloaked} frames in {COUNTED:?} cloaked");
     assert!(
-        cloaked <= 1,
-        "the window drew {cloaked} frames while cloaked"
+        example.stopped_drawing(),
+        "the window kept drawing while cloaked"
     );
+    let cloaked = example.frames_in(Duration::ZERO, COUNTED);
+    println!("hidden: {cloaked} frames in {COUNTED:?} cloaked");
+    assert_eq!(cloaked, 0, "the window drew while cloaked");
     let before = example.frames();
     example.command("uncloak", "uncloaking");
     example.drawn_after(before, "the window uncloaked");
@@ -1310,10 +1336,25 @@ fn a_resume_that_windows_tells_is_told_at_once_from_its_suspends_notice() {
     assert!(success, "the example did not end with success");
 }
 
+/// The names of the files of `directory` that start with `start`.
+fn files_named(directory: &std::path::Path, start: &str) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(start))
+        .collect()
+}
+
 #[test]
 fn the_sessions_end_stops_the_application_and_ends_the_process() {
     let example = Example::start("session-end", &[]);
     window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
     assert_eq!(
         example.send(WM_QUERYENDSESSION, 0, 0),
         Some(1),
@@ -1321,13 +1362,50 @@ fn the_sessions_end_stops_the_application_and_ends_the_process() {
     );
     // The process ends within the message: its answer, if one comes, is not the window's.
     let answer = example.send(WM_ENDSESSION, 1, 0);
-    let (success, lines) = example.ended();
+    let crashes = example.crashes.clone();
+    let (code, lines) = example.ended_with();
     println!("session's end: answered {answer:?}");
-    assert!(success, "the process did not end with success");
+    assert_eq!(code, Some(0), "the process did not end with success");
     assert_eq!(
         lines,
         ["stopped"].map(str::to_owned).to_vec(),
         "the application was not stopped alone, without being asked nor dropped"
+    );
+    // A clean end: its marker gone, the run counted without a crash.
+    let left = files_named(&crashes, "session-");
+    assert!(left.is_empty(), "the session's end left a marker: {left:?}");
+    let hours = std::fs::read_to_string(crashes.join("hours")).expect("the tally reads");
+    assert!(
+        hours.ends_with("sessions 1\ncrashes 0\n"),
+        "the session's end was not counted as a clean run: {hours}"
+    );
+}
+
+#[test]
+fn a_stop_that_panics_as_the_session_ends_is_a_crash() {
+    let example = Example::start("session-end-panic", &["--panic-in", "stop"]);
+    window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    example.send(WM_ENDSESSION, 1, 0);
+    let crashes = example.crashes.clone();
+    let (code, lines) = example.ended_with();
+    assert_eq!(
+        code,
+        Some(101),
+        "the process did not end with EXIT_PANICKED"
+    );
+    assert!(lines.is_empty(), "the application wrote {lines:?}");
+    assert_eq!(
+        files_named(&crashes, "session-").len(),
+        1,
+        "the panic left no marker"
+    );
+    assert_eq!(
+        files_named(&crashes, "crash-").len(),
+        1,
+        "the panic wrote no report"
     );
 }
 
@@ -1335,6 +1413,9 @@ fn the_sessions_end_stops_the_application_and_ends_the_process() {
 fn an_installers_end_of_the_application_ends_its_run_as_a_close_does() {
     let example = Example::start("restart-manager", &[]);
     window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
     assert_eq!(
         example.send(WM_QUERYENDSESSION, 0, ENDSESSION_CLOSEAPP as isize),
         Some(1)

@@ -82,8 +82,9 @@ moves.
 **A hidden window holds its frames.** The layer holds the platform's signal while the window is
 minimized, cloaked, its session locked, or its session's display off, each a reason of its own:
 the signal asked while one holds is asked again once none does. The cloak is heard through a
-WinEvent hook out of context, on the cloak's two events of every process, filtered to the window
-and read again from `DWMWA_CLOAKED`, and read at the window's opening; the lock through
+WinEvent hook out of context, on the cloak's two events of the program's own windows, so that other
+programs' cloaks wake nothing, filtered to the window and read again from `DWMWA_CLOAKED`, and read
+at the window's opening where the hook is set; the lock through
 `WM_WTSSESSION_CHANGE`; the display through `PBT_POWERSETTINGCHANGE`, a dimmed display still shown.
 A registration that fails is logged and leaves its reason unheard; each is undone before the window
 goes.
@@ -101,10 +102,13 @@ without asking the host. At `WM_ENDSESSION` that ends the session, once, it give
 (`ShutdownBlockReasonCreate`, "Saving its work") and calls the host through a new call of the seam,
 `Handler::session_ends`, from the window's procedure: the host gives the application its `stop`
 there, ends its crash record, and answers the process's exit status; the layer then withdraws the
-reason and ends the process with that status, except for an installer's Restart Manager, where the
-run ends as after a close, its `stop` not called again. A session that ends while the host is not
-lent to the procedure, within a turn, is logged, and Windows ends the process without the
-application's `stop`. `App::stop` says that it has five seconds there.
+reason and ends the process at once with that status (`TerminateProcess`, as Chromium does), no
+library's handler of a process's exit run, as one could wait for a thread that Windows already
+stopped. An installer's Restart Manager, which leaves the process to end itself, makes no such
+call: the run ends as after a close allowed, the application stopped after the window closed and
+dropped, its crash record ended after the device went. A session that ends while the host is not
+lent to the procedure, within its own turn, is logged, and Windows ends the process without the
+application's `stop`. `App::stop` gives Windows' limit there.
 
 ## Alternatives considered
 

@@ -324,7 +324,10 @@ pub trait App {
     /// still open, without [`close_requested`](App::close_requested), which the end never waits
     /// for; the process then ends at once, the application never dropped. Windows offers the
     /// person to end a program that takes more than five seconds there: work that needs longer is
-    /// kept before
+    /// kept before. An end that comes while the application's own call runs, as within a dialog of
+    /// the system that it opened, is left to Windows, without `stop`. An installer's end of the
+    /// program (Windows' Restart Manager) ends the run as a close allowed does, `stop` called after
+    /// the window closed, then the application dropped
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     fn stop(&mut self, ui: &mut Ui) {
         let _ = ui;

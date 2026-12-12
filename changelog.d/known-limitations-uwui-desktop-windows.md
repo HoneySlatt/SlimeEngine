@@ -6,5 +6,5 @@
   waiting for uwui's first stage (ADR-0318).
 - On Windows, closing the console that runs an application on uwui's desktop host ends it at once,
   without a clean end; Ctrl+C and Ctrl+Break ask it.
-- On Windows, an application on uwui's desktop host has five seconds for its `stop` as the session
-  ends, before the person or Windows may end it (ADR-0320).
+- On Windows, an application on uwui's desktop host has Windows' short limit for its `stop` as the
+  session ends, before the person or Windows may end it, which `App::stop` gives (ADR-0320).
