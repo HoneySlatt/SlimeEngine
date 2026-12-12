@@ -838,7 +838,7 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                 | Kind::Segment { title: label } => Some(label.clone()),
                 // A field as tall as a line of its text, even empty.
                 Kind::TextField { .. } | Kind::NumberField { .. } => {
-                    at.field.as_ref().map(|field| match field.text.as_str() {
+                    at.field.as_ref().map(|field| match field.shown().as_ref() {
                         "" => " ".to_owned(),
                         text => text.to_owned(),
                     })

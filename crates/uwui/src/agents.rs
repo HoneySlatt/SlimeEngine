@@ -29,7 +29,7 @@ use crate::action::{Action, ActionKind, Intent};
 use crate::host::TargetId;
 use crate::style::Display;
 use crate::theme::StateName;
-use crate::tree::{ElementAction, ElementId, ElementState, Meaning, Ui};
+use crate::tree::{ElementAction, ElementId, ElementState, Meaning, Role, Ui};
 
 mod wait;
 #[cfg(test)]
@@ -486,9 +486,25 @@ impl State {
     }
 }
 
-/// What `meaning` says, as the family gives it, each of its texts cut to `text_bytes` of JSON.
+/// What an agent may do to the element that `meaning` says: what it takes, but setting a secret,
+/// which the person alone types
+/// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+fn agent_actions(meaning: &Meaning) -> impl Iterator<Item = ElementAction> + '_ {
+    let secret = meaning.role == Role::PasswordInput;
+    meaning
+        .actions
+        .iter()
+        .copied()
+        .filter(move |&action| !(secret && action == ElementAction::SetValue))
+}
+
+/// What `meaning` says, as the family gives it, each of its texts cut to `text_bytes` of JSON. A
+/// secret's value, its mask, is left out.
 fn summary(ui: &Ui, meaning: Meaning, text_bytes: usize) -> ElementSummary {
     let target = ui.input_target(meaning.id);
+    let actions = agent_actions(&meaning)
+        .map(|action| action.name().to_owned())
+        .collect();
     let Meaning {
         mut path,
         mut name,
@@ -497,6 +513,9 @@ fn summary(ui: &Ui, meaning: Meaning, text_bytes: usize) -> ElementSummary {
         mut placeholder,
         ..
     } = meaning;
+    if meaning.role == Role::PasswordInput {
+        value = None;
+    }
     let mut cut_fields = Vec::new();
     let texts = [
         ("path", Some(&mut path)),
@@ -525,11 +544,7 @@ fn summary(ui: &Ui, meaning: Meaning, text_bytes: usize) -> ElementSummary {
             .filter(|state| state.holds(meaning.state, meaning.popup))
             .map(|state| state.name().to_owned())
             .collect(),
-        actions: meaning
-            .actions
-            .iter()
-            .map(|action| action.name().to_owned())
-            .collect(),
+        actions,
         bounds: meaning.bounds.map(|bounds| {
             let part = covering(target, bounds);
             [part.x, part.y, part.width, part.height]
@@ -625,10 +640,10 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction) -> Result<(), String> {
                      others out"
             )
         })?;
-        if meaning.actions.contains(&wanted) {
+        if agent_actions(&meaning).any(|action| action == wanted) {
             Ok(id)
         } else {
-            let takes: Vec<_> = meaning.actions.iter().map(|action| action.name()).collect();
+            let takes: Vec<_> = agent_actions(&meaning).map(ElementAction::name).collect();
             Err(format!(
                 "the element `{path}` takes no `{}` now; it takes {}",
                 wanted.name(),
@@ -663,6 +678,14 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction) -> Result<(), String> {
             return Ok(());
         }
         AgentAction::SetValue { value } => {
+            if id
+                .and_then(|id| ui.meaning_of(id))
+                .is_some_and(|meaning| meaning.role == Role::PasswordInput)
+            {
+                return Err(format!(
+                    "the element `{path}` holds a secret, which the person alone types"
+                ));
+            }
             let id = taking(ui, ElementAction::SetValue)?;
             // A field takes what a person could type; a field of numbers, an expression of a
             // finite number; a slider and two panels, a finite number; a list, one of its options.
@@ -912,6 +935,40 @@ mod tests {
         // The fraction of a pixel that a bound covers counts whole.
         let part = covering(TargetId::MAIN, Rect::new(10.5, 0.25, 20.0, 9.5));
         assert_eq!((part.x, part.y, part.width, part.height), (10, 0, 21, 10));
+    }
+
+    /// An agent reads a secret field's role and name, never its text nor its mask, and does not
+    /// set it, which a screen reader, the person's own, may.
+    #[test]
+    fn a_secret_is_neither_read_nor_written_by_an_agent() {
+        let mut ui = interface();
+        let root = ui.add_root("main", settings(TargetId::MAIN), |s| s);
+        ui.build(root, 0, |children| {
+            let field = Element::secret_field("hunter2")
+                .style(sized)
+                .named("password");
+            children.add("password", field, |_| {});
+            let field = Element::text_field("plain").style(sized).named("plain");
+            children.add("plain", field, |_| {});
+        });
+        ui.frame(TargetId::MAIN);
+        let fields = found(&mut ui, "PasswordInput", "");
+        assert_eq!(fields.len(), 1, "{fields:?}");
+        assert_eq!(fields[0].name, "password");
+        assert_eq!(fields[0].value, None);
+        assert_eq!(fields[0].actions, ["focus"]);
+        let plain = found(&mut ui, "TextInput", "plain");
+        assert_eq!(plain[0].actions, ["focus", "set_value"]);
+        let set = |value: &str| AgentAction::SetValue {
+            value: value.to_owned(),
+        };
+        let why = refusal(act(&mut ui, "main/password", set("guess")));
+        assert!(why.contains("holds a secret"), "{why}");
+        let id = ui.element_by_path("main/password").expect("built");
+        assert_eq!(ui.field_text(id), Some("hunter2"));
+        // A screen reader sets it through the interface's call, as the person would.
+        assert!(ui.set_value(id, "typed by the person"));
+        assert_eq!(ui.field_text(id), Some("typed by the person"));
     }
 
     /// A pixel is read on the target that the request names, or on the active target.

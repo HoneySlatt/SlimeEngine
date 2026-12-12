@@ -592,7 +592,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             self.inputs.arrived(Instant::now());
         }
         self.end_rest();
-        tracing::trace!(?event, "platform event");
+        tracing::trace!(event = ?Logged(&event), "platform event");
         // Whatever the window tells may change what it shows.
         self.wanted = true;
         self.asked_from_outside = true;
@@ -784,6 +784,40 @@ fn is_input(event: &Event) -> bool {
     )
 }
 
+/// A platform's event as the log writes it: without the text that a key or an input method types,
+/// nor the value that a screen reader sets, for a field may hold a secret, which the log would give
+/// to whoever reads it, agents among them
+/// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+/// A key is written by its name where it has one, as `Enter`, and as a character otherwise.
+struct Logged<'a>(&'a Event);
+
+impl std::fmt::Debug for Logged<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use slime_platform::{Ime, Key};
+        match self.0 {
+            Event::Key(key) => {
+                let mut written = f.debug_struct("Key");
+                match &key.logical {
+                    Key::Named(named) => written.field("logical", named),
+                    _ => written.field("logical", &format_args!("a character")),
+                };
+                written
+                    .field("state", &key.state)
+                    .field("repeat", &key.repeat)
+                    .finish()
+            }
+            Event::Ime(Ime::Preedit { .. }) => f.write_str("Ime(Preedit)"),
+            Event::Ime(Ime::Commit(_)) => f.write_str("Ime(Commit)"),
+            #[cfg(feature = "accessibility")]
+            Event::Accessibility(slime_platform::Accessibility::Action(request)) => f
+                .debug_struct("Accessibility")
+                .field("action", &request.action)
+                .finish_non_exhaustive(),
+            event => event.fmt(f),
+        }
+    }
+}
+
 /// How many losses of one kind the run recovers from within `RESTORE_WINDOW`: the devices that it
 /// replaced, or the surfaces given up and the attempts to make one again that failed. The one that
 /// would pass `MAX_RESTORES` stops the run.
@@ -949,6 +983,38 @@ mod tests {
         inputs.arrived(at(20));
         inputs.forget();
         assert_eq!(inputs.presented(), Presented::Alone);
+    }
+
+    #[test]
+    fn the_log_writes_no_text_that_a_key_or_an_input_method_types() {
+        use slime_platform::{ButtonState, Ime, Key, KeyCode, KeyEvent, NamedKey};
+        let key = |logical: Key, text: Option<&str>| {
+            Event::Key(KeyEvent {
+                physical: KeyCode::KeyS,
+                logical,
+                text: text.map(str::to_owned),
+                state: ButtonState::Pressed,
+                repeat: false,
+            })
+        };
+        let written = |event: &Event| format!("{:?}", Logged(event));
+        let typed = written(&key(Key::Character("ж".to_owned()), Some("ж")));
+        assert!(!typed.contains('ж'), "{typed}");
+        assert!(!typed.contains("KeyS"), "where it was typed: {typed}");
+        let enter = written(&key(Key::Named(NamedKey::Enter), Some("\r")));
+        assert!(enter.contains("Enter"), "{enter}");
+        assert!(!enter.contains("\\r"), "{enter}");
+        for ime in [
+            Ime::Preedit {
+                text: "secret".to_owned(),
+                cursor: None,
+            },
+            Ime::Commit("secret".to_owned()),
+        ] {
+            let ime = written(&Event::Ime(ime));
+            assert!(!ime.contains("secret"), "{ime}");
+        }
+        assert_eq!(written(&Event::CursorLeft), "CursorLeft");
     }
 
     #[test]

@@ -166,7 +166,11 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   clipboard, which the program writes and reads too (`Ui::write_clipboard`, `Ui::read_clipboard`,
   its answer an `action::ActionKind::ClipboardText`), and composes through an input
   method (`host::Input::InputMethod`); its text is laid out as a label's, parley moving its
-  selection. The program reads it as actions, changed and committed (`action::FieldValue`).
+  selection. The program reads it as actions, changed and committed (`action::FieldValue`). A
+  field of a secret (`Element::secret_field`), as a password, draws one `tree::MASK` for
+  each character, copies, cuts and undoes nothing, answers the host's questions with nothing, and
+  is read by screen readers as `Role::PasswordInput`, its value the mask, and by agents without a
+  value or a value to set ([ADR-0319](../../docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)).
 - A surface (`Element::surface`) shows an image that the program draws, an editor's viewport, and
   gives the program the pointer over it as actions (`action::SurfaceInput`): a button pressed over
   it holds the pointer until it is let go, and the keys without Control, Alt or Super reach the

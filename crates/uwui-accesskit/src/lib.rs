@@ -188,7 +188,8 @@ impl ScreenReaderTree {
     /// since to another window
     /// (`docs/adr/0261-each-reader-of-meaning-its-changes-each-target-its-tree-no-number-on-a-screen-readers-action-m6d5d-cut-in-two.md`).
     pub fn act(&self, ui: &mut Ui, request: &ActionRequest) {
-        tracing::debug!(?request, "a screen reader asks");
+        // Without its data: the value that a screen reader sets may be a secret.
+        tracing::debug!(action = ?request.action, node = request.target_node.0, "a screen reader asks");
         if request.target_tree != TreeId::ROOT {
             return;
         }
@@ -572,6 +573,7 @@ fn role(role: Role) -> AccessRole {
         Role::Alert => AccessRole::Alert,
         Role::ListBoxOption => AccessRole::ListBoxOption,
         Role::ColorWell => AccessRole::ColorWell,
+        Role::PasswordInput => AccessRole::PasswordInput,
         // A role that uwui gained reads as a plain container until it is mapped here.
         _ => AccessRole::GenericContainer,
     }

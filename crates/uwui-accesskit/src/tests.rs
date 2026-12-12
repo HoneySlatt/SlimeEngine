@@ -1227,3 +1227,47 @@ fn a_page_asked_before_the_frame_of_a_new_scale_scrolls_by_what_shows() {
     );
     assert_eq!(ui.scroll(scroll), Some([0.0, 50.0]));
 }
+
+#[test]
+fn a_secret_field_is_read_as_a_password_of_its_mask_without_runs_and_set_by_its_reader() {
+    let (mut ui, root) = empty();
+    ui.build(root, 0, |children| {
+        let field = Element::secret_field("hunter2")
+            .style(|s| {
+                s.width(Dimension::Pixels(200.0))
+                    .height(Dimension::Pixels(30.0))
+                    .fonts(vec!["Noto Sans".to_owned()])
+            })
+            .named("Password");
+        children.add("password", field, |_| {});
+    });
+    ui.frame(TargetId::MAIN);
+    let id = ui.element_by_path("main/password").expect("built");
+    ui.set_focus(Some(id));
+    ui.frame(TargetId::MAIN);
+    let mut readers = ScreenReaderTree::new(TargetId::MAIN);
+    let update = readers.read(&mut ui, true, false, SIZE);
+    let tree = Tree::new(update, true);
+    let state = tree.state();
+    let field = state.root().children().next().expect("the field");
+    assert_eq!(field.role(), AccessRole::PasswordInput);
+    assert_eq!(field.label().as_deref(), Some("Password"));
+    let mask: String = std::iter::repeat_n(uwui::tree::MASK, 7).collect();
+    assert_eq!(field.value(), Some(mask));
+    assert_eq!(field.children().count(), 0, "no runs of its text");
+    // The person's screen reader sets it.
+    let number = whole(&mut ui)
+        .nodes
+        .iter()
+        .find(|node| node.meaning.id == id)
+        .map(|node| NodeId(node.number))
+        .expect("an element");
+    let request = ActionRequest {
+        action: AccessAction::SetValue,
+        target_tree: TreeId::ROOT,
+        target_node: number,
+        data: Some(ActionData::Value("typed".into())),
+    };
+    act(&mut ui, TargetId::MAIN, &request);
+    assert_eq!(ui.field_text(id), Some("typed"));
+}

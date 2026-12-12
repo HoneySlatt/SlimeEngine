@@ -4,8 +4,9 @@
 //! press changed through a command, captures the button, and finds it again at a pixel. It moves
 //! the focus as Tab does, sees an action refused, opens the dialog, a modal root, which keeps the
 //! elements below from input, and closes it as Escape does. It gives the bar's field of text a value,
-//! which the example reads as the user's commit, and sees a field of numbers refuse a text that reads
-//! as no number (`docs/adr/0146-screen-readers.md`).
+//! which the example reads as the user's commit, sees a field of numbers refuse a text that reads
+//! as no number (`docs/adr/0146-screen-readers.md`), and reads a field of a secret without its text,
+//! which refuses the value that it gives.
 //!
 //! It needs a Wayland compositor, the example built (`cargo build --example interface`) and the
 //! examples' assets cooked, in the directory that its first argument names, or
@@ -263,6 +264,19 @@ fn main() {
         refused[0].contains("as nothing that it takes"),
         "{refused:?}"
     );
+    // The field of a secret: its role and its name, never its text nor its mask, and no value that
+    // an agent sets (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+    let (secrets, _) = session.tool("find_elements", json!({ "role": "PasswordInput" }));
+    assert!(secrets[0].contains("`password`"), "{secrets:?}");
+    assert!(!secrets[0].contains("holding"), "{secrets:?}");
+    assert!(!secrets[0].contains("set_value"), "{secrets:?}");
+    let secret = secrets[0].split(' ').next().expect("a path").to_owned();
+    let (refused, result) = session.try_tool(
+        "act_on_interface",
+        json!({ "action": "set_value", "element": secret, "value": "guess" }),
+    );
+    assert_eq!(result["isError"], json!(true), "{refused:?}");
+    assert!(refused[0].contains("holds a secret"), "{refused:?}");
 
     let (stopped, _) = session.tool("stop_game", json!({}));
     assert!(stopped[0].contains("the game ended"), "{stopped:?}");

@@ -6,6 +6,7 @@
 //! and parley moves its selection on that layout, by clusters, words and lines, in text of both
 //! directions; the field keeps its own text, the text that an input method composes, and its undo.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -22,6 +23,10 @@ use crate::text::{Affinity, Alignment, TextBounds, TextLayout, TextPosition};
 
 /// How many edits a field undoes.
 const UNDO_DEPTH: usize = 100;
+
+/// What a secret field draws, and screen readers read, for each character that it holds
+/// ([`Kind::TextField`]'s `secret`), as GTK, AppKit and the web draw a password.
+pub const MASK: char = '\u{2022}';
 
 /// How far the pointer moves, in pixels of the screen, before a press on a field of numbers that
 /// does not hold the focus drags its number rather than gives it the focus, and a press on a
@@ -61,6 +66,9 @@ pub(crate) struct Field {
     /// ([`TextRun::number`](super::TextRun::number)), the first run's first: a run keeps its number
     /// while the text changes.
     pub(crate) runs: Vec<u64>,
+    /// Whether it holds a secret ([`Kind::TextField`]'s `secret`): its text is laid out as its
+    /// mask, on which `selection` lies, and it keeps no undo.
+    pub(crate) secret: bool,
 }
 
 /// What a field held, which an undo gives back.
@@ -85,8 +93,8 @@ struct Drag {
 }
 
 impl Field {
-    /// A field holding `text`, its caret at its end.
-    pub(crate) fn new(text: String) -> Self {
+    /// A field of `kind` holding `text`, its caret at its end.
+    pub(crate) fn new(text: String, kind: &Kind) -> Self {
         let end = text.len();
         Self {
             given: text.clone(),
@@ -102,6 +110,7 @@ impl Field {
             caret: Rect::default(),
             drag: None,
             runs: Vec::new(),
+            secret: is_secret(kind),
         }
     }
 
@@ -110,8 +119,19 @@ impl Field {
     /// last committed, and from what the field holds, as the program reads it: a program that
     /// gives back each change keeps the user's spelling of a number and what an input method
     /// composes. The field forgets its undo then, and that the user changed it. Gives whether it
-    /// replaced it.
+    /// replaced it. A field made secret forgets its undo too, whatever its text, and its selection
+    /// is placed again on its mask.
     pub(crate) fn give(&mut self, text: &str, kind: &Kind) -> bool {
+        let secret = is_secret(kind);
+        if secret != self.secret {
+            let (anchor, focus) = self.ends();
+            self.secret = secret;
+            self.pending = Some((anchor, focus));
+            if secret {
+                self.undo.clear();
+                self.redo.clear();
+            }
+        }
         if self.given == text {
             return false;
         }
@@ -139,17 +159,53 @@ impl Field {
 
     /// The bytes selected, from the first to the last.
     fn selected(&self) -> Range<usize> {
-        if self.pending.is_some() {
-            let (anchor, focus) = self.pending.unwrap_or_default();
-            return anchor.min(focus)..anchor.max(focus);
+        let (anchor, focus) = self.ends();
+        anchor.min(focus)..anchor.max(focus)
+    }
+
+    /// The text as the field lays it out: its own, or a secret's mask.
+    pub(crate) fn shown(&self) -> Cow<'_, str> {
+        if self.secret {
+            Cow::Owned(std::iter::repeat_n(MASK, self.text.chars().count()).collect())
+        } else {
+            Cow::Borrowed(&self.text)
         }
-        self.selection.text_range()
+    }
+
+    /// The byte of the text laid out where the byte `byte` of the field's text lies: a secret's
+    /// [`MASK`] for each character before it.
+    fn to_shown(&self, byte: usize) -> usize {
+        if self.secret {
+            self.text[..byte].chars().count() * MASK.len_utf8()
+        } else {
+            byte
+        }
+    }
+
+    /// The byte of the field's text where the byte `byte` of the text laid out lies.
+    fn to_text(&self, byte: usize) -> usize {
+        if self.secret {
+            self.text
+                .char_indices()
+                .nth(byte / MASK.len_utf8())
+                .map_or(self.text.len(), |(at, _)| at)
+        } else {
+            byte
+        }
+    }
+
+    /// Sets the selection that an edit left on `layout`, the layout of the text as the field lays
+    /// it out.
+    fn settle_selection(&mut self, layout: &Layout<()>) {
+        if let Some((anchor, focus)) = self.pending.take() {
+            self.selection = selection(layout, self.to_shown(anchor), self.to_shown(focus));
+        }
     }
 
     /// Keeps what the field holds to undo the edit that follows, unless it is typed after a typed
-    /// one, which joins it.
+    /// one, which joins it. A secret keeps no copy of itself.
     fn remember(&mut self, typing: bool) {
-        if !(typing && self.typing) {
+        if !(typing && self.typing) && !self.secret {
             let (anchor, focus) = self.ends();
             self.undo.push(Snapshot {
                 text: self.text.clone(),
@@ -164,11 +220,11 @@ impl Field {
         self.typing = typing;
     }
 
-    /// The selection's anchor and focus, by bytes.
+    /// The selection's anchor and focus, by bytes of the field's text.
     pub(super) fn ends(&self) -> (usize, usize) {
         self.pending.unwrap_or((
-            self.selection.anchor().index(),
-            self.selection.focus().index(),
+            self.to_text(self.selection.anchor().index()),
+            self.to_text(self.selection.focus().index()),
         ))
     }
 
@@ -222,6 +278,7 @@ impl Field {
     /// Gives back what the field held before its last edit, or after its last undo; gives whether
     /// there was one to give back.
     fn undo(&mut self, redo: bool) -> bool {
+        let (anchor, focus) = self.ends();
         let (from, to) = if redo {
             (&mut self.redo, &mut self.undo)
         } else {
@@ -230,10 +287,6 @@ impl Field {
         let Some(snapshot) = from.pop() else {
             return false;
         };
-        let (anchor, focus) = self.pending.unwrap_or((
-            self.selection.anchor().index(),
-            self.selection.focus().index(),
-        ));
         to.push(Snapshot {
             text: std::mem::replace(&mut self.text, snapshot.text),
             anchor,
@@ -265,6 +318,11 @@ impl Field {
             _ => Some(FieldValue::Text(text)),
         }
     }
+}
+
+/// Whether a field of `kind` holds a secret.
+pub(crate) fn is_secret(kind: &Kind) -> bool {
+    matches!(kind, Kind::TextField { secret: true, .. })
 }
 
 /// The text that the program gives a field of `kind`; none for an element that is no field.
@@ -446,7 +504,8 @@ impl Ui {
                 }
                 byte
             };
-            field.selection = selection(layout, start(anchor), start(focus));
+            let (anchor, focus) = (start(anchor), start(focus));
+            field.selection = selection(layout, field.to_shown(anchor), field.to_shown(focus));
             field.typing = false;
         })
         .is_some()
@@ -455,8 +514,11 @@ impl Ui {
     /// The text of the field `id` as a screen reader reads it: its runs, line by line, and its
     /// selection, laid out as the field draws it, from its box as last laid out. A run that the
     /// field did not have before is given a number never given before, which it keeps. None for an
-    /// element that is no field.
+    /// element that is no field, and for a secret field, whose characters no reader takes apart.
     pub fn field_runs(&mut self, id: ElementId) -> Option<FieldText> {
+        if self.node(id)?.field.as_ref()?.secret {
+            return None;
+        }
         let (layout, origin) = self.field_layout(id)?;
         let field = self.node(id)?.field.as_ref()?;
         let (anchor, focus) = field.ends();
@@ -690,6 +752,7 @@ impl Ui {
                 ..
             }
         );
+        let secret = is_secret(&node.element.kind);
         let modifiers = self.interaction.of(t).modifiers;
         let platform = self.interaction.platform;
         let shift = modifiers.shift;
@@ -712,7 +775,7 @@ impl Ui {
                             Cursor::from_byte_index(layout, 0, ParleyAffinity::Downstream),
                             Cursor::from_byte_index(
                                 layout,
-                                field.text.len(),
+                                field.to_shown(field.text.len()),
                                 ParleyAffinity::Upstream,
                             ),
                         );
@@ -736,6 +799,9 @@ impl Ui {
         if let Key::Named(named) = &event.logical {
             type Move = fn(&Selection, &Layout<()>, bool) -> Selection;
             let moved: Option<Move> = match named {
+                // A secret's words would tell what it holds: a word is the whole of it.
+                NamedKey::ArrowLeft if word && secret => Some(Selection::line_start),
+                NamedKey::ArrowRight if word && secret => Some(Selection::line_end),
                 NamedKey::ArrowLeft if word => Some(Selection::previous_visual_word),
                 // ⌘ and an arrow go to the line's ends on macOS, and up or down to the text's.
                 NamedKey::ArrowLeft if mac && primary => Some(Selection::line_start),
@@ -766,6 +832,8 @@ impl Ui {
                     self.edit_text(id, |field, layout| {
                         let caret = field.selection.focus();
                         let other = match (back, word) {
+                            (true, true) if secret => 0,
+                            (false, true) if secret => field.to_shown(field.text.len()),
                             (true, true) => caret.previous_logical_word(layout).index(),
                             (true, false) => caret
                                 .upstream_cluster(layout)
@@ -775,7 +843,8 @@ impl Ui {
                                 .downstream_cluster(layout)
                                 .map_or(caret.index(), |cluster| cluster.text_range().end),
                         };
-                        field.delete(caret.index().min(other)..caret.index().max(other))
+                        let (from, to) = (caret.index().min(other), caret.index().max(other));
+                        field.delete(field.to_text(from)..field.to_text(to))
                     });
                     return true;
                 }
@@ -1066,7 +1135,7 @@ impl Ui {
         } else {
             TextBounds::default()
         };
-        let text = field.text.clone();
+        let text = field.shown().into_owned();
         let offset = field.offset;
         let style = node.style.text.style.clone();
         let layout = self
@@ -1108,9 +1177,7 @@ impl Ui {
     ) -> Option<R> {
         let (layout, _) = self.field_layout(id)?;
         let field = self.node_mut(id)?.field.as_mut()?;
-        if let Some((anchor, focus)) = field.pending.take() {
-            field.selection = selection(layout.shown_layout(), anchor, focus);
-        }
+        field.settle_selection(layout.shown_layout());
         let before = field.text.len();
         let result = edit(field, layout.shown_layout());
         let relaid = field.pending.is_some() || field.text.len() != before;
@@ -1148,9 +1215,7 @@ impl Ui {
         let Some(field) = node.field.as_mut() else {
             return;
         };
-        if let Some((anchor, focus)) = field.pending.take() {
-            field.selection = selection(layout.shown_layout(), anchor, focus);
-        }
+        field.settle_selection(layout.shown_layout());
         let focus = field.selection.focus();
         let position = if focused {
             TextPosition {
@@ -1257,7 +1322,7 @@ impl Ui {
             color: look.color,
         }));
         if let Some(range) = &field.compose {
-            for rect in layout.selection(range.clone()) {
+            for rect in layout.selection(field.to_shown(range.start)..field.to_shown(range.end)) {
                 let rect = shifted(rect);
                 let line = Rect::new(rect.x, rect.y + rect.height - scale, rect.width, scale);
                 primitives.push(filled(line, look.color));

@@ -14,9 +14,10 @@ use crate::host::{RangeBox, TargetId, TextAround, TextQuery, TextUnit};
 
 impl Ui {
     /// The text around the caret of the field that holds the focus on `target`, as an input method
-    /// asks it ([`TextQuery`] says what it holds and how it counts); none without such a field.
+    /// asks it ([`TextQuery`] says what it holds and how it counts); none without such a field, or for a
+    /// secret one.
     pub fn text_around(&mut self, target: TargetId, query: TextQuery) -> Option<TextAround> {
-        let id = self.focused_field(target)?;
+        let id = self.asked_field(target)?;
         let field = self.node(id)?.field.as_ref()?;
         let (anchor, focus) = field.ends();
         // Without the composition, the text as committed, the caret where the composition began.
@@ -76,14 +77,14 @@ impl Ui {
     /// method composes, as macOS counts it. An empty range gives the caret's box there. A
     /// range that cuts a character is widened to the whole character; one past the text's end
     /// stops there. The field's text is laid out as it is now, scrolled as the next frame will
-    /// show it, from its box as last laid out. None without such a field.
+    /// show it, from its box as last laid out. None without such a field, or for a secret one.
     pub fn range_box(
         &mut self,
         target: TargetId,
         range: std::ops::Range<usize>,
         unit: TextUnit,
     ) -> Option<RangeBox> {
-        let id = self.focused_field(target)?;
+        let id = self.asked_field(target)?;
         let text = &self.node(id)?.field.as_ref()?.text;
         let start = unit.byte(text, range.start, false);
         let end = unit.byte(text, range.end, true).max(start);
@@ -110,7 +111,7 @@ impl Ui {
     /// starts, in the target's physical pixels and counted in `unit`, within the field's box,
     /// scrolled as the next frame will show it, counted in the field's text with what an input
     /// method composes. None where no character is drawn, as macOS and
-    /// Windows answer off every character, or without such a field.
+    /// Windows answer off every character, or without such a field, or for a secret one.
     pub fn character_at(
         &mut self,
         target: TargetId,
@@ -118,7 +119,7 @@ impl Ui {
         y: f32,
         unit: TextUnit,
     ) -> Option<usize> {
-        let id = self.focused_field(target)?;
+        let id = self.asked_field(target)?;
         if !inside(self.node(id)?.content_box(), x, y) {
             return None;
         }
@@ -126,6 +127,17 @@ impl Ui {
         let cluster = layout.cluster_at(x - origin[0], y - origin[1])?;
         let text = &self.node(id)?.field.as_ref()?.text;
         Some(unit.count(&text[..cluster.start]))
+    }
+
+    /// The field that holds the focus on `target`, which the host's questions are about; none for a
+    /// secret field, of which the host learns nothing.
+    fn asked_field(&self, target: TargetId) -> Option<ElementId> {
+        self.focused_field(target).filter(|&id| {
+            !self
+                .node(id)
+                .and_then(|node| node.field.as_ref())
+                .is_some_and(|field| field.secret)
+        })
     }
 
     /// Whether the point `x` and `y` of `target`, in its physical pixels, is the interface's, by

@@ -83,12 +83,14 @@ consent, rights and previews come with M6d.9a's later parts
   or of another list or filter `BAD_PARAMS`. `cut` cuts a text to a number of bytes of JSON, so
   that no item is larger than a page; `json_char_size` gives the bytes of JSON of one character,
   which `cut` counts, and which a page of a text counts too.
-- `interface` holds the messages of the interface's family, uwui's own, version 4: an interface's
+- `interface` holds the messages of the interface's family, uwui's own, version 5: an interface's
   elements listed by pages, each with its target, the element at a pixel of a target, an action done as a
   person's input would, an element's part of its target's image, where the code that wrote an
   element's own style is, and a wait for elements to match a role, a name and states, or for none
   to, which gives `after`, the elements seen, so that the next wait sees each change once
-  ([ADR-0314](../../docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)). They are plain types, so that a tool speaks the family without building
+  ([ADR-0314](../../docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
+  A secret field, `PasswordInput`, gives no value, and no action sets it
+  ([ADR-0319](../../docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). They are plain types, so that a tool speaks the family without building
   uwui. `uwui` answers them with its feature `agents`; a host carries them, as `slime-channel`
   does. The module stands apart from the core, so that it can become a crate of its own without a
   change of the wire.

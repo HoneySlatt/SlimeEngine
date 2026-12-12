@@ -53,6 +53,7 @@ mod size;
 pub(crate) use size::RootBox;
 mod tooltip;
 
+pub use field::MASK;
 pub use interact::Dragging;
 use interact::Interaction;
 pub use layer::{Along, Layer, Place, Side};
@@ -199,6 +200,12 @@ pub enum Kind {
         /// its text and, once it holds something, a mark after it that a press empties it by, as a
         /// person who deleted its text and committed would. A field of several lines is none.
         search: bool,
+        /// Whether what it holds is a secret, as a password: drawn masked, one
+        /// [`MASK`](crate::tree::MASK) for each character, read by screen readers as the mask, by
+        /// agents not at all, copied by no one and kept by no undo; the program reads it as any
+        /// field's (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+        /// A field of several lines, or of search, is none.
+        secret: bool,
     },
     /// A field of a number, which shows the number whole, as Rust writes it, and which the user
     /// types in, or drags left and right, a tenth of its step for each logical pixel while Shift is
@@ -708,6 +715,7 @@ impl Element {
             text: text.into(),
             multiline: false,
             search: false,
+            secret: false,
         };
         Self::of(kind)
     }
@@ -718,6 +726,7 @@ impl Element {
             text: text.into(),
             multiline: true,
             search: false,
+            secret: false,
         };
         Self::of(kind)
     }
@@ -728,6 +737,19 @@ impl Element {
             text: text.into(),
             multiline: false,
             search: true,
+            secret: false,
+        };
+        Self::of(kind)
+    }
+
+    /// A field of one line of a secret, holding `text`, as a password: drawn masked, its text read
+    /// by the program alone ([`Kind::TextField`]'s `secret`).
+    pub fn secret_field(text: impl Into<String>) -> Self {
+        let kind = Kind::TextField {
+            text: text.into(),
+            multiline: false,
+            search: false,
+            secret: true,
         };
         Self::of(kind)
     }
@@ -2742,7 +2764,8 @@ impl Ui {
 
 impl Node {
     fn new(key: Key, element: Element, drawn_on: TargetId) -> Self {
-        let field = field::given(&element.kind).map(|text| Box::new(field::Field::new(text)));
+        let field = field::given(&element.kind)
+            .map(|text| Box::new(field::Field::new(text, &element.kind)));
         let mut state = ElementState::default();
         let control = control::Control::new(&element.kind, &mut state);
         Self {
@@ -3061,14 +3084,16 @@ fn lays_out_again(before: &Element, after: &Element) -> bool {
             Kind::TextField {
                 search: before,
                 multiline: lines_before,
+                secret: secret_before,
                 ..
             },
             Kind::TextField {
                 search: after,
                 multiline: lines_after,
+                secret: secret_after,
                 ..
             },
-        ) => before != after || lines_before != lines_after,
+        ) => before != after || lines_before != lines_after || secret_before != secret_after,
         (
             Kind::NumberField {
                 prefix: before,

@@ -25,7 +25,10 @@
 //! `examples/assets/ui/interface.keys.kdl`. The list scrolls with time, not with the wheel. The bar
 //! holds a field of text and a field of numbers (`docs/adr/0145-text-edited.md`), which take the
 //! text that is typed, pasted or composed through an input method, and which the program reads as
-//! their commits; the field of numbers is dragged left and right too. `slime-app` gives the
+//! their commits; the field of numbers is dragged left and right too. Between them, a field of a
+//! secret, as a password, draws a mask for what is typed; the program tells only how many
+//! characters it committed, and empties it
+//! (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`). `slime-app` gives the
 //! window's events to the interface; the built-in fonts fall back on the system's for what they do
 //! not hold, as the editor's will, so that text typed in any writing system shows.
 //!
@@ -109,6 +112,8 @@ const USAGE: &str = "usage: interface [--assets <directory>] [--theme dark|light
                      [--dialog] [[--frames <count>] [--watch] | --output <file.png> [--scale <factor>]]";
 /// The size of the image that `--output` writes, in logical pixels, and the moment it shows.
 const IMAGE_SIZE: (u32, u32) = (1280, 800);
+/// The path of the bar's field of a secret.
+const PASSWORD: &str = "main/window/bar/password";
 const IMAGE_TIME: f32 = 0.7;
 /// The side of an icon of the atlas of colors, and of the image of coverage, in texels.
 const ICON: u32 = 32;
@@ -423,6 +428,14 @@ impl Interface {
                 // The program takes what a field holds when the user commits it, which the bar
                 // gives the field again: the field keeps what the user typed.
                 ActionKind::Changed(_) => {}
+                // A secret, whose text the program alone reads, which it neither shows nor logs;
+                // the field empties, as the program gives it no text.
+                ActionKind::Committed(FieldValue::Text(secret))
+                    if action.element.is_some()
+                        && action.element == self.ui.element_by_path(PASSWORD) =>
+                {
+                    self.tell(format!("a secret of {} characters", secret.chars().count()));
+                }
                 ActionKind::Committed(FieldValue::Text(name)) => {
                     self.tell(format!("name {name}"));
                     self.name = name;
@@ -629,6 +642,10 @@ fn build(
                 .style(|s| sized(s, 160.0, 28.0))
                 .named("name");
             children.add("name", name, |_| {});
+            let password = Element::secret_field("")
+                .style(|s| sized(s, 120.0, 28.0))
+                .named("password");
+            children.add("password", password, |_| {});
             let scale = Element::number_field(shown.scale, 0.01)
                 .style(|s| sized(s, 80.0, 28.0))
                 .named("scale");

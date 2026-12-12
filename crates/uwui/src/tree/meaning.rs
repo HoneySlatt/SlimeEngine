@@ -106,12 +106,16 @@ pub enum Role {
     ListBoxOption,
     /// A color well, open or not ([`ElementState::expanded`]), its value its hexadecimal code.
     ColorWell,
+    /// A field of a secret, as a password: its value its mask, one
+    /// [`MASK`](super::MASK) for each character, which screen readers read, and which agents
+    /// do not (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+    PasswordInput,
 }
 
 impl Role {
     /// Every role, in the order of their declaration ([`Role::name`] names each).
     #[cfg(feature = "agents")]
-    pub(crate) const ALL: [Self; 38] = [
+    pub(crate) const ALL: [Self; 39] = [
         Self::GenericContainer,
         Self::Group,
         Self::Label,
@@ -150,6 +154,7 @@ impl Role {
         Self::Alert,
         Self::ListBoxOption,
         Self::ColorWell,
+        Self::PasswordInput,
     ];
 
     /// Its name, as AccessKit writes it: `Button`.
@@ -193,6 +198,7 @@ impl Role {
             Self::Alert => "Alert",
             Self::ListBoxOption => "ListBoxOption",
             Self::ColorWell => "ColorWell",
+            Self::PasswordInput => "PasswordInput",
         }
     }
 }
@@ -642,6 +648,8 @@ impl Ui {
             role,
             name,
             value: match node.field.as_ref() {
+                // A secret, its mask alone.
+                Some(field) if field.secret => Some(field.shown().into_owned()),
                 // A number with the symbol of its unit, `1.5 m`, which a value given back reads;
                 // what the user types meanwhile, `10cm`, as it is.
                 Some(field) => Some(match (&element.kind, field.text.trim().parse::<f64>()) {
@@ -701,9 +709,13 @@ impl Ui {
         })
     }
 
-    /// The role of `node`: its builder's, or what its kind makes it, a container in a list a row.
+    /// The role of `node`: a secret field's, which no builder changes, so that agents read no mask
+    /// of it; or its builder's, or what its kind makes it, a container in a list a row.
     fn role_of(&self, node: &Node) -> Role {
         let element = &node.element;
+        if super::field::is_secret(&element.kind) {
+            return Role::PasswordInput;
+        }
         let in_list = node
             .parent
             .and_then(|parent| self.node(parent))

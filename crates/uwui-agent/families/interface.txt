@@ -1,4 +1,4 @@
-# The messages of the family `interface`, version 4: one line for each message, value and field,
+# The messages of the family `interface`, version 5: one line for each message, value and field,
 # read from their types (`uwui_agent::description`). Written by the family's test with UWUI_DESCRIBE=write.
 reply done
 reply done . object

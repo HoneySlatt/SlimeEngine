@@ -30,8 +30,8 @@ pub struct FindElements {
     /// `TextInput`, `SearchInput`, `MultilineTextInput`, `SpinButton`, `CheckBox`, `Slider`,
     /// `Details`, `TabList`, `Tab`, `TabPanel`, `Splitter`, `Menu`, `MenuBar`, `MenuItem`,
     /// `MenuItemCheckBox`, `ComboBox`, `ListBox`, `ListBoxOption`, `Pane`, `ToggleButton`,
-    /// `RadioGroup`, `RadioButton`, `ProgressIndicator`, `Status`, `Alert`, `ColorWell`; any if
-    /// left out.
+    /// `RadioGroup`, `RadioButton`, `ProgressIndicator`, `Status`, `Alert`, `ColorWell`,
+    /// `PasswordInput`, a secret, whose text no agent reads nor sets; any if left out.
     pub role: Option<String>,
     /// What their names hold, whatever its case: a button's label, a text; any if left out.
     pub name: Option<String>,

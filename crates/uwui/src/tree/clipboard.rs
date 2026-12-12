@@ -161,11 +161,13 @@ impl Ui {
         true
     }
 
-    /// Writes what the field `id` selects, if anything, a cut deleting it, one edit.
+    /// Writes what the field `id` selects, if anything, a cut deleting it, one edit; a secret
+    /// field neither writes nor deletes.
     fn copy_from(&mut self, id: ElementId, cut: bool) {
         let selected = self
             .node(id)
             .and_then(|node| node.field.as_ref())
+            .filter(|field| !field.secret)
             .map(|field| field.selected_text().to_owned())
             .unwrap_or_default();
         if selected.is_empty() {

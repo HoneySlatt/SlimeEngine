@@ -706,6 +706,7 @@ fn every_role_is_named_by_its_list() {
         Role::Alert => 35,
         Role::ListBoxOption => 36,
         Role::ColorWell => 37,
+        Role::PasswordInput => 38,
     };
     for (at, role) in Role::ALL.into_iter().enumerate() {
         assert_eq!(place(role), at, "{role:?}");

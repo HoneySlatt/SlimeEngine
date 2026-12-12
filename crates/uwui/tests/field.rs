@@ -1038,3 +1038,147 @@ fn an_empty_field_shows_its_placeholder_in_its_quieter_color_until_it_holds_text
     type_text(&mut ui, "t");
     assert!(!placeholder_drawn(&mut ui));
 }
+
+/// The texts that the frame of `ui` draws.
+fn drawn_texts(ui: &mut Ui) -> Vec<String> {
+    let (list, _) = ui.frame(TargetId::MAIN);
+    list.items()
+        .iter()
+        .filter_map(|item| match &item.primitive {
+            Primitive::Text(text) => Some(text.layout.shown().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The mask of `count` characters.
+fn mask(count: usize) -> String {
+    std::iter::repeat_n(uwui::tree::MASK, count).collect()
+}
+
+#[test]
+fn a_secret_field_draws_its_mask_and_edits_the_text_under_it() {
+    let (mut ui, _, field, _) = interface(Element::secret_field("").style(style));
+    ui.set_focus(Some(field));
+    // Characters of two bytes, which the mask's three-byte characters do not line up with.
+    type_text(&mut ui, "pässwörd");
+    assert_eq!(ui.field_text(field), Some("pässwörd"));
+    let texts = drawn_texts(&mut ui);
+    assert!(texts.contains(&mask(8)), "{texts:?}");
+    assert!(!texts.iter().any(|text| text.contains('p')), "{texts:?}");
+    // The selection, on the mask, takes the characters under it.
+    ui.key(&named(NamedKey::Home));
+    for _ in 0..2 {
+        chord(&mut ui, shift(), &named(NamedKey::ArrowRight));
+    }
+    type_text(&mut ui, "X");
+    assert_eq!(ui.field_text(field), Some("Xsswörd"));
+    ui.key(&named(NamedKey::End));
+    ui.key(&named(NamedKey::ArrowLeft));
+    ui.key(&named(NamedKey::Backspace));
+    assert_eq!(
+        ui.field_text(field),
+        Some("Xsswöd"),
+        "the character before the caret"
+    );
+    ui.key(&named(NamedKey::Delete));
+    assert_eq!(ui.field_text(field), Some("Xsswö"));
+    // A word is the whole secret: its words would tell what it holds.
+    chord(&mut ui, control(), &named(NamedKey::ArrowLeft));
+    type_text(&mut ui, "Y");
+    assert_eq!(ui.field_text(field), Some("YXsswö"));
+    chord(&mut ui, control(), &named(NamedKey::Delete));
+    assert_eq!(ui.field_text(field), Some("Y"));
+    // The pointer places the caret on the mask, past its end here.
+    type_text(&mut ui, "ü");
+    ui.pointer_moved(190.0, 15.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_button(MouseButton::Left, ButtonState::Released);
+    type_text(&mut ui, "z");
+    assert_eq!(ui.field_text(field), Some("Yüz"));
+    chord(&mut ui, control(), &named(NamedKey::Backspace));
+    assert_eq!(ui.field_text(field), Some(""));
+    // The program reads it as any field's.
+    type_text(&mut ui, "ok");
+    ui.take_actions();
+    ui.key(&named(NamedKey::Enter));
+    assert_eq!(values(&mut ui), [r#"committed "ok""#]);
+}
+
+#[test]
+fn a_secret_field_keeps_no_undo_and_copies_nothing() {
+    let (mut ui, root, field, _) = interface(Element::secret_field("secret").style(style));
+    let mut board = None;
+    ui.set_focus(Some(field));
+    let key = |ui: &mut Ui, board: &mut Option<String>, letter: &str| {
+        chord(ui, control(), &typed(letter));
+        let _ = ui.serve_clipboard(board);
+    };
+    key(&mut ui, &mut board, "a");
+    key(&mut ui, &mut board, "c");
+    assert_eq!(board, None, "nothing copied");
+    key(&mut ui, &mut board, "x");
+    assert_eq!(board, None, "nothing cut");
+    assert_eq!(ui.field_text(field), Some("secret"), "nothing deleted");
+    // It takes a paste, which no undo gives back.
+    board = Some("pasted".to_owned());
+    key(&mut ui, &mut board, "v");
+    assert_eq!(ui.field_text(field), Some("pasted"));
+    key(&mut ui, &mut board, "z");
+    assert_eq!(ui.field_text(field), Some("pasted"));
+    // A field of text made secret under its key forgets its undo.
+    let build = |ui: &mut Ui, revision: u64, field: Element| {
+        ui.build(root, revision, |children| {
+            children.add("field", field.style(style), |_| {});
+            children.add("button", Element::button("").style(style), |_| {});
+        });
+        ui.frame(TargetId::MAIN);
+    };
+    build(&mut ui, 1, Element::text_field(""));
+    key(&mut ui, &mut board, "a");
+    type_text(&mut ui, "abc");
+    build(&mut ui, 2, Element::secret_field(""));
+    assert_eq!(ui.field_text(field), Some("abc"), "the same field");
+    key(&mut ui, &mut board, "z");
+    assert_eq!(ui.field_text(field), Some("abc"), "no undo kept");
+    assert!(drawn_texts(&mut ui).contains(&mask(3)));
+}
+
+#[test]
+fn a_secret_field_is_read_as_its_mask_and_asked_nothing() {
+    let field = Element::secret_field("hunter")
+        .style(style)
+        .role(uwui::tree::Role::TextInput)
+        .named("password");
+    let (mut ui, _, field, _) = interface(field);
+    ui.set_focus(Some(field));
+    let meaning = ui.meaning_of(field).expect("a field means something");
+    assert_eq!(
+        meaning.role,
+        uwui::tree::Role::PasswordInput,
+        "whatever role its builder gives it"
+    );
+    assert_eq!(meaning.value, Some(mask(6)));
+    assert!(ui.field_runs(field).is_none(), "no runs of its text");
+    let query = uwui::host::TextQuery {
+        before: 10,
+        after: 10,
+        unit: uwui::host::TextUnit::Utf8,
+        composition: true,
+    };
+    assert!(ui.text_around(TargetId::MAIN, query).is_none());
+    assert!(
+        ui.range_box(TargetId::MAIN, 0..1, uwui::host::TextUnit::Utf8)
+            .is_none()
+    );
+    let rect = ui.rect(field).expect("drawn");
+    assert!(
+        ui.character_at(
+            TargetId::MAIN,
+            rect.x + 5.0,
+            rect.y + rect.height / 2.0,
+            uwui::host::TextUnit::Utf8
+        )
+        .is_none()
+    );
+}

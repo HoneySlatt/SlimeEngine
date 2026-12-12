@@ -526,7 +526,10 @@ of the server's instructions; a server's own tools, which send no request of the
 number, which a drag changes too. It keeps what the user types, its selection and its undo, and the
 program reads it as actions, *changed* at each edit and *committed* by Enter or as the focus leaves
 it, once the user changed it (`Element::text_field`, `Element::number_field`,
-[ADR-0145](adr/0145-text-edited.md)).
+[ADR-0145](adr/0145-text-edited.md)). A field of a *secret*, as a password,
+draws a mask, one `•` for each character, and gives its text to the program alone
+(`Element::secret_field`,
+[ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)).
 
 **Filtered importance sampling.** Reading each sample of a Monte Carlo integral of a texture from
 a blurred level of it whose texels cover the solid angle the sample stands for, which removes the

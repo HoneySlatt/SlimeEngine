@@ -15,7 +15,10 @@ pub const FAMILY: &str = "interface";
 /// The family's version. 2: each element names its target, a pixel is read on a target that the
 /// request may name, and `interface/style` reads an element's own style. 3: the elements are read
 /// by pages ([`page`](crate::page)), their long texts cut. 4: `interface/wait` waits for a change.
-pub const VERSION: u32 = 4;
+/// 5: a secret field's role, `PasswordInput`, whose value no element gives and which no action
+/// sets
+/// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+pub const VERSION: u32 = 5;
 
 /// The events that the family declares: none.
 pub const EVENTS: &[&str] = &[];

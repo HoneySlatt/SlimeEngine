@@ -11,7 +11,9 @@ Any host of uwui uses it beside its own AccessKit adapter; the engine's is `slim
 
 - Translates what one target's part of the interface means into AccessKit's tree: each element
   that a person reads or uses, its role, name, value, states and actions, a field's text by runs
-  of characters with its caret, below the window's node. It reads the interface through its own
+  of characters with its caret, below the window's node; a field of a secret, a password whose
+  value is its mask, without runs ([ADR-0319](../../docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). Its log names the action that a
+  screen reader asks, never the value that it sets. It reads the interface through its own
   *reader of meaning* (`uwui::tree::Ui::add_meaning_reader`): the whole tree when a screen reader
   asks for it, then what changed alone, each update after the target's frame.
 - Does what a screen reader asks through the interface's calls, as a person's input does: a press,
