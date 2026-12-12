@@ -1,6 +1,7 @@
 # 0024. Windowed lifecycle check in the headless compositor
 
-- Status: Accepted; extended to a window resized in a second compositor (2026-10-13)
+- Status: Accepted; extended to a window resized in a second compositor (2026-10-13); superseded in part by
+  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (the compositor that the windowed checks run in)
 - Date: 2026-10-12
 
 ## Context

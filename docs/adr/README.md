@@ -96,7 +96,7 @@ the ADR linking to it.
 | [0010](0010-main-loop-ownership.md) | Main loop ownership and the application API | Accepted; amended by 0020 and 0107 |
 | [0011](0011-windowing-with-winit.md) | Windowing and input with winit, behind `slime-platform` | Accepted; amended by 0020 and 0181 |
 | [0012](0012-clean-shutdown-on-termination-signals.md) | Clean shutdown on termination signals | Accepted |
-| [0013](0013-windowed-smoke-test-in-weston.md) | Windowed smoke test in a headless Weston compositor | Accepted; amended by 0020 and 0024 |
+| [0013](0013-windowed-smoke-test-in-weston.md) | Windowed smoke test in a headless Weston compositor | Accepted; superseded in part by 0321; amended by 0020 and 0024 |
 | [0014](0014-amend-roadmap-for-stage-2-and-windows.md) | Amend the roadmap for Stage 2 and for Windows | Accepted; amends 0002 and 0004 |
 | [0015](0015-platforms-and-ci.md) | Platforms and CI on Linux and Windows | Accepted; amends 0007; amended by 0173 |
 | [0016](0016-gpu-layer-with-wgpu.md) | The GPU layer: wgpu behind `slime-gfx` | Accepted; amended by 0022, 0025, 0031, 0036, 0044, 0098, 0114, 0244 and 0247 |
@@ -107,7 +107,7 @@ the ADR linking to it.
 | [0021](0021-frame-pacing.md) | Frame pacing | Accepted; amends 0020; amended by 0155, 0156, 0185, 0187 and 0271 |
 | [0022](0022-losing-the-gpu-device.md) | Losing the GPU device | Accepted; amends 0016 and 0020; amended by 0025, 0044, 0075 and 0103 |
 | [0023](0023-dependency-checks-for-the-supported-targets.md) | Check the dependencies of the supported targets only | Accepted; amends 0006 |
-| [0024](0024-windowed-lifecycle-check-in-weston.md) | Windowed lifecycle check in the headless compositor | Accepted; amends 0013 |
+| [0024](0024-windowed-lifecycle-check-in-weston.md) | Windowed lifecycle check in the headless compositor | Accepted; superseded in part by 0321; amends 0013 |
 | [0025](0025-giving-up-a-lost-surface.md) | Giving up a window's surface that is lost for good | Accepted; amends 0016, 0020 and 0022; amended by 0264 |
 | [0026](0026-resource-binding-and-depth.md) | Resource binding and depth in `slime-gfx` | Accepted; amends 0017; amended by 0032, 0033, 0047, 0106, 0115 and 0117 |
 | [0027](0027-the-render-crate.md) | The render crate, what it draws, and glam | Accepted; amended by 0034, 0035, 0037, 0038, 0039, 0040, 0041, 0047, 0048, 0111 and 0117 |
@@ -205,8 +205,8 @@ the ADR linking to it.
 | [0119](0119-the-worlds-ticks-blocks-and-log.md) | The world's ticks, blocks and log | Accepted; amends 0082 and 0108 |
 | [0120](0120-a-frame-that-owns-what-it-draws.md) | A frame that owns what it draws | Accepted; amends 0084, 0111, 0113 and 0114; amended by 0121 |
 | [0121](0121-a-game-as-a-simulation-and-a-presentation.md) | A game as a simulation and a presentation | Accepted; amends 0057, 0107, 0110 and 0120; amended by 0122, 0134, 0135 and 0155 |
-| [0122](0122-the-development-channel.md) | The development channel and the MCP server | Accepted; amends 0033, 0096, 0099, 0110 and 0121; amended by 0125, 0126, 0127, 0128, 0130, 0134, 0135, 0143, 0146, 0155, 0209, 0218, 0246 and 0250 |
-| [0123](0123-the-linux-checks-in-two-jobs.md) | The Linux checks in two jobs | Accepted; amends 0007 and 0104; amended by 0155, 0175 and 0228 |
+| [0122](0122-the-development-channel.md) | The development channel and the MCP server | Accepted; superseded in part by 0321; amends 0033, 0096, 0099, 0110 and 0121; amended by 0125, 0126, 0127, 0128, 0130, 0134, 0135, 0143, 0146, 0155, 0209, 0218, 0246 and 0250 |
+| [0123](0123-the-linux-checks-in-two-jobs.md) | The Linux checks in two jobs | Accepted; superseded in part by 0321; amends 0007 and 0104; amended by 0155, 0175 and 0228 |
 | [0124](0124-driven-components-keys-and-created-entities-in-levels.md) | Driven components, start keys and created entities written into levels | Accepted; amends 0087, 0101, 0108, 0109 and 0116; amended by 0125 |
 | [0125](0125-saves-per-scene.md) | Saves per scene, scenes unloaded and adoption | Accepted; amends 0087, 0088, 0093, 0101, 0112, 0122 and 0124 |
 | [0126](0126-views-apart-from-the-renderer.md) | Views apart from the renderer | Accepted; amends 0038, 0041, 0047, 0048, 0058, 0064, 0084, 0106, 0111, 0116 and 0122; amended by 0127 |
@@ -297,7 +297,7 @@ the ADR linking to it.
 | [0211](0211-the-executor-and-other-threads-through-channels.md) | The interface's executor, and other threads through channels | Accepted; amends 0190, 0205 and 0210; amended by 0227 |
 | [0212](0212-a-functions-body-reloaded-through-subsecond-and-dx.md) | A function's body reloaded through subsecond and dx | Accepted; amends 0190, 0202 and 0210; amended by 0224 |
 | [0213](0213-uwuis-reach-its-lead-its-themes-and-agents.md) | uwui's reach, its lead, its themes and agents | Accepted; amends 0173, 0181, 0190, 0196, 0198 and 0199; amended by 0214, 0215, 0218, 0222, 0226, 0233 and 0236 |
-| [0214](0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md) | The engine under a licence of its own, with a royalty | Accepted; supersedes 0182; amends 0006, 0207, 0209 and 0213; amended by 0219 |
+| [0214](0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md) | The engine under a licence of its own, with a royalty | Accepted; supersedes 0182; superseded in part by 0321; amends 0006, 0207, 0209 and 0213; amended by 0219 |
 | [0215](0215-the-engine-measured-against-the-market.md) | The engine measured against the market | Accepted; amends 0098, 0114, 0175, 0176, 0189, 0207, 0208, 0209 and 0213; amended by 0226 |
 | [0216](0216-light-geometry-and-the-gpus-floor.md) | Light, geometry and the GPU's floor | Accepted; amends 0034, 0035, 0098, 0114, 0115 and 0208 |
 | [0217](0217-worlds-by-density-generated-and-destroyed.md) | Worlds by density, generated and destroyed | Accepted; amends 0098, 0107, 0109, 0112 and 0208; amended by 0239 |
@@ -404,3 +404,4 @@ the ADR linking to it.
 | [0318](0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md) | Windows' keys from their messages, AltGr neither Control nor Alt, touch and the pen through pointer messages | Accepted |
 | [0319](0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md) | M6d.9a3a cut in two; a secret field drawn masked and read by no one, typing kept as the interface changes | Accepted |
 | [0320](0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md) | M6d.7c3 cut in three; a Windows window held while hidden, its resume told at once, its session's end never held back | Accepted; supersedes in part 0315 and 0317 |
+| [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) | M6d.9a3a2 cut in five; agents attach through sockets and pipes, asked each time or granted, marked and named; the windowed checks in Yuna | Accepted; supersedes in part 0013, 0024, 0122, 0123 and 0214 |

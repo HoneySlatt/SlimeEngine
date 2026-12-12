@@ -22,7 +22,8 @@
   [0209](0209-platforms-the-editor-and-agents.md) (the channel opened to a paired machine on the
   local network, in development builds), then by [0218](0218-one-core-for-agents-in-uwui.md) (the channel on uwui's core) and [0246](0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md) (its messages in JSON-RPC through `serde`, versioned by family); amended by
   [0250](0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md)
-  (a connection's requests in flight, answered in any order)
+  (a connection's requests in flight, answered in any order); superseded in part by
+  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (the channel's transport: where a program listens, how a tool reaches it)
 - Date: 2026-10-21
 
 ## Context

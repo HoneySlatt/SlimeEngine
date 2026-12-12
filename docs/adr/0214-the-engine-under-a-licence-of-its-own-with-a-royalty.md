@@ -5,7 +5,8 @@
   dependencies must fit), [0207](0207-what-slimeengine-is-to-become.md) (how the engine is paid
   for), [0209](0209-platforms-the-editor-and-agents.md) (a paid assistant beside the agents one
   brings) and [0213](0213-uwuis-reach-its-lead-its-themes-and-agents.md) (uwui paid for by its
-  patrons); amended by [0219](0219-test-games-in-place-of-hunna-wood.md) (examples and templates under MIT-0)
+  patrons); amended by [0219](0219-test-games-in-place-of-hunna-wood.md) (examples and templates under MIT-0); superseded in part by
+  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (what leaves under MIT OR Apache-2.0)
 - Date: 2026-11-07
 
 ## Context

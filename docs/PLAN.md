@@ -21,7 +21,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
   - Track A, uwui's core, in the main checkout: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
     M6d.9a1, M6d.9a2 and M6d.9a3a1 done; next,
-    [M6d.9a3a2](stage-6d.md#m6d9a3a2--attaching-and-the-persons-consent);
+    [M6d.9a3a2a](stage-6d.md#m6d9a3a2a--the-windowed-checks-in-yuna), of five;
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7 done to
     [M6d.7c3a](stage-6d.md#m6d7c3a--a-windows-life-on-windows); next,
@@ -47,7 +47,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.7c3b to M6d.7e — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3a1 — The wire, the library, the engine, families, waits, secrets](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
-| [M6d.9a3a2 to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a2--attaching-and-the-persons-consent) | Planned |
+| [M6d.9a3a2 to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a2a--the-windowed-checks-in-yuna) | Planned |
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
 | [E1 — The element's contract](stage-6d.md#e1--the-elements-contract) | Planned |
@@ -59,7 +59,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 
 ## Decisions for the owner's review
 
-None waits: the owner approved ADR-0318 and ADR-0319, taken in the owner's absence, on 2026-12-12.
+None waits: the owner approved ADR-0318 and ADR-0319 on 2026-12-12.
 
 ## Ideas waiting for their milestone
 

@@ -5,7 +5,8 @@
   [0155](0155-the-editors-design.md) (the Linux checks in three jobs),
   [0175](0175-the-quality-bar.md) (CI's limit kept in the roadmap, its jobs' times in
   `measurements.md`) and [0228](0228-ci-split-again-each-job-within-20-minutes.md) (the Linux
-  checks in four jobs)
+  checks in four jobs); superseded in part by
+  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (the compositor that the windowed checks run in)
 - Date: 2026-10-21
 
 ## Context

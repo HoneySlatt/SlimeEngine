@@ -171,7 +171,10 @@ in git.
   M6d.9a2; then M6d.9a3a, cut in two on 2026-12-12
   ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)): done,
   [M6d.9a3a1](#m6d9a3a1--secrets-and-what-a-person-types), on the same day; next,
-  [M6d.9a3a2](#m6d9a3a2--attaching-and-the-persons-consent); then
+  M6d.9a3a2, cut in five on the same day
+  ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
+  [M6d.9a3a2a](#m6d9a3a2a--the-windowed-checks-in-yuna) to
+  [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then
   [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
   compiling within its budgets ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
@@ -3891,17 +3894,71 @@ M6d.9a3a, "Attaching, and the person's consent", is cut in two
     screen readers following its caret, for uwui's first stage; a kept field given another text,
     and the rename's frame of the old name, for E1.
 
-### M6d.9a3a2 — Attaching, and the person's consent
+### M6d.9a3a2a — The windowed checks in Yuna
+
+M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions decided by the owner
+([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
+- **Goal.** The checks that ran in a headless Weston run in a headless Yuna, whose seat takes a
+  person's keys and pointer.
+- **Crates.** None: `flake.nix`, `scripts/check.sh`, CI, and the tests that start a compositor.
+- **Delivers.** Yuna pinned in `flake.nix`; `check.sh`'s windowed and headless parts in Yuna; a
+  way for a test to press keys and click there as a person; the documents that name Weston for
+  these checks. The series of compositors stays as it is; the scripts that measure move at their
+  next measure, against a new baseline.
+- **Done when.** Every check that ran in Weston passes in Yuna, a test clicks the example's *Add*
+  as a person; CI is green, its jobs within their time.
+- **Measured.** CI's jobs' times, before and after.
+
+### M6d.9a3a2b — The channel's transport in uwui
+
+- **Goal.** One transport for the channel, in a crate of uwui's, on Unix sockets and Windows' named
+  pipes; nothing else changes.
+- **Crates.** `uwui-channel` (new), `slime-channel`, `slime-app`, `slime-editor`, `slime-mcp`.
+- **Delivers.** Both ends, generic over the families that a host serves: the listener, its bounds
+  and threads, the folder of the user's own, the peer's user and process from the system, a socket
+  left behind told by its lock; the tool's finding and client. `slime-channel` on it, its TCP gone;
+  a program started by a tool reached through its socket or pipe, its token kept in its
+  environment. The transport relicensed under MIT OR Apache-2.0.
+- **Done when.** Every session test passes on it, a peer of another user refused, on Linux and in
+  CI on Windows.
+- **Measured.** `slime-mcp`'s answer, as before.
+
+### M6d.9a3a2c1 — Consent in the core
+
+- **Goal.** A program asks the person before an agent drives it, out of every agent's reach.
+- **Crates.** `uwui-agent`, `uwui`, `slime-channel`.
+- **Delivers.** The ask as an outcome of the core's session; `Author`; the origin of each of uwui's
+  actions; the person's root, which no agent lists, waits on, captures or acts on, by an element or
+  the focus; the prompt, *Allow this time*, *Always allow this agent*, *Refuse*, no button focused
+  at first, none acting in its first half second; the mark, *Detach* and *Forget this agent*; a
+  refusal kept for the run.
+- **Done when.** Without a window: a person's pointer answers the prompt; an agent's element
+  action, `Accept`, command, key or wait does not; CI is green.
+
+### M6d.9a3a2c2 — Attaching, end to end
 
 - **Goal.** An agent attaches to a program already running, as the person consents.
-- **Crates.** `uwui-agent`, uwui's MCP library, `uwui`, `slime-channel`, `slime-app`,
-  `slime-editor`, `slime-mcp`.
-- **Delivers.** A program that listens as the person allows, found by the tools; the person's
-  consent agent by agent; the agent named in what it changes; a program on uwui alone attached
-  ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md),
-  [ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). Its questions are put to the owner at its start.
-- **Done when.** A named agent attaches to the example already running in a headless Weston and
-  drives it, and one without consent is refused; CI is green.
+- **Crates.** `uwui-channel`, `uwui-desktop`, `slime-app`, `slime-editor`, `slime-mcp`.
+- **Delivers.** Listening turned on by `UWUI_AGENTS=listen` or the program's command; grants kept;
+  `uwui-desktop` serving the interface's family, its waits kept, captures refused; the prompt and
+  the mark in both hosts, the played game's mark; `slime-mcp` listing programs and attaching,
+  reconnecting by itself only to what it started.
+- **Done when.** A named agent attaches to the example already running in a headless Yuna, after a
+  click on *Allow this time*, and drives it; one without consent is refused; an attached agent's
+  `Accept` leaves the prompt as it is; a grant lets an agent in again in a new run; a click
+  injected on Windows' CI answers too; CI is green.
+
+### M6d.9a3a2d — The author kept
+
+- **Goal.** The agent named in what it changes.
+- **Crates.** `slime-channel`, `slime-app`, `slime-editor`.
+- **Delivers.** The author and time of each step of the editor, undo and redo included, in its
+  history and its journal, version 2; a journal of version 1 read with its authors unknown, its
+  version line written again on recovery; the history panel showing the author; the engine's log
+  of an agent's changes to a world and acts on an interface, with its agent.
+- **Done when.** An agent's step shows its author in the history and the journal, kept through a
+  recovery; a journal of version 1 is read; CI is green.
 
 ### M6d.9a3b — Rights, and previews before applying
 

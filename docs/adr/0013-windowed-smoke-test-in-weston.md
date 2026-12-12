@@ -1,6 +1,7 @@
 # 0013. Windowed smoke test in a headless Weston compositor
 
-- Status: Accepted; amended by [0020](0020-rendering-in-the-main-loop.md) (GPU images, duration) and [0024](0024-windowed-lifecycle-check-in-weston.md) (lifecycle check)
+- Status: Accepted; amended by [0020](0020-rendering-in-the-main-loop.md) (GPU images, duration) and [0024](0024-windowed-lifecycle-check-in-weston.md) (lifecycle check); superseded in part by
+  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (the compositor that the windowed checks run in)
 - Date: 2026-10-12
 
 ## Context
