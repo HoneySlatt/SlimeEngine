@@ -4,6 +4,10 @@
 //! While a button is held, the window holds the mouse's capture, so that a drag that leaves the
 //! window keeps its moves and its release, as Wayland's and X11's implicit grabs give them; a
 //! capture taken by another window releases what the window held.
+//!
+//! Windows makes mouse messages of touch and the pen too, for programs that read no pointer
+//! message: the layer reads their own (`super::touch`), and drops a mouse message that Windows
+//! marks as made of them.
 
 use slime_input::{ButtonState, MouseButton, Pointer, ScrollDelta};
 use windows_sys::Win32::Foundation::{LPARAM, WPARAM};
@@ -23,6 +27,15 @@ fn signed_low(value: usize) -> i16 {
 /// The high word of `value`, signed.
 fn signed_high(value: usize) -> i16 {
     ((value >> 16) & 0xFFFF) as u16 as i16
+}
+
+/// Whether a mouse message whose extra information, `GetMessageExtraInfo`'s, is `extra` was made
+/// by Windows of a pen or a touch screen: its signature in all but the low byte, which names the
+/// pen or the touch.
+pub(super) fn made_of_touch_or_pen(extra: LPARAM) -> bool {
+    const SIGNATURE: usize = 0xFF51_5700;
+    // Its low 32 bits alone: the value may come sign-extended where LPARAM has 64.
+    (extra as usize & 0xFFFF_FF00) == SIGNATURE
 }
 
 /// The mouse's message `message`, with its parameters, as the host's input; none for another
@@ -191,6 +204,19 @@ mod tests {
             translate(WM_MOUSEHWHEEL, turn(120), 0),
             Some(Input::Wheel(ScrollDelta::Lines { x: -1.0, y: 0.0 }))
         );
+    }
+
+    #[test]
+    fn a_mouse_message_made_of_touch_or_the_pen_is_known_by_its_signature() {
+        // A pen's, its number 1; a touch's, the bit of touch set.
+        assert!(made_of_touch_or_pen(0xFF51_5701_u32 as LPARAM));
+        assert!(made_of_touch_or_pen(0xFF51_5780_u32 as LPARAM));
+        // Sign-extended, as a value of 32 bits read into 64 may come.
+        assert!(made_of_touch_or_pen(0xFF51_5780_u32 as i32 as LPARAM));
+        // The mouse's own: none, or another program's information.
+        assert!(!made_of_touch_or_pen(0));
+        assert!(!made_of_touch_or_pen(0xFF51_5600_u32 as LPARAM));
+        assert!(!made_of_touch_or_pen(0x0051_5700));
     }
 
     #[test]

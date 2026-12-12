@@ -47,8 +47,9 @@ x11rb.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Win32 spoken by the layer itself: its window, messages and threads' waits, each display's scale,
-# the mouse, DWM's period, the display driver's vertical blank, and the host's clock, the
-# performance counter against the unbiased interrupt time (ADR-0270, ADR-0317).
+# the mouse, touch and the pen through pointer messages, DWM's period, the display driver's vertical
+# blank, and the host's clock, the performance counter against the unbiased interrupt time
+# (ADR-0270, ADR-0317, ADR-0318).
 windows-sys = { workspace = true, features = [
     "Wdk_Graphics_Direct3D",
     "Win32_Foundation",
@@ -60,6 +61,7 @@ windows-sys = { workspace = true, features = [
     "Win32_System_WindowsProgramming",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Input_Pointer",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

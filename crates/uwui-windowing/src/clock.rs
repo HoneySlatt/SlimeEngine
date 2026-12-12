@@ -9,6 +9,7 @@
 //!   interrupt time, which does not; both read from the same counter of the processor. Taken from
 //!   the engine's own clock (`crates/slime-app/src/time.rs`), under uwui's licence, the owner's go
 //!   (`docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md`).
+//!   A pointer's points come stamped by the same counter, read as they are.
 
 use std::time::Duration;
 
@@ -33,6 +34,12 @@ fn readings() -> (u64, u64) {
 /// The host's clock now.
 pub(crate) fn now() -> Instant {
     Instant::from_nanos(platform::host())
+}
+
+/// The performance counter's `ticks`, as Windows stamps a pointer's point, on the host's clock.
+#[cfg(windows)]
+pub(crate) fn performance_count(ticks: u64) -> Instant {
+    Instant::from_nanos(platform::nanos(i64::try_from(ticks).unwrap_or(i64::MAX)))
 }
 
 #[cfg(target_os = "linux")]
@@ -82,7 +89,7 @@ mod platform {
     }
 
     /// The performance counter's `ticks` in nanoseconds.
-    fn nanos(ticks: i64) -> u64 {
+    pub(super) fn nanos(ticks: i64) -> u64 {
         let ticks = u128::from(u64::try_from(ticks).unwrap_or(0));
         u64::try_from(ticks * 1_000_000_000 / u128::from(frequency())).unwrap_or(u64::MAX)
     }

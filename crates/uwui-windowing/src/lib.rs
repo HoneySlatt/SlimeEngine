@@ -17,12 +17,12 @@
 //!
 //! Its *core*, which knows no platform, is tested without a window on every platform: the run that
 //! calls the handler back on a platform's window and lets go of both in order (`running`), the
-//! anchor of the events' times (`anchor`), a touch screen's fingers each a pointer (`fingers`)
-//! and the wakes of other threads and the termination signals (`wake`). Linux has two layers,
-//! Wayland's (`wayland`) and X11's (`x11`), which share the loop's wait (`wait`), the host's clock
-//! (`clock`) and the keyboard's code of libxkbcommon (`xkb`). Windows has its own, on Win32
-//! (`windows`), which shares the clock. macOS has its own at M6d.7d, and [`run`] there says that it
-//! has none.
+//! anchor of the events' times (`anchor`), a touch screen's fingers each a pointer, cancelled all
+//! at once or one by one (`fingers`), and the wakes of other threads and the termination signals
+//! (`wake`). Linux has two layers, Wayland's (`wayland`) and X11's (`x11`), which share the loop's
+//! wait (`wait`), the host's clock (`clock`) and the keyboard's code of libxkbcommon (`xkb`).
+//! Windows has its own, on Win32 (`windows`), which shares the clock. macOS has its own at M6d.7d,
+//! and [`run`] there says that it has none.
 //!
 //! Its name is provisional, until M6d.10a names uwui's crates. It is public nowhere but to
 //! `uwui-desktop`, which `scripts/check.sh` checks, with its other rule: it depends on neither
@@ -41,11 +41,8 @@
 )]
 mod anchor;
 #[cfg_attr(
-    not(target_os = "linux"),
-    allow(
-        dead_code,
-        reason = "Windows' touch comes at M6d.7c2, macOS's layer at M6d.7d"
-    )
+    not(any(target_os = "linux", windows)),
+    allow(dead_code, reason = "no windowing layer drives the core here yet")
 )]
 mod fingers;
 #[cfg_attr(
@@ -99,6 +96,10 @@ pub struct Opening {
 }
 
 /// A person's input, in the window's physical pixels.
+///
+/// A pen is the mouse's pointer, its contact the primary button, until uwui's first stage reads its
+/// pressure and tilt: on Windows, from its pointer messages; on Wayland and X11, where the system
+/// gives it as a mouse.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Input {
@@ -111,7 +112,8 @@ pub enum Input {
         /// Down.
         y: f32,
     },
-    /// A pointer left the window, or a finger lifted.
+    /// A pointer left the window, or a finger lifted. A finger, or on Windows the pen, that the
+    /// platform cancels or that another window takes leaves without a release.
     PointerLeft {
         /// Which pointer.
         pointer: Pointer,

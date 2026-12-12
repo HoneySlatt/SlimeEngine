@@ -24,9 +24,11 @@ onto it.
   platform's signal asked before each present, which numbers the image; `Happened` tells when
   each image showed (`Presentation`), with the display's period, where the platform says it.
 - Gives a person's input as `Input`, in the window's physical pixels: each pointer named, the mouse
-  pointer 0, each finger of a touch screen a pointer of its own, named anew at each touch; the
-  wheel; the keys, modifiers and focus. Each event's time is the platform's, anchored on the host's
-  clock, or its reception's (`uwui-time`).
+  pointer 0, each finger of a touch screen a pointer of its own, named anew at each touch, a pen
+  the mouse's pointer until uwui's first stage, on Windows from its own messages, on Linux where
+  the system gives it as a mouse; the wheel; the keys, modifiers and focus. Each event's time is
+  the platform's, anchored on the host's clock, or Windows' performance counter's, the host's own,
+  or its reception's (`uwui-time`).
 - Holds a *core* that knows no platform, tested without a window on every platform: `running`,
   the run that every layer shares, which drops the host before the window, so that what it made
   on the window's handles goes first, and calls `Handler::closing` however the run ends but by a
@@ -72,26 +74,36 @@ onto it.
   ([ADR-0313](../../docs/adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
 - Holds Windows' layer (`windows`): a Win32 window of its own class, aware of each display's scale
   (per-monitor awareness, its second version), opened at its logical size times that scale, which
-  follows the display that holds it; its title, smallest size, filling its display without borders,
-  brought to the front or flashed; its closing told to the host; the loop on Win32's messages,
-  where a wake, the deadline and the signal each come as a message of the layer's own, so that
-  Win32's modal loop of a move, a resize or a menu turns the host too, frames going on during a
-  drag; frames on the vertical blank of the display that holds the window, waited for through the
-  display driver's `D3DKMTWaitForVerticalBlankEvent` on a thread of its own, only while the host
-  asks, a timer at the display's period where the wait fails or returns at once, as with the display
-  off; the signal held while the window is minimized; the mouse's moves, buttons and wheel with
-  their messages' times, its capture while a button is held, its leaving; the system's cursors;
-  the host's clock, the performance counter, which counts sleep, against the unbiased interrupt
-  time, a resume told at the first turn after it. Its keys, focus and touch come at M6d.7c2; the
-  images' times, a covered window and the resume's own notice at M6d.7c3.
+  follows the display that holds it; its title, smallest size, filling its display without borders
+  and coming back at its place, at the size in logical pixels that it had there, at the scale of
+  the display that then holds it, brought to the front or flashed; its closing told to the host;
+  the loop on Win32's messages, where a wake, the deadline and the signal each come as a message
+  of the layer's own, so that Win32's modal loop of a move, a resize or a menu turns the host too,
+  frames going on during a drag; frames on the vertical blank of the display that holds the window,
+  waited for through the display driver's `D3DKMTWaitForVerticalBlankEvent` on a thread of its
+  own, only while the host asks, a timer at the display's period where the wait fails or returns at
+  once, as with the display off; the signal held while the window is minimized; the mouse's moves,
+  buttons and wheel with their messages' times, its capture while a button is held, its leaving,
+  which it does not tell while the pen lies near the window; touch and the pen
+  through Windows' pointer messages, each point at the time of the performance counter that
+  Windows stamps it with, each finger a pointer of its own and the pen as the mouse, its contact
+  the primary button, a finger or the pen that another window takes or that Windows cancels
+  leaving without a release, those messages answered so that Windows makes no mouse message of
+  them, and a mouse message that it still marks as made of them dropped; a touchpad's pointer left
+  to Windows, which gives it as the mouse; the system's cursors; the host's clock, the
+  performance counter, which counts sleep, against the unbiased interrupt time, a resume told at
+  the first turn after it
+  ([ADR-0318](../../docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)).
+  Its keys and focus come at M6d.7c2; the images' times, a covered window and the resume's own
+  notice at M6d.7c3.
 - Holds the keyboard's code of libxkbcommon, Linux's (`xkb`): the platform's keymap, as a text on
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' keyboard and touch (M6d.7c2), its images' times, a
-covered window and the resume's notice (M6d.7c3); macOS (M6d.7d), where `run` says that it has no
-layer; a stylus, through `zwp_tablet_v2`,
-with uwui's first stage; the clipboard and input methods (M6d.8).
+What waits for its milestone: Windows' keyboard (M6d.7c2), its images' times, a covered window
+and the resume's notice (M6d.7c3); macOS (M6d.7d), where `run` says that it has no layer; a
+stylus, through `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first
+stage; the clipboard and input methods (M6d.8).
 
 ## Entry points
 
@@ -111,11 +123,16 @@ compose dead keys read the tests' own compose file, `tests/compose/Compose`, nev
 developer's: each runs itself again in a process of its own whose `XCOMPOSEFILE` names it.
 
 On Windows, the same command runs the core's tests, the clock's, the mouse's messages translated
-and the capture they keep, the signal's judgement of a vertical blank and its grid, which the blank
-takes back from the timer, a timer's due time and its arming again for what remains, an output's
-opening again for a new monitor or changed displays, Win32's modal loop turning nothing while a
-panic is held, and the display driver's own wait for the primary display's vertical blank, which
-needs a display: it fails in a session without one, a service's or one over SSH.
+and the capture they keep, a mouse message made of touch or the pen known by its signature, touch's
+and the pen's pointer states translated, each point's time, the size in logical pixels that a
+window comes back at as it leaves its display, the signal's judgement of a vertical blank and its
+grid, which the blank takes back from the timer, a timer's due time and its arming again for what
+remains, an output's opening again for a new monitor or changed displays, Win32's modal loop
+turning nothing while a panic is held, and the display driver's own wait for the primary display's
+vertical blank, which needs a display: it fails in a session without one, a service's or one over
+SSH. The calls of Win32 around those translations, a pointer's state read and the window's
+placement given back, no unit test makes: a touch screen, a pen and a display's scale changed are
+checked by hand ([`PLAN.md`](../../docs/PLAN.md#checks-by-hand-waiting-for-the-owner)).
 
 The window itself is tested through the host above it, by `uwui-desktop`'s `rest` tests in the
 series of compositors, X11's under Xvfb, and by its `windows` test on the desktop of CI's Windows
@@ -150,8 +167,8 @@ xdg-decoration, the cursor's shapes, the fractional scale, the viewporter and ac
 at run time, with XInput2, RandR, Present, XKB, the X resources and its loader of themed cursors,
 which brings `xcursor`; and `rustix`, the loop's poll, eventfd and timerfd, the clocks, the
 keymap's read and the machine's name. On Windows, `windows-sys`: Win32's window, messages and
-waits, each display's scale, the mouse, DWM's period, the display driver's vertical blank and the
-clock.
+waits, each display's scale, the mouse, touch and the pen's pointer messages, DWM's period, the
+display driver's vertical blank and the clock.
 
 ## Must not
 

@@ -90,8 +90,25 @@ impl<K: Eq + Hash + Copy> Fingers<K> {
         ])
     }
 
+    /// The finger of `key` cancelled, as when another window takes it: it leaves without lifting,
+    /// so that it presses nothing; nothing for a key that touches nothing.
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "Linux's protocols cancel every finger at once")
+    )]
+    pub(crate) fn cancel_one(&mut self, key: K) -> Option<Input> {
+        let finger = self.named.remove(&key)?;
+        Some(Input::PointerLeft {
+            pointer: Pointer::finger(finger),
+        })
+    }
+
     /// Every finger cancelled, as when the platform takes the touch for a gesture of its own: each
     /// leaves without lifting, so that it presses nothing, in the order they touched.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        allow(dead_code, reason = "Windows cancels each finger alone")
+    )]
     pub(crate) fn cancel(&mut self) -> Vec<Input> {
         let mut fingers: Vec<PointerId> = self.named.drain().map(|(_, finger)| finger).collect();
         fingers.sort_unstable();
@@ -189,6 +206,42 @@ mod tests {
             ]
         );
         assert!(fingers.cancel().is_empty());
+    }
+
+    #[test]
+    fn a_cancel_of_one_finger_lets_it_alone_leave_without_lifting() {
+        let mut fingers = Fingers::default();
+        fingers.down(9, [0.0, 0.0]);
+        fingers.down(3, [0.0, 0.0]);
+        assert_eq!(
+            fingers.cancel_one(9),
+            Some(Input::PointerLeft { pointer: finger(1) })
+        );
+        // Cancelled, it is told nothing more: neither a move nor a lift, nor a second cancel.
+        assert_eq!(fingers.moved(9, [1.0, 1.0]), None);
+        assert_eq!(fingers.up(9), None);
+        assert_eq!(fingers.cancel_one(9), None);
+        // The other finger stays down, and lifts as it would have.
+        assert_eq!(
+            fingers.up(3),
+            Some([
+                Input::PointerButton {
+                    pointer: finger(2),
+                    button: MouseButton::Left,
+                    state: ButtonState::Released
+                },
+                Input::PointerLeft { pointer: finger(2) },
+            ])
+        );
+        // Its key touching again is a finger named anew.
+        assert_eq!(
+            fingers.down(9, [0.0, 0.0]).inputs[1],
+            Input::PointerButton {
+                pointer: finger(3),
+                button: MouseButton::Left,
+                state: ButtonState::Pressed
+            }
+        );
     }
 
     #[test]

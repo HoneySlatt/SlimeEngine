@@ -7,9 +7,11 @@
 //!   title, its smallest size (`WM_GETMINMAXINFO`), filling its display without borders, brought to
 //!   the front or flashed for attention; its closing (`WM_CLOSE`) told to the host rather than
 //!   done. Its scale follows the display that holds it (`WM_DPICHANGED`), at the size that Windows
-//!   suggests, or still filling its display where it fills one. The system groups the windows by
-//!   their program: the application's identity is not used. A minimized window holds its signal
-//!   until it shows again.
+//!   suggests, or still filling its display where it fills one. Leaving its display, it comes back
+//!   at its place, at the size in logical pixels that it had there, at the scale of the display
+//!   that then holds it: Windows' placement keeps a size in physical pixels, which a scale changed
+//!   meanwhile would make another. The system groups the windows by their program: the
+//!   application's identity is not used. A minimized window holds its signal until it shows again.
 //! - *The loop*: Win32's messages, waited for with `MsgWaitForMultipleObjectsEx`; a wake, the
 //!   deadline and the signal each reach the window as a message of the layer's own, so that they
 //!   turn Win32's own modal loop too, while the person moves or resizes the window, or opens its
@@ -22,7 +24,12 @@
 //!   signals.
 //! - *The pointer*: the mouse's moves, buttons and wheel (`pointer`), each with its message's time,
 //!   milliseconds of the system's tick, anchored on the host's clock (`crate::anchor`); its leaving
-//!   told through `TrackMouseEvent`; its shapes, the system's cursors.
+//!   told through `TrackMouseEvent`; its shapes, the system's cursors. Touch and the pen from their
+//!   pointer messages (`touch`), each point at the performance counter's time that Windows gives
+//!   it, on the host's clock: each finger a pointer, the pen as the mouse. The layer answers those
+//!   messages, so that Windows makes no mouse message of them, and drops a mouse message that it
+//!   still marks as made of them; a touchpad's pointer, and the pointer messages of the window's
+//!   frame and of its activation, stay Windows'.
 //! - *The clock*: the performance counter, which counts sleep (`crate::clock`); a resume is told at
 //!   the first turn after it, measured against the unbiased interrupt time.
 //!
@@ -36,6 +43,7 @@
 mod pointer;
 mod signal;
 mod timer;
+mod touch;
 
 use std::any::Any;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -54,7 +62,8 @@ use slime_input::CursorShape;
 use uwui_time::{EventTime, Instant};
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ValidateRect,
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ScreenToClient,
+    ValidateRect,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{
@@ -64,25 +73,29 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
+use windows_sys::Win32::UI::Input::Pointer::{GetPointerInfo, GetPointerType, POINTER_INFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     EndMenu, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GWL_EXSTYLE, GWL_STYLE,
-    GWLP_USERDATA, GetClientRect, GetMessageTime, GetWindowLongPtrW, GetWindowPlacement, HCURSOR,
-    HTCLIENT, HWND_TOP, IDC_ARROW, IDC_IBEAM, IDC_SIZENS, IDC_SIZEWE, LoadCursorW, MINMAXINFO, MSG,
-    MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, QS_ALLINPUT,
-    RegisterClassExW, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SW_SHOWDEFAULT, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
-    SetCursor, SetForegroundWindow, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos,
-    SetWindowTextW, ShowWindow, TranslateMessage, UnregisterClassW, WINDOWPLACEMENT, WM_APP,
-    WM_CANCELMODE, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERMENULOOP,
-    WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
-    WM_NCCREATE, WM_PAINT, WM_SETCURSOR, WM_SIZE, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW,
+    GWLP_USERDATA, GetClientRect, GetMessageExtraInfo, GetMessageTime, GetWindowLongPtrW,
+    GetWindowPlacement, HCURSOR, HTCLIENT, HWND_TOP, IDC_ARROW, IDC_IBEAM, IDC_SIZENS, IDC_SIZEWE,
+    LoadCursorW, MINMAXINFO, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
+    PT_POINTER, PeekMessageW, QS_ALLINPUT, RegisterClassExW, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED,
+    SW_SHOWDEFAULT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+    SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetWindowLongPtrW,
+    SetWindowPlacement, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
+    UnregisterClassW, WINDOWPLACEMENT, WM_APP, WM_CANCELMODE, WM_CAPTURECHANGED, WM_CLOSE,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_ERASEBKGND,
+    WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_NCCREATE, WM_PAINT,
+    WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
+    WM_POINTERUPDATE, WM_SETCURSOR, WM_SIZE, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW,
     WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 
 use self::pointer::Held;
 use self::signal::Signal;
 use self::timer::{Deadlines, Poster};
+use self::touch::{Point, Pointers};
 use crate::anchor::Anchor;
 use crate::clock::{self, Suspends};
 use crate::running::{self, Turn, Waited};
@@ -125,6 +138,17 @@ fn failed(what: &str) -> Error {
     Error::new(what, std::io::Error::last_os_error())
 }
 
+/// The size in logical pixels, at `scale`, of the client area of a window `outer` physical pixels
+/// wide and high, its frame `frame` of them.
+fn logical_size(outer: [i32; 2], frame: [i32; 2], scale: f64) -> [f64; 2] {
+    [0, 1].map(|side| f64::from((outer[side] - frame[side]).max(0)) / scale)
+}
+
+/// `logical` pixels in physical ones, at `scale`, rounded.
+fn pixels_at(logical: [f64; 2], scale: f64) -> [u32; 2] {
+    logical.map(|side| (side * scale).round() as u32)
+}
+
 /// What came since the host's last turn, which the window's procedure gathers.
 #[derive(Default)]
 struct Told {
@@ -139,6 +163,8 @@ struct Told {
 struct Restore {
     style: isize,
     placement: WINDOWPLACEMENT,
+    /// The client's size in its place, in logical pixels.
+    size: [f64; 2],
 }
 
 /// The threads that post the window their messages.
@@ -171,6 +197,8 @@ struct State {
     /// Whether the mouse lies in the window, its leaving followed.
     inside: Cell<bool>,
     held: RefCell<Held>,
+    /// The fingers and the pen, from their pointer messages.
+    pointers: RefCell<Pointers>,
     /// The signal asked while minimized, asked again as the window shows.
     signal_held: Cell<bool>,
     images: Cell<u64>,
@@ -215,6 +243,7 @@ impl State {
             cursor: Cell::new(cursor),
             inside: Cell::new(false),
             held: RefCell::default(),
+            pointers: RefCell::default(),
             signal_held: Cell::new(false),
             images: Cell::new(0),
             signalled: Cell::new(None),
@@ -321,8 +350,7 @@ impl State {
 
     /// Logical pixels at the window's scale, in physical ones.
     fn physical(&self, logical: [u32; 2]) -> [u32; 2] {
-        let scale = self.scale();
-        logical.map(|side| (f64::from(side) * scale).round() as u32)
+        pixels_at(logical.map(f64::from), self.scale())
     }
 
     /// Tells the host the window's size, and how its images are drawn where that changed.
@@ -351,11 +379,18 @@ impl State {
         // SAFETY: the call reads the calling thread's last message, the one handled.
         let millis = unsafe { GetMessageTime() } as u32;
         let at = self.anchor.borrow_mut().time(millis, clock::now());
-        self.told
-            .borrow_mut()
-            .inputs
-            .push((EventTime::anchored(at), input));
-        self.pending.set(true);
+        self.tell(EventTime::anchored(at), [input]);
+    }
+
+    /// Gives the host `inputs`, each at `at`.
+    fn tell(&self, at: EventTime, inputs: impl IntoIterator<Item = Input>) {
+        let mut told = self.told.borrow_mut();
+        let before = told.inputs.len();
+        told.inputs
+            .extend(inputs.into_iter().map(|input| (at, input)));
+        if told.inputs.len() > before {
+            self.pending.set(true);
+        }
     }
 
     /// Follows the mouse's leaving the window: told at once where it lies outside already.
@@ -370,9 +405,70 @@ impl State {
         unsafe { TrackMouseEvent(&raw mut track) };
     }
 
+    /// A point of the pointer that `wparam` names, which the message `message` gives: told where it
+    /// is touch's or the pen's, and answered, so that Windows makes no mouse message of it; left to
+    /// Windows for another pointer, or one that Windows tells nothing more of.
+    fn pointer_point(&self, message: u32, wparam: WPARAM) -> Option<LRESULT> {
+        let received = clock::now();
+        let id = touch::pointer_id(wparam);
+        let mut info = POINTER_INFO::default();
+        // SAFETY: a live structure, which the call fills with the pointer's state at the message
+        // that the thread handles.
+        if unsafe { GetPointerInfo(id, &raw mut info) } == 0 {
+            return None;
+        }
+        let device = touch::device(info.pointerType)?;
+        // Where it was at its time, not where Windows predicts a finger to be.
+        let mut at = info.ptPixelLocationRaw;
+        // SAFETY: the live window, and a live point that the call moves into its client area.
+        unsafe { ScreenToClient(self.hwnd(), &raw mut at) };
+        let inputs = self.pointers.borrow_mut().point(
+            message,
+            &Point {
+                device,
+                id,
+                flags: info.pointerFlags,
+                at: [at.x as f32, at.y as f32],
+            },
+        );
+        let counted =
+            (info.PerformanceCount != 0).then(|| clock::performance_count(info.PerformanceCount));
+        self.tell(EventTime::received(received), inputs.received);
+        self.tell(touch::stamped(counted, received), inputs.timed);
+        Some(0)
+    }
+
+    /// The pointer that `wparam` names taken by the window that `lparam` names, as the system's
+    /// gestures take one: a finger cancelled, or the pen letting the mouse leave, stamped as
+    /// received, the message being sent; nothing where the window keeps it. Left to Windows for a
+    /// pointer that is neither followed nor touch's nor the pen's.
+    fn pointer_lost(&self, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+        let id = touch::pointer_id(wparam);
+        let lost = if lparam as HWND == self.hwnd() {
+            None
+        } else {
+            self.pointers.borrow_mut().lost(id)
+        };
+        if let Some(input) = lost {
+            self.tell(EventTime::received(clock::now()), [input]);
+            return Some(0);
+        }
+        let mut kind = PT_POINTER;
+        // SAFETY: a live value, which the call writes.
+        let read = unsafe { GetPointerType(id, &raw mut kind) } != 0;
+        (read && touch::device(kind).is_some()).then_some(0)
+    }
+
     /// Handles `message`; none to leave it to Windows' own handling.
     fn message(&self, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         if let Some(input) = pointer::translate(message, wparam, lparam) {
+            // The side buttons' messages ask for TRUE, the others for zero.
+            let answer = LRESULT::from(matches!(message, WM_XBUTTONDOWN | WM_XBUTTONUP));
+            // Made by Windows of touch or the pen, whose own messages the layer reads: dropped.
+            // SAFETY: the call reads the calling thread's last message, the one handled.
+            if pointer::made_of_touch_or_pen(unsafe { GetMessageExtraInfo() }) {
+                return Some(answer);
+            }
             if matches!(input, Input::PointerMoved { .. }) && !self.inside.replace(true) {
                 self.track_leaving();
             }
@@ -391,16 +487,13 @@ impl State {
                 }
                 None => {}
             }
-            // The side buttons' messages ask for TRUE, the others for zero.
-            return Some(LRESULT::from(matches!(
-                message,
-                WM_XBUTTONDOWN | WM_XBUTTONUP
-            )));
+            return Some(answer);
         }
         match message {
             WM_MOUSELEAVE => {
                 self.inside.set(false);
-                if !self.held.borrow().any() {
+                // Nor while the pen, which moves the same pointer, lies near the window.
+                if !self.held.borrow().any() && !self.pointers.borrow().pen_near() {
                     self.input(Input::PointerLeft {
                         pointer: slime_input::Pointer::MOUSE,
                     });
@@ -413,14 +506,13 @@ impl State {
                 if lparam as HWND != self.hwnd() {
                     let released = self.held.borrow_mut().release_all();
                     // Sent, not posted: no message's time is its own; stamped as received.
-                    let at = EventTime::received(clock::now());
-                    for input in released {
-                        self.told.borrow_mut().inputs.push((at, input));
-                        self.pending.set(true);
-                    }
+                    self.tell(EventTime::received(clock::now()), released);
                 }
                 Some(0)
             }
+            WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERENTER
+            | WM_POINTERLEAVE => self.pointer_point(message, wparam),
+            WM_POINTERCAPTURECHANGED => self.pointer_lost(wparam, lparam),
             WM_SETCURSOR => {
                 if u32::from((lparam & 0xFFFF) as u16) == HTCLIENT {
                     // SAFETY: a cursor that the system loaded, which lives as the process does.
@@ -634,8 +726,19 @@ impl State {
                     GetWindowPlacement(hwnd, &raw mut placement);
                     GetWindowLongPtrW(hwnd, GWL_STYLE)
                 };
+                // Its place's own size, maximized or not, at its scale; its frame, of its style.
+                let place = placement.rcNormalPosition;
+                let size = logical_size(
+                    [place.right - place.left, place.bottom - place.top],
+                    self.outer([0, 0]),
+                    self.scale(),
+                );
                 // Set before the window moves, whose size it then tells filling.
-                self.restore.set(Some(Restore { style, placement }));
+                self.restore.set(Some(Restore {
+                    style,
+                    placement,
+                    size,
+                }));
                 // SAFETY: the live window, whose style the call changes.
                 unsafe {
                     SetWindowLongPtrW(
@@ -672,11 +775,36 @@ impl State {
                             | SWP_FRAMECHANGED,
                     );
                 }
+                self.back_at(restore.size);
             }
             _ => return,
         }
         // Told even where the size stays the same.
         self.tell_size();
+    }
+
+    /// Gives the window back in its place, maximized or not, the size of `logical` pixels at the
+    /// scale of the display that holds it now, as `WM_DPICHANGED` told it, a change that its
+    /// placement's return may have sent: Windows' placement keeps a size in physical pixels.
+    fn back_at(&self, logical: [f64; 2]) {
+        let hwnd = self.hwnd();
+        let mut placement = WINDOWPLACEMENT {
+            length: u32::try_from(size_of::<WINDOWPLACEMENT>()).unwrap_or(u32::MAX),
+            ..Default::default()
+        };
+        // SAFETY: the live window, and a live structure whose size its field says.
+        if unsafe { GetWindowPlacement(hwnd, &raw mut placement) } == 0 {
+            return;
+        }
+        let [width, height] = self.outer(pixels_at(logical, self.scale()));
+        let place = &mut placement.rcNormalPosition;
+        if place.right - place.left == width && place.bottom - place.top == height {
+            return;
+        }
+        place.right = place.left + width;
+        place.bottom = place.top + height;
+        // SAFETY: the live window, given its own placement but for its size in its place.
+        unsafe { SetWindowPlacement(hwnd, &raw const placement) };
     }
 }
 
@@ -1112,6 +1240,71 @@ mod tests {
         assert_eq!(still_to_wait(Some(at(10_000)), at(10_000)), None);
         assert_eq!(still_to_wait(Some(at(10_000)), at(12_000)), None);
         assert_eq!(still_to_wait(None, at(12_000)), None);
+    }
+
+    #[test]
+    fn a_window_leaving_its_display_comes_back_at_its_logical_size_at_the_scale_then() {
+        // 800 by 600 at a scale of 1, a frame of 16 by 39 around it.
+        let size = logical_size([816, 639], [16, 39], 1.0);
+        assert_eq!(size, [800.0, 600.0]);
+        // Its display's scale changed while it filled it, or it comes back on another display.
+        assert_eq!(pixels_at(size, 1.5), [1200, 900]);
+        assert_eq!(pixels_at(size, 1.25), [1000, 750]);
+        // At the scale that it left: the same pixels, odd ones included, never one more or less.
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 3.5] {
+            for client in [[801, 601], [1003, 517], [333, 1]] {
+                let frame = [14, 31];
+                let outer = [client[0] + frame[0], client[1] + frame[1]];
+                let size = logical_size(outer, frame, scale);
+                assert_eq!(
+                    pixels_at(size, scale),
+                    client.map(|side| side as u32),
+                    "{client:?} at {scale}"
+                );
+            }
+        }
+        // 801 pixels at 1.5 are 534 logical ones: 534 at 1.
+        assert_eq!(
+            pixels_at(logical_size([801 + 14, 601 + 31], [14, 31], 1.5), 1.0),
+            [534, 401]
+        );
+        // A frame larger than the window, as Windows never gives: no size below nothing.
+        assert_eq!(logical_size([10, 10], [16, 39], 1.0), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_mouse_is_not_told_left_while_the_pen_that_moves_it_is_near() {
+        let state = State::new(std::ptr::null_mut(), None, std::ptr::null_mut());
+        let leaves = || {
+            let told = state.told.borrow();
+            told.inputs
+                .iter()
+                .filter(|(_, input)| matches!(input, Input::PointerLeft { .. }))
+                .count()
+        };
+        let pen = |message| {
+            state.pointers.borrow_mut().point(
+                message,
+                &Point {
+                    device: touch::Device::Pen,
+                    id: 3,
+                    flags: 0,
+                    at: [1.0, 2.0],
+                },
+            )
+        };
+        // The pen comes near, moving the system's cursor: the mouse's leaving that Windows tells
+        // then tells nothing, the pen's pointer being the mouse's.
+        pen(WM_POINTERENTER);
+        state.inside.set(true);
+        assert_eq!(state.message(WM_MOUSELEAVE, 0, 0), Some(0));
+        assert!(!state.inside.get(), "the mouse's leaving is followed again");
+        assert_eq!(leaves(), 0);
+        // The pen gone, the mouse alone: its leaving is told.
+        pen(WM_POINTERLEAVE);
+        assert_eq!(state.message(WM_MOUSELEAVE, 0, 0), Some(0));
+        assert_eq!(leaves(), 1);
+        assert!(state.pending.get());
     }
 
     /// A host that counts its turns, and panics in each where `panics` says.
