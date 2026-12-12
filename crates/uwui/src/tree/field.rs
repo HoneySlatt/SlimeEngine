@@ -790,8 +790,8 @@ impl Ui {
                 _ => {}
             }
         }
-        // Text typed: without the modifiers of shortcuts, as the platform has them (AltGr on
-        // Windows is Ctrl and Alt, and Option types on macOS).
+        // Text typed: without the modifiers of shortcuts, as the platform has them (Ctrl and Alt
+        // held together type as AltGr does on Windows, and Option types on macOS).
         let typed = event
             .text
             .as_deref()

@@ -30,6 +30,15 @@
 //!   messages, so that Windows makes no mouse message of them, and drops a mouse message that it
 //!   still marks as made of them; a touchpad's pointer, and the pointer messages of the window's
 //!   frame and of its activation, stay Windows'.
+//! - *The keyboard*: its messages and their characters, which `TranslateMessage` gives, turned
+//!   into keys and modifiers by the translation that every platform tests (`crate::win32_keys`),
+//!   from what `keyboard` reads of Win32: the next message, Windows' state of the modifier keys,
+//!   the layout's table, built as the window opens and again as the layout changes
+//!   (`WM_INPUTLANGCHANGE`). Each key is then handed to Windows' own handling, which keeps Alt+F4,
+//!   Alt+Space's system menu, Shift+F10's context menu and the media keys' commands; Alt alone and
+//!   F10 open no menu, their `SC_KEYMENU` answered by the layer. The focus, `WM_SETFOCUS` and
+//!   `WM_KILLFOCUS`; the keys held forgotten as it goes, and at the end of a modal loop, which takes
+//!   the keys meanwhile; at each turn, a Shift or Windows key found up told released.
 //! - *The clock*: the performance counter, which counts sleep (`crate::clock`); a resume is told at
 //!   the first turn after it, measured against the unbiased interrupt time.
 //!
@@ -40,6 +49,7 @@
 
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
 
+mod keyboard;
 mod pointer;
 mod signal;
 mod timer;
@@ -71,7 +81,7 @@ use windows_sys::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    HKL, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows_sys::Win32::UI::Input::Pointer::{GetPointerInfo, GetPointerType, POINTER_INFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -86,10 +96,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SetWindowPlacement, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
     UnregisterClassW, WINDOWPLACEMENT, WM_APP, WM_CANCELMODE, WM_CAPTURECHANGED, WM_CLOSE,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_ERASEBKGND,
-    WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_NCCREATE, WM_PAINT,
-    WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
-    WM_POINTERUPDATE, WM_SETCURSOR, WM_SIZE, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW,
-    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KILLFOCUS,
+    WM_NCCREATE, WM_PAINT, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER,
+    WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE,
+    WM_SYSCOMMAND, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_POPUP,
+    WS_VISIBLE,
 };
 
 use self::pointer::Held;
@@ -100,6 +111,10 @@ use crate::anchor::Anchor;
 use crate::clock::{self, Suspends};
 use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
+use crate::win32_keys::{
+    Keys, Keystroke, Layout, Stamp, WM_CHAR, WM_DEADCHAR, WM_KEYDOWN, WM_KEYUP, WM_SYSCHAR,
+    WM_SYSDEADCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, keeps_the_menu_closed,
+};
 use crate::{Activation, Configured, Control, Drawn, Error, Happened, Input, Opening, Window};
 
 /// The layer's own messages: another thread woke the loop, the signal came, the deadline passed.
@@ -199,6 +214,10 @@ struct State {
     held: RefCell<Held>,
     /// The fingers and the pen, from their pointer messages.
     pointers: RefCell<Pointers>,
+    /// The keyboard: the focus, the modifiers told, the keys held, what waits for its characters.
+    keys: RefCell<Keys>,
+    /// The table of the layout that the window's thread types with.
+    layout: RefCell<Layout>,
     /// The signal asked while minimized, asked again as the window shows.
     signal_held: Cell<bool>,
     images: Cell<u64>,
@@ -244,6 +263,8 @@ impl State {
             inside: Cell::new(false),
             held: RefCell::default(),
             pointers: RefCell::default(),
+            keys: RefCell::default(),
+            layout: RefCell::default(),
             signal_held: Cell::new(false),
             images: Cell::new(0),
             signalled: Cell::new(None),
@@ -285,6 +306,13 @@ impl State {
         if resumed.is_some() {
             self.anchor.borrow_mut().reset();
         }
+        // A Shift or Windows key whose release Windows merged with the other Shift's, or a hotkey
+        // took.
+        let mut found = Vec::new();
+        self.keys
+            .borrow_mut()
+            .turn(keyboard::key_state(), &self.layout.borrow(), &mut found);
+        self.tell_keys(found);
         self.pending.set(false);
         let told = std::mem::take(&mut *self.told.borrow_mut());
         let asks = self.asks.get();
@@ -391,6 +419,58 @@ impl State {
         if told.inputs.len() > before {
             self.pending.set(true);
         }
+    }
+
+    /// Gives the host what the keyboard told, each at its message's time, anchored, or as received.
+    fn tell_keys(&self, told: Vec<(Stamp, Input)>) {
+        let received = clock::now();
+        for (stamp, input) in told {
+            let at = match stamp {
+                Stamp::Message(millis) => {
+                    EventTime::anchored(self.anchor.borrow_mut().time(millis, received))
+                }
+                Stamp::Received => EventTime::received(received),
+            };
+            self.tell(at, [input]);
+        }
+    }
+
+    /// Gives the keyboard's message `message` to its translation, with what it reads of Win32:
+    /// Windows' state of the keys and the message's time before the next message is read, which
+    /// may run a message that another thread sent, so that no borrow is held across it.
+    fn keystroke(&self, message: u32, wparam: WPARAM, lparam: LPARAM) {
+        // SAFETY: the call reads the calling thread's last message, the one handled.
+        let time = unsafe { GetMessageTime() } as u32;
+        let state = keyboard::key_state();
+        let next = keyboard::next(self.hwnd());
+        let stroke = Keystroke {
+            message,
+            wparam: wparam as u32,
+            lparam: lparam as u32,
+            time,
+        };
+        let mut told = Vec::new();
+        self.keys.borrow_mut().message(
+            stroke,
+            next,
+            state,
+            &self.layout.borrow(),
+            keyboard::scan_of,
+            &mut told,
+        );
+        self.tell_keys(told);
+    }
+
+    /// The window took the keyboard's focus, or lost it.
+    fn focus(&self, focused: bool) {
+        let mut told = Vec::new();
+        self.keys.borrow_mut().focus(
+            focused,
+            keyboard::key_state(),
+            &self.layout.borrow(),
+            &mut told,
+        );
+        self.tell_keys(told);
     }
 
     /// Follows the mouse's leaving the window: told at once where it lies outside already.
@@ -587,6 +667,38 @@ impl State {
             }
             WM_EXITSIZEMOVE | WM_EXITMENULOOP => {
                 self.modal.set(self.modal.get().saturating_sub(1));
+                // The loop took the keys meanwhile, their releases among them.
+                let mut told = Vec::new();
+                self.keys.borrow_mut().modal_ended(
+                    keyboard::key_state(),
+                    &self.layout.borrow(),
+                    &mut told,
+                );
+                self.tell_keys(told);
+                None
+            }
+            // Each key is handed to Windows' own handling too: Alt+F4, Alt+Space, Shift+F10's
+            // context menu, the media keys' commands, Alt+Tab's switch.
+            WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP | WM_CHAR | WM_DEADCHAR
+            | WM_SYSCHAR | WM_SYSDEADCHAR => {
+                self.keystroke(message, wparam, lparam);
+                None
+            }
+            // Alt alone and F10 reach the program and open no menu, Alt with a letter does not
+            // beep; Alt+Space opens the system's menu still.
+            WM_SYSCOMMAND if keeps_the_menu_closed(wparam as u32, lparam as u32) => Some(0),
+            WM_SETFOCUS => {
+                self.focus(true);
+                None
+            }
+            WM_KILLFOCUS => {
+                self.focus(false);
+                None
+            }
+            WM_INPUTLANGCHANGE => {
+                // Its parameter is the new layout.
+                *self.layout.borrow_mut() = keyboard::table(lparam as HKL);
+                self.keys.borrow_mut().layout_changed();
                 None
             }
             // The swap chain draws all of the window: nothing to erase or paint.
@@ -1077,6 +1189,8 @@ impl Platform {
                 .map_err(|cause| Error::new("the deadlines' thread", cause))?,
         };
         let _ = state.threads.set(threads);
+        // Before the window shows, which gives it the focus and the keys.
+        *state.layout.borrow_mut() = keyboard::table(keyboard::current());
         if opening.fullscreen {
             state.set_fullscreen(true);
         }

@@ -21,8 +21,10 @@
 //! at once or one by one (`fingers`), and the wakes of other threads and the termination signals
 //! (`wake`). Linux has two layers, Wayland's (`wayland`) and X11's (`x11`), which share the loop's
 //! wait (`wait`), the host's clock (`clock`) and the keyboard's code of libxkbcommon (`xkb`).
-//! Windows has its own, on Win32 (`windows`), which shares the clock. macOS has its own at M6d.7d,
-//! and [`run`] there says that it has none.
+//! Windows has its own, on Win32 (`windows`), which shares the clock; its keyboard's translation
+//! (`win32_keys`) knows Win32 by its numbers alone, so that every platform tests it
+//! (`docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md`).
+//! macOS has its own at M6d.7d, and [`run`] there says that it has none.
 //!
 //! Its name is provisional, until M6d.10a names uwui's crates. It is public nowhere but to
 //! `uwui-desktop`, which `scripts/check.sh` checks, with its other rule: it depends on neither
@@ -55,6 +57,13 @@ mod running;
     allow(dead_code, reason = "no windowing layer drives the core here yet")
 )]
 mod wake;
+// Windows' keyboard, a translation that knows Win32 by its numbers: compiled and tested on every
+// platform, used by Windows' layer alone.
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "Windows' layer alone gives its messages")
+)]
+mod win32_keys;
 
 #[cfg(any(target_os = "linux", windows))]
 mod clock;
@@ -75,9 +84,27 @@ use std::time::Duration;
 
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 use slime_input::{
-    ButtonState, CursorShape, KeyEvent, Modifiers, MouseButton, Pointer, ScrollDelta,
+    ButtonState, CursorShape, KeyEvent, Modifiers, MouseButton, NamedKey, Pointer, ScrollDelta,
 };
 use uwui_time::{EventTime, Instant};
+
+/// The text of a named key's press, the same on every platform ([`KeyEvent::text`]): Space's own,
+/// which `space` gives, as a dead key before it changes it; Enter's, Tab's, Backspace's and
+/// Escape's control characters; none for the others.
+#[cfg_attr(
+    not(any(target_os = "linux", windows)),
+    allow(dead_code, reason = "no windowing layer gives keys here yet")
+)]
+fn named_text(named: NamedKey, space: impl FnOnce() -> Option<String>) -> Option<String> {
+    match named {
+        NamedKey::Space => space(),
+        NamedKey::Enter => Some("\r".to_owned()),
+        NamedKey::Tab => Some("\t".to_owned()),
+        NamedKey::Backspace => Some("\u{8}".to_owned()),
+        NamedKey::Escape => Some("\u{1b}".to_owned()),
+        _ => None,
+    }
+}
 
 /// How the window opens.
 #[derive(Clone, Debug, PartialEq, Eq)]

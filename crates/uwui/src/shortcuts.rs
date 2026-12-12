@@ -169,8 +169,8 @@ impl Platform {
     }
 
     /// Whether a key pressed with `modifiers` held types its text in a field: without the
-    /// modifiers of shortcuts. On Windows, Ctrl and Alt together are AltGr, which types; on macOS,
-    /// Option types.
+    /// modifiers of shortcuts. AltGr holds neither Ctrl nor Alt; Ctrl and Alt held together type
+    /// as AltGr does on Windows; on macOS, Option types.
     pub(crate) fn types(self, modifiers: Modifiers) -> bool {
         match self {
             Self::Mac => !modifiers.control && !modifiers.super_key,

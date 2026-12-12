@@ -665,8 +665,8 @@ fn ctrl_reads_a_letter_of_another_script_by_its_place_and_altgr_types() {
     cyrillic.physical = KeyCode::KeyZ;
     chord(&mut ui, control(), &cyrillic);
     assert_eq!(ui.field_text(field), Some(""));
-    // Ctrl and Alt together, as AltGr gives them on Windows: the character typed, on Windows and
-    // on Linux alike.
+    // Ctrl and Alt held together, which type as AltGr does on Windows, AltGr itself holding
+    // neither: the character typed, on Windows and on Linux alike.
     let mut altgr = control();
     altgr.alt = true;
     assert!(chord(&mut ui, altgr, &typed("@")));

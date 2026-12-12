@@ -321,7 +321,12 @@ impl Keyboard {
         };
         let text = if pressed {
             match (&logical, composed) {
-                (Key::Named(named), composed) => named_text(*named, composed, plain),
+                // Space's own, or the dead key's character that it composes.
+                (Key::Named(named), composed) => crate::named_text(*named, || match composed {
+                    Composed::Text(text) => Some(text),
+                    Composed::Composing | Composed::Cancelled => None,
+                    Composed::Nothing => plain().or_else(|| Some(" ".to_owned())),
+                }),
                 (_, Composed::Text(text)) => Some(text),
                 (_, Composed::Composing | Composed::Cancelled) => None,
                 (_, Composed::Nothing) => plain(),
@@ -622,27 +627,6 @@ fn text_of(buffer: &[u8], written: i32) -> Option<String> {
     let text = buffer[..length].split(|&byte| byte == 0).next()?;
     let text = std::str::from_utf8(text).ok()?;
     (!text.is_empty()).then(|| text.to_owned())
-}
-
-/// The text of a named key's press, the same on every platform: Space's own, or the dead key's
-/// character that it composes; four keys' control characters; none for the others.
-fn named_text(
-    named: NamedKey,
-    composed: Composed,
-    plain: impl FnOnce() -> Option<String>,
-) -> Option<String> {
-    match named {
-        NamedKey::Space => match composed {
-            Composed::Text(text) => Some(text),
-            Composed::Composing | Composed::Cancelled => None,
-            Composed::Nothing => plain().or_else(|| Some(" ".to_owned())),
-        },
-        NamedKey::Enter => Some("\r".to_owned()),
-        NamedKey::Tab => Some("\t".to_owned()),
-        NamedKey::Backspace => Some("\u{8}".to_owned()),
-        NamedKey::Escape => Some("\u{1b}".to_owned()),
-        _ => None,
-    }
 }
 
 /// The named key of `keysym`, if the engine names it.

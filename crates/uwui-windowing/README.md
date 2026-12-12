@@ -90,20 +90,28 @@ onto it.
   the primary button, a finger or the pen that another window takes or that Windows cancels
   leaving without a release, those messages answered so that Windows makes no mouse message of
   them, and a mouse message that it still marks as made of them dropped; a touchpad's pointer left
-  to Windows, which gives it as the mouse; the system's cursors; the host's clock, the
-  performance counter, which counts sleep, against the unbiased interrupt time, a resume told at
-  the first turn after it
+  to Windows, which gives it as the mouse; the system's cursors; the keys, from their messages,
+  their text from `TranslateMessage`'s, the person's layout read into a table through
+  `ToUnicodeEx` without touching the system's dead key, again as it changes, dead keys, AltGr told
+  neither Control nor Alt, its Control that Windows adds left untold, both Shift keys apart, the
+  modifiers from Windows' own state of each key, Alt and F10 kept from the system's menu but
+  Alt+Space, the focus; the host's clock, the performance counter, which counts sleep, against the
+  unbiased interrupt time, a resume told at the first turn after it
   ([ADR-0318](../../docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)).
-  Its keys and focus come at M6d.7c2; the images' times, a covered window and the resume's own
-  notice at M6d.7c3.
+  The images' times, a covered window and the resume's own notice come at M6d.7c3.
+- Holds the translation of Windows' keyboard (`win32_keys`), which knows Win32 by its numbers
+  alone, so that every platform compiles and tests it: Win32's messages of the keys, Windows'
+  state of the modifier keys at each and the layout's table in, `slime-input`'s keys, modifiers
+  and focus out.
 - Holds the keyboard's code of libxkbcommon, Linux's (`xkb`): the platform's keymap, as a text on
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' keyboard (M6d.7c2), its images' times, a covered window
-and the resume's notice (M6d.7c3); macOS (M6d.7d), where `run` says that it has no layer; a
-stylus, through `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first
-stage; the clipboard and input methods (M6d.8).
+What waits for its milestone: Windows' images' times, a covered window and the resume's notice
+(M6d.7c3); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
+`zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
+and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
+key's ([`debt.md`](../../docs/debt.md)).
 
 ## Entry points
 
@@ -111,7 +119,11 @@ stage; the clipboard and input methods (M6d.8).
 
 ## Tests
 
-`cargo test -p uwui-windowing` runs the core's tests on every platform, and on Linux the
+`cargo test -p uwui-windowing` runs the core's tests on every platform, and the translation of
+Windows' keyboard, on layouts that the tests write: dead keys, AltGr and its Control, both Shift
+keys, the repeats, the scan codes' exceptions, a program's characters and their surrogates, the
+keys that Windows tells by their release alone, text without a press, Alt+Space and Alt+F4, the
+focus, the modifiers, and the keys found up at a turn. On Linux, it runs the
 keyboard's, on layouts that libxkbcommon compiles from its rules, and the translation of the
 compositor's pointer, touch and keyboard events, without a compositor; X11's pointer, its wheel,
 keys, focus, touch, scale, cursor's theme, its frames' signal and the display's period, without
@@ -125,9 +137,12 @@ developer's: each runs itself again in a process of its own whose `XCOMPOSEFILE`
 On Windows, the same command runs the core's tests, the clock's, the mouse's messages translated
 and the capture they keep, a mouse message made of touch or the pen known by its signature, touch's
 and the pen's pointer states translated, each point's time, the size in logical pixels that a
-window comes back at as it leaves its display, the signal's judgement of a vertical blank and its
-grid, which the blank takes back from the timer, a timer's due time and its arming again for what
-remains, an output's opening again for a new monitor or changed displays, Win32's modal loop
+window comes back at as it leaves its display, the keyboard's translation's numbers checked
+against `windows-sys`'s, the tables of the French, German and United States' layouts, each loaded
+without being made the person's and unloaded where the session did not hold it before, the French
+one's dead `^`, the German one's AltGr and its `@`, the signal's judgement of a vertical blank and
+its grid, which the blank takes back from the timer, a timer's due time and its arming again for
+what remains, an output's opening again for a new monitor or changed displays, Win32's modal loop
 turning nothing while a panic is held, and the display driver's own wait for the primary display's
 vertical blank, which needs a display: it fails in a session without one, a service's or one over
 SSH. The calls of Win32 around those translations, a pointer's state read and the window's
@@ -167,8 +182,8 @@ xdg-decoration, the cursor's shapes, the fractional scale, the viewporter and ac
 at run time, with XInput2, RandR, Present, XKB, the X resources and its loader of themed cursors,
 which brings `xcursor`; and `rustix`, the loop's poll, eventfd and timerfd, the clocks, the
 keymap's read and the machine's name. On Windows, `windows-sys`: Win32's window, messages and
-waits, each display's scale, the mouse, touch and the pen's pointer messages, DWM's period, the
-display driver's vertical blank and the clock.
+waits, each display's scale, the mouse, touch and the pen's pointer messages, the keyboard and its
+layouts, DWM's period, the display driver's vertical blank and the clock.
 
 ## Must not
 
