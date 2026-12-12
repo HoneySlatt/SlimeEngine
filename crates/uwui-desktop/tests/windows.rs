@@ -15,6 +15,15 @@
 //! makes the window cover its display without a frame; pressed again, it brings the window back,
 //! framed, at its place and size.
 //!
+//! Another shows the example's endless bar of progress, which draws a frame at each refresh, then
+//! tells its window that its session is locked, as Windows' `WM_WTSSESSION_CHANGE` does, then has
+//! the example cloak its own window, as Windows cloaks one on another virtual desktop: its frames
+//! stop while either hides it, and run again once it shows. A suspend and a resume told a second
+//! and a half apart, as Windows' `WM_POWERBROADCAST` tells them, write `resumed after 1 s`. The
+//! session's end, `WM_QUERYENDSESSION` answered yes, then `WM_ENDSESSION`, writes `stopped` and
+//! ends the process with success, the application never dropped; told as an installer's Restart
+//! Manager tells it, it ends the run as a close does, without asking the application.
+//!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
 //! long each took, `lose device: drawn again in 120 ms`. The last two run the blank window,
@@ -76,6 +85,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SM_CYSCREEN, SPI_GETDRAGFULLWINDOWS, SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE,
     SWP_NOZORDER, SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE, TOUCH_MASK_CONTACTAREA,
     TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WS_CAPTION, WS_POPUP,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    ENDSESSION_CLOSEAPP, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, SMTO_ABORTIFHUNG,
+    SendMessageTimeoutW, WM_ENDSESSION, WM_POWERBROADCAST, WM_QUERYENDSESSION,
+    WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
@@ -579,6 +593,43 @@ impl Example {
                 return;
             }
         }
+    }
+
+    /// Posts its window `message`, with parameters that hold no pointer.
+    fn post(&self, message: u32, wparam: usize, lparam: isize) {
+        let window = window_of(self.pid());
+        // SAFETY: the example's window, given a message without pointers.
+        let posted = unsafe { PostMessageW(window, message, wparam, lparam) };
+        assert_ne!(posted, 0, "the message {message:#x} was not posted");
+    }
+
+    /// Sends its window `message`, with parameters that hold no pointer, as Windows sends the
+    /// session's: its answer, none where the window did not answer within 10 s, as when its process
+    /// ended while it handled the message.
+    fn send(&self, message: u32, wparam: usize, lparam: isize) -> Option<isize> {
+        let window = window_of(self.pid());
+        let mut answer = 0;
+        // SAFETY: the example's window, given a message without pointers, and an answer to fill.
+        let sent = unsafe {
+            SendMessageTimeoutW(
+                window,
+                message,
+                wparam,
+                lparam,
+                SMTO_ABORTIFHUNG,
+                10_000,
+                &raw mut answer,
+            )
+        };
+        (sent != 0).then_some(answer as isize)
+    }
+
+    /// How many frames it draws in `span`, once `settle` passed.
+    fn frames_in(&self, settle: Duration, span: Duration) -> usize {
+        std::thread::sleep(settle);
+        let before = self.frames();
+        std::thread::sleep(span);
+        self.frames() - before
     }
 
     /// Asks its window to close, as its close button does.
@@ -1173,4 +1224,128 @@ fn the_blank_window_opens_filling_its_display_without_borders() {
     example.close();
     let (success, _) = example.ended();
     assert!(success, "the blank window did not end with status 0");
+}
+
+/// How long a window given a reason to hide takes to hold its frames: the frame that awaits its
+/// signal waits for it 100 ms at most, the host's longest wait for a signal, then one frame checks.
+const HOLDS: Duration = Duration::from_millis(500);
+
+/// The span over which a window's frames are counted.
+const COUNTED: Duration = Duration::from_secs(1);
+
+/// The fewest frames a second that an endless bar of progress draws on the runner: the display
+/// refreshes 60 times a second.
+const SPINNING: usize = 10;
+
+#[test]
+fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
+    let mut example = Example::start("hidden", &["--commands"]);
+    window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    let before = example.frames();
+    example.command("spin", "spinning");
+    example.drawn_after(before, "the bar of progress");
+    let spinning = example.frames_in(Duration::ZERO, COUNTED);
+    println!("hidden: {spinning} frames a second shown");
+    assert!(
+        spinning >= SPINNING,
+        "the bar of progress drew {spinning} frames in {COUNTED:?}"
+    );
+
+    // Its session locked, then unlocked.
+    example.post(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK as usize, 0);
+    let locked = example.frames_in(HOLDS, COUNTED);
+    println!("hidden: {locked} frames a second locked");
+    assert!(
+        locked <= 1,
+        "the window drew {locked} frames while its session was locked"
+    );
+    let before = example.frames();
+    example.post(WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK as usize, 0);
+    example.drawn_after(before, "the session unlocked");
+    let unlocked = example.frames_in(Duration::ZERO, COUNTED);
+    assert!(
+        unlocked >= SPINNING,
+        "the window drew {unlocked} frames in {COUNTED:?} once unlocked"
+    );
+
+    // Cloaked by the program, then shown: Windows tells the cloak's events of every process.
+    example.command("cloak", "cloaking");
+    let cloaked = example.frames_in(HOLDS, COUNTED);
+    println!("hidden: {cloaked} frames a second cloaked");
+    assert!(
+        cloaked <= 1,
+        "the window drew {cloaked} frames while cloaked"
+    );
+    let before = example.frames();
+    example.command("uncloak", "uncloaking");
+    example.drawn_after(before, "the window uncloaked");
+    let shown = example.frames_in(Duration::ZERO, COUNTED);
+    assert!(
+        shown >= SPINNING,
+        "the window drew {shown} frames in {COUNTED:?} once uncloaked"
+    );
+
+    example.close();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+}
+
+#[test]
+fn a_resume_that_windows_tells_is_told_at_once_from_its_suspends_notice() {
+    let example = Example::start("resume", &[]);
+    window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    // The clocks go alike, as they may on Modern Standby: the time since the suspend's notice.
+    example.post(WM_POWERBROADCAST, PBT_APMSUSPEND as usize, 0);
+    std::thread::sleep(Duration::from_millis(1500));
+    example.post(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC as usize, 0);
+    example.told_within_ten_seconds("resumed after 1 s", "the resume was not told");
+    example.close();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+}
+
+#[test]
+fn the_sessions_end_stops_the_application_and_ends_the_process() {
+    let example = Example::start("session-end", &[]);
+    window_of(example.pid());
+    assert_eq!(
+        example.send(WM_QUERYENDSESSION, 0, 0),
+        Some(1),
+        "the session's end was held back"
+    );
+    // The process ends within the message: no answer comes.
+    let answer = example.send(WM_ENDSESSION, 1, 0);
+    let (success, lines) = example.ended();
+    println!("session's end: answered {answer:?}");
+    assert!(success, "the process did not end with success");
+    assert_eq!(
+        lines,
+        ["stopped"].map(str::to_owned).to_vec(),
+        "the application was not stopped alone, without being asked nor dropped"
+    );
+}
+
+#[test]
+fn an_installers_end_of_the_application_ends_its_run_as_a_close_does() {
+    let example = Example::start("restart-manager", &[]);
+    window_of(example.pid());
+    assert_eq!(
+        example.send(WM_QUERYENDSESSION, 0, ENDSESSION_CLOSEAPP as isize),
+        Some(1)
+    );
+    assert_eq!(
+        example.send(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as isize),
+        Some(0)
+    );
+    assert_eq!(
+        example.ended(),
+        (true, ["stopped", "dropped"].map(str::to_owned).to_vec()),
+        "the application was not stopped, then dropped, with success"
+    );
 }

@@ -122,6 +122,10 @@ impl Handler for Recorder {
     }
 
     fn closing(&mut self) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
 }
 
 /// Waits for the server to have let go of the connections that the test before closed: Xvfb
@@ -514,6 +518,10 @@ impl Handler for Host {
     }
 
     fn closing(&mut self) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
 }
 
 /// The driver's side: what it presented, and the notices it saw, each (kind, serial, msc).
@@ -1283,6 +1291,10 @@ impl Handler for Sleeper {
     }
 
     fn closing(&mut self) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
 }
 
 /// A window at rest, the pointer far from it: a click on another window, here the root, is
@@ -1684,6 +1696,10 @@ impl Handler for Busy {
     }
 
     fn closing(&mut self) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
 }
 
 /// A window manager's ping that comes while the host is busy in a turn, after which it waits for
@@ -1896,6 +1912,10 @@ impl Handler for Waiter {
     }
 
     fn closing(&mut self) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
 }
 
 /// The window manager's close button, `WM_DELETE_WINDOW`, while the host waits for nothing: the
@@ -2079,6 +2099,10 @@ impl Handler for ExposureWaiter {
     }
 
     fn closing(&mut self) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
 }
 
 /// Another client's window moved over part of the window, as where no compositor keeps its image:
@@ -2526,6 +2550,10 @@ impl Handler for BusyRecorder {
     }
 
     fn closing(&mut self) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
 }
 
 /// Runs a window whose host, once at rest, is busy in one turn of 800 ms: `scenario` runs on

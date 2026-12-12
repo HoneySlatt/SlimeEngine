@@ -11,7 +11,13 @@
 //!   at its place, at the size in logical pixels that it had there, at the scale of the display
 //!   that then holds it: Windows' placement keeps a size in physical pixels, which a scale changed
 //!   meanwhile would make another. The system groups the windows by their program: the
-//!   application's identity is not used. A minimized window holds its signal until it shows again.
+//!   application's identity is not used.
+//! - *Its life* (`life`): a window hidden, minimized, cloaked, its session locked or its display
+//!   off, holds its signal until it shows again; Windows' notice of a resume turns the loop at once.
+//!   The session's end is never held back: `WM_QUERYENDSESSION` is answered yes, and
+//!   `WM_ENDSESSION` gives the host its last call, [`Turn::session_ends`], within the message,
+//!   then ends the process, but for an installer's Restart Manager, whose end ends the run
+//!   (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
 //! - *The loop*: Win32's messages, waited for with `MsgWaitForMultipleObjectsEx`; a wake, the
 //!   deadline and the signal each reach the window as a message of the layer's own, so that they
 //!   turn Win32's own modal loop too, while the person moves or resizes the window, or opens its
@@ -40,7 +46,8 @@
 //!   `WM_KILLFOCUS`; the keys held forgotten as it goes, and at the end of a modal loop, which takes
 //!   the keys meanwhile; at each turn, a Shift or Windows key found up told released.
 //! - *The clock*: the performance counter, which counts sleep (`crate::clock`); a resume is told at
-//!   the first turn after it, measured against the unbiased interrupt time.
+//!   the turn that Windows' notice of it starts, or at the first turn after it, measured against
+//!   the unbiased interrupt time, else from Windows' notice of the suspend.
 //!
 //! Every value of the window lives in [`State`], which the window's procedure reaches through the
 //! window's own data, and which changes only through cells: the procedure runs within the layer's
@@ -50,6 +57,7 @@
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
 
 mod keyboard;
+mod life;
 mod pointer;
 mod signal;
 mod timer;
@@ -76,6 +84,9 @@ use windows_sys::Win32::Graphics::Gdi::{
     ValidateRect,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
+use windows_sys::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
+use windows_sys::Win32::UI::Accessibility::HWINEVENTHOOK;
 use windows_sys::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
     SetProcessDpiAwarenessContext,
@@ -85,24 +96,27 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::Input::Pointer::{GetPointerInfo, GetPointerType, POINTER_INFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    EndMenu, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GWL_EXSTYLE, GWL_STYLE,
-    GWLP_USERDATA, GetClientRect, GetMessageExtraInfo, GetMessageTime, GetWindowLongPtrW,
-    GetWindowPlacement, HCURSOR, HTCLIENT, HWND_TOP, IDC_ARROW, IDC_IBEAM, IDC_SIZENS, IDC_SIZEWE,
-    LoadCursorW, MINMAXINFO, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
-    PT_POINTER, PeekMessageW, QS_ALLINPUT, RegisterClassExW, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED,
-    SW_SHOWDEFAULT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
-    SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPlacement, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
-    UnregisterClassW, WINDOWPLACEMENT, WM_APP, WM_CANCELMODE, WM_CAPTURECHANGED, WM_CLOSE,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_ERASEBKGND,
-    WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KILLFOCUS,
-    WM_NCCREATE, WM_PAINT, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER,
-    WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE,
-    WM_SYSCOMMAND, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_POPUP,
-    WS_VISIBLE,
+    CHILDID_SELF, CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
+    DispatchMessageW, ENDSESSION_CLOSEAPP, EndMenu, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO,
+    FlashWindowEx, GWL_EXSTYLE, GWL_STYLE, GWLP_USERDATA, GetClientRect, GetMessageExtraInfo,
+    GetMessageTime, GetWindowLongPtrW, GetWindowPlacement, HCURSOR, HTCLIENT, HWND_TOP, IDC_ARROW,
+    IDC_IBEAM, IDC_SIZENS, IDC_SIZEWE, LoadCursorW, MINMAXINFO, MSG, MWMO_INPUTAVAILABLE,
+    MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+    PBT_POWERSETTINGCHANGE, PM_REMOVE, PT_POINTER, PeekMessageW, QS_ALLINPUT, RegisterClassExW,
+    SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SW_SHOWDEFAULT, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetCursor,
+    SetForegroundWindow, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, SetWindowTextW,
+    ShowWindow, TranslateMessage, UnregisterClassW, WINDOWPLACEMENT, WM_APP, WM_CANCELMODE,
+    WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP,
+    WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
+    WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_POINTERCAPTURECHANGED,
+    WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE,
+    WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE, WM_SYSCOMMAND,
+    WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_POPUP,
+    WS_VISIBLE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
+use self::life::{Hidden, Hiding, Notices};
 use self::pointer::Held;
 use self::signal::Signal;
 use self::timer::{Deadlines, Poster};
@@ -204,6 +218,12 @@ struct State {
     /// How the window's images were last told drawn.
     drawn: Cell<Drawn>,
     minimized: Cell<bool>,
+    /// The reasons that hide the window, which then holds its signal.
+    hiding: Cell<Hiding>,
+    /// The window's registrations for the system's notices, undone before it goes.
+    notices: RefCell<Option<Notices>>,
+    /// Whether the session's end was handled, once for the process.
+    session_ended: Cell<bool>,
     /// The smallest size asked, in logical pixels.
     min_size: Cell<Option<[u32; 2]>>,
     /// Set while the window fills its display.
@@ -218,7 +238,7 @@ struct State {
     keys: RefCell<Keys>,
     /// The table of the layout that the window's thread types with.
     layout: RefCell<Layout>,
-    /// The signal asked while minimized, asked again as the window shows.
+    /// The signal asked while the window is hidden, asked again as it shows.
     signal_held: Cell<bool>,
     images: Cell<u64>,
     /// When the signal last came, not yet told.
@@ -257,6 +277,9 @@ impl State {
                 scale: 1.0,
             }),
             minimized: Cell::new(false),
+            hiding: Cell::new(Hiding::default()),
+            notices: RefCell::new(None),
+            session_ended: Cell::new(false),
             min_size: Cell::new(min_size),
             restore: Cell::new(None),
             cursor: Cell::new(cursor),
@@ -328,6 +351,65 @@ impl State {
             exposed: false,
             resumed,
         }
+    }
+
+    /// Tells that `reason` hides the window, or no longer does: the signal asked while it was hidden
+    /// is asked again once nothing hides it.
+    fn hide(&self, reason: Hidden, hides: bool) {
+        let was = self.hiding.get();
+        let now = was.with(reason, hides);
+        self.hiding.set(now);
+        if was.hides()
+            && !now.hides()
+            && self.signal_held.take()
+            && let Some(threads) = self.threads()
+        {
+            threads.signal.ask();
+        }
+    }
+
+    /// The session ends, as `WM_ENDSESSION` tells, ending it or not, with its `flags`: the host's
+    /// last call, a reason given to Windows' screen of the programs that hold the end back while it
+    /// runs, then the process's end with its status; but for an installer's Restart Manager, whose
+    /// end ends the run. Once for the process; told while the host is not lent to the procedure,
+    /// within its own turn, the end is logged and left to Windows.
+    fn session_ends(&self, ending: bool, flags: LPARAM) -> LRESULT {
+        if !ending || self.session_ended.replace(true) {
+            return 0;
+        }
+        let Some(mut host) = self.host.get() else {
+            tracing::warn!(
+                "the session ends within the host's turn: the application is not stopped"
+            );
+            return 0;
+        };
+        if self.turning.get() || self.ended.get() || self.panic.borrow().is_some() {
+            tracing::warn!(
+                "the session ends within the host's turn: the application is not stopped"
+            );
+            return 0;
+        }
+        let reason = wide("Saving its work");
+        // SAFETY: the live window, on its own thread, and a reason ended by a null that lives
+        // during the call.
+        unsafe { ShutdownBlockReasonCreate(self.hwnd(), reason.as_ptr()) };
+        let status = {
+            self.turning.set(true);
+            let _turning = Turning(self);
+            // SAFETY: the host is lent by the layer's wait, which this procedure runs within, and
+            // which uses it not while it lends it; no turn runs now to hold it.
+            unsafe { host.as_mut() }.session_ends()
+        };
+        // SAFETY: the live window, on its own thread.
+        unsafe { ShutdownBlockReasonDestroy(self.hwnd()) };
+        if flags as u32 & ENDSESSION_CLOSEAPP != 0 {
+            self.ended.set(true);
+            if self.modal.get() > 0 {
+                self.end_modal();
+            }
+            return 0;
+        }
+        std::process::exit(status);
     }
 
     /// Arms the deadline, none to disarm it.
@@ -608,14 +690,9 @@ impl State {
             }
             WM_SIZE => {
                 let minimized = wparam == SIZE_MINIMIZED as usize;
-                let was = self.minimized.replace(minimized);
+                self.minimized.set(minimized);
+                self.hide(Hidden::Minimized, minimized);
                 if !minimized {
-                    if was
-                        && self.signal_held.take()
-                        && let Some(threads) = self.threads()
-                    {
-                        threads.signal.ask();
-                    }
                     self.tell_size();
                 }
                 Some(0)
@@ -730,6 +807,35 @@ impl State {
                 }
                 Some(0)
             }
+            WM_POWERBROADCAST => {
+                match wparam as u32 {
+                    PBT_APMSUSPEND => self.suspends.borrow_mut().suspending(),
+                    PBT_APMRESUMEAUTOMATIC => {
+                        self.suspends.borrow_mut().notified();
+                        self.pending.set(true);
+                    }
+                    PBT_POWERSETTINGCHANGE if lparam != 0 => {
+                        // SAFETY: Windows gives the setting that changed, live during the message.
+                        let setting = unsafe { &*(lparam as *const POWERBROADCAST_SETTING) };
+                        if let Some(shown) = life::display_shown(setting) {
+                            self.hide(Hidden::DisplayOff, !shown);
+                        }
+                    }
+                    _ => {}
+                }
+                Some(1)
+            }
+            WM_WTSSESSION_CHANGE => {
+                match wparam as u32 {
+                    WTS_SESSION_LOCK => self.hide(Hidden::Locked, true),
+                    WTS_SESSION_UNLOCK => self.hide(Hidden::Locked, false),
+                    _ => {}
+                }
+                Some(0)
+            }
+            // Never held back: the application's `stop` comes at the end itself.
+            WM_QUERYENDSESSION => Some(1),
+            WM_ENDSESSION => Some(self.session_ends(wparam != 0, lparam)),
             WM_DISPLAYCHANGE => {
                 // A display's mode or the displays changed: the signal reads its period again.
                 if let Some(threads) = self.threads() {
@@ -920,6 +1026,44 @@ impl State {
     }
 }
 
+thread_local! {
+    /// The window whose cloak the hook follows on this thread, and its state: set while its
+    /// registrations live, which `Platform`'s drop undoes before the state goes.
+    static CLOAK_FOLLOWED: Cell<Option<(HWND, NonNull<State>)>> = const { Cell::new(None) };
+}
+
+/// The hook of the cloak's events of every process, which Windows calls on the window's thread
+/// within its calls that read messages, a window's own procedure's included: the followed window's
+/// cloak read again, and its signal held or asked again. A panic is held as the procedure holds
+/// one.
+unsafe extern "system" fn cloak_changed(
+    _: HWINEVENTHOOK,
+    _: u32,
+    hwnd: HWND,
+    object: i32,
+    child: i32,
+    _: u32,
+    _: u32,
+) {
+    if object != OBJID_WINDOW || child != CHILDID_SELF as i32 {
+        return;
+    }
+    let Some((followed, state)) = CLOAK_FOLLOWED.get() else {
+        return;
+    };
+    if followed != hwnd {
+        return;
+    }
+    // SAFETY: the state lives while it is followed, and changes only through its cells.
+    let state = unsafe { state.as_ref() };
+    if let Err(payload) = catch_unwind(AssertUnwindSafe(|| {
+        state.hide(Hidden::Cloaked, life::cloaked(hwnd));
+    })) && state.panic.replace(Some(payload)).is_none()
+    {
+        state.end_modal();
+    }
+}
+
 /// The window's procedure: each message handled by the window's state, a panic held for the
 /// layer to resume, the host turned from within a modal loop.
 unsafe extern "system" fn procedure(
@@ -1080,7 +1224,7 @@ impl running::Platform for View<'_> {
         let state = self.0;
         let image = state.images.get();
         state.images.set(image + 1);
-        if state.minimized.get() {
+        if state.hiding.get().hides() {
             state.signal_held.set(true);
         } else if let Some(threads) = state.threads() {
             threads.signal.ask();
@@ -1194,8 +1338,12 @@ impl Platform {
         if opening.fullscreen {
             state.set_fullscreen(true);
         }
+        // Before the window shows: Windows tells its display's state at once.
+        *state.notices.borrow_mut() = Some(Notices::register(hwnd, Some(cloak_changed)));
+        CLOAK_FOLLOWED.set(Some((hwnd, platform.state)));
         // SAFETY: the live window, shown as the program's start asks.
         unsafe { ShowWindow(hwnd, SW_SHOWDEFAULT) };
+        state.hide(Hidden::Cloaked, life::cloaked(hwnd));
         state.resume_panic();
         state.tell_size();
         let drawn = state.drawn.get();
@@ -1321,6 +1469,9 @@ impl Drop for Platform {
         drop(unsafe { self.state.as_mut() }.threads.take());
         let state = self.state();
         state.alive.store(false, Ordering::Release);
+        // Undone while the window lives, its hook first: nothing then reaches the state.
+        drop(state.notices.take());
+        CLOAK_FOLLOWED.set(None);
         let hwnd = state.hwnd();
         let class = wide(CLASS);
         // SAFETY: the live window, which the call destroys, its procedure reaching the state,
@@ -1421,10 +1572,12 @@ mod tests {
         assert!(state.pending.get());
     }
 
-    /// A host that counts its turns, and panics in each where `panics` says.
+    /// A host that counts its turns and its session's ends, and panics in each turn where
+    /// `panics` says.
     struct Host {
         turns: Rc<Cell<u32>>,
         panics: bool,
+        ends: Rc<Cell<u32>>,
     }
 
     impl Turn for Host {
@@ -1433,6 +1586,123 @@ mod tests {
             assert!(!self.panics, "the host's turn panics");
             Control::Wait(None)
         }
+
+        fn session_ends(&mut self) -> i32 {
+            self.ends.set(self.ends.get() + 1);
+            0
+        }
+    }
+
+    #[test]
+    fn the_sessions_end_is_never_held_back_and_ends_the_application_once() {
+        let ends = Rc::new(Cell::new(0));
+        let mut host = Host {
+            turns: Rc::new(Cell::new(0)),
+            panics: false,
+            ends: Rc::clone(&ends),
+        };
+        let state = State::new(std::ptr::null_mut(), None, std::ptr::null_mut());
+        let lent: NonNull<dyn Turn> = NonNull::<Host>::from(&mut host);
+        state.host.set(Some(lent));
+        // Asked: yes at once, the host not called.
+        assert_eq!(state.message(WM_QUERYENDSESSION, 0, 0), Some(1));
+        assert_eq!(ends.get(), 0);
+        // Another program held it back: the session goes on.
+        assert_eq!(state.message(WM_ENDSESSION, 0, 0), Some(0));
+        assert_eq!(ends.get(), 0);
+        assert!(!state.ended.get());
+        // Within the host's own turn: left to Windows, the host not called again within it.
+        state.turning.set(true);
+        assert_eq!(
+            state.message(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as LPARAM),
+            Some(0)
+        );
+        assert_eq!(ends.get(), 0);
+        // An installer's Restart Manager: the host's last call, then the run's end.
+        let state = State::new(std::ptr::null_mut(), None, std::ptr::null_mut());
+        state.host.set(Some(lent));
+        assert_eq!(
+            state.message(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as LPARAM),
+            Some(0)
+        );
+        assert_eq!(ends.get(), 1);
+        assert!(state.ended.get(), "the run ends");
+        assert!(!state.turning.get());
+        // Once for the process, as each window is told.
+        state.message(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as LPARAM);
+        assert_eq!(ends.get(), 1);
+    }
+
+    #[test]
+    fn the_signal_asked_while_hidden_waits_until_nothing_hides_the_window() {
+        let state = State::new(std::ptr::null_mut(), None, std::ptr::null_mut());
+        let display = |value: u32| {
+            #[repr(C)]
+            struct Told {
+                setting: POWERBROADCAST_SETTING,
+                rest: [u8; 4],
+            }
+            let mut told = Told {
+                setting: POWERBROADCAST_SETTING {
+                    PowerSetting:
+                        windows_sys::Win32::System::SystemServices::GUID_SESSION_DISPLAY_STATUS,
+                    DataLength: 4,
+                    Data: [0],
+                },
+                rest: [0; 4],
+            };
+            // SAFETY: the setting's data and the bytes after it, four in all.
+            unsafe {
+                std::ptr::addr_of_mut!(told.setting.Data)
+                    .cast::<u32>()
+                    .write_unaligned(value);
+            }
+            state.message(
+                WM_POWERBROADCAST,
+                PBT_POWERSETTINGCHANGE as WPARAM,
+                std::ptr::addr_of!(told) as LPARAM,
+            )
+        };
+        let lock = |locked: bool| {
+            let change = if locked {
+                WTS_SESSION_LOCK
+            } else {
+                WTS_SESSION_UNLOCK
+            };
+            state.message(WM_WTSSESSION_CHANGE, change as WPARAM, 0)
+        };
+        // Shown: the signal is asked of its thread at once.
+        running::Platform::ask_signal(&mut View(&state));
+        assert!(!state.signal_held.get());
+        // Locked: held.
+        assert_eq!(lock(true), Some(0));
+        running::Platform::ask_signal(&mut View(&state));
+        assert!(state.signal_held.get());
+        // The display off too, then the session unlocked: still hidden, still held.
+        assert_eq!(display(0), Some(1));
+        assert_eq!(lock(false), Some(0));
+        assert!(state.signal_held.get());
+        // Dimmed, the display shows: nothing hides the window, the signal is asked again.
+        display(2);
+        assert!(!state.signal_held.get());
+        assert!(!state.hiding.get().hides());
+    }
+
+    #[test]
+    fn windows_notice_of_a_resume_turns_the_loop() {
+        let state = State::new(std::ptr::null_mut(), None, std::ptr::null_mut());
+        assert_eq!(
+            state.message(WM_POWERBROADCAST, PBT_APMSUSPEND as WPARAM, 0),
+            Some(1)
+        );
+        assert!(!state.pending.get());
+        assert_eq!(
+            state.message(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC as WPARAM, 0),
+            Some(1)
+        );
+        assert!(state.pending.get(), "the wait ends");
+        // Under a second since the suspend's notice, the clocks alike: no resume told.
+        assert_eq!(state.happened().resumed, None);
     }
 
     /// The state of a window, none made, within Win32's modal loop, something come for `host`,
@@ -1451,6 +1721,7 @@ mod tests {
         let turns = Rc::new(Cell::new(0));
         let mut host = Host {
             turns: Rc::clone(&turns),
+            ends: Rc::new(Cell::new(0)),
             panics: false,
         };
         let state = in_a_modal_loop(&mut host);
@@ -1473,6 +1744,7 @@ mod tests {
         let mut host = Host {
             turns: Rc::clone(&turns),
             panics: true,
+            ends: Rc::new(Cell::new(0)),
         };
         let state = in_a_modal_loop(&mut host);
         let payload = catch_unwind(AssertUnwindSafe(|| state.turn_within()))

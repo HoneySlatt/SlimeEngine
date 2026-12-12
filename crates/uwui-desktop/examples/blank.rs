@@ -172,6 +172,11 @@ impl Handler for Blank {
     fn closing(&mut self) {
         self.gpu = None;
     }
+
+    /// Nothing to keep: the process ends with success.
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
 }
 
 impl Gpu {

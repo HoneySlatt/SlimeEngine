@@ -8,7 +8,11 @@
 //!
 //! A platform whose system holds the thread in a loop of its own, as Win32 does while the person
 //! moves or resizes a window, turns the host from within its wait, through [`Turn`]
-//! (`docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md`).
+//! (`docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md`);
+//! one whose system ends the process as its session ends, as Windows does once the window answers
+//! `WM_ENDSESSION`, gives the host its last call from there too, [`Turn::session_ends`], and the
+//! run then never reaches [`Handler::closing`]
+//! (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
 
 use std::task::Waker;
 
@@ -63,11 +67,25 @@ pub(crate) trait Turn {
         )
     )]
     fn turn(&mut self, window: &mut Window<'_>, happened: Happened) -> Control;
+
+    /// [`Handler::session_ends`].
+    #[cfg_attr(
+        not(windows),
+        allow(
+            dead_code,
+            reason = "only Windows ends the process as its session ends"
+        )
+    )]
+    fn session_ends(&mut self) -> i32;
 }
 
 impl<H: Handler> Turn for H {
     fn turn(&mut self, window: &mut Window<'_>, happened: Happened) -> Control {
         Handler::turn(self, window, happened)
+    }
+
+    fn session_ends(&mut self) -> i32 {
+        Handler::session_ends(self)
     }
 }
 
@@ -254,6 +272,10 @@ mod tests {
         }
         fn closing(&mut self) {
             self.told.borrow_mut().push("closing");
+        }
+        fn session_ends(&mut self) -> i32 {
+            self.told.borrow_mut().push("session ends");
+            0
         }
     }
 

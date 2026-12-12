@@ -319,6 +319,13 @@ pub trait App {
     /// survives a panic is what the application kept before, as an editor's journal of its steps.
     /// Nor is it called when a second termination signal ends the process at once
     /// ([`EXIT_TERMINATED`](crate::EXIT_TERMINATED)).
+    ///
+    /// On Windows, the session's end, a restart, a shutdown or a log-off, calls it with the window
+    /// still open, without [`close_requested`](App::close_requested), which the end never waits
+    /// for; the process then ends at once, the application never dropped. Windows offers the
+    /// person to end a program that takes more than five seconds there: work that needs longer is
+    /// kept before
+    /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     fn stop(&mut self, ui: &mut Ui) {
         let _ = ui;
     }

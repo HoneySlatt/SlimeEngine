@@ -33,6 +33,10 @@
 //!   crash report in the user's state directory.
 //! - `keep` keeps its window open when asked to close from now on: `keeping its window`. A second
 //!   termination signal, half a second after the first, still ends it.
+//! - `spin` shows a bar of progress without a share in the bar, which moves at each frame:
+//!   `spinning`. Frames then run until the window holds them.
+//! - On Windows, `cloak` hides its window as Windows hides one on another virtual desktop, and
+//!   `uncloak` shows it again (`DWMWA_CLOAK`): `cloaking`, `uncloaking`.
 //!
 //! `--panic-in start` panics in its start, before it writes `started`; `--panic-in stop`, in its
 //! stop, before it writes `stopped`.
@@ -112,6 +116,8 @@ struct Application {
     seen: Option<([u32; 2], bool)>,
     /// Whether `F11` was pressed: the window's changes are written from then on.
     filling_asked: bool,
+    /// Whether the bar of progress without a share shows, with `spin`.
+    spinning: bool,
 }
 
 /// The lines of its standard input, with `--commands`.
@@ -179,6 +185,19 @@ impl App for Application {
                     "keep" => {
                         println!("keeping its window");
                         self.keeps = true;
+                    }
+                    "spin" => {
+                        println!("spinning");
+                        self.spinning = true;
+                        self.revision += 1;
+                    }
+                    #[cfg(windows)]
+                    command @ ("cloak" | "uncloak") => {
+                        let cloaks = command == "cloak";
+                        println!("{}", if cloaks { "cloaking" } else { "uncloaking" });
+                        if !cloak(cloaks) {
+                            eprintln!("the window's cloak was refused");
+                        }
                     }
                     other => eprintln!("unknown command: {other:?}"),
                 }
@@ -303,8 +322,9 @@ impl Application {
         let (mut buttons, mut list) = (Buttons::default(), None);
         let count = self.rows.len();
         let name = self.name.as_str();
+        let spinning = self.spinning;
         ui.build(root, self.revision, |children| {
-            build(children, name, count, &mut buttons, &mut list);
+            build(children, name, count, spinning, &mut buttons, &mut list);
         });
         if buttons.add.is_some() {
             self.buttons = buttons;
@@ -384,6 +404,7 @@ fn build(
     children: &mut Children<'_>,
     name: &str,
     count: usize,
+    spinning: bool,
     buttons: &mut Buttons,
     list: &mut Option<ElementId>,
 ) {
@@ -414,6 +435,10 @@ fn build(
                 .named("name");
             children.add("name", field, |_| {});
             buttons.about = Some(children.add("about", button("About"), |_| {}));
+            if spinning {
+                let progress = Element::progress(None).style(|s| sized(s, 88.0, 4.0));
+                children.add("progress", progress, |_| {});
+            }
         });
         let panel = Element::container()
             .style(|s| s.grow(1.0).min_height(Dimension::Pixels(0.0)).padding(12.0))
@@ -423,6 +448,50 @@ fn build(
             *list = Some(children.add_slot("list", element));
         });
     });
+}
+
+/// Cloaks the window of this thread, or shows it again, as Windows does to a window on another
+/// virtual desktop: whether Windows took it.
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
+fn cloak(cloaks: bool) -> bool {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::EnumThreadWindows;
+    use windows_sys::core::BOOL;
+
+    /// Keeps the first window that Windows names, and stops.
+    unsafe extern "system" fn first(window: HWND, found: LPARAM) -> BOOL {
+        // SAFETY: the value that `cloak` gives, live during the enumeration.
+        unsafe { *(found as *mut HWND) = window };
+        0
+    }
+
+    let mut window: HWND = std::ptr::null_mut();
+    // SAFETY: a callback that writes the value given, which lives during the call. The host's
+    // window is the only window of the application's thread.
+    unsafe {
+        EnumThreadWindows(
+            GetCurrentThreadId(),
+            Some(first),
+            std::ptr::addr_of_mut!(window) as LPARAM,
+        );
+    }
+    if window.is_null() {
+        return false;
+    }
+    let value = BOOL::from(cloaks);
+    // SAFETY: the program's own window, and a value of the attribute's size.
+    let set = unsafe {
+        DwmSetWindowAttribute(
+            window,
+            DWMWA_CLOAK as u32,
+            std::ptr::addr_of!(value).cast(),
+            size_of::<BOOL>() as u32,
+        )
+    };
+    set == 0
 }
 
 fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {

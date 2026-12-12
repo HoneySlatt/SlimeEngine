@@ -9,7 +9,10 @@
 //!   interrupt time, which does not; both read from the same counter of the processor. Taken from
 //!   the engine's own clock (`crates/slime-app/src/time.rs`), under uwui's licence, the owner's go
 //!   (`docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md`).
-//!   A pointer's points come stamped by the same counter, read as they are.
+//!   A pointer's points come stamped by the same counter, read as they are. Where Windows tells a
+//!   resume and the clocks part by less than [`RESUMED`], as perhaps on Modern Standby, where the
+//!   machine never leaves its working state, the time since Windows' notice of the suspend is told
+//!   instead (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
 
 use std::time::Duration;
 
@@ -19,11 +22,17 @@ use uwui_time::Instant;
 /// awake, the nanoseconds between two readings, is far below it.
 const RESUMED: Duration = Duration::from_secs(1);
 
-/// The time that the machine spends suspended, measured between two readings of both clocks.
+/// The time that the machine spends suspended, measured between two readings of both clocks, else,
+/// on Windows, from its notices.
 #[derive(Debug)]
 pub(crate) struct Suspends {
     /// Both clocks at the last measure, in nanoseconds: the host's, then the one that stops.
     last: (u64, u64),
+    /// When the system last told that it suspends, on the host's clock, in nanoseconds: forgotten
+    /// at each resume told.
+    suspending: Option<u64>,
+    /// Whether the system told a resume since the last measure.
+    notified: bool,
 }
 
 /// Both clocks read together, in nanoseconds: the host's, then the one that stops.
@@ -148,7 +157,30 @@ impl Clock {
 
 impl Suspends {
     pub(crate) fn new() -> Self {
-        Self { last: readings() }
+        Self {
+            last: readings(),
+            suspending: None,
+            notified: false,
+        }
+    }
+
+    /// The system told that it suspends, now.
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "Linux's notice tells no suspend")
+    )]
+    pub(crate) fn suspending(&mut self) {
+        self.suspending = Some(platform::host());
+    }
+
+    /// The system told that it resumed: the next measure tells it, from the clocks, else from the
+    /// time since its notice of the suspend.
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "Linux's notice turns the loop alone")
+    )]
+    pub(crate) fn notified(&mut self) {
+        self.notified = true;
     }
 
     /// Whether the machine resumed since the last call, or since the clock was made, and how long
@@ -158,13 +190,29 @@ impl Suspends {
     }
 
     /// [`Self::resumed`] at the readings `now`: how much more the host's clock went than the one
-    /// that stops, off by the nanoseconds between the two readings.
+    /// that stops, off by the nanoseconds between the two readings; where that is too short and the
+    /// system told a resume, the host's time since it told the suspend. Either told forgets the
+    /// suspend's notice, and a resume told by the system forgets it too, so that no later resume is
+    /// measured from it.
     fn resumed_at(&mut self, now: (u64, u64)) -> Option<Duration> {
         let host = now.0.saturating_sub(self.last.0);
         let running = now.1.saturating_sub(self.last.1);
         self.last = now;
-        let suspended = Duration::from_nanos(host.saturating_sub(running));
-        (suspended >= RESUMED).then_some(suspended)
+        let by_clocks = Duration::from_nanos(host.saturating_sub(running));
+        let notified = std::mem::take(&mut self.notified);
+        let resumed = if by_clocks >= RESUMED {
+            Some(by_clocks)
+        } else if notified {
+            self.suspending
+                .map(|at| Duration::from_nanos(now.0.saturating_sub(at)))
+                .filter(|since| *since >= RESUMED)
+        } else {
+            None
+        };
+        if resumed.is_some() || notified {
+            self.suspending = None;
+        }
+        resumed
     }
 }
 
@@ -183,7 +231,11 @@ mod tests {
 
     #[test]
     fn a_resume_is_told_once_from_a_second_suspended() {
-        let mut suspends = Suspends { last: (100, 100) };
+        let mut suspends = Suspends {
+            last: (100, 100),
+            suspending: None,
+            notified: false,
+        };
         // Awake: both clocks went alike.
         assert_eq!(suspends.resumed_at((5_000_000_100, 5_000_000_100)), None);
         // Just under a second suspended: not told, and not counted again later.
@@ -200,6 +252,42 @@ mod tests {
             suspends.resumed_at((28_807_000_000_300, 5_000_000_300)),
             Some(Duration::from_secs(8 * 3600))
         );
+    }
+
+    #[test]
+    fn a_resume_that_the_clocks_miss_is_told_from_the_suspends_notice_once() {
+        let mut suspends = Suspends {
+            last: (100, 100),
+            suspending: None,
+            notified: false,
+        };
+        // Told suspending, then resumed 3 s later, the clocks having gone alike.
+        suspends.suspending = Some(1_000_000_100);
+        suspends.notified();
+        assert_eq!(
+            suspends.resumed_at((4_000_000_100, 4_000_000_100)),
+            Some(Duration::from_secs(3))
+        );
+        // Once: a second notice finds no suspend to measure from.
+        suspends.notified();
+        assert_eq!(suspends.resumed_at((9_000_000_100, 9_000_000_100)), None);
+        // A resume told under a second after the suspend is not told, and forgets the suspend.
+        suspends.suspending = Some(9_000_000_100);
+        suspends.notified();
+        assert_eq!(suspends.resumed_at((9_500_000_100, 9_500_000_100)), None);
+        assert_eq!(suspends.suspending, None);
+        // The clocks' measure comes first, and forgets the suspend too.
+        suspends.suspending = Some(9_500_000_100);
+        assert_eq!(
+            suspends.resumed_at((19_500_000_100, 11_500_000_100)),
+            Some(Duration::from_secs(8))
+        );
+        assert_eq!(suspends.suspending, None);
+        suspends.notified();
+        assert_eq!(suspends.resumed_at((20_000_000_100, 12_000_000_100)), None);
+        // A suspend told without its resume is no resume, at any later turn.
+        suspends.suspending = Some(20_000_000_100);
+        assert_eq!(suspends.resumed_at((60_000_000_100, 52_000_000_100)), None);
     }
 
     #[cfg(target_os = "linux")]

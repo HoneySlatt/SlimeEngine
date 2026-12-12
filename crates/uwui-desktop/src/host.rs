@@ -110,28 +110,53 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
         remake: Remake::default(),
         trace: None,
         failure: None,
+        ended: None,
     };
-    let (host, ran) = uwui_windowing::run(opening, host);
-    let Host {
-        waiting,
-        session,
-        crashes,
-        mut failure,
-        ..
-    } = host;
-    // The application's last call, after a failure too, so that it may keep its work: the window
-    // is gone, its device perhaps lost. Never after a panic, when the session is gone.
-    if let Some(mut session) = session
-        && let Err(payload) = panic::catch_unwind(AssertUnwindSafe(|| session.stop()))
-    {
-        failure = Some(Failure::Panicked(crash::message(&*payload)));
-        forget_panicked(session, payload);
+    let (mut host, ran) = uwui_windowing::run(opening, host);
+    host.end_application(ran, true)
+}
+
+impl<A: App> Host<A> {
+    /// The application's last call, its `stop`, after a failure too, so that it may keep its
+    /// work, then the crash record's end: the process's exit status, from the host's failure and
+    /// from how the layer's run `ran`. Once: called again, it answers the status that it gave.
+    /// At the run's end, the window is gone, its device perhaps lost, and the application is
+    /// dropped before its crash record ends, as `dropped` says; at the session's end, the window
+    /// still shows, and the application is kept, the process soon ended
+    /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
+    /// Never after a panic, when the session is gone.
+    fn end_application(&mut self, ran: Result<(), uwui_windowing::Error>, dropped: bool) -> i32 {
+        if let Some(status) = self.ended {
+            return status;
+        }
+        if let Some(mut session) = self.session.take() {
+            match panic::catch_unwind(AssertUnwindSafe(|| session.stop())) {
+                Ok(()) if dropped => drop(session),
+                Ok(()) => self.session = Some(session),
+                Err(payload) => {
+                    self.failure = Some(Failure::Panicked(crash::message(&*payload)));
+                    forget_panicked(session, payload);
+                }
+            }
+        }
+        match (self.crashes.take(), &self.failure) {
+            (Some(crashes), Some(Failure::Panicked(message))) => crashes.panicked(message),
+            (Some(crashes), _) => crashes.end(),
+            (None, _) => {}
+        }
+        let status = exit_status(self.failure.take(), ran, self.waiting.is_some());
+        self.ended = Some(status);
+        status
     }
-    match (crashes, &failure) {
-        (Some(crashes), Some(Failure::Panicked(message))) => crashes.panicked(message),
-        (Some(crashes), _) => crashes.end(),
-        (None, _) => {}
-    }
+}
+
+/// The process's exit status, from the host's `failure` and how the layer's run `ran`, the
+/// application still `waiting` if the window never opened; each failure reported.
+fn exit_status(
+    failure: Option<Failure>,
+    ran: Result<(), uwui_windowing::Error>,
+    waiting: bool,
+) -> i32 {
     match (failure, ran) {
         (Some(Failure::Device(error)), _) => {
             report("uwui's desktop host cannot start", &error);
@@ -155,7 +180,7 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
             EXIT_PANICKED
         }
         // The layer failed before the window opened: the application never started.
-        (None, Err(error)) if waiting.is_some() => {
+        (None, Err(error)) if waiting => {
             report("uwui's desktop host cannot start", &error);
             EXIT_HOST_FAILED
         }
@@ -219,6 +244,8 @@ struct Host<A> {
     /// The trace that the environment asks for, from the window's opening.
     trace: Option<Trace>,
     failure: Option<Failure>,
+    /// The process's exit status, once the application ended.
+    ended: Option<i32>,
 }
 
 impl<A: App> Handler for Host<A> {
@@ -244,6 +271,11 @@ impl<A: App> Handler for Host<A> {
         if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(|| drop(gpu))) {
             self.ended_on_panic(payload);
         }
+    }
+
+    fn session_ends(&mut self) -> i32 {
+        tracing::info!("the session ends: the application stops");
+        self.end_application(Ok(()), false)
     }
 }
 
@@ -786,10 +818,99 @@ fn serve_outputs(ui: &mut Ui, platform: &mut Platform<'_>, now: Instant) {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::task::Waker;
+
     use slime_input::Pointer;
+    use uwui::text::Fonts;
     use uwui_windowing::Input as Given;
 
     use super::*;
+
+    /// An application that writes down its calls and its drop.
+    struct Calls(Rc<RefCell<Vec<&'static str>>>);
+
+    impl App for Calls {
+        fn start(&mut self, _: &mut Ui, _: &mut Window) -> Result<(), Box<dyn Error>> {
+            self.0.borrow_mut().push("start");
+            Ok(())
+        }
+
+        fn step(&mut self, _: &mut Ui, _: &mut Window) {}
+
+        fn stop(&mut self, _: &mut Ui) {
+            self.0.borrow_mut().push("stop");
+        }
+    }
+
+    impl Drop for Calls {
+        fn drop(&mut self) {
+            self.0.borrow_mut().push("dropped");
+        }
+    }
+
+    /// A host whose application started, without a window nor a device.
+    fn started(calls: &Rc<RefCell<Vec<&'static str>>>) -> Host<Calls> {
+        let look = Look {
+            fonts: Fonts::new(),
+            sheets: Vec::new(),
+            themes: Vec::new(),
+        };
+        let window = Window::new(WindowSettings::new("a window", "org.example.Test"));
+        let app = Calls(Rc::clone(calls));
+        let mut session = Session::new(
+            look,
+            window,
+            app,
+            Waker::noop().clone(),
+            Instant::from_nanos(7),
+        )
+        .unwrap_or_else(|_| panic!("the session starts"));
+        session
+            .start()
+            .unwrap_or_else(|_| panic!("the application starts"));
+        Host {
+            waiting: None,
+            session: Some(Unwound::new(session)),
+            crashes: None,
+            gpu: None,
+            pacing: Pacing::default(),
+            drawn: Drawn {
+                pixels: [1, 1],
+                scale: 1.0,
+            },
+            held_moves: Vec::new(),
+            devices: Budget::default(),
+            remake: Remake::default(),
+            trace: None,
+            failure: None,
+            ended: None,
+        }
+    }
+
+    #[test]
+    fn the_sessions_end_stops_the_application_once_and_keeps_it() {
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let mut host = started(&calls);
+        assert_eq!(Handler::session_ends(&mut host), 0);
+        // Stopped, not dropped: the process ends at once.
+        assert_eq!(*calls.borrow(), ["start", "stop"]);
+        // An installer's end then ends the run: the status given, no second stop; the application
+        // goes with the host.
+        assert_eq!(host.end_application(Ok(()), true), 0);
+        assert_eq!(*calls.borrow(), ["start", "stop"]);
+        drop(host);
+        assert_eq!(*calls.borrow(), ["start", "stop", "dropped"]);
+    }
+
+    #[test]
+    fn the_runs_end_stops_the_application_then_drops_it() {
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let mut host = started(&calls);
+        assert_eq!(host.end_application(Ok(()), true), 0);
+        assert_eq!(*calls.borrow(), ["start", "stop", "dropped"]);
+    }
 
     fn moved(at: u64, x: f32) -> (EventTime, Given) {
         (

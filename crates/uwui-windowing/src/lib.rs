@@ -226,11 +226,14 @@ pub struct Happened {
     /// window's image: the next image must be drawn and presented again.
     pub exposed: bool,
     /// The system resumed since the last turn, after this long suspended, a second at least: told
-    /// once, at the first turn after it. On Linux the kernel's notice of a resume turns the loop
-    /// at once, the window at rest too, and the time suspended is measured from the host's clock
-    /// against one that stops while the machine sleeps; a suspend to idle whose timekeeping keeps
+    /// once, at the first turn after it. The system's notice of a resume turns the loop at once,
+    /// the window at rest too, and the time suspended is measured from the host's clock against one
+    /// that stops while the machine sleeps. On Linux, a suspend to idle whose timekeeping keeps
     /// running, as without a driver of the processor's idle states, stops neither and is not told
-    /// (`docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md`).
+    /// (`docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md`);
+    /// on Windows, where the clocks part by less than a second, the time since Windows told the
+    /// suspend is told instead, as perhaps on Modern Standby
+    /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     pub resumed: Option<Duration>,
 }
 
@@ -277,8 +280,20 @@ pub trait Handler {
 
     /// The window closes: the host lets go of what it made on the window's raw handles, which are
     /// destroyed once it returns. Called once after [`opened`](Self::opened), whatever it answered
-    /// and however the run ends, but by a panic.
+    /// and however the run ends, but by a panic or by the session's end that ends the process
+    /// ([`session_ends`](Self::session_ends)).
     fn closing(&mut self);
+
+    /// The system's session ends, a restart, a shutdown or a log-off, and the system may end the
+    /// process as soon as this returns: the host ends its application here, at once, and answers
+    /// the process's exit status. On Windows alone, within `WM_ENDSESSION`, with the window still
+    /// open and no turn after it; Windows waits five seconds before it offers the person to end
+    /// the program. The layer then ends the process with the status, without
+    /// [`closing`](Self::closing) nor the run's return; but at an installer's end of the program
+    /// (Windows' Restart Manager), the run then ends as after a turn that answers [`Control::Exit`].
+    /// Not called while a turn runs, which the system's end then cuts short
+    /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
+    fn session_ends(&mut self) -> i32;
 }
 
 /// The host stopped the run from [`Handler::opened`]; it keeps why.
