@@ -168,9 +168,9 @@ in git.
   ([ADR-0314](adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)):
   [M6d.9a2c4a](#m6d9a2c4a--the-library-that-waits-on-the-interface), done on the same day, and
   [M6d.9a2c4b](#m6d9a2c4b--the-engine-that-waits-on-the-interface), done on 2026-11-25, closing
-  M6d.9a2; next, M6d.9a3a, cut in two on 2026-12-12
-  ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)):
-  [M6d.9a3a1](#m6d9a3a1--secrets-and-what-a-person-types) and
+  M6d.9a2; then M6d.9a3a, cut in two on 2026-12-12
+  ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)): done,
+  [M6d.9a3a1](#m6d9a3a1--secrets-and-what-a-person-types), on the same day; next,
   [M6d.9a3a2](#m6d9a3a2--attaching-and-the-persons-consent); then
   [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
@@ -3787,6 +3787,33 @@ M6d.9a3a, "Attaching, and the person's consent", is cut in two
   above a row being renamed loses nothing typed, and the rename goes on; CI is green, Windows
   included.
 - **Measured.** The counters of `editor.hierarchy.100k`, as before.
+- **Result.** Done on 2026-12-12, CI green on `c8264dd0` ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)):
+  - `Element::secret_field` draws one `MASK` for each character, the caret and the selection
+    mapped onto the mask, a word its whole text; it copies, cuts and undoes nothing, answers the
+    host's questions with nothing, and reads to screen readers as `PasswordInput`, its value the
+    mask, without runs or a selection to set; agents read its role and name alone and cannot set
+    it, the interface's family 5. The engine's log of platform events writes no typed text, Space
+    included, and uwui-accesskit's no value set.
+  - A field removed, or made another kind, commits what the person typed; `Ui::restore_typed`
+    gives it to another field. The editor's hierarchy keeps a rename on its entity as rows move
+    under it, and ends one out of sight as the focus goes elsewhere, with what was typed.
+  - Tested: the mask through keys, words, the pointer, a composition whose cursor falls inside a
+    character, a field turned secret and back; copy, cut, undo and the host's questions; the role
+    and the mask through AccessKit; agents refused; the log; the commit of a field removed, made
+    another kind or in a box that goes; the rename moved, hidden by a search, given up by Escape;
+    the `interface` example's secret field read through the MCP server in a headless Weston. 16
+    mutations each failing a test; two more, the cursor moved to a character's start and the
+    mask's count that slices nothing, fail none alone, each keeping a secret out of a panic
+    without the other. That no capture shows the secret rests on the display list, which holds
+    the mask alone.
+  - The closing review found rustdoc failing CI, a panic on such a cursor that carried the secret
+    into the log, Space named in the log, a rename out of sight that took the focus back, an undo
+    lost on a field made plain, and documents behind. All fixed.
+  - Measured ([`measurements.md`](measurements.md#m6d9a3a1-secrets-and-what-a-person-types)): the
+    counters of `editor.hierarchy.100k` as before.
+  - Left for later ([`debt.md`](debt.md)): a secret's memory, input methods told its purpose and
+    screen readers following its caret, for uwui's first stage; a kept field given another text,
+    and the rename's frame of the old name, for E1.
 
 ### M6d.9a3a2 — Attaching, and the person's consent
 

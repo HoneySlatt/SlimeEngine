@@ -5330,3 +5330,35 @@ Every job stays within its limit of 20 minutes. `windows (host)`'s `windows` tes
 10 min 27 s and `windows (tests)` 11 min 49 s: the fixes added unit tests that take milliseconds,
 so the 7 min and 5 min more are taken for the runners' swings, not diagnosed; the two jobs keep
 2 min 20 s and 3 min 12 s of margin, which the next runs watch.
+
+## M6d.9a3a1, secrets and what a person types
+
+The counters of `editor.hierarchy.100k`, whose rename the milestone changed, as
+`benches/counters.txt` records them, unchanged: 319 elements, 18 allocations and 72,744 bytes for a
+frame standing still, and the waits' counts of M6d.9a2c3. `scripts/check.sh game` checked them in
+CI's run below.
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-12-12, on `c8264dd0`, the
+milestone's last code: CI's run 49020186062 and Compositors' run 49020186011, both green.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 7 min 43 s |
+| `check (headless)` | 15 min 19 s |
+| `check (windowed)` | 11 min 8 s |
+| `check (game)` | 9 min 37 s |
+| `check (gles)` | 3 min 28 s |
+| `windows (tests)` | 17 min 10 s |
+| `windows (render)` | 7 min 14 s |
+| `windows (game)` | 5 min 0 s |
+| `windows (host)` | 5 min 1 s |
+| `windows-release` | 16 min 34 s |
+| `compositors (sway)` | 14 min 13 s |
+| `compositors (weston)` | 12 min 11 s |
+| `compositors (mutter)` | 12 min 52 s |
+| `compositors (kwin)` | 14 min 54 s |
+| `compositors (x11)` | 15 min 15 s |
+
+Every job stays within its limit of 20 minutes; the milestone's tests take milliseconds, and the
+MCP server's session of the `interface` example a few more requests.
+
