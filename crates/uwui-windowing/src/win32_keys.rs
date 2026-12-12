@@ -505,6 +505,20 @@ fn is_shift(vk: u32) -> bool {
     matches!(vk, VK_SHIFT | VK_LSHIFT | VK_RSHIFT)
 }
 
+/// The other side's place of a Shift, Control or Alt key at `physical`.
+fn other_side(physical: KeyCode) -> Option<KeyCode> {
+    use KeyCode as C;
+    match physical {
+        C::ShiftLeft => Some(C::ShiftRight),
+        C::ShiftRight => Some(C::ShiftLeft),
+        C::ControlLeft => Some(C::ControlRight),
+        C::ControlRight => Some(C::ControlLeft),
+        C::AltLeft => Some(C::AltRight),
+        C::AltRight => Some(C::AltLeft),
+        _ => None,
+    }
+}
+
 /// Shift, Control, Alt, AltGr and the Windows keys.
 fn is_modifier(vk: u32) -> bool {
     matches!(
@@ -527,10 +541,11 @@ fn is_lock(vk: u32) -> bool {
     matches!(vk, VK_CAPITAL | VK_NUMLOCK | VK_SCROLL)
 }
 
-/// The named key of the virtual key `vk`, at the place `physical`, on `layout`. Control changes
-/// none: the virtual keys that Num Lock and Scroll Lock give with it, and Pause's Break, are read
-/// by their place.
-fn named_key(vk: u32, physical: KeyCode, layout: &Layout) -> Option<NamedKey> {
+/// The named key of the virtual key `vk`, at the place `physical` and `level`, on `layout`.
+/// Control changes none: the virtual keys that Num Lock and Scroll Lock give with it, and Pause's
+/// Break, are read by their place. The space bar is Space where it types a space or nothing, a
+/// character key where its level types another, as Linux's keymaps make it.
+fn named_key(vk: u32, physical: KeyCode, level: Level, layout: &Layout) -> Option<NamedKey> {
     use NamedKey as N;
     let named = match vk {
         VK_BACK => N::Backspace,
@@ -549,7 +564,10 @@ fn named_key(vk: u32, physical: KeyCode, layout: &Layout) -> Option<NamedKey> {
         },
         VK_CAPITAL => N::CapsLock,
         VK_ESCAPE => N::Escape,
-        VK_SPACE => N::Space,
+        VK_SPACE => match layout.produced(vk, level) {
+            Some(Produced::Text(text)) if text != " " => return None,
+            _ => N::Space,
+        },
         VK_PRIOR => N::PageUp,
         VK_NEXT => N::PageDown,
         VK_END => N::End,
@@ -747,8 +765,9 @@ impl Keys {
     fn press(&mut self, stroke: Keystroke, physical: KeyCode, level: Level) {
         let vk = stroke.vk();
         let mut repeat = stroke.lparam & KF_REPEAT != 0;
-        // Windows marks a Shift's press as a repeat while the other Shift is down.
-        if is_shift(vk) {
+        // Shift's, Control's and Alt's virtual keys name no side: Windows marks one side's press
+        // as a repeat while the other side is down.
+        if other_side(physical).is_some_and(|other| self.held.contains(&other)) {
             repeat &= self.held.contains(&physical);
         }
         let repeats = !(is_modifier(vk) || is_lock(vk));
@@ -765,6 +784,10 @@ impl Keys {
             if !self.system.contains(&physical) {
                 self.system.push(physical);
             }
+            // Alt's release would then read as Alt alone, which opens uwui's bar of menus where
+            // the program keeps its window: the modifiers alone tell it.
+            self.held
+                .retain(|key| !matches!(key, KeyCode::AltLeft | KeyCode::AltRight));
             self.waiting = Some(Waiting::System);
             return;
         }
@@ -801,10 +824,9 @@ impl Keys {
             self.system.swap_remove(index);
             return;
         }
-        let logical = named_key(vk, physical, layout).map_or_else(
-            || produced_key(layout.produced(vk, Level::of(state))),
-            Key::Named,
-        );
+        let level = Level::of(state);
+        let logical = named_key(vk, physical, level, layout)
+            .map_or_else(|| produced_key(layout.produced(vk, level)), Key::Named);
         let release =
             |physical, logical| (at, Input::Key(key_event(physical, logical, None, false)));
         if let Some(index) = self.held.iter().position(|key| *key == physical) {
@@ -822,12 +844,19 @@ impl Keys {
                 }
             }
             out.push(release(physical, logical));
-        } else if !is_modifier(vk) {
-            // A key that Windows tells by its release alone, as Print Screen.
+        } else if matches!(
+            physical,
+            KeyCode::PrintScreen | KeyCode::Lang1 | KeyCode::Lang2
+        ) {
+            // A key that Windows tells by its release alone.
             out.push((
                 at,
                 Input::Key(key_event(physical, logical.clone(), None, true)),
             ));
+            out.push(release(physical, logical));
+        } else if !is_modifier(vk) {
+            // A key whose press went elsewhere, to Win32's modal loop or before the focus came:
+            // its release alone, as on Linux. A modifier's is not told: the modifiers tell it.
             out.push(release(physical, logical));
         }
     }
@@ -890,7 +919,7 @@ impl Keys {
             let dead = char::from_u32(u32::from(dead));
             self.dead = dead;
             (Key::Dead(dead), None)
-        } else if let Some(named) = named_key(press.vk, press.physical, layout) {
+        } else if let Some(named) = named_key(press.vk, press.physical, press.level, layout) {
             let space = || Some(before.map_or_else(|| " ".to_owned(), String::from));
             (Key::Named(named), crate::named_text(named, space))
         } else if press.control_alone {
@@ -1766,17 +1795,17 @@ mod tests {
         // The virtual keys that Control gives Num Lock and Pause: their own names still.
         let layout = english();
         assert_eq!(
-            named_key(VK_PAUSE, KeyCode::NumLock, &layout),
+            named_key(VK_PAUSE, KeyCode::NumLock, Level::default(), &layout),
             Some(NamedKey::NumLock)
         );
         assert_eq!(
-            named_key(VK_CANCEL, KeyCode::Pause, &layout),
+            named_key(VK_CANCEL, KeyCode::Pause, Level::default(), &layout),
             Some(NamedKey::Pause)
         );
     }
 
     #[test]
-    fn a_release_alone_is_told_as_a_press_then_a_release_at_its_time() {
+    fn print_screen_and_the_language_keys_released_alone_are_told_pressed_then_released() {
         let mut windows = Windows::new(english());
         let alone = |logical: Key, physical| {
             vec![
@@ -1791,6 +1820,11 @@ mod tests {
         assert_eq!(
             windows.timed(&[at(up(VK_HANGUL, 0xF2), 7000)]),
             alone(Key::Unidentified, KeyCode::Lang1)
+        );
+        // Another key's, whose press went elsewhere: its release alone, as on Linux.
+        assert_eq!(
+            windows.send(&[up(VK_RETURN, SCAN_ENTER)]),
+            [release(KeyCode::Enter, named(NamedKey::Enter))]
         );
         // A modifier's, whose press another took: its state alone is told.
         windows.state.alt[0] = true;
@@ -1888,8 +1922,13 @@ mod tests {
                 press(KeyCode::AltLeft, named(NamedKey::Alt), None)
             ]
         );
+        // Alt, whose press Alt+F4 or Alt+Space completed, is let go untold: alone, it would open
+        // uwui's bar of menus, where the program keeps its window.
+        assert_eq!(
+            windows.send(&[sys_up(VK_MENU, SCAN_ALT)]),
+            [modifiers(NONE)]
+        );
         // Space again, without Alt, is the person's.
-        windows.send(&[sys_up(VK_MENU, SCAN_ALT)]);
         assert_eq!(
             windows.send(&[
                 down(VK_SPACE, SCAN_SPACE),
@@ -2043,12 +2082,106 @@ mod tests {
         windows.state.alt[0] = false;
         assert_eq!(windows.modal_ended(), [modifiers(NONE)]);
         assert_eq!(windows.send(&[sys_up(VK_MENU, SCAN_ALT)]), []);
+        // A, told pressed before the loop, is told released once.
         assert_eq!(
             windows.send(&[up(VK_A, SCAN_A)]),
+            [release(KeyCode::KeyA, character("a"))]
+        );
+        // Escape, whose press closed the system's menu, presses nothing.
+        windows.send(&[
+            sys_down(VK_MENU, SCAN_ALT),
+            sys_down(VK_SPACE, SCAN_SPACE),
+            unit(WM_SYSCHAR, u16::from(b' ')),
+        ]);
+        windows.state.alt[0] = false;
+        windows.modal_ended();
+        assert_eq!(
+            windows.send(&[up(VK_ESCAPE, SCAN_ESCAPE)]),
+            [release(KeyCode::Escape, named(NamedKey::Escape))]
+        );
+    }
+
+    #[test]
+    fn the_second_side_of_a_modifier_is_told_though_windows_marks_it_a_repeat() {
+        let mut windows = Windows::new(english());
+        assert_eq!(
+            windows.send(&[
+                down(VK_CONTROL, SCAN_CONTROL),
+                repeated(down(VK_CONTROL, SCAN_CONTROL_RIGHT), 1),
+                repeated(down(VK_CONTROL, SCAN_CONTROL_RIGHT), 1),
+            ])[1..],
             [
-                press(KeyCode::KeyA, character("a"), None),
-                release(KeyCode::KeyA, character("a")),
+                press(KeyCode::ControlLeft, named(NamedKey::Control), None),
+                press(KeyCode::ControlRight, named(NamedKey::Control), None),
             ]
+        );
+        assert_eq!(
+            windows.send(&[
+                up(VK_CONTROL, SCAN_CONTROL_RIGHT),
+                up(VK_CONTROL, SCAN_CONTROL),
+                sys_down(VK_MENU, SCAN_ALT),
+                repeated(sys_down(VK_MENU, SCAN_ALT_RIGHT), 1),
+            ]),
+            [
+                release(KeyCode::ControlRight, named(NamedKey::Control)),
+                modifiers(NONE),
+                release(KeyCode::ControlLeft, named(NamedKey::Control)),
+                modifiers(ALT),
+                press(KeyCode::AltLeft, named(NamedKey::Alt), None),
+                press(KeyCode::AltRight, named(NamedKey::Alt), None),
+            ]
+        );
+        // A modifier held as the focus came, repeated alone: nothing, as on Linux.
+        let mut windows = Windows::unfocused(english());
+        windows.state.control[0] = true;
+        windows.focus(true);
+        assert_eq!(
+            windows.send(&[repeated(down(VK_CONTROL, SCAN_CONTROL), 1)]),
+            []
+        );
+    }
+
+    #[test]
+    fn the_space_bar_is_a_character_key_where_its_level_types_another_character() {
+        // A layout whose space bar types U+00A0 with Shift and `_` with AltGr.
+        let layout = Layout::new(
+            |vk, level| match (u32::from(vk), level.shift, level.altgr) {
+                (VK_SPACE, _, true) => text("_"),
+                (VK_SPACE, true, _) => text("\u{a0}"),
+                (vk, _, _) => named_characters(vk),
+            },
+        );
+        let mut windows = Windows::new(layout);
+        assert_eq!(
+            windows.send(&[
+                at(down(VK_CONTROL, SCAN_CONTROL), 2000),
+                at(down(VK_MENU, SCAN_ALT_RIGHT), 2000),
+                down(VK_SPACE, SCAN_SPACE),
+                typed('_'),
+                up(VK_SPACE, SCAN_SPACE),
+            ])[1..],
+            [
+                press(KeyCode::Space, character("_"), Some("_")),
+                release(KeyCode::Space, character("_")),
+            ]
+        );
+        windows.send(&[
+            at(up(VK_CONTROL, SCAN_CONTROL), 3000),
+            at(sys_up(VK_MENU, SCAN_ALT_RIGHT), 3000),
+        ]);
+        assert_eq!(
+            windows.send(&[
+                down(VK_SHIFT, SCAN_SHIFT_LEFT),
+                down(VK_SPACE, SCAN_SPACE),
+                typed('\u{a0}'),
+            ])[2..],
+            [press(KeyCode::Space, character("\u{a0}"), Some("\u{a0}"))]
+        );
+        // Without either, Space.
+        windows.send(&[up(VK_SPACE, SCAN_SPACE), up(VK_SHIFT, SCAN_SHIFT_LEFT)]);
+        assert_eq!(
+            windows.send(&[down(VK_SPACE, SCAN_SPACE), typed(' ')]),
+            [press(KeyCode::Space, named(NamedKey::Space), Some(" "))]
         );
     }
 

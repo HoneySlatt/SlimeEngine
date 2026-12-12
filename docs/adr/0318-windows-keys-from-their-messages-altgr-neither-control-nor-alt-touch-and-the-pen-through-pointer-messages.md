@@ -1,7 +1,7 @@
 # 0318. Windows' keys from their messages, AltGr neither Control nor Alt, touch and the pen through pointer messages
 
 - Status: Accepted; decided by an agent in the owner's absence, on the owner's delegation of
-  2026-12-12, for the owner's review ([`PLAN.md`](../PLAN.md#decisions-for-the-owners-review))
+  2026-12-12; approved by the owner on 2026-12-12
 - Date: 2026-12-12
 
 ## Context
@@ -72,7 +72,9 @@ are Windows'.
 - `logical` comes from the layout's table, built with `ToUnicodeEx` and its flag 4, which changes
   nothing of the system's state, once per layout and again at `WM_INPUTLANGCHANGE`: a character
   as Shift, AltGr and Caps Lock make it, never Control; a dead key as `Key::Dead` with its
-  character; a named key by its place. A press after a dead key takes the composed character, or,
+  character; a named key by its virtual key, Pause's, Num Lock's and Scroll Lock's by their place,
+  which Control does not change; the space bar is `Space` where its level types a space or
+  nothing, and a character key where it types another, as Linux's keymaps make it. A press after a dead key takes the composed character, or,
   when the two do not combine, the plain one.
 - The text is `TranslateMessage`'s, with three rules. A named key's text is the one `KeyEvent`
   gives, whatever the character messages say; Space after a dead key gives the dead key's
@@ -80,14 +82,17 @@ are Windows'.
   the text is the table's character without Control. Text that follows no press, as Alt with the
   numeric pad's digits or an input method's, is told as the press of an `Unidentified` key with
   that text, then its release.
-- A press is a repeat where `lParam` says the key was down before; a Shift key only where the
-  layer holds that same Shift. A repeat count above one is told as that many repeats. Windows'
+- A press is a repeat where `lParam` says the key was down before; a Shift, Control or Alt key,
+  whose virtual key names no side, only where the layer holds that same side, if it holds the
+  other: Windows marks one side's press as a repeat while the other side is down. A repeat count above one is told as that many repeats. Windows'
   repeats of Shift, Control, Alt, AltGr, the Windows keys and the lock keys are not told: Linux's
   keymaps repeat none of them.
-- A release of a key that the layer does not hold, as Print Screen's, is told as its press then its
-  release, at the release's time; but a modifier's, as Alt's after Alt+Tab into the window, is not
-  told: the modifiers tell its state, and a press of Alt then its release would open uwui's bar of
-  menus.
+- A release of Print Screen or of Korean's language keys, which Windows tells by their release
+  alone, is told as the key's press then its release, at the release's time. Another key's release
+  that the layer does not hold, whose press went to Win32's modal loop or came before the focus,
+  is told as a release alone, as on Linux; a modifier's, as Alt's after Alt+Tab into the window, is
+  not told: the modifiers tell its state, and a press of Alt then its release would open uwui's bar
+  of menus.
 
 **The modifiers are Windows' own state of the keys.** The layer reads them with `GetKeyState` of
 each side's key, at each key message, at `WM_SETFOCUS`, and at the end of Win32's modal loops, and
@@ -111,13 +116,15 @@ release of both releases both held; the first let go is told late, unless a turn
 Alt+Space: Alt alone and F10 reach the program and open nothing, and Alt with a letter does not
 beep. Alt+F4, Alt+Space, Shift+F10's context menu and the media keys keep Windows' meaning; the
 key that completes Alt+Space or Alt+F4 is not told, so that Space presses no button as the
-system's menu opens.
+system's menu opens, nor Alt's release then, which would read as Alt alone where the program keeps
+its window.
 
 **The focus is told as the window gains or loses the keyboard,** `WM_SETFOCUS` and `WM_KILLFOCUS`,
 stamped as received: `Focus(true)` then the modifiers held, `Focus(false)` then the modifiers
 released. The layer forgets a dead key of its own; the system's, which the whole desktop shares,
 stays, and a press's `logical` follows the character message it gets. No key held across the
-change is told, as on Linux.
+change is told at the change, as on Linux: a key held as the focus comes is told by its release
+alone.
 
 **Touch and the pen come through pointer messages.** The layer answers `WM_POINTERDOWN`,
 `WM_POINTERUPDATE`, `WM_POINTERUP`, `WM_POINTERENTER`, `WM_POINTERLEAVE` and
@@ -140,11 +147,12 @@ the display that then holds it.
 **Tests.** The translation's unit tests run on every platform: dead keys and the named keys after
 them, AltGr's press and release with its Control dropped, both Shift keys, repeats and the
 modifiers' dropped, the scan codes' exceptions, `VK_PACKET`'s surrogates, a release alone, the
-focus, and the pointers. A unit test on Windows loads the French and German layouts, without
-making either the person's, and builds their tables. The CI test of the card types into the
-example by scan codes, once the example's window holds the foreground, and lets every key go
-however it ends; a test touches *Add* through Windows' touch injection where the runner allows it,
-finding one row alone, and says so where it does not.
+focus. The pointers' tests run on Windows, as does a unit test that loads the French and German
+layouts, without making either the person's, and builds their tables. The CI test of the card
+types into the example by scan codes, once the example's window holds the foreground, and lets
+every key go however it ends; another presses F11 twice, the window filling its display then back
+at its place and size; a test touches *Add* through Windows' touch injection, finding one row
+alone, and says so where the runner refuses it, but on CI's runner, where it fails.
 
 ## Alternatives considered
 
