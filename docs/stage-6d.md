@@ -4136,6 +4136,23 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
 - **Done when.** Every check that ran in Weston passes in Yuna, a test clicks the example's *Add*
   as a person; CI is green, its jobs within their time.
 - **Measured.** CI's jobs' times, before and after.
+- **Where it stands** (2026-12-12, branch `m6d9a3a2a-yuna`, pull request 18, a draft).
+  - Done: Yuna pinned in `flake.nix` on the shell's nixpkgs; `.github/actions/nix-shell` keeps
+    its build in GitHub's cache, keyed on `flake.lock`; `scripts/check.sh` starts Yuna where it
+    started Weston; `rest` clicks *Add* and types through Yuna's virtual pointer and keyboard;
+    the documents that named Weston for these checks.
+  - Passing in Yuna: every check of the windowed and game parts but two.
+  - Waiting for Yuna, the owner's choice of 2026-12-12: `drive`'s game minimized, which Yuna does
+    not hide; `windowed_lifecycle`'s `resized`, `resized-while-submitting` and `oversize`, which
+    need a window that keeps its own size and grows during its run, where Yuna tiles it and gives
+    its scale at once. Yuna is asked to minimise and to open a headless seat's windows floating
+    (`--floating`); the two `resized` scenarios are then written again for a resize that Yuna
+    can give.
+  - Next: raise Yuna's pin in `flake.lock`, run the two checks again, measure CI's times, then
+    the closing review.
+  - CI's times before, on `main` on 2026-12-12: `windowed` 10.7 to 13.8 min, `game` 8.8 to
+    13.4, `headless` 13.6 to 15.6, `lint` 8.2 to 11.0, `gles` 3.4 to 3.8. Yuna built from its
+    source: about 2 minutes of a runner's shell step.
 
 ### M6d.9a3a2b — The channel's transport in uwui
 
