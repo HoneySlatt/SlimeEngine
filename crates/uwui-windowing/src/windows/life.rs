@@ -3,8 +3,9 @@
 //! why it holds its signal while hidden, and the system's notices that it registers for.
 //!
 //! A window holds its signal while one reason at least hides it: minimized, cloaked (on another
-//! virtual desktop, or hidden by the shell), its session locked, its session's display off. Windows
-//! tells each apart: `WM_SIZE`, a WinEvent hook on the cloak's two events of the program's own
+//! virtual desktop, or hidden by the shell), its session locked, its session's display off, other
+//! windows covering all of it, which the cover's thread computes (`super::cover`). Windows tells
+//! the first four apart: `WM_SIZE`, a WinEvent hook on the cloak's two events of the program's own
 //! windows, `WM_WTSSESSION_CHANGE`,
 //! and `PBT_POWERSETTINGCHANGE` of the session's display. The window is also registered for the
 //! suspend's and the resume's notices, which Modern Standby sends only to a window registered so.
@@ -43,6 +44,8 @@ pub(super) enum Hidden {
     Locked,
     /// Its session's display off; a dimmed display still shows it.
     DisplayOff,
+    /// Other windows cover all of it (`super::cover`).
+    Covered,
 }
 
 /// The reasons that hide the window now, a set.
@@ -68,6 +71,12 @@ impl Hiding {
     /// Whether a reason at least hides the window.
     pub(super) fn hides(self) -> bool {
         self.0 != 0
+    }
+
+    /// Whether a reason but other windows covering it hides the window: the cover's watch then
+    /// rests.
+    pub(super) fn hides_but_covered(self) -> bool {
+        self.with(Hidden::Covered, false).hides()
     }
 }
 
@@ -229,6 +238,7 @@ mod tests {
             Hidden::Cloaked,
             Hidden::Locked,
             Hidden::DisplayOff,
+            Hidden::Covered,
         ];
         let hidden = all.iter().fold(none, |set, &reason| set.with(reason, true));
         let shown = all.iter().fold(hidden, |set, &reason| {
@@ -236,6 +246,10 @@ mod tests {
             set.with(reason, false)
         });
         assert!(!shown.hides());
+        // Covered alone, then with another reason.
+        let covered = none.with(Hidden::Covered, true);
+        assert!(covered.hides() && !covered.hides_but_covered());
+        assert!(covered.with(Hidden::Locked, true).hides_but_covered());
     }
 
     /// A setting's change as Windows lays it out: its GUID, its length, then its bytes.
