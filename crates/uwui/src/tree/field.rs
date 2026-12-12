@@ -127,6 +127,8 @@ impl Field {
             let (anchor, focus) = self.ends();
             self.secret = secret;
             self.pending = Some((anchor, focus));
+            // What the user types next starts an edit of its own: a secret kept none to join.
+            self.typing = false;
             if secret {
                 self.undo.clear();
                 self.redo.clear();
@@ -173,10 +175,15 @@ impl Field {
     }
 
     /// The byte of the text laid out where the byte `byte` of the field's text lies: a secret's
-    /// [`MASK`] for each character before it.
+    /// [`MASK`] for each character that starts before it. It slices nothing: a panic's message
+    /// would hold the text sliced.
     fn to_shown(&self, byte: usize) -> usize {
         if self.secret {
-            self.text[..byte].chars().count() * MASK.len_utf8()
+            self.text
+                .char_indices()
+                .take_while(|&(at, _)| at < byte)
+                .count()
+                * MASK.len_utf8()
         } else {
             byte
         }
@@ -666,7 +673,13 @@ impl Ui {
                 };
                 field.text.insert_str(start, text);
                 field.compose = (!text.is_empty()).then(|| start..start + text.len());
-                let caret = start + cursor.map_or(text.len(), |(_, end)| end.min(text.len()));
+                // The method's cursor kept within its text, at the start of the character that it
+                // falls in: a method may give any byte.
+                let mut end = cursor.map_or(text.len(), |(_, end)| end.min(text.len()));
+                while !text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                let caret = start + end;
                 field.pending = Some((caret, caret));
                 changed
             }

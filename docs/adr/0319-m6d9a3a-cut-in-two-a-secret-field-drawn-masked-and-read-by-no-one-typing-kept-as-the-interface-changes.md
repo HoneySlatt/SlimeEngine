@@ -12,7 +12,8 @@ share no code: an agent attaching to a program already running as the person con
 the person types kept from agents and from the interface's changes. The stage lets a milestone be
 cut in two at its start.
 
-The facts, read in the repository and in current documents on 2026-12-12:
+The facts, read in the repository and in current documents on 2026-12-12 (the folders under
+`.delegation/` are local; the documents are listed under *Sources*):
 
 - A tool reaches a program only by starting it with a token in its environment; nothing finds a
   program already running, nothing asks the person, and a program on uwui alone listens to no one
@@ -32,8 +33,9 @@ The facts, read in the repository and in current documents on 2026-12-12:
   characters; AT-SPI, UI Automation, AppKit, Android); Linux has no capture-proof window, so only
   never drawing the characters keeps them from a capture
   (`.delegation/m6d9a3a-field-research-1/`).
-- A field removed, or replaced under its key by another kind, frees what the person typed without
-  committing it ([ADR-0294](0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md)
+- A field commits by Enter or as the focus leaves it
+  ([ADR-0145](0145-text-edited.md)); one removed, or replaced under its key by another kind, frees
+  what the person typed without committing it ([ADR-0294](0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md)
   records it). The editor's hierarchy keys its rows by number, as uwui's lists place them: an
   entity added above a row being renamed gives that row to another entity, and the rename ends,
   its text lost (`.delegation/m6d9a3a-typed-1/`).
@@ -112,3 +114,35 @@ ADR-0294; current documents of AccessKit, AT-SPI, UI Automation, AppKit, Android
 password field, Qt's and GTK's sources. A screen reader that cannot announce a password field
 without its runs, or a person who needs to see the secret they type, would call for a field that
 shows its text on demand, as WinUI's.
+
+## Sources
+
+Read on 2026-12-12.
+
+- AccessKit: [`Role`](https://docs.rs/accesskit/latest/accesskit/enum.Role.html), its
+  [common types](https://raw.githubusercontent.com/AccessKit/accesskit/main/common/src/lib.rs),
+  and its adapters for
+  [AT-SPI](https://raw.githubusercontent.com/AccessKit/accesskit/main/adapters/atspi-common/src/node.rs),
+  [Windows](https://raw.githubusercontent.com/AccessKit/accesskit/main/adapters/windows/src/node.rs),
+  [macOS](https://raw.githubusercontent.com/AccessKit/accesskit/main/adapters/macos/src/node.rs) and
+  [Android](https://raw.githubusercontent.com/AccessKit/accesskit/main/adapters/android/src/node.rs).
+- AT-SPI: [its roles](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/enum.Role.html).
+- UI Automation: [`IsPassword`](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.isPasswordProperty),
+  [its properties](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-automation-element-propids),
+  [its security](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-securityoverview).
+- Windows: [WinUI's `PasswordBox`](https://learn.microsoft.com/en-us/windows/apps/design/controls/password-box),
+  [`ES_PASSWORD`](https://learn.microsoft.com/en-us/windows/win32/controls/edit-control-styles),
+  [`SetWindowDisplayAffinity`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity).
+- AppKit: [`NSSecureTextField`](https://developer.apple.com/documentation/appkit/nssecuretextfield),
+  [`kAXSecureTextFieldSubrole`](https://developer.apple.com/documentation/applicationservices/kaxsecuretextfieldsubrole),
+  [`NSWindow.sharingType`](https://developer.apple.com/documentation/appkit/nswindow/sharingtype).
+- Android: [`AccessibilityNodeInfo`](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo),
+  [`WindowManager.LayoutParams`](https://developer.android.com/reference/android/view/WindowManager.LayoutParams).
+- The web: [the `password` input](https://html.spec.whatwg.org/multipage/input.html),
+  [HTML-AAM](https://www.w3.org/TR/html-aam-1.0/).
+- Qt: [`QLineEdit`](https://doc.qt.io/qt-6/qlineedit.html) and
+  [its source](https://raw.githubusercontent.com/qt/qtbase/dev/src/widgets/widgets/qlineedit.cpp).
+- GTK 4: [`GtkEntry:visibility`](https://docs.gtk.org/gtk4/property.Entry.visibility.html) and
+  [`gtktext.c`](https://gitlab.gnome.org/GNOME/gtk/-/raw/main/gtk/gtktext.c).
+- Wayland: [`ext-image-copy-capture-v1`](https://wayland.app/protocols/ext-image-copy-capture-v1);
+  the portals' [`ScreenCast`](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html).

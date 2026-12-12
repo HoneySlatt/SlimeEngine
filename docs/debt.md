@@ -1182,6 +1182,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   `Element::secret_field` keeps its text in a `String`, as every field does: its copies are freed without being cleared, and may land in a core dump.
   The input method is not told the field's purpose, so it may compose, suggest or learn what is typed there; a platform's own password field turns it off.
   The program receives the text in its actions, which a `Debug` print would show.
+  Screen readers cannot follow its caret nor tell each character typed: it gives them no runs, as ADR-0319 chose, where AccessKit's adapters read the runs of a text, here of its mask, for both.
   Followed at uwui's first stage ([`uwui-needs.md`](uwui-needs.md)).
 - **An agent's command is any name.**
   `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`), and no right guards it.

@@ -446,6 +446,10 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
             ElementAction::SetValue if matches!(meaning.role, Role::ComboBox | Role::ColorWell) => {
                 element.add_action(AccessAction::SetValue);
             }
+            // A secret's text, given without runs, has no selection that a reader could set.
+            ElementAction::SetValue if meaning.role == Role::PasswordInput => {
+                element.add_action(AccessAction::SetValue);
+            }
             ElementAction::SetValue => {
                 element.add_action(AccessAction::SetValue);
                 element.add_action(AccessAction::SetTextSelection);

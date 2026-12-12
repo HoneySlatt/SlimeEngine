@@ -1255,6 +1255,14 @@ fn a_secret_field_is_read_as_a_password_of_its_mask_without_runs_and_set_by_its_
     let mask: String = std::iter::repeat_n(uwui::tree::MASK, 7).collect();
     assert_eq!(field.value(), Some(mask));
     assert_eq!(field.children().count(), 0, "no runs of its text");
+    assert!(field.supports_action(AccessAction::SetValue, &|_| {
+        accesskit_consumer::FilterResult::Include
+    }));
+    assert!(
+        !field.supports_action(AccessAction::SetTextSelection, &|_| {
+            accesskit_consumer::FilterResult::Include
+        })
+    );
     // The person's screen reader sets it.
     let number = whole(&mut ui)
         .nodes

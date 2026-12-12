@@ -1211,7 +1211,7 @@ fn a_field_removed_while_it_holds_what_the_person_typed_commits_it() {
     build(&mut ui, 2, Some(Element::text_field("")));
     build(&mut ui, 3, None);
     assert!(values(&mut ui).is_empty());
-    // Made another kind under its key, inside a box that goes.
+    // Made another kind under its key.
     build(&mut ui, 4, Some(Element::text_field("")));
     let field = ui.element_by_path("main/field").expect("built");
     ui.set_focus(Some(field));
@@ -1228,6 +1228,19 @@ fn a_field_removed_while_it_holds_what_the_person_typed_commits_it() {
     ui.take_actions();
     build(&mut ui, 7, None);
     assert!(values(&mut ui).is_empty());
+    // Inside a box that goes.
+    ui.build(root, 8, |children| {
+        children.add("box", Element::container(), |children| {
+            children.add("field", Element::text_field("").style(style), |_| {});
+        });
+    });
+    ui.frame(TargetId::MAIN);
+    let field = ui.element_by_path("main/box/field").expect("built");
+    ui.set_focus(Some(field));
+    type_text(&mut ui, "deep");
+    ui.take_actions();
+    build(&mut ui, 9, None);
+    assert_eq!(values(&mut ui), [r#"committed "deep""#]);
 }
 
 #[test]
@@ -1247,4 +1260,56 @@ fn a_field_takes_back_what_the_person_typed_in_another_as_their_own() {
     ui.key(&named(NamedKey::Enter));
     assert_eq!(values(&mut ui), [r#"committed "typed before!""#]);
     assert!(!ui.restore_typed(button, "text"), "no field");
+}
+
+#[test]
+fn a_secret_field_takes_a_composition_whose_cursor_falls_inside_a_character() {
+    let (mut ui, _, field, _) = interface(Element::secret_field("").style(style));
+    ui.set_focus(Some(field));
+    let preedit = |text: &str, cursor| Ime::Preedit {
+        text: text.to_owned(),
+        cursor: Some((cursor, cursor)),
+    };
+    // Byte 1 falls inside `é`: the caret goes to its start, and nothing panics.
+    assert!(ui.ime(&preedit("é", 1)));
+    assert_eq!(ui.field_text(field), Some("é"));
+    assert!(drawn_texts(&mut ui).contains(&mask(1)));
+    assert!(ui.ime(&Ime::Commit("éa".to_owned())));
+    assert_eq!(ui.field_text(field), Some("éa"));
+    // A plain field takes the same cursor the same way.
+    let (mut ui, _, field, _) = interface(Element::text_field("").style(style));
+    ui.set_focus(Some(field));
+    assert!(ui.ime(&preedit("é", 1)));
+    assert_eq!(ui.field_text(field), Some("é"));
+    let query = uwui::host::TextQuery {
+        before: 10,
+        after: 10,
+        unit: uwui::host::TextUnit::Utf8,
+        composition: true,
+    };
+    let around = ui.text_around(TargetId::MAIN, query).expect("a field");
+    assert_eq!(around.focus, 0, "the caret at the start of `é`");
+}
+
+#[test]
+fn a_secret_field_made_plain_shows_its_text_and_undoes_what_follows() {
+    let (mut ui, root, field, _) = interface(Element::secret_field("").style(style));
+    let build = |ui: &mut Ui, revision: u64, field: Element| {
+        ui.build(root, revision, |children| {
+            children.add("field", field.style(style), |_| {});
+            children.add("button", Element::button("").style(style), |_| {});
+        });
+        ui.frame(TargetId::MAIN);
+    };
+    ui.set_focus(Some(field));
+    type_text(&mut ui, "abc");
+    build(&mut ui, 1, Element::text_field(""));
+    assert_eq!(ui.field_text(field), Some("abc"), "the same field");
+    assert!(drawn_texts(&mut ui).contains(&"abc".to_owned()));
+    // The caret stays at its end, and the typing that follows is undone whole, apart from the
+    // secret's, which kept no undo.
+    type_text(&mut ui, "d");
+    assert_eq!(ui.field_text(field), Some("abcd"));
+    chord(&mut ui, control(), &typed("z"));
+    assert_eq!(ui.field_text(field), Some("abc"));
 }

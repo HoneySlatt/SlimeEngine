@@ -200,9 +200,9 @@ pub enum Kind {
         /// its text and, once it holds something, a mark after it that a press empties it by, as a
         /// person who deleted its text and committed would. A field of several lines is none.
         search: bool,
-        /// Whether what it holds is a secret, as a password: drawn masked, one
-        /// [`MASK`](crate::tree::MASK) for each character, read by screen readers as the mask, by
-        /// agents not at all, copied by no one and kept by no undo; the program reads it as any
+        /// Whether what it holds is a secret, as a password: drawn masked, one [`MASK`] for each
+        /// character, read by screen readers as the mask, by agents by its role and name alone,
+        /// copied by no one and kept by no undo; the program reads it as any
         /// field's (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
         /// A field of several lines, or of search, is none.
         secret: bool,
@@ -1576,7 +1576,9 @@ impl Ui {
     /// on. A layer goes with the layers that stand over what it holds, telling the program nothing
     /// ([`Ui::open_layer`]); the layers that stood beside or over what another removal took close
     /// at the next frame, which tells it ([`ActionKind::Dismissed`](crate::action::ActionKind::Dismissed)).
-    /// Nothing happens for an id that names nothing.
+    /// A field among them that holds what the user typed commits it
+    /// ([`ActionKind::Committed`](crate::action::ActionKind::Committed)), as one that a build
+    /// leaves out does. Nothing happens for an id that names nothing.
     pub fn remove(&mut self, id: ElementId) {
         let Some(node) = self.node(id) else {
             return;

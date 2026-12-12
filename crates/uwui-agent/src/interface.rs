@@ -266,7 +266,8 @@ pub struct ElementSummary {
     /// Its name; empty for none.
     pub name: String,
     /// What a field holds, as the user left it, a slider's number, two panels' first share or a
-    /// list to choose from's chosen option; none for another element.
+    /// list to choose from's chosen option; none for a secret field, `PasswordInput`, and for
+    /// another element.
     pub value: Option<String>,
     /// Its description, its tooltip; none for none.
     pub description: Option<String>,
