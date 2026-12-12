@@ -2952,11 +2952,17 @@ The second part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-win
 [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
 - **Goal.** An application on uwui's desktop host takes the keyboard and touch on Windows.
-- **Crates.** `uwui-windowing`; `uwui-desktop`'s tests and its `application` example.
+- **Crates.** `uwui-windowing`; `uwui-desktop`'s tests and its `application` example; `uwui`'s
+  comments on AltGr.
 - **Delivers.** The keys, the person's layout, dead keys, AltGr and the modifiers, both Shift keys;
-  the focus; touch and the pen through Windows' pointer messages, with their times; the example's
-  keys that fill the display and leave it, and that ask for the front a few seconds later, so that
-  another program can be brought forward first.
+  the focus; touch and the pen through Windows' pointer messages, with their times; the window back
+  at its logical size as it leaves the display; the example's keys that fill the display and leave
+  it, and that ask for the front a few seconds later, so that another program can be brought
+  forward first.
+- **Decided** at its start ([ADR-0318](adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)), by an agent in the owner's absence: the keys
+  from their messages and `TranslateMessage`'s text, the modifiers from Windows' own state, AltGr
+  neither Control nor Alt, Alt and F10 kept from the system's menu, touch through `Fingers` and the
+  pen as the mouse, both read from pointer messages; the translation tested on every platform.
 - **Done when.** In CI on Windows, the test clicks the example's field, types into it and finds the
   row that *Add* makes; CI is green.
 - **By hand.** The Windows virtual machine: fullscreen and back, and across a change of the

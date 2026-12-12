@@ -6,7 +6,8 @@
 //! Win32's modal loop of the resize, down to its smallest size and no smaller, and Ctrl+Break then
 //! ends the run, the button still held; asked to close by the message that the window's close
 //! button sends, `WM_CLOSE`, it ends cleanly, as it does on Ctrl+Break, Windows' termination signal
-//! of a console's program.
+//! of a console's program. Another clicks its field, types `s` and `a` through `SendInput`'s keys,
+//! and finds the row `sa` that *Add* then makes, which the example writes.
 //!
 //! A second test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
@@ -51,8 +52,9 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOUSE_EVENT_FLAGS,
+    MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+    SendInput, VIRTUAL_KEY, VK_A, VK_S,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CURSORINFO, EnumWindows, GWL_STYLE, GetClientRect, GetCursorInfo, GetSystemMetrics,
@@ -207,6 +209,12 @@ fn left_button(pressed: bool) {
     send_mouse(0, 0, flags);
 }
 
+/// Presses the mouse's left button where it lies, then releases it.
+fn click() {
+    left_button(true);
+    left_button(false);
+}
+
 /// Sends one input of the mouse, as its driver would.
 fn send_mouse(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) {
     assert!(mouse_input(dx, dy, flags), "the mouse's input was not sent");
@@ -214,7 +222,7 @@ fn send_mouse(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) {
 
 /// Sends one input of the mouse: whether Windows took it.
 fn mouse_input(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) -> bool {
-    let input = INPUT {
+    send_input(INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
             mi: MOUSEINPUT {
@@ -226,7 +234,31 @@ fn mouse_input(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) -> bool {
                 dwExtraInfo: 0,
             },
         },
-    };
+    })
+}
+
+/// Presses the key `key` and releases it, as a keyboard's driver would, in the layout that the
+/// window's thread holds.
+fn type_key(key: VIRTUAL_KEY) {
+    for flags in [0, KEYEVENTF_KEYUP] {
+        let sent = send_input(INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: key,
+                    wScan: 0,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        });
+        assert!(sent, "the key {key} was not sent");
+    }
+}
+
+/// Sends one input: whether Windows took it.
+fn send_input(input: INPUT) -> bool {
     let size = i32::try_from(size_of::<INPUT>()).expect("a small structure");
     // SAFETY: one live input, of its size.
     let sent = unsafe { SendInput(1, &raw const input, size) };
@@ -500,6 +532,42 @@ fn the_application_rests_wakes_for_the_mouse_and_closes_when_asked() {
     if let Err(error) = example.at_rest() {
         panic!("the example is not at rest with the mouse over its field: {error}");
     }
+
+    example.close();
+    assert_eq!(
+        example.ended(),
+        (
+            true,
+            ["closing asked", "stopped", "dropped"]
+                .map(str::to_owned)
+                .to_vec()
+        ),
+        "the example was not asked to close, then stopped, with success"
+    );
+}
+
+#[test]
+fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
+    let example = Example::start("typed", &[]);
+    let window = window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+
+    // The click on the field gives the window the foreground and the field the focus, so that
+    // the keys reach it; the click on *Add* moves the focus away, which commits the field.
+    move_mouse(on_screen(window, FIELD));
+    click();
+    type_key(VK_S);
+    type_key(VK_A);
+    move_mouse(on_screen(window, ADD));
+    click();
+    let added = example
+        .lines
+        .recv_timeout(Duration::from_secs(10))
+        .expect("Add made no row within 10 s");
+    assert_eq!(added, "added sa", "the field did not take the keys typed");
+    println!("keys: typed");
 
     example.close();
     assert_eq!(
