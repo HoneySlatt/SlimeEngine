@@ -1170,10 +1170,14 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
 
 A review of uwui's architecture of 2026-11-17, read-only too, added these:
 
-- **A field removed loses what the person typed.**
-  A field that a builder removes, or makes another kind under its key, while it holds what the person typed, is freed without a commit (`crates/uwui/src/tree.rs`, `Children::finish` and `Children::place`); a kept field that the program gives another text drops its composition and its undo (`crates/uwui/src/tree/field.rs`, `Field::give`).
-  A list's rows are keyed by their number: a row that reorders moves the typing onto another item, and the editor's hierarchy keeps a rename on its row (`crates/slime-editor/src/hierarchy.rs`).
-  The commit and the editor's rename by entity are [M6d.9a3a1](stage-6d.md#m6d9a3a1--secrets-and-what-a-person-types)'s, whose agents change a program under a person's hands; items keyed by what they show are [E1](stage-6d.md#e1--the-elements-contract)'s.
+- **A kept field given another text drops what the person typed.**
+  A kept field that the program gives another text drops its composition and its undo (`crates/uwui/src/tree/field.rs`, `Field::give`).
+  A list's rows are keyed by their number: a row that reorders moves the typing onto another item.
+  A field removed, or made another kind, commits what the person typed, and the editor's hierarchy keeps a rename on its entity, since [M6d.9a3a1](stage-6d.md#m6d9a3a1--secrets-and-what-a-person-types) ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)); items keyed by what they show are [E1](stage-6d.md#e1--the-elements-contract)'s.
+- **The editor's rename shows the entity's name for a frame as its row moves.**
+  When rows added above a rename move its field to the next row, the field built there holds the entity's name for one frame, until the commit of the field that went gives back what the person typed (`crates/slime-editor/src/hierarchy.rs`).
+  The text comes back before any key reaches the new field; only the frame shows.
+  Followed at [E1](stage-6d.md#e1--the-elements-contract), whose items keyed by what they show keep the field itself.
 - **A secret field's text stays in memory, and input methods are not told it is secret** ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)).
   `Element::secret_field` keeps its text in a `String`, as every field does: its copies are freed without being cleared, and may land in a core dump.
   The input method is not told the field's purpose, so it may compose, suggest or learn what is typed there; a platform's own password field turns it off.

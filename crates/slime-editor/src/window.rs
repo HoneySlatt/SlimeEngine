@@ -438,11 +438,10 @@ impl Model {
         let mut actions = self.ui.take_actions();
         let took = !actions.is_empty();
         let selected = self.selected_entities(world);
-        let modifiers = self.ui.held_modifiers();
         self.dock.act(&mut actions);
         let mut requests =
             self.hierarchy
-                .act(&mut actions, world, &selected, modifiers, Instant::now());
+                .act(&mut self.ui, &mut actions, world, &selected, Instant::now());
         for command in self.panel.act(&mut actions) {
             let label = format!("{} {}", command.kind(), command.entity());
             requests.push(Request::Apply {
@@ -4340,6 +4339,109 @@ mod tests {
             Some("Rename to pump")
         );
         assert!(items(&yard).iter().any(|(name, _)| name == "pump"));
+    }
+
+    /// A rename goes on as the rows move under it: an entity added above the row being renamed
+    /// builds its field again on the next row, which takes the focus and what the person typed,
+    /// and Enter renames
+    /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+    #[test]
+    fn a_rename_keeps_what_was_typed_as_rows_are_added_above_it() {
+        use uwui::tree::Role;
+        let mut yard = Yard::new("hierarchy rename kept");
+        let create = |yard: &mut Yard, command: &str| {
+            yard.session
+                .handle(
+                    yard.host.world_mut(),
+                    Request::Step {
+                        label: "Grow".to_owned(),
+                        commands: vec![command.to_owned()],
+                        selection: None,
+                    },
+                )
+                .expect("made");
+            yard.frame();
+            yard.frame();
+        };
+        create(
+            &mut yard,
+            "[Create]\nentity = \"yard/lamp-a1b2\"\nparent = \"yard\"\n\n[Create.components]\nName = \"lamp\"\n",
+        );
+        let rows = |yard: &Yard| {
+            yard.model
+                .ui
+                .meaning()
+                .into_iter()
+                .filter(|meaning| meaning.role == Role::TreeItem)
+                .map(|meaning| meaning.name)
+                .collect::<Vec<_>>()
+        };
+        let place = |yard: &Yard, name: &str| rows(yard).iter().position(|row| row == name);
+        // The well holds a stone, and is unfolded.
+        create(
+            &mut yard,
+            "[Create]\nentity = \"yard/stone-e5f6\"\nparent = \"yard/well\"\n\n[Create.components]\nName = \"stone\"\n",
+        );
+        let unfold = yard
+            .model
+            .ui
+            .meaning()
+            .iter()
+            .find(|meaning| meaning.name == "unfold")
+            .expect("the well's fold")
+            .id;
+        click(&mut yard, unfold);
+        yard.frame();
+        let lamp = place(&yard, "lamp").expect("the lamp's row");
+        assert!(place(&yard, "stone") < Some(lamp), "{:?}", rows(&yard));
+        assert!(place(&yard, "well") < Some(lamp), "{:?}", rows(&yard));
+        yard.session
+            .handle(
+                yard.host.world_mut(),
+                Request::Select(vec!["yard/lamp-a1b2".parse().expect("an identity")]),
+            )
+            .expect("selected");
+        yard.frame();
+        run(&mut yard, "edit.rename");
+        yard.frame();
+        let field = |yard: &Yard| {
+            yard.model
+                .ui
+                .meaning()
+                .iter()
+                .find(|meaning| meaning.name == "rename")
+                .expect("the field that renames")
+                .id
+        };
+        let before = field(&yard);
+        assert_eq!(yard.model.ui.focus(), Some(before));
+        for character in ["p", "o", "s", "t"] {
+            yard.key(Key::Character(character.to_owned()), false);
+        }
+        assert_eq!(yard.model.ui.field_text(before), Some("lamppost"));
+        // The well, open, takes another child: the lamp's row moves down one.
+        create(
+            &mut yard,
+            "[Create]\nentity = \"yard/pebble-a7b8\"\nparent = \"yard/well\"\n\n[Create.components]\nName = \"pebble\"\n",
+        );
+        assert_eq!(place(&yard, "lamp"), Some(lamp + 1), "{:?}", rows(&yard));
+        let after = field(&yard);
+        assert_ne!(after, before, "another field, on the next row");
+        assert_eq!(yard.model.ui.focus(), Some(after));
+        assert_eq!(yard.model.ui.field_text(after), Some("lamppost"));
+        assert_ne!(
+            yard.history().0.last().map(String::as_str),
+            Some("Rename to lamppost"),
+            "not renamed yet"
+        );
+        yard.key(Key::Character("s".to_owned()), false);
+        yard.key(Key::Named(NamedKey::Enter), false);
+        yard.frame();
+        assert_eq!(
+            yard.history().0.last().map(String::as_str),
+            Some("Rename to lampposts")
+        );
+        assert!(rows(&yard).contains(&"lampposts".to_owned()));
     }
 
     /// The hierarchy's rows, holding the focus, take the arrows and let every other shortcut

@@ -40,7 +40,8 @@ pub enum ActionKind {
     Changed(FieldValue),
     /// What a field holds, given by the user: by Enter in a field of one line, Primary and Enter,
     /// Ctrl or ⌘, in a field of several, the focus leaving the field, the release of a drag of a field of numbers,
-    /// or an agent's `Accept` while it holds the focus, once the user changed it since it took the
+    /// an agent's `Accept` while it holds the focus, or the program removing the field, or making
+    /// it another kind under its key, the action's element then one that no longer exists, once the user changed it since it took the
     /// focus or since its last commit; a check box or a button that toggles turned, and a list to
     /// choose from or a control of segments given another choice, after their change; the release
     /// of a slider's drag, and each step of its keys, after its change. A field that the user did not

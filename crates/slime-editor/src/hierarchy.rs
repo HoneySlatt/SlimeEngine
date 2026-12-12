@@ -140,10 +140,15 @@ pub struct Hierarchy {
     reveal: Option<Entity>,
     /// The row last clicked, from which Shift and a click select.
     anchor: Option<Entity>,
-    /// The entity whose row holds a field of its name, while it is renamed, and whether the field
-    /// was given the focus.
+    /// The entity whose row holds a field of its name, while it is renamed.
     renaming: Option<Entity>,
-    rename_focused: bool,
+    /// The rename's field once it was given the focus, and the one that it took the place of, which
+    /// went as the rows moved or scrolled, giving what the person typed in it as its commit; and
+    /// that text, while no field holds the rename, which the next one built takes back
+    /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+    rename_field: Option<ElementId>,
+    rename_gone: Option<ElementId>,
+    rename_typed: Option<String>,
     /// The entity whose row takes the focus once it is built, as the arrows or a rename's end ask.
     focus: Option<Entity>,
     /// Whether the selection that the core shows next is the hierarchy's own, which it shows
@@ -332,16 +337,24 @@ impl Hierarchy {
                 }
             }
         }
-        // The rename's field takes the focus once; the rename ends once the focus left it, as a
-        // click elsewhere does, the field committing what was typed.
+        // The rename's field takes the focus once, and again when it is built in the place of one
+        // that went as the rows moved or scrolled, taking back what the person typed there; the
+        // rename ends once the focus left it, as a click elsewhere does, the field committing what
+        // was typed, or once its entity is gone.
+        if self.renaming.is_some_and(|entity| !world.contains(entity)) {
+            self.end_rename();
+        }
         if let Some(entity) = self.renaming
             && let Some(row) = self.built.iter().find(|row| row.entity == entity)
         {
-            if !self.rename_focused {
+            if self.rename_field != Some(row.name) {
                 ui.set_focus(Some(row.name));
-                self.rename_focused = true;
+                self.rename_gone = self.rename_field.replace(row.name);
+                if let Some(text) = self.rename_typed.take() {
+                    ui.restore_typed(row.name, &text);
+                }
             } else if ui.focus() != Some(row.name) {
-                self.renaming = None;
+                self.end_rename();
             }
         }
         if let Some(entity) = self.focus
@@ -355,6 +368,14 @@ impl Hierarchy {
         {
             ui.show_row(list, index);
         }
+    }
+
+    /// Ends the rename, what it kept with it.
+    fn end_rename(&mut self) {
+        self.renaming = None;
+        self.rename_field = None;
+        self.rename_gone = None;
+        self.rename_typed = None;
     }
 
     /// Searches `text`, typed at `at`, as the search field does: the search runs at the first build
@@ -372,23 +393,39 @@ impl Hierarchy {
         }
     }
 
-    /// Takes from `actions` those of the hierarchy's elements: the search typed, a row pressed,
-    /// which selects as `modifiers` say, with `selection` selected now, a fold pressed, the rename's
-    /// field committed or given up, a row dropped on another, and an eye or a lock pressed. Gives
-    /// the core's requests that they make.
+    /// Takes from `actions`, taken from `ui`, those of the hierarchy's elements: the search typed,
+    /// a row pressed, which selects as the modifiers held say, with `selection` selected now, a fold
+    /// pressed, the rename's field committed or given up, or gone with what the person typed, which
+    /// the field in its place takes back, a row dropped on another, and an eye or a lock pressed.
+    /// Gives the core's requests that they make.
     pub(crate) fn act(
         &mut self,
+        ui: &mut Ui,
         actions: &mut Vec<Action>,
         world: &World,
         selection: &[Entity],
-        modifiers: slime_platform::Modifiers,
         now: Instant,
     ) -> Vec<Request> {
+        let modifiers = ui.held_modifiers();
         let mut requests = Vec::new();
         actions.retain(|action| {
             let Some(element) = action.element else {
                 return true;
             };
+            if let ActionKind::Committed(FieldValue::Text(text)) = &action.kind
+                && self.renaming.is_some()
+                && [self.rename_field, self.rename_gone].contains(&Some(element))
+                && !self.built.iter().any(|row| row.name == element)
+            {
+                match self.rename_field {
+                    Some(field) if field != element => {
+                        ui.restore_typed(field, text);
+                    }
+                    _ => self.rename_typed = Some(text.clone()),
+                }
+                self.rename_gone = None;
+                return false;
+            }
             // What else reaches its elements, a shortcut's command among them, goes on to the
             // window.
             if Some(element) == self.search_field {
@@ -448,7 +485,7 @@ impl Hierarchy {
                     ActionKind::Intent(Intent::Cancel | Intent::Accept) => {}
                     _ => return true,
                 }
-                self.renaming = None;
+                self.end_rename();
                 self.focus = Some(row.entity);
                 return false;
             }
@@ -573,8 +610,8 @@ impl Hierarchy {
                 }
             }
             "edit.rename" => {
+                self.end_rename();
                 self.renaming = current;
-                self.rename_focused = false;
                 if let Some(entity) = current {
                     self.reveal = Some(entity);
                 }

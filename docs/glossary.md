@@ -524,9 +524,9 @@ of the server's instructions; a server's own tools, which send no request of the
 
 **Field (interface).** An element that the user types in: of text, one line or several, or of a
 number, which a drag changes too. It keeps what the user types, its selection and its undo, and the
-program reads it as actions, *changed* at each edit and *committed* by Enter or as the focus leaves
-it, once the user changed it (`Element::text_field`, `Element::number_field`,
-[ADR-0145](adr/0145-text-edited.md)). A field of a *secret*, as a password,
+program reads it as actions, *changed* at each edit and *committed* by Enter, as the focus leaves
+it or as the program removes it, once the user changed it (`Element::text_field`,
+`Element::number_field`, [ADR-0145](adr/0145-text-edited.md)). A field of a *secret*, as a password,
 draws a mask, one `•` for each character, and gives its text to the program alone
 (`Element::secret_field`,
 [ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)).

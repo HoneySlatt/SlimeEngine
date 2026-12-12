@@ -299,6 +299,38 @@ impl Field {
         true
     }
 
+    /// Commits what the field of `kind` holds, as [`Ui::commit`] says: gives the value committed,
+    /// if the user changed it, and whether its text changed, to be laid out again.
+    pub(crate) fn commit(&mut self, kind: &Kind) -> (Option<FieldValue>, bool) {
+        let mut relaid = self.uncompose().is_some();
+        let mut committed = None;
+        if std::mem::take(&mut self.edited) {
+            match self.value(kind) {
+                Some(value) => {
+                    // An expression shows its result once committed; a number typed keeps the
+                    // user's spelling of it.
+                    if let FieldValue::Number(number) = value
+                        && self.text.trim().parse::<f64>().is_err()
+                    {
+                        self.text = number_text(number);
+                        self.pending = Some((self.text.len(), self.text.len()));
+                        relaid = true;
+                    }
+                    self.given = value_text(&value);
+                    committed = Some(value);
+                }
+                None => {
+                    self.text = self.given.clone();
+                    self.pending = Some((self.text.len(), self.text.len()));
+                    self.undo.clear();
+                    self.redo.clear();
+                    relaid = true;
+                }
+            }
+        }
+        (committed, relaid)
+    }
+
     /// What the field holds, as the program reads it: a field of numbers' number, if its text
     /// reads as an expression of a finite one.
     fn value(&self, kind: &Kind) -> Option<FieldValue> {
@@ -479,13 +511,37 @@ impl Ui {
         } else {
             text.replace(['\r', '\n'], " ")
         };
+        self.replace_all(id, &text);
+        self.commit(id);
+        true
+    }
+
+    /// Gives the field `id` the text `text` as the person's own, typed and not committed: what the
+    /// field holds and what an input method composes are replaced in one edit, the caret at its
+    /// end, the program reading [`ActionKind::Changed`]; the field commits it later as it commits
+    /// what the person types, by Enter or as the focus leaves it. It brings back, into a field
+    /// that the program made in the place of another, what the person typed there, which the field
+    /// that went gave as [`ActionKind::Committed`]
+    /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+    /// Gives whether `id` is a field of text.
+    pub fn restore_typed(&mut self, id: ElementId, text: &str) -> bool {
+        if !self
+            .node(id)
+            .is_some_and(|node| matches!(node.element.kind, Kind::TextField { .. }))
+        {
+            return false;
+        }
+        self.replace_all(id, text);
+        true
+    }
+
+    /// Replaces all that the field `id` holds with `text`, in one edit, as typed.
+    fn replace_all(&mut self, id: ElementId, text: &str) {
         self.edit_text(id, |field, _| {
             field.uncompose();
             field.pending = Some((0, field.text.len()));
-            field.insert(&text, false)
+            field.insert(text, false)
         });
-        self.commit(id);
-        true
     }
 
     /// Selects the bytes of the field `id` from `anchor` to `focus`, as the pointer or the keys
@@ -682,36 +738,10 @@ impl Ui {
         let Some(node) = self.node_mut(id) else {
             return;
         };
-        let kind = node.element.kind.clone();
         let Some(field) = node.field.as_mut() else {
             return;
         };
-        let mut relaid = field.uncompose().is_some();
-        let mut committed = None;
-        if std::mem::take(&mut field.edited) {
-            match field.value(&kind) {
-                Some(value) => {
-                    // An expression shows its result once committed; a number typed keeps the
-                    // user's spelling of it.
-                    if let FieldValue::Number(number) = value
-                        && field.text.trim().parse::<f64>().is_err()
-                    {
-                        field.text = number_text(number);
-                        field.pending = Some((field.text.len(), field.text.len()));
-                        relaid = true;
-                    }
-                    field.given = value_text(&value);
-                    committed = Some(value);
-                }
-                None => {
-                    field.text = field.given.clone();
-                    field.pending = Some((field.text.len(), field.text.len()));
-                    field.undo.clear();
-                    field.redo.clear();
-                    relaid = true;
-                }
-            }
-        }
+        let (committed, relaid) = field.commit(&node.element.kind);
         if relaid {
             self.mark_layout(id);
             self.mark_paint(id);

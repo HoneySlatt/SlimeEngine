@@ -114,7 +114,8 @@ editor's other panels come with Stage 6c's next milestones.
   built where they show, folded and unfolded, a click selecting, Ctrl adding and Shift selecting the
   rows between, the arrows moving the selection while its rows hold the focus; a selection made
   elsewhere unfolds and shows its row; its search finds names, `c:` components and `p:` prefabs once
-  the typing paused; F2 renames what is selected in place (`edit.rename`). A row dragged onto
+  the typing paused; F2 renames what is selected in place (`edit.rename`), the rename and what was
+  typed kept on its entity as rows move under it ([ADR-0319](../../docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). A row dragged onto
   another goes before it, after it or into it, as a line or the row's box shows, and Alt and the
   arrows move what is selected among its siblings, beside its parent or into the sibling above, each
   entity kept where it is in the world, each move one step (`hierarchy.move_up`,

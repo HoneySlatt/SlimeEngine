@@ -1182,3 +1182,69 @@ fn a_secret_field_is_read_as_its_mask_and_asked_nothing() {
         .is_none()
     );
 }
+
+#[test]
+fn a_field_removed_while_it_holds_what_the_person_typed_commits_it() {
+    let (mut ui, root, field, _) = interface(Element::text_field("").style(style));
+    let build = |ui: &mut Ui, revision: u64, field: Option<Element>| {
+        ui.build(root, revision, |children| {
+            if let Some(field) = field {
+                children.add("field", field.style(style), |_| {});
+            }
+            children.add("button", Element::button("").style(style), |_| {});
+        });
+        ui.frame(TargetId::MAIN);
+    };
+    ui.set_focus(Some(field));
+    type_text(&mut ui, "typed");
+    ui.take_actions();
+    build(&mut ui, 1, None);
+    let actions = ui.take_actions();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].element, Some(field), "the field that went");
+    assert_eq!(
+        actions[0].kind,
+        ActionKind::Committed(FieldValue::Text("typed".to_owned()))
+    );
+    assert_eq!(ui.focus(), None);
+    // Unchanged since its last commit: nothing.
+    build(&mut ui, 2, Some(Element::text_field("")));
+    build(&mut ui, 3, None);
+    assert!(values(&mut ui).is_empty());
+    // Made another kind under its key, inside a box that goes.
+    build(&mut ui, 4, Some(Element::text_field("")));
+    let field = ui.element_by_path("main/field").expect("built");
+    ui.set_focus(Some(field));
+    type_text(&mut ui, "more");
+    ui.take_actions();
+    build(&mut ui, 5, Some(Element::button("")));
+    assert_eq!(values(&mut ui), [r#"committed "more""#]);
+    // A field of numbers whose text reads as no number gives none.
+    build(&mut ui, 6, Some(Element::number_field(1.0, 1.0)));
+    let field = ui.element_by_path("main/field").expect("built");
+    ui.set_focus(Some(field));
+    chord(&mut ui, control(), &typed("a"));
+    type_text(&mut ui, "x");
+    ui.take_actions();
+    build(&mut ui, 7, None);
+    assert!(values(&mut ui).is_empty());
+}
+
+#[test]
+fn a_field_takes_back_what_the_person_typed_in_another_as_their_own() {
+    let (mut ui, _, field, button) = interface(Element::text_field("given").style(style));
+    ui.set_focus(Some(field));
+    assert!(ui.restore_typed(field, "typed before"));
+    assert_eq!(ui.field_text(field), Some("typed before"));
+    assert_eq!(values(&mut ui), [r#"changed "typed before""#]);
+    type_text(&mut ui, "!");
+    ui.take_actions();
+    ui.key(&named(NamedKey::Enter));
+    assert_eq!(values(&mut ui), [r#"committed "typed before!""#]);
+    // The same text as it holds is still the person's, which Enter commits.
+    assert!(ui.restore_typed(field, "typed before!"));
+    ui.take_actions();
+    ui.key(&named(NamedKey::Enter));
+    assert_eq!(values(&mut ui), [r#"committed "typed before!""#]);
+    assert!(!ui.restore_typed(button, "text"), "no field");
+}

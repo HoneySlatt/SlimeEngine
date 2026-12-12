@@ -2218,6 +2218,12 @@ impl Ui {
         number
     }
 
+    /// Frees `id` and the elements below it. A field among them that holds what the person typed
+    /// and did not commit gives it to the program as [`ActionKind::Committed`], as the focus
+    /// leaving it would, though it no longer exists
+    /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+    ///
+    /// [`ActionKind::Committed`]: crate::action::ActionKind::Committed
     fn free_subtree(&mut self, id: ElementId) {
         let Some(slot) = self.slots.get_mut(id.index as usize) else {
             return;
@@ -2225,10 +2231,18 @@ impl Ui {
         if slot.generation != id.generation {
             return;
         }
-        let Some(node) = slot.node.take() else {
+        let Some(mut node) = slot.node.take() else {
             return;
         };
         slot.generation = slot.generation.wrapping_add(1);
+        if let Some(field) = node.field.as_mut()
+            && let (Some(value), _) = field.commit(&node.element.kind)
+        {
+            self.interaction.actions.push(crate::action::Action {
+                element: Some(id),
+                kind: crate::action::ActionKind::Committed(value),
+            });
+        }
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
         for &child in &node.children {
