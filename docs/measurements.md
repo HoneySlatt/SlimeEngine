@@ -5362,3 +5362,33 @@ milestone's last code: CI's run 49020186062 and Compositors' run 49020186011, bo
 Every job stays within its limit of 20 minutes; the milestone's tests take milliseconds, and the
 MCP server's session of the `interface` example a few more requests.
 
+## M6d.7c3a, a window's life on Windows
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-12-12, on `c3a4d02e`, the
+milestone's last code, rebased on M6d.9a3a1: CI's run 49024677190 and Compositors' run 49024677229,
+both green.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 10 min 40 s |
+| `check (headless)` | 12 min 56 s |
+| `check (windowed)` | 10 min 20 s |
+| `check (game)` | 13 min 14 s |
+| `check (gles)` | 4 min 12 s |
+| `windows (tests)` | 16 min 17 s |
+| `windows (render)` | 5 min 52 s |
+| `windows (game)` | 6 min 9 s |
+| `windows (host)` | 5 min 54 s |
+| `windows-release` | 13 min 29 s |
+| `compositors (sway)` | 18 min 6 s |
+| `compositors (weston)` | 16 min 51 s |
+| `compositors (mutter)` | 17 min 12 s |
+| `compositors (kwin)` | 14 min 59 s |
+| `compositors (x11)` | 15 min 47 s |
+
+Every job stays within its limit of 20 minutes; `compositors (sway)` keeps 1 min 54 s of margin,
+against 6 min at M6d.7c2, though the milestone touched none of its tests: taken for the runners'
+swings, which the next runs watch. `windows (host)`'s `windows` test of `uwui-desktop`, now with a
+hidden window, a resume and the session's end, takes 2 min 13 s, against 1 min 47 s at M6d.7c2.
+On the runner, WARP draws the example's endless bar of progress at 13 frames in 2 s: a window
+locked or cloaked draws none in 2 s once the frames already on their way are drawn.

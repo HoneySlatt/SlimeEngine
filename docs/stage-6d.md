@@ -214,8 +214,12 @@ in git.
   [M6d.7a2c2](#m6d7a2c2--frames-in-step-with-the-display), on 2026-11-18, M6d.7a2 whole; then
   [M6d.7b1](#m6d7b1--x11s-window-frames-and-pointer) to [M6d.7b3](#m6d7b3--a-resumes-notice-on-linux), M6d.7b whole; then
   M6d.7c, cut in three on 2026-11-25 ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)): done,
-  [M6d.7c1](#m6d7c1--windows-window-frames-and-pointer), on 2026-12-12; next,
-  [M6d.7c2](#m6d7c2--windows-keyboard-focus-and-touch).
+  [M6d.7c1](#m6d7c1--windows-window-frames-and-pointer) and
+  [M6d.7c2](#m6d7c2--windows-keyboard-focus-and-touch), on 2026-12-12; then M6d.7c3, cut in three on
+  2026-12-12 ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)): done,
+  [M6d.7c3a](#m6d7c3a--a-windows-life-on-windows), on 2026-12-12; next,
+  [M6d.7c4](#m6d7c4--a-window-covered-by-others-on-windows), then
+  [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), which waits for the Windows virtual machine.
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
   ([ADR-0190](adr/0190-uwuis-requirements.md),
@@ -3024,6 +3028,36 @@ choice ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidd
 - **By hand.** The Windows virtual machine: another virtual desktop, the session locked, the
   display off, a sleep and a hibernation, on Modern Standby where a machine gives it; a restart and
   a log-off with the example open.
+- **Result.** Done on 2026-12-12, CI green on `c3a4d02e`
+  ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)):
+  - Designed first: the field surveyed from Microsoft's documentation and the sources of Chromium,
+    Firefox, GPUI, Electron, Qt, SDL, GLFW and winit; the recommendations challenged, which
+    changed two; four decisions put to the owner, who cut M6d.7c3 in three.
+  - `uwui-windowing`'s Win32 layer holds the signal while the window is minimized, cloaked, its
+    session locked or its display off, each a reason of its own (`life`); registers the window for
+    Windows' notices of a suspend and a resume, which turns the loop at once, the time suspended
+    from the clocks, else since the suspend's notice (`clock.rs`); answers the session's end yes,
+    and at `WM_ENDSESSION` gives the host the seam's new `Handler::session_ends`, a reason shown on
+    Windows' screen meanwhile, then ends the process through `TerminateProcess`; an installer's
+    Restart Manager ends the run instead. `uwui-desktop`'s host stops the application and ends its
+    crash record there, once; the example gained `spin`, `cloak` and `uncloak`.
+  - Tested in CI on the Windows runner's desktop: frames stopped while the session is told locked
+    and while the window cloaks itself, and drawn again after each; a suspend and a resume posted
+    1.5 s apart, `resumed after 1 s`; the session's end, `stopped` alone, status 0, the crash record
+    clean; a `stop` that panics there, status 101, its report and marker; an installer's end,
+    `stopped` then `dropped`. Unit tests of the reasons, the display's state, the clocks' fallback,
+    the end handed to the host once, and the host's end of its application.
+  - One closing review, then a check of its fixes, each verified: the example cloaking the input
+    method's window, a test's wait too short under WARP, the crash record ended before an
+    installer's end, a panic of the layer hidden by a clean end, the cloak's hook waking at every
+    cloak of the system, documents behind the code; all fixed.
+  - Measured ([`measurements.md`](measurements.md#m6d7c3a-a-windows-life-on-windows)): every CI job
+    within 20 minutes, `windows (host)` 5 min 54 s.
+  - Left for later ([`debt.md`](debt.md)): a window covered by others at M6d.7c4; the images'
+    times at M6d.7c3b; a session already locked at the window's opening; whether a cloak by the
+    shell reaches the hook, the clocks on Modern Standby, a real lock, display off, sleep, restart
+    and log-off, by hand; the application's restart after an update; `uwui-windowing`'s X11 test
+    linted by no one.
 
 ### M6d.7c3b — The images' times on Windows
 
