@@ -37,7 +37,7 @@ jobs:
   # docs/adr/0228-ci-split-again-each-job-within-20-minutes.md): `lint`, the checks that read the
   # code without running it, `headless`, the build, the tests and the runs that need neither a
   # compositor nor the sample game's zone, `windowed`, the examples and the windowed lifecycle test
-  # run in headless Weston compositors, `game`, everything that reads the zone, and `gles`,
+  # run in headless Yuna compositors, `game`, everything that reads the zone, and `gles`,
   # uwui-render's canvas on wgpu's GL backend, which nothing else builds
   # (docs/adr/0247-the-canvas-tested-on-opengl-es-through-uwui-renders-feature.md).
   check:
@@ -55,6 +55,8 @@ jobs:
         with:
           fetch-depth: ${{ matrix.part == 'lint' && '0' || '1' }}
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      # The development shell, Yuna fetched from GitHub's cache where a run kept its build.
+      - uses: ./.github/actions/nix-shell
       # The sample game's zone, which scripts/fetch-assets.sh fetches from its mirror for the checks
       # to cook, kept from one run to the next while its list is unchanged; the metadata files come
       # from the checkout (docs/adr/0070-the-sample-games-source-assets.md). Only the `game` part

@@ -7,10 +7,25 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Yuna, the compositor without a screen in which scripts/check.sh runs the windowed checks,
+    # its seat taking a person's keys and pointer (ADR-0321). Built from its source, on this
+    # flake's nixpkgs and rust-overlay, so that it draws with the shell's own Mesa and adds no
+    # second nixpkgs to fetch; raised in a commit of its own. CI keeps the build, keyed on its
+    # store path (.github/workflows/ci.yml).
+    yuna = {
+      url = "github:HoneySlatt/Yuna";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.rust-overlay.follows = "rust-overlay";
+    };
   };
 
   outputs =
-    { nixpkgs, rust-overlay, ... }:
+    {
+      nixpkgs,
+      rust-overlay,
+      yuna,
+      ...
+    }:
     let
       # The development shell is for Linux on x86_64; on Windows, contributors use rustup
       # (CONTRIBUTING.md), and CI builds and tests there without Nix.
@@ -43,7 +58,11 @@
             # (ADR-0191).
             pkgs.sway
             pkgs.wlrctl
-            # A compositor without a screen, in which scripts/check.sh runs the windowed samples.
+            # The compositor without a screen in which scripts/check.sh runs the windowed checks,
+            # on a seat that takes virtual input (ADR-0321).
+            yuna.packages.${system}.yuna
+            # A compositor of the series (scripts/compositors.sh), in which scripts/start-times.sh
+            # and scripts/resources.sh still measure until their next measure.
             pkgs.weston
             # The service of screen readers on Linux, AT-SPI, on a session bus of D-Bus of its own,
             # and a client of it in Python, through which scripts/check.sh reads and uses the

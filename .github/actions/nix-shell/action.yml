@@ -1,0 +1,45 @@
+# Enters the Nix development shell once, so that the steps after it find it built, with Yuna's
+# build kept between runs (docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md).
+# Yuna has no public binary cache: built from its source, it would take minutes of each job's 20
+# (docs/adr/0228-ci-split-again-each-job-within-20-minutes.md). Its store path alone is kept, in a
+# binary cache of files that GitHub's cache holds, keyed on flake.lock, which pins Yuna and the
+# nixpkgs and rust-overlay that build it; the paths it refers to come from nixpkgs' own cache. The
+# file cache is unsigned, and trusted as the runner's own: a run reads only the caches of its own
+# branch and of the default branch, so that one a pull request wrote reaches no other. Every later
+# step of the job reads it through NIX_CONFIG. Actions are pinned to commit SHAs, their release in
+# a comment.
+name: Nix development shell
+description: Builds the development shell, Yuna fetched from GitHub's cache or built and kept there.
+inputs:
+  shell:
+    description: The flake's shell, as `nix develop` takes it.
+    default: .#default
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/yuna-cache
+        key: yuna-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}
+    - name: Read Yuna from the kept cache
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/yuna-cache"
+        echo "NIX_CONFIG=extra-substituters = file://$RUNNER_TEMP/yuna-cache?trusted=1" >> "$GITHUB_ENV"
+    - name: The development shell
+      shell: bash
+      run: nix develop --no-update-lock-file '${{ inputs.shell }}' --command true
+    # Yuna's own path, not its closure, which nixpkgs' cache holds. Saved whatever the checks
+    # then give, so that a red run still keeps the build.
+    - name: Keep Yuna's build
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        nix develop --no-update-lock-file '${{ inputs.shell }}' --command bash -c \
+          'nix copy --no-recursive --to "file://$RUNNER_TEMP/yuna-cache" "$(dirname "$(dirname "$(command -v yuna)")")"'
+    - if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/yuna-cache
+        key: ${{ steps.restore.outputs.cache-primary-key }}

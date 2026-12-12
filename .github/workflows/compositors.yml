@@ -61,6 +61,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      # The default shell, Yuna's build kept as in CI's `check` jobs.
+      - uses: ./.github/actions/nix-shell
       # The sample game's zone and the zone cooked, kept as in CI's `check (game)` job, with the
       # same keys, which ci.yml explains: a change of one is made in both.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
