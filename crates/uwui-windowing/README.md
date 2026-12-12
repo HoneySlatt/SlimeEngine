@@ -82,7 +82,9 @@ onto it.
   frames going on during a drag; frames on the vertical blank of the display that holds the window,
   waited for through the display driver's `D3DKMTWaitForVerticalBlankEvent` on a thread of its
   own, only while the host asks, a timer at the display's period where the wait fails or returns at
-  once, as with the display off; the signal held while the window is minimized; the mouse's moves,
+  once, as with the display off; the signal held while the window is minimized, cloaked (on
+  another virtual desktop, through a WinEvent hook on the cloak's events), its session locked or
+  its display off, each a reason of its own; the mouse's moves,
   buttons and wheel with their messages' times, its capture while a button is held, its leaving,
   which it does not tell while the pen lies near the window; touch and the pen
   through Windows' pointer messages, each point at the time of the performance counter that
@@ -95,10 +97,16 @@ onto it.
   `ToUnicodeEx` without touching the system's dead key, again as it changes, dead keys, AltGr told
   neither Control nor Alt, its Control that Windows adds left untold, both Shift keys apart, the
   modifiers from Windows' own state of each key, Alt and F10 kept from the system's menu but
-  Alt+Space, the focus; the host's clock, the performance counter, which counts sleep, against the
-  unbiased interrupt time, a resume told at the first turn after it
-  ([ADR-0318](../../docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)).
-  The images' times, a covered window and the resume's own notice come at M6d.7c3.
+  Alt+Space, the focus
+  ([ADR-0318](../../docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md));
+  the host's clock, the performance counter, which counts sleep, against the unbiased interrupt
+  time; Windows' notice of a resume, registered for, turning the loop at once, the time suspended
+  from the clocks, else from Windows' notice of the suspend; the session's end never held back,
+  `WM_QUERYENDSESSION` answered yes, `WM_ENDSESSION` giving the host its last call,
+  `Handler::session_ends`, within the message, a reason shown on Windows' screen meanwhile, then
+  the process ended with the host's status, but for an installer's Restart Manager, whose end ends
+  the run ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
+  The images' times come at M6d.7c3b, a window covered by others at M6d.7c4.
 - Holds the translation of Windows' keyboard (`win32_keys`), which knows Win32 by its numbers
   alone, so that every platform compiles and tests it: Win32's messages of the keys, Windows'
   state of the modifier keys at each and the layout's table in, `slime-input`'s keys, modifiers
@@ -107,8 +115,8 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' images' times, a covered window and the resume's notice
-(M6d.7c3); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
+What waits for its milestone: Windows' images' times (M6d.7c3b) and a window covered by others
+(M6d.7c4); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
 `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
 and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
 key's ([`debt.md`](../../docs/debt.md)).
@@ -143,7 +151,10 @@ without being made the person's and unloaded where the session did not hold it b
 one's dead `^`, the German one's AltGr and its `@`, the signal's judgement of a vertical blank and
 its grid, which the blank takes back from the timer, a timer's due time and its arming again for
 what remains, an output's opening again for a new monitor or changed displays, Win32's modal loop
-turning nothing while a panic is held, and the display driver's own wait for the primary display's
+turning nothing while a panic is held, the reasons that hide a window and the signal asked again
+once none does, the display's state read from Windows' notice, a resume's notice ending the wait,
+the session's end answered yes and handed to the host once, the run ended at an installer's end
+and nothing handed within the host's own turn, and the display driver's own wait for the primary display's
 vertical blank, which needs a display: it fails in a session without one, a service's or one over
 SSH. The calls of Win32 around those translations, a pointer's state read and the window's
 placement given back, no unit test makes: a touch screen, a pen and a display's scale changed are
@@ -183,7 +194,9 @@ at run time, with XInput2, RandR, Present, XKB, the X resources and its loader o
 which brings `xcursor`; and `rustix`, the loop's poll, eventfd and timerfd, the clocks, the
 keymap's read and the machine's name. On Windows, `windows-sys`: Win32's window, messages and
 waits, each display's scale, the mouse, touch and the pen's pointer messages, the keyboard and its
-layouts, DWM's period, the display driver's vertical blank and the clock.
+layouts, DWM's period, the display driver's vertical blank and the clock; the cloak's events and
+`DWMWA_CLOAKED`, the session's lock, the display's state and the suspend's and resume's notices,
+and the reason that the session's end shows.
 
 ## Must not
 

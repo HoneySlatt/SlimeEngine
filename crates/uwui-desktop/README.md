@@ -17,7 +17,11 @@ MIT OR Apache-2.0.
   `App`, whose `start` builds its roots and may fail, whose `step` runs after the events and before
   each frame, whose `close_requested` keeps the window open or lets it close, and whose `stop`
   runs as the run ends, after a failure of the host too, so that it may keep its work; never after
-  a panic, nor after a second termination signal, which ends the process at once.
+  a panic, nor after a second termination signal, which ends the process at once. On Windows, the
+  session's end, a restart, a shutdown or a log-off, gives the application its `stop` with its
+  window still open, within five seconds, then ends the process, the application never dropped;
+  the layer calls the host for it (`Handler::session_ends`,
+  [ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
 - Stands on a platform layer, `uwui-windowing`, which runs the platform's loop and calls the host
   back at each turn, and knows neither the interface nor the GPU
   ([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md),
@@ -81,7 +85,8 @@ MIT OR Apache-2.0.
   [ADR-0307](../../docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)),
   which `scripts/host-cost.py` reads.
 
-What waits for its milestone: on Windows, the images' times, a covered window and the resume's notice (M6d.7c3); macOS (M6d.7d), where `run` says that
+What waits for its milestone: on Windows, the images' times and frames drawn just in time
+(M6d.7c3b), a window covered by others (M6d.7c4); macOS (M6d.7d), where `run` says that
 it has no layer and ends; a bar drawn by uwui where the compositor draws none, Weston and Mutter
 (M6d.7e); the clipboard, input methods and screen readers (M6d.8).
 [`debt.md`](../../docs/debt.md) holds the rest.
@@ -151,7 +156,12 @@ the row `sa` that *Add* makes found; *Add* tapped through Windows' touch injecti
 runner allows it, its one row found and no second one, and where it does not, `touch: not run`
 and the error written, or a failure where `UWUI_TEST_EXPECTS_TOUCH=1` asks for touch, as on CI's
 runner; F11 pressed by its scan code, the window covering its display without a frame, then
-pressed again, the window back framed at its place and size. After the resize, the mouse moved off the border onto the
+pressed again, the window back framed at its place and size; the example's endless bar of progress
+drawing, its frames stopped while its session is told locked and while it cloaks its own window,
+and drawn again after each; a suspend and a resume posted a second and a half apart, `resumed after
+1 s` written; the session's end, `WM_QUERYENDSESSION` answered yes and `WM_ENDSESSION`, `stopped`
+alone written and the process ended with status 0; the same end as an installer's Restart Manager
+tells it, `stopped` then `dropped`, with status 0. After the resize, the mouse moved off the border onto the
 content finds the window's own arrow again. The resize needs Windows to show a window's content
 while it is dragged: the test turns that setting on for the session where
 `UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1` asks, as on CI's throwaway runner, and fails elsewhere where it
@@ -165,7 +175,8 @@ Windows.
 wgpu, which draw it; `raw-window-handle`, the window's pointers given to wgpu; `pollster`, which
 waits for wgpu's requests; `tracing`; its tests, `slime-input`'s pointers and, on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,
-moves the mouse, sends keys and injects touch.
+moves the mouse, sends keys, injects touch and sends the session's notices, and the `application`
+example cloaks its own window.
 
 ## Must not
 

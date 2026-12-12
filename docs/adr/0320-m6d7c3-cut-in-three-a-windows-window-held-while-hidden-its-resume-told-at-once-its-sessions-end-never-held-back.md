@@ -9,9 +9,8 @@
 
 ## Context
 
-M6d.7c3, "The images' times, a covered window, and the resume"
-([`stage-6d.md`](../stage-6d.md#m6d7c3--the-images-times-a-covered-window-and-the-resume)), is the
-last part of M6d.7c as ADR-0317 cut it: DXGI's statistics of the swap chain, a covered window told
+M6d.7c3, "The images' times, a covered window, and the resume", is the last part of
+[M6d.7c](../stage-6d.md#m6d7c--windows) as ADR-0317 cut it: DXGI's statistics of the swap chain, a covered window told
 and its frames held, Windows' notice of a resume through
 [ADR-0315](0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md)'s
 door, and the session's end told to the application ([`debt.md`](../debt.md)); each source and
@@ -152,7 +151,7 @@ On the session's end:
   wakes no more than a minimized one; a covered one draws while it moves, until M6d.7c4.
 - An application's `stop` runs within five seconds at the session's end; work that needs more is
   lost when Windows ends the process. Registering the application for a restart after an update
-  (`RegisterApplicationRestart`) is left for later ([`PLAN.md`](../PLAN.md)).
+  (`RegisterApplicationRestart`) is left for uwui's first stage ([`debt.md`](../debt.md)).
 
 ## Validation and reconsideration
 
