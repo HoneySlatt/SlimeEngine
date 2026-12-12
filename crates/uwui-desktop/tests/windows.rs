@@ -1231,11 +1231,11 @@ fn the_blank_window_opens_filling_its_display_without_borders() {
 const HOLDS: Duration = Duration::from_millis(500);
 
 /// The span over which a window's frames are counted.
-const COUNTED: Duration = Duration::from_secs(1);
+const COUNTED: Duration = Duration::from_secs(2);
 
-/// The fewest frames a second that an endless bar of progress draws on the runner: the display
-/// refreshes 60 times a second.
-const SPINNING: usize = 10;
+/// The fewest frames that an endless bar of progress draws in [`COUNTED`] on the runner, whose
+/// WARP draws about six a second; a window that holds its frames draws one at most.
+const SPINNING: usize = 6;
 
 #[test]
 fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
@@ -1248,7 +1248,7 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
     example.command("spin", "spinning");
     example.drawn_after(before, "the bar of progress");
     let spinning = example.frames_in(Duration::ZERO, COUNTED);
-    println!("hidden: {spinning} frames a second shown");
+    println!("hidden: {spinning} frames in {COUNTED:?} shown");
     assert!(
         spinning >= SPINNING,
         "the bar of progress drew {spinning} frames in {COUNTED:?}"
@@ -1257,7 +1257,7 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
     // Its session locked, then unlocked.
     example.post(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK as usize, 0);
     let locked = example.frames_in(HOLDS, COUNTED);
-    println!("hidden: {locked} frames a second locked");
+    println!("hidden: {locked} frames in {COUNTED:?} locked");
     assert!(
         locked <= 1,
         "the window drew {locked} frames while its session was locked"
@@ -1274,7 +1274,7 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
     // Cloaked by the program, then shown: Windows tells the cloak's events of every process.
     example.command("cloak", "cloaking");
     let cloaked = example.frames_in(HOLDS, COUNTED);
-    println!("hidden: {cloaked} frames a second cloaked");
+    println!("hidden: {cloaked} frames in {COUNTED:?} cloaked");
     assert!(
         cloaked <= 1,
         "the window drew {cloaked} frames while cloaked"
@@ -1319,7 +1319,7 @@ fn the_sessions_end_stops_the_application_and_ends_the_process() {
         Some(1),
         "the session's end was held back"
     );
-    // The process ends within the message: no answer comes.
+    // The process ends within the message: its answer, if one comes, is not the window's.
     let answer = example.send(WM_ENDSESSION, 1, 0);
     let (success, lines) = example.ended();
     println!("session's end: answered {answer:?}");
