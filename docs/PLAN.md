@@ -31,7 +31,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done, [M6d.7a1](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) to
     [M6d.7b3](stage-6d.md#m6d7b3--a-resumes-notice-on-linux); M6d.7c cut in three
     ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)):
-    in progress, [M6d.7c1](stage-6d.md#m6d7c1--windows-window-frames-and-pointer).
+    done, [M6d.7c1](stage-6d.md#m6d7c1--windows-window-frames-and-pointer); next,
+    [M6d.7c2](stage-6d.md#m6d7c2--windows-keyboard-focus-and-touch).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures, and edits of shared files, one session at a time.
@@ -47,8 +48,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 |---|---|
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
-| [M6d.7a1 to M6d.7b3 — The host's core, Wayland, X11, resumes](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
-| [M6d.7c to M6d.7e — The rest of M6d.7](stage-6d.md#m6d7c--windows) | Planned |
+| [M6d.7a1 to M6d.7c1 — The host's core, Wayland, X11, resumes, Windows' window](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
+| [M6d.7c2 to M6d.7e — The rest of M6d.7](stage-6d.md#m6d7c2--windows-keyboard-focus-and-touch) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a2c4b — The wire, the library, the engine on it, families, waits](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3a to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a--attaching-and-the-persons-consent) | Planned |
@@ -179,7 +180,8 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   lagging its frame as before; typing, layouts, cursors, `Xft.dpi` 144, touch.
   Suspended, deep then s2idle, at rest, Wayland, Xwayland: `resumed after <seconds> s`.
   In the Windows virtual machine (M6d.7c1): at rest; drawing while dragged and resized; moved
-  between displays of two scales and two rates.
+  between displays of two scales and two rates; its title, then its close button, held while it
+  draws.
 - **The interface's waits** (M6d.9a2c4b): in the Windows virtual machine, `wait_for_elements`
   until the editor's *Open a level…* dialog, or paused *Hunna Wood*'s world panel, closes.
 - **Focus, a lost surface** (M6d.5e1): the editor on Linux and in the Windows virtual machine,

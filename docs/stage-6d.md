@@ -209,8 +209,10 @@ in git.
   [M6d.7a2c](#m6d7a2c--frames-and-the-host-measured), cut in two on 2026-11-18 ([ADR-0307](adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)):
   done, [M6d.7a2c1](#m6d7a2c1--the-host-measured) and
   [M6d.7a2c2](#m6d7a2c2--frames-in-step-with-the-display), on 2026-11-18, M6d.7a2 whole; then
-  [M6d.7b1](#m6d7b1--x11s-window-frames-and-pointer) to [M6d.7b3](#m6d7b3--a-resumes-notice-on-linux), M6d.7b whole; next,
-  [M6d.7c1](#m6d7c1--windows-window-frames-and-pointer).
+  [M6d.7b1](#m6d7b1--x11s-window-frames-and-pointer) to [M6d.7b3](#m6d7b3--a-resumes-notice-on-linux), M6d.7b whole; then
+  M6d.7c, cut in three on 2026-11-25 ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)): done,
+  [M6d.7c1](#m6d7c1--windows-window-frames-and-pointer), on 2026-12-12; next,
+  [M6d.7c2](#m6d7c2--windows-keyboard-focus-and-touch).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
   ([ADR-0190](adr/0190-uwuis-requirements.md),
@@ -2916,6 +2918,33 @@ The first part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-wind
 - **Measured.** CI's jobs that build the host, each within 20 minutes.
 - **By hand.** The Windows virtual machine: the window at rest, dragged and resized while it draws,
   moved between displays of two scales and two rates.
+- **Result.** Done on 2026-12-12, CI green on `4036bdfa` for the milestone's code, its review's fixes
+  checked by the next push's CI ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)):
+  - `uwui-windowing`'s layer on Win32, through `windows-sys`: the window and its requests, its
+    scale per display, the loop's wait and Win32's modal loops of a move or a resize turning the
+    host from within, the host's clock on the performance counter, frames on the vertical blank of
+    the display that holds the window on a thread of the layer's own, a timer at the display's
+    period where the wait fails or comes too soon, the mouse and its wheel at their messages'
+    times, the cursor's shapes, its closing, the console's Ctrl+C and Ctrl+Break.
+    `uwui-desktop` opens Direct3D 12 by default, its shaders compiled with the DXC beside the
+    program.
+  - Tested in CI on the Windows runner's desktop (`uwui-desktop`'s `windows` test, its new job
+    `windows (host)`): the example at rest, hovered and at rest again, its title, its cursors,
+    resized down to its smallest size while it draws, closed by `WM_CLOSE` and by Ctrl+Break, the
+    latter in a resize too, drawn again after its device and its surface are lost; the blank window
+    presenting and opening full-screen; the layer's unit tests. 7 mutations, each failing a test.
+  - Two closing reviews. The first found a timer early on its deadline, the display's period
+    not read again, a wait at once taken for a refresh, the window's state shared unsoundly, the
+    waker posting to a window gone, a panic unseen before the wait; all fixed. The second, each
+    finding verified by a fresh agent: the signal kept on the timer's grid after a takeover, a held
+    panic resumable within the modal loop, the console's close described wrongly, documents and
+    tests' helpers behind; all fixed, with tests where code changed.
+  - Measured ([`measurements.md`](measurements.md#m6d7c1-windows-window-frames-and-pointer)): every
+    CI job within 20 minutes, `windows (host)` 6 min 17 s.
+  - Left for later ([`debt.md`](debt.md)): keys, focus and touch at M6d.7c2; the images' times, a
+    covered window and the resume at M6d.7c3; the console's close and the session's end; a press
+    on the title or a button of the title holding the frames; what CI's runner cannot show, by
+    hand.
 
 ### M6d.7c2 — Windows' keyboard, focus and touch
 
