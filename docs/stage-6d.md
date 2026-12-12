@@ -4151,8 +4151,10 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
   - Next: raise Yuna's pin in `flake.lock`, run the two checks again, measure CI's times, then
     the closing review.
   - CI's times before, on `main` on 2026-12-12: `windowed` 10.7 to 13.8 min, `game` 8.8 to
-    13.4, `headless` 13.6 to 15.6, `lint` 8.2 to 11.0, `gles` 3.4 to 3.8. Yuna built from its
-    source: about 2 minutes of a runner's shell step.
+    13.4, `headless` 13.6 to 15.6, `lint` 8.2 to 11.0, `gles` 3.4 to 3.8. On the branch, Yuna's
+    build kept: `windowed` 12.7 and `game` 13.5, each stopped by its last check, the one that
+    waits; `lint` 8.3, `gles` 4.5. The shell's step: 1 min 56 s with Yuna built from its source,
+    46 s with its build imported.
 
 ### M6d.9a3a2b — The channel's transport in uwui
 
