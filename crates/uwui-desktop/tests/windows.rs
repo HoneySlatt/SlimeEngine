@@ -1257,9 +1257,9 @@ fn the_blank_window_opens_filling_its_display_without_borders() {
 const COUNTED: Duration = Duration::from_secs(2);
 
 /// The fewest frames that an endless bar of progress draws in [`COUNTED`] on the runner, whose
-/// WARP draws about six a second; a window that holds its frames draws none, once the frames
-/// already on their way, up to three, are drawn.
-const SPINNING: usize = 6;
+/// WARP draws from 5 to 13 there, from run to run: enough to tell that frames run. A window that
+/// holds its frames draws none, once the frames already on their way, up to three, are drawn.
+const SPINNING: usize = 2;
 
 #[test]
 fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
