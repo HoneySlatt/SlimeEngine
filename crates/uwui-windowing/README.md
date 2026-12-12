@@ -33,8 +33,8 @@ onto it.
   panic, checked on a fake platform; `anchor`, the
   platform's times of events placed on the host's clock by the fastest reception of a sliding
   window ([ADR-0227](../../docs/adr/0227-the-time-that-motion-reads.md)); `wake`, the waker that
-  turns the loop from any thread and the termination signals, SIGTERM, SIGINT and SIGHUP, each
-  turning it once however many come before it turns; a second signal, half a second or more after
+  turns the loop from any thread and the termination signals, SIGTERM, SIGINT and SIGHUP, and on
+  Windows the console's Ctrl+C and Ctrl+Break, each turning it once however many come before it turns; a second signal, half a second or more after
   the first, ends the process at once with `EXIT_TERMINATED`, for a host that no longer ends
   ([ADR-0306](../../docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)).
   A platform whose system holds the thread in a loop of its own, as Win32 while the person moves or
@@ -111,9 +111,11 @@ compose dead keys read the tests' own compose file, `tests/compose/Compose`, nev
 developer's: each runs itself again in a process of its own whose `XCOMPOSEFILE` names it.
 
 On Windows, the same command runs the core's tests, the clock's, the mouse's messages translated
-and the capture they keep, the signal's judgement of a vertical blank and its grid, a timer's due
-time, and the display driver's own wait for the primary display's vertical blank, which needs a
-display: it fails in a session without one, a service's or one over SSH.
+and the capture they keep, the signal's judgement of a vertical blank and its grid, which the blank
+takes back from the timer, a timer's due time and its arming again for what remains, an output's
+opening again for a new monitor or changed displays, Win32's modal loop turning nothing while a
+panic is held, and the display driver's own wait for the primary display's vertical blank, which
+needs a display: it fails in a session without one, a service's or one over SSH.
 
 The window itself is tested through the host above it, by `uwui-desktop`'s `rest` tests in the
 series of compositors, X11's under Xvfb, and by its `windows` test on the desktop of CI's Windows

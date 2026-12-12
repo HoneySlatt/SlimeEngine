@@ -10,10 +10,13 @@
 //!
 //! A wait that fails, returns sooner than half a period after the last refresh, or returns at its
 //! call, as the wait before did, sooner than fifteen sixteenths of a period after the last, as when
-//! the display is off, is no refresh: a timer at the display's period takes its place, on the grid
-//! of the last refresh. The period is the display's mode, else DWM's, else 60 a second, read again when the window moves to another display and when
-//! Windows tells that the displays changed (`WM_DISPLAYCHANGE`). A monitor whose output does not
-//! open, or whose wait fails, is left to the timer for a second before it is opened again.
+//! the display is off, is no refresh: a timer at the display's period takes its place. Its refresh
+//! comes a period after a blank that the wait blocked until, too soon, as the first of another
+//! display or the first after the timer's own refresh, so that the waits that follow are refreshes
+//! again; else on the grid of the last refresh. The period is the display's mode, else DWM's, else
+//! 60 a second, read again when the window moves to another display and when Windows tells that the
+//! displays changed (`WM_DISPLAYCHANGE`). A monitor whose output does not open, or whose wait
+//! fails, is left to the timer for a second before it is opened again.
 
 #![expect(
     unsafe_code,
@@ -91,9 +94,9 @@ fn judge(wait: Wait, at_once_before: bool, last: Option<Instant>, period: Durati
     }
 }
 
-/// Whether the thread opens the output of `monitor` now, its output open on `open_on`, if any: where
-/// none is open, or one of another monitor, or the displays `changed`; but not for a monitor whose
-/// output `failed` less than `RETRY` before `now`, unless the displays changed since.
+/// Whether the thread opens the output of `monitor` now, its output open on `open_on`, if any:
+/// where none is open, or one of another monitor, or the displays `changed`; but not for a monitor
+/// whose output `failed` less than `RETRY` before `now`, unless the displays changed since.
 fn opens(
     open_on: Option<HMONITOR>,
     monitor: HMONITOR,
@@ -115,6 +118,17 @@ fn opens(
 /// timer came early.
 fn told(due: Instant, woke: Instant) -> Instant {
     due.min(woke)
+}
+
+/// When the timer tells the refresh that `wait` missed, after the `last` refresh, at the display's
+/// `period`: a period after the blank that the wait blocked until, where it did, too soon after the
+/// last refresh, the timer's own or another display's; else on the grid of the last. A timer kept
+/// on the last's grid would come each time as long before the display's blank, whose waits, each
+/// as soon after its refresh, would never be refreshes again.
+fn timer_due(wait: Wait, last: Option<Instant>, period: Duration) -> Instant {
+    let blank = wait.succeeded && !wait.at_once;
+    let grid = blank.then_some(wait.returned).or(last);
+    next_on_grid(wait.returned, grid, period)
 }
 
 /// The next refresh on the grid of `last`, every `period`, after `now`; `now` itself without a
@@ -239,7 +253,7 @@ fn run(shared: &Shared, timer: &Timer, window: Poster, message: u32) {
                     // Opened again after a while: the adapter may have gone, or been reset.
                     failed = Some((monitor, returned));
                 }
-                let next = next_on_grid(returned, last, period);
+                let next = timer_due(wait, last, period);
                 timer.arm(Some(next - clock::now()));
                 let handles = [timer.handle().as_raw_handle()];
                 // SAFETY: a live timer, which this thread holds.
@@ -525,5 +539,74 @@ mod tests {
         assert_eq!(next_on_grid(ms(116), Some(ms(100)), PERIOD), ms(132));
         assert_eq!(next_on_grid(ms(150), Some(ms(100)), PERIOD), ms(164));
         assert_eq!(next_on_grid(ms(150), None, PERIOD), ms(150));
+    }
+
+    #[test]
+    fn a_refresh_missed_by_a_blank_too_soon_is_timed_on_the_blanks_grid() {
+        // Blocked until a blank 5 ms after the last refresh: a period after the blank.
+        assert_eq!(timer_due(blocked(105), Some(ms(100)), PERIOD), ms(121));
+        // Returned at once, as with the display off, or failed: on the grid of the last.
+        assert_eq!(timer_due(at_once(105), Some(ms(100)), PERIOD), ms(116));
+        let failed = Wait {
+            succeeded: false,
+            ..blocked(150)
+        };
+        assert_eq!(timer_due(failed, Some(ms(100)), PERIOD), ms(164));
+        assert_eq!(timer_due(failed, None, PERIOD), ms(150));
+    }
+
+    /// The refreshes that the thread tells after the `last`, as its loop judges each wait: each
+    /// one, and whether its wait told it rather than the timer. The display's blanks come at
+    /// `blank` and every `PERIOD` after it; the host asks for the next refresh 2 ms after each,
+    /// its frame's work; the timer wakes 300 µs after it is due.
+    fn replay(last: Instant, blank: Instant, count: usize) -> Vec<(Instant, bool)> {
+        let mut last = Some(last);
+        let mut at_once_before = false;
+        let mut refreshes = Vec::new();
+        for _ in 0..count {
+            let called = last.unwrap_or(Instant::ZERO) + Duration::from_millis(2);
+            let returned = (0..)
+                .map(|periods| blank + PERIOD * periods)
+                .find(|at| *at > called)
+                .unwrap_or(called);
+            let wait = Wait {
+                succeeded: true,
+                returned,
+                at_once: returned - called < AT_ONCE,
+            };
+            let refresh = match judge(wait, at_once_before, last, PERIOD) {
+                Judged::Refresh => (returned, true),
+                Judged::Missed => {
+                    let due = timer_due(wait, last, PERIOD);
+                    (told(due, due + Duration::from_micros(300)), false)
+                }
+            };
+            at_once_before = wait.at_once;
+            last = Some(refresh.0);
+            refreshes.push(refresh);
+        }
+        refreshes
+    }
+
+    #[test]
+    fn after_the_timers_refresh_the_blank_tells_the_refreshes_again() {
+        // The timer told the last refresh, at 100 ms, as after an output opened again or the
+        // display on again; the display's blanks come 5 ms after the timer's grid, sooner than
+        // half a period after each of its refreshes. The next refresh comes at the blank's own
+        // time, a period after the one too soon; the blank tells every one after.
+        assert_eq!(
+            replay(ms(100), ms(105), 4),
+            [
+                (ms(121), false),
+                (ms(137), true),
+                (ms(153), true),
+                (ms(169), true)
+            ]
+        );
+        // On the blanks' own grid, the blank tells each.
+        assert_eq!(
+            replay(ms(100), ms(100), 3),
+            [(ms(116), true), (ms(132), true), (ms(148), true)]
+        );
     }
 }

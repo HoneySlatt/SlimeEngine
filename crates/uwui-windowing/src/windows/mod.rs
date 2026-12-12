@@ -7,14 +7,16 @@
 //!   title, its smallest size (`WM_GETMINMAXINFO`), filling its display without borders, brought to
 //!   the front or flashed for attention; its closing (`WM_CLOSE`) told to the host rather than
 //!   done. Its scale follows the display that holds it (`WM_DPICHANGED`), at the size that Windows
-//!   suggests, or still filling its display where it fills one. The system groups the windows by their program: the application's identity is not
-//!   used. A minimized window holds its signal until it shows again.
+//!   suggests, or still filling its display where it fills one. The system groups the windows by
+//!   their program: the application's identity is not used. A minimized window holds its signal
+//!   until it shows again.
 //! - *The loop*: Win32's messages, waited for with `MsgWaitForMultipleObjectsEx`; a wake, the
 //!   deadline and the signal each reach the window as a message of the layer's own, so that they
 //!   turn Win32's own modal loop too, while the person moves or resizes the window, or opens its
-//!   menu. From that loop the layer turns the host itself, through the core's
-//!   [`Turn`]: frames go on during a drag. A panic in the window's procedure
-//!   is held, the modal loop ended, and the panic resumed once the layer's wait has it back.
+//!   menu. From that loop the layer turns the host itself, through the core's [`Turn`]: frames go
+//!   on during a drag. A panic in the window's procedure is held, the modal loop ended, and the
+//!   panic resumed once the layer's wait has it back; while it is held, no modal loop turns the
+//!   host.
 //! - *Its frames' signal*: the vertical blank of the display that holds the window (`signal`).
 //!   Windows tells no image's time to this layer yet: the host measures the period from the
 //!   signals.
@@ -184,12 +186,48 @@ struct State {
     /// A turn from within a modal loop ended the run.
     ended: Cell<bool>,
     /// A panic in the procedure, resumed once the layer has its thread back.
-    panic: Cell<Option<Box<dyn Any + Send>>>,
+    panic: RefCell<Option<Box<dyn Any + Send>>>,
     /// Whether the window lives, which the waker reads before it posts.
     alive: Arc<AtomicBool>,
 }
 
 impl State {
+    /// The state of a window yet to be made, of the program's `instance`, its smallest size asked
+    /// `min_size`, its cursor `cursor`.
+    fn new(instance: HINSTANCE, min_size: Option<[u32; 2]>, cursor: HCURSOR) -> Self {
+        Self {
+            window: Cell::new(std::ptr::null_mut()),
+            instance,
+            told: RefCell::default(),
+            pending: Cell::new(false),
+            anchor: RefCell::default(),
+            suspends: RefCell::new(Suspends::new()),
+            asks: OnceCell::new(),
+            threads: OnceCell::new(),
+            dpi: Cell::new(96),
+            drawn: Cell::new(Drawn {
+                pixels: [1, 1],
+                scale: 1.0,
+            }),
+            minimized: Cell::new(false),
+            min_size: Cell::new(min_size),
+            restore: Cell::new(None),
+            cursor: Cell::new(cursor),
+            inside: Cell::new(false),
+            held: RefCell::default(),
+            signal_held: Cell::new(false),
+            images: Cell::new(0),
+            signalled: Cell::new(None),
+            deadline: Cell::new(None),
+            host: Cell::new(None),
+            modal: Cell::new(0),
+            turning: Cell::new(false),
+            ended: Cell::new(false),
+            panic: RefCell::new(None),
+            alive: Arc::new(AtomicBool::new(true)),
+        }
+    }
+
     fn hwnd(&self) -> HWND {
         self.window.get()
     }
@@ -499,9 +537,16 @@ impl State {
         }
     }
 
-    /// Turns the host from within Win32's modal loop, where something came or the deadline passed.
+    /// Turns the host from within Win32's modal loop, where something came or the deadline passed;
+    /// never while a panic is held, which the layer's wait resumes. Resumed here, it would unwind
+    /// to the procedure, which would hold it and end the modal loop again, by a message that would
+    /// come back here, and so on until the stack ran out.
     fn turn_within(&self) {
-        if self.modal.get() == 0 || self.turning.get() || self.ended.get() {
+        if self.modal.get() == 0
+            || self.turning.get()
+            || self.ended.get()
+            || self.panic.borrow().is_some()
+        {
             return;
         }
         let Some(mut host) = self.host.get() else {
@@ -511,17 +556,19 @@ impl State {
             return;
         }
         let happened = self.happened();
-        self.turning.set(true);
-        let mut view = View(self);
-        // SAFETY: the host is lent by the layer's wait, which this procedure runs within, and
-        // which uses it not while it lends it; no turn runs now to hold it.
-        let control = unsafe { host.as_mut() }.turn(
-            &mut Window {
-                platform: &mut view,
-            },
-            happened,
-        );
-        self.turning.set(false);
+        let control = {
+            self.turning.set(true);
+            let _turning = Turning(self);
+            let mut view = View(self);
+            // SAFETY: the host is lent by the layer's wait, which this procedure runs within, and
+            // which uses it not while it lends it; no turn runs now to hold it.
+            unsafe { host.as_mut() }.turn(
+                &mut Window {
+                    platform: &mut view,
+                },
+                happened,
+            )
+        };
         match control {
             Control::Wait(deadline) => self.arm(deadline),
             Control::Exit => {
@@ -836,37 +883,7 @@ impl Platform {
         unsafe { RegisterClassExW(&raw const description) };
         // SAFETY: the system's arrow, loaded once and shared.
         let arrow = unsafe { LoadCursorW(std::ptr::null_mut(), IDC_ARROW) };
-        let state = Box::into_raw(Box::new(State {
-            window: Cell::new(std::ptr::null_mut()),
-            instance,
-            told: RefCell::default(),
-            pending: Cell::new(false),
-            anchor: RefCell::default(),
-            suspends: RefCell::new(Suspends::new()),
-            asks: OnceCell::new(),
-            threads: OnceCell::new(),
-            dpi: Cell::new(96),
-            drawn: Cell::new(Drawn {
-                pixels: [1, 1],
-                scale: 1.0,
-            }),
-            minimized: Cell::new(false),
-            min_size: Cell::new(opening.min_size),
-            restore: Cell::new(None),
-            cursor: Cell::new(arrow),
-            inside: Cell::new(false),
-            held: RefCell::default(),
-            signal_held: Cell::new(false),
-            images: Cell::new(0),
-            signalled: Cell::new(None),
-            deadline: Cell::new(None),
-            host: Cell::new(None),
-            modal: Cell::new(0),
-            turning: Cell::new(false),
-            ended: Cell::new(false),
-            panic: Cell::new(None),
-            alive: Arc::new(AtomicBool::new(true)),
-        }));
+        let state = Box::into_raw(Box::new(State::new(instance, opening.min_size, arrow)));
         // SAFETY: the box just made, never null.
         let state = unsafe { NonNull::new_unchecked(state) };
         let title = wide(&opening.title);
@@ -1044,6 +1061,16 @@ impl Drop for Lent<'_> {
     }
 }
 
+/// The host's turn from within a modal loop, marked while it runs, unmarked as it ends, a panic's
+/// unwinding included, which leaves the host held by no turn.
+struct Turning<'a>(&'a State);
+
+impl Drop for Turning<'_> {
+    fn drop(&mut self) {
+        self.0.turning.set(false);
+    }
+}
+
 impl Drop for Platform {
     fn drop(&mut self) {
         // The threads end first, and the waker posts no more: nothing posts to a window that went.
@@ -1069,6 +1096,8 @@ impl Drop for Platform {
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
     use super::*;
 
     #[test]
@@ -1083,5 +1112,72 @@ mod tests {
         assert_eq!(still_to_wait(Some(at(10_000)), at(10_000)), None);
         assert_eq!(still_to_wait(Some(at(10_000)), at(12_000)), None);
         assert_eq!(still_to_wait(None, at(12_000)), None);
+    }
+
+    /// A host that counts its turns, and panics in each where `panics` says.
+    struct Host {
+        turns: Rc<Cell<u32>>,
+        panics: bool,
+    }
+
+    impl Turn for Host {
+        fn turn(&mut self, _: &mut Window<'_>, _: Happened) -> Control {
+            self.turns.set(self.turns.get() + 1);
+            assert!(!self.panics, "the host's turn panics");
+            Control::Wait(None)
+        }
+    }
+
+    /// The state of a window, none made, within Win32's modal loop, something come for `host`,
+    /// whom the layer's wait lends: the procedure's next message turns it.
+    fn in_a_modal_loop(host: &mut Host) -> State {
+        let state = State::new(std::ptr::null_mut(), None, std::ptr::null_mut());
+        state.modal.set(1);
+        state.pending.set(true);
+        let lent: NonNull<dyn Turn> = NonNull::<Host>::from(host);
+        state.host.set(Some(lent));
+        state
+    }
+
+    #[test]
+    fn a_modal_loop_turns_nothing_while_a_panic_is_held() {
+        let turns = Rc::new(Cell::new(0));
+        let mut host = Host {
+            turns: Rc::clone(&turns),
+            panics: false,
+        };
+        let state = in_a_modal_loop(&mut host);
+        // A panic of the layer's own handling of a message, which the procedure holds.
+        *state.panic.borrow_mut() = Some(Box::new("held"));
+        // The modal loop's next message, the procedure's own `WM_CANCELMODE` that ends it among
+        // them, neither turns the host nor resumes the panic: the layer's wait does.
+        let turned = catch_unwind(AssertUnwindSafe(|| state.turn_within()));
+        assert!(turned.is_ok(), "the panic was resumed in the modal loop");
+        assert_eq!(turns.get(), 0);
+        assert!(state.panic.take().is_some(), "the panic is held no more");
+        // Once it is resumed, the modal loop turns the host again.
+        state.turn_within();
+        assert_eq!(turns.get(), 1);
+    }
+
+    #[test]
+    fn a_host_that_panics_in_a_modal_loop_is_turned_no_more_while_its_panic_is_held() {
+        let turns = Rc::new(Cell::new(0));
+        let mut host = Host {
+            turns: Rc::clone(&turns),
+            panics: true,
+        };
+        let state = in_a_modal_loop(&mut host);
+        let payload = catch_unwind(AssertUnwindSafe(|| state.turn_within()))
+            .expect_err("the host's turn panics");
+        // The turn ended with its unwinding.
+        assert!(!state.turning.get(), "the turn is still marked as running");
+        // Held as the procedure holds it, which ends the modal loop: the message that ends it
+        // neither turns the host nor resumes the panic.
+        *state.panic.borrow_mut() = Some(payload);
+        state.pending.set(true);
+        let turned = catch_unwind(AssertUnwindSafe(|| state.turn_within()));
+        assert!(turned.is_ok(), "the panic was resumed in the modal loop");
+        assert_eq!(turns.get(), 1);
     }
 }

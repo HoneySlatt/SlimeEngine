@@ -60,8 +60,8 @@ impl Timer {
     }
 }
 
-/// The due time of a timer `after` from now, as `SetWaitableTimer` takes it: below zero, counted from
-/// now in units of 100 ns, rounded up, so that it never comes before; one unit at least, zero
+/// The due time of a timer `after` from now, as `SetWaitableTimer` takes it: below zero, counted
+/// from now in units of 100 ns, rounded up, so that it never comes before; one unit at least, zero
 /// meaning a time of day.
 fn due_time(after: Duration) -> i64 {
     let hundreds = i64::try_from(after.as_nanos().div_ceil(100)).unwrap_or(i64::MAX);
