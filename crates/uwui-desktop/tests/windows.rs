@@ -55,10 +55,12 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_NOT_READY, GetLastError, HWND, LPARAM, LocalFree, POINT, RECT,
+    CloseHandle, ERROR_NOT_READY, GetLastError, HWND, LPARAM, LRESULT, LocalFree, POINT, RECT,
+    WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    COLOR_WINDOW, ClientToScreen, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    MonitorFromWindow,
 };
 use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -88,6 +90,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SM_CYSCREEN, SPI_GETDRAGFULLWINDOWS, SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE,
     SWP_NOZORDER, SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE, TOUCH_MASK_CONTACTAREA,
     TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WS_CAPTION, WS_POPUP,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetMessageW, HWND_TOPMOST,
+    LWA_ALPHA, MSG, PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindow, WM_DESTROY, WNDCLASSEXW,
+    WS_EX_LAYERED, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ENDSESSION_CLOSEAPP, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, SMTO_ABORTIFHUNG,
@@ -1313,6 +1321,196 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
         shown >= SPINNING,
         "the window drew {shown} frames in {COUNTED:?} once uncloaked"
     );
+
+    example.close();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+}
+
+/// A window of the test's own, opaque and topmost, laid over the example's, on a thread that reads
+/// its messages, so that Windows never takes it for one that hangs; closed as it drops.
+struct Cover {
+    window: isize,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Cover {
+    /// Opens the window at `at`, its left, top, right and bottom on the screen.
+    fn over(at: [i32; 4]) -> Self {
+        unsafe extern "system" fn procedure(
+            window: HWND,
+            message: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            if message == WM_DESTROY {
+                // SAFETY: a call of the window's own thread, which ends its loop.
+                unsafe { PostQuitMessage(0) };
+                return 0;
+            }
+            // SAFETY: Windows' own handling of a message of the live window.
+            unsafe { DefWindowProcW(window, message, wparam, lparam) }
+        }
+        let (send, made) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let class: Vec<u16> = "uwui test cover\0".encode_utf16().collect();
+            let description = WNDCLASSEXW {
+                cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).expect("a small structure"),
+                lpfnWndProc: Some(procedure),
+                lpszClassName: class.as_ptr(),
+                hbrBackground: (COLOR_WINDOW + 1) as usize as HBRUSH,
+                ..Default::default()
+            };
+            // SAFETY: a live description whose class name lives during the call; registered
+            // already by an earlier cover, it answers zero and serves.
+            unsafe { RegisterClassExW(&raw const description) };
+            // SAFETY: the class registered above, a name ended by a null, no parent nor menu.
+            let window = unsafe {
+                CreateWindowExW(
+                    WS_EX_TOPMOST,
+                    class.as_ptr(),
+                    class.as_ptr(),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    at[0],
+                    at[1],
+                    at[2] - at[0],
+                    at[3] - at[1],
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                )
+            };
+            send.send(window as isize)
+                .expect("the test waits for its cover");
+            let mut message = MSG::default();
+            // SAFETY: a live message, which the calls fill, then read, of this thread's queue.
+            while unsafe { GetMessageW(&raw mut message, std::ptr::null_mut(), 0, 0) } > 0 {
+                // SAFETY: the message just taken.
+                unsafe { DispatchMessageW(&raw const message) };
+            }
+        });
+        let window = made.recv().expect("the cover's thread");
+        assert_ne!(window, 0, "the cover did not open");
+        Self {
+            window,
+            thread: Some(thread),
+        }
+    }
+
+    fn hwnd(&self) -> HWND {
+        self.window as HWND
+    }
+
+    /// Moves it to `at`, topmost still.
+    fn place(&self, at: [i32; 4]) {
+        // SAFETY: the live cover, whose thread reads the messages that the call sends.
+        unsafe {
+            SetWindowPos(
+                self.hwnd(),
+                HWND_TOPMOST,
+                at[0],
+                at[1],
+                at[2] - at[0],
+                at[3] - at[1],
+                SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    /// Lets half of what lies behind it show, or none.
+    fn translucent(&self, translucent: bool) {
+        // SAFETY: the live cover's styles, whose thread reads the messages that the calls send.
+        unsafe {
+            let styles = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            let layered = WS_EX_LAYERED as isize;
+            let styles = if translucent {
+                styles | layered
+            } else {
+                styles & !layered
+            };
+            SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, styles);
+            if translucent {
+                SetLayeredWindowAttributes(self.hwnd(), 0, 128, LWA_ALPHA);
+            }
+        }
+    }
+
+    fn show(&self, shown: bool) {
+        let command = if shown { SW_SHOWNOACTIVATE } else { SW_HIDE };
+        // SAFETY: the live cover, whose thread reads the messages that the call sends.
+        unsafe { ShowWindow(self.hwnd(), command) };
+    }
+}
+
+impl Drop for Cover {
+    fn drop(&mut self) {
+        // SAFETY: the live cover, which its thread destroys, ending its loop.
+        unsafe { PostMessageW(self.hwnd(), WM_CLOSE, 0, 0) };
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Example {
+    /// Waits until it draws no more, then counts none drawn for [`COUNTED`]: `what` holds it.
+    fn holds(&self, what: &str) {
+        assert!(self.stopped_drawing(), "the window kept drawing {what}");
+        let drawn = self.frames_in(Duration::ZERO, COUNTED);
+        println!("covered: {drawn} frames in {COUNTED:?} {what}");
+        assert_eq!(drawn, 0, "the window drew {what}");
+    }
+
+    /// Waits until it draws again, then counts [`SPINNING`] frames at least in [`COUNTED`], a
+    /// second after, those already on their way drawn: `what` lets it draw.
+    fn draws(&self, what: &str) {
+        let before = self.frames();
+        let took = self.drawn_after(before, what);
+        let drawn = self.frames_in(STILL, COUNTED);
+        println!("covered: drawn again in {took:?}, {drawn} frames in {COUNTED:?} {what}");
+        assert!(drawn >= SPINNING, "the window drew {drawn} frames {what}");
+    }
+}
+
+#[test]
+fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
+    let mut example = Example::start("covered", &["--commands"]);
+    let window = window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    let before = example.frames();
+    example.command("spin", "spinning");
+    example.drawn_after(before, "the bar of progress");
+
+    // Its rectangle, with room for the cover's invisible borders; then all but a strip of its
+    // client area at its top, which the taskbar never covers.
+    let [left, top, right, bottom] = bounds(window);
+    let whole = [left - 40, top - 40, right + 40, bottom + 40];
+    let strip_top = on_screen(window, [0.0, 0.0])[1] + 40;
+    let all_but_a_strip = [left - 40, strip_top, right + 40, bottom + 40];
+
+    let cover = Cover::over(whole);
+    example.holds("under an opaque window");
+    cover.place(all_but_a_strip);
+    example.draws("with a strip of it seen");
+    cover.place(whole);
+    example.holds("covered again");
+    // Made translucent, which Windows tells by no event: the walks made while it is held find it.
+    cover.translucent(true);
+    example.draws("under a translucent window");
+    // Opaque again, hidden, then shown.
+    cover.translucent(false);
+    cover.show(false);
+    cover.show(true);
+    example.holds("under the window shown again");
+    cover.show(false);
+    example.draws("once the window hid");
+    cover.show(true);
+    example.holds("under the window shown once more");
+    drop(cover);
+    example.draws("once the window closed");
 
     example.close();
     let (success, _) = example.ended();
