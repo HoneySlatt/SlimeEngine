@@ -4,7 +4,9 @@
   [0249](0249-the-hosts-api-its-items-and-their-table.md) (the system's resume: its door, an
   action, and Linux's source, the kernel's notice) and
   [0270](0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md)
-  (Linux's notice of a resume)
+  (Linux's notice of a resume); superseded in part by
+  [0320](0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)
+  (the time suspended)
 - Date: 2026-11-22
 
 ## Context

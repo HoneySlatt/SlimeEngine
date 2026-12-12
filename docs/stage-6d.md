@@ -2901,8 +2901,8 @@ The fourth part of M6d.7 ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-
 
 - **Cut in three** on 2026-11-25, the owner's choice ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)): Windows' window, frames and
   pointer, on `windows-sys`, its frames on the display's vertical blank; its keyboard, focus and
-  touch; the images' times, a covered window and the resume. The "Done when" above is met at
-  M6d.7c3.
+  touch; the images' times, a covered window and the resume. The "Done when" above is met
+  once M6d.7c3b and M6d.7c4 are done, the third part cut in three in turn ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
 
 ### M6d.7c1 — Windows' window, frames and pointer
 
@@ -3002,20 +3002,62 @@ The second part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-win
     pointer whose capture Windows changes to the window itself; what CI's runner cannot show, the
     person's layouts, AltGr, dead keys, a touch screen, a pen, the media keys, by hand.
 
-### M6d.7c3 — The images' times, a covered window, and the resume
+### M6d.7c3a — A window's life on Windows
 
-The third part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)). It follows the rules of
+The third part of M6d.7c, cut from M6d.7c3 with M6d.7c3b and M6d.7c4 on 2026-12-12, the owner's
+choice ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)). It follows the rules of
 [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
-- **Goal.** uwui's desktop host on Windows tells when its images showed, rests while covered, and
-  learns that the system resumed.
-- **Crates.** `uwui-windowing`; `uwui-desktop`.
-- **Delivers.** DXGI's statistics of the swap chain; a covered window told and its frames held;
-  Windows' notice of a resume through `Ui::resumed`; the session's end, a restart or a log-off,
-  told to the application ([`debt.md`](debt.md)); each source and behaviour put to the owner at its
-  start.
-- **Done when.** The example's tests pass in CI on Windows, M6d.7c's whole; CI is green.
-- **By hand.** The Windows virtual machine: the window covered, after a sleep.
+- **Goal.** uwui's desktop host on Windows rests while its window is hidden, learns at once that
+  the system resumed, and ends its application cleanly as the session ends.
+- **Crates.** `uwui-windowing`; `uwui-desktop`, its `application` example and its `windows` test.
+- **Delivers.** The signal held while the window is minimized, cloaked, its session locked or its
+  display off, each a reason of its own; Windows' notice of a resume turning the loop, the time
+  suspended from the clocks, else from Windows' notice of the suspend; the session's end never held
+  back, the application's `stop` given within `WM_ENDSESSION` through the seam's new
+  `Handler::session_ends`, then the process ended, but for an installer's Restart Manager.
+- **Done when.** In CI on Windows: the example's endless progress bar draws, stops drawing while
+  its session is told locked and while its window is cloaked, and draws again after each; a suspend
+  and a resume posted a second apart write `resumed after 1 s`; `WM_ENDSESSION` writes `stopped`
+  and ends the process with status 0, and with `ENDSESSION_CLOSEAPP` ends the run as a close does;
+  CI is green.
+- **By hand.** The Windows virtual machine: another virtual desktop, the session locked, the
+  display off, a sleep and a hibernation, on Modern Standby where a machine gives it; a restart and
+  a log-off with the example open.
+
+### M6d.7c3b — The images' times on Windows
+
+The fourth part of M6d.7c ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)). It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine). It waits for the owner's Windows
+virtual machine, which its measure needs.
+
+- **Goal.** uwui's desktop host on Windows tells when its images showed, and draws its frames just
+  in time there.
+- **Crates.** `uwui-desktop`.
+- **Delivers.** DXGI's statistics of the swap chain, read by the host, which holds wgpu; a present
+  tied to them by `GetLastPresentCount`, the ids started again with each swap chain; statistics
+  that stop or go stale forgotten; a miss judged from their count of refreshes, which changes
+  [ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)'s
+  rule on Windows; whether wgpu-hal's `windows` types may be used, put to the owner at its start.
+- **Done when.** CI on Windows tells whether WARP gives the statistics, and tests their reading
+  where it does; CI is green.
+- **Measured.** By hand, in the Windows virtual machine on a GPU: input to shown and frames missed,
+  drawn on the signal and just in time.
+
+### M6d.7c4 — A window covered by others on Windows
+
+The fifth part of M6d.7c ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)). It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** uwui's desktop host on Windows holds its frames while other windows cover its window.
+- **Crates.** `uwui-windowing`; `uwui-desktop`'s `windows` test.
+- **Delivers.** The window's geometry against the windows above it, computed on a thread of its
+  own from Windows' events, as Chromium does; which windows cover, designed at its start.
+- **Done when.** In CI on Windows, a window of the test's own covering the example stops its
+  frames, and moving it away draws them again; CI is green. It may come before M6d.7c3b, which
+  waits for the virtual machine.
+- **By hand.** The Windows virtual machine: the window covered, partly and whole, by ordinary,
+  transparent and topmost windows.
 
 ### M6d.7d — macOS
 

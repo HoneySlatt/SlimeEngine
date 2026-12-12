@@ -2,7 +2,9 @@
 
 - Status: Accepted; supersedes in part
   [0271](0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md) (Windows'
-  signal of frames)
+  signal of frames); superseded in part by
+  [0320](0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)
+  (M6d.7c's third part)
 - Date: 2026-11-25
 
 ## Context
