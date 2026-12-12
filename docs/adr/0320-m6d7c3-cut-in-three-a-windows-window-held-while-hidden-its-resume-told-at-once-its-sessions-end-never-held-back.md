@@ -83,8 +83,8 @@ moves.
 minimized, cloaked, its session locked, or its session's display off, each a reason of its own:
 the signal asked while one holds is asked again once none does. The cloak is heard through a
 WinEvent hook out of context, on the cloak's two events of the program's own windows, so that other
-programs' cloaks wake nothing, filtered to the window and read again from `DWMWA_CLOAKED`, and read
-at the window's opening where the hook is set; the lock through
+programs' cloaks wake nothing, filtered to the window and read again from `DWMWA_CLOAKED`; a window
+opens uncloaked; the lock through
 `WM_WTSSESSION_CHANGE`; the display through `PBT_POWERSETTINGCHANGE`, a dimmed display still shown.
 A registration that fails is logged and leaves its reason unheard; each is undone before the window
 goes.

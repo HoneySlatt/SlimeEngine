@@ -397,7 +397,8 @@ impl std::error::Error for Error {}
 /// On Linux, it opens the window on the Wayland compositor that `WAYLAND_DISPLAY` or
 /// `WAYLAND_SOCKET` names, and where none is named or the one named cannot open it, on the X server
 /// that `DISPLAY` names (`docs/adr/0311-m6d7b-cut-in-three-x11s-window-frames-and-pointer-first-on-x11rb.md`).
-/// On Windows, it opens a window of Win32
+/// On Windows, it opens a window of Win32, and never returns when the session ends
+/// ([`Handler::session_ends`])
 /// (`docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md`).
 /// Elsewhere, it has no layer yet, and fails at once.
 ///

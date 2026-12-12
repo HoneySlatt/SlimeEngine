@@ -1296,7 +1296,7 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
         "the window drew {unlocked} frames in {COUNTED:?} once unlocked"
     );
 
-    // Cloaked by the program, then shown: Windows tells the cloak's events of every process.
+    // Cloaked by the program, then shown: Windows tells the cloak's events of its own windows.
     example.command("cloak", "cloaking");
     assert!(
         example.stopped_drawing(),

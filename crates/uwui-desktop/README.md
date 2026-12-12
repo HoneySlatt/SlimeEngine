@@ -19,9 +19,9 @@ MIT OR Apache-2.0.
   runs as the run ends, after a failure of the host too, so that it may keep its work; never after
   a panic, nor after a second termination signal, which ends the process at once. On Windows, the
   session's end, a restart, a shutdown or a log-off, gives the application its `stop` with its
-  window still open, then ends the process, the application never dropped; an installer's end of
-  the program ends the run as a close allowed does; the layer calls the host for it (`Handler::session_ends`,
-  [ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
+  window still open, then ends the process, the application never dropped, the layer calling the
+  host for it (`Handler::session_ends`); an installer's end of the program ends the run as a close
+  allowed does ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
 - Stands on a platform layer, `uwui-windowing`, which runs the platform's loop and calls the host
   back at each turn, and knows neither the interface nor the GPU
   ([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md),

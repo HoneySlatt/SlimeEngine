@@ -183,13 +183,6 @@ impl Notices {
     }
 }
 
-impl Notices {
-    /// Whether the cloak's events are hooked.
-    pub(super) fn hooks_the_cloak(&self) -> bool {
-        !self.cloak.is_null()
-    }
-}
-
 impl Drop for Notices {
     fn drop(&mut self) {
         // SAFETY: what `register` made, on the window that still lives, each undone once.

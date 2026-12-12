@@ -32,7 +32,8 @@ onto it.
 - Holds a *core* that knows no platform, tested without a window on every platform: `running`,
   the run that every layer shares, which drops the host before the window, so that what it made
   on the window's handles goes first, and calls `Handler::closing` however the run ends but by a
-  panic, checked on a fake platform; `anchor`, the
+  panic or by Windows' session's end, which calls `Handler::session_ends` instead and ends the
+  process, checked on a fake platform; `anchor`, the
   platform's times of events placed on the host's clock by the fastest reception of a sliding
   window ([ADR-0227](../../docs/adr/0227-the-time-that-motion-reads.md)); `wake`, the waker that
   turns the loop from any thread and the termination signals, SIGTERM, SIGINT and SIGHUP, and on

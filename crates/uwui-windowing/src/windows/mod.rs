@@ -395,12 +395,19 @@ impl State {
 
     /// The host's last call as the session ends, a reason shown meanwhile on Windows' screen of the
     /// programs that hold the end back: the process's exit status that it answers. None while the
-    /// host's own turn runs, or while no wait lends it, as before the first: the end is then left
-    /// to Windows, with a warning.
+    /// host's own turn runs, while no wait lends it, as before the first, or while the layer holds a
+    /// panic, which a clean end would hide: the end is then left to Windows, with a warning, the
+    /// run's marker kept.
     fn end_host(&self) -> Option<i32> {
+        if self.panic.borrow().is_some() {
+            tracing::warn!(
+                "the session ends on a panic of the layer: the application is not stopped"
+            );
+            return None;
+        }
         let Some(mut host) = self.host.get().filter(|_| !self.turning.get()) else {
             tracing::warn!(
-                "the session ends during the host's own turn: the application is not stopped"
+                "the session ends while the host is not waiting: the application is not stopped"
             );
             return None;
         };
@@ -1039,7 +1046,7 @@ thread_local! {
     static CLOAK_FOLLOWED: Cell<Option<(HWND, NonNull<State>)>> = const { Cell::new(None) };
 }
 
-/// The hook of the cloak's events of every process, which Windows calls on the window's thread
+/// The hook of the cloak's events of the program's own windows, which Windows calls on the window's thread
 /// within its calls that read messages, a window's own procedure's included: the followed window's
 /// cloak read again, and its signal held or asked again. A panic is held as the procedure holds
 /// one.
@@ -1346,17 +1353,12 @@ impl Platform {
             state.set_fullscreen(true);
         }
         // Before the window shows: Windows tells its display's state at once.
-        let notices = Notices::register(hwnd, Some(cloak_changed));
-        let hooked = notices.hooks_the_cloak();
-        *state.notices.borrow_mut() = Some(notices);
+        // A window opens shown, never cloaked: a cloak read here whose end the hook missed would
+        // hold the frames for good.
+        *state.notices.borrow_mut() = Some(Notices::register(hwnd, Some(cloak_changed)));
         CLOAK_FOLLOWED.set(Some((hwnd, platform.state)));
         // SAFETY: the live window, shown as the program's start asks.
         unsafe { ShowWindow(hwnd, SW_SHOWDEFAULT) };
-        // Read where the hook will tell its end alone: a cloak never told gone would hold the
-        // frames for good.
-        if hooked {
-            state.hide(Hidden::Cloaked, life::cloaked(hwnd));
-        }
         state.resume_panic();
         state.tell_size();
         let drawn = state.drawn.get();
@@ -1630,6 +1632,10 @@ mod tests {
         assert_eq!(state.end_host(), None);
         assert_eq!(ends.get(), 0);
         state.turning.set(false);
+        // A panic held by the layer: a clean end would hide it.
+        *state.panic.borrow_mut() = Some(Box::new("held"));
+        assert_eq!(state.end_host(), None);
+        drop(state.panic.take());
         // Lent: its last call, its status answered, the host free again.
         assert_eq!(state.end_host(), Some(0));
         assert_eq!(ends.get(), 1);
