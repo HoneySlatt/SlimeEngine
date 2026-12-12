@@ -5268,3 +5268,35 @@ runners' swings larger than what the tests add. `check (windowed)`, which runs `
 14 min 27 s, against 10 min 32 s to 10 min 49 s on the three milestones before: the test's waits
 add about 3 s to its run, held for a second at most each, so the rest of the 3 min 38 s is not
 diagnosed; the next runs tell, and the job keeps 5 min 33 s of margin.
+
+## M6d.7c1, Windows' window, frames and pointer
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-11-25, on `4036bdfa`, the
+milestone's last commit: CI's run 45711261214 and Compositors' run 45711260012, both green.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 14 s |
+| `check (headless)` | 18 min 21 s |
+| `check (windowed)` | 10 min 48 s |
+| `check (game)` | 10 min 33 s |
+| `check (gles)` | 4 min 11 s |
+| `windows (tests)` | 13 min 45 s |
+| `windows (render)` | 7 min 11 s |
+| `windows (game)` | 7 min 58 s |
+| `windows (host)` | 6 min 17 s |
+| `windows-release` | 16 min 24 s |
+| `compositors (sway)` | 19 min 38 s |
+| `compositors (weston)` | 12 min 27 s |
+| `compositors (mutter)` | 13 min 4 s |
+| `compositors (kwin)` | 12 min 49 s |
+| `compositors (x11)` | 15 min 42 s |
+
+Every job stays within its limit of 20 minutes. `windows (host)` is the milestone's new job: its
+`windows` test of `uwui-desktop` on the runner's desktop takes 1 min 37 s, after the 4 min 3 s of
+the step that puts DXC beside the programs. `check (lint)`, which now clippies that test for
+Windows too, took 10 s more than at M6d.9a2c4b. `check (headless)` and `compositors (sway)`, which
+run no new test of the milestone's, took about 5 min more, keeping 1 min 39 s and 22 s of margin,
+while `weston` and `mutter` took about 4 min less: the runners'
+swings, not diagnosed, as at M6d.7b3; the next runs tell whether these two stay within their
+limit.
