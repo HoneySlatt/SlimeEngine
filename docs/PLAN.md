@@ -20,25 +20,20 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 - Two tracks at most, the owner's choice of 2026-11-11, each milestone in its own session:
   - Track A, uwui's core, in the main checkout: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
-    [M6d.9a1](stage-6d.md#m6d9a1b3b2--the-editors-journal) and M6d.9a2 done, to
-    [M6d.9a2c4b](stage-6d.md#m6d9a2c4b--the-engine-that-waits-on-the-interface), with
-    [V1](stage-6d.md#v1--uwuis-documents-versioned), [S1](stage-6d.md#s1--saves-migrated-from-layout-5)
-    and [R1](stage-6d.md#r1--rust-1100) beside; next, [M6d.9a3a](stage-6d.md#m6d9a3a--attaching-and-the-persons-consent);
+    M6d.9a1 and M6d.9a2 done, with V1, S1 and R1 beside; next,
+    [M6d.9a3a](stage-6d.md#m6d9a3a--attaching-and-the-persons-consent);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), the element's contract designed
     before M6d.10a ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md)).
-  - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7 cut in six
-    ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md)):
-    done, [M6d.7a1](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) to
-    [M6d.7b3](stage-6d.md#m6d7b3--a-resumes-notice-on-linux); M6d.7c cut in three
-    ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)):
-    done, [M6d.7c1](stage-6d.md#m6d7c1--windows-window-frames-and-pointer); next,
+  - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7, cut in six, done to
+    [M6d.7c1](stage-6d.md#m6d7c1--windows-window-frames-and-pointer); in progress,
     [M6d.7c2](stage-6d.md#m6d7c2--windows-keyboard-focus-and-touch).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures, and edits of shared files, one session at a time.
 - Waiting for the owner: deleting the branches `m6d1b-bench`, `m6d4a-prototype` and
   `m6d5a-prototype`, the last two linked by measurements; the
-  [checks by hand](#checks-by-hand-waiting-for-the-owner).
+  [checks by hand](#checks-by-hand-waiting-for-the-owner); the
+  [decisions taken in the owner's absence](#decisions-for-the-owners-review).
 - After Stage 6d: uwui's stages, Stage 6e, the rest of Stage 6c ([`stage-6c.md`](stage-6c.md)),
   then Stage 7 ([`ROADMAP.md`](ROADMAP.md#stage-7--runtime-systems--08)).
 
@@ -61,6 +56,13 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.11 — The move](stage-6d.md#m6d11--the-move) | Planned |
 | [M6d.10b — uwui's first stage planned](stage-6d.md#m6d10b--uwuis-first-stage-planned) | Planned |
 | [M6d.12 — The audit of Stage 6d](stage-6d.md#m6d12--the-audit-of-stage-6d) | Planned |
+
+## Decisions for the owner's review
+
+Taken by an agent in the owner's absence, on the owner's delegation of 2026-12-12; each ADR says so.
+
+- [ADR-0318](adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md):
+  Windows' keys, focus, touch and the pen (M6d.7c2).
 
 ## Ideas waiting for their milestone
 
@@ -179,9 +181,8 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   On Xwayland (`env -u WAYLAND_DISPLAY`): pointer, wheel, rest; resized mid-scroll, `shown`
   lagging its frame as before; typing, layouts, cursors, `Xft.dpi` 144, touch.
   Suspended, deep then s2idle, at rest, Wayland, Xwayland: `resumed after <seconds> s`.
-  In the Windows virtual machine (M6d.7c1): at rest; drawing while dragged and resized; moved
-  between displays of two scales and two rates; its title, then its close button, held while it
-  draws.
+  In the Windows virtual machine, [M6d.7c1](stage-6d.md#m6d7c1--windows-window-frames-and-pointer)'s
+  and [M6d.7c2](stage-6d.md#m6d7c2--windows-keyboard-focus-and-touch)'s, in their cards.
 - **The interface's waits** (M6d.9a2c4b): in the Windows virtual machine, `wait_for_elements`
   until the editor's *Open a level…* dialog, or paused *Hunna Wood*'s world panel, closes.
 - **Focus, a lost surface** (M6d.5e1): the editor on Linux and in the Windows virtual machine,

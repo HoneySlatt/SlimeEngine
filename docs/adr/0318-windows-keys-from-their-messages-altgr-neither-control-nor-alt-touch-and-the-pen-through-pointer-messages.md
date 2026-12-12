@@ -85,7 +85,9 @@ are Windows'.
   repeats of Shift, Control, Alt, AltGr, the Windows keys and the lock keys are not told: Linux's
   keymaps repeat none of them.
 - A release of a key that the layer does not hold, as Print Screen's, is told as its press then its
-  release, at the release's time.
+  release, at the release's time; but a modifier's, as Alt's after Alt+Tab into the window, is not
+  told: the modifiers tell its state, and a press of Alt then its release would open uwui's bar of
+  menus.
 
 **The modifiers are Windows' own state of the keys.** The layer reads them with `GetKeyState` of
 each side's key, at each key message, at `WM_SETFOCUS`, and at the end of Win32's modal loops, and

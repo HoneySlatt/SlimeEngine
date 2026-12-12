@@ -2917,7 +2917,8 @@ The first part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-wind
   the blank window presents; CI is green.
 - **Measured.** CI's jobs that build the host, each within 20 minutes.
 - **By hand.** The Windows virtual machine: the window at rest, dragged and resized while it draws,
-  moved between displays of two scales and two rates.
+  moved between displays of two scales and two rates; its title, then its close button, held while
+  it draws ([`debt.md`](debt.md)).
 - **Result.** Done on 2026-12-12, CI green on `4036bdfa` for the milestone's code, its review's fixes
   checked by the next push's CI ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)):
   - `uwui-windowing`'s layer on Win32, through `windows-sys`: the window and its requests, its
@@ -2965,10 +2966,16 @@ The second part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-win
   pen as the mouse, both read from pointer messages; the translation tested on every platform.
 - **Done when.** In CI on Windows, the test clicks the example's field, types into it and finds the
   row that *Add* makes; CI is green.
-- **By hand.** The Windows virtual machine: fullscreen and back, and across a change of the
-  display's scale, of its size, and a display of another, the window back at its logical size
-  after each ([`debt.md`](debt.md)); an activation that Windows refuses, flashing; each asked by
-  the example's keys.
+- **By hand.** The Windows virtual machine, on the `application` example: its field typed into
+  with the person's layouts, dead keys, AltGr and both Shift keys; Alt alone and F10 opening no
+  menu, Alt+Space its system's menu, Alt+F4 closing it, Win+V pasting, the media keys; the focus
+  left and given back by Alt+Tab, Alt held; a touch screen and a pen where a device gives them, a
+  press of *Add*, a drag, the pen's hover and lift. `F11` filling the display and leaving it, and
+  across a change of the display's scale, of its size, and a display of another, the window back
+  at its logical size after each, the example writing `window <w>x<h> …`
+  ([`debt.md`](debt.md)); `F8`, then another program brought forward within 5 s: `asking for the
+  front` written, the task bar's entry flashing, the focus left where it is; `F8` alone: the
+  window in front, no flash; `F9`: `asking for attention`, flashing.
 
 ### M6d.7c3 — The images' times, a covered window, and the resume
 
