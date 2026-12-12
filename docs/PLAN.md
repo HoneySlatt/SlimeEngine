@@ -20,8 +20,9 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 - Two tracks at most, the owner's choice of 2026-11-11, each milestone in its own session:
   - Track A, uwui's core, in the main checkout: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
-    M6d.9a1, M6d.9a2 and M6d.9a3a1 done; next,
-    [M6d.9a3a2a](stage-6d.md#m6d9a3a2a--the-windowed-checks-in-yuna), of five;
+    done to M6d.9a3a1;
+    [M6d.9a3a2a](stage-6d.md#m6d9a3a2a--the-windowed-checks-in-yuna) waits for Yuna, branch
+    `m6d9a3a2a-yuna`;
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7 done to
     [M6d.7c3a](stage-6d.md#m6d7c3a--a-windows-life-on-windows); next,
