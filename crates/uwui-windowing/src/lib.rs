@@ -179,9 +179,10 @@ pub struct Happened {
     pub drawn: Option<Drawn>,
     /// The person asked the window to close.
     pub close_asked: bool,
-    /// A termination signal came: SIGTERM, SIGINT or SIGHUP, or on Windows the console's Ctrl+C,
-    /// Ctrl+Break or close; the first alone, a second that insists ending the process
-    /// ([`EXIT_TERMINATED`]).
+    /// A termination signal came: SIGTERM, SIGINT or SIGHUP, or on Windows the console's Ctrl+C or
+    /// Ctrl+Break; the first alone, a second that insists ending the process
+    /// ([`EXIT_TERMINATED`]). Closing the console is not asked reliably: Windows ends the process as
+    /// soon as the handler returns, without a clean end (`crates/slime-app/src/signal.rs`, ADR-0012).
     pub terminated: bool,
     /// Another thread woke the loop through [`Window::waker`].
     pub woken: bool,
@@ -225,8 +226,8 @@ pub enum Activation {
 }
 
 /// The process's exit status when a second termination signal, SIGTERM, SIGINT or SIGHUP, or on
-/// Windows the console's Ctrl+C, Ctrl+Break or close, half a second or more after the first, ends
-/// it at once, without a call of the host: the status that a shell gives a process ended by Ctrl+C.
+/// Windows the console's Ctrl+C or Ctrl+Break, half a second or more after the first, ends it at
+/// once, without a call of the host: the status that a shell gives a process ended by Ctrl+C.
 /// The first is the host's, as [`Happened::terminated`].
 pub const EXIT_TERMINATED: i32 = 130;
 

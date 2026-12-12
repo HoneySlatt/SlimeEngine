@@ -11,7 +11,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# Its end on SIGTERM, SIGINT and SIGHUP, told to the host as a turn's (ADR-0270).
+# Its end on SIGTERM, SIGINT and SIGHUP, and on Windows the console's Ctrl+C and Ctrl+Break, told
+# to the host as a turn's (ADR-0270).
 ctrlc.workspace = true
 # The window's raw handles, given to the host, which makes its surface on them (ADR-0270).
 raw-window-handle.workspace = true

@@ -27,7 +27,8 @@ use std::time::Duration;
 
 use uwui_windowing::{Control, Drawn, Handler, Happened, Input, Opening, Stopped, Window};
 
-// The host's trace writer, the same file: the blank window depends on nothing else of the host's.
+// The host's trace writer, the same file; with its wgpu instance below, the blank window takes
+// nothing else of the host's.
 #[expect(
     dead_code,
     reason = "the blank window answers every input it takes, and predicts no time that it could miss"

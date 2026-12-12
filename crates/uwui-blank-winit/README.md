@@ -28,7 +28,8 @@ system does. Its trace's times follow Rust's `Instant` from one reading of the s
 ## Entry points
 
 `src/main.rs`, the whole program: `cargo run -p uwui-blank-winit`. It needs a Wayland compositor
-or an X server, and a GPU with Vulkan.
+or an X server and a GPU with Vulkan, or Windows and a GPU with Direct3D 12 (`WGPU_BACKEND` names
+another graphics API).
 
 ## Dependencies
 

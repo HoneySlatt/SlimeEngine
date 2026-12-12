@@ -296,10 +296,11 @@ pub trait App {
     fn step(&mut self, ui: &mut Ui, window: &mut Window);
 
     /// The person or the system asked the window to close: its button, a shortcut of the system,
-    /// or a termination signal, SIGTERM, SIGINT or SIGHUP. By default, it closes. Only the first
-    /// termination signal is asked: one after it, half a second or more later, however late, ends
-    /// the process at once, so that an application that keeps its window or no longer returns
-    /// still ends ([`EXIT_TERMINATED`](crate::EXIT_TERMINATED)).
+    /// or a termination signal, SIGTERM, SIGINT or SIGHUP, or on Windows the console's Ctrl+C or
+    /// Ctrl+Break. By default, it closes. Only the first termination signal is asked: one after it,
+    /// half a second or more later, however late, ends the process at once, so that an application
+    /// that keeps its window or no longer returns still ends
+    /// ([`EXIT_TERMINATED`](crate::EXIT_TERMINATED)).
     fn close_requested(&mut self, ui: &mut Ui, window: &mut Window) -> Close {
         let _ = (ui, window);
         Close::Allow

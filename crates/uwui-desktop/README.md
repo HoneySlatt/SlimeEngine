@@ -155,9 +155,13 @@ Windows.
 
 `uwui`, the interface it hosts; `uwui-windowing`, the platform layer below it; `uwui-render` and
 wgpu, which draw it; `raw-window-handle`, the window's pointers given to wgpu; `pollster`, which
-waits for wgpu's requests; `tracing`; its tests, `slime-input`'s pointers.
+waits for wgpu's requests; `tracing`; its tests, `slime-input`'s pointers and, on Windows,
+`windows-sys`, through which its Windows test reads the example's threads, finds its window and
+moves the mouse.
 
 ## Must not
+
+These rules bind its library. Its Windows test calls Win32, through `windows-sys`.
 
 - Depend on an engine crate besides `slime-color` and `slime-input`, which leave with uwui, nor be
   depended on by one; `scripts/check.sh` checks both.
