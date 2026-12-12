@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Gives a person's input to a compositor of the series, through the tool of its family
 (docs/adr/0195-a-series-of-headless-compositors.md,
-docs/adr/0240-the-series-input-its-table-and-its-jobs.md):
-wlroots' virtual pointers and keyboards for sway, libei for KWin and Mutter, XTest for X11
-(`xdotool`). Headless Weston takes none.
+docs/adr/0240-the-series-input-its-table-and-its-jobs.md), or to the headless Yuna of
+scripts/check.sh (docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md):
+wlroots' virtual pointers and keyboards for sway and Yuna's agent's seat, libei for KWin and
+Mutter, XTest for X11 (`xdotool`). Headless Weston takes none.
 
-    scripts/compositor-input.py serve sway|kwin|mutter|x11 <socket>
+    scripts/compositor-input.py serve sway|yuna|kwin|mutter|x11 <socket>
     scripts/compositor-input.py move-to <x> <y>   # the pointer, in the output's logical pixels
     scripts/compositor-input.py key <keys>        # keys pressed together, `ctrl+a`
     scripts/compositor-input.py click             # the primary button, pressed and let go
@@ -16,12 +17,13 @@ wlroots' virtual pointers and keyboards for sway, libei for KWin and Mutter, XTe
 commands on a Unix socket, whose path `SLIME_COMPOSITOR_INPUT` gives them. A device made for each
 command and gone after it would come and go before the window bound it: the compositor tells its
 clients that the seat has a keyboard, then none, and the keys between reach no window.
-scripts/compositors.sh serves; slime-mcp's `compositor` test sends. scripts/host-cost.py holds a
-`Wlroots` itself, and turns the wheel through its `scroll`.
+scripts/compositors.sh and scripts/check.sh serve; slime-mcp's `compositor` test and
+uwui-desktop's `rest` test send. scripts/host-cost.py holds a `Wlroots` itself, and turns the
+wheel through its `scroll`.
 
-sway takes wlroots' protocols, spoken here on the Wayland socket itself; KWin and Mutter give a
-socket of libei on the session bus, as the desktop's portal would, without its dialog: KWin through
-`org.kde.KWin.EIS.RemoteDesktop.connectToEIS`, Mutter through a session of
+sway and Yuna take wlroots' protocols, spoken here on the Wayland socket itself; KWin and Mutter
+give a socket of libei on the session bus, as the desktop's portal would, without its dialog:
+KWin through `org.kde.KWin.EIS.RemoteDesktop.connectToEIS`, Mutter through a session of
 `org.gnome.Mutter.RemoteDesktop`, which ends with this program. libei's C library, `libei.so.1`,
 is called through ctypes: the signatures below are those of libei 1.6's `libei.h`.
 """
@@ -430,6 +432,7 @@ def serve(compositor, path):
     answering `done` or the error."""
     devices = {
         "sway": Wlroots,
+        "yuna": Wlroots,
         "kwin": lambda: Libei("kwin"),
         "mutter": lambda: Libei("mutter"),
         "x11": Xtest,
@@ -487,7 +490,7 @@ def main():
     if (
         arguments[:1] == ["serve"]
         and len(arguments) == 3
-        and arguments[1] in ("sway", "kwin", "mutter", "x11")
+        and arguments[1] in ("sway", "yuna", "kwin", "mutter", "x11")
     ):
         serve(arguments[1], arguments[2])
     elif (

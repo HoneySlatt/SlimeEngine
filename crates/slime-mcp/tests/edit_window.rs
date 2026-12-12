@@ -29,7 +29,7 @@
 //!
 //! It needs a Wayland compositor, the examples built
 //! (`cargo build --example editor --example world`) and the examples' assets cooked, in the
-//! directory that its first argument names, or `target/cooked/examples`: `scripts/check.sh` runs it in a headless Weston with lavapipe, as it
+//! directory that its first argument names, or `target/cooked/examples`: `scripts/check.sh` runs it in a headless Yuna with lavapipe, as it
 //! runs the `interface` test. It is not in the default run of `cargo test` (`test = false` in
 //! Cargo.toml), and has no harness, so that its failures print once.
 

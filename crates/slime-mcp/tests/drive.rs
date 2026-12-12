@@ -10,7 +10,7 @@
 //! `docs/adr/0185-rest-checked-in-ci.md`, `docs/adr/0187-a-hidden-window-at-rest.md`).
 //!
 //! It needs a Wayland compositor, the game built (`cargo build -p hunnawood`) beside the server and
-//! its zone cooked in `target/cooked/hunnawood`: `scripts/check.sh` runs it in a headless Weston
+//! its zone cooked in `target/cooked/hunnawood`: `scripts/check.sh` runs it in a headless Yuna
 //! with lavapipe, as it runs the windowed lifecycle test (ADR-0024). It is not in the default run of
 //! `cargo test` (`test = false` in Cargo.toml), and has no harness, so that its failures print once.
 

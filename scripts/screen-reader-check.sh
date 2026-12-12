@@ -3,7 +3,7 @@
 # (docs/adr/0146-screen-readers.md): on a session bus of D-Bus of its own, which starts no service
 # by itself, it starts the AT-SPI service, turns it on, runs the example on the Wayland display that
 # the environment names, and has scripts/screen-reader-check.py read and use it. scripts/check.sh
-# runs it in a headless Weston.
+# runs it in a headless Yuna.
 #
 # Usage: scripts/screen-reader-check.sh <the example's program> <cooked data>
 #

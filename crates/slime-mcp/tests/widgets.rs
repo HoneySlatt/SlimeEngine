@@ -17,7 +17,7 @@
 //! (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
 //!
 //! It needs a Wayland compositor and the example built (`cargo build --example widgets`):
-//! `scripts/check.sh` runs it in a headless Weston with lavapipe, as it runs the `interface` test.
+//! `scripts/check.sh` runs it in a headless Yuna with lavapipe, as it runs the `interface` test.
 //! It is not in the default run of `cargo test` (`test = false` in Cargo.toml), and has no harness,
 //! so that its failures print once.
 

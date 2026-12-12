@@ -509,7 +509,7 @@ it is, no method of the game's called again, `stop` included, and `run` returns
 [`crates/slime-app/tests/lifecycle.rs`](../crates/slime-app/tests/lifecycle.rs) headless, with the
 phases, game time and commands driven by a host, and by
 [`crates/slime-app/tests/windowed_lifecycle.rs`](../crates/slime-app/tests/windowed_lifecycle.rs)
-with a window, which the checks run in a headless Weston compositor (ADR-0024). The profiling
+with a window, which the checks run in a headless Yuna compositor (ADR-0024, ADR-0321). The profiling
 spans of each frame are checked by
 [`crates/slime-app/tests/profiling_spans.rs`](../crates/slime-app/tests/profiling_spans.rs)
 headless, and by the `spans` scenario of `windowed_lifecycle.rs` with a window.

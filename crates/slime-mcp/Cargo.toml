@@ -26,7 +26,7 @@ png.workspace = true
 serde_json.workspace = true
 
 # Drives Hunna Wood, and checks that it is at rest while paused; it needs a Wayland compositor and
-# the cooked zone: `scripts/check.sh` runs it in a headless Weston, as it runs the windowed
+# the cooked zone: `scripts/check.sh` runs it in a headless Yuna, as it runs the windowed
 # lifecycle test (ADR-0024, ADR-0185).
 [[test]]
 name = "drive"
@@ -34,21 +34,21 @@ test = false
 harness = false
 
 # Captures each view of the `world` example, which needs a Wayland compositor and the examples'
-# cooked assets: `scripts/check.sh` runs it in a headless Weston too (ADR-0126).
+# cooked assets: `scripts/check.sh` runs it in a headless Yuna too (ADR-0126).
 [[test]]
 name = "views"
 test = false
 harness = false
 
 # Uses the `interface` example's interface, which needs a Wayland compositor and the examples'
-# cooked assets: `scripts/check.sh` runs it in a headless Weston too (ADR-0143).
+# cooked assets: `scripts/check.sh` runs it in a headless Yuna too (ADR-0143).
 [[test]]
 name = "interface"
 test = false
 harness = false
 
 # Uses each widget of the `widgets` example, which needs a Wayland compositor: `scripts/check.sh`
-# runs it in a headless Weston too (ADR-0148).
+# runs it in a headless Yuna too (ADR-0148).
 [[test]]
 name = "widgets"
 test = false
@@ -63,7 +63,7 @@ harness = false
 
 # Uses the `editor` example's window, its operations run by name, its menus and its palette, and
 # checks that it is at rest while alone; it needs a compositor and the examples' cooked assets:
-# `scripts/check.sh` runs it in a headless Weston (ADR-0156, ADR-0185).
+# `scripts/check.sh` runs it in a headless Yuna (ADR-0156, ADR-0185).
 [[test]]
 name = "edit_window"
 test = false

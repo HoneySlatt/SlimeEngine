@@ -210,7 +210,7 @@ and the five Linux CI jobs run unchanged, one for each of its parts, `lint`, `he
 [ADR-0155](adr/0155-the-editors-design.md),
 [ADR-0228](adr/0228-ci-split-again-each-job-within-20-minutes.md)): formatting, clippy (for Windows too), the
 build, the tests on lavapipe, rustdoc, the dependency rules, the source assets and their cooking,
-the samples without a display server and, with the sample game, in a headless Weston compositor, and
+the samples without a display server and, with the sample game, in a headless Yuna compositor, and
 the links between documents ([`CONTRIBUTING.md`](../CONTRIBUTING.md#checks)).
 
 **Class (element).** A name that the code building an *element* gives it, by which the rules of a

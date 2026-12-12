@@ -11,7 +11,7 @@
 //! at every frame until the run stops, or given up as the run ends, and a window resized during
 //! the run, alone or while another thread submits work to the GPU, as threads that load a scene
 //! do.
-//! `scripts/check.sh` runs it in a headless Weston with lavapipe whose output refreshes at 240 Hz,
+//! `scripts/check.sh` runs it in a headless Yuna with lavapipe whose output refreshes at 240 Hz,
 //! since on Wayland the redraws that the presentation asks for wait for the compositor's signal,
 //! which then comes every 4.2 ms, and the burst of redraws must run frames ahead of their schedule
 //! (`docs/adr/0187-a-hidden-window-at-rest.md`); then it runs it again in a second one, at scale 2, for the resizes and the window larger than the GPU can draw into, which only

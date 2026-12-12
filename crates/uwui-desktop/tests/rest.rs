@@ -59,8 +59,8 @@
 //!
 //! The examples are built first, `cargo build -p uwui-desktop --example application --example
 //! blank`;
-//! `scripts/check.sh windowed` runs this test in a headless Weston, and `scripts/compositors.sh` in
-//! each compositor of the series, whose input reaches it through `scripts/compositor-input.py`'s
+//! `scripts/check.sh windowed` runs this test in a headless Yuna, and `scripts/compositors.sh` in
+//! each compositor of the series; their input reaches it through `scripts/compositor-input.py`'s
 //! socket, which `SLIME_COMPOSITOR_INPUT` names.
 //!
 //! A program at rest leaves its waits for nothing: Linux counts each thread's switches off its core

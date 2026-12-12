@@ -142,7 +142,7 @@ it has no layer and ends; the shadow of uwui's bar's frame (M6d.7e2b), and uwui'
 `cargo test -p uwui-desktop` runs the core's tests, on every platform, without a window. The
 `rest` tests, `test = false`, run the example on the display that the environment names, the Wayland
 compositor of `WAYLAND_DISPLAY`, else the X server of `DISPLAY`. The first:
-an image presented, in its trace too with when it showed, and at rest after its start; where the series gives input,
+an image presented, in its trace too with when it showed, and at rest after its start; where the compositor takes input,
 the pointer put on its button *Add*, whose hover draws frames, an input to present in its trace,
 and at rest again; its field clicked, `s` and `a`
 typed, and the row that *Add* makes named `sa`, at rest again; then ended by SIGTERM through its
@@ -164,7 +164,7 @@ button, ending with status 0; where uwui draws the bar, the first test's points 
 last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
-Weston, and `scripts/compositors.sh` the first three and the two of several windows in Weston,
+Yuna, whose seat's virtual pointer and keyboard click and type as a person, and `scripts/compositors.sh` the first three and the two of several windows in Weston,
 sway, KWin and Mutter, the bar's under Mutter and in Weston on Xvfb, which takes XTest's input
 (ADR-0326), the third on an output at 1.5, at 2 in Weston, and the first two and the
 two of several windows under Xvfb, where the window's images' presentations are not told

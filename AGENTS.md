@@ -51,7 +51,7 @@ cargo run --quiet -p slime-mcp
 Keep off the owner's files and desktop:
 
 - Run the game with `--new --save <your file>`: without `--save`, it resumes and writes the user's save.
-- Run the MCP server in headless Weston: windows stay off the owner's desktop.
+- Run the MCP server in a headless Yuna: windows stay off the owner's desktop.
 - Run the editor on a level's copy, with your own journal: the user's default one keeps unwritten steps, recovered at start.
 - Give the editor's MCP server and uwui's applications their own `XDG_STATE_HOME`: they keep keys, layout, speeds, recent levels and crash reports there.
 

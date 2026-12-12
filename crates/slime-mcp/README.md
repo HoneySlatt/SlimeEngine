@@ -211,7 +211,7 @@ direction with the world panel, captures its image, finds it at rest while pause
 world panel to close as a command closes it, then finds it at rest minimized, its game time
 running, and reads its log (`docs/adr/0185-rest-checked-in-ci.md`,
 `docs/adr/0187-a-hidden-window-at-rest.md`). It needs a Wayland
-compositor, the game built and its zone cooked: `scripts/check.sh` runs it in a headless Weston.
+compositor, the game built and its zone cooked: `scripts/check.sh` runs it in a headless Yuna.
 With `SLIME_SERIES` set, in a compositor of the series, it tells whether the minimized game is
 at rest, wakes now and then, or draws its frames, where the compositor keeps its window shown,
 rather than failing, and watches it a few seconds later

@@ -39,9 +39,9 @@ dependency licenses and security advisories), `lychee` (checks links in the docu
 `brotli` (compresses a build for the web, to weigh it), mold (links what is built for Linux, which the shell sets through
 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`, [ADR-0221](docs/adr/0221-compiling-within-its-budgets.md)),
 sway and `wlrctl` (a compositor without screen that takes virtual input, and the tool that gives
-it) and Weston (a Wayland compositor without screen, in which the checks run the windowed samples
-and the games). It also puts the windowing libraries that the
-engine loads at run time on the loader path.
+it), Yuna (a Wayland compositor without screen whose seat takes virtual input, in which the checks
+run the windowed samples and the games) and Weston (a compositor of the series). It also puts the
+windowing libraries that the engine loads at run time on the loader path.
 [`flake.lock`](flake.lock) pins every input, so every contributor and CI get the same versions.
 To run a single command in that environment without opening a shell, use
 `nix develop -c <command>`.
@@ -53,9 +53,10 @@ Nix only sees the files that git tracks. If you change `flake.nix` so that it re
 
 Install [rustup](https://rustup.rs). It reads `rust-toolchain.toml` and installs the pinned
 toolchain the first time you run `cargo` in the repository. Install the tools with
-`cargo install --locked cargo-deny lychee hyperfine`, and Weston, sway, wlrctl, heaptrack and brotli
-from your distribution's packages; CI uses the versions pinned by `flake.lock`. To open windows, the
-examples need the windowing system's libraries, which are loaded at run time: libxkbcommon for both
+`cargo install --locked cargo-deny lychee hyperfine`, Yuna from
+[its repository](https://github.com/HoneySlatt/Yuna), and Weston, sway, wlrctl, heaptrack and
+brotli from your distribution's packages; CI uses the versions pinned by `flake.lock`. To open
+windows, the examples need the windowing system's libraries, which are loaded at run time: libxkbcommon for both
 windowing systems; libwayland-client for Wayland; libX11, libX11-xcb, libXcursor, libXi, libxcb and libxkbcommon-x11
 for X11. Without libxkbcommon, or libxkbcommon-x11 on X11, the examples panic instead of
 reporting that the windowing system cannot be reached. A program that asks for the system's fonts
@@ -217,9 +218,9 @@ The GPU layer uses Vulkan on Linux and Direct3D 12 on Windows
 
 #### Looking at a window without a display
 
-The checks run the windowed samples in a headless Weston. To see what such a window shows, run
-Weston with a renderer that keeps an image and with its debug protocol, which authorizes the
-screenshot client, start the sample in it, and take the screenshot while it runs:
+The checks run the windowed samples in a headless Yuna. To see what such a window shows, run
+Weston, also in the shell, with a renderer that keeps an image and with its debug protocol, which
+authorizes the screenshot client, start the sample in it, and take the screenshot while it runs:
 
 ```sh
 runtime=$(mktemp -d)
@@ -331,7 +332,8 @@ sliders and handles given values ([ADR-0143](docs/adr/0143-what-agents-see-of-th
 [ADR-0146](docs/adr/0146-screen-readers.md)); its
 [README](crates/slime-mcp/README.md) says how to give it to an agent. The game opens its window on
 the display that the server's environment names: to keep it off your desktop, give the server the
-environment of a headless Weston, `XDG_RUNTIME_DIR` and `WAYLAND_DISPLAY`, with
+environment of a headless Yuna, `XDG_RUNTIME_DIR` and the `WAYLAND_DISPLAY` that
+`yuna --headless --agent-seat` prints, with
 `VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD"` so that lavapipe draws it, as `scripts/check.sh` runs the
 server's test. The editor's program is driven the same way: the server starts it with `start_game`,
 as a game, on a copy of a level and with a journal of the agent's (`--level`, `--journal`), and its
@@ -353,7 +355,7 @@ on and games leave out until Stage 7 ([ADR-0146](docs/adr/0146-screen-readers.md
 The examples give screen readers their windows' trees, through AccessKit's adapter: on Linux to the
 desktop's AT-SPI service on the session bus, which Orca reads, and on Windows to UI Automation,
 which Narrator reads. `scripts/screen-reader-check.sh`, which `scripts/check.sh` runs in a headless
-Weston, reads and uses the `interface` example through AT-SPI, as Orca does, on a session bus of
+Yuna, reads and uses the `interface` example through AT-SPI, as Orca does, on a session bus of
 its own ([ADR-0147](docs/adr/0147-the-screen-readers-check-in-ci.md)); Orca and Narrator themselves
 are checked by hand by the owner, on the `interface` example and on the `world` example's dev
 overlay ([`docs/PLAN.md`](docs/PLAN.md)). To try one, start Orca (`orca`, or the desktop's setting
@@ -528,7 +530,7 @@ new runs, one that loses its GPU device after its first frame and must go on, on
 copy of its save fixture, and one driven by an agent's session through the MCP server, which must
 be at rest while paused, then minimized, its game time running
 ([ADR-0187](docs/adr/0187-a-hidden-window-at-rest.md)), their saves kept apart from the user's) and the windowed lifecycle test
-inside a headless Weston compositor of its own, at 240 Hz (and that test's resize and oversize
+inside a headless Yuna compositor of its own, at 240 Hz (and that test's resize and oversize
 scenarios in a second one, at scale 2), the game built for
 shipping, which must hold neither the development channel, the dev overlay nor uwui's answers to
 agents, each detector first finding what it looks for in the game's default build
@@ -579,11 +581,11 @@ the checks that read the code without running it, formatting, clippy for Linux a
 rustdoc, the dependencies and the documentation's links, `scripts/check.sh headless`, the build,
 the tests and every run that needs neither a compositor nor the sample game's zone,
 `scripts/check.sh windowed`, the examples and
-the windowed lifecycle test run in headless Weston compositors, which cooks first what they draw,
+the windowed lifecycle test run in headless Yuna compositors, which cooks first what they draw,
 and `scripts/check.sh game`,
 everything that reads the sample game's zone, which it fetches and cooks first: the tests that read
 it, the agent's session with its editor, the benchmarks' counters, and the game's runs in a headless
-Weston compositor, and `scripts/check.sh gles`, `uwui-render` with wgpu's GL backend; without
+Yuna compositor, and `scripts/check.sh gles`, `uwui-render` with wgpu's GL backend; without
 an argument, the script runs the five, one after the other. Five Windows jobs run beside them
 ([ADR-0104](docs/adr/0104-the-build-ci-and-measurements.md),
 [ADR-0228](docs/adr/0228-ci-split-again-each-job-within-20-minutes.md)). Four are the parts of

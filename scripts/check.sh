@@ -5,7 +5,7 @@
 # checks that read the code without running it, formatting, clippy, rustdoc, the dependencies and
 # the documentation's links, `... scripts/check.sh headless`, the build, the tests and every run
 # that needs neither a compositor nor the sample game's zone, `... scripts/check.sh windowed`, the
-# examples and the windowed lifecycle test run in headless Weston compositors, and
+# examples and the windowed lifecycle test run in headless Yuna compositors, and
 # `... scripts/check.sh game`, everything that reads the sample game's zone, which it fetches and
 # cooks first (the flag makes an incomplete flake.lock an error instead of a silent update), and
 # `... scripts/check.sh gles`, uwui-render's canvas on wgpu's GL backend, which nothing else builds
@@ -40,26 +40,47 @@ step() { printf '\n==> %s\n' "$*"; }
 # The sample, cooked from empty directories by the headless part, and drawn by the windowed part.
 cooked=target/check-cooked
 
-# The windowed runs go into headless Weston compositors. A private runtime directory keeps them apart
-# from the one the developer may be using.
+# The windowed runs go into headless Yuna compositors (ADR-0321), each on a seat that takes a
+# person's keys and pointer. A private runtime directory keeps them apart from the one the developer
+# may be using; its path stays short, as a socket's is limited to 108 bytes.
 runtime=$(mktemp -d)
-westons=()
-# `kill` fails when a Weston has already exited; that must not skip the rest of the cleanup.
-trap 'kill "${westons[@]}" 2>/dev/null || true; rm -rf "$runtime"' EXIT
-# Starts a headless Weston on the socket named by the first argument, with the options that follow,
-# and waits until it accepts clients. Its log goes to `$runtime/<socket>.log`.
-start_weston() {
-    local socket=$1
-    shift
-    XDG_RUNTIME_DIR=$runtime weston --backend=headless --socket="$socket" --idle-time=0 "$@" \
-        >"$runtime/$socket.log" 2>&1 &
-    westons+=("$!")
+# The compositors and the input's servers, ended with the script.
+started=()
+# `kill` fails when a process has already exited; that must not skip the rest of the cleanup.
+trap 'kill "${started[@]}" 2>/dev/null || true; rm -rf "$runtime"' EXIT
+# Starts a headless Yuna on one output of the mode that the second argument gives, as
+# `yuna --help` writes it (WIDTHxHEIGHT@RATE,SCALE), waits until it accepts clients, and sets the
+# variable that the first argument names to its socket, which Yuna chooses and prints. Its log goes
+# to `$runtime/<name>.log`.
+start_yuna() {
+    local name=$1 mode=$2 socket=""
+    XDG_RUNTIME_DIR=$runtime yuna --headless --agent-seat --output "$mode" \
+        >"$runtime/$name.env" 2>"$runtime/$name.log" &
+    started+=("$!")
     for _ in $(seq 100); do
-        [ -S "$runtime/$socket" ] && return
+        socket=$(sed -n 's/^WAYLAND_DISPLAY=//p' "$runtime/$name.env")
+        [ -n "$socket" ] && [ -S "$runtime/$socket" ] && break
+        socket=""
         sleep 0.1
     done
-    echo "Weston did not start:"
-    cat "$runtime/$socket.log"
+    [ -n "$socket" ] || {
+        echo "Yuna did not start:"
+        cat "$runtime/$name.log"
+        exit 1
+    }
+    printf -v "$name" '%s' "$socket"
+}
+# Serves a person's keys and pointer on the Yuna whose socket the first argument names, through its
+# virtual keyboard and pointer, on the socket that the second argument names, which
+# `SLIME_COMPOSITOR_INPUT` gives the tests (scripts/compositor-input.py).
+serve_input() {
+    XDG_RUNTIME_DIR=$runtime WAYLAND_DISPLAY=$1 scripts/compositor-input.py serve yuna "$2" &
+    started+=("$!")
+    for _ in $(seq 100); do
+        [ -S "$2" ] && return
+        sleep 0.1
+    done
+    echo "the input's server did not start"
     exit 1
 }
 
@@ -381,49 +402,53 @@ if runs windowed; then
         cargo run --locked -p slime-cook -- cook examples/assets "$cooked/first"
     fi
 
-    step "Windowed samples and the lifecycle test in headless Wayland compositors (Weston), drawn with lavapipe"
+    step "Windowed samples and the lifecycle test in headless Wayland compositors (Yuna), drawn with lavapipe"
     # Built first, with the features of the runs below, so that `timeout` bounds the runs alone: a
     # build from nothing, its dependencies optimised (ADR-0221), takes longer on CI's runners.
     cargo build --locked --examples
     cargo test --locked --no-run -p slime-mcp --test interface --test widgets --test edit_window --test views
     cargo test --locked --no-run -p slime-app --test windowed_lifecycle
     cargo test --locked --no-run -p uwui-desktop --test rest
-    start_weston slime-check
+    # At 1920 by 1080 and a scale of 1, the output that scripts/compositor-input.py counts in.
+    start_yuna yuna_check 1920x1080@60,1
+    serve_input "$yuna_check" "$runtime/input"
     # An application on uwui alone, on its own Wayland layer: at rest after its start, none of its
-    # threads waking in 10 s, then ended by SIGTERM through its closing (ADR-0270, ADR-0271); its
-    # device and its surface lost on purpose, each drawn again (ADR-0305); then drawn at the
-    # compositor's scale; a panic and a killed run leaving their report and marker, and a second
-    # termination ending it (ADR-0306); the blank window that the host is measured above, ended by
-    # SIGTERM (ADR-0307). One test at a time: each test of rest watches a window
-    # alone in its compositor.
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
-        timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --test-threads=1 ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+    # threads waking in 10 s; hovered, clicked and typed into through the seat's virtual pointer
+    # and keyboard as a person would, its *Add* clicked, at rest again; then ended by SIGTERM
+    # through its closing (ADR-0270, ADR-0271, ADR-0321); its device and its surface lost on
+    # purpose, each drawn again (ADR-0305); then drawn at the compositor's scale; a panic and a
+    # killed run leaving their report and marker, and a second termination ending it (ADR-0306);
+    # the blank window that the host is measured above, ended by SIGTERM (ADR-0307). One test at a
+    # time: each test of rest watches a window alone in its compositor. The test fails unless the
+    # keys typed reached the row added.
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+        SLIME_COMPOSITOR_INPUT="$runtime/input" timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --test-threads=1 ||
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # Each run takes a few seconds; `timeout` ends a stalled one, with SIGTERM, which stops the engine
-    # cleanly, then SIGKILL if that is not enough, and the failure then prints Weston's log.
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    # cleanly, then SIGKILL if that is not enough, and the failure then prints Yuna's log.
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo run --locked --example window -- --frames 120 ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # The same interface over the window, which the canvas draws into without its sRGB encoding.
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo run --locked --example interface -- --assets "$cooked/first" --frames 120 ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # An agent's session through the MCP server finds a button of its bar by its role and its name,
     # presses it, reads the count that the press changed in its world, captures the button, and opens
     # and closes its dialog (ADR-0143).
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY=slime-check \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY="$yuna_check" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 300 cargo test --locked -p slime-mcp --test interface -- "$cooked/first" ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # The widgets of a panel over the window, and an agent's session through the MCP server that uses
     # each of them through its actions (ADR-0148).
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo run --locked --example widgets -- --frames 120 ||
-        { cat "$runtime/slime-check.log"; exit 1; }
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY=slime-check \
+        { cat "$runtime/yuna_check.log"; exit 1; }
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY="$yuna_check" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 300 cargo test --locked -p slime-mcp --test widgets ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # The editor's window used by an agent's session through the MCP server: operations run by
     # name, its menu and its palette, a level opened by its path typed where no dialog of the
     # system opens, the first run's hint, and at rest, a panel floating, none of its threads waking
@@ -432,21 +457,21 @@ if runs windowed; then
     # developer's session bus of D-Bus, which its adapter for screen readers would reach, the editor
     # at rest is the one that CI runs.
     cargo build --locked --example editor --example world
-    env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check \
+    env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 300 cargo test --locked -p slime-mcp --test edit_window -- "$cooked/first" ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # The editor's start as scripts/start-times.sh times it: on a copy of the yard, with a journal
     # and a state of its own, it presents its first image and quits after its first frame, its log saying when,
     # since the start; then, run again until its log says that it drew its level whole, it is
     # stopped by its pid (ADR-0189).
     cp examples/assets/yard.scene examples/assets/yard.scene.meta "$runtime/"
-    editor=(env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check
+    editor=(env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check"
         XDG_STATE_HOME="$runtime/state" XDG_DATA_HOME="$runtime/data" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD"
         target/debug/examples/editor --level "$runtime/yard.scene" --assets "$cooked/first"
         --journal "$runtime/yard.journal")
     timeout -k 10 120 "${editor[@]}" --frames 1 2>"$runtime/editor.log" ||
-        { cat "$runtime/editor.log" "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/editor.log" "$runtime/yuna_check.log"; exit 1; }
     grep -q "the first image is presented" "$runtime/editor.log" || {
         echo "the editor's log does not say when it presented its first image"
         cat "$runtime/editor.log"
@@ -469,14 +494,14 @@ if runs windowed; then
     # A client of AT-SPI, the service that Orca reads, reads and uses the same example as a screen
     # reader does, on a bus of D-Bus of its own (ADR-0146, ADR-0147).
     cargo build --locked --example interface
-    env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check \
+    env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 180 scripts/screen-reader-check.sh target/debug/examples/interface "$cooked/first" ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # The scene example draws the sample cooked above.
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo run --locked --example scene -- --assets "$cooked/first" --frames 120 ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # On a copy of the sample with one byte of a mesh changed, the first of its name, which is then not
     # UTF-8, it ends with an error, status 1, not a panic, status 101 (ADR-0096).
     damaged="$cooked/damaged"
@@ -485,43 +510,43 @@ if runs windowed; then
     mesh=$(find "$damaged" -name '*.mesh' | sort | head -n 1)
     printf '\377' | dd of="$mesh" bs=1 seek=12 conv=notrunc status=none
     status=0
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo run --locked --example scene -- --assets "$damaged" --frames 120 ||
         status=$?
     [ "$status" -eq 1 ] || {
         echo "the scene example ended with status $status on damaged cooked data, where an error gives 1"
-        cat "$runtime/slime-check.log"
+        cat "$runtime/yuna_check.log"
         exit 1
     }
     # The world example draws it from a world, and fails if no frame drew all of it.
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo run --locked --example world -- --assets "$cooked/first" --frames 120 ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # An agent's session through the MCP server captures each of its two views, the yard and the map
     # (ADR-0126), shows the map's normals, a setting of the view (ADR-0127), reads its reports
     # (ADR-0128) and picks an entity at a pixel (ADR-0130). The test needs a compositor, so it is
     # outside the default test run.
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY=slime-check \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY="$yuna_check" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 300 cargo test --locked -p slime-mcp --test views -- "$cooked/first" ||
-        { cat "$runtime/slime-check.log"; exit 1; }
+        { cat "$runtime/yuna_check.log"; exit 1; }
     # The windowed lifecycle test needs a compositor too, so it is outside the default test run
     # (ADR-0024). Its own refreshes at 240 Hz: on Wayland, the redraws that a program asks for wait for
     # the compositor's signal, which then comes every 4.2 ms, and its burst of redraws runs frames
     # less than 10 ms apart, ahead of their schedule (ADR-0187).
-    start_weston slime-check-fast --refresh-rate=240000
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check-fast VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    start_yuna yuna_fast 1024x640@240,1
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_fast" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo test --locked -p slime-app --test windowed_lifecycle ||
-        { cat "$runtime/slime-check-fast.log"; exit 1; }
+        { cat "$runtime/yuna_fast.log"; exit 1; }
     # Nothing resizes a window in that compositor once it exists. One at scale 2 reports its scale after
     # the first frame, and the window then doubles in size: the lifecycle test's `resized` and `oversize`
     # scenarios run there, alone (ADR-0024): the window resized, alone and while another thread submits
     # work, and doubled past the largest image that the device accepts.
-    start_weston slime-check-scaled --scale=2
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=slime-check-scaled \
+    start_yuna yuna_scaled 1024x640@60,2
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_scaled" \
         SLIME_APP_TEST_SCALED=1 VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo test --locked -p slime-app --test windowed_lifecycle ||
-        { cat "$runtime/slime-check-scaled.log"; exit 1; }
+        { cat "$runtime/yuna_scaled.log"; exit 1; }
 fi
 
 if runs game; then
@@ -555,31 +580,31 @@ if runs game; then
     env -u WAYLAND_DISPLAY -u DISPLAY VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         cargo run --locked -p slime-benches -- --counters editor.window.zone
 
-    step "The game in a headless Wayland compositor (Weston), drawn with lavapipe"
-    start_weston slime-check-game
+    step "The game in a headless Wayland compositor (Yuna), drawn with lavapipe"
+    start_yuna yuna_game 1024x640@60,1
     # The game (ADR-0055), by day and at night, each run a new one. A frame of its zone takes seconds
     # on lavapipe, most of them in the shadows of the sun or the moon through the leaves (docs/debt.md),
     # so each run draws one frame only. Its saves go to the private runtime directory,
     # never to the user's (ADR-0088).
     for time in "" --night; do
-        env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY=slime-check-game \
+        env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY="$yuna_game" \
             VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
             timeout -k 10 300 cargo run --locked -p hunnawood -- --new --frames 1 ${time:+"$time"} ||
-            { cat "$runtime/slime-check-game.log"; exit 1; }
+            { cat "$runtime/yuna_game.log"; exit 1; }
     done
     # And once more, losing its GPU device after its first frame of the zone: it must open a new one,
     # load its zone again and draw it once more, or it fails (ADR-0075).
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY=slime-check-game \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY="$yuna_game" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 300 cargo run --locked -p hunnawood -- --new --frames 2 --lose-device-at 1 ||
-        { cat "$runtime/slime-check-game.log"; exit 1; }
+        { cat "$runtime/yuna_game.log"; exit 1; }
     # And resumed from a copy of the save committed as a fixture, which it must resume (ADR-0088).
     cp games/hunnawood/fixtures/save.toml "$runtime/save.toml"
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY=slime-check-game \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY="$yuna_game" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 300 cargo run --locked -p hunnawood -- --save "$runtime/save.toml" --frames 1 2>&1 |
         tee "$runtime/resumed.log" ||
-        { cat "$runtime/slime-check-game.log"; exit 1; }
+        { cat "$runtime/yuna_game.log"; exit 1; }
     grep -q "the run resumes from" "$runtime/resumed.log" ||
         { echo "the game did not resume the run of its save"; exit 1; }
     # And driven by an agent's session through the MCP server, which starts it with a token and
@@ -589,10 +614,10 @@ if runs game; then
     # time running, none of its threads waking in 10 s, and reads its log (ADR-0122, ADR-0125,
     # ADR-0152, ADR-0185, ADR-0187). The test needs a compositor, so it is outside the default test
     # run, as the lifecycle test is.
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY=slime-check-game \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" XDG_DATA_HOME="$runtime/data" WAYLAND_DISPLAY="$yuna_game" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 300 cargo test --locked -p slime-mcp --test drive ||
-        { cat "$runtime/slime-check-game.log"; exit 1; }
+        { cat "$runtime/yuna_game.log"; exit 1; }
 fi
 
 if runs headless; then
