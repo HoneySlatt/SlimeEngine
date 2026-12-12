@@ -10,9 +10,12 @@
 //! types `s` and `a` through `SendInput`'s scan codes, lets every key go however the test ends, and
 //! finds the row `sa` that *Add* then makes, which the example writes. A tap on *Add* through
 //! Windows' touch injection finds one row alone; where the runner refuses injection, the test
-//! writes `touch: not run, <the error>` and passes.
+//! writes `touch: not run, <the error>` and passes, but fails where `UWUI_TEST_EXPECTS_TOUCH=1`
+//! asks for touch, as CI does. F11, pressed by its scan code once the window holds the foreground,
+//! makes the window cover its display without a frame; pressed again, it brings the window back,
+//! framed, at its place and size.
 //!
-//! A second test loses the example's GPU device on purpose, then its surface, through its commands
+//! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
 //! long each took, `lose device: drawn again in 120 ms`. The last two run the blank window,
 //! `examples/blank.rs`, which presents its first image, writes it in its trace, and ends with
@@ -252,6 +255,7 @@ fn mouse_input(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) -> bool {
 /// physical keys, whatever the layout, which a US layout, the runner's, types as `s` and `a`.
 const SCAN_S: u16 = 0x1F;
 const SCAN_A: u16 = 0x1E;
+const SCAN_F11: u16 = 0x57;
 
 /// Keys pressed by their scan codes, as a keyboard's driver gives them: each still down when this
 /// drops goes up, however the test ends, so that none stays down for the tests after it, or for
@@ -327,6 +331,35 @@ fn window_rect(window: HWND) -> RECT {
     // SAFETY: the live window, and a live rectangle that the call fills.
     unsafe { GetWindowRect(window, &raw mut rect) };
     rect
+}
+
+/// The window's rectangle on the screen as left, top, right and bottom, in pixels.
+fn bounds(window: HWND) -> [i32; 4] {
+    let rect = window_rect(window);
+    [rect.left, rect.top, rect.right, rect.bottom]
+}
+
+/// The rectangle of the display that holds most of the window, as `bounds` gives it.
+fn display_bounds(window: HWND) -> [i32; 4] {
+    let mut monitor = MONITORINFO {
+        cbSize: u32::try_from(size_of::<MONITORINFO>()).expect("a small structure"),
+        ..Default::default()
+    };
+    // SAFETY: the live window's monitor, and a live structure whose size its field says.
+    unsafe {
+        GetMonitorInfoW(
+            MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+            &raw mut monitor,
+        )
+    };
+    let area = monitor.rcMonitor;
+    [area.left, area.top, area.right, area.bottom]
+}
+
+/// The window's style.
+fn style(window: HWND) -> u32 {
+    // SAFETY: the live window's style.
+    unsafe { GetWindowLongPtrW(window, GWL_STYLE) as u32 }
 }
 
 /// The width of the window's client area, in pixels.
@@ -650,6 +683,67 @@ fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
     );
 }
 
+#[test]
+fn f11_fills_the_display_then_brings_the_window_back_at_its_place_and_size() {
+    let example = Example::start("filled", &[]);
+    let window = window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    let before = bounds(window);
+
+    // F11 goes to the foreground window; the field that the click focuses takes no function key.
+    let mut keys = Keys::default();
+    move_mouse(on_screen(window, FIELD));
+    click();
+    // SAFETY: a plain read of the system's foreground window.
+    let foreground = within(FOREGROUND, || unsafe { GetForegroundWindow() } == window);
+    assert!(
+        foreground,
+        "the example's window does not hold the foreground {FOREGROUND:?} after the click on its \
+         field: F11 would reach another window"
+    );
+    keys.tap(SCAN_F11);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let told = example
+            .lines
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .expect("F11 did not fill the display within 10 s");
+        if told.ends_with(" filling the display") {
+            break;
+        }
+    }
+    assert!(
+        within_two_seconds(
+            || bounds(window) == display_bounds(window) && style(window) & WS_CAPTION == 0
+        ),
+        "the window filling its display does not cover it without a frame: {:?} on {:?}, its \
+         style {:#x}",
+        bounds(window),
+        display_bounds(window),
+        style(window)
+    );
+
+    keys.tap(SCAN_F11);
+    assert!(
+        within_two_seconds(|| bounds(window) == before && style(window) & WS_CAPTION != 0),
+        "the window does not come back framed at its place and size {before:?}: {:?}, its style \
+         {:#x}",
+        bounds(window),
+        style(window)
+    );
+    println!("fullscreen: left");
+
+    example.close();
+    let (success, rest) = example.ended();
+    assert!(success, "the example did not end with success");
+    assert!(
+        rest.iter().any(|line| line.ends_with(" windowed")),
+        "the example did not write its window back: {rest:?}"
+    );
+}
+
 /// A finger of the touch that the test injects: down from `press` until `lift`, or until this
 /// drops, so that a test that fails leaves no contact held.
 struct Finger {
@@ -734,6 +828,17 @@ fn inject_touch(at: [i32; 2], flags: POINTER_FLAGS) -> Result<(), std::io::Error
     ))
 }
 
+/// Says that touch was not run, because of `why`; fails where `UWUI_TEST_EXPECTS_TOUCH=1` asks for
+/// touch.
+fn touch_not_run(why: &str) {
+    let expected = std::env::var_os("UWUI_TEST_EXPECTS_TOUCH").is_some_and(|value| value == "1");
+    assert!(
+        !expected,
+        "touch was not run, which UWUI_TEST_EXPECTS_TOUCH asks: {why}"
+    );
+    println!("touch: not run, {why}");
+}
+
 #[test]
 fn a_tap_on_add_through_touch_makes_one_row_where_the_runner_injects_it() {
     let example = Example::start("touched", &[]);
@@ -743,20 +848,21 @@ fn a_tap_on_add_through_touch_makes_one_row_where_the_runner_injects_it() {
     }
 
     // Some runners, those without a touch digitizer among them perhaps, refuse injection: the
-    // test says so and passes, as it has nothing to find there.
+    // test says so and passes, as it has nothing to find there, but where
+    // `UWUI_TEST_EXPECTS_TOUCH=1` asks for touch, as CI's runner does.
     // SAFETY: a call without pointers; touch injection of this process, for one contact.
     if unsafe { InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE) } == 0 {
         // SAFETY: a plain read of the thread's last error.
         let error = std::io::Error::from_raw_os_error(
             i32::try_from(unsafe { GetLastError() }).unwrap_or(i32::MAX),
         );
-        println!("touch: not run, InitializeTouchInjection: {error}");
+        touch_not_run(&format!("InitializeTouchInjection: {error}"));
         return;
     }
     let mut finger = match Finger::press(on_screen(window, ADD)) {
         Ok(finger) => finger,
         Err(error) => {
-            println!("touch: not run, InjectTouchInput: {error}");
+            touch_not_run(&format!("InjectTouchInput: {error}"));
             return;
         }
     };
@@ -1049,26 +1155,12 @@ fn the_blank_window_opens_filling_its_display_without_borders() {
         );
         std::thread::sleep(Duration::from_millis(50));
     }
-    let mut monitor = MONITORINFO {
-        cbSize: u32::try_from(size_of::<MONITORINFO>()).expect("a small structure"),
-        ..Default::default()
-    };
-    // SAFETY: the live window's monitor, and a live structure whose size its field says.
-    unsafe {
-        GetMonitorInfoW(
-            MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
-            &raw mut monitor,
-        )
-    };
-    let rect = window_rect(window);
-    let area = monitor.rcMonitor;
     assert_eq!(
-        [rect.left, rect.top, rect.right, rect.bottom],
-        [area.left, area.top, area.right, area.bottom],
+        bounds(window),
+        display_bounds(window),
         "the window does not cover its display"
     );
-    // SAFETY: the live window's style.
-    let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
+    let style = style(window);
     assert!(
         style & WS_POPUP != 0 && style & WS_CAPTION == 0,
         "the window keeps a frame: its style {style:#x}"

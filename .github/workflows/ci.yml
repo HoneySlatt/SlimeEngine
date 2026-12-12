@@ -166,9 +166,11 @@ jobs:
           cargo build --locked -p uwui-desktop --example application --example blank
           cargo test --locked -p uwui-desktop --test windows -- --nocapture --test-threads=1
         # Where the runner drags an outline rather than the window, the resize test turns the
-        # window's content on for the session of this throwaway machine.
+        # window's content on for the session of this throwaway machine. The runner injects touch:
+        # the touch test fails rather than passing untried.
         env:
           UWUI_TEST_SETS_DRAG_FULL_WINDOWS: "1"
+          UWUI_TEST_EXPECTS_TOUCH: "1"
       # The sample game's zone, fetched from its mirror and kept between runs while its list is
       # unchanged, then cooked for the tests that read it
       # (docs/adr/0070-the-sample-games-source-assets.md).

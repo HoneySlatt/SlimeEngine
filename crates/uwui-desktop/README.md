@@ -149,7 +149,9 @@ covering its display without a frame; the field clicked, the window waited for u
 the foreground, the keys `s` and `a` sent by scan codes, each let go however the test ends, and
 the row `sa` that *Add* makes found; *Add* tapped through Windows' touch injection, where the
 runner allows it, its one row found and no second one, and where it does not, `touch: not run`
-and the error written. After the resize, the mouse moved off the border onto the
+and the error written, or a failure where `UWUI_TEST_EXPECTS_TOUCH=1` asks for touch, as on CI's
+runner; F11 pressed by its scan code, the window covering its display without a frame, then
+pressed again, the window back framed at its place and size. After the resize, the mouse moved off the border onto the
 content finds the window's own arrow again. The resize needs Windows to show a window's content
 while it is dragged: the test turns that setting on for the session where
 `UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1` asks, as on CI's throwaway runner, and fails elsewhere where it
