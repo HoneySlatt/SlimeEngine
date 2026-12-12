@@ -69,6 +69,10 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+mod common;
+
+use common::{ADD, example, traced};
+
 /// How long the program is watched: the quality bar's window of rest.
 const REST: Duration = Duration::from_secs(10);
 /// How long it must stay still before it is watched.
@@ -251,42 +255,6 @@ fn at_rest(example: &Example) -> Result<(), String> {
         "it woke in {REST:?}: {woke:?}, threads ended {gone:?}.{clock} Its protocol meanwhile:\n{gained}"
     ))
 }
-
-/// The example, built in this test's profile. Cargo puts it in `<profile>/examples/`, as its book
-/// documents, and, with its default build directory, this test below the same `<profile>`
-/// directory, in a layout that Cargo keeps internal: the example is in the test's nearest ancestor
-/// that holds one. A build directory moved elsewhere (`build.build-dir`) finds none
-/// (`docs/debt.md`).
-fn example() -> PathBuf {
-    let test = std::env::current_exe().expect("the test's path");
-    let name = format!("examples/application{}", std::env::consts::EXE_SUFFIX);
-    test.ancestors()
-        .map(|directory| directory.join(&name))
-        .find(|example| example.is_file())
-        .unwrap_or_else(|| {
-            panic!(
-                "no {name} above {}: cargo build -p uwui-desktop --example application",
-                test.display()
-            )
-        })
-}
-
-/// How many events named `name` the trace `trace` holds, complete or instant: `frame`, `input to
-/// present`, `shown`.
-fn traced(trace: &str, name: &str) -> usize {
-    let event = format!("{{\"name\":\"{name}\",");
-    trace
-        .lines()
-        .filter(|line| {
-            line.starts_with(&event)
-                && (line.contains("\"ph\":\"X\"") || line.contains("\"ph\":\"i\""))
-        })
-        .count()
-}
-
-/// Where the *Add* button's middle lies in the window, in logical pixels: the bar's padding, then
-/// half the button, `examples/application.rs`.
-const ADD: [f64; 2] = [12.0 + 44.0, 8.0 + 14.0];
 
 /// Where the field's middle lies: past *Add* and *Remove* and their gaps, then half the field.
 const FIELD: [f64; 2] = [12.0 + 88.0 + 8.0 + 88.0 + 8.0 + 100.0, 8.0 + 14.0];
@@ -492,7 +460,7 @@ impl Example {
         let display = display();
         let log = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(log);
         let log_file = std::fs::File::create(&log).expect("the example's log");
-        let mut command = Command::new(example());
+        let mut command = Command::new(example("application"));
         command.args(arguments);
         if commands {
             command.arg("--commands").stdin(Stdio::piped());
@@ -1127,12 +1095,7 @@ impl Drop for Started {
 
 #[test]
 fn the_blank_window_presents_its_first_image_and_ends_on_a_signal() {
-    let blank = example().with_file_name("blank");
-    assert!(
-        blank.exists(),
-        "{} is not built: cargo build -p uwui-desktop --example blank",
-        blank.display()
-    );
+    let blank = example("blank");
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("rest-blank");
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).expect("the test's directory");

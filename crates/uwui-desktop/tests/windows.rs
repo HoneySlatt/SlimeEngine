@@ -63,16 +63,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
+mod common;
+
+use common::{ADD, example, traced};
+
 /// How long the program is watched: the quality bar's window of rest.
 const REST: Duration = Duration::from_secs(10);
 /// How long it must stay still before it is watched.
 const STILL: Duration = Duration::from_secs(1);
 /// How long it may take to come to rest: its first frames, on WARP, a GPU of the CPU.
 const SETTLE: Duration = Duration::from_secs(60);
-
-/// Where the *Add* button's middle lies in the window, in logical pixels: the bar's padding, then
-/// half the button, `examples/application.rs`.
-const ADD: [f64; 2] = [12.0 + 44.0, 8.0 + 14.0];
 
 /// Where the field's middle lies: past *Add* and *Remove* and their gaps, then half the field.
 const FIELD: [f64; 2] = [12.0 + 88.0 + 8.0 + 88.0 + 8.0 + 100.0, 8.0 + 14.0];
@@ -280,36 +280,6 @@ fn on_screen(window: HWND, at: [f64; 2]) -> [i32; 2] {
         origin.x + (at[0] * scale).round() as i32,
         origin.y + (at[1] * scale).round() as i32,
     ]
-}
-
-/// How many events named `name` the trace `trace` holds, complete or instant: `frame`, `input to
-/// present`, `shown`.
-fn traced(trace: &str, name: &str) -> usize {
-    let event = format!("{{\"name\":\"{name}\",");
-    trace
-        .lines()
-        .filter(|line| {
-            line.starts_with(&event)
-                && (line.contains("\"ph\":\"X\"") || line.contains("\"ph\":\"i\""))
-        })
-        .count()
-}
-
-/// The example named `name`, built in this test's profile: in the test's nearest ancestor that
-/// holds `examples/`, as in `rest.rs`.
-fn example(name: &str) -> PathBuf {
-    let test = std::env::current_exe().expect("the test's path");
-    let name = format!("examples/{name}{}", std::env::consts::EXE_SUFFIX);
-    test.ancestors()
-        .map(|directory| directory.join(&name))
-        .find(|example| example.is_file())
-        .unwrap_or_else(|| {
-            panic!(
-                "no {name} above {}: cargo build -p uwui-desktop --example application --example \
-                 blank",
-                test.display()
-            )
-        })
 }
 
 /// An example running, its output's lines as they come.
