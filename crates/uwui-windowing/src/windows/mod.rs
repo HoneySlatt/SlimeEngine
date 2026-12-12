@@ -14,6 +14,10 @@
 //!   application's identity is not used.
 //! - *Its life* (`life`): a window hidden, minimized, cloaked, its session locked or its display
 //!   off, holds its signal until it shows again; Windows' notice of a resume turns the loop at once.
+//! - *Covered by others* (`cover`): a thread of the layer's own, whose hooks hear other programs'
+//!   window events while the host draws, walks the windows above the window and tells it whether
+//!   they cover all of it, which then holds its signal; the window tells it its own changes
+//!   (`docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md`).
 //!   The session's end is never held back: `WM_QUERYENDSESSION` is answered yes, and
 //!   `WM_ENDSESSION` gives the host its last call, [`Turn::session_ends`], within the message,
 //!   then ends the process, but for an installer's Restart Manager, whose end ends the run

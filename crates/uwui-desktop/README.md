@@ -159,7 +159,9 @@ and the error written, or a failure where `UWUI_TEST_EXPECTS_TOUCH=1` asks for t
 runner; F11 pressed by its scan code, the window covering its display without a frame, then
 pressed again, the window back framed at its place and size; the example's endless bar of progress
 drawing, its frames stopped while its session is told locked and while it cloaks its own window,
-and drawn again after each; a suspend and a resume posted a second and a half apart, `resumed after
+and drawn again after each; the same bar under a window of the test's own, opaque and topmost,
+its frames stopped while the window covers all of it, drawn while a strip of it shows, while the
+window is translucent, hidden or closed, stopped again as it is shown; a suspend and a resume posted a second and a half apart, `resumed after
 1 s` written; the session's end, `WM_QUERYENDSESSION` answered yes and `WM_ENDSESSION`, `stopped`
 alone written and the process ended with status 0; the same end as an installer's Restart Manager
 tells it, `stopped` then `dropped`, with status 0. After the resize, the mouse moved off the border onto the

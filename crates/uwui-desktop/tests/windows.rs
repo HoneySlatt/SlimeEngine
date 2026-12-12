@@ -27,6 +27,12 @@
 //! marker left. Told as an installer's Restart Manager tells it, the end ends the run as a close
 //! does, without asking the application.
 //!
+//! Another lays a window of the test's own, opaque and topmost, over the spinning example: its
+//! frames stop; with a strip of it seen, they run; covered whole again, they stop; the cover made
+//! translucent, which Windows tells by no event, the walks made while the example is held find it
+//! seen; opaque again, hidden then shown, the cover stops its frames; hidden, it lets them run;
+//! shown, it stops them; closed, it lets them run.
+//!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
 //! long each took, `lose device: drawn again in 120 ms`. The last two run the blank window,
