@@ -1,6 +1,8 @@
 - On Windows, uwui's desktop host tells no image's time, its frames starting on the display's
-  signal rather than just in time, until M6d.7c3b; a window covered by other windows keeps drawing
-  while it moves, until M6d.7c4 (ADR-0320).
+  signal rather than just in time, until M6d.7c3b (ADR-0320).
+- On Windows, a window of uwui's desktop host seen through a translucent window that Windows
+  describes as opaque, or that another program captures while it is covered, stops drawing while
+  covered; `UWUI_COVERED_DRAWS=1` keeps it drawing (ADR-0322).
 - On Windows, an input method's text reaches an application on uwui's desktop host as a key's
   text, without its composition, until M6d.8; a pen reaches it as the mouse, its pressure and tilt
   waiting for uwui's first stage (ADR-0318).

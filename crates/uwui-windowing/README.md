@@ -107,8 +107,18 @@ onto it.
   `WM_QUERYENDSESSION` answered yes, `WM_ENDSESSION` giving the host its last call,
   `Handler::session_ends`, within the message, a reason shown on Windows' screen meanwhile, then
   the process ended at once with the host's status (`TerminateProcess`), but for an installer's
-  Restart Manager, whose end ends the run without that call ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
-  The images' times come at M6d.7c3b, a window covered by others at M6d.7c4.
+  Restart Manager, whose end ends the run without that call ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md));
+  the signal held while other windows cover all of the window, which a thread of its own
+  (`cover`) computes while the host draws, its hooks of other programs' window events gone at
+  rest: it walks the windows above, each that covers by Chromium's rule, or a borderless window
+  that fills its display, taking its frame from the window's client area within the displays;
+  holds once two walks a quarter second apart agree, releases at once on what can only uncover,
+  walks again while held against a missed event, and answers seen where it cannot tell;
+  `UWUI_COVERED_DRAWS=1` starts no such thread ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
+  The images' times come at M6d.7c3b.
+- Holds the rules of a window covered by others on Windows (`win32_cover`), which know Win32 by its
+  numbers alone, so that every platform compiles and tests them: which windows cover, what is
+  left seen of the window, what Windows' events mean for it, and when it is held.
 - Holds the translation of Windows' keyboard (`win32_keys`), which knows Win32 by its numbers
   alone, so that every platform compiles and tests it: Win32's messages of the keys, Windows'
   state of the modifier keys at each and the layout's table in, `slime-input`'s keys, modifiers
@@ -117,8 +127,8 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' images' times (M6d.7c3b) and a window covered by others
-(M6d.7c4); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
+What waits for its milestone: Windows' images' times (M6d.7c3b); several windows (M6d.7e), with
+one cover's thread for the process; macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
 `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
 and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
 key's ([`debt.md`](../../docs/debt.md)).
@@ -129,7 +139,9 @@ key's ([`debt.md`](../../docs/debt.md)).
 
 ## Tests
 
-`cargo test -p uwui-windowing` runs the core's tests on every platform, and the translation of
+`cargo test -p uwui-windowing` runs the core's tests on every platform, the rules of a covered
+window on Windows (which windows cover, the walk's geometry and its answers where it cannot tell,
+the events' meaning, the hold confirmed, released and walked again), and the translation of
 Windows' keyboard, on layouts that the tests write: dead keys, AltGr and its Control, both Shift
 keys, the repeats, the scan codes' exceptions, a program's characters and their surrogates, the
 keys that Windows tells by their release alone, text without a press, Alt+Space and Alt+F4, the
@@ -156,7 +168,10 @@ what remains, an output's opening again for a new monitor or changed displays, W
 turning nothing while a panic is held, the reasons that hide a window and the signal asked again
 once none does, the display's state read from Windows' notice, a resume's notice ending the wait,
 the session's end answered yes and handed to the host once, the run ended at an installer's end
-without the host's call, and nothing handed within the host's own turn or before a wait, and the display driver's own wait for the primary display's
+without the host's call, and nothing handed within the host's own turn or before a wait, the rule's numbers checked
+against `windows-sys`'s, windows of the test's own read as the rule reads them (framed, minimized,
+click-through, a tool window, layered translucent and opaque, a small popup, cloaked, of each kind
+of region) and one covered by a topmost window, then seen once it moves, and the display driver's own wait for the primary display's
 vertical blank, which needs a display: it fails in a session without one, a service's or one over
 SSH. The calls of Win32 around those translations, a pointer's state read and the window's
 placement given back, no unit test makes: a touch screen, a pen and a display's scale changed are
@@ -198,7 +213,8 @@ keymap's read and the machine's name. On Windows, `windows-sys`: Win32's window,
 waits, each display's scale, the mouse, touch and the pen's pointer messages, the keyboard and its
 layouts, DWM's period, the display driver's vertical blank and the clock; the cloak's events and
 `DWMWA_CLOAKED`, the session's lock, the display's state and the suspend's and resume's notices,
-and the reason that the session's end shows.
+and the reason that the session's end shows; other programs' window events, the windows' order,
+rectangles, styles, regions and frames, which tell a window covered.
 
 ## Must not
 
