@@ -10,10 +10,19 @@
 //! *Add* puts the field's name, or a numbered one, at the end of the list, which its wheel
 //! scrolls; *Remove* takes its last row away; *About* opens a modal dialog, which its button or
 //! Escape closes. Closing the window, or a termination signal, asks the application, which lets it
-//! close. It writes `started` once it starts, `added <the row's name>` at each row that *Add*
+//! close. `F11` asks the system to fill the display with the window, or to leave it; `F8` asks
+//! for the front and `F9` for attention, each five seconds later, so that another program can be
+//! brought forward first; the system chooses what it gives (`Window::bring_to_front`,
+//! `Window::request_attention`). It writes `started` once it starts, `added <the row's name>` at each row that *Add*
 //! makes, `closing asked` when asked to close, `stopped` as it ends and `dropped` as its value
 //! goes, which `crates/uwui-desktop/tests/rest.rs` reads; and `resumed after <seconds> s` when the
 //! system resumes from a suspend.
+//!
+//! The keys write `asking for the front` or `asking for attention` as the window asks, and, once
+//! `F11` was pressed, `window <w>x<h> filling the display` or `window <w>x<h> windowed` each time
+//! the window's size, in logical pixels, or whether it fills the display changes: a person who
+//! checks by hand reads there the size that the window comes back to. Before `F11`, a window that
+//! is resized writes nothing, so that the lines above stay the only ones that the tests read.
 //!
 //! With `--commands`, it reads lines on its standard input, the tests' door to the host's losses,
 //! crashes and ends; it writes a line as it takes each:
@@ -31,10 +40,12 @@
 use std::error::Error;
 use std::io::BufRead;
 use std::sync::mpsc;
+use std::time::Duration;
 
 use uwui::action::{ActionKind, FieldValue, Intent};
 use uwui::host::TargetId;
 use uwui::look::{self, Colors, Density};
+use uwui::shortcuts::Shortcuts;
 use uwui::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::tree::{Children, Element, ElementId, Role, RootSettings, Ui};
@@ -42,6 +53,40 @@ use uwui_desktop::{App, Close, Look, Window, WindowSettings};
 
 /// The height of the list's rows, in logical pixels.
 const ROW: f32 = 28.0;
+
+/// How long after its key the window asks for the front or for attention: time to bring another
+/// program to the front first, as the system refuses a window that the person did not last use.
+const ASK_AFTER: Duration = Duration::from_secs(5);
+
+/// The keys that ask of the system, as a table of shortcuts names them. Function keys, which the
+/// focused field does not take as text; not F6, F10 nor Escape, which uwui keeps.
+const KEYS: &str = r#"
+version 1
+scope global {
+    F11 fullscreen
+    F8 front
+    F9 attention
+}
+"#;
+
+/// What the window asks of the system once a delay passed.
+enum Ask {
+    Front,
+    Attention,
+}
+
+/// The asks that the delays' threads send, which the step that their wake runs takes.
+struct Asks {
+    send: mpsc::Sender<Ask>,
+    receive: mpsc::Receiver<Ask>,
+}
+
+impl Default for Asks {
+    fn default() -> Self {
+        let (send, receive) = mpsc::channel();
+        Self { send, receive }
+    }
+}
 
 /// The application: its list's rows and the field's name, and the elements whose actions it reads.
 #[derive(Default)]
@@ -62,6 +107,11 @@ struct Application {
     keeps: bool,
     /// The call that panics, `start` or `stop`, with `--panic-in`.
     panic_in: Option<String>,
+    asks: Asks,
+    /// The window's size and whether it fills the display, as the last step saw them.
+    seen: Option<([u32; 2], bool)>,
+    /// Whether `F11` was pressed: the window's changes are written from then on.
+    filling_asked: bool,
 }
 
 /// The lines of its standard input, with `--commands`.
@@ -90,6 +140,7 @@ impl App for Application {
         self.root = Some(ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| {
             s.direction(FlexDirection::Column)
         }));
+        ui.set_shortcuts(&[Shortcuts::from_text("application.keys", KEYS)])?;
         self.build(ui);
         if matches!(self.commands, Commands::Asked) {
             let (send, lines) = mpsc::channel();
@@ -133,6 +184,18 @@ impl App for Application {
                 }
             }
         }
+        for ask in self.asks.receive.try_iter() {
+            match ask {
+                Ask::Front => {
+                    println!("asking for the front");
+                    window.bring_to_front();
+                }
+                Ask::Attention => {
+                    println!("asking for attention");
+                    window.request_attention();
+                }
+            }
+        }
         let mut changed = false;
         for action in ui.take_actions() {
             let element = action.element;
@@ -161,6 +224,15 @@ impl App for Application {
                 }
                 ActionKind::Intent(Intent::Cancel) => self.close_dialog(ui),
                 ActionKind::Committed(FieldValue::Text(name)) => self.name = name,
+                ActionKind::Command(command) => match command.as_str() {
+                    "fullscreen" => {
+                        self.filling_asked = true;
+                        window.set_fullscreen(!window.fullscreen());
+                    }
+                    "front" => self.ask_later(ui, Ask::Front),
+                    "attention" => self.ask_later(ui, Ask::Attention),
+                    _ => {}
+                },
                 ActionKind::Resumed { suspended } => {
                     println!("resumed after {} s", suspended.as_secs());
                 }
@@ -171,6 +243,7 @@ impl App for Application {
             self.revision += 1;
         }
         self.build(ui);
+        self.tell_window(window);
     }
 
     fn close_requested(&mut self, _: &mut Ui, _: &mut Window) -> Close {
@@ -197,6 +270,31 @@ impl Drop for Application {
 }
 
 impl Application {
+    /// Has `ask` sent after `ASK_AFTER`, and the step woken to take it.
+    fn ask_later(&self, ui: &Ui, ask: Ask) {
+        let (send, waker) = (self.asks.send.clone(), ui.waker().clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(ASK_AFTER);
+            if send.send(ask).is_ok() {
+                waker.wake_by_ref();
+            }
+        });
+    }
+
+    /// Writes the window's size and state where they changed, once `F11` was pressed.
+    fn tell_window(&mut self, window: &Window) {
+        let now = (window.size(), window.fullscreen());
+        if self.seen.replace(now) != Some(now) && self.filling_asked {
+            let ([width, height], filling) = now;
+            let state = if filling {
+                "filling the display"
+            } else {
+                "windowed"
+            };
+            println!("window {width}x{height} {state}");
+        }
+    }
+
     /// Builds the main root where what it shows changed, and the list's rows that show.
     fn build(&mut self, ui: &mut Ui) {
         let Some(root) = self.root else {

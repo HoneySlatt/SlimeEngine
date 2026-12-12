@@ -6,8 +6,11 @@
 //! Win32's modal loop of the resize, down to its smallest size and no smaller, and Ctrl+Break then
 //! ends the run, the button still held; asked to close by the message that the window's close
 //! button sends, `WM_CLOSE`, it ends cleanly, as it does on Ctrl+Break, Windows' termination signal
-//! of a console's program. Another clicks its field, types `s` and `a` through `SendInput`'s keys,
-//! and finds the row `sa` that *Add* then makes, which the example writes.
+//! of a console's program. Another clicks its field, waits for the window to hold the foreground,
+//! types `s` and `a` through `SendInput`'s scan codes, lets every key go however the test ends, and
+//! finds the row `sa` that *Add* then makes, which the example writes. A tap on *Add* through
+//! Windows' touch injection finds one row alone; where the runner refuses injection, the test
+//! writes `touch: not run, <the error>` and passes.
 //!
 //! A second test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
@@ -36,7 +39,9 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, LocalFree, POINT, RECT};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_NOT_READY, GetLastError, HWND, LPARAM, LocalFree, POINT, RECT,
+};
 use windows_sys::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
@@ -52,16 +57,22 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOUSE_EVENT_FLAGS,
-    MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
-    SendInput, VIRTUAL_KEY, VK_A, VK_S,
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
+    MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
+};
+use windows_sys::Win32::UI::Input::Pointer::{
+    InitializeTouchInjection, InjectTouchInput, POINTER_FLAG_DOWN, POINTER_FLAG_INCONTACT,
+    POINTER_FLAG_INRANGE, POINTER_FLAG_UP, POINTER_FLAG_UPDATE, POINTER_FLAGS, POINTER_INFO,
+    POINTER_TOUCH_INFO, TOUCH_FEEDBACK_NONE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CURSORINFO, EnumWindows, GWL_STYLE, GetClientRect, GetCursorInfo, GetSystemMetrics,
-    GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IDC_ARROW,
-    IDC_IBEAM, IsWindowVisible, LoadCursorW, PostMessageW, SM_CXSCREEN, SM_CYSCREEN,
-    SPI_GETDRAGFULLWINDOWS, SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-    SetWindowPos, SystemParametersInfoW, WM_CLOSE, WS_CAPTION, WS_POPUP,
+    CURSORINFO, EnumWindows, GWL_STYLE, GetClientRect, GetCursorInfo, GetForegroundWindow,
+    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
+    IDC_ARROW, IDC_IBEAM, IsWindowVisible, LoadCursorW, PT_TOUCH, PostMessageW, SM_CXSCREEN,
+    SM_CYSCREEN, SPI_GETDRAGFULLWINDOWS, SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE,
+    SWP_NOZORDER, SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE, TOUCH_MASK_CONTACTAREA,
+    TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WS_CAPTION, WS_POPUP,
 };
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
@@ -237,24 +248,69 @@ fn mouse_input(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) -> bool {
     })
 }
 
-/// Presses the key `key` and releases it, as a keyboard's driver would, in the layout that the
-/// window's thread holds.
-fn type_key(key: VIRTUAL_KEY) {
-    for flags in [0, KEYEVENTF_KEYUP] {
-        let sent = send_input(INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: key,
-                    wScan: 0,
-                    dwFlags: flags,
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        });
-        assert!(sent, "the key {key} was not sent");
+/// The scan codes of the keys labelled `S` and `A`, in the first set that keyboards give: the
+/// physical keys, whatever the layout, which a US layout, the runner's, types as `s` and `a`.
+const SCAN_S: u16 = 0x1F;
+const SCAN_A: u16 = 0x1E;
+
+/// Keys pressed by their scan codes, as a keyboard's driver gives them: each still down when this
+/// drops goes up, however the test ends, so that none stays down for the tests after it, or for
+/// the person at the machine.
+#[derive(Default)]
+struct Keys {
+    down: Vec<u16>,
+}
+
+impl Keys {
+    /// Presses the key with the scan code `scan`.
+    fn press(&mut self, scan: u16) {
+        assert!(scan_input(scan, 0), "the key {scan:#x} was not pressed");
+        self.down.push(scan);
     }
+
+    /// Releases the key with the scan code `scan`.
+    fn release(&mut self, scan: u16) {
+        assert!(
+            scan_input(scan, KEYEVENTF_KEYUP),
+            "the key {scan:#x} was not released"
+        );
+        self.down.retain(|&down| down != scan);
+    }
+
+    /// Presses the key and releases it.
+    fn tap(&mut self, scan: u16) {
+        self.press(scan);
+        self.release(scan);
+    }
+}
+
+impl Drop for Keys {
+    fn drop(&mut self) {
+        // Checked but while a panic unwinds, where a second panic would abort the run.
+        for scan in self.down.drain(..).rev() {
+            if !scan_input(scan, KEYEVENTF_KEYUP) && !std::thread::panicking() {
+                panic!("the key {scan:#x} was not released: it stays down");
+            }
+        }
+    }
+}
+
+/// Sends one input of the keyboard, the key `scan` pressed, or released with `KEYEVENTF_KEYUP`:
+/// whether Windows took it. The keys here lie in the keyboard's main block, none of those that
+/// `KEYEVENTF_EXTENDEDKEY` marks.
+fn scan_input(scan: u16, flags: u32) -> bool {
+    send_input(INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: 0,
+                wScan: scan,
+                dwFlags: flags | KEYEVENTF_SCANCODE,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    })
 }
 
 /// Sends one input: whether Windows took it.
@@ -546,6 +602,9 @@ fn the_application_rests_wakes_for_the_mouse_and_closes_when_asked() {
     );
 }
 
+/// How long the window may take to hold the foreground after a click on it.
+const FOREGROUND: Duration = Duration::from_secs(10);
+
 #[test]
 fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
     let example = Example::start("typed", &[]);
@@ -554,12 +613,21 @@ fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
         panic!("the example is not still after its start: {error}");
     }
 
-    // The click on the field gives the window the foreground and the field the focus, so that
-    // the keys reach it; the click on *Add* moves the focus away, which commits the field.
+    // The click on the field gives the window the foreground and the field the focus; the keys go
+    // to the foreground window, so they are sent once it holds it. The click on *Add* moves the
+    // focus away, which commits the field.
+    let mut keys = Keys::default();
     move_mouse(on_screen(window, FIELD));
     click();
-    type_key(VK_S);
-    type_key(VK_A);
+    // SAFETY: a plain read of the system's foreground window.
+    let foreground = within(FOREGROUND, || unsafe { GetForegroundWindow() } == window);
+    assert!(
+        foreground,
+        "the example's window does not hold the foreground {FOREGROUND:?} after the click on its \
+         field: the keys would reach another window"
+    );
+    keys.tap(SCAN_S);
+    keys.tap(SCAN_A);
     move_mouse(on_screen(window, ADD));
     click();
     let added = example
@@ -568,6 +636,147 @@ fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
         .expect("Add made no row within 10 s");
     assert_eq!(added, "added sa", "the field did not take the keys typed");
     println!("keys: typed");
+
+    example.close();
+    assert_eq!(
+        example.ended(),
+        (
+            true,
+            ["closing asked", "stopped", "dropped"]
+                .map(str::to_owned)
+                .to_vec()
+        ),
+        "the example was not asked to close, then stopped, with success"
+    );
+}
+
+/// A finger of the touch that the test injects: down from `press` until `lift`, or until this
+/// drops, so that a test that fails leaves no contact held.
+struct Finger {
+    /// Where it lies on the screen, in pixels.
+    at: [i32; 2],
+    down: bool,
+}
+
+impl Finger {
+    /// Puts a finger down at `at`: Windows' error if it refused.
+    fn press(at: [i32; 2]) -> Result<Self, std::io::Error> {
+        inject_touch(
+            at,
+            POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT | POINTER_FLAG_DOWN,
+        )?;
+        Ok(Self { at, down: true })
+    }
+
+    /// Holds the finger where it lies, as Windows' state machine wants before it lifts.
+    fn hold(&self) -> Result<(), std::io::Error> {
+        inject_touch(
+            self.at,
+            POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT | POINTER_FLAG_UPDATE,
+        )
+    }
+
+    /// Lifts the finger, at the point where it was held.
+    fn lift(&mut self) -> Result<(), std::io::Error> {
+        self.down = false;
+        inject_touch(self.at, POINTER_FLAG_UP)
+    }
+}
+
+impl Drop for Finger {
+    fn drop(&mut self) {
+        if self.down {
+            // The best that can be done where the test already failed: the error is the test's.
+            let _ = inject_touch(self.at, POINTER_FLAG_UP);
+        }
+    }
+}
+
+/// Injects one frame of the one touch contact, at the screen's pixel `at`, with `flags`. Windows
+/// times it, which `InjectTouchInput` refuses if two frames lie less than a tenth of a millisecond
+/// apart: that frame is sent again.
+fn inject_touch(at: [i32; 2], flags: POINTER_FLAGS) -> Result<(), std::io::Error> {
+    let contact = POINTER_TOUCH_INFO {
+        pointerInfo: POINTER_INFO {
+            pointerType: PT_TOUCH,
+            pointerId: 0,
+            pointerFlags: flags,
+            ptPixelLocation: POINT { x: at[0], y: at[1] },
+            ..Default::default()
+        },
+        touchFlags: TOUCH_FLAG_NONE,
+        touchMask: TOUCH_MASK_CONTACTAREA | TOUCH_MASK_ORIENTATION | TOUCH_MASK_PRESSURE,
+        rcContact: RECT {
+            left: at[0] - 2,
+            top: at[1] - 2,
+            right: at[0] + 2,
+            bottom: at[1] + 2,
+        },
+        orientation: 90,
+        pressure: 512,
+        ..Default::default()
+    };
+    let mut error = 0;
+    for _ in 0..50 {
+        // SAFETY: one live contact, which the call reads.
+        if unsafe { InjectTouchInput(1, &raw const contact) } != 0 {
+            return Ok(());
+        }
+        // SAFETY: a plain read of the thread's last error.
+        error = unsafe { GetLastError() };
+        if error != ERROR_NOT_READY {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Err(std::io::Error::from_raw_os_error(
+        i32::try_from(error).unwrap_or(i32::MAX),
+    ))
+}
+
+#[test]
+fn a_tap_on_add_through_touch_makes_one_row_where_the_runner_injects_it() {
+    let example = Example::start("touched", &[]);
+    let window = window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+
+    // Some runners, those without a touch digitizer among them perhaps, refuse injection: the
+    // test says so and passes, as it has nothing to find there.
+    // SAFETY: a call without pointers; touch injection of this process, for one contact.
+    if unsafe { InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE) } == 0 {
+        // SAFETY: a plain read of the thread's last error.
+        let error = std::io::Error::from_raw_os_error(
+            i32::try_from(unsafe { GetLastError() }).unwrap_or(i32::MAX),
+        );
+        println!("touch: not run, InitializeTouchInjection: {error}");
+        return;
+    }
+    let mut finger = match Finger::press(on_screen(window, ADD)) {
+        Ok(finger) => finger,
+        Err(error) => {
+            println!("touch: not run, InjectTouchInput: {error}");
+            return;
+        }
+    };
+    // The frames lie apart, as a finger's do: a tap that the press and the lift alone made would
+    // be one that no hand makes.
+    std::thread::sleep(Duration::from_millis(50));
+    finger.hold().expect("the finger was not held");
+    std::thread::sleep(Duration::from_millis(50));
+    finger.lift().expect("the finger was not lifted");
+
+    let added = example
+        .lines
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the tap on Add made no row within 10 s");
+    assert_eq!(added, "added Added 1", "the tap did not press Add");
+    match example.lines.recv_timeout(Duration::from_secs(1)) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {}
+        other => panic!("the tap made a second row, or the example ended: {other:?}"),
+    }
+    println!("touch: tapped");
 
     example.close();
     assert_eq!(
@@ -606,8 +815,13 @@ fn drag_full_windows() -> bool {
 }
 
 /// Waits until `done` holds, for at most 2 s: whether it did.
-fn within_two_seconds(mut done: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(2);
+fn within_two_seconds(done: impl FnMut() -> bool) -> bool {
+    within(Duration::from_secs(2), done)
+}
+
+/// Waits until `done` holds, for at most `limit`: whether it did.
+fn within(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + limit;
     while !done() {
         if Instant::now() >= deadline {
             return false;

@@ -97,8 +97,11 @@ it has no layer and ends; a bar drawn by uwui where the compositor draws none, W
   application's requests, `bring_to_front` and `request_attention` among them, and the doors of
   the tests `lose_device` and `lose_surface`.
 - `examples/application.rs`: buttons, a field, a list and a dialog, at rest between inputs, which
-  writes `resumed after <seconds> s` when the system resumes; with
-  `--commands`, the losses, a panic and a window kept open taken on its standard input.
+  writes `resumed after <seconds> s` when the system resumes; `F11` fills the display and leaves
+  it, `F8` and `F9` ask for the front and for attention five seconds later, so that another
+  program can be brought forward first, each written as the window asks, with the window's size
+  and state once `F11` was pressed; with `--commands`, the losses, a panic and a window kept open
+  taken on its standard input.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its
   window and presents it again at each input, and nothing at rest; it writes the same trace, with
   the host's `trace.rs`; with `--fullscreen`, it opens filling its display.
@@ -143,7 +146,11 @@ size and no smaller; Ctrl+Break during such a drag ending the run, the button st
 by `WM_CLOSE`, as the close button asks, and by Ctrl+Break, each through its closing; its device
 then its surface lost, each drawn again, then at rest; the blank window's first frame in its trace,
 then its end with status 0 when asked to close; the blank window opened with `--fullscreen`,
-covering its display without a frame. After the resize, the mouse moved off the border onto the
+covering its display without a frame; the field clicked, the window waited for until it holds
+the foreground, the keys `s` and `a` sent by scan codes, each let go however the test ends, and
+the row `sa` that *Add* makes found; *Add* tapped through Windows' touch injection, where the
+runner allows it, its one row found and no second one, and where it does not, `touch: not run`
+and the error written. After the resize, the mouse moved off the border onto the
 content finds the window's own arrow again. The resize needs Windows to show a window's content
 while it is dragged: the test turns that setting on for the session where
 `UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1` asks, as on CI's throwaway runner, and fails elsewhere where it
@@ -156,8 +163,8 @@ Windows.
 `uwui`, the interface it hosts; `uwui-windowing`, the platform layer below it; `uwui-render` and
 wgpu, which draw it; `raw-window-handle`, the window's pointers given to wgpu; `pollster`, which
 waits for wgpu's requests; `tracing`; its tests, `slime-input`'s pointers and, on Windows,
-`windows-sys`, through which its Windows test reads the example's threads, finds its window and
-moves the mouse.
+`windows-sys`, through which its Windows test reads the example's threads, finds its window,
+moves the mouse, sends keys and injects touch.
 
 ## Must not
 
