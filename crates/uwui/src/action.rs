@@ -47,7 +47,11 @@ pub enum ActionKind {
     /// of a slider's drag, and each step of its keys, after its change. A field that the user did not
     /// change gives none, so that a value that the program holds is written only when the user
     /// wrote it. A field of numbers whose text reads as no number gives none, and shows again the
-    /// number that the program gave or that it last committed, the later of the two.
+    /// number that the program gave or that it last committed, the later of the two. A layer that
+    /// closes, the person leaving it, commits its fields before its
+    /// [`ActionKind::Dismissed`]: a program that gives up what a dismissed dialog held drops
+    /// them. A field that no longer exists is known by the id that its build gave, never by its
+    /// path, which names nothing once it is gone.
     Committed(FieldValue),
     /// A context menu asked for at `at`, in logical pixels of the surface of the action's element's
     /// root: a press of the pointer's second button on what the interface draws, the element under

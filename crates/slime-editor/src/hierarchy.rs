@@ -396,7 +396,8 @@ impl Hierarchy {
     /// Takes from `actions`, taken from `ui`, those of the hierarchy's elements: the search typed,
     /// a row pressed, which selects as the modifiers held say, with `selection` selected now, a fold
     /// pressed, the rename's field committed or given up, or gone with what the person typed, which
-    /// the field in its place takes back, a row dropped on another, and an eye or a lock pressed.
+    /// the field in its place takes back, or the rename ended with it as the focus goes elsewhere
+    /// while its row is out of sight, a row dropped on another, and an eye or a lock pressed.
     /// Gives the core's requests that they make.
     pub(crate) fn act(
         &mut self,
@@ -498,6 +499,20 @@ impl Hierarchy {
             requests.push(Request::Select(identities(world, &chosen)));
             false
         });
+        // The rename's row out of sight, its field gone, and the focus given to another element,
+        // as a click elsewhere gives it: the rename ends, with what was typed, as a field in sight
+        // commits it then.
+        if let Some(entity) = self.renaming
+            && !self.built.iter().any(|row| row.entity == entity)
+            && ui
+                .focus()
+                .is_some_and(|focus| Some(focus) != self.rename_field)
+        {
+            if let Some(text) = self.rename_typed.take() {
+                requests.extend(rename(world, entity, &text));
+            }
+            self.end_rename();
+        }
         requests
     }
 
@@ -610,8 +625,11 @@ impl Hierarchy {
                 }
             }
             "edit.rename" => {
-                self.end_rename();
-                self.renaming = current;
+                // Again on the entity renamed, its rename goes on, with what was typed.
+                if self.renaming != current {
+                    self.end_rename();
+                    self.renaming = current;
+                }
                 if let Some(entity) = current {
                     self.reveal = Some(entity);
                 }

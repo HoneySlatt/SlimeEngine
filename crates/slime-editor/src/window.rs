@@ -4444,6 +4444,103 @@ mod tests {
         assert!(rows(&yard).contains(&"lampposts".to_owned()));
     }
 
+    /// A rename whose row the search hides ends as the focus goes to another row, renaming with
+    /// what was typed, as a click elsewhere commits a field in sight; no field of it comes back
+    /// once its row shows again. Escape after typing renames nothing.
+    #[test]
+    fn a_rename_out_of_sight_ends_as_the_focus_goes_elsewhere_and_escape_renames_nothing() {
+        use uwui::tree::Role;
+        let mut yard = Yard::new("hierarchy rename hidden");
+        yard.session
+            .handle(
+                yard.host.world_mut(),
+                Request::Step {
+                    label: "Grow".to_owned(),
+                    commands: vec!["[Create]\nentity = \"yard/lamp-a1b2\"\nparent = \"yard\"\n\n[Create.components]\nName = \"lamp\"\n".to_owned()],
+                    selection: None,
+                },
+            )
+            .expect("made");
+        yard.frame();
+        yard.frame();
+        let element = |yard: &Yard, name: &str, end: &str| {
+            let meaning = yard.model.ui.meaning();
+            let item = meaning
+                .iter()
+                .find(|meaning| meaning.role == Role::TreeItem && meaning.name == name)?
+                .path
+                .clone();
+            meaning
+                .iter()
+                .find(|meaning| meaning.path.starts_with(&item) && meaning.path.ends_with(end))
+                .map(|meaning| meaning.id)
+        };
+        let rename_lamp = |yard: &mut Yard| {
+            yard.session
+                .handle(
+                    yard.host.world_mut(),
+                    Request::Select(vec!["yard/lamp-a1b2".parse().expect("an identity")]),
+                )
+                .expect("selected");
+            yard.frame();
+            run(yard, "edit.rename");
+            yard.frame();
+        };
+        let search = |yard: &mut Yard, text: &str| {
+            let field = yard
+                .model
+                .ui
+                .meaning()
+                .iter()
+                .find(|meaning| meaning.name == "search the hierarchy")
+                .expect("the search")
+                .id;
+            assert!(yard.model.ui.set_value(field, text));
+            yard.frame();
+            std::thread::sleep(
+                crate::hierarchy::SEARCH_PAUSE + std::time::Duration::from_millis(10),
+            );
+            yard.frame();
+            yard.frame();
+        };
+        rename_lamp(&mut yard);
+        for character in ["p", "o", "s", "t"] {
+            yard.key(Key::Character(character.to_owned()), false);
+        }
+        // The search, given as an agent gives it, the focus staying, hides the lamp's row.
+        search(&mut yard, "well");
+        assert!(element(&yard, "lamp", "/name").is_none(), "out of sight");
+        let well = element(&yard, "well", "/name").expect("the well's row");
+        click(&mut yard, well);
+        yard.frame();
+        assert_eq!(
+            yard.history().0.last().map(String::as_str),
+            Some("Rename to lamppost")
+        );
+        // Its row shown again, no field of a rename comes back to take the focus.
+        search(&mut yard, "");
+        let renaming = |yard: &Yard| {
+            yard.model
+                .ui
+                .meaning()
+                .iter()
+                .any(|meaning| meaning.name == "rename")
+        };
+        assert!(!renaming(&yard));
+        assert!(element(&yard, "lamppost", "/name").is_some());
+        // Escape after typing gives the rename up.
+        let done = yard.history().0.len();
+        rename_lamp(&mut yard);
+        assert!(renaming(&yard));
+        yard.key(Key::Character("s".to_owned()), false);
+        yard.key(Key::Named(NamedKey::Escape), false);
+        yard.frame();
+        yard.frame();
+        assert!(!renaming(&yard));
+        assert_eq!(yard.history().0.len(), done, "nothing renamed");
+        assert!(element(&yard, "lamppost", "/name").is_some());
+    }
+
     /// The hierarchy's rows, holding the focus, take the arrows and let every other shortcut
     /// through; a rename given up by a click elsewhere, or by Escape, ends; a level opened in place
     /// of the other shows its own rows (`docs/adr/0167-the-hierarchy.md`).

@@ -112,8 +112,6 @@ const USAGE: &str = "usage: interface [--assets <directory>] [--theme dark|light
                      [--dialog] [[--frames <count>] [--watch] | --output <file.png> [--scale <factor>]]";
 /// The size of the image that `--output` writes, in logical pixels, and the moment it shows.
 const IMAGE_SIZE: (u32, u32) = (1280, 800);
-/// The path of the bar's field of a secret.
-const PASSWORD: &str = "main/window/bar/password";
 const IMAGE_TIME: f32 = 0.7;
 /// The side of an icon of the atlas of colors, and of the image of coverage, in texels.
 const ICON: u32 = 32;
@@ -213,10 +211,12 @@ struct Interface {
     words: Vec<String>,
     /// The elements that the program reads or changes: the list, which scrolls with time; the
     /// image of the view, whose box sizes the view's target; the bar's buttons, the first of which
-    /// opens the dialog.
+    /// opens the dialog; its field of a secret, whose commit is known by its id, as a field's that
+    /// a build removed would be.
     list: Option<ElementId>,
     view: Option<ElementId>,
     bar: Vec<ElementId>,
+    password: Option<ElementId>,
     /// The dialog, a modal root, while it is open, and its button that closes it.
     dialog: Option<(ElementId, ElementId)>,
     /// What the last action did, which the bar shows, and the revision of what the bar shows.
@@ -321,6 +321,7 @@ impl Interface {
             list: None,
             view: None,
             bar: Vec::new(),
+            password: None,
             dialog: None,
             last: "tab and the arrows move, enter presses, t switches the theme".to_owned(),
             revision: 0,
@@ -431,8 +432,7 @@ impl Interface {
                 // A secret, whose text the program alone reads, which it neither shows nor logs;
                 // the field empties, as the program gives it no text.
                 ActionKind::Committed(FieldValue::Text(secret))
-                    if action.element.is_some()
-                        && action.element == self.ui.element_by_path(PASSWORD) =>
+                    if action.element.is_some() && action.element == self.password =>
                 {
                     self.tell(format!("a secret of {} characters", secret.chars().count()));
                 }
@@ -537,7 +537,7 @@ impl Interface {
         }
         // The interface's builder runs when what the bar shows changes, the list's, in its slot,
         // when the list shows other rows.
-        let (mut list, mut view, mut bar) = (None, None, Vec::new());
+        let (mut list, mut view, mut bar, mut password) = (None, None, Vec::new(), None);
         let words = &self.words;
         let shown = Shown {
             last: &self.last,
@@ -545,8 +545,17 @@ impl Interface {
             scale: self.scale,
         };
         self.ui.build(self.root, self.revision, |children| {
-            build(children, words, &shown, &mut list, &mut view, &mut bar);
+            build(
+                children,
+                words,
+                &shown,
+                &mut list,
+                &mut view,
+                &mut bar,
+                &mut password,
+            );
         });
+        self.password = password.or(self.password);
         if !bar.is_empty() {
             self.bar = bar;
         }
@@ -613,6 +622,7 @@ fn build(
     list: &mut Option<ElementId>,
     view: &mut Option<ElementId>,
     buttons: &mut Vec<ElementId>,
+    secret: &mut Option<ElementId>,
 ) {
     let window = Element::container()
         .style(|s| column(s).grow(1.0).min_height(Dimension::Pixels(0.0)))
@@ -645,7 +655,7 @@ fn build(
             let password = Element::secret_field("")
                 .style(|s| sized(s, 120.0, 28.0))
                 .named("password");
-            children.add("password", password, |_| {});
+            *secret = Some(children.add("password", password, |_| {}));
             let scale = Element::number_field(shown.scale, 0.01)
                 .style(|s| sized(s, 80.0, 28.0))
                 .named("scale");
