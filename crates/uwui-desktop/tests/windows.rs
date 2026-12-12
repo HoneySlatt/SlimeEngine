@@ -566,6 +566,21 @@ impl Example {
         (status.success(), rest)
     }
 
+    /// Waits for a line that ends with `end`, for at most 10 s, skipping the others; fails with
+    /// `failure` if none comes.
+    fn told_within_ten_seconds(&self, end: &str, failure: &str) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let told = self
+                .lines
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .unwrap_or_else(|_| panic!("{failure} within 10 s"));
+            if told.ends_with(end) {
+                return;
+            }
+        }
+    }
+
     /// Asks its window to close, as its close button does.
     fn close(&self) {
         let window = window_of(self.pid());
@@ -704,16 +719,7 @@ fn f11_fills_the_display_then_brings_the_window_back_at_its_place_and_size() {
          field: F11 would reach another window"
     );
     keys.tap(SCAN_F11);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let told = example
-            .lines
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .expect("F11 did not fill the display within 10 s");
-        if told.ends_with(" filling the display") {
-            break;
-        }
-    }
+    example.told_within_ten_seconds(" filling the display", "F11 did not fill the display");
     assert!(
         within_two_seconds(
             || bounds(window) == display_bounds(window) && style(window) & WS_CAPTION == 0
@@ -726,6 +732,9 @@ fn f11_fills_the_display_then_brings_the_window_back_at_its_place_and_size() {
     );
 
     keys.tap(SCAN_F11);
+    // The example writes the window's state at its next turn, which may come after Windows moved
+    // the window: the line is waited for before the close that would end the run first.
+    example.told_within_ten_seconds(" windowed", "F11 again did not bring the window back");
     assert!(
         within_two_seconds(|| bounds(window) == before && style(window) & WS_CAPTION != 0),
         "the window does not come back framed at its place and size {before:?}: {:?}, its style \
@@ -736,12 +745,8 @@ fn f11_fills_the_display_then_brings_the_window_back_at_its_place_and_size() {
     println!("fullscreen: left");
 
     example.close();
-    let (success, rest) = example.ended();
+    let (success, _) = example.ended();
     assert!(success, "the example did not end with success");
-    assert!(
-        rest.iter().any(|line| line.ends_with(" windowed")),
-        "the example did not write its window back: {rest:?}"
-    );
 }
 
 /// A finger of the touch that the test injects: down from `press` until `lift`, or until this
