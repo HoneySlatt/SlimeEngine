@@ -250,6 +250,8 @@ pub(super) struct Signals {
     displays: Vec<(usize, HMONITOR, Signal)>,
     /// Threads of displays that went, asked to end, joined once they have.
     stopping: Vec<Signal>,
+    /// The display whose thread could not start last, and when: not tried again for `RETRY`.
+    failed: Option<(HMONITOR, Instant)>,
     next: usize,
 }
 
@@ -261,22 +263,38 @@ impl Signals {
             message,
             displays: Vec::new(),
             stopping: Vec::new(),
+            failed: None,
             next: 0,
         }
     }
 
-    /// Asks the next refresh of `monitor`'s display, its thread started at the first ask: the
-    /// display's number, and the count of the last refresh that it told before the ask.
-    pub(super) fn ask(&mut self, monitor: HMONITOR) -> io::Result<(usize, u64)> {
+    /// Asks the next refresh of `monitor`'s display at `now`, its thread started at the first ask:
+    /// the display's number, and the count of the last refresh that it told before the ask. None
+    /// where its thread could not start, which is told once and tried again after `RETRY`: its
+    /// windows are then not paced.
+    pub(super) fn ask(&mut self, monitor: HMONITOR, now: Instant) -> Option<(usize, u64)> {
         if let Some((display, _, signal)) = self.displays.iter().find(|(_, of, _)| *of == monitor) {
-            return Ok((*display, signal.ask()));
+            return Some((*display, signal.ask()));
+        }
+        if self
+            .failed
+            .is_some_and(|(of, at)| of == monitor && now - at < RETRY)
+        {
+            return None;
         }
         let display = self.next;
-        let signal = Signal::start(self.messages, self.message, display, monitor)?;
+        let signal = match Signal::start(self.messages, self.message, display, monitor) {
+            Ok(signal) => signal,
+            Err(error) => {
+                tracing::warn!(%error, "a display's signal could not start: its windows are not paced");
+                self.failed = Some((monitor, now));
+                return None;
+            }
+        };
         self.next += 1;
         let count = signal.ask();
         self.displays.push((display, monitor, signal));
-        Ok((display, count))
+        Some((display, count))
     }
 
     /// When the last refresh of `display` came: none for a display that is not followed.

@@ -574,11 +574,33 @@ impl Example {
         // Read before the watch, so that a thread that ends during it is named.
         let names: BTreeMap<u32, String> =
             before.keys().map(|&tid| (tid, thread_name(tid))).collect();
+        let traced_before = self.read_trace().lines().count();
         std::thread::sleep(REST);
         let after = threads(self.pid());
         if after == before {
             return Ok(());
         }
+        // What the host traced meanwhile, frames and inputs, each by its name and arguments: what
+        // woke it, where it drew.
+        let traced: Vec<String> = self
+            .read_trace()
+            .lines()
+            .skip(traced_before)
+            .take(12)
+            .map(|line| {
+                let field = |key: &str, end: char| {
+                    line.split_once(key)
+                        .and_then(|(_, rest)| rest.split(end).next())
+                        .unwrap_or("")
+                        .to_owned()
+                };
+                format!(
+                    "{} {{{}}}",
+                    field("\"name\":\"", '"'),
+                    field("\"args\":{", '}')
+                )
+            })
+            .collect();
         let woke: Vec<String> = after
             .iter()
             .filter(|(tid, cycles)| before.get(tid) != Some(cycles))
@@ -594,7 +616,7 @@ impl Example {
             .map(|tid| format!("{tid} {:?}", names[tid]))
             .collect();
         Err(format!(
-            "it woke in {REST:?}: {woke:?}, threads ended {gone:?}"
+            "it woke in {REST:?}: {woke:?}, threads ended {gone:?}, traced meanwhile {traced:?}"
         ))
     }
 
@@ -1742,7 +1764,12 @@ fn two_windows_rest_and_the_program_hears_a_wake_and_ctrl_break_once_its_first_c
     }
     // A command, which the waker brings, opens a third window.
     example.command("window", "opened window 2");
-    window_titled(example.pid(), "uwui application 2");
+    let third = window_titled(example.pid(), "uwui application 2");
+    park_mouse_away_from(&[second, third]);
+    // At rest first, so that only the termination's wake can turn the loop.
+    if let Err(error) = example.at_rest() {
+        panic!("the example is not at rest with its second and third windows: {error}");
+    }
     // One question for the whole program, its two windows open.
     // SAFETY: the example's own process group, which `spawn` made.
     let sent = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, example.pid()) };
@@ -1813,6 +1840,13 @@ fn two_windows_draw_while_one_is_dragged_and_one_closed_within_its_drag_lets_the
         both,
         "the windows drew {during:?} frames while the second was dragged"
     );
+    // The drag still runs: a nudge moves the window, whose frames were counted within it.
+    let placed = bounds(second);
+    let at = drag(at, 6);
+    assert!(
+        within_two_seconds(|| bounds(second) != placed),
+        "the drag had ended at {at:?} before the frames were counted"
+    );
     // Closed from within its own drag: the first draws on, the button still held.
     example.command("close 1", "closing window 1");
     example.told_within_ten_seconds("window 1 closed", "the second window was not closed");
@@ -1854,9 +1888,24 @@ fn each_window_is_held_while_covered_one_cover_thread_for_both() {
     let cover = Cover::over([left - 40, top - 40, right + 40, bottom + 40]);
     example.holds_of(Some(0), "under an opaque window");
     example.holds_of(Some(1), "under an opaque window");
+    // Both counted as the cover goes, each timed from then, so that each draws again within the
+    // bound.
+    let before = [0, 1].map(|target| example.frames_of(Some(target)));
+    let uncovered = Instant::now();
     drop(cover);
-    example.draws_of(Some(0), "once the window closed", Some(EVENTS_TOLD));
-    example.draws_of(Some(1), "once the window closed", Some(EVENTS_TOLD));
+    for target in [0, 1] {
+        example.drawn_after_of(
+            Some(target),
+            before[target as usize],
+            "once the window closed",
+        );
+        let took = uncovered.elapsed();
+        println!("covered: window {target}, drawn again in {took:?} once the window closed");
+        assert!(
+            took < EVENTS_TOLD,
+            "the window {target} drew again {took:?} after its cover closed"
+        );
+    }
 
     // The second over the whole first: the program's own window covers.
     let [left, top, right, bottom] = bounds(first);

@@ -1,7 +1,8 @@
 # 0318. Windows' keys from their messages, AltGr neither Control nor Alt, touch and the pen through pointer messages
 
 - Status: Accepted; decided by an agent in the owner's absence, on the owner's delegation of
-  2026-12-12; approved by the owner on 2026-12-12
+  2026-12-12; approved by the owner on 2026-12-12; superseded in part by
+  [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) (Space's text after a dead key)
 - Date: 2026-12-12
 
 ## Context

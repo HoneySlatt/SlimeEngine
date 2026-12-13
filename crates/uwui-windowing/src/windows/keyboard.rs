@@ -3,7 +3,7 @@
 //! the keyboard's next message, left in the queue; Windows' state of the modifier keys, as the
 //! thread's messages have it; a virtual key's scan code; a layout's table, asked of `ToUnicodeEx`
 //! with its flag that changes nothing of the system's state of the keyboard, whose dead key the
-//! whole desktop shares.
+//! whole desktop shares, as ADR-0318 reads Windows, not checked.
 
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{

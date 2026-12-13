@@ -1,6 +1,14 @@
 # 0325. Several windows on Windows: the run's state apart, a window of messages, a signal per display
 
-- Status: Accepted
+- Status: Accepted; supersedes in part
+  [0317](0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)
+  (a signal's thread for each display, not each window),
+  [0318](0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)
+  (Space's text after a dead key),
+  [0320](0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)
+  (the cloak's hook, the run's) and
+  [0322](0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)
+  (one cover's thread for the process)
 - Date: 2026-12-13
 
 ## Context
@@ -22,7 +30,9 @@ The facts, read on 2026-12-13 in the repository:
   thread, and drop those posted to the thread itself.
 - The cover's hooks skip the program's own events (`WINEVENT_SKIPOWNPROCESS`). The walk already
   counts every top-level window above the one it follows, the program's own included.
-- Windows keeps a dead key for the thread, not for a window.
+- Where Windows keeps a dead key, for the thread or for the whole desktop, the repository says both
+  ways, ADR-0318 the desktop; no test on Windows tells. The layer remembered the dead key that it
+  last saw, to give Space after it the dead key's character, and forgot it as the focus went.
 
 A challenge of a first design found the faults that the lead's choices below answer:
 
@@ -35,7 +45,8 @@ A challenge of a first design found the faults that the lead's choices below ans
 - a cover's thread that died behind a lock could have left windows held while seen;
 - the program's own windows moved during a drag would have frozen another window;
 - a borrow of the run held across a call of Win32 would have panicked in a procedure;
-- a dead key would have been lost when the focus moved to another window.
+- a dead key would have been lost when the focus moved to another window; and the closing review
+  found that keeping it instead was right under one reading of Windows alone.
 
 ## Decision
 
@@ -66,12 +77,13 @@ The lead's, within them and within ADR-0324:
   that went is dropped, and no thread posts to a window's handle, which Windows may give again to
   another program's window. The waker posts under a lock that the run's end empties. The session's
   end, the displays' changes and the power's notices stay on the real windows, which receive them;
-  the run handles them once.
+  the session's end is handled once for the run, the others by each window, harmlessly.
 - **The signal.** One thread for each display that a window asked a refresh of, started at that
   first ask and kept while the display lives; `WM_DISPLAYCHANGE` ends the threads of displays that
   went, and their windows ask the display that now holds them. Each thread counts its refreshes. A
   window keeps the count read at its ask, and is given the first refresh counted past it. A window
-  whose signal is held, hidden or covered, asks no refresh and is given none.
+  whose signal is held, hidden or covered, asks no refresh and is given none; one that hides while
+  it waits for a refresh holds that ask instead.
 - **The cover.** One thread for the process, a watch for each window, the windows' order read once
   for all the walks that are due. It shares with the windows a table under a lock, held only to copy
   or change a few values; a lock left by a panic is taken as it is. As the thread ends, a panic
@@ -81,8 +93,10 @@ The lead's, within them and within ADR-0324:
   queue of those events is bounded, and an overflow counts as a change.
 - **The cloak's hook** is the run's, one for the process's windows.
 - **The keyboard** is the thread's, one for every window, each event told to the window that holds
-  the focus. A dead key outlives the focus, as Windows keeps it, but not where a press waits for
-  its characters, which may spend it.
+  the focus. **Space's text after a dead key**, superseding ADR-0318's dead key of the layer's own:
+  the layer keeps no dead key; Space's text is its own characters, which Windows gives, a dead
+  key's after one, which Windows types alone, else a space. It is right wherever Windows keeps a
+  dead key, in another window of the program or after another program spent it.
 
 ## Alternatives considered
 
@@ -104,7 +118,9 @@ Of the lead's:
 - **One signal's thread per window**, as before: rejected by ADR-0324.
 - **Each display's thread stopped once no window lies on it**: a window dragged along two
   displays' edge would start and stop threads at each present; a parked thread costs nothing.
-- **A keyboard for each window**: it would lose the dead key that Windows keeps for the thread.
+- **A keyboard for each window**: Windows' focus and keys are the thread's.
+- **A dead key kept by the layer across the focus**: wrong where Windows keeps it for the desktop
+  and another program spends it.
 
 ## Consequences
 
@@ -120,8 +136,9 @@ Of the lead's:
 ## Validation and reconsideration
 
 Read: the repository; Win32's behaviour from Microsoft's documentation as known, not read on the
-web this time. Reviewed: the design, by a challenge, whose findings changed it. Tested: the
+web this time. Reviewed: the design, by a challenge, whose findings changed it; the milestone, by a closing
+review, whose findings changed the dead key's rule and the tests. Tested: the
 layer's run, modal stack, refresh's dispatch and a later window's place by unit tests on Windows;
-the keyboard's dead key on every platform; the tests above on CI's Windows runner. Reconsider
+Space's text after a dead key on every platform; the tests above on CI's Windows runner. Reconsider
 when a display's refresh needs a window of its own, as with DXGI's statistics at M6d.7c3b, or when
 an application asks to place its windows itself.

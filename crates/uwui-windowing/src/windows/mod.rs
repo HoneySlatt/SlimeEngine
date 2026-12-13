@@ -318,14 +318,10 @@ impl Run {
     /// Asks the next refresh of `monitor`'s display: its thread's number and the count of its
     /// refreshes before the ask; none where no thread runs, or none could start.
     fn ask_refresh(&self, monitor: HMONITOR) -> Option<(usize, u64)> {
-        let mut signals = self.signals.borrow_mut();
-        match signals.as_mut()?.ask(monitor) {
-            Ok(asked) => Some(asked),
-            Err(error) => {
-                tracing::warn!(%error, "a display's signal could not start: its windows are not paced");
-                None
-            }
-        }
+        self.signals
+            .borrow_mut()
+            .as_mut()?
+            .ask(monitor, clock::now())
     }
 
     /// Gives the host `inputs` of `window`, each at `at`.
@@ -752,11 +748,21 @@ impl Run {
     /// Where a later window opens: beside the window last activated, or else the last opened, on
     /// its display; none where no window lives, or Windows does not tell.
     fn beside(&self) -> Option<Beside> {
+        // A minimized window lies nowhere on a display.
+        let shown = |window: &Rc<Window>| !window.hiding.get().has(Hidden::Minimized);
         let reference = self
             .last_active
             .get()
             .and_then(|id| self.window(id))
-            .or_else(|| self.windows.borrow().last().cloned())?;
+            .filter(shown)
+            .or_else(|| {
+                self.windows
+                    .borrow()
+                    .iter()
+                    .rev()
+                    .find(|w| shown(w))
+                    .cloned()
+            })?;
         let hwnd = reference.hwnd();
         let mut outer = RECT::default();
         let mut monitor = MONITORINFO {
@@ -1415,9 +1421,9 @@ mod tests {
 
     use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, WM_ENDSESSION,
-        WM_POINTERENTER, WM_POINTERLEAVE, WM_POWERBROADCAST, WM_QUERYENDSESSION,
-        WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+        PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, SIZE_MINIMIZED,
+        WM_ENDSESSION, WM_POINTERENTER, WM_POINTERLEAVE, WM_POWERBROADCAST, WM_QUERYENDSESSION,
+        WM_SIZE, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
     };
 
     use super::touch::{self, Point};
@@ -1707,6 +1713,16 @@ mod tests {
         );
         assert_eq!(first.asked_after.get(), None, "given once");
         assert!(!signal::answers(first.asked_after.get(), 6));
+        // Asked again, then minimized before the refresh came: held, not given.
+        first.asked_after.set(Some(5));
+        first.awaiting.set(true);
+        assert_eq!(first.message(WM_SIZE, SIZE_MINIMIZED as WPARAM, 0), Some(0));
+        assert!(first.signal_held.get(), "the ask is not held");
+        run.refreshed(0, 6, Instant::from_nanos(2));
+        assert!(
+            first.happened().is_none(),
+            "a minimized window was given a refresh"
+        );
     }
 
     #[test]

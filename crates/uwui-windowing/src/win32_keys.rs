@@ -20,7 +20,8 @@
 //!   table, a character as Shift, AltGr and Caps Lock make it, never Control, or a dead key. A
 //!   dead key's press is [`Key::Dead`] with its character.
 //! - The text is `TranslateMessage`'s, with three rules: a named key's is the one that every
-//!   platform gives, Space's the dead key's character after one; where Control is held without
+//!   platform gives, Space's its own characters where it has some, a dead key's after one, which
+//!   Windows types alone, else a space; where Control is held without
 //!   Alt, the table's character without Control; text that follows no press is told as the press
 //!   of an `Unidentified` key with that text, then its release. A lone high surrogate waits for the
 //!   next character message.
@@ -37,9 +38,9 @@
 //!   is told released.
 //! - The key that completes Alt+Space, which opens the system's menu, or Alt+F4 is not told.
 //! - The focus is told as it changes, then the modifiers held, or released as it goes; the keys
-//!   held and a lone surrogate are forgotten then, as the keys held at the end of a modal loop. A
-//!   dead key is kept, as Windows keeps it for the thread, whose next window to take the focus
-//!   types with it; but not where a press waits for its characters, which may spend it.
+//!   held and a lone surrogate are forgotten then, as the keys held at the end of a modal loop. The
+//!   layer keeps no dead key of its own: the press that ends one reads what Windows types, wherever
+//!   Windows keeps it.
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, NamedKey};
 
@@ -699,8 +700,6 @@ pub(crate) struct Keys {
     system: Vec<KeyCode>,
     /// Whether the left Control that Windows sends with AltGr is down.
     altgr_control: bool,
-    /// The dead key that the last character messages left, by its character.
-    dead: Option<char>,
     /// A high surrogate, which waits for its low one.
     high: Option<u16>,
     waiting: Option<Waiting>,
@@ -877,7 +876,9 @@ impl Keys {
                     units.push(unit);
                 }
             }
-            None if dead => self.dead = char::from_u32(u32::from(unit)),
+            // A dead key's character after no press: Windows keeps the dead key, and the press
+            // that ends it reads its characters.
+            None if dead => {}
             None => {
                 self.waiting = Some(Waiting::Text {
                     time: stroke.time,
@@ -911,17 +912,13 @@ impl Keys {
     }
 
     fn finish_press(&mut self, press: Press, layout: &Layout, out: &mut Vec<(Stamp, Input)>) {
-        let typed = !press.units.is_empty() || press.dead.is_some();
-        // The dead key that the press's characters end: Windows' own state of it is spent.
-        let before = if typed { self.dead.take() } else { None };
         let text = self.decoded(&press.units).filter(|text| printable(text));
         let produced = layout.produced(press.vk, press.level);
         let (logical, text) = if let Some(dead) = press.dead {
-            let dead = char::from_u32(u32::from(dead));
-            self.dead = dead;
-            (Key::Dead(dead), None)
+            (Key::Dead(char::from_u32(u32::from(dead))), None)
         } else if let Some(named) = named_key(press.vk, press.physical, press.level, layout) {
-            let space = || Some(before.map_or_else(|| " ".to_owned(), String::from));
+            // Space's own characters: a dead key's after one, which Windows types alone.
+            let space = || Some(text.clone().unwrap_or_else(|| " ".to_owned()));
             (Key::Named(named), crate::named_text(named, space))
         } else if press.control_alone {
             // Control turns the characters into control codes.
@@ -991,8 +988,7 @@ impl Keys {
     }
 
     /// The window took the keyboard's focus, or lost it: told, then the modifiers held in Windows'
-    /// state `state`, or released. As it goes, what the layer held is forgotten, but a dead key that
-    /// no waiting press may have spent, which Windows keeps for the thread.
+    /// state `state`, or released. As it goes, what the layer held is forgotten.
     pub(crate) fn focus(
         &mut self,
         focused: bool,
@@ -1009,23 +1005,13 @@ impl Keys {
             self.tell_modifiers(state, layout, Stamp::Received, out);
             return;
         }
-        // A dead key outlives the focus, as Windows keeps it for the thread, unless a press waits,
-        // whose characters, which the layer will not read, may spend it.
-        let dead = if self.waiting.is_some() {
-            None
-        } else {
-            self.dead
-        };
         // A press that came while focused, whose characters will not be told.
         self.finish(layout, out);
         out.push((Stamp::Received, Input::Focus(false)));
         if self.told != Modifiers::default() {
             out.push((Stamp::Received, Input::Modifiers(Modifiers::default())));
         }
-        *self = Self {
-            dead,
-            ..Self::default()
-        };
+        *self = Self::default();
     }
 
     /// Win32's modal loop of a move, a resize or a menu ended, which took the keys meanwhile: the
@@ -1070,11 +1056,6 @@ impl Keys {
                 Input::Key(key_event(key, Key::Named(named), None, false)),
             ));
         }
-    }
-
-    /// The layout changed: a dead key of the old one is forgotten.
-    pub(crate) fn layout_changed(&mut self) {
-        self.dead = None;
     }
 }
 
@@ -1507,8 +1488,8 @@ mod tests {
 
     #[test]
     fn a_dead_key_typed_before_the_focus_moved_gives_its_character_after_it() {
-        // `^` typed in one window, then the focus moved to another of the thread's windows, and
-        // Space there: Windows types `^`, its dead key being the thread's.
+        // `^` typed in one window, then the focus moved to another of the program's windows, and
+        // Space there: what Windows types, `^` where it kept the dead key.
         let mut windows = Windows::new(french());
         windows.focus(true);
         windows.send(&[down(VK_OEM_6, SCAN_BRACKET_LEFT), dead('^')]);

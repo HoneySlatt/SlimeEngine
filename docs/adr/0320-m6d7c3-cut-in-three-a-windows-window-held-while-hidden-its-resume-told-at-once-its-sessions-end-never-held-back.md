@@ -4,7 +4,8 @@
   [0315](0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md)
   (the time suspended, which Windows may also tell from its notice of the suspend) and
   [0317](0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)
-  (M6d.7c's third part)
+  (M6d.7c's third part); superseded in part by
+  [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) (the cloak's hook, the run's)
 - Date: 2026-12-12
 
 ## Context
