@@ -804,11 +804,8 @@ fn managed(states: &'static [&'static [u8]]) -> Vec<Configured> {
 fn a_window_manager_that_fills_the_screen_with_the_window_is_believed() {
     let told = managed(&[b"_NET_WM_STATE_FULLSCREEN"]);
     assert_eq!(
-        told.last(),
-        Some(&Configured {
-            size: [640, 480],
-            fullscreen: true
-        }),
+        told.last().map(|told| (told.size, told.fullscreen)),
+        Some(([640, 480], true)),
         "the window manager's state and size: {told:?}"
     );
 }
@@ -822,11 +819,8 @@ fn a_window_maximized_does_not_fill_the_screen() {
         b"_NET_WM_STATE_MAXIMIZED_HORZ",
     ]);
     assert_eq!(
-        told.last(),
-        Some(&Configured {
-            size: [640, 480],
-            fullscreen: false
-        }),
+        told.last().map(|told| (told.size, told.fullscreen)),
+        Some(([640, 480], false)),
         "the window manager's state and size: {told:?}"
     );
 }
