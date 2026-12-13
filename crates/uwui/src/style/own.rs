@@ -801,6 +801,14 @@ impl<S> StyleBuilder<S> {
         icon_search(value: String) => StyleDeclaration::Icons(IconsDeclaration::Search(value));
         /// The glyph of a cross that empties a field of search.
         icon_clear(value: String) => StyleDeclaration::Icons(IconsDeclaration::Clear(value));
+        /// The glyph of a window's button that minimizes it.
+        icon_minimize(value: String) => StyleDeclaration::Icons(IconsDeclaration::Minimize(value));
+        /// The glyph of a window's button that maximizes it.
+        icon_maximize(value: String) => StyleDeclaration::Icons(IconsDeclaration::Maximize(value));
+        /// The glyph of a window's button that restores it.
+        icon_restore(value: String) => StyleDeclaration::Icons(IconsDeclaration::Restore(value));
+        /// The glyph of a window's button that closes it.
+        icon_close(value: String) => StyleDeclaration::Icons(IconsDeclaration::Close(value));
     }
 
     /// The same radius at each of its corners.

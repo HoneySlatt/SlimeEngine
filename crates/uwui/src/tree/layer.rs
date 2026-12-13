@@ -406,8 +406,11 @@ impl Ui {
                 }
                 within([x, y], size, bounds)
             }
+            // A floating panel within the content area, below the bar of the window's frame.
             Place::Floating { origin, .. } => {
-                within([origin[0] * scale, origin[1] * scale], size, bounds)
+                let top = (self.content_top(node.drawn_on) * scale).min(bounds.height);
+                let content = Rect::new(bounds.x, top, bounds.width, bounds.height - top);
+                within([origin[0] * scale, origin[1] * scale], size, content)
             }
         };
         let settings = RootBox {

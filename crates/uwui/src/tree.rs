@@ -34,6 +34,7 @@ mod color;
 mod control;
 pub(crate) mod expression;
 mod field;
+mod frame;
 mod host;
 mod interact;
 mod layer;
@@ -404,6 +405,15 @@ pub enum Kind {
         /// Its title.
         title: String,
     },
+    /// A button of a window's frame, which the interface builds alone ([`Ui::set_window_frame`]):
+    /// the glyph of its button, of the style's icons, in the middle of its box, drawn at its
+    /// text's size and in its color. It takes no focus.
+    WindowButton {
+        /// What it does.
+        button: crate::host::WindowButton,
+        /// Whether its window is maximized: the button of maximizing restores it, and shows so.
+        restore: bool,
+    },
     /// A bar of progress (`docs/adr/0151-rich-widgets.md`): a track, its part up to its share
     /// filled; without a share, a part of it that moves across it with the host's clock, while
     /// what it shows does not know how far it went. It takes neither the pointer nor the focus.
@@ -584,6 +594,7 @@ impl Kind {
                 | Self::FloatingPanel { .. }
                 | Self::ToggleButton { .. }
                 | Self::Segment { .. }
+                | Self::WindowButton { .. }
                 | Self::ColorWell { .. }
                 | Self::ColorPart(_)
         )
@@ -1383,6 +1394,8 @@ pub struct Ui {
     /// The host's clock: the latest time that the host gave, of any target's frame or of an event,
     /// which never goes back ([`Ui::set_frame_shown`], [`Ui::event`]): what waits counts on it.
     now: Instant,
+    /// The windows' frames that the interface draws ([`Ui::set_window_frame`]).
+    window_frames: frame::Frames,
     /// Each target's frames' time, and whether it holds a change to draw.
     frames: Vec<clock::TargetFrame>,
     /// The clocks that the host gave roots ([`Ui::set_root_clock`]); a root that it gave none
@@ -1438,6 +1451,7 @@ impl Ui {
             picker: None,
             notices: notify::Notices::default(),
             now: Instant::ZERO,
+            window_frames: frame::Frames::default(),
             frames: Vec::new(),
             clocks: Vec::new(),
             waker: Waker::noop().clone(),
@@ -1657,6 +1671,7 @@ impl Ui {
         }
         self.interaction.remove(target);
         self.frames.retain(|each| each.target != target);
+        self.window_frames.forget(target);
         let active = self.interaction.active();
         self.clipboard.forget(target, active);
         self.move_notices(target);
@@ -3209,6 +3224,7 @@ fn kind_name(kind: &Kind) -> KindName {
         Kind::ToggleButton { .. } => KindName::ToggleButton,
         Kind::Segments { .. } => KindName::Segments,
         Kind::Segment { .. } => KindName::Segment,
+        Kind::WindowButton { .. } => KindName::WindowButton,
         Kind::Progress { .. } => KindName::Progress,
         Kind::ColorWell { .. } => KindName::ColorWell,
         Kind::ColorPart(_) => KindName::ColorPart,

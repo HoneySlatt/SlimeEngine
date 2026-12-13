@@ -11,7 +11,8 @@
 //!   same step included, as an input method asks them in the middle of a keystroke
 //!   ([`Ui::text_around`](crate::tree::Ui::text_around),
 //!   [`Ui::range_box`](crate::tree::Ui::range_box),
-//!   [`Ui::character_at`](crate::tree::Ui::character_at), [`Ui::covers`](crate::tree::Ui::covers));
+//!   [`Ui::character_at`](crate::tree::Ui::character_at),
+//!   [`Ui::point_kind`](crate::tree::Ui::point_kind));
 //! - *outputs*, which the host reads for each target after each frame and after each event that
 //!   the interface took, inside the platform's handler of that event, only what changed since it
 //!   last read them ([`Ui::outputs`](crate::tree::Ui::outputs)): the web lets a page write the
@@ -180,7 +181,9 @@ pub enum Input<'a> {
     /// The pointer moved to `x` and `y`: the button or the field under it is hovered, the one
     /// before is no longer, an item of a menu that it comes over takes the focus, and what holds
     /// the pointer follows it, a field selecting or dragging its number, a slider, a splitter, a
-    /// scroll bar's thumb, a floating panel, a drag. Never taken: a game follows the pointer too.
+    /// scroll bar's thumb, a floating panel, a drag. Taken alone where it asks the window's frame
+    /// to move the window ([`WindowRequest::Move`]), which the host then serves at once, while
+    /// the button is held; else never: a game follows the pointer too.
     PointerMoved {
         /// Which pointer.
         pointer: Pointer,
@@ -480,6 +483,169 @@ pub struct Outputs {
     /// The reads of the clipboard asked since the host read, oldest first: each answered once, by
     /// [`Input::ClipboardText`].
     pub clipboard_reads: Vec<ReadId>,
+    /// What the window's frame asks of the platform, oldest first, each once: a press on its bar,
+    /// its edges or its buttons ([`Ui::set_window_frame`](crate::tree::Ui::set_window_frame)).
+    pub window: Vec<WindowRequest>,
+}
+
+/// The height of the bar of a window's frame, in logical pixels: what a host adds to a window's
+/// size where uwui draws the bar, so that the program's roots keep the size that it asked
+/// ([`WindowFrame`]).
+pub const BAR_HEIGHT: f32 = 36.0;
+
+/// A window's frame, which uwui draws where the platform draws none: its bar, with the window's
+/// title and its buttons, and the edges that resize it, around the program's roots
+/// (`docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md`).
+/// The host tells it the window's title, states and what the platform allows, again as they change
+/// ([`Ui::set_window_frame`](crate::tree::Ui::set_window_frame)).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct WindowFrame {
+    /// The window's title, which the bar shows.
+    pub title: String,
+    /// Whether the window fills its display's work area: no edge resizes it, and its button of
+    /// maximizing restores it.
+    pub maximized: bool,
+    /// Whether it fills its display without borders: no bar, no edges.
+    pub fullscreen: bool,
+    /// The sides that touch another window or the display's side, as a tiling of the compositor's
+    /// leaves them, which resize from no edge there.
+    pub tiled: Tiled,
+    /// Whether the window holds the system's focus: an inactive window's bar is drawn dimmed.
+    pub active: bool,
+    /// Whether the platform minimizes the window; else the bar shows no button to.
+    pub minimize: bool,
+    /// Whether the platform maximizes the window; else the bar shows no button to, and a double
+    /// click on it does nothing.
+    pub maximize: bool,
+    /// Whether the platform shows a menu of the window's at a point; else a secondary click on the
+    /// bar does nothing.
+    pub menu: bool,
+}
+
+impl WindowFrame {
+    /// The frame of an active window titled `title`, neither maximized, filling its display nor
+    /// tiled, that the platform minimizes, maximizes and gives a menu: what a platform that tells
+    /// nothing of what it allows allows.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            maximized: false,
+            fullscreen: false,
+            tiled: Tiled::default(),
+            active: true,
+            minimize: true,
+            maximize: true,
+            menu: true,
+        }
+    }
+}
+
+/// The sides of a window that touch another window or its display's side, by a tiling of the
+/// compositor's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_structs, reason = "a window has four sides")]
+pub struct Tiled {
+    /// The top side.
+    pub top: bool,
+    /// The bottom side.
+    pub bottom: bool,
+    /// The left side.
+    pub left: bool,
+    /// The right side.
+    pub right: bool,
+}
+
+/// An edge of a window, a side or a corner, by which a press resizes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::exhaustive_enums,
+    reason = "a rectangle has four sides and four corners"
+)]
+pub enum Edge {
+    /// The top side.
+    Top,
+    /// The bottom side.
+    Bottom,
+    /// The left side.
+    Left,
+    /// The right side.
+    Right,
+    /// The top left corner.
+    TopLeft,
+    /// The top right corner.
+    TopRight,
+    /// The bottom left corner.
+    BottomLeft,
+    /// The bottom right corner.
+    BottomRight,
+}
+
+/// A button of a window's bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum WindowButton {
+    /// Minimizes the window.
+    Minimize,
+    /// Maximizes the window, or restores it while it is maximized.
+    Maximize,
+    /// Asks the window closed.
+    Close,
+}
+
+/// What a point of a target is, for the platform: the interface's, which a press there reaches,
+/// or a part of the window's frame, which the platform acts on, or neither, which the host lets
+/// through ([`Ui::point_kind`](crate::tree::Ui::point_kind)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum PointKind {
+    /// Not the interface's: a click there goes to what lies beneath a window that lets it, or a
+    /// drop.
+    Through,
+    /// The interface's: what it draws there, or what takes the pointer there.
+    Interface,
+    /// The bar's caption, where no element takes the pointer: a drag moves the window.
+    Caption,
+    /// A button of the bar.
+    Button(WindowButton),
+    /// An edge of the frame, which resizes the window.
+    Edge(Edge),
+}
+
+/// What a window's frame asks of the platform ([`Outputs::window`]). Those that start from a press
+/// name the pointer that pressed, whose press the platform's own move, resize or menu then takes:
+/// the interface has given it up, and takes no release of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum WindowRequest {
+    /// Moves the window with `pointer`, held on its caption, until it is let go.
+    Move {
+        /// The pointer held.
+        pointer: Pointer,
+    },
+    /// Resizes the window by `edge` with `pointer`, held there, until it is let go.
+    Resize {
+        /// The pointer held.
+        pointer: Pointer,
+        /// The edge that it holds.
+        edge: Edge,
+    },
+    /// Shows the platform's menu of the window at `at`, in the target's physical pixels, where
+    /// `pointer` pressed.
+    Menu {
+        /// The pointer that pressed.
+        pointer: Pointer,
+        /// Where, in the target's physical pixels.
+        at: [f32; 2],
+    },
+    /// Minimizes the window.
+    Minimize,
+    /// Maximizes the window.
+    Maximize,
+    /// Restores the maximized window.
+    Restore,
+    /// Asks the window closed, as the platform's own button would.
+    Close,
 }
 
 /// Whether the target takes text through an input method.

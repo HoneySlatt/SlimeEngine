@@ -24,6 +24,10 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Icons(Left("\u{e06e}"))
   Icons(Search("\u{e151}"))
   Icons(Clear("\u{e1b2}"))
+  Icons(Minimize("\u{e11c}"))
+  Icons(Maximize("\u{e167}"))
+  Icons(Restore("\u{e09e}"))
+  Icons(Close("\u{e1b2}"))
 rule 2 Selector { kind: None, classes: ["window"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0070, g: 0.0075, b: 0.0091, a: 1.0000 }))
 rule 3 Selector { kind: None, classes: ["modal"], key: None, states: [], inside: None }
@@ -301,7 +305,30 @@ rule 51 Selector { kind: Some(List), classes: [], key: None, states: [], inside:
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 0.0392 }))
   Control(Mark(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 0.2196 }))
-rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
+rule 52 Selector { kind: None, classes: ["window-bar"], key: None, states: [], inside: None }
+  Layout(Gap(0, 0.0000))
+  Layout(Gap(1, 2.0000))
+  Layout(Padding(Start(8.0000)))
+  Layout(Padding(End(4.0000)))
+  Paint(Background(LinearColor { r: 0.0091, g: 0.0097, b: 0.0123, a: 1.0000 }))
+rule 53 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: None }
+  Text(Style(Weight(600.0000)))
+rule 54 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
+rule 55 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: None }
+  Paint(Radii(0, 5.0000))
+  Paint(Radii(1, 5.0000))
+  Paint(Radii(2, 5.0000))
+  Paint(Radii(3, 5.0000))
+rule 56 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
+rule 57 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
+rule 58 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Pressed], inside: None }
+  Paint(Background(LinearColor { r: 0.0388, g: 0.0417, b: 0.0512, a: 1.0000 }))
+rule 59 Selector { kind: Some(WindowButton), classes: ["close"], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.8550, g: 0.1441, b: 0.1119, a: 1.0000 }))
+rule 60 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
   Layout(Gap(0, 0.0000))
   Layout(Gap(1, 2.0000))
   Layout(Padding(Start(4.0000)))
@@ -309,7 +336,7 @@ rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], insi
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
   Paint(Background(LinearColor { r: 0.0091, g: 0.0097, b: 0.0123, a: 1.0000 }))
-rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
+rule 61 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
   Layout(Direction(Column))
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
@@ -325,7 +352,7 @@ rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside:
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
+rule 62 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
   Layout(Margin(Start(4.0000)))
   Layout(Margin(End(4.0000)))
   Layout(Margin(Top(2.0000)))
@@ -333,7 +360,7 @@ rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], in
   Layout(Size(0, Auto))
   Layout(Size(1, Pixels(1.0000)))
   Paint(Background(LinearColor { r: 0.0284, g: 0.0319, b: 0.0409, a: 1.0000 }))
-rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
+rule 63 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -347,24 +374,24 @@ rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], ins
   Control(Size(14.0000))
   Control(Track(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
   Control(Mark(LinearColor { r: 0.7913, g: 0.7991, b: 0.8308, a: 1.0000 }))
-rule 56 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
+rule 64 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
-rule 57 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
+rule 65 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
-rule 58 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
+rule 66 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 59 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 67 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
   Layout(Padding(Bottom(4.0000)))
-rule 60 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 68 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
-rule 61 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 69 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 62 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 70 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
-rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
+rule 71 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -378,13 +405,13 @@ rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], insid
   Paint(Radii(3, 5.0000))
   Control(Size(14.0000))
   Control(Mark(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 64 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
+rule 72 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
-rule 65 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
+rule 73 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.0388, g: 0.0417, b: 0.0512, a: 1.0000 }))
-rule 66 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 74 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
+rule 75 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
@@ -399,11 +426,11 @@ rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], insi
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 68 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
+rule 76 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
   Text(Style(Size(11.5000)))
-rule 69 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
+rule 77 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
+rule 78 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
@@ -421,15 +448,15 @@ rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: []
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
   Control(Mark(LinearColor { r: 0.7913, g: 0.7991, b: 0.8308, a: 1.0000 }))
-rule 71 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 79 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 72 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
+rule 80 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.7835, g: 0.1170, b: 0.1022, a: 1.0000 }))
-rule 73 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
+rule 81 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.1500, g: 0.5776, b: 0.1845, a: 1.0000 }))
-rule 74 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
+rule 82 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.1022, g: 0.3278, b: 0.8632, a: 1.0000 }))
-rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
+rule 83 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
   Layout(Gap(0, 4.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(4.0000)))
@@ -444,9 +471,9 @@ rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], insi
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 76 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
+rule 84 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
-rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
+rule 85 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
   Layout(Gap(0, 2.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(12.0000)))
@@ -461,7 +488,7 @@ rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
+rule 86 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
   Layout(Gap(0, 8.0000))
   Layout(Gap(1, 8.0000))
   Layout(Padding(Start(12.0000)))
@@ -476,9 +503,9 @@ rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 79 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
+rule 87 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
+rule 88 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
   Layout(Margin(Start(0.0000)))
   Layout(Margin(End(0.0000)))
   Layout(Margin(Top(4.0000)))
@@ -486,7 +513,7 @@ rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, state
   Text(Style(Size(11.5000)))
   Text(Style(Weight(500.0000)))
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
+rule 89 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -501,13 +528,13 @@ rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [],
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 82 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
+rule 90 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.1070, g: 0.5841, b: 0.2542, a: 1.0000 }))
-rule 83 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
+rule 91 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.7835, g: 0.4452, b: 0.0723, a: 1.0000 }))
-rule 84 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
+rule 92 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.8550, g: 0.1441, b: 0.1119, a: 1.0000 }))
-rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 93 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(0.0000)))
@@ -515,11 +542,11 @@ rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 86 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 94 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Text(Color(LinearColor { r: 0.7913, g: 0.7991, b: 0.8308, a: 1.0000 }))
-rule 87 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 95 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
+rule 96 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(2.0000)))
@@ -533,9 +560,9 @@ rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], in
   Paint(Radii(3, 5.0000))
   Control(Size(14.0000))
   Control(Radius(3.0000))
-rule 89 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 97 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
+rule 98 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(8.0000)))
@@ -548,10 +575,10 @@ rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 91 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
+rule 99 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
   Control(Radius(3.0000))
   Control(Fill(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
+rule 100 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(0.0000)))
@@ -562,13 +589,13 @@ rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], 
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 93 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
+rule 101 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
-rule 94 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
+rule 102 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
-rule 95 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
+rule 103 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
+rule 104 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -577,22 +604,22 @@ rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [],
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 97 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
+rule 105 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.7913, g: 0.7991, b: 0.8308, a: 1.0000 }))
-rule 98 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
+rule 106 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 99 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
+rule 107 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 100 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
+rule 108 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 101 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
+rule 109 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
   Paint(Radii(0, 3.0000))
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
+rule 110 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
   Paint(BorderWidth(1.0000))
   Paint(Border(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
@@ -600,9 +627,9 @@ rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], i
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 103 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
+rule 111 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
+rule 112 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -610,15 +637,15 @@ rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 105 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
+rule 113 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.1382, g: 0.3476, b: 1.0000, a: 1.0000 }))
-rule 106 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
+rule 114 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 107 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
+rule 115 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 108 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
+rule 116 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.8550, g: 0.1441, b: 0.1119, a: 1.0000 }))
-rule 109 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
+rule 117 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
   Text(Style(Fonts(["Geist Mono"])))
   Text(Style(Size(12.0000)))
 # editor.style over base.theme, dark.theme, compact.theme
@@ -647,6 +674,10 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Icons(Left("\u{e06e}"))
   Icons(Search("\u{e151}"))
   Icons(Clear("\u{e1b2}"))
+  Icons(Minimize("\u{e11c}"))
+  Icons(Maximize("\u{e167}"))
+  Icons(Restore("\u{e09e}"))
+  Icons(Close("\u{e1b2}"))
 rule 2 Selector { kind: None, classes: ["window"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0070, g: 0.0075, b: 0.0091, a: 1.0000 }))
 rule 3 Selector { kind: None, classes: ["modal"], key: None, states: [], inside: None }
@@ -924,7 +955,30 @@ rule 51 Selector { kind: Some(List), classes: [], key: None, states: [], inside:
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 0.0392 }))
   Control(Mark(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 0.2196 }))
-rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
+rule 52 Selector { kind: None, classes: ["window-bar"], key: None, states: [], inside: None }
+  Layout(Gap(0, 0.0000))
+  Layout(Gap(1, 2.0000))
+  Layout(Padding(Start(6.0000)))
+  Layout(Padding(End(4.0000)))
+  Paint(Background(LinearColor { r: 0.0091, g: 0.0097, b: 0.0123, a: 1.0000 }))
+rule 53 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: None }
+  Text(Style(Weight(600.0000)))
+rule 54 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
+rule 55 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: None }
+  Paint(Radii(0, 5.0000))
+  Paint(Radii(1, 5.0000))
+  Paint(Radii(2, 5.0000))
+  Paint(Radii(3, 5.0000))
+rule 56 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
+rule 57 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
+rule 58 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Pressed], inside: None }
+  Paint(Background(LinearColor { r: 0.0388, g: 0.0417, b: 0.0512, a: 1.0000 }))
+rule 59 Selector { kind: Some(WindowButton), classes: ["close"], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.8550, g: 0.1441, b: 0.1119, a: 1.0000 }))
+rule 60 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
   Layout(Gap(0, 0.0000))
   Layout(Gap(1, 2.0000))
   Layout(Padding(Start(4.0000)))
@@ -932,7 +986,7 @@ rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], insi
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
   Paint(Background(LinearColor { r: 0.0091, g: 0.0097, b: 0.0123, a: 1.0000 }))
-rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
+rule 61 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
   Layout(Direction(Column))
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
@@ -948,7 +1002,7 @@ rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside:
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
+rule 62 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
   Layout(Margin(Start(4.0000)))
   Layout(Margin(End(4.0000)))
   Layout(Margin(Top(2.0000)))
@@ -956,7 +1010,7 @@ rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], in
   Layout(Size(0, Auto))
   Layout(Size(1, Pixels(1.0000)))
   Paint(Background(LinearColor { r: 0.0284, g: 0.0319, b: 0.0409, a: 1.0000 }))
-rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
+rule 63 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(2.0000)))
@@ -970,24 +1024,24 @@ rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], ins
   Control(Size(12.0000))
   Control(Track(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
   Control(Mark(LinearColor { r: 0.7913, g: 0.7991, b: 0.8308, a: 1.0000 }))
-rule 56 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
+rule 64 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
-rule 57 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
+rule 65 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
-rule 58 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
+rule 66 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 59 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 67 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
-rule 60 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 68 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
-rule 61 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 69 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 62 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 70 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
-rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
+rule 71 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(5.0000)))
   Layout(Padding(End(5.0000)))
   Layout(Padding(Top(2.0000)))
@@ -1001,13 +1055,13 @@ rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], insid
   Paint(Radii(3, 5.0000))
   Control(Size(12.0000))
   Control(Mark(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 64 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
+rule 72 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
-rule 65 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
+rule 73 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.0388, g: 0.0417, b: 0.0512, a: 1.0000 }))
-rule 66 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 74 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
+rule 75 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -1022,11 +1076,11 @@ rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], insi
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 68 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
+rule 76 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
   Text(Style(Size(11.0000)))
-rule 69 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
+rule 77 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
+rule 78 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -1044,15 +1098,15 @@ rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: []
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
   Control(Mark(LinearColor { r: 0.7913, g: 0.7991, b: 0.8308, a: 1.0000 }))
-rule 71 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 79 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 72 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
+rule 80 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.7835, g: 0.1170, b: 0.1022, a: 1.0000 }))
-rule 73 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
+rule 81 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.1500, g: 0.5776, b: 0.1845, a: 1.0000 }))
-rule 74 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
+rule 82 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.1022, g: 0.3278, b: 0.8632, a: 1.0000 }))
-rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
+rule 83 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
   Layout(Gap(0, 4.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(4.0000)))
@@ -1067,9 +1121,9 @@ rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], insi
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 76 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
+rule 84 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
-rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
+rule 85 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
   Layout(Gap(0, 2.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(10.0000)))
@@ -1084,7 +1138,7 @@ rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
+rule 86 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
   Layout(Gap(0, 6.0000))
   Layout(Gap(1, 6.0000))
   Layout(Padding(Start(10.0000)))
@@ -1099,9 +1153,9 @@ rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 79 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
+rule 87 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
+rule 88 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
   Layout(Margin(Start(0.0000)))
   Layout(Margin(End(0.0000)))
   Layout(Margin(Top(4.0000)))
@@ -1109,7 +1163,7 @@ rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, state
   Text(Style(Size(11.0000)))
   Text(Style(Weight(500.0000)))
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
+rule 89 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -1124,13 +1178,13 @@ rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [],
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 82 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
+rule 90 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.1070, g: 0.5841, b: 0.2542, a: 1.0000 }))
-rule 83 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
+rule 91 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.7835, g: 0.4452, b: 0.0723, a: 1.0000 }))
-rule 84 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
+rule 92 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.8550, g: 0.1441, b: 0.1119, a: 1.0000 }))
-rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 93 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(0.0000)))
@@ -1138,11 +1192,11 @@ rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 86 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 94 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Text(Color(LinearColor { r: 0.7913, g: 0.7991, b: 0.8308, a: 1.0000 }))
-rule 87 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 95 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
+rule 96 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(2.0000)))
@@ -1156,9 +1210,9 @@ rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], in
   Paint(Radii(3, 5.0000))
   Control(Size(12.0000))
   Control(Radius(3.0000))
-rule 89 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 97 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
+rule 98 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(6.0000)))
@@ -1171,10 +1225,10 @@ rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.4392 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 91 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
+rule 99 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
   Control(Radius(3.0000))
   Control(Fill(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
+rule 100 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(0.0000)))
@@ -1185,13 +1239,13 @@ rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], 
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 93 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
+rule 101 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.0280, g: 0.0303, b: 0.0380, a: 1.0000 }))
-rule 94 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
+rule 102 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
-rule 95 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
+rule 103 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
+rule 104 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -1200,22 +1254,22 @@ rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [],
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 97 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
+rule 105 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.7913, g: 0.7991, b: 0.8308, a: 1.0000 }))
-rule 98 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
+rule 106 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 99 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
+rule 107 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 100 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
+rule 108 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 101 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
+rule 109 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
   Paint(Radii(0, 3.0000))
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
+rule 110 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.2200 }))
   Paint(BorderWidth(1.0000))
   Paint(Border(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
@@ -1223,9 +1277,9 @@ rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], i
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 103 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
+rule 111 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.3231, g: 0.3419, b: 0.3916, a: 1.0000 }))
-rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
+rule 112 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -1233,15 +1287,15 @@ rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 105 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
+rule 113 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.1382, g: 0.3476, b: 1.0000, a: 1.0000 }))
-rule 106 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
+rule 114 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.1879, g: 0.4002, b: 1.0000, a: 1.0000 }))
-rule 107 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
+rule 115 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 108 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
+rule 116 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.8550, g: 0.1441, b: 0.1119, a: 1.0000 }))
-rule 109 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
+rule 117 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
   Text(Style(Fonts(["Geist Mono"])))
   Text(Style(Size(11.5000)))
 # editor.style over base.theme, light.theme
@@ -1270,6 +1324,10 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Icons(Left("\u{e06e}"))
   Icons(Search("\u{e151}"))
   Icons(Clear("\u{e1b2}"))
+  Icons(Minimize("\u{e11c}"))
+  Icons(Maximize("\u{e167}"))
+  Icons(Restore("\u{e09e}"))
+  Icons(Close("\u{e1b2}"))
 rule 2 Selector { kind: None, classes: ["window"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.8388, g: 0.8469, b: 0.8714, a: 1.0000 }))
 rule 3 Selector { kind: None, classes: ["modal"], key: None, states: [], inside: None }
@@ -1547,7 +1605,30 @@ rule 51 Selector { kind: Some(List), classes: [], key: None, states: [], inside:
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0392 }))
   Control(Mark(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.2000 }))
-rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
+rule 52 Selector { kind: None, classes: ["window-bar"], key: None, states: [], inside: None }
+  Layout(Gap(0, 0.0000))
+  Layout(Gap(1, 2.0000))
+  Layout(Padding(Start(8.0000)))
+  Layout(Padding(End(4.0000)))
+  Paint(Background(LinearColor { r: 0.8963, g: 0.9047, b: 0.9216, a: 1.0000 }))
+rule 53 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: None }
+  Text(Style(Weight(600.0000)))
+rule 54 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
+rule 55 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: None }
+  Paint(Radii(0, 5.0000))
+  Paint(Radii(1, 5.0000))
+  Paint(Radii(2, 5.0000))
+  Paint(Radii(3, 5.0000))
+rule 56 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
+rule 57 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
+rule 58 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Pressed], inside: None }
+  Paint(Background(LinearColor { r: 0.6559, g: 0.6698, b: 0.6980, a: 1.0000 }))
+rule 59 Selector { kind: Some(WindowButton), classes: ["close"], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.5776, g: 0.0395, b: 0.0252, a: 1.0000 }))
+rule 60 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
   Layout(Gap(0, 0.0000))
   Layout(Gap(1, 2.0000))
   Layout(Padding(Start(4.0000)))
@@ -1555,7 +1636,7 @@ rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], insi
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
   Paint(Background(LinearColor { r: 0.8963, g: 0.9047, b: 0.9216, a: 1.0000 }))
-rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
+rule 61 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
   Layout(Direction(Column))
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
@@ -1571,7 +1652,7 @@ rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside:
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
+rule 62 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
   Layout(Margin(Start(4.0000)))
   Layout(Margin(End(4.0000)))
   Layout(Margin(Top(2.0000)))
@@ -1579,7 +1660,7 @@ rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], in
   Layout(Size(0, Auto))
   Layout(Size(1, Pixels(1.0000)))
   Paint(Background(LinearColor { r: 0.6514, g: 0.6724, b: 0.7157, a: 1.0000 }))
-rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
+rule 63 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -1593,24 +1674,24 @@ rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], ins
   Control(Size(14.0000))
   Control(Track(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
   Control(Mark(LinearColor { r: 0.0116, g: 0.0123, b: 0.0152, a: 1.0000 }))
-rule 56 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
+rule 64 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
-rule 57 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
+rule 65 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
-rule 58 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
+rule 66 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 59 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 67 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
   Layout(Padding(Bottom(4.0000)))
-rule 60 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 68 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
-rule 61 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 69 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 62 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 70 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
-rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
+rule 71 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -1624,13 +1705,13 @@ rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], insid
   Paint(Radii(3, 5.0000))
   Control(Size(14.0000))
   Control(Mark(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 64 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
+rule 72 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
-rule 65 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
+rule 73 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.6559, g: 0.6698, b: 0.6980, a: 1.0000 }))
-rule 66 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 74 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
+rule 75 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
@@ -1645,11 +1726,11 @@ rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], insi
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 68 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
+rule 76 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
   Text(Style(Size(11.5000)))
-rule 69 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
+rule 77 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
+rule 78 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
@@ -1667,15 +1748,15 @@ rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: []
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
   Control(Mark(LinearColor { r: 0.0116, g: 0.0123, b: 0.0152, a: 1.0000 }))
-rule 71 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 79 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 72 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
+rule 80 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.5776, g: 0.0395, b: 0.0252, a: 1.0000 }))
-rule 73 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
+rule 81 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.0273, g: 0.2542, b: 0.0908, a: 1.0000 }))
-rule 74 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
+rule 82 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.0284, g: 0.1590, b: 0.6308, a: 1.0000 }))
-rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
+rule 83 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
   Layout(Gap(0, 4.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(4.0000)))
@@ -1690,9 +1771,9 @@ rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], insi
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 76 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
+rule 84 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
-rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
+rule 85 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
   Layout(Gap(0, 2.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(12.0000)))
@@ -1707,7 +1788,7 @@ rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
+rule 86 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
   Layout(Gap(0, 8.0000))
   Layout(Gap(1, 8.0000))
   Layout(Padding(Start(12.0000)))
@@ -1722,9 +1803,9 @@ rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 79 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
+rule 87 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
+rule 88 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
   Layout(Margin(Start(0.0000)))
   Layout(Margin(End(0.0000)))
   Layout(Margin(Top(4.0000)))
@@ -1732,7 +1813,7 @@ rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, state
   Text(Style(Size(11.5000)))
   Text(Style(Weight(500.0000)))
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
+rule 89 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -1747,13 +1828,13 @@ rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [],
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 82 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
+rule 90 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.0273, g: 0.2542, b: 0.0908, a: 1.0000 }))
-rule 83 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
+rule 91 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.4342, g: 0.1946, b: 0.0060, a: 1.0000 }))
-rule 84 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
+rule 92 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.5776, g: 0.0395, b: 0.0252, a: 1.0000 }))
-rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 93 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(0.0000)))
@@ -1761,11 +1842,11 @@ rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 86 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 94 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Text(Color(LinearColor { r: 0.0116, g: 0.0123, b: 0.0152, a: 1.0000 }))
-rule 87 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 95 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
+rule 96 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(2.0000)))
@@ -1779,9 +1860,9 @@ rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], in
   Paint(Radii(3, 5.0000))
   Control(Size(14.0000))
   Control(Radius(3.0000))
-rule 89 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 97 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
+rule 98 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(8.0000)))
@@ -1794,10 +1875,10 @@ rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 91 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
+rule 99 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
   Control(Radius(3.0000))
   Control(Fill(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
+rule 100 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(0.0000)))
@@ -1808,13 +1889,13 @@ rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], 
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 93 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
+rule 101 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
-rule 94 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
+rule 102 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
-rule 95 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
+rule 103 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
+rule 104 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -1823,22 +1904,22 @@ rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [],
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 97 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
+rule 105 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.0116, g: 0.0123, b: 0.0152, a: 1.0000 }))
-rule 98 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
+rule 106 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 99 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
+rule 107 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 100 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
+rule 108 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 101 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
+rule 109 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
   Paint(Radii(0, 3.0000))
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
+rule 110 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
   Paint(BorderWidth(1.0000))
   Paint(Border(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
@@ -1846,9 +1927,9 @@ rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], i
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 103 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
+rule 111 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
+rule 112 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -1856,15 +1937,15 @@ rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 105 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
+rule 113 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.0467, g: 0.2053, b: 0.8516, a: 1.0000 }))
-rule 106 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
+rule 114 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 107 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
+rule 115 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 108 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
+rule 116 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.5776, g: 0.0395, b: 0.0252, a: 1.0000 }))
-rule 109 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
+rule 117 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
   Text(Style(Fonts(["Geist Mono"])))
   Text(Style(Size(12.0000)))
 # editor.style over base.theme, light.theme, compact.theme
@@ -1893,6 +1974,10 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Icons(Left("\u{e06e}"))
   Icons(Search("\u{e151}"))
   Icons(Clear("\u{e1b2}"))
+  Icons(Minimize("\u{e11c}"))
+  Icons(Maximize("\u{e167}"))
+  Icons(Restore("\u{e09e}"))
+  Icons(Close("\u{e1b2}"))
 rule 2 Selector { kind: None, classes: ["window"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.8388, g: 0.8469, b: 0.8714, a: 1.0000 }))
 rule 3 Selector { kind: None, classes: ["modal"], key: None, states: [], inside: None }
@@ -2170,7 +2255,30 @@ rule 51 Selector { kind: Some(List), classes: [], key: None, states: [], inside:
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0392 }))
   Control(Mark(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.2000 }))
-rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
+rule 52 Selector { kind: None, classes: ["window-bar"], key: None, states: [], inside: None }
+  Layout(Gap(0, 0.0000))
+  Layout(Gap(1, 2.0000))
+  Layout(Padding(Start(6.0000)))
+  Layout(Padding(End(4.0000)))
+  Paint(Background(LinearColor { r: 0.8963, g: 0.9047, b: 0.9216, a: 1.0000 }))
+rule 53 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: None }
+  Text(Style(Weight(600.0000)))
+rule 54 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
+rule 55 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: None }
+  Paint(Radii(0, 5.0000))
+  Paint(Radii(1, 5.0000))
+  Paint(Radii(2, 5.0000))
+  Paint(Radii(3, 5.0000))
+rule 56 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
+rule 57 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
+rule 58 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Pressed], inside: None }
+  Paint(Background(LinearColor { r: 0.6559, g: 0.6698, b: 0.6980, a: 1.0000 }))
+rule 59 Selector { kind: Some(WindowButton), classes: ["close"], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.5776, g: 0.0395, b: 0.0252, a: 1.0000 }))
+rule 60 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
   Layout(Gap(0, 0.0000))
   Layout(Gap(1, 2.0000))
   Layout(Padding(Start(4.0000)))
@@ -2178,7 +2286,7 @@ rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], insi
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
   Paint(Background(LinearColor { r: 0.8963, g: 0.9047, b: 0.9216, a: 1.0000 }))
-rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
+rule 61 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
   Layout(Direction(Column))
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
@@ -2194,7 +2302,7 @@ rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside:
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
+rule 62 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
   Layout(Margin(Start(4.0000)))
   Layout(Margin(End(4.0000)))
   Layout(Margin(Top(2.0000)))
@@ -2202,7 +2310,7 @@ rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], in
   Layout(Size(0, Auto))
   Layout(Size(1, Pixels(1.0000)))
   Paint(Background(LinearColor { r: 0.6514, g: 0.6724, b: 0.7157, a: 1.0000 }))
-rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
+rule 63 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(2.0000)))
@@ -2216,24 +2324,24 @@ rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], ins
   Control(Size(12.0000))
   Control(Track(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
   Control(Mark(LinearColor { r: 0.0116, g: 0.0123, b: 0.0152, a: 1.0000 }))
-rule 56 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
+rule 64 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
-rule 57 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
+rule 65 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
-rule 58 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
+rule 66 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 59 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 67 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
-rule 60 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 68 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
-rule 61 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 69 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 62 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 70 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
-rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
+rule 71 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(5.0000)))
   Layout(Padding(End(5.0000)))
   Layout(Padding(Top(2.0000)))
@@ -2247,13 +2355,13 @@ rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], insid
   Paint(Radii(3, 5.0000))
   Control(Size(12.0000))
   Control(Mark(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 64 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
+rule 72 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
-rule 65 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
+rule 73 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.6559, g: 0.6698, b: 0.6980, a: 1.0000 }))
-rule 66 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 74 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
+rule 75 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -2268,11 +2376,11 @@ rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], insi
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 68 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
+rule 76 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
   Text(Style(Size(11.0000)))
-rule 69 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
+rule 77 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
+rule 78 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -2290,15 +2398,15 @@ rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: []
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
   Control(Mark(LinearColor { r: 0.0116, g: 0.0123, b: 0.0152, a: 1.0000 }))
-rule 71 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 79 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 72 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
+rule 80 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.5776, g: 0.0395, b: 0.0252, a: 1.0000 }))
-rule 73 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
+rule 81 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.0273, g: 0.2542, b: 0.0908, a: 1.0000 }))
-rule 74 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
+rule 82 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.0284, g: 0.1590, b: 0.6308, a: 1.0000 }))
-rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
+rule 83 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
   Layout(Gap(0, 4.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(4.0000)))
@@ -2313,9 +2421,9 @@ rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], insi
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 76 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
+rule 84 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
-rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
+rule 85 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
   Layout(Gap(0, 2.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(10.0000)))
@@ -2330,7 +2438,7 @@ rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
+rule 86 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
   Layout(Gap(0, 6.0000))
   Layout(Gap(1, 6.0000))
   Layout(Padding(Start(10.0000)))
@@ -2345,9 +2453,9 @@ rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 79 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
+rule 87 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
+rule 88 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
   Layout(Margin(Start(0.0000)))
   Layout(Margin(End(0.0000)))
   Layout(Margin(Top(4.0000)))
@@ -2355,7 +2463,7 @@ rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, state
   Text(Style(Size(11.0000)))
   Text(Style(Weight(500.0000)))
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
+rule 89 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -2370,13 +2478,13 @@ rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [],
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 82 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
+rule 90 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.0273, g: 0.2542, b: 0.0908, a: 1.0000 }))
-rule 83 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
+rule 91 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.4342, g: 0.1946, b: 0.0060, a: 1.0000 }))
-rule 84 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
+rule 92 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.5776, g: 0.0395, b: 0.0252, a: 1.0000 }))
-rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 93 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(0.0000)))
@@ -2384,11 +2492,11 @@ rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 86 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 94 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Text(Color(LinearColor { r: 0.0116, g: 0.0123, b: 0.0152, a: 1.0000 }))
-rule 87 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 95 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
+rule 96 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(2.0000)))
@@ -2402,9 +2510,9 @@ rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], in
   Paint(Radii(3, 5.0000))
   Control(Size(12.0000))
   Control(Radius(3.0000))
-rule 89 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 97 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
+rule 98 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(6.0000)))
@@ -2417,10 +2525,10 @@ rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0103, g: 0.0137, b: 0.0273, a: 0.1804 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 91 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
+rule 99 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
   Control(Radius(3.0000))
   Control(Fill(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
+rule 100 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(0.0000)))
@@ -2431,13 +2539,13 @@ rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], 
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 93 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
+rule 101 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.7263, g: 0.7411, b: 0.7712, a: 1.0000 }))
-rule 94 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
+rule 102 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
-rule 95 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
+rule 103 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
+rule 104 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -2446,22 +2554,22 @@ rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [],
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 97 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
+rule 105 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.0116, g: 0.0123, b: 0.0152, a: 1.0000 }))
-rule 98 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
+rule 106 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 99 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
+rule 107 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 100 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
+rule 108 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 101 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
+rule 109 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
   Paint(Radii(0, 3.0000))
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
+rule 110 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 0.1800 }))
   Paint(BorderWidth(1.0000))
   Paint(Border(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
@@ -2469,9 +2577,9 @@ rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], i
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 103 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
+rule 111 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.1119, g: 0.1248, b: 0.1529, a: 1.0000 }))
-rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
+rule 112 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -2479,15 +2587,15 @@ rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 105 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
+rule 113 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.0467, g: 0.2053, b: 0.8516, a: 1.0000 }))
-rule 106 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
+rule 114 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 0.0423, g: 0.1943, b: 0.8237, a: 1.0000 }))
-rule 107 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
+rule 115 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 108 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
+rule 116 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.5776, g: 0.0395, b: 0.0252, a: 1.0000 }))
-rule 109 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
+rule 117 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
   Text(Style(Fonts(["Geist Mono"])))
   Text(Style(Size(11.5000)))
 # editor.style over base.theme, contrast.theme
@@ -2516,6 +2624,10 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Icons(Left("\u{e06e}"))
   Icons(Search("\u{e151}"))
   Icons(Clear("\u{e1b2}"))
+  Icons(Minimize("\u{e11c}"))
+  Icons(Maximize("\u{e167}"))
+  Icons(Restore("\u{e09e}"))
+  Icons(Close("\u{e1b2}"))
 rule 2 Selector { kind: None, classes: ["window"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 1.0000 }))
 rule 3 Selector { kind: None, classes: ["modal"], key: None, states: [], inside: None }
@@ -2793,7 +2905,30 @@ rule 51 Selector { kind: Some(List), classes: [], key: None, states: [], inside:
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 0.1216 }))
   Control(Mark(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 0.6000 }))
-rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
+rule 52 Selector { kind: None, classes: ["window-bar"], key: None, states: [], inside: None }
+  Layout(Gap(0, 0.0000))
+  Layout(Gap(1, 2.0000))
+  Layout(Padding(Start(8.0000)))
+  Layout(Padding(End(4.0000)))
+  Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 1.0000 }))
+rule 53 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: None }
+  Text(Style(Weight(600.0000)))
+rule 54 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
+rule 55 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: None }
+  Paint(Radii(0, 5.0000))
+  Paint(Radii(1, 5.0000))
+  Paint(Radii(2, 5.0000))
+  Paint(Radii(3, 5.0000))
+rule 56 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
+rule 57 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
+rule 58 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Pressed], inside: None }
+  Paint(Background(LinearColor { r: 0.0742, g: 0.0742, b: 0.0742, a: 1.0000 }))
+rule 59 Selector { kind: Some(WindowButton), classes: ["close"], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 1.0000, g: 0.1946, b: 0.1559, a: 1.0000 }))
+rule 60 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
   Layout(Gap(0, 0.0000))
   Layout(Gap(1, 2.0000))
   Layout(Padding(Start(4.0000)))
@@ -2801,7 +2936,7 @@ rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], insi
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 1.0000 }))
-rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
+rule 61 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
   Layout(Direction(Column))
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
@@ -2817,7 +2952,7 @@ rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside:
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
+rule 62 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
   Layout(Margin(Start(4.0000)))
   Layout(Margin(End(4.0000)))
   Layout(Margin(Top(2.0000)))
@@ -2825,7 +2960,7 @@ rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], in
   Layout(Size(0, Auto))
   Layout(Size(1, Pixels(1.0000)))
   Paint(Background(LinearColor { r: 0.4793, g: 0.4793, b: 0.4793, a: 1.0000 }))
-rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
+rule 63 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -2839,24 +2974,24 @@ rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], ins
   Control(Size(14.0000))
   Control(Track(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
   Control(Mark(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 56 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
+rule 64 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
-rule 57 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
+rule 65 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
-rule 58 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
+rule 66 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 59 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 67 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
   Layout(Padding(Bottom(4.0000)))
-rule 60 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 68 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
-rule 61 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 69 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 62 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 70 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
-rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
+rule 71 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -2870,13 +3005,13 @@ rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], insid
   Paint(Radii(3, 5.0000))
   Control(Size(14.0000))
   Control(Mark(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 64 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
+rule 72 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
-rule 65 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
+rule 73 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.0742, g: 0.0742, b: 0.0742, a: 1.0000 }))
-rule 66 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 74 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
+rule 75 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
@@ -2891,11 +3026,11 @@ rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], insi
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 68 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
+rule 76 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
   Text(Style(Size(11.5000)))
-rule 69 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
+rule 77 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
+rule 78 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(4.0000)))
@@ -2913,15 +3048,15 @@ rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: []
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
   Control(Mark(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 71 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 79 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 72 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
+rule 80 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 1.0000, g: 0.1946, b: 0.1559, a: 1.0000 }))
-rule 73 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
+rule 81 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.2016, g: 0.8714, b: 0.3916, a: 1.0000 }))
-rule 74 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
+rule 82 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.1946, g: 0.4793, b: 1.0000, a: 1.0000 }))
-rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
+rule 83 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
   Layout(Gap(0, 4.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(4.0000)))
@@ -2936,9 +3071,9 @@ rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], insi
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 76 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
+rule 84 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
-rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
+rule 85 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
   Layout(Gap(0, 2.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(12.0000)))
@@ -2953,7 +3088,7 @@ rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
+rule 86 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
   Layout(Gap(0, 8.0000))
   Layout(Gap(1, 8.0000))
   Layout(Padding(Start(12.0000)))
@@ -2968,9 +3103,9 @@ rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 79 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
+rule 87 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
+rule 88 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
   Layout(Margin(Start(0.0000)))
   Layout(Margin(End(0.0000)))
   Layout(Margin(Top(4.0000)))
@@ -2978,7 +3113,7 @@ rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, state
   Text(Style(Size(11.5000)))
   Text(Style(Weight(500.0000)))
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
+rule 89 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -2993,13 +3128,13 @@ rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [],
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 82 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
+rule 90 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.2016, g: 0.8714, b: 0.3916, a: 1.0000 }))
-rule 83 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
+rule 91 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 0.6376, b: 0.1329, a: 1.0000 }))
-rule 84 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
+rule 92 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 0.1946, b: 0.1559, a: 1.0000 }))
-rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 93 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(0.0000)))
@@ -3007,11 +3142,11 @@ rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 86 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 94 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Text(Color(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 87 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 95 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
+rule 96 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(2.0000)))
@@ -3025,9 +3160,9 @@ rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], in
   Paint(Radii(3, 5.0000))
   Control(Size(14.0000))
   Control(Radius(3.0000))
-rule 89 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 97 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
+rule 98 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
   Layout(Padding(Start(8.0000)))
   Layout(Padding(End(8.0000)))
   Layout(Padding(Top(8.0000)))
@@ -3040,10 +3175,10 @@ rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 91 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
+rule 99 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
   Control(Radius(3.0000))
   Control(Fill(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
+rule 100 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(0.0000)))
@@ -3054,13 +3189,13 @@ rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], 
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 93 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
+rule 101 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
-rule 94 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
+rule 102 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
-rule 95 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
+rule 103 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
+rule 104 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -3069,22 +3204,22 @@ rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [],
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 97 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
+rule 105 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 98 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
+rule 106 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 99 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
+rule 107 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 100 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
+rule 108 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 101 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
+rule 109 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
   Paint(Radii(0, 3.0000))
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
+rule 110 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
   Paint(BorderWidth(1.0000))
   Paint(Border(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
@@ -3092,9 +3227,9 @@ rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], i
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 103 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
+rule 111 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
+rule 112 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -3102,15 +3237,15 @@ rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 105 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
+rule 113 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 1.0000 }))
-rule 106 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
+rule 114 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 107 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
+rule 115 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 108 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
+rule 116 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 1.0000, g: 0.1946, b: 0.1559, a: 1.0000 }))
-rule 109 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
+rule 117 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
   Text(Style(Fonts(["Geist Mono"])))
   Text(Style(Size(12.0000)))
 # editor.style over base.theme, contrast.theme, compact.theme
@@ -3139,6 +3274,10 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Icons(Left("\u{e06e}"))
   Icons(Search("\u{e151}"))
   Icons(Clear("\u{e1b2}"))
+  Icons(Minimize("\u{e11c}"))
+  Icons(Maximize("\u{e167}"))
+  Icons(Restore("\u{e09e}"))
+  Icons(Close("\u{e1b2}"))
 rule 2 Selector { kind: None, classes: ["window"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 1.0000 }))
 rule 3 Selector { kind: None, classes: ["modal"], key: None, states: [], inside: None }
@@ -3416,7 +3555,30 @@ rule 51 Selector { kind: Some(List), classes: [], key: None, states: [], inside:
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 0.1216 }))
   Control(Mark(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 0.6000 }))
-rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
+rule 52 Selector { kind: None, classes: ["window-bar"], key: None, states: [], inside: None }
+  Layout(Gap(0, 0.0000))
+  Layout(Gap(1, 2.0000))
+  Layout(Padding(Start(6.0000)))
+  Layout(Padding(End(4.0000)))
+  Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 1.0000 }))
+rule 53 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: None }
+  Text(Style(Weight(600.0000)))
+rule 54 Selector { kind: Some(Label), classes: ["window-title"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
+rule 55 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: None }
+  Paint(Radii(0, 5.0000))
+  Paint(Radii(1, 5.0000))
+  Paint(Radii(2, 5.0000))
+  Paint(Radii(3, 5.0000))
+rule 56 Selector { kind: Some(WindowButton), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("inactive") }) }
+  Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
+rule 57 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
+rule 58 Selector { kind: Some(WindowButton), classes: [], key: None, states: [Pressed], inside: None }
+  Paint(Background(LinearColor { r: 0.0742, g: 0.0742, b: 0.0742, a: 1.0000 }))
+rule 59 Selector { kind: Some(WindowButton), classes: ["close"], key: None, states: [Hovered], inside: None }
+  Paint(Background(LinearColor { r: 1.0000, g: 0.1946, b: 0.1559, a: 1.0000 }))
+rule 60 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], inside: None }
   Layout(Gap(0, 0.0000))
   Layout(Gap(1, 2.0000))
   Layout(Padding(Start(4.0000)))
@@ -3424,7 +3586,7 @@ rule 52 Selector { kind: Some(MenuBar), classes: [], key: None, states: [], insi
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 1.0000 }))
-rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
+rule 61 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
   Layout(Direction(Column))
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
@@ -3440,7 +3602,7 @@ rule 53 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside:
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
+rule 62 Selector { kind: None, classes: ["separator"], key: None, states: [], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
   Layout(Margin(Start(4.0000)))
   Layout(Margin(End(4.0000)))
   Layout(Margin(Top(2.0000)))
@@ -3448,7 +3610,7 @@ rule 54 Selector { kind: None, classes: ["separator"], key: None, states: [], in
   Layout(Size(0, Auto))
   Layout(Size(1, Pixels(1.0000)))
   Paint(Background(LinearColor { r: 0.4793, g: 0.4793, b: 0.4793, a: 1.0000 }))
-rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
+rule 63 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(2.0000)))
@@ -3462,24 +3624,24 @@ rule 55 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], ins
   Control(Size(12.0000))
   Control(Track(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
   Control(Mark(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 56 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
+rule 64 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Focused], inside: None }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
-rule 57 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
+rule 65 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
-rule 58 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
+rule 66 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Disabled], inside: None }
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 59 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 67 Selector { kind: Some(MenuItem), classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(2.0000)))
   Layout(Padding(Bottom(2.0000)))
-rule 60 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 68 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Hovered], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
-rule 61 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 69 Selector { kind: Some(MenuItem), classes: [], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 62 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
+rule 70 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Expanded], inside: Some(Ancestor { kind: Some(MenuBar), class: None }) }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
-rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
+rule 71 Selector { kind: Some(Choice), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(5.0000)))
   Layout(Padding(End(5.0000)))
   Layout(Padding(Top(2.0000)))
@@ -3493,13 +3655,13 @@ rule 63 Selector { kind: Some(Choice), classes: [], key: None, states: [], insid
   Paint(Radii(3, 5.0000))
   Control(Size(12.0000))
   Control(Mark(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 64 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
+rule 72 Selector { kind: Some(Choice), classes: [], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
-rule 65 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
+rule 73 Selector { kind: Some(Choice), classes: [], key: None, states: [Expanded], inside: None }
   Paint(Background(LinearColor { r: 0.0742, g: 0.0742, b: 0.0742, a: 1.0000 }))
-rule 66 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 74 Selector { kind: Some(Choice), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
+rule 75 Selector { kind: None, classes: ["tooltip"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -3514,11 +3676,11 @@ rule 67 Selector { kind: None, classes: ["tooltip"], key: None, states: [], insi
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 68 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
+rule 76 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("tooltip") }) }
   Text(Style(Size(11.0000)))
-rule 69 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
+rule 77 Selector { kind: Some(Label), classes: ["tooltip-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
+rule 78 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(4.0000)))
@@ -3536,15 +3698,15 @@ rule 70 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: []
   Control(Radius(3.0000))
   Control(Track(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
   Control(Mark(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 71 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 79 Selector { kind: Some(FloatingPanel), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 72 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
+rule 80 Selector { kind: Some(NumberField), classes: ["axis-x"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 1.0000, g: 0.1946, b: 0.1559, a: 1.0000 }))
-rule 73 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
+rule 81 Selector { kind: Some(NumberField), classes: ["axis-y"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.2016, g: 0.8714, b: 0.3916, a: 1.0000 }))
-rule 74 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
+rule 82 Selector { kind: Some(NumberField), classes: ["axis-z"], key: None, states: [], inside: None }
   Control(Mark(LinearColor { r: 0.1946, g: 0.4793, b: 1.0000, a: 1.0000 }))
-rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
+rule 83 Selector { kind: None, classes: ["palette"], key: None, states: [], inside: None }
   Layout(Gap(0, 4.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(4.0000)))
@@ -3559,9 +3721,9 @@ rule 75 Selector { kind: None, classes: ["palette"], key: None, states: [], insi
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 76 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
+rule 84 Selector { kind: Some(MenuItem), classes: [], key: None, states: [Selected], inside: Some(Ancestor { kind: None, class: Some("palette") }) }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
-rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
+rule 85 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside: None }
   Layout(Gap(0, 2.0000))
   Layout(Gap(1, 0.0000))
   Layout(Padding(Start(10.0000)))
@@ -3576,7 +3738,7 @@ rule 77 Selector { kind: None, classes: ["sheet"], key: None, states: [], inside
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
+rule 86 Selector { kind: None, classes: ["dialog"], key: None, states: [], inside: None }
   Layout(Gap(0, 6.0000))
   Layout(Gap(1, 6.0000))
   Layout(Padding(Start(10.0000)))
@@ -3591,9 +3753,9 @@ rule 78 Selector { kind: None, classes: ["dialog"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 79 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
+rule 87 Selector { kind: Some(Label), classes: ["sheet-title"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
+rule 88 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, states: [], inside: None }
   Layout(Margin(Start(0.0000)))
   Layout(Margin(End(0.0000)))
   Layout(Margin(Top(4.0000)))
@@ -3601,7 +3763,7 @@ rule 80 Selector { kind: Some(Label), classes: ["sheet-scope"], key: None, state
   Text(Style(Size(11.0000)))
   Text(Style(Weight(500.0000)))
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
+rule 89 Selector { kind: None, classes: ["notification"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(4.0000)))
@@ -3616,13 +3778,13 @@ rule 81 Selector { kind: None, classes: ["notification"], key: None, states: [],
   Paint(Radii(2, 5.0000))
   Paint(Radii(3, 5.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 82 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
+rule 90 Selector { kind: None, classes: ["notification", "success"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 0.2016, g: 0.8714, b: 0.3916, a: 1.0000 }))
-rule 83 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
+rule 91 Selector { kind: None, classes: ["notification", "warning"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 0.6376, b: 0.1329, a: 1.0000 }))
-rule 84 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
+rule 92 Selector { kind: None, classes: ["notification", "error"], key: None, states: [], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 0.1946, b: 0.1559, a: 1.0000 }))
-rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 93 Selector { kind: Some(Button), classes: ["close"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(0.0000)))
@@ -3630,11 +3792,11 @@ rule 85 Selector { kind: Some(Button), classes: ["close"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 86 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 94 Selector { kind: Some(Button), classes: ["close"], key: None, states: [Hovered], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Text(Color(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 87 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
+rule 95 Selector { kind: Some(Button), classes: ["close"], key: None, states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("notification") }) }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
+rule 96 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], inside: None }
   Layout(Padding(Start(2.0000)))
   Layout(Padding(End(2.0000)))
   Layout(Padding(Top(2.0000)))
@@ -3648,9 +3810,9 @@ rule 88 Selector { kind: Some(ColorWell), classes: [], key: None, states: [], in
   Paint(Radii(3, 5.0000))
   Control(Size(12.0000))
   Control(Radius(3.0000))
-rule 89 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
+rule 97 Selector { kind: Some(ColorWell), classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
+rule 98 Selector { kind: None, classes: ["picker"], key: None, states: [], inside: None }
   Layout(Padding(Start(6.0000)))
   Layout(Padding(End(6.0000)))
   Layout(Padding(Top(6.0000)))
@@ -3663,10 +3825,10 @@ rule 90 Selector { kind: None, classes: ["picker"], key: None, states: [], insid
   Paint(Radii(2, 8.0000))
   Paint(Radii(3, 8.0000))
   Paint(Shadow(Some(Shadow { color: LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }, offset: [0.0000, 6.0000], blur: 18.0000, spread: 0.0000 })))
-rule 91 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
+rule 99 Selector { kind: Some(ColorPart), classes: [], key: None, states: [], inside: None }
   Control(Radius(3.0000))
   Control(Fill(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
+rule 100 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], inside: None }
   Layout(Padding(Start(4.0000)))
   Layout(Padding(End(4.0000)))
   Layout(Padding(Top(0.0000)))
@@ -3677,13 +3839,13 @@ rule 92 Selector { kind: Some(Button), classes: ["row"], key: None, states: [], 
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 93 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
+rule 101 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Hovered], inside: None }
   Paint(Background(LinearColor { r: 0.0331, g: 0.0331, b: 0.0331, a: 1.0000 }))
-rule 94 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
+rule 102 Selector { kind: Some(Button), classes: ["row"], key: None, states: [Selected], inside: None }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
-rule 95 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
+rule 103 Selector { kind: Some(Button), classes: ["row"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
+rule 104 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -3692,22 +3854,22 @@ rule 96 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [],
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 97 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
+rule 105 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 98 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
+rule 106 Selector { kind: Some(Button), classes: ["mark"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 99 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
+rule 107 Selector { kind: Some(Button), classes: ["row", "hidden"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 100 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
+rule 108 Selector { kind: Some(Label), classes: ["icon"], key: None, states: [], inside: None }
   Text(Style(Fonts(["lucide"])))
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 101 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
+rule 109 Selector { kind: None, classes: ["drop-line"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
   Paint(Radii(0, 3.0000))
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
+rule 110 Selector { kind: None, classes: ["drop-into"], key: None, states: [], inside: None }
   Paint(Background(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 0.3500 }))
   Paint(BorderWidth(1.0000))
   Paint(Border(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
@@ -3715,9 +3877,9 @@ rule 102 Selector { kind: None, classes: ["drop-into"], key: None, states: [], i
   Paint(Radii(1, 3.0000))
   Paint(Radii(2, 3.0000))
   Paint(Radii(3, 3.0000))
-rule 103 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
+rule 111 Selector { kind: Some(Button), classes: ["row", "undone"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 0.7454, g: 0.7454, b: 0.7454, a: 1.0000 }))
-rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
+rule 112 Selector { kind: Some(Button), classes: ["link"], key: None, states: [], inside: None }
   Layout(Padding(Start(0.0000)))
   Layout(Padding(End(0.0000)))
   Layout(Padding(Top(0.0000)))
@@ -3725,15 +3887,15 @@ rule 104 Selector { kind: Some(Button), classes: ["link"], key: None, states: []
   Paint(Background(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Paint(Border(LinearColor { r: 0.0000, g: 0.0000, b: 0.0000, a: 0.0000 }))
   Text(Color(LinearColor { r: 0.0723, g: 0.2664, b: 1.0000, a: 1.0000 }))
-rule 105 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
+rule 113 Selector { kind: Some(Button), classes: ["link"], key: None, states: [Hovered], inside: None }
   Text(Color(LinearColor { r: 0.2255, g: 0.4369, b: 1.0000, a: 1.0000 }))
-rule 106 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
+rule 114 Selector { kind: Some(Button), classes: ["link"], key: None, states: [FocusVisible], inside: None }
   Paint(Border(LinearColor { r: 1.0000, g: 1.0000, b: 1.0000, a: 1.0000 }))
-rule 107 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
+rule 115 Selector { kind: Some(Label), classes: ["heading"], key: None, states: [], inside: None }
   Text(Style(Weight(600.0000)))
-rule 108 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
+rule 116 Selector { kind: Some(Label), classes: ["error"], key: None, states: [], inside: None }
   Text(Color(LinearColor { r: 1.0000, g: 0.1946, b: 0.1559, a: 1.0000 }))
-rule 109 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
+rule 117 Selector { kind: None, classes: ["fixed"], key: None, states: [], inside: None }
   Text(Style(Fonts(["Geist Mono"])))
   Text(Style(Size(11.5000)))
 # interface.style over example dark.theme

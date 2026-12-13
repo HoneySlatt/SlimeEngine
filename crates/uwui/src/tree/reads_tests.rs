@@ -53,8 +53,8 @@ use super::{
     RootSettings, Ui, Units, kind_name,
 };
 use crate::display::{DisplayList, ImageKey, Primitive};
-use crate::host::TargetId;
 use crate::host::TargetSize;
+use crate::host::{TargetId, WindowButton};
 use crate::look::{self, FIXED_FAMILY, ICON_FAMILY, TEXT_FAMILY};
 use crate::style::{Dimension, FlexDirection, Sides, Style, StyleDeclaration};
 use crate::text::Fonts;
@@ -88,7 +88,7 @@ struct Leaf {
 /// The leaves that vary by kind. The text's style stands for nine leaves, of which its fonts, its
 /// size and its weight are tried beside its color: any of them changing the drawing counts as
 /// `text`.
-const LEAVES: [Leaf; 17] = [
+const LEAVES: [Leaf; 21] = [
     Leaf {
         path: "text.color",
         group: "text",
@@ -174,6 +174,26 @@ const LEAVES: [Leaf; 17] = [
         group: "icons.clear",
         change: |style| style.icons.clear = glyph("trash"),
     },
+    Leaf {
+        path: "icons.minimize",
+        group: "icons.minimize",
+        change: |style| style.icons.minimize = glyph("arrow-down"),
+    },
+    Leaf {
+        path: "icons.maximize",
+        group: "icons.maximize",
+        change: |style| style.icons.maximize = glyph("arrow-up"),
+    },
+    Leaf {
+        path: "icons.restore",
+        group: "icons.restore",
+        change: |style| style.icons.restore = glyph("star"),
+    },
+    Leaf {
+        path: "icons.close",
+        group: "icons.close",
+        change: |style| style.icons.close = glyph("trash"),
+    },
 ];
 
 /// One leaf of each part that every kind reads, which no drawing is compared for: only
@@ -224,6 +244,10 @@ pub(super) fn base_style() -> Style {
     style.icons.left = glyph("chevron-left");
     style.icons.search = glyph("search");
     style.icons.clear = glyph("x");
+    style.icons.minimize = glyph("minus");
+    style.icons.maximize = glyph("square");
+    style.icons.restore = glyph("copy");
+    style.icons.close = glyph("x");
     style.paint.backdrop = srgb(0x102030);
     style
 }
@@ -294,6 +318,22 @@ fn configuration(
         icons: true,
         show,
     }
+}
+
+/// A window's `button`, restoring its window if `restore`, alone on `root`.
+fn window_button(
+    ui: &mut Ui,
+    root: ElementId,
+    leaves: &Style,
+    button: WindowButton,
+    restore: bool,
+) -> ElementId {
+    alone(
+        ui,
+        root,
+        Element::of(Kind::WindowButton { button, restore })
+            .style(|s| s.with_style(&sized(leaves, 28.0, 28.0))),
+    )
 }
 
 /// A configuration whose subject is given no font of icons.
@@ -870,6 +910,20 @@ pub(super) fn configurations(kind: KindName) -> Vec<Configuration> {
             }),
             configuration("a segment not chosen", |ui, root, leaves| {
                 segment(ui, root, leaves, 1)
+            }),
+        ],
+        KindName::WindowButton => vec![
+            configuration("a window's button of minimizing", |ui, root, leaves| {
+                window_button(ui, root, leaves, WindowButton::Minimize, false)
+            }),
+            configuration("a window's button of maximizing", |ui, root, leaves| {
+                window_button(ui, root, leaves, WindowButton::Maximize, false)
+            }),
+            configuration("a window's button of restoring", |ui, root, leaves| {
+                window_button(ui, root, leaves, WindowButton::Maximize, true)
+            }),
+            configuration("a window's button of closing", |ui, root, leaves| {
+                window_button(ui, root, leaves, WindowButton::Close, false)
             }),
         ],
         KindName::Progress => vec![

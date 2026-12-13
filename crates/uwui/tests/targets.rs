@@ -13,7 +13,9 @@ use slime_input::{
 };
 use uwui::action::{Action, ActionKind};
 use uwui::display::DisplayList;
-use uwui::host::{Answer, Event, Input, InputMethod, TargetId, TargetSize, TextQuery, TextUnit};
+use uwui::host::{
+    Answer, Event, Input, InputMethod, PointKind, TargetId, TargetSize, TextQuery, TextUnit,
+};
 use uwui::preferences::Preferences;
 use uwui::style::{Dimension, FlexDirection, Sides, StyleBuilder};
 use uwui::text::Fonts;
@@ -378,8 +380,8 @@ fn the_questions_and_covers_answer_for_their_own_target() {
     assert!(ui.text_around(A, query).is_none(), "`a` holds no focus");
     assert_eq!(ui.field_text(fields[0]), Some(""));
     // Each target covers where its own roots draw.
-    assert!(ui.covers(A, 50.0, 20.0));
-    assert!(!ui.covers(TargetId(9), 50.0, 20.0));
+    assert_eq!(ui.point_kind(A, 50.0, 20.0), PointKind::Interface);
+    assert_eq!(ui.point_kind(TargetId(9), 50.0, 20.0), PointKind::Through);
 }
 
 #[test]

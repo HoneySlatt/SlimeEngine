@@ -6,7 +6,7 @@ use slime_color::LinearColor;
 use slime_input::{ButtonState, MouseButton, ScrollDelta};
 use uwui::Rect;
 use uwui::action::{Action, ActionKind};
-use uwui::host::{Person, TargetId, TargetSize};
+use uwui::host::{Person, PointKind, TargetId, TargetSize};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::tree::{Along, Element, ElementId, Layer, Place, RootSettings, Side, Ui};
@@ -171,8 +171,8 @@ fn a_root_over_another_takes_the_pointer_where_it_would_take_a_press_and_lets_it
     assert_eq!(ui.element_at(MAIN, 50.0, 120.0), Some(lower_button));
     // Where neither does: the deepest box of the top root, as a lone root holds it.
     assert_eq!(ui.element_at(MAIN, 300.0, 200.0), Some(upper));
-    assert!(!ui.covers(MAIN, 300.0, 200.0));
-    assert!(ui.covers(MAIN, 300.0, 50.0));
+    assert_eq!(ui.point_kind(MAIN, 300.0, 200.0), PointKind::Through);
+    assert_eq!(ui.point_kind(MAIN, 300.0, 50.0), PointKind::Interface);
 }
 
 #[test]
@@ -219,7 +219,7 @@ fn a_root_set_modal_after_it_was_added_changes_nothing() {
     ui.set_root(upper, modal);
     ui.frame(MAIN);
     assert_eq!(ui.element_at(MAIN, 300.0, 50.0), Some(lower_box));
-    assert!(ui.covers(MAIN, 300.0, 50.0));
+    assert_eq!(ui.point_kind(MAIN, 300.0, 50.0), PointKind::Interface);
     assert_eq!(ui.root_settings(upper).map(|root| root.modal), Some(false));
 }
 

@@ -16,7 +16,8 @@ everything {
     text color=$text selection=$selection { style size=$text_m { fonts Geist; features tnum } }
     transition duration=$fast easing=EaseOut
     icons font=$icon_font tick=$icon_tick down=$icon_down right=$icon_right left=$icon_left \
-        search=$icon_search clear=$icon_clear
+        search=$icon_search clear=$icon_clear minimize=$icon_minimize maximize=$icon_maximize \
+        restore=$icon_restore close=$icon_close
 }
 
 window {
@@ -312,6 +313,49 @@ scroll {
 list {
     select kind=List
     control size=$scroll_bar radius=$radius_s track=$bar_track mark=$bar_thumb
+}
+
+// The bar of a window's frame, where uwui draws it: the window's title in its middle, its buttons
+// at its end; dimmed while the window does not hold the focus.
+window-bar {
+    select { classes window-bar }
+    paint background=$bar
+    layout { padding start=$space_m end=$space_s; gap 0 $space_xs }
+}
+
+window-title {
+    select kind=Label { classes window-title }
+    text { style weight=$weight_title }
+}
+
+window-title-inactive {
+    select kind=Label { classes window-title; inside class=inactive }
+    text color=$muted
+}
+
+window-button {
+    select kind=WindowButton
+    paint { radii $radius_m $radius_m $radius_m $radius_m }
+}
+
+window-button-inactive {
+    select kind=WindowButton { inside class=inactive }
+    text color=$muted
+}
+
+window-button-hovered {
+    select kind=WindowButton { states Hovered }
+    paint background=$hover
+}
+
+window-button-pressed {
+    select kind=WindowButton { states Pressed }
+    paint background=$pressed
+}
+
+window-close-hovered {
+    select kind=WindowButton { classes close; states Hovered }
+    paint background=$danger
 }
 
 menu-bar {

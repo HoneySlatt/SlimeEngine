@@ -115,12 +115,23 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   After each frame and each event that it took, the host reads what each target
   shows and asks (`Ui::outputs`), only what changed: the pointer's shape; the input method on as a
   field's input starts, off once no field holds the focus; the caret's box; the text to write on
-  the clipboard and the reads of it asked, numbered, each answered by an event. The outputs are
+  the clipboard and the reads of it asked, numbered, each answered by an event; what the window's
+  frame asks of the platform. The outputs are
   the host's: a second reader would take its changes. The host asks what an input method asks,
   answered from the live state, in the unit that it counts in (`host::TextUnit`): the text around
   the caret (`Ui::text_around`), a range's box (`Ui::range_box`), the character at a point
-  (`Ui::character_at`), and whether a point is the interface's (`Ui::covers`)
-  (`docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md`). Each root
+  (`Ui::character_at`)
+  (`docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md`), and what a point
+  is for the platform, the interface's, a part of the window's frame or neither (`Ui::point_kind`),
+  which Windows' hit test reads. Where the platform draws no bar, the host gives a window's target
+  a frame (`Ui::set_window_frame`): uwui draws its bar, the window's title and the buttons that the
+  platform allows, and resizes it by its edges, a band of the window's own pixels, none while it is
+  maximized or fills its display, none on a tiled side; a root of its own, the lowest of its target,
+  which no modal root stops, never the window's root, out of F6's and Tab's way; a drag on its
+  caption, a double click, a secondary click, an edge and each button ask the platform through the
+  outputs, the press given up to it. The program's roots lie below the bar, in the target's content
+  area; its layers over the bar too, a floating panel and the notifications in the content area
+  (`docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md`). Each root
   draws on its target (`RootSettings::target`), a layer on its root's; each target keeps its own
   input and outputs; what names no element follows the active target, that of the last key or
   button or of the window's focus (`Ui::active_target`)

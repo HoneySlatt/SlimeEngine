@@ -97,7 +97,7 @@ impl Ui {
             self.pointer_left_input(t);
             self.press_given_up(t);
             if let Some([x, y]) = self.interaction.of_mut(t).take_mouse_at() {
-                self.pointer_moved_input(t, x, y);
+                let _ = self.pointer_moved_input(t, x, y);
             }
             return Answer::NotTaken;
         }
@@ -105,17 +105,16 @@ impl Ui {
             self.interaction.activate(t);
         }
         let taken = match event.input {
-            Input::PointerMoved { x, y, .. } => {
-                self.pointer_moved_input(t, x, y);
-                false
-            }
+            Input::PointerMoved { x, y, .. } => self.pointer_moved_input(t, x, y),
             Input::PointerLeft { .. } => {
                 self.pointer_left_input(t);
                 false
             }
-            Input::PointerButton { button, state, .. } => {
-                self.pointer_button_input(t, button, state)
-            }
+            Input::PointerButton {
+                pointer,
+                button,
+                state,
+            } => self.pointer_button_input(t, pointer, button, state),
             Input::Wheel(delta) => self.wheel_input(t, delta),
             Input::Modifiers(modifiers) => {
                 self.interaction.of_mut(t).modifiers = modifiers;
@@ -194,6 +193,7 @@ impl Ui {
             input_area,
             clipboard_write,
             clipboard_reads,
+            window: self.take_frame_requests(target),
         }
     }
 }

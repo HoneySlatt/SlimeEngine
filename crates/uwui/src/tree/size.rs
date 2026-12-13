@@ -103,14 +103,25 @@ impl Ui {
 
     /// The box of the root that `id` lies under; none for an id that names nothing.
     pub(crate) fn root_box(&self, id: ElementId) -> Option<RootBox> {
-        let node = self.node(self.root_of(id)?)?;
+        let root = self.root_of(id)?;
+        let node = self.node(root)?;
         let settings = node.root?;
         let size = self.laid_out_size(node.drawn_on);
+        let [width, height] = size.logical();
+        let (size_box, origin) = match &node.layer {
+            Some(held) => ([width, height], held.origin),
+            // A frame fills its target; the program's roots fill what lies below its bar.
+            None if self.window_frames.holds(root) => ([width, height], [0.0; 2]),
+            None => {
+                let top = self.content_top(node.drawn_on).min(height);
+                ([width, height - top], [0.0, top])
+            }
+        };
         Some(RootBox {
-            size: size.logical(),
+            size: size_box,
             scale: size.scale(),
             direction: settings.direction,
-            origin: node.layer.as_ref().map_or([0.0; 2], |held| held.origin),
+            origin,
         })
     }
 }
