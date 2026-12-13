@@ -14,7 +14,9 @@
   method, in physical pixels; the engine's column), then by [0270](0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md) (the desktop host
   reads what each platform's cell names, not winit's); superseded in part by
   [0315](0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md)
-  (the system's resume: its door, an action, and Linux's source, the kernel's notice)
+  (the system's resume: its door, an action, and Linux's source, the kernel's notice) and
+  [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)
+  (the rows "Whose point" and "Insets")
 - Date: 2026-11-13
 
 ## Context
