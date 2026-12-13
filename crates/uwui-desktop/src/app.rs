@@ -323,8 +323,7 @@ impl Windows {
     /// number never given before, which the application adds its roots on at once
     /// ([`RootSettings::on`](uwui::tree::RootSettings::on)). The window counts as open from now
     /// on; one that the platform cannot open is closed as the host finds it, which
-    /// [`App::window_closed`] tells. On Windows, the host opens one window until M6d.7e1b: a
-    /// second closes so.
+    /// [`App::window_closed`] tells.
     pub fn open(&mut self, settings: WindowSettings) -> TargetId {
         let target = TargetId(self.next);
         self.next += 1;

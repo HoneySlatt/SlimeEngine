@@ -84,20 +84,25 @@ onto it.
   resources' `Xft.dpi`, read again as the window takes the focus; the loop turned only for events
   that tell the host something
   ([ADR-0313](../../docs/adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
-- Holds Windows' layer (`windows`): a Win32 window of its own class, aware of each display's scale
-  (per-monitor awareness, its second version), opened at its logical size times that scale, which
-  follows the display that holds it; its title, smallest size, filling its display without borders
-  and coming back at its place, at the size in logical pixels that it had there, at the scale of
-  the display that then holds it, brought to the front or flashed; its closing told to the host;
-  the loop on Win32's messages, where a wake, the deadline and the signal each come as a message
-  of the layer's own, so that Win32's modal loop of a move, a resize or a menu turns the host too,
-  frames going on during a drag; frames on the vertical blank of the display that holds the window,
-  waited for through the display driver's `D3DKMTWaitForVerticalBlankEvent` on a thread of its
-  own, only while the host asks, a timer at the display's period where the wait fails or returns at
-  once, as with the display off; the signal held while the window is minimized, cloaked (on
-  another virtual desktop, through a WinEvent hook on its own process's cloak events), its session
-  locked or
-  its display off, each a reason of its own; the mouse's moves,
+- Holds Windows' layer (`windows`): several Win32 windows of its own class, each aware of each
+  display's scale (per-monitor awareness, its second version), opened at its logical size times
+  that scale, which follows the display that holds it, a later one beside the window in use, on
+  its display, taking the focus but during a move, a resize or a menu of the program's; its title,
+  smallest size, filling its display without borders and coming back at its place, at the size in
+  logical pixels that it had there, at the scale of the display that then holds it, brought to the
+  front or flashed; its closing told to the host, its state held by each call of its procedure, so
+  that it is destroyed at once, from within its own drag too; the run's state apart from each
+  window's; the loop on Win32's messages, where a wake, the deadline, a display's refresh and a
+  window's cover each come as a message of the layer's own to a window of messages alone, which
+  lives for the run, so that Win32's modal loop of a move, a resize or a menu turns the host too,
+  every window drawing during a drag of one, and a wake reaches the program whatever window closed
+  ([ADR-0325](../../docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md));
+  frames on the vertical blank of the display that holds each window, waited for through the
+  display driver's `D3DKMTWaitForVerticalBlankEvent` on one thread for each display in use, only
+  while a window asks, a timer at the display's period where the wait fails or returns at once, as
+  with the display off; the signal held while the window is minimized, cloaked (on another virtual
+  desktop, through one WinEvent hook on its own process's cloak events), its session locked or its
+  display off, each a reason of its own; the mouse's moves,
   buttons and wheel with their messages' times, its capture while a button is held, its leaving,
   which it does not tell while the pen lies near the window; touch and the pen
   through Windows' pointer messages, each point at the time of the performance counter that
@@ -107,7 +112,8 @@ onto it.
   them, and a mouse message that it still marks as made of them dropped; a touchpad's pointer left
   to Windows, which gives it as the mouse; the system's cursors; the keys, from their messages,
   their text from `TranslateMessage`'s, the person's layout read into a table through
-  `ToUnicodeEx` without touching the system's dead key, again as it changes, dead keys, AltGr told
+  `ToUnicodeEx` without touching the system's dead key, again as it changes, dead keys, kept as
+  the focus moves to another window, AltGr told
   neither Control nor Alt, its Control that Windows adds left untold, both Shift keys apart, the
   modifiers from Windows' own state of each key, Alt and F10 kept from the system's menu but
   Alt+Space, the focus
@@ -119,10 +125,11 @@ onto it.
   `Handler::session_ends`, within the message, a reason shown on Windows' screen meanwhile, then
   the process ended at once with the host's status (`TerminateProcess`), but for an installer's
   Restart Manager, whose end ends the run without that call ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md));
-  the signal held while other windows cover all of the window, which a thread of its own
+  the signal held while other windows cover all of a window, which one thread for the process
   (`cover`) computes while the host draws, its hooks of other programs' window events gone at
-  rest: it walks the windows above, each that covers by Chromium's rule, or a borderless window
-  that fills its display, taking its frame from the window's client area within the displays;
+  rest: it walks the windows above each window, the program's own among them, each that covers by
+  Chromium's rule, or a borderless window that fills its display, taking its frame from the
+  window's client area within the displays, each window telling it its own changes;
   holds once two walks some time apart agree, releases at once on what can only uncover,
   walks again while held against a missed event, and answers seen where it cannot tell;
   `UWUI_COVERED_DRAWS`, set neither empty nor `0`, starts no such thread ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
@@ -138,9 +145,7 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' images' times (M6d.7c3b); several windows on Windows
-(M6d.7e1b), with one cover's thread for the process, the layer opening one window there meanwhile
-and refusing a second; macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
+What waits for its milestone: Windows' images' times (M6d.7c3b); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
 `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
 and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
 key's ([`debt.md`](../../docs/debt.md)).
@@ -179,8 +184,10 @@ against `windows-sys`'s, the tables of the French, German and United States' lay
 without being made the person's and unloaded where the session did not hold it before, the French
 one's dead `^`, the German one's AltGr and its `@`, the signal's judgement of a vertical blank and
 its grid, which the blank takes back from the timer, a timer's due time and its arming again for
-what remains, an output's opening again for a new monitor or changed displays, Win32's modal loop
-turning nothing while a panic is held, the reasons that hide a window and the signal asked again
+what remains, an output's opening again for a new monitor or changed displays, a refresh given to
+the windows that asked it alone, and never to one whose signal is held, a later window's place
+beside the window in use, Win32's modal loop turning nothing while a panic is held, a window closed
+within its own modal loop leaving none counted, the reasons that hide a window and the signal asked again
 once none does, the display's state read from Windows' notice, a resume's notice ending the wait,
 the session's end answered yes and handed to the host once, the run ended at an installer's end
 without the host's call, and nothing handed within the host's own turn or before a wait, the rule's numbers checked
@@ -239,5 +246,6 @@ rectangles, styles, regions and frames, which tell a window covered.
 - Show a type of a platform's library in its API.
 - Run, poll or wake while nothing happens.
 - Use `unsafe` but where it calls libxkbcommon and libxkbcommon-x11, and Win32, and where
-  Windows' layer lends the host to its window's procedure and shares the window's state with it,
+  Windows' layer lends the host to its windows' procedures and shares the run's and each window's
+  state with them,
   each with its `// SAFETY:`; libxcb is reached through `x11rb`'s safe interface.
