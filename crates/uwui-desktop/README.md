@@ -157,11 +157,16 @@ and the tally counting three runs and two crashes. The fifth: a window kept open
 close, ended by a second termination signal with `EXIT_TERMINATED`. Two more open several
 windows: a second window, both drawing their first image and at rest; the first closed while the
 second goes on and settles; a third opened; a termination signal asked once for both, the run
-ending; and the only window closed by the application, the run ending with status 0. The last:
+ending; and the only window closed by the application, the run ending with status 0. One more,
+where uwui draws the bar and the compositor takes input: the window moved by its caption, resized
+by its corner, maximized, restored and minimized by its buttons, then a second run closed by its
+button, ending with status 0; where uwui draws the bar, the first test's points lie below it. The
+last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
 Weston, and `scripts/compositors.sh` the first three and the two of several windows in Weston,
-sway, KWin and Mutter, the third on an output at 1.5, at 2 in Weston, and the first two and the
+sway, KWin and Mutter, the bar's under Mutter and in Weston on Xvfb, which takes XTest's input
+(ADR-0326), the third on an output at 1.5, at 2 in Weston, and the first two and the
 two of several windows under Xvfb, where the window's images' presentations are not told
 ([`compositors.md`](../../docs/compositors.md)). `scripts/check.sh lint` checks that its tree
 holds no engine crate but `slime-color` and `slime-input`, that no other crate of the workspace

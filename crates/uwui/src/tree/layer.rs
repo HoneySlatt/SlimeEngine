@@ -382,8 +382,11 @@ impl Ui {
         let size = [node.layout.size.width, node.layout.size.height];
         let place = held.layer.place;
         let anchor = self.node(place.anchor())?.rect;
-        // Within the target's surface, which every layer lies within, a submenu too.
+        // Within the target's surface, which every layer lies within, a submenu too; one at a point,
+        // or floating, within the content area, below the bar of the window's frame.
         let bounds = Rect::new(0.0, 0.0, settings.size[0] * scale, settings.size[1] * scale);
+        let top = (self.content_top(node.drawn_on) * scale).min(bounds.height);
+        let content = Rect::new(bounds.x, top, bounds.width, bounds.height - top);
         let rtl = settings.direction == super::LayoutDirection::RightToLeft;
         let gap = GAP * scale;
         let origin = match place {
@@ -391,6 +394,7 @@ impl Ui {
                 beside(anchor, size, bounds, side, along, gap, rtl)
             }
             Place::At { point, .. } => {
+                let bounds = content;
                 let at = [point[0] * scale, point[1] * scale];
                 // A menu at the pointer turns toward the start, or up, where it lacks room.
                 let mut x = if rtl { at[0] - size[0] } else { at[0] };
@@ -406,10 +410,7 @@ impl Ui {
                 }
                 within([x, y], size, bounds)
             }
-            // A floating panel within the content area, below the bar of the window's frame.
             Place::Floating { origin, .. } => {
-                let top = (self.content_top(node.drawn_on) * scale).min(bounds.height);
-                let content = Rect::new(bounds.x, top, bounds.width, bounds.height - top);
                 within([origin[0] * scale, origin[1] * scale], size, content)
             }
         };

@@ -1387,8 +1387,10 @@ impl Ui {
     /// The element that the pointer would reach at `x` and `y` of `target`, in pixels of the
     /// target: the deepest drawn there, its clip holding it too, of the top root of that target
     /// that takes the point, a tooltip letting it through; none below a modal root of that target.
-    /// A layer takes the point wherever its box holds it, and a modal root everywhere. A root that
-    /// is neither fills its target, and takes the point where it acts: where it would take a press,
+    /// The window's frame takes its bar and edges first, where no layer's box lies over them,
+    /// whatever modal root is open ([`Ui::set_window_frame`]). A layer takes the point wherever
+    /// its box holds it, and a modal root everywhere else. A root that is neither fills its
+    /// target's content area, and takes the point where it acts: where it would take a press,
     /// where it draws, its scroll bars included, or where an element under the point takes the
     /// pointer or is a surface; and where a box under the point scrolls, its content past it, or
     /// takes drops. Elsewhere the point goes on to the roots below, and where none takes it, the
@@ -1657,7 +1659,13 @@ impl Ui {
             },
             None => match focus.and_then(|focus| self.root_of(focus)) {
                 Some(root) => vec![root],
-                None => self.roots_on(t).into_iter().rev().collect(),
+                // The window's frame is never reached by the keys.
+                None => self
+                    .roots_on(t)
+                    .into_iter()
+                    .rev()
+                    .filter(|&root| !self.window_frames.holds(root))
+                    .collect(),
             },
         };
         let Some(candidates) = scopes

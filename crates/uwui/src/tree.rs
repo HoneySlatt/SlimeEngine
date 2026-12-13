@@ -1128,8 +1128,9 @@ pub enum LayoutDirection {
 }
 
 /// A root of the tree: the target it draws on, a window or any image that the host draws its display
-/// list into, which it fills, at its target's size and scale ([`Ui::set_target_size`]); how it lays
-/// out its lines; whether it is modal.
+/// list into, whose content area it fills, below the bar of the window's frame where uwui draws one
+/// ([`Ui::set_window_frame`]), at its target's size and scale ([`Ui::set_target_size`]); how it
+/// lays out its lines; whether it is modal.
 ///
 /// Roots are stacked in the order they are added, the last on top, drawn last; a root over another
 /// takes the pointer where it acts, and lets it through elsewhere, as [`Ui::element_at`] says.
@@ -1477,7 +1478,8 @@ impl Ui {
 
     /// Adds a root, named `key` in the paths of its elements ([`Ui::path_text`]): of `settings`,
     /// its element a container whose own style `write` writes, as [`Element::style`] does, and
-    /// whose size is its target's ([`Ui::set_target_size`]). A key that an open root holds already
+    /// whose size is its target's content area's ([`Ui::set_target_size`],
+    /// [`Ui::set_window_frame`]). A key that an open root holds already
     /// is followed by `-2`, `-3` and on, a number by the next number free, so that each root's is
     /// its own.
     ///
@@ -1607,6 +1609,7 @@ impl Ui {
     /// ([`ActionKind::Committed`](crate::action::ActionKind::Committed)), as one that a build
     /// leaves out does. Nothing happens for an id that names nothing.
     pub fn remove(&mut self, id: ElementId) {
+        self.window_frames.forget_root(id);
         let Some(node) = self.node(id) else {
             return;
         };

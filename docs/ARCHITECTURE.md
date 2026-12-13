@@ -1822,8 +1822,9 @@ through its traits on the tree's arena:
 
 ```text
 Ui::new(fonts)                                an interface, its texts laid out with fonts
-ui.set_target_size(target, size)              the host: its target's pixels and scale, which
-                                              every root on it fills, laid out at its next frame
+ui.set_target_size(target, size)              the host: its target's pixels and scale, whose
+                                              content area every root on it fills, below the
+                                              window's frame's bar, laid out at its next frame
 ui.add_root(key, settings, |s| ...)           a root: its key in paths, its target, a direction,
                                               its own style written as an element's
 ui.build(parent, revision, |children| ...)    the builder runs when revision moved, or when a list

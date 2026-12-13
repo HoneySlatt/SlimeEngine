@@ -83,8 +83,10 @@ impl Ui {
             };
             Place::Floating { over, origin, size }
         } else {
-            // Kept within the window, as it is placed.
-            let window = self.surface_size(self.root_target(grab.root));
+            // Kept within the window's content area, below its frame's bar, as it is placed.
+            let target = self.root_target(grab.root);
+            let window = self.surface_size(target);
+            let top = self.content_top(target);
             let height = self
                 .node(grab.root)
                 .map_or(grab.size[1], |node| node.rect.height / scale);
@@ -92,7 +94,7 @@ impl Ui {
                 (grab.origin[0] + moved[0])
                     .min(window[0] - grab.size[0])
                     .max(0.0),
-                (grab.origin[1] + moved[1]).min(window[1] - height).max(0.0),
+                (grab.origin[1] + moved[1]).min(window[1] - height).max(top),
             ];
             Place::Floating {
                 over,
