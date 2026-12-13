@@ -30,8 +30,8 @@ code: its verdicts become work in their homes.
 
 **When.** At each stage's audit, before ADR-0177's update of the dependencies, and at most two
 months after the last reading, whichever comes first. The date of the next reading is in
-[`PLAN.md`](../PLAN.md)'s *Current*, which every session reads. The first reading comes before
-2027-01-13.
+[`PLAN.md`](../PLAN.md)'s *Current*, which every session reads. The first reading was made on
+2026-12-13 ([its record](../radar/2026-12-13.md)).
 
 **What it reads.** The primary sources alone, each linked in the record: release notes, changelogs,
 specifications.
@@ -46,7 +46,8 @@ specifications.
   shaders, bindless resources); Wayland's protocols and the compositors of
   [`compositors.md`](../compositors.md); Windows and macOS; screen readers' services; HDR and
   colour management.
-- The techniques of the stage in progress and of the next one, described in their own terms:
+- The techniques of the stage in progress and of the next one, when they build techniques,
+  described in their own terms:
   engines and games are named only as benches of measure, where
   [ADR-0215](0215-the-engine-measured-against-the-market.md) allows it.
 
@@ -61,8 +62,9 @@ others the reading takes, and states. A new dependency still passes
 
 **Where.** Each reading in `docs/radar/YYYY-MM-DD.md`: its scope, its sources, its verdicts. A
 verdict's work goes to its home, which the record links: a milestone's plan, *Ideas waiting for
-their milestone* in `PLAN.md`, [`debt.md`](../debt.md), or an ADR. The reading ends by writing the
-next one's date in `PLAN.md`.
+their milestone* in `PLAN.md`, [`debt.md`](../debt.md), or an ADR. A verdict for a stage not yet
+planned stays in the record: each stage's planning reads the records since the last stage began.
+The reading ends by writing the next one's date in `PLAN.md`.
 
 **How.** The sources are gathered through the `delegate` skill's web-research role, which keeps
 them; the lead verifies each verdict against its source before it counts, as an audit's findings.
