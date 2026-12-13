@@ -64,6 +64,13 @@ impl Cursors {
         }
     }
 
+    /// Lets go of the shapes made, as the window closes.
+    pub(super) fn free(&mut self, connection: &impl Connection) {
+        for (_, cursor) in self.made.drain(..) {
+            let _ = connection.free_cursor(cursor);
+        }
+    }
+
     /// Shows `shape` over the window: made first if it never was. The shape shown already asks
     /// nothing of the server.
     pub(super) fn show(&mut self, connection: &impl Connection, shape: CursorShape) {

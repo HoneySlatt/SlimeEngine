@@ -1,13 +1,15 @@
-//! uwui's desktop host: an application on uwui alone, in a window of its own, its frames drawn on
+//! uwui's desktop host: an application on uwui alone, in windows of its own, their frames drawn on
 //! the platform's signal and none at rest
 //! (`docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md`,
 //! `docs/adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md`). Its name is
 //! provisional, until uwui's crates are named.
 //!
-//! An application gives [`run`] its look, its window's settings and itself, an [`App`]; the host
-//! opens the window and its device, gives the interface the person's input with its times, asks
-//! the application to step, draws the interface's frames with `uwui-render`, and ends when the
-//! window closes:
+//! An application gives [`run`] its look, its first window's settings and itself, an [`App`]; the
+//! host opens the window and its device, gives the interface the person's input with its times,
+//! asks the application to step, draws the interface's frames with `uwui-render`, opens the windows
+//! that the application asks ([`Windows::open`]), each showing a target of the interface, and ends
+//! when the last window closes
+//! (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`):
 //!
 //! ```no_run
 //! use std::error::Error;
@@ -15,12 +17,12 @@
 //! use uwui::text::Fonts;
 //! use uwui::tree::{Element, RootSettings, Ui};
 //! use uwui::host::TargetId;
-//! use uwui_desktop::{App, Look, Window, WindowSettings};
+//! use uwui_desktop::{App, Look, WindowSettings, Windows};
 //!
 //! struct Hello;
 //!
 //! impl App for Hello {
-//!     fn start(&mut self, ui: &mut Ui, _: &mut Window) -> Result<(), Box<dyn Error>> {
+//!     fn start(&mut self, ui: &mut Ui, _: &mut Windows) -> Result<(), Box<dyn Error>> {
 //!         let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
 //!         ui.build(root, 0, |children| {
 //!             children.add("hello", Element::label("Hello, World!"), |_| {});
@@ -28,7 +30,7 @@
 //!         Ok(())
 //!     }
 //!
-//!     fn step(&mut self, ui: &mut Ui, _: &mut Window) {
+//!     fn step(&mut self, ui: &mut Ui, _: &mut Windows) {
 //!         for _action in ui.take_actions() {}
 //!     }
 //! }
@@ -44,10 +46,10 @@
 //! pacing of frames and the rest, the clock given to it (`pacing`), the budgets within which it
 //! makes a lost device and a lost surface again (`recovery`), and the application's run
 //! (`session`), and what it keeps of the runs that did not end well (`crash`); `host` drives them
-//! at each turn, `gpu` draws each frame into the window's image, and `trace` writes the frames and
-//! each input to present where [`TRACE_ENV_VAR`] asks.
-//! The layer gives Wayland's window, X11's and Windows' yet: elsewhere [`run`] says that it has
-//! none and ends.
+//! at each turn, `gpu` draws each frame into its window's image, one device drawing every window,
+//! and `trace` writes the frames and each input to present where [`TRACE_ENV_VAR`] asks.
+//! The layer gives Wayland's windows, X11's and Windows' yet, one window on Windows until
+//! M6d.7e1b: elsewhere [`run`] says that it has none and ends.
 //!
 //! No type of a platform's library appears in its public API.
 // A public enumeration may gain cases without breaking a program; one closed by nature says why
@@ -64,7 +66,7 @@ mod recovery;
 mod session;
 mod trace;
 
-pub use app::{App, Close, Look, Window, WindowSettings};
+pub use app::{App, Asked, Close, Look, Window, WindowSettings, Windows};
 pub use trace::TRACE_ENV_VAR;
 
 /// The process's exit status when the host cannot start, a compositor or a GPU missing, or stops
@@ -87,12 +89,14 @@ pub const EXIT_PANICKED: i32 = 101;
 /// [`App::step`], still ends. The status that a shell gives a process ended by Ctrl+C.
 pub const EXIT_TERMINATED: i32 = uwui_windowing::EXIT_TERMINATED;
 
-/// Runs `app` in a window opened with `window`, in `look`, and ends the process when the window
-/// closes, with status 0; never returns, on any platform.
+/// Runs `app` in a first window opened with `window`, in `look`, and in the windows that it opens
+/// ([`Windows::open`]), and ends the process when the last window closes, with status 0; never
+/// returns, on any platform.
 ///
-/// The window closes when the application allows a closing that the person or the system asks
-/// ([`App::close_requested`]), a termination signal among them, or closes it itself
-/// ([`Window::close`]). A failure ends the process with [`EXIT_HOST_FAILED`] or
+/// A window closes when the application allows a closing that the person or the system asks
+/// ([`App::close_requested`]), or closes it itself ([`Window::close`]); a termination signal asks
+/// once for every window, and allowed, ends the run. A failure ends the process with
+/// [`EXIT_HOST_FAILED`] or
 /// [`EXIT_START_FAILED`]; a panic on the host's thread with [`EXIT_PANICKED`], without
 /// [`App::stop`]; a second termination signal with [`EXIT_TERMINATED`], at once.
 ///

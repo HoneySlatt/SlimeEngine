@@ -1,6 +1,6 @@
 //! An application on uwui alone, in a window of its own: a bar of buttons and a field, a list that
-//! scrolls, and a dialog, in the editor's look, uwui's only look yet. It rests between inputs, its
-//! window drawing nothing.
+//! scrolls, and a dialog, in the editor's look, uwui's only look yet; and other windows that it
+//! opens on command. It rests between inputs, its windows drawing nothing.
 //!
 //! ```sh
 //! cargo run -p uwui-desktop --example application
@@ -9,14 +9,16 @@
 //!
 //! *Add* puts the field's name, or a numbered one, at the end of the list, which its wheel
 //! scrolls; *Remove* takes its last row away; *About* opens a modal dialog, which its button or
-//! Escape closes. Closing the window, or a termination signal, asks the application, which lets it
-//! close. `F11` asks the system to fill the display with the window, or to leave it; `F8` asks
+//! Escape closes. Closing a window, or a termination signal, asks the application, which lets it
+//! close: the run ends with its last window. `F11` asks the system to fill the display with the window, or to leave it; `F8` asks
 //! for the front and `F9` for attention, each five seconds later, so that another program can be
 //! brought forward first; the system chooses what it gives (`Window::bring_to_front`,
 //! `Window::request_attention`). It writes `started` once it starts, `added <the row's name>` at each row that *Add*
-//! makes, `closing asked` when asked to close, `stopped` as it ends and `dropped` as its value
-//! goes, which `crates/uwui-desktop/tests/rest.rs` reads; and `resumed after <seconds> s` when the
-//! system resumes from a suspend.
+//! makes, `closing asked` when asked to close its first window or the whole program, `closing
+//! window <n> asked` when asked to close the window of the target numbered `n`, `window <n> closed`
+//! as a window closes while another stays, `stopped` as it ends and `dropped` as its value goes,
+//! which `crates/uwui-desktop/tests/rest.rs` reads; and `resumed after <seconds> s` when the system
+//! resumes from a suspend.
 //!
 //! The keys write `asking for the front` or `asking for attention` as the window asks, and, once
 //! `F11` was pressed, `window <w>x<h> filling the display` or `window <w>x<h> windowed` each time
@@ -27,8 +29,12 @@
 //! With `--commands`, it reads lines on its standard input, the tests' door to the host's losses,
 //! crashes and ends; it writes a line as it takes each:
 //!
-//! - `lose device` loses the window's GPU device on purpose, `lose surface` gives its surface up
-//!   (`Window::lose_device`, `Window::lose_surface`): `losing the device`, `losing the surface`.
+//! - `lose device` loses the GPU device on purpose, `lose surface` gives the first window's surface
+//!   up (`Window::lose_device`, `Window::lose_surface`): `losing the device`, `losing the surface`.
+//! - `window` opens another window, its title and its button *Close* on a target of its own
+//!   (`Windows::open`): `opened window <n>`, `n` its target's number.
+//! - `close <n>` closes the window of the target numbered `n`, the first's 0 (`Window::close`):
+//!   `closing window <n>`.
 //! - `panic` panics in its step: `panicking`. The host ends the run without `stop`, and writes a
 //!   crash report in the user's state directory.
 //! - `keep` keeps its window open when asked to close from now on: `keeping its window`. A second
@@ -53,7 +59,7 @@ use uwui::shortcuts::Shortcuts;
 use uwui::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::tree::{Children, Element, ElementId, Role, RootSettings, Ui};
-use uwui_desktop::{App, Close, Look, Window, WindowSettings};
+use uwui_desktop::{App, Asked, Close, Look, Window, WindowSettings, Windows};
 
 /// The height of the list's rows, in logical pixels.
 const ROW: f32 = 28.0;
@@ -118,6 +124,8 @@ struct Application {
     filling_asked: bool,
     /// Whether the bar of progress without a share shows, with `spin`.
     spinning: bool,
+    /// The other windows that it opened, each its target and its button *Close*.
+    others: Vec<(TargetId, ElementId)>,
 }
 
 /// The lines of its standard input, with `--commands`.
@@ -138,7 +146,7 @@ struct Buttons {
 }
 
 impl App for Application {
-    fn start(&mut self, ui: &mut Ui, _: &mut Window) -> Result<(), Box<dyn Error>> {
+    fn start(&mut self, ui: &mut Ui, _: &mut Windows) -> Result<(), Box<dyn Error>> {
         if self.panic_in.as_deref() == Some("start") {
             panic!("the application was made to panic in its start");
         }
@@ -166,43 +174,66 @@ impl App for Application {
         Ok(())
     }
 
-    fn step(&mut self, ui: &mut Ui, window: &mut Window) {
-        if let Commands::Reading(lines) = &self.commands {
-            for line in lines.try_iter() {
-                match line.trim() {
-                    "lose device" => {
-                        println!("losing the device");
+    fn step(&mut self, ui: &mut Ui, windows: &mut Windows) {
+        let lines: Vec<String> = match &self.commands {
+            Commands::Reading(lines) => lines.try_iter().collect(),
+            _ => Vec::new(),
+        };
+        for line in lines {
+            match line.trim() {
+                "lose device" => {
+                    println!("losing the device");
+                    if let Some(window) = first(windows) {
                         window.lose_device();
                     }
-                    "lose surface" => {
-                        println!("losing the surface");
+                }
+                "lose surface" => {
+                    println!("losing the surface");
+                    if let Some(window) = first(windows) {
                         window.lose_surface();
                     }
-                    "panic" => {
-                        println!("panicking");
-                        panic!("the application was made to panic by its command");
-                    }
-                    "keep" => {
-                        println!("keeping its window");
-                        self.keeps = true;
-                    }
-                    "spin" => {
-                        println!("spinning");
-                        self.spinning = true;
-                        self.revision += 1;
-                    }
-                    #[cfg(windows)]
-                    command @ ("cloak" | "uncloak") => {
-                        let cloaks = command == "cloak";
-                        println!("{}", if cloaks { "cloaking" } else { "uncloaking" });
-                        if !cloak(cloaks) {
-                            eprintln!("the window's cloak was refused");
-                        }
-                    }
-                    other => eprintln!("unknown command: {other:?}"),
                 }
+                "window" => self.open_window(ui, windows),
+                command if command.starts_with("close ") => {
+                    let number = command["close ".len()..].trim().parse::<u32>();
+                    match number
+                        .ok()
+                        .and_then(|number| windows.get_mut(TargetId(number)))
+                    {
+                        Some(window) => {
+                            println!("closing window {}", window.target().0);
+                            window.close();
+                        }
+                        None => eprintln!("no such window: {command:?}"),
+                    }
+                }
+                "panic" => {
+                    println!("panicking");
+                    panic!("the application was made to panic by its command");
+                }
+                "keep" => {
+                    println!("keeping its window");
+                    self.keeps = true;
+                }
+                "spin" => {
+                    println!("spinning");
+                    self.spinning = true;
+                    self.revision += 1;
+                }
+                #[cfg(windows)]
+                command @ ("cloak" | "uncloak") => {
+                    let cloaks = command == "cloak";
+                    println!("{}", if cloaks { "cloaking" } else { "uncloaking" });
+                    if !cloak(cloaks) {
+                        eprintln!("the window's cloak was refused");
+                    }
+                }
+                other => eprintln!("unknown command: {other:?}"),
             }
         }
+        let Some(window) = first(windows) else {
+            return;
+        };
         for ask in self.asks.receive.try_iter() {
             match ask {
                 Ask::Front => {
@@ -216,6 +247,7 @@ impl App for Application {
             }
         }
         let mut changed = false;
+        let mut closing = Vec::new();
         for action in ui.take_actions() {
             let element = action.element;
             match action.kind {
@@ -241,6 +273,14 @@ impl App for Application {
                 {
                     self.close_dialog(ui);
                 }
+                ActionKind::Press
+                    if let Some(&(target, _)) = self
+                        .others
+                        .iter()
+                        .find(|(_, close)| element == Some(*close)) =>
+                {
+                    closing.push(target);
+                }
                 ActionKind::Intent(Intent::Cancel) => self.close_dialog(ui),
                 ActionKind::Committed(FieldValue::Text(name)) => self.name = name,
                 ActionKind::Command(command) => match command.as_str() {
@@ -263,14 +303,37 @@ impl App for Application {
         }
         self.build(ui);
         self.tell_window(window);
+        for target in closing {
+            if let Some(window) = windows.get_mut(target) {
+                println!("closing window {}", target.0);
+                window.close();
+            }
+        }
     }
 
-    fn close_requested(&mut self, _: &mut Ui, _: &mut Window) -> Close {
-        println!("closing asked");
+    fn close_requested(&mut self, _: &mut Ui, _: &mut Windows, asked: Asked) -> Close {
+        match asked {
+            Asked::Window(target) if target != TargetId::MAIN => {
+                println!("closing window {} asked", target.0);
+            }
+            _ => println!("closing asked"),
+        }
         if self.keeps {
             Close::Keep
         } else {
             Close::Allow
+        }
+    }
+
+    fn window_closed(&mut self, _: &mut Ui, _: &mut Windows, target: TargetId) {
+        println!("window {} closed", target.0);
+        self.others.retain(|(other, _)| *other != target);
+        // The first window's roots go with it: the main root, the list and the dialog.
+        if target == TargetId::MAIN {
+            self.root = None;
+            self.list = None;
+            self.dialog = None;
+            self.buttons = Buttons::default();
         }
     }
 
@@ -288,7 +351,45 @@ impl Drop for Application {
     }
 }
 
+/// The first window still open: the one that the commands, the keys and the asks act on.
+fn first(windows: &mut Windows) -> Option<&mut Window> {
+    windows.iter_mut().next()
+}
+
 impl Application {
+    /// Opens another window, its title and its button *Close* on a target of its own.
+    fn open_window(&mut self, ui: &mut Ui, windows: &mut Windows) {
+        let number = self.others.len() + 1;
+        let target = windows.open(
+            WindowSettings::new(format!("uwui application {number}"), "dev.uwui.Application")
+                .size(360, 200),
+        );
+        let root = ui.add_root("other", RootSettings::on(target), |s| {
+            s.direction(FlexDirection::Column)
+        });
+        let mut close = None;
+        ui.build(root, 0, |children| {
+            let panel = Element::container()
+                .style(|s| {
+                    s.grow(1.0)
+                        .direction(FlexDirection::Column)
+                        .padding(20.0)
+                        .row_gap(16.0)
+                })
+                .class("panel");
+            children.add("panel", panel, |children| {
+                let text = format!("Window {}", target.0);
+                children.add("text", Element::label(text.as_str()), |_| {});
+                let button = Element::button("Close").style(|s| sized(s, 88.0, 28.0));
+                close = Some(children.add("close", button, |_| {}));
+            });
+        });
+        if let Some(close) = close {
+            self.others.push((target, close));
+        }
+        println!("opened window {}", target.0);
+    }
+
     /// Has `ask` sent after `ASK_AFTER`, and the step woken to take it.
     fn ask_later(&self, ui: &Ui, ask: Ask) {
         let (send, waker) = (self.asks.send.clone(), ui.waker().clone());

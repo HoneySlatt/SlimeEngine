@@ -1,20 +1,27 @@
 //! The host above the platform layer (`uwui-windowing`): the application's run, the pacing of its
-//! frames and its device, called back by the layer at each turn of the platform's loop
+//! windows' frames and its device, called back by the layer at each turn of the platform's loop
 //! (`docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md`,
-//! `docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md`).
+//! `docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md`,
+//! `docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
 //!
-//! At each turn, in this order: what came from outside asks a frame even while the window holds
-//! its frames (`docs/adr/0187-a-hidden-window-at-rest.md`); a closing asked goes to the
-//! application; the platform's signal paces the frames; the window's size and scale reach the
-//! device; the person's input reaches the interface, the pointer's moves gathered; the application
-//! steps and makes its requests; a device lost is replaced and a surface given up made again,
-//! within their budget (`recovery`); a frame is drawn if the pacing says so, the signal asked just
-//! before its present. Where a trace is asked (`crate::trace`), each frame and each input to the
-//! present of the image after it are written.
+//! Each window shows one target of the interface, its first [`TargetId::MAIN`], and has its own
+//! surface on the one device, its own pacing and its own budget of surfaces made again. At each
+//! turn, in this order: what came to a window from outside asks it a frame even while it holds its
+//! frames, and a wake, a termination signal or a resume asks every window
+//! (`docs/adr/0187-a-hidden-window-at-rest.md`); a closing asked goes to the application, a
+//! termination signal once for every window; the platform's signal paces each window's frames;
+//! each window's size and scale reach its surface; the person's input reaches the interface on its
+//! window's target, each window's pointers' moves gathered; the application steps once; the
+//! windows that it opened are asked of the layer, those that close told to it and their targets
+//! removed, the last ending the run; each window's requests are made; a device lost is replaced and
+//! a surface given up made again, within their budget (`recovery`); each window whose pacing says
+//! so draws a frame, the signal asked just before its present. Where a trace is asked
+//! (`crate::trace`), each frame and each input to the present of its window's image after it are
+//! written.
 //!
 //! A panic in any call of the layer to the host, in the application's code, uwui's or the host's,
 //! is caught before it leaves the call: the application is called no more and never dropped, the
-//! device and the window still let go of, and the process ends with `EXIT_PANICKED`
+//! device and the windows still let go of, and the process ends with `EXIT_PANICKED`
 //! (`docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md`). The run's
 //! crash report and marker are `crate::crash`'s.
 
@@ -26,11 +33,13 @@ use std::time::SystemTime;
 use uwui::host::{Event, Input, TargetId, TargetSize};
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
-use uwui_windowing::{Control, Drawn, Handler, Happened, Opening, Stopped, Window as Platform};
+use uwui_windowing::{
+    Control, Drawn, Handler, Happened, Layer, Opening, Stopped, WindowHappened, WindowId,
+};
 
-use crate::app::{App, Look, Window, WindowSettings};
+use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
 use crate::crash::{self, Crashes};
-use crate::gpu::{Gpu, Loss};
+use crate::gpu::{Device, Loss, Surface};
 use crate::pacing::{Missed, Next, Pacing};
 use crate::recovery::{Budget, MAX_RECOVERIES, Remake, WINDOW};
 use crate::session::{Session, StartError, Unwound};
@@ -67,7 +76,7 @@ fn failed(what: &str, cause: impl fmt::Display) -> HostError {
 /// What ended the run, from the host's side.
 #[derive(Debug)]
 enum Failure {
-    /// The window's device could not be made.
+    /// The first window's device could not be made.
     Device(HostError),
     /// The application did not start.
     Start(StartError),
@@ -77,43 +86,45 @@ enum Failure {
     Panicked(String),
 }
 
-/// Runs `app` in a window of `settings`, in `look`, until it ends: the process's exit status.
+/// Runs `app` in a first window of `settings`, in `look`, until it ends: the process's exit
+/// status.
 pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     let version = settings.version.clone();
-    let mut window = Window::new(settings);
+    let mut windows = Windows::new(settings);
+    let first = windows
+        .get_mut(TargetId::MAIN)
+        .expect("a run's windows hold the first");
     // Before the window opens, so that a crash before the first frame is found too.
-    let crashes = Crashes::start(window.app_id(), version.as_deref(), SystemTime::now());
+    let crashes = Crashes::start(first.app_id(), version.as_deref(), SystemTime::now());
     if crashes.is_some() {
         crash::install_hook();
     }
-    // The settings' requests are the opening's.
-    let requests = window.take_requests();
-    let opening = Opening {
-        title: window.title().to_owned(),
-        app_id: window.app_id().to_owned(),
-        size: window.size(),
-        min_size: window.min_size(),
-        fullscreen: requests.fullscreen == Some(true),
-    };
+    let opening = opening(first);
     let host = Host {
-        waiting: Some(Unwound::new((look, window, app))),
+        waiting: Some(Unwound::new((look, windows, app))),
         session: None,
         crashes,
-        gpu: None,
-        pacing: Pacing::default(),
-        drawn: Drawn {
-            pixels: [1, 1],
-            scale: 1.0,
-        },
-        held_moves: Vec::new(),
+        windows: vec![Shown::new(WindowId::FIRST, TargetId::MAIN)],
+        device: None,
         devices: Budget::default(),
-        remake: Remake::default(),
         trace: None,
         failure: None,
         ended: None,
     };
     let (mut host, ran) = uwui_windowing::run(opening, host);
     host.end_application(ran, true)
+}
+
+/// How `window` opens, its settings' requests taken.
+fn opening(window: &mut Window) -> Opening {
+    let requests = window.take_requests();
+    Opening {
+        title: window.title().to_owned(),
+        app_id: window.app_id().to_owned(),
+        size: window.size(),
+        min_size: window.min_size(),
+        fullscreen: requests.fullscreen == Some(true),
+    }
 }
 
 impl<A: App> Host<A> {
@@ -220,28 +231,65 @@ fn report(what: &str, error: &dyn Error) {
     crash::tell(&told);
 }
 
-/// The host: the application, before and while it runs, its device and its frames' pacing.
+/// One of the host's windows: the layer's name of it, the interface's target that it shows, its
+/// surface on the device, its frames' pacing and the budget of its surface made again.
+struct Shown {
+    window: WindowId,
+    target: TargetId,
+    /// Its surface, from the layer's `opened` until it closes, or until a lost device takes it.
+    surface: Option<Surface>,
+    pacing: Pacing,
+    /// How its images are drawn now.
+    drawn: Drawn,
+    /// When its surface given up is made again.
+    remake: Remake,
+    /// Each of its pointers' last move, given to the interface before the next event or frame.
+    held_moves: Vec<(EventTime, uwui_windowing::Input)>,
+}
+
+impl Shown {
+    fn new(window: WindowId, target: TargetId) -> Self {
+        Self {
+            window,
+            target,
+            surface: None,
+            pacing: Pacing::default(),
+            drawn: Drawn {
+                pixels: [1, 1],
+                scale: 1.0,
+            },
+            remake: Remake::default(),
+            held_moves: Vec::new(),
+        }
+    }
+
+    /// The window's next image is drawn whole, even while it holds its frames, once the signal of
+    /// the image before is late if it has not come.
+    fn redraw_whole(&mut self) {
+        self.pacing.asked_from_outside();
+        self.pacing.host_changed();
+    }
+}
+
+/// The host: the application, before and while it runs, its windows, its device and their frames'
+/// pacing.
 ///
 /// The application, waiting or running, is held in an [`Unwound`], so that a panic that leaves a
 /// call never drops it, one of the layer's own code included.
 struct Host<A> {
-    /// The look, the window and the application until the window opens.
-    waiting: Option<Unwound<(Look, Window, A)>>,
+    /// The look, the windows and the application until the first window opens.
+    waiting: Option<Unwound<(Look, Windows, A)>>,
     session: Option<Unwound<Session<A>>>,
     /// The run's crash directory, where the environment gives one.
     crashes: Option<Crashes>,
-    /// The window's device, from its opening until it closes.
-    gpu: Option<Gpu>,
-    pacing: Pacing,
-    /// How the window's images are drawn now.
-    drawn: Drawn,
-    /// Each pointer's last move, given to the interface before the next event or frame.
-    held_moves: Vec<(EventTime, uwui_windowing::Input)>,
+    /// Each window that the layer opens or opened, in their order. Their surfaces go before the
+    /// device, as wgpu asks.
+    windows: Vec<Shown>,
+    /// The windows' device, from the first window's opening until the last closes.
+    device: Option<Device>,
     /// The devices that replaced lost ones, within the budget's window.
     devices: Budget,
-    /// When the surface given up is made again.
-    remake: Remake,
-    /// The trace that the environment asks for, from the window's opening.
+    /// The trace that the environment asks for, from the first window's opening.
     trace: Option<Trace>,
     failure: Option<Failure>,
     /// The process's exit status, once the application ended.
@@ -249,13 +297,18 @@ struct Host<A> {
 }
 
 impl<A: App> Handler for Host<A> {
-    fn opened(&mut self, platform: &mut Platform<'_>, drawn: Drawn) -> Result<(), Stopped> {
-        self.guarded(|host| host.open(platform, drawn))
+    fn opened(
+        &mut self,
+        layer: &mut Layer<'_>,
+        window: WindowId,
+        drawn: Drawn,
+    ) -> Result<(), Stopped> {
+        self.guarded(|host| host.open(layer, window, drawn))
             .unwrap_or(Err(Stopped))
     }
 
-    fn turn(&mut self, platform: &mut Platform<'_>, happened: Happened) -> Control {
-        self.guarded(|host| match host.turn_of(platform, happened) {
+    fn turn(&mut self, layer: &mut Layer<'_>, happened: Happened) -> Control {
+        self.guarded(|host| match host.turn_of(layer, happened) {
             Ok(control) => control,
             Err(error) => {
                 host.failure = Some(Failure::Run(error));
@@ -265,10 +318,23 @@ impl<A: App> Handler for Host<A> {
         .unwrap_or(Control::Exit)
     }
 
-    fn closing(&mut self) {
-        // The device goes before the window's handles, after a panic too.
-        let gpu = self.gpu.take();
-        if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(|| drop(gpu))) {
+    fn closing(&mut self, window: WindowId) {
+        // The window's surface goes before its handles, after a panic too; the device with the
+        // last window.
+        let gone = self
+            .windows
+            .iter()
+            .position(|shown| shown.window == window)
+            .map(|at| self.windows.remove(at));
+        let device = if self.windows.is_empty() {
+            self.device.take()
+        } else {
+            None
+        };
+        if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(|| {
+            drop(gone);
+            drop(device);
+        })) {
             self.ended_on_panic(payload);
         }
     }
@@ -313,29 +379,60 @@ impl<A: App> Host<A> {
         forget_panicked((self.waiting.take(), self.session.take()), payload);
     }
 
-    /// The window opened: its device made, the application started.
-    fn open(&mut self, platform: &mut Platform<'_>, drawn: Drawn) -> Result<(), Stopped> {
+    /// `window` opened, its images drawn at `drawn`: its surface made; the device made with the
+    /// first window's, and the application started.
+    fn open(
+        &mut self,
+        layer: &mut Layer<'_>,
+        window: WindowId,
+        drawn: Drawn,
+    ) -> Result<(), Stopped> {
+        let Some(at) = self.windows.iter().position(|shown| shown.window == window) else {
+            return Ok(());
+        };
+        let Some(handles) = layer.raw_handles(window) else {
+            return Ok(());
+        };
+        if let Some(device) = &self.device {
+            #[expect(unsafe_code, reason = "the surface draws on the window's raw handles")]
+            // SAFETY: the layer keeps the handles live until `closing` returns for the window,
+            // which drops its surface, and drops the host before them otherwise.
+            let surface = unsafe { device.surface(handles, drawn.pixels) };
+            let surface = match surface {
+                Ok(surface) => surface,
+                Err(cause) => {
+                    self.failure = Some(Failure::Run(failed("a window's surface", cause)));
+                    return Err(Stopped);
+                }
+            };
+            let shown = &mut self.windows[at];
+            shown.surface = Some(surface);
+            shown.drawn = drawn;
+            // Its first frame runs at once, its size given.
+            shown.pacing.host_changed();
+            return Ok(());
+        }
         if self.waiting.is_none() {
             return Err(Stopped);
         }
-        let (display, surface) = platform.raw_handles();
         #[expect(unsafe_code, reason = "the device draws on the window's raw handles")]
-        // SAFETY: the layer keeps the handles live until `closing` returns, and drops the host
-        // before them otherwise; `closing` drops the device.
-        let gpu = unsafe { Gpu::new(display, surface, drawn.pixels) };
-        let gpu = match gpu {
-            Ok(gpu) => gpu,
+        // SAFETY: the layer keeps the handles live until `closing` returns for the window, which
+        // drops its surface, and drops the host before them otherwise.
+        let made = unsafe { Device::new(handles, drawn.pixels) };
+        let (device, surface) = match made {
+            Ok(made) => made,
             Err(cause) => {
                 self.failure = Some(Failure::Device(failed("the window's device", cause)));
                 return Err(Stopped);
             }
         };
         if let Some(crashes) = &mut self.crashes {
-            crashes.set_gpu(gpu.described());
+            crashes.set_gpu(device.described());
         }
-        self.gpu = Some(gpu);
-        self.drawn = drawn;
-        let (waker, now) = (platform.waker(), platform.now());
+        self.device = Some(device);
+        self.windows[at].surface = Some(surface);
+        self.windows[at].drawn = drawn;
+        let (waker, now) = (layer.waker(), layer.now());
         self.trace = match Trace::from_env(now) {
             Some(Ok(trace)) => Some(trace),
             Some(Err(error)) => {
@@ -348,8 +445,8 @@ impl<A: App> Host<A> {
             return Err(Stopped);
         };
         // The session guards the application as soon as it takes it.
-        let (look, window, app) = waiting.into_inner();
-        match Session::new(look, window, app, waker, now) {
+        let (look, windows, app) = waiting.into_inner();
+        match Session::new(look, windows, app, waker, now) {
             Ok(session) => self.session = Some(Unwound::new(session)),
             Err(error) => {
                 self.failure = Some(Failure::Start(error));
@@ -364,153 +461,289 @@ impl<A: App> Host<A> {
             return Err(Stopped);
         }
         // The first frame runs at once, the window's size given.
-        self.pacing.host_changed();
+        self.windows[at].pacing.host_changed();
         Ok(())
     }
 
+    /// The window of the layer's name `window`.
+    fn shown_mut(&mut self, window: WindowId) -> Option<&mut Shown> {
+        self.windows.iter_mut().find(|shown| shown.window == window)
+    }
+
     /// A turn of the loop: the application's run, given what `happened`.
-    fn turn_of(
-        &mut self,
-        platform: &mut Platform<'_>,
-        mut happened: Happened,
-    ) -> Result<Control, HostError> {
+    fn turn_of(&mut self, layer: &mut Layer<'_>, happened: Happened) -> Result<Control, HostError> {
         // A frame drawn at this turn counts its work from here.
-        let woke = platform.now();
-        self.pacing.woke(woke);
-        // Before the signal, so that the frames that it lets run predict from the latest.
-        self.presentations(std::mem::take(&mut happened.presentations));
-        if let Some(at) = happened.signal.take()
-            && let Some(missed) = self.pacing.signalled(at)
-        {
-            self.missed(missed);
-        }
-        let (Some(session), Some(gpu)) = (&mut self.session, &mut self.gpu) else {
-            return Ok(Control::Exit);
-        };
-        if asks_from_outside(&happened) {
-            self.pacing.asked_from_outside();
-        }
+        let woke = layer.now();
         let Happened {
             inputs,
-            configured,
-            drawn,
-            close_asked,
+            windows: told,
             terminated,
-            exposed,
+            woken,
             resumed,
-            // Taken above, or read by `asks_from_outside`.
-            signal: _,
-            presentations: _,
-            woken: _,
         } = happened;
-        // The platform lost the window's image: the next frame draws it again.
-        if exposed {
-            self.pacing.host_changed();
-        }
-        if terminated || close_asked {
-            session.close_requested();
-            if session.ending() {
-                return Ok(Control::Exit);
+        let everywhere = woken || terminated || resumed.is_some();
+        for shown in &mut self.windows {
+            shown.pacing.woke(woke);
+            // A wake, an end asked or a resume asks every window, a frame drawn where its target
+            // needs one.
+            if everywhere {
+                shown.pacing.asked_from_outside();
             }
         }
-        let now = platform.now();
+        for (window, part) in &told {
+            let Some(shown) = self
+                .windows
+                .iter_mut()
+                .find(|shown| shown.window == *window)
+            else {
+                continue;
+            };
+            // Before the signal, so that the frames that it lets run predict from the latest.
+            for presentation in &part.presentations {
+                shown.pacing.presented(
+                    presentation.image,
+                    presentation.shown,
+                    presentation.refresh,
+                );
+            }
+            if asks_from_outside(part) {
+                shown.pacing.asked_from_outside();
+            }
+        }
+        for (_, window, _) in &inputs {
+            if let Some(shown) = self.shown_mut(*window) {
+                shown.pacing.asked_from_outside();
+            }
+        }
+        for (window, part) in &told {
+            self.presentations(*window, &part.presentations);
+            if let Some(at) = part.signal
+                && let Some(shown) = self.shown_mut(*window)
+                && let Some(missed) = shown.pacing.signalled(at)
+            {
+                let target = shown.target;
+                self.missed(target, missed);
+            }
+        }
+        let (Some(session), Some(_)) = (&mut self.session, &self.device) else {
+            return Ok(Control::Exit);
+        };
+        let now = layer.now();
+        for (window, part) in told {
+            let WindowHappened {
+                configured,
+                drawn,
+                close_asked,
+                exposed,
+                // Read above.
+                signal: _,
+                presentations: _,
+            } = part;
+            let Some(shown) = self.windows.iter_mut().find(|shown| shown.window == window) else {
+                continue;
+            };
+            // The platform lost the window's image: the next frame draws it again.
+            if exposed {
+                shown.pacing.host_changed();
+            }
+            if let Some(configured) = configured {
+                if let Some(window) = session.windows.get_mut(shown.target) {
+                    window.configured(configured.size, configured.fullscreen);
+                }
+                // The commit that follows the acknowledgement carries the new size.
+                shown.pacing.host_changed();
+                shown.remake.soon(now);
+            }
+            if let Some(drawn) = drawn {
+                shown.drawn = drawn;
+                if let Some(surface) = &mut shown.surface {
+                    surface.resize(drawn.pixels);
+                }
+                shown.pacing.host_changed();
+                shown.remake.soon(now);
+            }
+            if close_asked {
+                session.close_requested(Asked::Window(shown.target));
+            }
+        }
+        if terminated {
+            session.close_requested(Asked::Application);
+        }
+        if session.ending() {
+            return Ok(Control::Exit);
+        }
         // The inputs' own times, which an input that waited behind a long frame keeps.
-        if let Some(trace) = &mut self.trace
-            && let Some(oldest) = inputs.iter().map(|(time, _)| time.at).min()
-        {
-            let wheel = inputs
-                .iter()
-                .filter(|(_, input)| matches!(input, uwui_windowing::Input::Wheel(_)))
-                .count();
-            trace.input(oldest, u32::try_from(wheel).unwrap_or(u32::MAX));
-        }
-        if let Some(configured) = configured {
-            session
-                .window
-                .configured(configured.size, configured.fullscreen);
-            // The commit that follows the acknowledgement carries the new size.
-            self.pacing.host_changed();
-            self.remake.soon(now);
-        }
-        if let Some(drawn) = drawn {
-            self.drawn = drawn;
-            gpu.resize(drawn.pixels);
-            self.pacing.host_changed();
-            self.remake.soon(now);
+        if let Some(trace) = &mut self.trace {
+            for shown in &self.windows {
+                let theirs = || {
+                    inputs
+                        .iter()
+                        .filter(|(_, window, _)| *window == shown.window)
+                };
+                if let Some(oldest) = theirs().map(|(time, _, _)| time.at).min() {
+                    let wheel = theirs()
+                        .filter(|(_, _, input)| matches!(input, uwui_windowing::Input::Wheel(_)))
+                        .count();
+                    trace.input(
+                        shown.target.0,
+                        oldest,
+                        u32::try_from(wheel).unwrap_or(u32::MAX),
+                    );
+                }
+            }
         }
         // Before the turn's inputs, so that the program learns that what it holds may be old before
         // it acts on any of them.
         if let Some(suspended) = resumed {
             session.resumed(suspended);
         }
-        for input in gather(inputs, &mut self.held_moves, self.pacing.holds_moves(now)) {
-            give(session, platform, now, input);
+        let held = gather(inputs, &mut self.windows, |shown| {
+            shown.pacing.holds_moves(now)
+        });
+        for (time, window, input) in held {
+            let Some(target) = self
+                .windows
+                .iter()
+                .find(|shown| shown.window == window)
+                .map(|shown| shown.target)
+            else {
+                continue;
+            };
+            give(session, layer, now, (window, target), (time, input));
         }
         session.step();
         if session.ending() {
             return Ok(Control::Exit);
         }
-        if make_requests(&mut session.window, platform, gpu) {
-            self.pacing.host_changed();
-        }
-        let now = platform.now();
-        self.recover(now)?;
-        if let Some(remade) = self.remake.next() {
-            // The window holds its frames until its surface is made again.
-            return Ok(Control::Wait(Some(remade)));
-        }
-        let Some(session) = &self.session else {
+        self.open_and_close(layer, now);
+        let (Some(session), Some(device)) = (&mut self.session, &mut self.device) else {
             return Ok(Control::Exit);
         };
-        let ui = &session.ui;
-        let mut next = self.pacing.next(
-            now,
-            ui.needs_frame(TargetId::MAIN),
-            ui.next_frame_due(TargetId::MAIN),
-        );
-        if next == Next::Frame {
-            self.frame(platform, now, woke)?;
+        if session.ending() {
+            return Ok(Control::Exit);
+        }
+        for shown in &mut self.windows {
+            if let Some(window) = session.windows.get_mut(shown.target)
+                && make_requests(window, layer, shown, device)
+            {
+                shown.pacing.host_changed();
+            }
+        }
+        let now = layer.now();
+        self.recover(layer, now)?;
+        let mut deadline: Option<Instant> = None;
+        let mut earlier = |at: Instant| deadline = Some(deadline.map_or(at, |due| due.min(at)));
+        let mut drew = false;
+        for at in 0..self.windows.len() {
             let Some(session) = &self.session else {
                 return Ok(Control::Exit);
             };
+            let shown = &mut self.windows[at];
+            if shown.surface.is_none() {
+                continue;
+            }
+            if let Some(remade) = shown.remake.next() {
+                // The window holds its frames until its surface is made again.
+                earlier(remade);
+                continue;
+            }
+            let target = shown.target;
             let ui = &session.ui;
-            next = self.pacing.next(
-                platform.now(),
-                ui.needs_frame(TargetId::MAIN),
-                ui.next_frame_due(TargetId::MAIN),
-            );
+            let now = layer.now();
+            let mut next =
+                shown
+                    .pacing
+                    .next(now, ui.needs_frame(target), ui.next_frame_due(target));
+            if next == Next::Frame {
+                // A window drawn after another in this turn counts its work from its own draw.
+                if drew {
+                    shown.pacing.woke(now);
+                }
+                let started = if drew { now } else { woke };
+                self.frame(layer, at, now, started)?;
+                drew = true;
+                let (Some(session), Some(shown)) = (&self.session, self.windows.get_mut(at)) else {
+                    return Ok(Control::Exit);
+                };
+                let ui = &session.ui;
+                next = shown.pacing.next(
+                    layer.now(),
+                    ui.needs_frame(target),
+                    ui.next_frame_due(target),
+                );
+            }
+            let (Some(session), Some(shown)) = (&self.session, self.windows.get(at)) else {
+                return Ok(Control::Exit);
+            };
+            // Inputs that the interface answered with no frame are no input to present; a
+            // pointer's move held for the next frame, or a frame owed, still answers them.
+            if next != Next::Frame
+                && shown.held_moves.is_empty()
+                && !shown.pacing.owes_frame()
+                && !session.ui.needs_frame(target)
+                && let Some(trace) = &mut self.trace
+            {
+                trace.unanswered(target.0);
+            }
+            match next {
+                Next::WaitUntil(due) => earlier(due),
+                Next::Wait => {}
+                // A frame just drawn waits for its signal: never two in a turn.
+                Next::Frame => earlier(layer.now()),
+            }
         }
-        // Inputs that the interface answered with no frame are no input to present; a pointer's
-        // move held for the next frame, or a frame owed, still answers them.
-        if next != Next::Frame
-            && self.held_moves.is_empty()
-            && !self.pacing.owes_frame()
-            && let (Some(trace), Some(session)) = (&mut self.trace, &self.session)
-            && !session.ui.needs_frame(TargetId::MAIN)
-        {
-            trace.unanswered();
-        }
-        Ok(Control::Wait(match next {
-            Next::WaitUntil(deadline) => Some(deadline),
-            Next::Wait => None,
-            // A frame just drawn waits for its signal: never two in a turn.
-            Next::Frame => Some(platform.now()),
-        }))
+        Ok(Control::Wait(deadline))
     }
 
-    /// Replaces a lost device and makes a surface given up again, at `now`, within their budget
-    /// (`crate::recovery`): the first frame after either runs even while the window holds its
+    /// Asks the layer for the windows that the application opened, and closes those that close
+    /// while another stays, each told to the application and its outputs served before its target
+    /// goes; a window that the layer cannot open closes as the application's own would.
+    fn open_and_close(&mut self, layer: &mut Layer<'_>, now: Instant) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        for target in session.windows.take_opening() {
+            let Some(window) = session.windows.get_mut(target) else {
+                continue;
+            };
+            match layer.open(opening(window)) {
+                Ok(window) => self.windows.push(Shown::new(window, target)),
+                Err(error) => {
+                    tracing::warn!(%error, target = target.0, "a window cannot open");
+                    session.window_failed(target);
+                }
+            }
+        }
+        let windows = &self.windows;
+        let closed = session.close_windows(|ui, target| {
+            if let Some(shown) = windows.iter().find(|shown| shown.target == target) {
+                serve_outputs(ui, layer, shown.window, target, now);
+            }
+        });
+        for target in closed {
+            if let Some(shown) = self.windows.iter().find(|shown| shown.target == target) {
+                // Its surface goes at the layer's `closing`, before the window.
+                layer.close(shown.window);
+            }
+            if let Some(trace) = &mut self.trace {
+                trace.unanswered(target.0);
+            }
+        }
+    }
+
+    /// Replaces a lost device and makes the surfaces given up again, at `now`, within their budget
+    /// (`crate::recovery`): the first frame after either runs even while its window holds its
     /// frames, since the image that the lost device presented may never reach the compositor,
     /// whose signal would then never come.
     ///
     /// # Errors
     ///
     /// When the losses pass their budget, or no device replaces the lost one.
-    fn recover(&mut self, now: Instant) -> Result<(), HostError> {
-        let Some(gpu) = &mut self.gpu else {
+    fn recover(&mut self, layer: &Layer<'_>, now: Instant) -> Result<(), HostError> {
+        let Some(device) = &self.device else {
             return Ok(());
         };
-        if gpu.device_lost() {
+        if device.lost() {
             if !self.devices.spend(now) {
                 return Err(HostError(format!(
                     "the GPU's device was lost again after {MAX_RECOVERIES} new ones within {} \
@@ -518,67 +751,95 @@ impl<A: App> Host<A> {
                     WINDOW.as_secs() / 60
                 )));
             }
-            let Some(lost) = self.gpu.take() else {
+            let Some(lost) = self.device.take() else {
                 return Ok(());
             };
-            let gpu = lost
-                .restore()
-                .map_err(|cause| failed("no new GPU device replaces the lost one", cause))?;
-            tracing::warn!("the GPU's device was lost; a new one replaces it");
-            if let Some(crashes) = &mut self.crashes {
-                crashes.set_gpu(gpu.described());
-            }
-            self.gpu = Some(gpu);
-            // The new device's surface is new too.
-            self.remake.made();
-            self.redraw_whole();
-            if let Some(trace) = &mut self.trace {
-                trace.unanswered();
-            }
-            return Ok(());
-        }
-        if !gpu.surface_given_up() {
-            return Ok(());
-        }
-        if self.remake.next().is_none() {
-            if !self.remake.given_up(now) {
-                return Err(HostError(format!(
-                    "the window's surface was given up again after {MAX_RECOVERIES} within {} \
-                     minutes",
-                    WINDOW.as_secs() / 60
-                )));
-            }
-            tracing::warn!("the window holds its frames until its surface is made again");
-        }
-        if !self.remake.due(now) {
-            return Ok(());
-        }
-        match gpu.make_surface_again() {
-            Ok(()) => {
-                self.remake.made();
-                self.redraw_whole();
-                if let Some(trace) = &mut self.trace {
-                    trace.unanswered();
+            // Every surface of the lost device goes first, then the device.
+            let mut remade = Vec::new();
+            let mut on = Vec::new();
+            for (at, shown) in self.windows.iter_mut().enumerate() {
+                if let Some(surface) = shown.surface.take()
+                    && layer.raw_handles(shown.window).is_some()
+                {
+                    remade.push(surface.remade_with());
+                    on.push(at);
                 }
             }
-            Err(cause) => {
-                tracing::warn!(%cause, "the window's surface cannot be made again yet");
-                if !self.remake.failed(now) {
-                    return Err(failed("the window's surface cannot be made again", cause));
+            #[expect(unsafe_code, reason = "the device draws on the windows' raw handles")]
+            // SAFETY: each window's handles stay live until `closing` returns for it, which drops
+            // its surface, and the layer drops the host before them otherwise.
+            let restored = unsafe { lost.restore(&remade) }
+                .map_err(|cause| failed("no new GPU device replaces the lost one", cause))?;
+            let (device, surfaces) = restored;
+            tracing::warn!("the GPU's device was lost; a new one replaces it");
+            if let Some(crashes) = &mut self.crashes {
+                crashes.set_gpu(device.described());
+            }
+            self.device = Some(device);
+            for (at, surface) in on.into_iter().zip(surfaces) {
+                let shown = &mut self.windows[at];
+                shown.surface = Some(surface);
+                // The new device's surface is new too.
+                shown.remake.made();
+                shown.redraw_whole();
+                if let Some(trace) = &mut self.trace {
+                    trace.unanswered(shown.target.0);
+                }
+            }
+            return Ok(());
+        }
+        for shown in &mut self.windows {
+            let Some(surface) = &mut shown.surface else {
+                continue;
+            };
+            if !surface.given_up() {
+                continue;
+            }
+            if shown.remake.next().is_none() {
+                if !shown.remake.given_up(now) {
+                    return Err(HostError(format!(
+                        "a window's surface was given up again after {MAX_RECOVERIES} within {} \
+                         minutes",
+                        WINDOW.as_secs() / 60
+                    )));
+                }
+                tracing::warn!("the window holds its frames until its surface is made again");
+            }
+            if !shown.remake.due(now) {
+                continue;
+            }
+            match surface.make_again(device) {
+                Ok(()) => {
+                    shown.remake.made();
+                    shown.redraw_whole();
+                    if let Some(trace) = &mut self.trace {
+                        trace.unanswered(shown.target.0);
+                    }
+                }
+                Err(cause) => {
+                    tracing::warn!(%cause, "the window's surface cannot be made again yet");
+                    if !shown.remake.failed(now) {
+                        return Err(failed("a window's surface cannot be made again", cause));
+                    }
                 }
             }
         }
         Ok(())
     }
 
-    /// The images whose presentation the platform told: to the pacing, which predicts the next
-    /// frames' times from them, and to the trace.
-    fn presentations(&mut self, presentations: Vec<uwui_windowing::Presentation>) {
+    /// The images of the layer's `window` whose presentation the platform told, to the trace.
+    fn presentations(&mut self, window: WindowId, presentations: &[uwui_windowing::Presentation]) {
+        let Some(target) = self
+            .windows
+            .iter()
+            .find(|shown| shown.window == window)
+            .map(|shown| shown.target)
+        else {
+            return;
+        };
         for presentation in presentations {
-            self.pacing
-                .presented(presentation.image, presentation.shown, presentation.refresh);
             if let (Some(trace), Some(shown)) = (&mut self.trace, presentation.shown)
-                && let Err(error) = trace.shown(presentation.image, shown)
+                && let Err(error) = trace.shown(target.0, presentation.image, shown)
             {
                 tell_trace_stopped("the trace stops: its file refuses its writes", &error);
                 self.trace = None;
@@ -586,85 +847,90 @@ impl<A: App> Host<A> {
         }
     }
 
-    /// A frame drawn just in time missed the refresh that it aimed at: in the log and the trace.
-    fn missed(&mut self, missed: Missed) {
+    /// A frame of the window of `target`, drawn just in time, missed the refresh that it aimed at:
+    /// in the log and the trace.
+    fn missed(&mut self, target: TargetId, missed: Missed) {
         tracing::debug!(
+            target = target.0,
             image = missed.image,
             late = ?missed.signal.saturating_duration_since(missed.aimed),
             "a frame drawn just in time missed the refresh that it aimed at"
         );
         if let Some(trace) = &mut self.trace
-            && let Err(error) = trace.missed(missed.image, missed.aimed, missed.signal)
+            && let Err(error) = trace.missed(target.0, missed.image, missed.aimed, missed.signal)
         {
             tell_trace_stopped("the trace stops: its file refuses its writes", &error);
             self.trace = None;
         }
     }
 
-    /// The window's next image is drawn whole, even while the window holds its frames, once the
-    /// signal of the image before is late if it has not come.
-    fn redraw_whole(&mut self) {
-        self.pacing.asked_from_outside();
-        self.pacing.host_changed();
-    }
-
-    /// Draws a frame, started at `now`, and presents it with the platform's signal asked.
+    /// Draws a frame of the window at `at`, started at `now`, its work counted from `started`, and
+    /// presents it with the platform's signal asked.
     fn frame(
         &mut self,
-        platform: &mut Platform<'_>,
+        layer: &mut Layer<'_>,
+        at: usize,
         now: Instant,
-        woke: Instant,
+        started: Instant,
     ) -> Result<(), HostError> {
-        let (Some(session), Some(gpu)) = (&mut self.session, &mut self.gpu) else {
+        let (Some(session), Some(device)) = (&mut self.session, &mut self.device) else {
             return Ok(());
         };
-        let image = match gpu.acquire() {
+        let shown = &mut self.windows[at];
+        let Some(surface) = &mut shown.surface else {
+            return Ok(());
+        };
+        let image = match surface.acquire(device) {
             Ok(image) => image,
             // Replaced or made again before the next frame, which the interface's changes wait for.
             Err(Loss::Device | Loss::Surface) => {
-                self.pacing.host_changed();
+                shown.pacing.host_changed();
                 return Ok(());
             }
         };
         let Some(image) = image else {
             // No image now: tried again a signal's wait later, rather than at once.
-            self.pacing.no_image(now);
+            shown.pacing.no_image(now);
             return Ok(());
         };
-        for held in std::mem::take(&mut self.held_moves) {
-            give(session, platform, now, held);
+        let (window, target) = (shown.window, shown.target);
+        for (time, held) in std::mem::take(&mut shown.held_moves) {
+            give(session, layer, now, (window, target), (time, held));
         }
         let ui = &mut session.ui;
         // Never refused: each side is one pixel at least, and the scale above zero.
-        let drawn = self.drawn;
+        let drawn = shown.drawn;
         if let Ok(size) = TargetSize::new(drawn.pixels, drawn.scale as f32) {
-            ui.set_target_size(TargetId::MAIN, size);
+            ui.set_target_size(target, size);
         }
-        ui.set_frame_shown(TargetId::MAIN, self.pacing.shown(now));
-        let (list, _) = ui.frame(TargetId::MAIN);
-        serve_outputs(ui, platform, now);
-        let (drawn, result) = gpu.draw(image, ui.fonts(), &list);
-        if gpu.device_lost() {
+        ui.set_frame_shown(target, shown.pacing.shown(now));
+        let (list, _) = ui.frame(target);
+        serve_outputs(ui, layer, window, target, now);
+        let (drawn, result) = device.draw(image, ui.fonts(), &list);
+        if device.lost() {
             // Replaced before the next frame, which draws the interface whole.
-            gpu.discard(drawn);
-            self.pacing.host_changed();
+            surface.discard(drawn, device);
+            shown.pacing.host_changed();
             return Ok(());
         }
         if let Err(error) = result {
             // The window keeps its last image whole rather than show this one, and draws again
             // later: the frame's changes are spent.
             tracing::warn!(%error, "a frame drawn in part is not presented");
-            gpu.discard(drawn);
-            self.pacing.not_presented(now);
+            surface.discard(drawn, device);
+            shown.pacing.not_presented(now);
             return Ok(());
         }
         // Asked before the present, whose commit carries it.
-        let image = platform.ask_signal();
-        gpu.present(drawn);
-        let ready = platform.now();
-        self.pacing.drew(now, ready, image);
+        let Some(image) = layer.ask_signal(window) else {
+            surface.discard(drawn, device);
+            return Ok(());
+        };
+        device.present(drawn);
+        let ready = layer.now();
+        shown.pacing.drew(now, ready, image);
         if let Some(trace) = &mut self.trace
-            && let Err(error) = trace.presented(woke, ready, image)
+            && let Err(error) = trace.presented(target.0, started, ready, image)
         {
             tell_trace_stopped("the trace stops: its file refuses its writes", &error);
             self.trace = None;
@@ -673,73 +939,77 @@ impl<A: App> Host<A> {
     }
 }
 
-/// Whether `happened` asks for a frame from outside: an event of the window, a wake, a termination
-/// signal or a resume. It runs one even while the window holds its frames, once their signal is
-/// late (ADR-0187): a signal asked before a suspend may never come. Every field is named, so that
-/// a field that the layer adds is weighed here.
-fn asks_from_outside(happened: &Happened) -> bool {
-    let Happened {
-        inputs,
+/// Whether what came to a window, `happened`, asks it a frame from outside: an event of the
+/// window. It runs one even while the window holds its frames, once their signal is late
+/// (ADR-0187): a signal asked before a suspend may never come. Every field is named, so that a
+/// field that the layer adds is weighed here.
+fn asks_from_outside(happened: &WindowHappened) -> bool {
+    let WindowHappened {
         configured,
         drawn,
         close_asked,
-        terminated,
-        woken,
         exposed,
-        resumed,
         // The platform's own pace, which asks nothing.
         signal: _,
         presentations: _,
     } = happened;
-    *woken
-        || *terminated
-        || *close_asked
-        || !inputs.is_empty()
-        || configured.is_some()
-        || drawn.is_some()
-        || *exposed
-        || resumed.is_some()
+    *close_asked || configured.is_some() || drawn.is_some() || *exposed
 }
 
-/// Makes the requests of the window that the application made: whether an image must follow to
-/// apply one, as the platform says. The losses asked on purpose are made on `gpu`: the surface's
-/// at once, the device's in the next frame's draw.
-fn make_requests(window: &mut Window, platform: &mut Platform<'_>, gpu: &mut Gpu) -> bool {
+/// Makes the requests of `window` that the application made, on the layer's window of `shown`:
+/// whether an image must follow to apply one, as the platform says. The losses asked on purpose
+/// are made on `device` and on the window's surface: the surface's at once, the device's in the
+/// next frame's draw.
+fn make_requests(
+    window: &mut Window,
+    layer: &mut Layer<'_>,
+    shown: &mut Shown,
+    device: &mut Device,
+) -> bool {
     let requests = window.take_requests();
+    let on = shown.window;
     // A device is lost in a frame's draw, which must follow.
     let mut image = requests.lose_device;
     if requests.lose_device {
-        gpu.lose_device_at_next_draw();
+        device.lose_at_next_draw();
     }
-    if requests.lose_surface {
-        gpu.give_up_surface("the application gave it up on purpose");
+    if requests.lose_surface
+        && let Some(surface) = &mut shown.surface
+    {
+        surface.give_up("the application gave it up on purpose");
     }
     if requests.title {
-        platform.set_title(window.title());
+        layer.set_title(on, window.title());
     }
     if requests.min_size {
-        image |= platform.set_min_size(window.min_size());
+        image |= layer.set_min_size(on, window.min_size());
     }
     if let Some(fullscreen) = requests.fullscreen {
-        platform.set_fullscreen(fullscreen);
+        layer.set_fullscreen(on, fullscreen);
     }
     if let Some(activation) = requests.activation {
-        platform.activate(activation);
+        layer.activate(on, activation);
     }
     image
 }
 
-/// The person's input in the order that the interface takes it: the pointers' moves gathered,
-/// each pointer's last move held in `held`, in the order that the pointers first moved, and given
-/// only before the event that follows them; held while a frame `awaits` its signal or its start
-/// just in time, to be given before the next event or frame.
+/// The person's input in the order that the interface takes it, each with its window: each
+/// window's pointers' moves gathered, each pointer's last move held in its window's `held_moves`,
+/// in the order that the pointers first moved, and given only before the event that follows them
+/// on that window; held while that window's frame `awaits` its signal or its start just in time,
+/// to be given before its next event or frame. An input of a window that the host no longer holds
+/// is dropped.
 fn gather(
-    inputs: Vec<(EventTime, uwui_windowing::Input)>,
-    held: &mut Vec<(EventTime, uwui_windowing::Input)>,
-    awaits: bool,
-) -> Vec<(EventTime, uwui_windowing::Input)> {
-    let mut given = Vec::with_capacity(inputs.len() + held.len());
-    for (time, input) in inputs {
+    inputs: Vec<(EventTime, WindowId, uwui_windowing::Input)>,
+    windows: &mut [Shown],
+    awaits: impl Fn(&Shown) -> bool,
+) -> Vec<(EventTime, WindowId, uwui_windowing::Input)> {
+    let mut given = Vec::with_capacity(inputs.len());
+    for (time, window, input) in inputs {
+        let Some(shown) = windows.iter_mut().find(|shown| shown.window == window) else {
+            continue;
+        };
+        let held = &mut shown.held_moves;
         if let uwui_windowing::Input::PointerMoved { pointer, .. } = input {
             let same = held.iter_mut().find(|(_, before)| {
                 matches!(before, uwui_windowing::Input::PointerMoved { pointer: other, .. }
@@ -751,11 +1021,19 @@ fn gather(
             }
             continue;
         }
-        given.append(held);
-        given.push((time, input));
+        given.extend(held.drain(..).map(|(time, input)| (time, window, input)));
+        given.push((time, window, input));
     }
-    if !awaits {
-        given.append(held);
+    for shown in windows {
+        if !awaits(shown) {
+            let window = shown.window;
+            given.extend(
+                shown
+                    .held_moves
+                    .drain(..)
+                    .map(|(time, input)| (time, window, input)),
+            );
+        }
     }
     given
 }
@@ -784,35 +1062,42 @@ fn translated(input: &uwui_windowing::Input) -> Option<Input<'_>> {
     })
 }
 
-/// Gives the interface one event on the window, then, if it took it, serves what it asks; `now`
-/// is the time of what it serves.
+/// Gives the interface one event on `target`, which the layer's `window` shows, then, if it took
+/// it, serves what it asks; `now` is the time of what it serves.
 fn give<A: App>(
     session: &mut Session<A>,
-    platform: &mut Platform<'_>,
+    layer: &mut Layer<'_>,
     now: Instant,
+    (window, target): (WindowId, TargetId),
     (time, input): (EventTime, uwui_windowing::Input),
 ) {
     let Some(translated) = translated(&input) else {
         return;
     };
     let ui = &mut session.ui;
-    let answer = ui.event(Event::new(TargetId::MAIN, time, translated));
+    let answer = ui.event(Event::new(target, time, translated));
     if answer.taken() {
-        serve_outputs(ui, platform, now);
+        serve_outputs(ui, layer, window, target, now);
     }
 }
 
-/// Reads the window's outputs and serves them at `now`: the cursor's shape; the clipboard's reads
-/// answered with no text until the host has a clipboard, and the input method waiting for its own
-/// (M6d.8).
-fn serve_outputs(ui: &mut Ui, platform: &mut Platform<'_>, now: Instant) {
-    let outputs = ui.outputs(TargetId::MAIN);
+/// Reads the outputs of `target`, shown by the layer's `window`, and serves them at `now`: the
+/// cursor's shape; the clipboard's reads answered with no text until the host has a clipboard, and
+/// the input method waiting for its own (M6d.8).
+fn serve_outputs(
+    ui: &mut Ui,
+    layer: &mut Layer<'_>,
+    window: WindowId,
+    target: TargetId,
+    now: Instant,
+) {
+    let outputs = ui.outputs(target);
     if let Some(shape) = outputs.cursor {
-        platform.set_cursor(shape);
+        layer.set_cursor(window, shape);
     }
     for read in outputs.clipboard_reads {
         let input = Input::ClipboardText { read, text: None };
-        let _ = ui.event(Event::new(TargetId::MAIN, EventTime::received(now), input));
+        let _ = ui.event(Event::new(target, EventTime::received(now), input));
     }
 }
 
@@ -832,12 +1117,12 @@ mod tests {
     struct Calls(Rc<RefCell<Vec<&'static str>>>);
 
     impl App for Calls {
-        fn start(&mut self, _: &mut Ui, _: &mut Window) -> Result<(), Box<dyn Error>> {
+        fn start(&mut self, _: &mut Ui, _: &mut Windows) -> Result<(), Box<dyn Error>> {
             self.0.borrow_mut().push("start");
             Ok(())
         }
 
-        fn step(&mut self, _: &mut Ui, _: &mut Window) {}
+        fn step(&mut self, _: &mut Ui, _: &mut Windows) {}
 
         fn stop(&mut self, _: &mut Ui) {
             self.0.borrow_mut().push("stop");
@@ -857,11 +1142,11 @@ mod tests {
             sheets: Vec::new(),
             themes: Vec::new(),
         };
-        let window = Window::new(WindowSettings::new("a window", "org.example.Test"));
+        let windows = Windows::new(WindowSettings::new("a window", "org.example.Test"));
         let app = Calls(Rc::clone(calls));
         let mut session = Session::new(
             look,
-            window,
+            windows,
             app,
             Waker::noop().clone(),
             Instant::from_nanos(7),
@@ -874,15 +1159,9 @@ mod tests {
             waiting: None,
             session: Some(Unwound::new(session)),
             crashes: None,
-            gpu: None,
-            pacing: Pacing::default(),
-            drawn: Drawn {
-                pixels: [1, 1],
-                scale: 1.0,
-            },
-            held_moves: Vec::new(),
+            windows: Vec::new(),
+            device: None,
             devices: Budget::default(),
-            remake: Remake::default(),
             trace: None,
             failure: None,
             ended: None,
@@ -912,9 +1191,12 @@ mod tests {
         assert_eq!(*calls.borrow(), ["start", "stop", "dropped"]);
     }
 
-    fn moved(at: u64, x: f32) -> (EventTime, Given) {
+    const FIRST: WindowId = WindowId::FIRST;
+
+    fn moved(at: u64, x: f32) -> (EventTime, WindowId, Given) {
         (
             EventTime::received(Instant::from_nanos(at)),
+            FIRST,
             Given::PointerMoved {
                 pointer: Pointer::MOUSE,
                 x,
@@ -923,82 +1205,50 @@ mod tests {
         )
     }
 
-    fn told(inputs: &[(EventTime, Given)]) -> Vec<String> {
+    fn told(inputs: &[(EventTime, WindowId, Given)]) -> Vec<String> {
         inputs
             .iter()
-            .map(|(time, input)| format!("{} {:?}", time.at.as_nanos(), translated(input).unwrap()))
+            .map(|(time, _, input)| {
+                format!("{} {:?}", time.at.as_nanos(), translated(input).unwrap())
+            })
             .collect()
     }
 
     #[test]
-    fn each_event_of_the_window_a_wake_a_signal_to_end_and_a_resume_ask_from_outside() {
-        let pointer_left = (
-            EventTime::received(Instant::from_nanos(1)),
-            Given::PointerLeft {
-                pointer: Pointer::MOUSE,
-            },
-        );
-        let asking: [(&str, Happened); 8] = [
-            (
-                "woken",
-                Happened {
-                    woken: true,
-                    ..Happened::default()
-                },
-            ),
-            (
-                "terminated",
-                Happened {
-                    terminated: true,
-                    ..Happened::default()
-                },
-            ),
+    fn each_event_of_the_window_asks_from_outside() {
+        let asking: [(&str, WindowHappened); 4] = [
             (
                 "close asked",
-                Happened {
+                WindowHappened {
                     close_asked: true,
-                    ..Happened::default()
-                },
-            ),
-            (
-                "an input",
-                Happened {
-                    inputs: vec![pointer_left],
-                    ..Happened::default()
+                    ..WindowHappened::default()
                 },
             ),
             (
                 "configured",
-                Happened {
+                WindowHappened {
                     configured: Some(uwui_windowing::Configured {
                         size: [8, 8],
                         fullscreen: false,
                     }),
-                    ..Happened::default()
+                    ..WindowHappened::default()
                 },
             ),
             (
                 "drawn",
-                Happened {
+                WindowHappened {
                     drawn: Some(Drawn {
                         pixels: [8, 8],
                         scale: 1.0,
                     }),
-                    ..Happened::default()
+                    ..WindowHappened::default()
                 },
             ),
             (
                 "exposed",
-                Happened {
+                WindowHappened {
                     exposed: true,
-                    ..Happened::default()
-                },
-            ),
-            (
-                "resumed",
-                Happened {
-                    resumed: Some(std::time::Duration::from_secs(90)),
-                    ..Happened::default()
+                    ..WindowHappened::default()
                 },
             ),
         ];
@@ -1011,20 +1261,20 @@ mod tests {
             shown: Some(Instant::from_nanos(4)),
             refresh: None,
         };
-        let quiet: [(&str, Happened); 3] = [
-            ("nothing", Happened::default()),
+        let quiet: [(&str, WindowHappened); 3] = [
+            ("nothing", WindowHappened::default()),
             (
                 "the signal",
-                Happened {
+                WindowHappened {
                     signal: Some(Instant::from_nanos(5)),
-                    ..Happened::default()
+                    ..WindowHappened::default()
                 },
             ),
             (
                 "a presentation",
-                Happened {
+                WindowHappened {
                     presentations: vec![presented],
-                    ..Happened::default()
+                    ..WindowHappened::default()
                 },
             ),
         ];
@@ -1037,13 +1287,18 @@ mod tests {
     fn the_pointers_moves_are_gathered_and_the_last_held_while_a_frame_waits() {
         let left = (
             EventTime::received(Instant::from_nanos(3)),
+            FIRST,
             Given::PointerLeft {
                 pointer: Pointer::MOUSE,
             },
         );
-        let mut held = Vec::new();
+        let mut windows = [Shown::new(FIRST, TargetId::MAIN)];
         // Two moves then the pointer leaving: the last move before it, the first dropped.
-        let given = gather(vec![moved(1, 1.0), moved(2, 2.0), left], &mut held, true);
+        let given = gather(
+            vec![moved(1, 1.0), moved(2, 2.0), left],
+            &mut windows,
+            |_| true,
+        );
         assert_eq!(
             told(&given),
             [
@@ -1052,17 +1307,17 @@ mod tests {
             ]
         );
         // While a frame waits, the last move is held, then replaced by a later one.
-        assert!(gather(vec![moved(4, 4.0)], &mut held, true).is_empty());
-        assert!(gather(vec![moved(5, 5.0)], &mut held, true).is_empty());
+        assert!(gather(vec![moved(4, 4.0)], &mut windows, |_| true).is_empty());
+        assert!(gather(vec![moved(5, 5.0)], &mut windows, |_| true).is_empty());
         // Once nothing waits, the held move is given.
-        let given = gather(Vec::new(), &mut held, false);
+        let given = gather(Vec::new(), &mut windows, |_| false);
         assert_eq!(
             told(&given),
             [
                 "5 PointerMoved { pointer: Pointer { id: PointerId(0), device: Mouse }, x: 5.0, y: 0.0 }"
             ]
         );
-        assert!(held.is_empty());
+        assert!(windows[0].held_moves.is_empty());
     }
 
     #[test]
@@ -1070,6 +1325,7 @@ mod tests {
         let finger = |id, at: u64, x| {
             (
                 EventTime::received(Instant::from_nanos(at)),
+                FIRST,
                 Given::PointerMoved {
                     pointer: Pointer::finger(slime_input::PointerId(id)),
                     x,
@@ -1077,7 +1333,7 @@ mod tests {
                 },
             )
         };
-        let mut held = Vec::new();
+        let mut windows = [Shown::new(FIRST, TargetId::MAIN)];
         // One frame of touch: both fingers move, then the mouse; each keeps its last move.
         let given = gather(
             vec![
@@ -1086,11 +1342,11 @@ mod tests {
                 finger(1, 3, 2.0),
                 moved(4, 9.0),
             ],
-            &mut held,
-            true,
+            &mut windows,
+            |_| true,
         );
         assert!(given.is_empty());
-        let given = gather(Vec::new(), &mut held, false);
+        let given = gather(Vec::new(), &mut windows, |_| false);
         assert_eq!(
             told(&given),
             [
@@ -1099,6 +1355,52 @@ mod tests {
                 "4 PointerMoved { pointer: Pointer { id: PointerId(0), device: Mouse }, x: 9.0, y: 0.0 }",
             ]
         );
-        assert!(held.is_empty());
+    }
+
+    /// The same pointer's moves in two windows are held apart, each window's given before its own
+    /// next event, or once its frame no longer waits: a move in one never stands for the other's
+    /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+    #[test]
+    fn each_windows_moves_are_held_apart_and_given_by_their_own_window() {
+        let second = FIRST.next();
+        let mut windows = [
+            Shown::new(FIRST, TargetId::MAIN),
+            Shown::new(second, TargetId(1)),
+        ];
+        let in_second = (
+            EventTime::received(Instant::from_nanos(2)),
+            second,
+            Given::PointerMoved {
+                pointer: Pointer::MOUSE,
+                x: 7.0,
+                y: 0.0,
+            },
+        );
+        let pressed = (
+            EventTime::received(Instant::from_nanos(4)),
+            second,
+            Given::PointerButton {
+                pointer: Pointer::MOUSE,
+                button: slime_input::MouseButton::Left,
+                state: slime_input::ButtonState::Pressed,
+            },
+        );
+        let given = gather(
+            vec![moved(1, 1.0), in_second, moved(3, 3.0), pressed],
+            &mut windows,
+            |shown| shown.window == FIRST,
+        );
+        // The second window's move goes before its press; the first's stays held, its frame
+        // waiting.
+        assert_eq!(given.len(), 2);
+        assert!(given.iter().all(|(_, window, _)| *window == second));
+        assert_eq!(windows[0].held_moves.len(), 1);
+        let given = gather(Vec::new(), &mut windows, |_| false);
+        assert_eq!(
+            told(&given),
+            [
+                "3 PointerMoved { pointer: Pointer { id: PointerId(0), device: Mouse }, x: 3.0, y: 0.0 }"
+            ]
+        );
     }
 }

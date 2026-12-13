@@ -25,7 +25,9 @@
 
 use std::time::Duration;
 
-use uwui_windowing::{Control, Drawn, Handler, Happened, Input, Opening, Stopped, Window};
+use uwui_windowing::{
+    Control, Drawn, Handler, Happened, Input, Layer, Opening, Stopped, WindowHappened, WindowId,
+};
 
 // The host's trace writer, the same file; with its wgpu instance below, the blank window takes
 // nothing else of the host's.
@@ -72,7 +74,7 @@ struct Blank {
 }
 
 impl Handler for Blank {
-    fn opened(&mut self, window: &mut Window<'_>, drawn: Drawn) -> Result<(), Stopped> {
+    fn opened(&mut self, window: &mut Layer<'_>, _: WindowId, drawn: Drawn) -> Result<(), Stopped> {
         self.trace = match Trace::from_env(window.now()) {
             Some(Ok(trace)) => Some(trace),
             Some(Err(error)) => {
@@ -81,7 +83,9 @@ impl Handler for Blank {
             }
             None => None,
         };
-        let (display, surface) = window.raw_handles();
+        let Some((display, surface)) = window.raw_handles(WindowId::FIRST) else {
+            return Err(Stopped);
+        };
         #[expect(unsafe_code, reason = "the device draws on the window's raw handles")]
         // SAFETY: the layer keeps the handles live until `closing` returns, and drops the program
         // before them otherwise; `closing` drops the device.
@@ -97,19 +101,26 @@ impl Handler for Blank {
         Ok(())
     }
 
-    fn turn(&mut self, window: &mut Window<'_>, happened: Happened) -> Control {
+    fn turn(&mut self, window: &mut Layer<'_>, mut happened: Happened) -> Control {
         // A frame's work counts from its turn's start, as the host's.
         let start = window.now();
-        if happened.close_asked || happened.terminated {
+        // Its one window's.
+        let told = happened
+            .windows
+            .iter()
+            .position(|(each, _)| *each == WindowId::FIRST)
+            .map(|at| happened.windows.swap_remove(at).1)
+            .unwrap_or_default();
+        if told.close_asked || happened.terminated {
             return Control::Exit;
         }
-        if happened.signal.is_some() {
+        if told.signal.is_some() {
             self.awaiting = false;
         }
         if let Some(trace) = &mut self.trace {
-            for presentation in &happened.presentations {
+            for presentation in &told.presentations {
                 if let Some(shown) = presentation.shown
-                    && let Err(error) = trace.shown(presentation.image, shown)
+                    && let Err(error) = trace.shown(0, presentation.image, shown)
                 {
                     eprintln!("the blank window: the trace stops: {error}");
                     self.trace = None;
@@ -117,14 +128,17 @@ impl Handler for Blank {
                 }
             }
         }
-        if let Some(drawn) = happened.drawn
+        let WindowHappened {
+            configured, drawn, ..
+        } = told;
+        if let Some(drawn) = drawn
             && let Some(gpu) = &mut self.gpu
         {
             gpu.resize(drawn.pixels);
         }
-        self.wanted |= happened.configured.is_some() || happened.drawn.is_some();
+        self.wanted |= configured.is_some() || drawn.is_some();
         // The person's input that it answers, as the program on winit does.
-        let answered = happened.inputs.iter().filter(|(_, input)| {
+        let answered = happened.inputs.iter().filter(|(_, _, input)| {
             matches!(
                 input,
                 Input::PointerMoved { .. }
@@ -133,26 +147,28 @@ impl Handler for Blank {
                     | Input::Key(_)
             )
         });
-        if let Some(oldest) = answered.clone().map(|(time, _)| time.at).min() {
+        if let Some(oldest) = answered.clone().map(|(time, _, _)| time.at).min() {
             self.inputs = self.inputs.wrapping_add(1);
             self.wanted = true;
             if let Some(trace) = &mut self.trace {
                 let wheel = answered
-                    .filter(|(_, input)| matches!(input, Input::Wheel(_)))
+                    .filter(|(_, _, input)| matches!(input, Input::Wheel(_)))
                     .count();
-                trace.input(oldest, u32::try_from(wheel).unwrap_or(u32::MAX));
+                trace.input(0, oldest, u32::try_from(wheel).unwrap_or(u32::MAX));
             }
         }
         if self.wanted && !self.awaiting {
             let Some(gpu) = &mut self.gpu else {
                 return Control::Exit;
             };
-            match gpu.draw(self.inputs, || window.ask_signal()) {
+            match gpu.draw(self.inputs, || {
+                window.ask_signal(WindowId::FIRST).unwrap_or(0)
+            }) {
                 Ok(Some(image)) => {
                     self.wanted = false;
                     self.awaiting = true;
                     if let Some(trace) = &mut self.trace
-                        && let Err(error) = trace.presented(start, window.now(), image)
+                        && let Err(error) = trace.presented(0, start, window.now(), image)
                     {
                         eprintln!("the blank window: the trace stops: {error}");
                         self.trace = None;
@@ -169,7 +185,7 @@ impl Handler for Blank {
         Control::Wait(None)
     }
 
-    fn closing(&mut self) {
+    fn closing(&mut self, _: WindowId) {
         self.gpu = None;
     }
 

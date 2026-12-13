@@ -137,7 +137,10 @@ use crate::win32_keys::{
     Keys, Keystroke, Layout, Stamp, WM_CHAR, WM_DEADCHAR, WM_KEYDOWN, WM_KEYUP, WM_SYSCHAR,
     WM_SYSDEADCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, keeps_the_menu_closed,
 };
-use crate::{Activation, Configured, Control, Drawn, Error, Happened, Input, Opening, Window};
+use crate::{
+    Activation, Configured, Control, Drawn, Error, Happened, Input, Opening, WindowHappened,
+    WindowId,
+};
 
 /// The layer's own messages: another thread woke the loop, the signal came, the deadline passed,
 /// other windows cover the window or no longer do.
@@ -234,6 +237,11 @@ struct State {
     dpi: Cell<u32>,
     /// How the window's images were last told drawn.
     drawn: Cell<Drawn>,
+    /// Whether the host was told the window sized, which the first turn tells.
+    told_sized: Cell<bool>,
+    /// Whether the host closed the window: the layer opens one until M6d.7e1b, and lets it go as
+    /// the run ends.
+    closed: Cell<bool>,
     /// The reasons that hide the window, which then holds its signal.
     hiding: Cell<Hiding>,
     /// The window's registrations for the system's notices, undone before it goes.
@@ -299,6 +307,8 @@ impl State {
                 pixels: [1, 1],
                 scale: 1.0,
             }),
+            told_sized: Cell::new(false),
+            closed: Cell::new(false),
             hiding: Cell::new(Hiding::default()),
             notices: RefCell::new(None),
             session_ended: Cell::new(false),
@@ -399,16 +409,32 @@ impl State {
         self.pending.set(false);
         let told = std::mem::take(&mut *self.told.borrow_mut());
         let asks = self.asks.get();
-        Happened {
-            inputs: told.inputs,
+        let window = WindowHappened {
             configured: told.configured,
             drawn: told.drawn,
             close_asked: told.close,
-            terminated: asks.is_some_and(|asks| asks.take_terminated()),
-            woken: asks.is_some_and(|asks| asks.take_woken()),
             signal: self.signalled.take(),
             presentations: Vec::new(),
             exposed: false,
+        };
+        let windows = if window.configured.is_some()
+            || window.drawn.is_some()
+            || window.close_asked
+            || window.signal.is_some()
+        {
+            vec![(WindowId::FIRST, window)]
+        } else {
+            Vec::new()
+        };
+        Happened {
+            inputs: told
+                .inputs
+                .into_iter()
+                .map(|(time, input)| (time, WindowId::FIRST, input))
+                .collect(),
+            windows,
+            terminated: asks.is_some_and(|asks| asks.take_terminated()),
+            woken: asks.is_some_and(|asks| asks.take_woken()),
             resumed,
         }
     }
@@ -997,12 +1023,7 @@ impl State {
             let mut view = View(self);
             // SAFETY: the host is lent by the layer's wait, which this procedure runs within, and
             // which uses it not while it lends it; no turn runs now to hold it.
-            unsafe { host.as_mut() }.turn(
-                &mut Window {
-                    platform: &mut view,
-                },
-                happened,
-            )
+            unsafe { host.as_mut() }.turn(&mut view, happened)
         };
         match control {
             Control::Wait(deadline) => {
@@ -1250,17 +1271,47 @@ impl running::Platform for View<'_> {
         Ok(Waited::Ready)
     }
 
-    fn raw_handles(&self) -> (RawDisplayHandle, RawWindowHandle) {
+    /// The window, once, at the first turn.
+    fn sized(&mut self) -> Vec<(WindowId, Drawn)> {
+        let state = self.0;
+        if state.told_sized.replace(true) {
+            return Vec::new();
+        }
+        vec![(WindowId::FIRST, state.drawn.get())]
+    }
+
+    /// The layer opens one window until M6d.7e1b.
+    fn open(&mut self, _: Opening) -> Result<WindowId, Error> {
+        Err(Error(
+            "uwui's host opens one window on Windows until M6d.7e1b".to_owned(),
+        ))
+    }
+
+    fn has(&self, window: WindowId) -> bool {
+        window == WindowId::FIRST && !self.0.closed.get()
+    }
+
+    /// The one window is let go of as the run ends: here it is closed to the host.
+    fn destroy(&mut self, window: WindowId) {
+        if window == WindowId::FIRST {
+            self.0.closed.set(true);
+        }
+    }
+
+    fn raw_handles(&self, window: WindowId) -> Option<(RawDisplayHandle, RawWindowHandle)> {
+        if !self.has(window) {
+            return None;
+        }
         let state = self.0;
         let mut window = Win32WindowHandle::new(
             NonZeroIsize::new(state.hwnd() as isize)
                 .expect("the window is made before its state is reached"),
         );
         window.hinstance = NonZeroIsize::new(state.instance as isize);
-        (
+        Some((
             RawDisplayHandle::Windows(WindowsDisplayHandle::new()),
             RawWindowHandle::Win32(window),
-        )
+        ))
     }
 
     fn now(&self) -> Instant {
@@ -1274,13 +1325,13 @@ impl running::Platform for View<'_> {
             .map_or_else(|| Waker::noop().clone(), Asks::waker)
     }
 
-    fn set_title(&mut self, title: &str) {
+    fn set_title(&mut self, _: WindowId, title: &str) {
         let title = wide(title);
         // SAFETY: the live window, and a wide string ended by a null, read during the call.
         unsafe { SetWindowTextW(self.0.hwnd(), title.as_ptr()) };
     }
 
-    fn set_min_size(&mut self, size: Option<[u32; 2]>) -> bool {
+    fn set_min_size(&mut self, _: WindowId, size: Option<[u32; 2]>) -> bool {
         let state = self.0;
         state.min_size.set(size);
         if let Some(min) = size {
@@ -1306,11 +1357,11 @@ impl running::Platform for View<'_> {
         false
     }
 
-    fn set_fullscreen(&mut self, fullscreen: bool) {
+    fn set_fullscreen(&mut self, _: WindowId, fullscreen: bool) {
         self.0.set_fullscreen(fullscreen);
     }
 
-    fn activate(&mut self, activation: Activation) {
+    fn activate(&mut self, _: WindowId, activation: Activation) {
         let hwnd = self.0.hwnd();
         // Windows may refuse the front to a program that the person did not last use: it asks
         // for attention then.
@@ -1329,7 +1380,7 @@ impl running::Platform for View<'_> {
         unsafe { FlashWindowEx(&raw const flash) };
     }
 
-    fn set_cursor(&mut self, shape: CursorShape) {
+    fn set_cursor(&mut self, _: WindowId, shape: CursorShape) {
         let name = match shape {
             CursorShape::Text => IDC_IBEAM,
             CursorShape::ResizeHorizontal => IDC_SIZEWE,
@@ -1348,7 +1399,7 @@ impl running::Platform for View<'_> {
         }
     }
 
-    fn ask_signal(&mut self) -> u64 {
+    fn ask_signal(&mut self, _: WindowId) -> u64 {
         let state = self.0;
         let image = state.images.get();
         state.images.set(image + 1);
@@ -1385,8 +1436,8 @@ impl Platform {
         unsafe { self.state.as_ref() }
     }
 
-    /// Opens the window as `opening` says, and how its images are drawn.
-    pub(crate) fn open(opening: Opening) -> Result<(Self, Drawn), Error> {
+    /// Opens the window as `opening` says.
+    pub(crate) fn open(opening: Opening) -> Result<Self, Error> {
         // Each display's scale, its second version; a manifest or the host may have set it first,
         // which the call then refuses, harmlessly.
         // SAFETY: a constant context that Windows defines.
@@ -1490,8 +1541,7 @@ impl Platform {
         unsafe { ShowWindow(hwnd, SW_SHOWDEFAULT) };
         state.resume_panic();
         state.tell_size();
-        let drawn = state.drawn.get();
-        Ok((platform, drawn))
+        Ok(platform)
     }
 }
 
@@ -1550,8 +1600,24 @@ impl running::Platform for Platform {
         }
     }
 
-    fn raw_handles(&self) -> (RawDisplayHandle, RawWindowHandle) {
-        View(self.state()).raw_handles()
+    fn sized(&mut self) -> Vec<(WindowId, Drawn)> {
+        View(self.state()).sized()
+    }
+
+    fn open(&mut self, opening: Opening) -> Result<WindowId, Error> {
+        View(self.state()).open(opening)
+    }
+
+    fn has(&self, window: WindowId) -> bool {
+        View(self.state()).has(window)
+    }
+
+    fn destroy(&mut self, window: WindowId) {
+        View(self.state()).destroy(window);
+    }
+
+    fn raw_handles(&self, window: WindowId) -> Option<(RawDisplayHandle, RawWindowHandle)> {
+        View(self.state()).raw_handles(window)
     }
 
     fn now(&self) -> Instant {
@@ -1562,28 +1628,28 @@ impl running::Platform for Platform {
         View(self.state()).waker()
     }
 
-    fn set_title(&mut self, title: &str) {
-        View(self.state()).set_title(title);
+    fn set_title(&mut self, window: WindowId, title: &str) {
+        View(self.state()).set_title(window, title);
     }
 
-    fn set_min_size(&mut self, size: Option<[u32; 2]>) -> bool {
-        View(self.state()).set_min_size(size)
+    fn set_min_size(&mut self, window: WindowId, size: Option<[u32; 2]>) -> bool {
+        View(self.state()).set_min_size(window, size)
     }
 
-    fn set_fullscreen(&mut self, fullscreen: bool) {
-        self.state().set_fullscreen(fullscreen);
+    fn set_fullscreen(&mut self, window: WindowId, fullscreen: bool) {
+        View(self.state()).set_fullscreen(window, fullscreen);
     }
 
-    fn activate(&mut self, activation: Activation) {
-        View(self.state()).activate(activation);
+    fn activate(&mut self, window: WindowId, activation: Activation) {
+        View(self.state()).activate(window, activation);
     }
 
-    fn set_cursor(&mut self, shape: CursorShape) {
-        View(self.state()).set_cursor(shape);
+    fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
+        View(self.state()).set_cursor(window, shape);
     }
 
-    fn ask_signal(&mut self) -> u64 {
-        View(self.state()).ask_signal()
+    fn ask_signal(&mut self, window: WindowId) -> u64 {
+        View(self.state()).ask_signal(window)
     }
 }
 
@@ -1727,7 +1793,7 @@ mod tests {
     }
 
     impl Turn for Host {
-        fn turn(&mut self, _: &mut Window<'_>, _: Happened) -> Control {
+        fn turn(&mut self, _: &mut dyn running::Platform, _: Happened) -> Control {
             self.turns.set(self.turns.get() + 1);
             assert!(!self.panics, "the host's turn panics");
             Control::Wait(None)
@@ -1825,11 +1891,11 @@ mod tests {
             state.message(WM_WTSSESSION_CHANGE, change as WPARAM, 0)
         };
         // Shown: the signal is asked of its thread at once.
-        running::Platform::ask_signal(&mut View(&state));
+        running::Platform::ask_signal(&mut View(&state), WindowId::FIRST);
         assert!(!state.signal_held.get());
         // Locked: held.
         assert_eq!(lock(true), Some(0));
-        running::Platform::ask_signal(&mut View(&state));
+        running::Platform::ask_signal(&mut View(&state), WindowId::FIRST);
         assert!(state.signal_held.get());
         // The display off too, then the session unlocked: still hidden, still held.
         assert_eq!(display(0), Some(1));

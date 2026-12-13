@@ -43,13 +43,13 @@ use x11rb::protocol::xkb::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::ModMask;
 use x11rb::xcb_ffi::XCBConnection;
 
-use crate::Input;
 use crate::xkb::{self as linux, Keyboard, X11Connection};
+use crate::{Input, WindowId};
 
 /// X11's keycodes count from Linux's codes plus 8.
 const KEYCODE_OFFSET: u32 = 8;
 
-/// The keyboard of the window: its keymap and state, the modifiers last told, the focus.
+/// The keyboard of the windows: its keymap and state, the modifiers last told, each window's focus.
 pub(super) struct Keys {
     /// None where libxkbcommon or libxkbcommon-x11 does not load, or the server gives no XKB: the
     /// window takes no key, but its focus.
@@ -58,6 +58,21 @@ pub(super) struct Keys {
     device: i32,
     /// The modifiers last told the host.
     modifiers: Modifiers,
+    /// Where the focus lies for each window that an event of the focus named.
+    windows: Vec<(WindowId, Placed)>,
+    /// Whether another client grabs the keyboard, which takes its keys until it lets it go.
+    grabbed: bool,
+    /// The other windows whose focus an event of one window's changed, as a key that reached one
+    /// takes the keyboard from another: each with whether it holds it now, until taken.
+    others: Vec<(WindowId, bool)>,
+    /// XKB's state as the server last told it, through `StateNotify` or a read of it, which the
+    /// keyboard returns to after each key, translated in its own event's state.
+    server: Option<([u32; 3], [u32; 3])>,
+}
+
+/// Where the focus lies for one window.
+#[derive(Clone, Copy, Debug, Default)]
+struct Placed {
     /// Whether the server's focus is the window itself.
     window_focus: bool,
     /// Whether the server's focus lies above the window: following the pointer, or on an
@@ -65,13 +80,8 @@ pub(super) struct Keys {
     focus_above: bool,
     /// Whether the pointer lies over the window.
     inside: bool,
-    /// Whether another client grabs the keyboard, which takes its keys until it lets it go.
-    grabbed: bool,
-    /// Whether a key reached the window since the last event of the focus: it holds the keyboard.
+    /// Whether a key reached the window since the last event of its focus: it holds the keyboard.
     keyed: bool,
-    /// XKB's state as the server last told it, through `StateNotify` or a read of it, which the
-    /// keyboard returns to after each key, translated in its own event's state.
-    server: Option<([u32; 3], [u32; 3])>,
 }
 
 /// What told of the focus: the core protocol's focus events, with the server's focus read at each,
@@ -148,11 +158,9 @@ impl Keys {
             keyboard: Some(keyboard),
             device,
             modifiers,
-            window_focus: false,
-            focus_above: false,
-            inside: false,
+            windows: Vec::new(),
             grabbed: false,
-            keyed: false,
+            others: Vec::new(),
             server: None,
         }
     }
@@ -162,11 +170,9 @@ impl Keys {
             keyboard: None,
             device: -1,
             modifiers: Modifiers::default(),
-            window_focus: false,
-            focus_above: false,
-            inside: false,
+            windows: Vec::new(),
             grabbed: false,
-            keyed: false,
+            others: Vec::new(),
             server: None,
         }
     }
@@ -178,7 +184,7 @@ impl Keys {
 
     /// Reads the keymap of the server's core keyboard again, which XKB said changed, keeping the
     /// state that the server last told: the modifiers held, if a new modifier map changed them and
-    /// the window holds the focus. A keymap that cannot be read leaves the last.
+    /// a window holds the focus. A keymap that cannot be read leaves the last.
     pub(super) fn keymap_changed(&mut self, connection: &XCBConnection) -> Option<Input> {
         let keyboard = self.keyboard.as_mut()?;
         if let Err(error) = keyboard.set_x11_keymap(X11Connection::new(connection), self.device) {
@@ -193,12 +199,12 @@ impl Keys {
         self.modifiers_now()
     }
 
-    /// Follows XKB's state of the modifiers and the layout while the window holds the focus, and
-    /// only then: as it takes it, XKB's `StateNotify` is asked and the state read once, the
-    /// modifiers held told if they changed meanwhile; as it loses it, the notices stop.
+    /// Follows XKB's state of the modifiers and the layout while a window holds the focus, and
+    /// only then: as one takes it, XKB's `StateNotify` is asked and the state read once, the
+    /// modifiers held told if they changed meanwhile; as the last loses it, the notices stop.
     pub(super) fn follow_state(&mut self, connection: &XCBConnection) -> Option<Input> {
         self.keyboard.as_ref()?;
-        let focused = self.focused();
+        let focused = self.focused_window().is_some();
         let details = if focused { state_parts() } else { 0_u16.into() };
         let followed = spec(self.device).and_then(|device| {
             connection
@@ -242,7 +248,7 @@ impl Keys {
     }
 
     /// XKB's state of the modifiers and the layout as the server tells it: `modifiers` and
-    /// `layouts` depressed, latched and locked. The modifiers held, if they changed and the window
+    /// `layouts` depressed, latched and locked. The modifiers held, if they changed and a window
     /// holds the focus.
     pub(super) fn state(&mut self, modifiers: [u32; 3], layouts: [u32; 3]) -> Option<Input> {
         self.server = Some((modifiers, layouts));
@@ -277,10 +283,10 @@ impl Keys {
         told
     }
 
-    /// The modifiers held, if the window holds the focus and they differ from those last told.
+    /// The modifiers held, if a window holds the focus and they differ from those last told.
     fn modifiers_now(&mut self) -> Option<Input> {
         let held = self.keyboard.as_ref()?.modifiers();
-        (self.focused() && held != self.modifiers).then(|| {
+        (self.focused_window().is_some() && held != self.modifiers).then(|| {
             self.modifiers = held;
             Input::Modifiers(held)
         })
@@ -294,39 +300,62 @@ impl Keys {
         Some(Input::Key(event))
     }
 
-    /// What `event` makes of the window's keyboard focus: told once for each change, which
+    /// What `event` makes of `window`'s keyboard focus: told once for each change, which
     /// [`Keys::follow_state`] must follow. A sequence of dead keys in progress is forgotten with
-    /// the focus.
-    pub(super) fn focus(&mut self, event: Focus) -> Option<Input> {
-        let before = self.focused();
+    /// the focus. A key that reaches one window holds the keyboard for it alone; another client's
+    /// grab takes it from every window.
+    pub(super) fn focus(&mut self, window: WindowId, event: Focus) -> Option<Input> {
+        let before = self.focused(window);
+        let others_before: Vec<(WindowId, bool)> = self
+            .windows
+            .iter()
+            .map(|(each, _)| *each)
+            .filter(|&each| each != window)
+            .map(|each| (each, self.focused(each)))
+            .collect();
+        if event == Focus::Key {
+            for (_, placed) in &mut self.windows {
+                placed.keyed = false;
+            }
+        }
+        let placed = self.placed_mut(window);
         match event {
             Focus::Server { window, above } => {
-                self.window_focus = window;
-                self.focus_above = above;
+                placed.window_focus = window;
+                placed.focus_above = above;
+                placed.keyed = false;
                 self.grabbed = false;
-                self.keyed = false;
             }
             Focus::Grabbed => {
+                placed.keyed = false;
                 self.grabbed = true;
-                self.keyed = false;
             }
             // A key reaches the window only while no other client grabs the keyboard: the
             // grab ended, though the server told it elsewhere, as under the pointer.
             Focus::Key => {
-                self.keyed = true;
+                placed.keyed = true;
                 self.grabbed = false;
             }
             Focus::Entered { focus } => {
-                self.inside = true;
-                self.focus_above = focus;
-                self.keyed = false;
+                placed.inside = true;
+                placed.focus_above = focus;
+                placed.keyed = false;
             }
             Focus::Left => {
-                self.inside = false;
-                self.keyed = false;
+                placed.inside = false;
+                placed.keyed = false;
             }
         }
-        let given = self.focused();
+        for (other, was) in others_before {
+            let now = self.focused(other);
+            if now != was {
+                if !now && let Some(keyboard) = &mut self.keyboard {
+                    keyboard.forget_sequence();
+                }
+                self.others.push((other, now));
+            }
+        }
+        let given = self.focused(window);
         if given == before {
             return None;
         }
@@ -334,6 +363,29 @@ impl Keys {
             keyboard.forget_sequence();
         }
         Some(Input::Focus(given))
+    }
+
+    /// Where the focus lies for `window`, made as an event first names it.
+    fn placed_mut(&mut self, window: WindowId) -> &mut Placed {
+        let at = match self.windows.iter().position(|(each, _)| *each == window) {
+            Some(at) => at,
+            None => {
+                self.windows.push((window, Placed::default()));
+                self.windows.len() - 1
+            }
+        };
+        &mut self.windows[at].1
+    }
+
+    /// The other windows whose focus the events given since the last call changed, each with
+    /// whether it holds it now.
+    pub(super) fn take_others(&mut self) -> Vec<(WindowId, bool)> {
+        std::mem::take(&mut self.others)
+    }
+
+    /// Forgets `window`, which closed.
+    pub(super) fn forget(&mut self, window: WindowId) {
+        self.windows.retain(|(each, _)| *each != window);
     }
 
     /// The modifiers told released, as the window lost the focus, if any was told held: the keys
@@ -346,10 +398,24 @@ impl Keys {
         })
     }
 
-    /// Whether the keys go to the window: its own focus, or the focus above it and the pointer
+    /// Whether the keys go to `window`: its own focus, or the focus above it and the pointer
     /// over it, or a key that came; never while another client grabs the keyboard.
-    pub(super) fn focused(&self) -> bool {
-        !self.grabbed && (self.window_focus || (self.focus_above && self.inside) || self.keyed)
+    pub(super) fn focused(&self, window: WindowId) -> bool {
+        !self.grabbed
+            && self.windows.iter().any(|(each, placed)| {
+                *each == window
+                    && (placed.window_focus
+                        || (placed.focus_above && placed.inside)
+                        || placed.keyed)
+            })
+    }
+
+    /// The window that the keys go to, the first of those opened where several could.
+    pub(super) fn focused_window(&self) -> Option<WindowId> {
+        self.windows
+            .iter()
+            .map(|(window, _)| *window)
+            .find(|&window| self.focused(window))
     }
 }
 
@@ -426,6 +492,9 @@ mod tests {
 
     use super::*;
 
+    /// The window of the tests.
+    const W: WindowId = WindowId::FIRST;
+
     /// A keyboard of the XKB rules' layout `layout`, as the server's core keyboard 3.
     fn keys(layout: &str) -> Keys {
         let mut keyboard = Keyboard::new("C").expect("libxkbcommon loads");
@@ -482,7 +551,7 @@ mod tests {
     #[test]
     fn xkbs_state_changes_the_modifiers_and_the_layout_told_once() {
         let mut keys = keys("us,fr");
-        assert_eq!(keys.focus(GIVEN), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
         // Shift, the keymap's first modifier.
         let Some(Input::Modifiers(held)) = keys.state([1, 0, 0], [0; 3]) else {
             panic!("Shift is not told");
@@ -513,14 +582,14 @@ mod tests {
             "the state is followed"
         );
         // The focus given: the same state, read again as the window takes it, is told once.
-        assert_eq!(keys.focus(GIVEN), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
         assert!(
             matches!(keys.state([1, 0, 0], [0; 3]), Some(Input::Modifiers(held)) if held.shift)
         );
         assert_eq!(keys.state([1, 0, 0], [0; 3]), None);
         // Taken away, then given back with the same modifiers: nothing more.
-        assert_eq!(keys.focus(TAKEN), Some(Input::Focus(false)));
-        assert_eq!(keys.focus(GIVEN), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, TAKEN), Some(Input::Focus(false)));
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
         assert_eq!(keys.state([1, 0, 0], [0; 3]), None);
     }
 
@@ -542,9 +611,9 @@ mod tests {
     #[test]
     fn the_modifiers_held_are_told_released_as_the_focus_leaves() {
         let mut keys = keys("us");
-        keys.focus(GIVEN);
+        keys.focus(W, GIVEN);
         assert!(keys.state([1, 0, 0], [0; 3]).is_some());
-        keys.focus(TAKEN);
+        keys.focus(W, TAKEN);
         assert_eq!(
             keys.released(),
             Some(Input::Modifiers(Modifiers::default()))
@@ -556,25 +625,25 @@ mod tests {
     #[test]
     fn a_grab_by_another_client_takes_the_focus_until_it_ends() {
         let mut keys = keys("us");
-        assert_eq!(keys.focus(GIVEN), Some(Input::Focus(true)));
-        assert_eq!(keys.focus(Focus::Grabbed), Some(Input::Focus(false)));
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, Focus::Grabbed), Some(Input::Focus(false)));
         // The server's focus read at the grab's end: still the window's.
-        assert_eq!(keys.focus(GIVEN), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
         // A key that comes ends the grab, which the server told elsewhere.
-        keys.focus(Focus::Grabbed);
-        assert_eq!(keys.focus(Focus::Key), Some(Input::Focus(true)));
+        keys.focus(W, Focus::Grabbed);
+        assert_eq!(keys.focus(W, Focus::Key), Some(Input::Focus(true)));
     }
 
     #[test]
     fn a_key_that_comes_gives_the_focus_until_the_next_event_of_the_focus() {
         let mut keys = keys("us");
-        assert_eq!(keys.focus(Focus::Key), Some(Input::Focus(true)));
-        assert_eq!(keys.focus(Focus::Key), None);
+        assert_eq!(keys.focus(W, Focus::Key), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, Focus::Key), None);
         // The server's focus read again, elsewhere: lost.
-        assert_eq!(keys.focus(TAKEN), Some(Input::Focus(false)));
+        assert_eq!(keys.focus(W, TAKEN), Some(Input::Focus(false)));
         // A key, the server's focus read elsewhere before it, then the pointer gone: lost.
-        keys.focus(Focus::Key);
-        assert_eq!(keys.focus(Focus::Left), Some(Input::Focus(false)));
+        keys.focus(W, Focus::Key);
+        assert_eq!(keys.focus(W, Focus::Left), Some(Input::Focus(false)));
     }
 
     #[test]
@@ -598,7 +667,7 @@ mod tests {
     #[test]
     fn a_key_is_translated_in_its_own_state_then_the_servers_comes_back() {
         let mut keys = keys("us");
-        keys.focus(GIVEN);
+        keys.focus(W, GIVEN);
         // The server's last word: nothing held.
         assert_eq!(keys.state([0; 3], [0; 3]), None);
         // `a` typed with Shift held, as its own event says, Shift let go since.
@@ -615,10 +684,10 @@ mod tests {
     #[test]
     fn the_focus_is_told_at_each_change_alone() {
         let mut keys = keys("us");
-        assert_eq!(keys.focus(GIVEN), Some(Input::Focus(true)));
-        assert!(keys.focus(GIVEN).is_none());
-        assert_eq!(keys.focus(TAKEN), Some(Input::Focus(false)));
-        assert!(keys.focus(TAKEN).is_none());
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
+        assert!(keys.focus(W, GIVEN).is_none());
+        assert_eq!(keys.focus(W, TAKEN), Some(Input::Focus(false)));
+        assert!(keys.focus(W, TAKEN).is_none());
     }
 
     #[test]
@@ -626,50 +695,50 @@ mod tests {
         let mut keys = keys("us");
         // The server's focus follows the pointer: entering gives the keyboard, leaving takes it.
         assert_eq!(
-            keys.focus(Focus::Entered { focus: true }),
+            keys.focus(W, Focus::Entered { focus: true }),
             Some(Input::Focus(true))
         );
-        assert_eq!(keys.focus(Focus::Left), Some(Input::Focus(false)));
+        assert_eq!(keys.focus(W, Focus::Left), Some(Input::Focus(false)));
         // A window whose focus another holds: entering gives nothing.
-        assert!(keys.focus(Focus::Entered { focus: false }).is_none());
+        assert!(keys.focus(W, Focus::Entered { focus: false }).is_none());
         // The focus moving above the window while the pointer lies over it, and back.
-        assert_eq!(keys.focus(ABOVE), Some(Input::Focus(true)));
-        assert_eq!(keys.focus(TAKEN), Some(Input::Focus(false)));
+        assert_eq!(keys.focus(W, ABOVE), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, TAKEN), Some(Input::Focus(false)));
         // Above it, but the pointer gone: nothing.
-        assert!(keys.focus(Focus::Left).is_none());
-        assert!(keys.focus(ABOVE).is_none());
+        assert!(keys.focus(W, Focus::Left).is_none());
+        assert!(keys.focus(W, ABOVE).is_none());
     }
 
     #[test]
     fn the_windows_own_focus_outlasts_the_pointer() {
         let mut keys = keys("us");
-        assert_eq!(keys.focus(GIVEN), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
         // The pointer passing over the focused window changes nothing.
-        assert!(keys.focus(Focus::Entered { focus: true }).is_none());
-        assert!(keys.focus(Focus::Left).is_none());
-        assert_eq!(keys.focus(TAKEN), Some(Input::Focus(false)));
+        assert!(keys.focus(W, Focus::Entered { focus: true }).is_none());
+        assert!(keys.focus(W, Focus::Left).is_none());
+        assert_eq!(keys.focus(W, TAKEN), Some(Input::Focus(false)));
         // Focused by the pointer, then given the focus itself, then the pointer leaving: held.
-        keys.focus(Focus::Entered { focus: true });
-        assert!(keys.focus(GIVEN).is_none());
-        assert!(keys.focus(Focus::Left).is_none());
-        assert_eq!(keys.focus(TAKEN), Some(Input::Focus(false)));
+        keys.focus(W, Focus::Entered { focus: true });
+        assert!(keys.focus(W, GIVEN).is_none());
+        assert!(keys.focus(W, Focus::Left).is_none());
+        assert_eq!(keys.focus(W, TAKEN), Some(Input::Focus(false)));
         // The pointer entering the focused window, which then loses the focus to another while
         // the pointer stays: lost.
-        keys.focus(GIVEN);
-        assert!(keys.focus(Focus::Entered { focus: true }).is_none());
-        assert_eq!(keys.focus(TAKEN), Some(Input::Focus(false)));
+        keys.focus(W, GIVEN);
+        assert!(keys.focus(W, Focus::Entered { focus: true }).is_none());
+        assert_eq!(keys.focus(W, TAKEN), Some(Input::Focus(false)));
     }
 
     #[test]
     fn a_focus_given_to_an_ancestor_leaves_the_keys_to_the_window_under_the_pointer() {
         let mut keys = keys("us");
-        keys.focus(GIVEN);
-        keys.focus(Focus::Entered { focus: true });
+        keys.focus(W, GIVEN);
+        keys.focus(W, Focus::Entered { focus: true });
         // The focus moves to the root window, above this one: the keys still come here.
-        assert!(keys.focus(ABOVE).is_none());
-        assert_eq!(keys.focus(Focus::Left), Some(Input::Focus(false)));
+        assert!(keys.focus(W, ABOVE).is_none());
+        assert_eq!(keys.focus(W, Focus::Left), Some(Input::Focus(false)));
         assert_eq!(
-            keys.focus(Focus::Entered { focus: true }),
+            keys.focus(W, Focus::Entered { focus: true }),
             Some(Input::Focus(true))
         );
     }
@@ -684,7 +753,7 @@ mod tests {
         let mut keyboard = Keyboard::new("en_US.UTF-8").expect("libxkbcommon loads");
         keyboard.set_test_layout("fr").expect("the layout compiles");
         let mut keys = Keys::with_keyboard(keyboard, 3);
-        keys.focus(GIVEN);
+        keys.focus(W, GIVEN);
         // `^`, dead on a French keyboard, at X11's keycode 34; then `e`, at 26.
         assert_eq!(
             key(keys.key(34, ButtonState::Pressed, false)).1,
@@ -695,8 +764,8 @@ mod tests {
             Some("ê")
         );
         keys.key(34, ButtonState::Pressed, false);
-        keys.focus(TAKEN);
-        keys.focus(GIVEN);
+        keys.focus(W, TAKEN);
+        keys.focus(W, GIVEN);
         assert_eq!(
             key(keys.key(26, ButtonState::Pressed, false)).2.as_deref(),
             Some("e")
@@ -709,7 +778,7 @@ mod tests {
         assert!(!keys.follows(0));
         assert_eq!(keys.key(38, ButtonState::Pressed, false), None);
         assert_eq!(keys.state([1, 0, 0], [0; 3]), None);
-        assert_eq!(keys.focus(GIVEN), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
     }
 
     #[test]
@@ -756,11 +825,11 @@ mod tests {
     #[test]
     fn the_focus_that_a_key_gave_ends_as_the_pointer_enters_where_the_focus_is_not() {
         let mut keys = keys("us");
-        assert_eq!(keys.focus(Focus::Key), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, Focus::Key), Some(Input::Focus(true)));
         // The pointer enters, the server saying that its focus lies neither on the window nor
         // above it: the keys go elsewhere.
         assert_eq!(
-            keys.focus(Focus::Entered { focus: false }),
+            keys.focus(W, Focus::Entered { focus: false }),
             Some(Input::Focus(false))
         );
     }
@@ -777,7 +846,7 @@ mod tests {
     #[test]
     fn a_key_with_no_server_state_told_keeps_its_own() {
         let mut keys = keys("us");
-        assert_eq!(keys.focus(Focus::Key), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, Focus::Key), Some(Input::Focus(true)));
         let told = keys.key_in(38, ButtonState::Pressed, false, ([1, 0, 0], [0; 3]));
         assert_eq!(told.len(), 2, "{told:?}");
         assert!(matches!(told[0], Input::Modifiers(held) if held.shift));
@@ -794,7 +863,7 @@ mod tests {
     #[test]
     fn a_key_typed_before_a_modifier_the_server_holds_now_is_told_without_it() {
         let mut keys = keys("us");
-        keys.focus(GIVEN);
+        keys.focus(W, GIVEN);
         assert!(
             matches!(keys.state([1, 0, 0], [0; 3]), Some(Input::Modifiers(held)) if held.shift)
         );
@@ -809,7 +878,7 @@ mod tests {
     #[test]
     fn the_servers_layout_comes_back_after_a_key_in_its_own() {
         let mut keys = keys("us,fr");
-        keys.focus(GIVEN);
+        keys.focus(W, GIVEN);
         // The French layout locked, as the server last told.
         assert_eq!(keys.state([0; 3], [0, 0, 1]), None);
         // `q`'s place, typed while the first layout held: `q`.
@@ -827,7 +896,7 @@ mod tests {
     #[test]
     fn without_a_keyboard_a_key_in_its_state_gives_nothing() {
         let mut keys = Keys::without_keyboard();
-        assert_eq!(keys.focus(Focus::Key), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(W, Focus::Key), Some(Input::Focus(true)));
         assert!(
             keys.key_in(38, ButtonState::Pressed, false, ([1, 0, 0], [0; 3]))
                 .is_empty()

@@ -1,6 +1,6 @@
 # uwui-windowing
 
-The platform layer of uwui's desktop host: a window, a person's input with its times, and the
+The platform layer of uwui's desktop host: its windows, a person's input with its times, and the
 platform's signal of frames, given to the host above it, `uwui-desktop`. It knows neither uwui's
 interface nor the GPU
 ([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md)).
@@ -16,13 +16,19 @@ onto it.
 ## Role
 
 - Runs the platform's loop and calls the host back
-  ([ADR-0302](../../docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md)):
-  `run(opening, handler)` opens the window, calls `Handler::opened` with its raw handles once the
-  platform sized it, `Handler::turn` at each turn with what `Happened`, and `Handler::closing` as
-  the window closes; the host answers each turn with a `Control`, when to call it again, and makes
-  its requests on the `Window`: its title, minimum size, fullscreen, activation, cursor, and the
-  platform's signal asked before each present, which numbers the image; `Happened` tells when
-  each image showed (`Presentation`), with the display's period, where the platform says it.
+  ([ADR-0302](../../docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md),
+  [ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
+  `run(opening, handler)` opens a first window, `WindowId::FIRST`; the host opens more on the
+  `Layer`, `open(opening)`, which names the window at once. Around each turn, the layer calls
+  `Handler::opened` with the raw handles of each window that the platform sized since, never
+  blocking one window on another's round trip with the platform, then `Handler::turn` with what
+  `Happened`, then `Handler::closing` for each window that the host closed in those calls
+  (`Layer::close`), destroying it once that returns; as the run ends, `Handler::closing` for each
+  window still open. The host answers each turn with a `Control`, when to call it again, and makes
+  its requests on the `Layer`, window by window: the title, minimum size, fullscreen, activation,
+  cursor, and the platform's signal asked before each present, which numbers the window's image;
+  `Happened` tells the inputs in their order, each naming its window, and for each window when its
+  images showed (`Presentation`), with the display's period, where the platform says it.
 - Gives a person's input as `Input`, in the window's physical pixels: each pointer named, the mouse
   pointer 0, each finger of a touch screen a pointer of its own, named anew at each touch, a pen
   the mouse's pointer until uwui's first stage, on Windows from its own messages, on Linux where
@@ -30,8 +36,9 @@ onto it.
   the platform's, anchored on the host's clock, or Windows' performance counter's, the host's own,
   or its reception's (`uwui-time`).
 - Holds a *core* that knows no platform, tested without a window on every platform: `running`,
-  the run that every layer shares, which drops the host before the window, so that what it made
-  on the window's handles goes first, and calls `Handler::closing` however the run ends but by a
+  the run that every layer shares, which tells the host each window opened before its turn and
+  each window closed after it, drops the host before the windows, so that what it made on a
+  window's handles goes first, and calls `Handler::closing` however the run ends but by a
   panic or by Windows' session's end, which calls `Handler::session_ends` instead and ends the
   process, checked on a fake platform; `anchor`, the
   platform's times of events placed on the host's clock by the fastest reception of a sliding
@@ -50,13 +57,17 @@ onto it.
   is set (`wait`, `clock`), which X11's layer shares; a resume told once in `Happened::resumed`,
   with the time suspended, measured from the host's clock against one that stops in a suspend
   ([ADR-0315](../../docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
-  an xdg-shell window, its bar through xdg-decoration where the compositor draws one; the frame
-  callback as the signal; when each image showed, through `wp_presentation`, its time placed on
-  the host's clock from the compositor's (`clock`); the pointer, `wl_touch`'s fingers and the keyboard with its repeat,
-  which Wayland leaves to its clients; the cursor's shapes through `wp_cursor_shape_v1`; the scale,
-  fractional through a viewport, else an integer one; activation through `xdg_activation_v1`.
-- Holds X11's layer, on Linux (`x11`): two connections of libxcb, its own, which makes the window
-  and reads every event, and Vulkan's driver's, which the raw handle names and the loop never
+  each window an xdg-shell toplevel, its bar through xdg-decoration where the compositor draws one;
+  each window's frame callback as its signal; when each image showed, through `wp_presentation`,
+  its time placed on the host's clock from the compositor's (`clock`), the display's period the
+  current mode's of the output that the image was in step with where the compositor tells none; the
+  pointer, `wl_touch`'s fingers and the keyboard with its repeat, which Wayland leaves to its
+  clients, each event given to the window whose surface the compositor names; the cursor's shapes
+  through `wp_cursor_shape_v1`, each window's own; each window's scale, fractional through a
+  viewport, else an integer one; activation through `xdg_activation_v1`; the outputs followed as
+  they come and go, and one seat, the first that the compositor names, another taken as it goes.
+- Holds X11's layer, on Linux (`x11`): two connections of libxcb, its own, which makes the windows
+  and reads every event, each given to the window that it names, and Vulkan's driver's, which the raw handle names and the loop never
   reads, so that no other thread drains the socket that it waits on; the window and its requests
   through ICCCM's and the extended window manager hints' properties and messages; its frames on
   Present's notices of the window's CRTC, or a timer of its own at the display's rate where the
@@ -127,19 +138,22 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' images' times (M6d.7c3b); several windows (M6d.7e), with
-one cover's thread for the process; macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
+What waits for its milestone: Windows' images' times (M6d.7c3b); several windows on Windows
+(M6d.7e1b), with one cover's thread for the process, the layer opening one window there meanwhile
+and refusing a second; macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
 `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
 and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
 key's ([`debt.md`](../../docs/debt.md)).
 
 ## Entry points
 
-`run`, `Handler`, `Window`, `Happened`, `Input` and `Opening`: the crate's rustdoc.
+`run`, `Handler`, `Layer`, `WindowId`, `Happened`, `WindowHappened`, `Input` and `Opening`: the
+crate's rustdoc.
 
 ## Tests
 
-`cargo test -p uwui-windowing` runs the core's tests on every platform, the rules of a covered
+`cargo test -p uwui-windowing` runs the core's tests on every platform, among them the windows
+opened and closed around each turn on a fake platform, from within a wait too, the rules of a covered
 window on Windows (which windows cover, the walk's geometry and its answers where it cannot tell,
 the events' meaning, the hold confirmed, released and walked again), and the translation of
 Windows' keyboard, on layouts that the tests write: dead keys, AltGr and its Control, both Shift
@@ -147,8 +161,9 @@ keys, the repeats, the scan codes' exceptions, a program's characters and their 
 keys that Windows tells by their release alone, text without a press, Alt+Space and Alt+F4, the
 focus, the modifiers, and the keys found up at a turn. On Linux, it runs the
 keyboard's, on layouts that libxkbcommon compiles from its rules, and the translation of the
-compositor's pointer, touch and keyboard events, without a compositor; X11's pointer, its wheel,
-keys, focus, touch, scale, cursor's theme, its frames' signal and the display's period, without
+compositor's pointer, touch and keyboard events, without a compositor, each given to its window,
+the pointer, the keyboard's focus and each finger following theirs, a window closed forgotten;
+X11's pointer, its wheel, keys, focus window by window, touch, scale, cursor's theme, its frames' signal and the display's period, without
 a server; the time suspended that tells a resume, and the kernel's notice armed, read from
 `/proc/self/fdinfo`, ending the wait and armed again. One test, ignored elsewhere, sets the clock
 through `sudo` to make the kernel cancel the notice: CI's headless job alone runs it, on its

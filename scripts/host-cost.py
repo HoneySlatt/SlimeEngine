@@ -364,9 +364,16 @@ def events(path):
     return [event for event in complete if event.get("ph") in ("X", "i")]
 
 
+def first_window(event):
+    """Whether `event` is of the first window, target 0, which every program measured opens alone:
+    the host and the blank window name each window's target, the program on winit none."""
+    return event.get("args", {}).get("target", 0) == 0
+
+
 def frames(trace):
     return sorted(
-        (event for event in trace if event["name"] == "frame"), key=lambda event: event["ts"]
+        (event for event in trace if event["name"] == "frame" and first_window(event)),
+        key=lambda event: event["ts"],
     )
 
 
@@ -514,7 +521,7 @@ def shown_times(trace):
     return {
         event["args"]["image"]: round(event["ts"] * 1000)
         for event in trace
-        if event["name"] == "shown"
+        if event["name"] == "shown" and first_window(event)
     }
 
 

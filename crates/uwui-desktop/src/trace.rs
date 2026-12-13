@@ -31,15 +31,17 @@ use uwui::time::Instant;
 /// - `frame`, from the start of the turn that draws a frame, its input and the application's step
 ///   among it, to the end of its image's present: the work that a frame drawn just in time leaves
 ///   before the compositor composes; its arguments `wheel` the
-///   notches of the wheel that the frame took since the frame before, and `image` its image's
-///   number, counted from 0 as the platform layer counts them;
-/// - `shown`, an instant event when the image numbered by its argument `image` showed, where the
-///   platform tells it (on Wayland, `wp_presentation`): nothing for an image that never showed;
+///   notches of the wheel that the frame took since the window's frame before, `image` its image's
+///   number, counted from 0 for each window as the platform layer counts them, and `target` the
+///   window's target, 0 for the first window;
+/// - `shown`, an instant event when the image numbered by its argument `image` of the window of its
+///   argument `target` showed, where the platform tells it (on Wayland, `wp_presentation`):
+///   nothing for an image that never showed;
 /// - `missed`, from the refresh that a frame drawn just in time aimed at to its image's signal, half
-///   a period or more later: the frame missed that refresh; its argument `image`; the host's
-///   alone;
-/// - `input to present`, from the time of the oldest input that no image followed yet to the end
-///   of the present of the next image. An input's time is the platform's own where it gives one,
+///   a period or more later: the frame missed that refresh; its arguments `image` and `target`; the
+///   host's alone;
+/// - `input to present`, from the time of the oldest input that no image of its window followed
+///   yet to the end of the present of that window's next image; its argument `target`. An input's time is the platform's own where it gives one,
 ///   placed on the host's clock, else its reception: on Wayland, the compositor's, to the
 ///   millisecond, so that an interval may read up to a millisecond long. An input that the
 ///   interface answers with no image is not counted, nor one before the first image, nor one
@@ -62,10 +64,11 @@ pub(crate) struct Trace {
     origin: Instant,
     /// The system's time then, in nanoseconds since the Unix epoch.
     origin_since_epoch: u128,
-    /// The time of the oldest input that no image presented followed yet.
-    waiting: Option<Instant>,
-    /// The notches of the wheel taken since the last image presented.
-    wheel: u32,
+    /// Each window's time of the oldest input that no image of its presented followed yet, by its
+    /// target's number.
+    waiting: Vec<(u32, Instant)>,
+    /// Each window's notches of the wheel taken since its last image presented.
+    wheel: Vec<(u32, u32)>,
     /// Whether an image was presented yet: inputs before the first are part of the start.
     shown: bool,
 }
@@ -99,69 +102,106 @@ impl Trace {
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_nanos(),
-            waiting: None,
-            wheel: 0,
+            waiting: Vec::new(),
+            wheel: Vec::new(),
             shown: false,
         })
     }
 
-    /// A person's input of time `at` reached the host, `wheel` notches of the wheel among it: the
-    /// next image presented follows it, unless an older input waits.
-    pub(crate) fn input(&mut self, at: Instant, wheel: u32) {
-        self.wheel = self.wheel.saturating_add(wheel);
+    /// A person's input of time `at` reached the window of the target `target`, `wheel` notches
+    /// of the wheel among it: the next image of that window presented follows it, unless an older
+    /// input waits there.
+    pub(crate) fn input(&mut self, target: u32, at: Instant, wheel: u32) {
+        match self.wheel.iter_mut().find(|(each, _)| *each == target) {
+            Some((_, taken)) => *taken = taken.saturating_add(wheel),
+            None => self.wheel.push((target, wheel)),
+        }
         if self.shown {
-            let oldest = self.waiting.map_or(at, |waiting| waiting.min(at));
-            self.waiting = Some(oldest);
+            match self.waiting.iter_mut().find(|(each, _)| *each == target) {
+                Some((_, oldest)) => *oldest = (*oldest).min(at),
+                None => self.waiting.push((target, at)),
+            }
         }
     }
 
-    /// The inputs that wait are answered by no image of their own: the interface showed nothing
-    /// of them, or the device or the surface is made again. None of them is counted.
-    pub(crate) fn unanswered(&mut self) {
-        self.waiting = None;
+    /// The inputs that wait on the window of the target `target` are answered by no image of their
+    /// own: the interface showed nothing of them, or the device or the surface is made again.
+    /// None of them is counted.
+    pub(crate) fn unanswered(&mut self, target: u32) {
+        self.waiting.retain(|(each, _)| *each != target);
     }
 
-    /// A frame whose turn started at `start` and whose image numbered `image`'s present ended at
-    /// `end`: writes the frame, and the interval from the oldest input that waited.
+    /// A frame of the window of the target `target` whose turn started at `start` and whose image
+    /// numbered `image`'s present ended at `end`: writes the frame, and the interval from the
+    /// oldest input that waited on that window.
     ///
     /// # Errors
     ///
     /// When the file refuses the write.
-    pub(crate) fn presented(&mut self, start: Instant, end: Instant, image: u64) -> io::Result<()> {
-        let wheel = std::mem::take(&mut self.wheel);
+    pub(crate) fn presented(
+        &mut self,
+        target: u32,
+        start: Instant,
+        end: Instant,
+        image: u64,
+    ) -> io::Result<()> {
+        let wheel = self
+            .wheel
+            .iter()
+            .position(|(each, _)| *each == target)
+            .map_or(0, |at| self.wheel.swap_remove(at).1);
         let mut events = self.complete("frame", FRAMES, start, end);
-        with_args(&mut events, &format!("\"wheel\":{wheel},\"image\":{image}"));
-        if let Some(input) = self.waiting.take() {
-            events.push_str(&self.complete("input to present", INPUTS, input, end));
+        with_args(
+            &mut events,
+            &format!("\"wheel\":{wheel},\"image\":{image},\"target\":{target}"),
+        );
+        if let Some(at) = self.waiting.iter().position(|(each, _)| *each == target) {
+            let (_, input) = self.waiting.swap_remove(at);
+            let mut answered = self.complete("input to present", INPUTS, input, end);
+            with_args(&mut answered, &format!("\"target\":{target}"));
+            events.push_str(&answered);
         }
         self.shown = true;
         self.file.write_all(events.as_bytes())
     }
 
-    /// The image numbered `image` showed `at`.
+    /// The image numbered `image` of the window of the target `target` showed `at`.
     ///
     /// # Errors
     ///
     /// When the file refuses the write.
-    pub(crate) fn shown(&mut self, image: u64, at: Instant) -> io::Result<()> {
+    pub(crate) fn shown(&mut self, target: u32, image: u64, at: Instant) -> io::Result<()> {
         let mut event = format!(
             "{{\"name\":\"shown\",\"cat\":\"uwui_desktop\",\"ph\":\"i\",\"s\":\"t\",\"ts\":{},\
              \"pid\":1,\"tid\":{SHOWN}}},\n",
             micros(self.since_epoch(at)),
         );
-        with_args(&mut event, &format!("\"image\":{image}"));
+        with_args(
+            &mut event,
+            &format!("\"image\":{image},\"target\":{target}"),
+        );
         self.file.write_all(event.as_bytes())
     }
 
-    /// The frame of the image numbered `image`, drawn just in time, aimed at the refresh `aimed`,
-    /// and its image's signal came at `signal`, half a period or more later.
+    /// The frame of the image numbered `image` of the window of the target `target`, drawn just in
+    /// time, aimed at the refresh `aimed`, and its image's signal came at `signal`, half a period
+    /// or more later.
     ///
     /// # Errors
     ///
     /// When the file refuses the write.
-    pub(crate) fn missed(&mut self, image: u64, aimed: Instant, signal: Instant) -> io::Result<()> {
+    pub(crate) fn missed(
+        &mut self,
+        target: u32,
+        image: u64,
+        aimed: Instant,
+        signal: Instant,
+    ) -> io::Result<()> {
         let mut event = self.complete("missed", SHOWN, aimed, signal);
-        with_args(&mut event, &format!("\"image\":{image}"));
+        with_args(
+            &mut event,
+            &format!("\"image\":{image},\"target\":{target}"),
+        );
         self.file.write_all(event.as_bytes())
     }
 
@@ -217,13 +257,13 @@ mod tests {
         )
     }
 
-    fn frame(ts: &str, dur: &str, wheel: u32, image: u64) -> String {
+    fn frame(ts: &str, dur: &str, wheel: u32, image: u64, target: u32) -> String {
         event(
             "frame",
             ts,
             dur,
             1,
-            &format!("\"wheel\":{wheel},\"image\":{image}"),
+            &format!("\"wheel\":{wheel},\"image\":{image},\"target\":{target}"),
         )
     }
 
@@ -233,42 +273,62 @@ mod tests {
         let wall = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
         let mut trace = Trace::create(&path, at(0), wall).expect("the trace opens");
         // An input before the first image is part of the start, not counted.
-        trace.input(at(100), 0);
-        trace.presented(at(200), at(700), 0).expect("written");
+        trace.input(0, at(100), 0);
+        trace.presented(0, at(200), at(700), 0).expect("written");
         // Two inputs before a frame, the second older by the platform's time: the oldest counts.
-        trace.input(at(2_000), 1);
-        trace.input(at(1_000), 1);
-        trace.presented(at(3_000), at(4_500), 1).expect("written");
+        trace.input(0, at(2_000), 1);
+        trace.input(0, at(1_000), 1);
+        trace
+            .presented(0, at(3_000), at(4_500), 1)
+            .expect("written");
         // The first image showed; the second, later than the time given to its frame.
-        trace.shown(0, at(4_167)).expect("written");
-        trace.shown(1, at(12_500)).expect("written");
-        trace.missed(1, at(8_333), at(12_500)).expect("written");
+        trace.shown(0, 0, at(4_167)).expect("written");
+        trace.shown(0, 1, at(12_500)).expect("written");
+        trace.missed(0, 1, at(8_333), at(12_500)).expect("written");
         // A frame that no input waited for.
-        trace.presented(at(8_000), at(9_000), 2).expect("written");
+        trace
+            .presented(0, at(8_000), at(9_000), 2)
+            .expect("written");
         // An input answered with no image is not counted at the next frame, its notch is.
-        trace.input(at(10_000), 1);
-        trace.unanswered();
-        trace.presented(at(20_000), at(20_250), 4).expect("written");
+        trace.input(0, at(10_000), 1);
+        trace.unanswered(0);
+        trace
+            .presented(0, at(20_000), at(20_250), 4)
+            .expect("written");
+        // An input to another window: the first window's frame does not answer it, its own does.
+        trace.input(1, at(30_000), 2);
+        trace
+            .presented(0, at(31_000), at(31_500), 5)
+            .expect("written");
+        trace
+            .presented(1, at(32_000), at(33_000), 0)
+            .expect("written");
         drop(trace);
         let written = std::fs::read_to_string(&path).expect("the trace reads");
         let _ = std::fs::remove_file(&path);
         let lines: Vec<&str> = written.lines().collect();
-        assert_eq!(lines.len(), 12, "{written}");
+        assert_eq!(lines.len(), 15, "{written}");
         assert_eq!(lines[0], "[");
         assert!(lines[1].contains("\"tid\":1,\"args\":{\"name\":\"frames\"}"));
         assert!(lines[2].contains("\"tid\":2,\"args\":{\"name\":\"input to present\"}"));
         assert!(lines[3].contains("\"tid\":3,\"args\":{\"name\":\"shown\"}"));
         let second = |micros: u64| format!("{}.000", 1_800_000_000_000_000 + micros);
-        assert_eq!(lines[4], frame(&second(200), "500.000", 0, 0));
-        assert_eq!(lines[5], frame(&second(3_000), "1500.000", 2, 1));
+        assert_eq!(lines[4], frame(&second(200), "500.000", 0, 0, 0));
+        assert_eq!(lines[5], frame(&second(3_000), "1500.000", 2, 1, 0));
         assert_eq!(
             lines[6],
-            event("input to present", &second(1_000), "3500.000", 2, "")
+            event(
+                "input to present",
+                &second(1_000),
+                "3500.000",
+                2,
+                "\"target\":0"
+            )
         );
         let shown = |micros: u64, image: u64| {
             format!(
                 "{{\"name\":\"shown\",\"cat\":\"uwui_desktop\",\"ph\":\"i\",\"s\":\"t\",\
-                 \"ts\":{},\"pid\":1,\"tid\":3,\"args\":{{\"image\":{image}}}}},",
+                 \"ts\":{},\"pid\":1,\"tid\":3,\"args\":{{\"image\":{image},\"target\":0}}}},",
                 second(micros)
             )
         };
@@ -276,10 +336,28 @@ mod tests {
         assert_eq!(lines[8], shown(12_500, 1));
         assert_eq!(
             lines[9],
-            event("missed", &second(8_333), "4167.000", 3, "\"image\":1")
+            event(
+                "missed",
+                &second(8_333),
+                "4167.000",
+                3,
+                "\"image\":1,\"target\":0"
+            )
         );
-        assert_eq!(lines[10], frame(&second(8_000), "1000.000", 0, 2));
-        assert_eq!(lines[11], frame(&second(20_000), "250.000", 1, 4));
+        assert_eq!(lines[10], frame(&second(8_000), "1000.000", 0, 2, 0));
+        assert_eq!(lines[11], frame(&second(20_000), "250.000", 1, 4, 0));
+        assert_eq!(lines[12], frame(&second(31_000), "500.000", 0, 5, 0));
+        assert_eq!(lines[13], frame(&second(32_000), "1000.000", 2, 0, 1));
+        assert_eq!(
+            lines[14],
+            event(
+                "input to present",
+                &second(30_000),
+                "3000.000",
+                2,
+                "\"target\":1"
+            )
+        );
         // Every line, its comma taken off, is JSON's object.
         for line in &lines[1..] {
             assert!(line.starts_with('{') && line.ends_with("},"), "{line}");

@@ -1,5 +1,5 @@
-//! An application's run, without a platform: its interface, its window and the calls that the host
-//! makes of it, in their order. Part of the host's core, tested without a window; a platform's
+//! An application's run, without a platform: its interface, its windows and the calls that the
+//! host makes of it, in their order. Part of the host's core, tested without a window; a platform's
 //! layer drives it.
 
 use std::error::Error;
@@ -12,7 +12,7 @@ use uwui::host::TargetId;
 use uwui::time::{FrameShown, FrameSource, Instant};
 use uwui::tree::Ui;
 
-use crate::app::{App, Close, Look, Window};
+use crate::app::{App, Asked, Close, Look, Windows};
 
 /// Why an application did not start.
 #[derive(Debug)]
@@ -88,23 +88,24 @@ impl<T> Drop for Unwound<T> {
     }
 }
 
-/// An application's run: its interface, its window and the application, until it ends.
+/// An application's run: its interface, its windows and the application, until it ends.
 pub(crate) struct Session<A> {
     pub(crate) ui: Ui,
-    pub(crate) window: Window,
+    pub(crate) windows: Windows,
     app: A,
-    /// The window closes: the application allowed it, or closed it itself.
+    /// The run ends: the application allowed the whole program to close, or its last window
+    /// closes.
     ending: bool,
 }
 
 impl<A: App> Session<A> {
     /// Makes the interface in `look`, given `waker` and the host's time `now`, for `app` in
-    /// `window`, which [`start`](Self::start) then starts: the host holds the session before the
+    /// `windows`, which [`start`](Self::start) then starts: the host holds the session before the
     /// application's first call, and a panic as the interface is made forgets the application,
     /// so that a panic never drops it.
     pub(crate) fn new(
         look: Look,
-        window: Window,
+        windows: Windows,
         app: A,
         waker: Waker,
         now: Instant,
@@ -129,7 +130,7 @@ impl<A: App> Session<A> {
         );
         Ok(Self {
             ui,
-            window,
+            windows,
             app: app.into_inner(),
             ending: false,
         })
@@ -137,9 +138,12 @@ impl<A: App> Session<A> {
 
     /// Starts the application: its first call.
     pub(crate) fn start(&mut self) -> Result<(), StartError> {
-        self.app
-            .start(&mut self.ui, &mut self.window)
-            .map_err(StartError::App)
+        let started = self
+            .app
+            .start(&mut self.ui, &mut self.windows)
+            .map_err(StartError::App);
+        self.settle_ending();
+        started
     }
 
     /// The system resumed after `suspended`: in the log, and in the application's queue of
@@ -149,26 +153,86 @@ impl<A: App> Session<A> {
         self.ui.resumed(suspended);
     }
 
-    /// The application's step, after the events that came and before a frame.
+    /// The application's step, after the events that came and before the frames.
     pub(crate) fn step(&mut self) {
-        self.app.step(&mut self.ui, &mut self.window);
-        self.ending |= self.window.closing();
+        self.app.step(&mut self.ui, &mut self.windows);
+        self.settle_ending();
     }
 
-    /// The person or the system asked the window to close: the application chooses.
-    pub(crate) fn close_requested(&mut self) {
+    /// The person or the system asked `asked` to close: the application chooses. A window that
+    /// closes already, or the whole program as the run ends, is not asked again.
+    pub(crate) fn close_requested(&mut self, asked: Asked) {
         if self.ending {
             return;
         }
-        if self.app.close_requested(&mut self.ui, &mut self.window) == Close::Allow {
-            self.ending = true;
+        if let Asked::Window(target) = asked
+            && self
+                .windows
+                .get(target)
+                .is_none_or(|window| window.closing())
+        {
+            return;
         }
-        self.ending |= self.window.closing();
+        let answer = self
+            .app
+            .close_requested(&mut self.ui, &mut self.windows, asked);
+        if answer == Close::Allow {
+            match asked {
+                Asked::Window(target) => {
+                    if let Some(window) = self.windows.get_mut(target) {
+                        window.close();
+                    }
+                }
+                Asked::Application => self.ending = true,
+            }
+        }
+        self.settle_ending();
+    }
+
+    /// The window of `target` could not open on the platform: it closes as the application's own
+    /// close would.
+    pub(crate) fn window_failed(&mut self, target: TargetId) {
+        if let Some(window) = self.windows.get_mut(target) {
+            window.close();
+        }
+        self.settle_ending();
+    }
+
+    /// The run ends once no window stays open, those that open counted.
+    fn settle_ending(&mut self) {
+        self.ending |= !self.windows.any_stays();
     }
 
     /// Whether the run ends.
     pub(crate) fn ending(&self) -> bool {
         self.ending
+    }
+
+    /// Closes the windows that close after this step, while one stays: each taken from the windows,
+    /// told to the application ([`App::window_closed`]), its outputs served by `serve`, then its
+    /// target removed from the interface. The targets closed, which the host closes on the
+    /// platform, in their order. Nothing goes as the run ends, which closes every window whole
+    /// after [`stop`](Self::stop).
+    pub(crate) fn close_windows(
+        &mut self,
+        mut serve: impl FnMut(&mut Ui, TargetId),
+    ) -> Vec<TargetId> {
+        let mut closed = Vec::new();
+        loop {
+            self.settle_ending();
+            if self.ending {
+                return closed;
+            }
+            let Some(&target) = self.windows.closing().first() else {
+                return closed;
+            };
+            self.windows.remove(target);
+            self.app
+                .window_closed(&mut self.ui, &mut self.windows, target);
+            serve(&mut self.ui, target);
+            self.ui.remove_target(target);
+            closed.push(target);
+        }
     }
 
     /// Ends the run: the application's last call.
@@ -181,6 +245,7 @@ impl<A: App> Session<A> {
 mod tests {
     use uwui::text::Fonts;
     use uwui::theme::StyleSheet;
+    use uwui::tree::RootSettings;
 
     use super::*;
     use crate::app::WindowSettings;
@@ -188,31 +253,43 @@ mod tests {
     /// An application that writes down each call made of it.
     #[derive(Default)]
     struct Told {
-        calls: Vec<&'static str>,
+        calls: Vec<String>,
         fails: bool,
         keeps: bool,
         closes_in_step: bool,
+        /// Opens a second window as it starts, a root on it.
+        opens_second: bool,
+        /// That root.
+        second_root: Option<uwui::tree::ElementId>,
     }
 
     impl App for &mut Told {
-        fn start(&mut self, _: &mut Ui, window: &mut Window) -> Result<(), Box<dyn Error>> {
-            self.calls.push("start");
-            window.set_title("started");
+        fn start(&mut self, ui: &mut Ui, windows: &mut Windows) -> Result<(), Box<dyn Error>> {
+            self.calls.push("start".to_owned());
+            if let Some(window) = windows.get_mut(TargetId::MAIN) {
+                window.set_title("started");
+            }
+            if self.opens_second {
+                let second = windows.open(WindowSettings::new("second", "org.example.Test"));
+                self.second_root = Some(ui.add_root("second", RootSettings::on(second), |s| s));
+            }
             if self.fails {
                 return Err("no data".into());
             }
             Ok(())
         }
 
-        fn step(&mut self, _: &mut Ui, window: &mut Window) {
-            self.calls.push("step");
-            if self.closes_in_step {
+        fn step(&mut self, _: &mut Ui, windows: &mut Windows) {
+            self.calls.push("step".to_owned());
+            if self.closes_in_step
+                && let Some(window) = windows.get_mut(TargetId::MAIN)
+            {
                 window.close();
             }
         }
 
-        fn close_requested(&mut self, _: &mut Ui, _: &mut Window) -> Close {
-            self.calls.push("close_requested");
+        fn close_requested(&mut self, _: &mut Ui, _: &mut Windows, asked: Asked) -> Close {
+            self.calls.push(format!("close_requested {asked:?}"));
             if self.keeps {
                 Close::Keep
             } else {
@@ -220,8 +297,21 @@ mod tests {
             }
         }
 
+        fn window_closed(&mut self, ui: &mut Ui, windows: &mut Windows, target: TargetId) {
+            let whole = self
+                .second_root
+                .and_then(|root| ui.root_settings(root))
+                .is_some_and(|root| root.target == target);
+            self.calls.push(format!(
+                "window_closed {} among {}, {}",
+                target.0,
+                windows.len(),
+                if whole { "its target whole" } else { "" }
+            ));
+        }
+
         fn stop(&mut self, _: &mut Ui) {
-            self.calls.push("stop");
+            self.calls.push("stop".to_owned());
         }
     }
 
@@ -233,10 +323,14 @@ mod tests {
         }
     }
 
+    fn windows() -> Windows {
+        Windows::new(WindowSettings::new("a window", "org.example.Test"))
+    }
+
     fn start(app: &mut Told) -> Result<Session<&mut Told>, StartError> {
         let mut session = Session::new(
             look(),
-            Window::new(WindowSettings::new("a window", "org.example.Test")),
+            windows(),
             app,
             Waker::noop().clone(),
             Instant::from_nanos(7),
@@ -287,7 +381,7 @@ mod tests {
             .push(StyleSheet::from_text("broken.style.kdl", "button {"));
         let error = Session::new(
             look,
-            Window::new(WindowSettings::new("a window", "org.example.Test")),
+            windows(),
             &mut app,
             Waker::noop().clone(),
             Instant::from_nanos(7),
@@ -305,20 +399,34 @@ mod tests {
             ..Told::default()
         };
         let mut session = start(&mut app).expect("it starts");
-        session.close_requested();
+        session.close_requested(Asked::Window(TargetId::MAIN));
+        session.close_requested(Asked::Application);
         assert!(!session.ending());
         session.step();
         session.stop();
-        assert_eq!(app.calls, ["start", "close_requested", "step", "stop"]);
+        assert_eq!(
+            app.calls,
+            [
+                "start",
+                "close_requested Window(TargetId(0))",
+                "close_requested Application",
+                "step",
+                "stop"
+            ]
+        );
 
         let mut app = Told::default();
         let mut session = start(&mut app).expect("it starts");
-        session.close_requested();
-        assert!(session.ending());
+        session.close_requested(Asked::Window(TargetId::MAIN));
+        assert!(session.ending(), "its last window closes");
         // Asked again as it ends, the application is not asked twice.
-        session.close_requested();
+        session.close_requested(Asked::Application);
+        assert!(session.close_windows(|_, _| {}).is_empty());
         session.stop();
-        assert_eq!(app.calls, ["start", "close_requested", "stop"]);
+        assert_eq!(
+            app.calls,
+            ["start", "close_requested Window(TargetId(0))", "stop"]
+        );
     }
 
     #[test]
@@ -330,24 +438,84 @@ mod tests {
         let mut session = start(&mut app).expect("it starts");
         session.step();
         assert!(session.ending());
-        session.close_requested();
+        session.close_requested(Asked::Application);
         session.stop();
         assert_eq!(app.calls, ["start", "step", "stop"]);
+    }
+
+    /// A window closed while another stays is told, its target whole, then removed; the last ends
+    /// the run whole, the termination asked once for every window
+    /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+    #[test]
+    fn a_window_closed_while_another_stays_goes_and_the_last_ends_the_run() {
+        let mut app = Told {
+            opens_second: true,
+            ..Told::default()
+        };
+        let mut session = start(&mut app).expect("it starts");
+        let second = TargetId(1);
+        assert_eq!(session.windows.take_opening(), [second]);
+        assert_eq!(session.windows.len(), 2);
+        session.close_requested(Asked::Window(second));
+        assert!(!session.ending(), "the first window stays");
+        let mut served = Vec::new();
+        let closed = session.close_windows(|_, target| served.push(target));
+        assert_eq!(closed, [second]);
+        assert_eq!(served, [second]);
+        assert!(session.windows.get(second).is_none());
+        let (list, _) = session.ui.frame(second);
+        assert!(list.is_empty(), "its target went");
+        // A close asked of a window gone asks nothing.
+        session.close_requested(Asked::Window(second));
+        // The whole program: asked once, then every window closes whole.
+        session.close_requested(Asked::Application);
+        assert!(session.ending());
+        assert!(session.close_windows(|_, _| {}).is_empty());
+        session.stop();
+        assert_eq!(
+            app.calls,
+            [
+                "start",
+                "close_requested Window(TargetId(1))",
+                "window_closed 1 among 1, its target whole",
+                "close_requested Application",
+                "stop"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_window_that_fails_to_open_closes_and_the_first_failing_alone_ends_the_run() {
+        let mut app = Told {
+            opens_second: true,
+            ..Told::default()
+        };
+        let mut session = start(&mut app).expect("it starts");
+        session.window_failed(TargetId(1));
+        assert_eq!(session.close_windows(|_, _| {}), [TargetId(1)]);
+        assert!(!session.ending());
+        session.window_failed(TargetId::MAIN);
+        assert!(session.ending(), "no window stays");
     }
 
     #[test]
     fn the_requests_of_the_start_wait_for_the_host() {
         let mut app = Told::default();
         let mut session = start(&mut app).expect("it starts");
-        assert_eq!(session.window.title(), "started");
-        let requests = session.window.take_requests();
+        let window = session
+            .windows
+            .get_mut(TargetId::MAIN)
+            .expect("the first window");
+        assert_eq!(window.title(), "started");
+        let requests = window.take_requests();
         assert!(requests.title && !requests.min_size && requests.fullscreen.is_none());
-        assert!(!session.window.take_requests().title);
+        assert!(!window.take_requests().title);
     }
 
     #[test]
     fn the_windows_activation_is_asked_once_its_last_request_kept() {
-        let mut window = Window::new(WindowSettings::new("a window", "org.example.Test"));
+        let mut windows = windows();
+        let window = windows.get_mut(TargetId::MAIN).expect("the first window");
         assert_eq!(window.take_requests().activation, None);
         window.request_attention();
         window.bring_to_front();
@@ -364,15 +532,37 @@ mod tests {
     }
 
     #[test]
+    fn each_window_opened_takes_a_target_never_given_before() {
+        let mut windows = windows();
+        let second = windows.open(WindowSettings::new("second", "org.example.Test"));
+        assert_eq!(second, TargetId(1));
+        windows.remove(second);
+        let third = windows.open(WindowSettings::new("third", "org.example.Test"));
+        assert_eq!(third, TargetId(2));
+        assert_eq!(
+            windows.take_opening(),
+            [third],
+            "a window gone is opened no more"
+        );
+        assert_eq!(
+            windows
+                .iter()
+                .map(crate::Window::target)
+                .collect::<Vec<_>>(),
+            [TargetId::MAIN, third]
+        );
+    }
+
+    #[test]
     fn a_resume_reaches_the_applications_next_step() {
         /// Writes down the resumes that its steps read.
         #[derive(Default)]
         struct Reads(Vec<std::time::Duration>);
         impl App for &mut Reads {
-            fn start(&mut self, _: &mut Ui, _: &mut Window) -> Result<(), Box<dyn Error>> {
+            fn start(&mut self, _: &mut Ui, _: &mut Windows) -> Result<(), Box<dyn Error>> {
                 Ok(())
             }
-            fn step(&mut self, ui: &mut Ui, _: &mut Window) {
+            fn step(&mut self, ui: &mut Ui, _: &mut Windows) {
                 for action in ui.take_actions() {
                     if let uwui::action::ActionKind::Resumed { suspended } = action.kind {
                         self.0.push(suspended);
@@ -383,7 +573,7 @@ mod tests {
         let mut app = Reads::default();
         let mut session = Session::new(
             look(),
-            Window::new(WindowSettings::new("a window", "org.example.Test")),
+            windows(),
             &mut app,
             Waker::noop().clone(),
             Instant::from_nanos(7),
@@ -402,7 +592,7 @@ mod tests {
     fn the_interface_has_the_hosts_time_before_the_application_starts() {
         let mut app = Told::default();
         let mut session = start(&mut app).expect("it starts");
-        let (_, stats) = session.ui.frame(uwui::host::TargetId::MAIN);
+        let (_, stats) = session.ui.frame(TargetId::MAIN);
         assert_eq!(
             stats.shown,
             uwui::time::FrameShown {
