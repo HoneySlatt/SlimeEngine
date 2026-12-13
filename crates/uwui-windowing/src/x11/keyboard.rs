@@ -385,7 +385,15 @@ impl Keys {
 
     /// Forgets `window`, which closed.
     pub(super) fn forget(&mut self, window: WindowId) {
+        let focused = self.focused(window);
         self.windows.retain(|(each, _)| *each != window);
+        // What the keyboard held goes with the focus, untold: the window is gone.
+        if focused {
+            self.modifiers = Modifiers::default();
+            if let Some(keyboard) = &mut self.keyboard {
+                keyboard.forget_sequence();
+            }
+        }
     }
 
     /// The modifiers told released, as the window lost the focus, if any was told held: the keys
@@ -901,5 +909,75 @@ mod tests {
             keys.key_in(38, ButtonState::Pressed, false, ([1, 0, 0], [0; 3]))
                 .is_empty()
         );
+    }
+
+    /// The window that holds the focus closes while Control is held; the server's
+    /// focus then goes to the other window, whose gain reads XKB's state again, Control still held.
+    /// The other window must be told Control held.
+    #[test]
+    fn a_window_forgotten_with_control_held_tells_the_next_its_modifiers() {
+        let mut keys = keys("us");
+        let second = W.next();
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
+        // Control, X11's mask 4.
+        assert!(
+            matches!(keys.state([4, 0, 0], [0; 3]), Some(Input::Modifiers(held)) if held.control),
+            "the first window is told Control held"
+        );
+        // The window closes, Control still held (`Platform::destroy`).
+        keys.forget(W);
+        assert_eq!(keys.focus(second, GIVEN), Some(Input::Focus(true)));
+        // As `Platform::focus` does at a gain: `follow_state` reads the state, which `state` takes.
+        let told = keys.state([4, 0, 0], [0; 3]);
+        assert!(
+            matches!(told, Some(Input::Modifiers(held)) if held.control),
+            "the second window is not told Control held: {told:?}"
+        );
+    }
+
+    /// A key that reaches one window takes the keyboard from the other, which the layer tells
+    /// lost; the server's focus read again places each window apart
+    /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+    #[test]
+    fn a_key_in_one_window_takes_the_keyboard_from_the_other() {
+        let mut keys = keys("us");
+        let second = W.next();
+        assert_eq!(keys.focus(W, Focus::Key), Some(Input::Focus(true)));
+        assert!(keys.take_others().is_empty());
+        assert_eq!(keys.focus(second, Focus::Key), Some(Input::Focus(true)));
+        assert_eq!(
+            keys.take_others(),
+            [(W, false)],
+            "the first is told it lost it"
+        );
+        assert_eq!(keys.focused_window(), Some(second));
+        // The server's focus read on the first window, then the second elsewhere: the first holds it.
+        assert_eq!(keys.focus(W, GIVEN), Some(Input::Focus(true)));
+        assert_eq!(keys.focus(second, TAKEN), Some(Input::Focus(false)));
+        assert_eq!(keys.focused_window(), Some(W));
+    }
+
+    /// Another client's grab takes the keyboard from every window; a key that reaches one ends it
+    /// for that one alone.
+    #[test]
+    fn another_clients_grab_takes_the_keyboard_from_every_window() {
+        let mut keys = keys("us");
+        let second = W.next();
+        // The server's focus follows the pointer, which lies over both windows' places in turn.
+        assert_eq!(keys.focus(W, ABOVE), None);
+        assert_eq!(
+            keys.focus(W, Focus::Entered { focus: true }),
+            Some(Input::Focus(true))
+        );
+        assert_eq!(keys.focus(second, ABOVE), None);
+        assert_eq!(keys.focus(W, Focus::Grabbed), Some(Input::Focus(false)));
+        assert!(keys.take_others().is_empty(), "the second held nothing");
+        assert_eq!(keys.focused_window(), None);
+        // The pointer leaves the first, the grab still held; a key then reaches the second.
+        assert_eq!(keys.focus(W, Focus::Left), None);
+        assert_eq!(keys.focus(second, Focus::Key), Some(Input::Focus(true)));
+        assert!(keys.take_others().is_empty());
+        assert_eq!(keys.focused_window(), Some(second));
+        assert!(!keys.focused(W), "the key reached the second alone");
     }
 }

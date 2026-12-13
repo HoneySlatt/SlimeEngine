@@ -41,7 +41,10 @@ use uwui::time::Instant;
 ///   a period or more later: the frame missed that refresh; its arguments `image` and `target`; the
 ///   host's alone;
 /// - `input to present`, from the time of the oldest input that no image of its window followed
-///   yet to the end of the present of that window's next image; its argument `target`. An input's time is the platform's own where it gives one,
+///   yet to the end of the present of that window's next image; its argument `target`.
+///
+/// Each window has its own three tracks, the first window's `frames`, `input to present` and
+/// `shown`, another's followed by its target's number, named as the window first writes. An input's time is the platform's own where it gives one,
 ///   placed on the host's clock, else its reception: on Wayland, the compositor's, to the
 ///   millisecond, so that an interval may read up to a millisecond long. An input that the
 ///   interface answers with no image is not counted, nor one before the first image, nor one
@@ -50,12 +53,42 @@ use uwui::time::Instant;
 /// Each frame's times are read before its write to the file, which they do not include.
 pub const TRACE_ENV_VAR: &str = "UWUI_TRACE";
 
-/// The track of the frames.
+/// The track of the frames, of the first window's; each window's tracks follow the window
+/// before's, three each, so that the spans of one track nest, as the format asks.
 const FRAMES: u32 = 1;
 /// The track of the intervals from an input to the present of the image after it.
 const INPUTS: u32 = 2;
 /// The track of the images' presentations: when each showed, and the frames that missed.
 const SHOWN: u32 = 3;
+
+/// The number of `track` of the window of the target `target`.
+fn track(target: u32, track: u32) -> u32 {
+    target.saturating_mul(3).saturating_add(track)
+}
+
+/// The lines that name the tracks of the window of the target `target`: the first window's
+/// `frames`, `input to present` and `shown`, another's followed by its target's number.
+fn track_names(target: u32) -> String {
+    let suffix = if target == 0 {
+        String::new()
+    } else {
+        format!(" {target}")
+    };
+    [
+        (FRAMES, "frames"),
+        (INPUTS, "input to present"),
+        (SHOWN, "shown"),
+    ]
+    .iter()
+    .map(|&(kind, name)| {
+        format!(
+            "{{\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":1,\"tid\":{},\
+             \"args\":{{\"name\":\"{name}{suffix}\"}}}},\n",
+            track(target, kind)
+        )
+    })
+    .collect()
+}
 
 /// A trace being written.
 pub(crate) struct Trace {
@@ -71,6 +104,8 @@ pub(crate) struct Trace {
     wheel: Vec<(u32, u32)>,
     /// Whether an image was presented yet: inputs before the first are part of the start.
     shown: bool,
+    /// The targets whose tracks are named in the file, the first window's from its start.
+    named: Vec<u32>,
 }
 
 impl Trace {
@@ -84,17 +119,7 @@ impl Trace {
     /// Makes the trace at `path`, `now` on the host's clock being `wall` on the system's.
     fn create(path: &Path, now: Instant, wall: SystemTime) -> io::Result<Self> {
         let mut file = File::create(path)?;
-        file.write_all(
-            format!(
-                "[\n{{\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":1,\"tid\":{FRAMES},\
-                 \"args\":{{\"name\":\"frames\"}}}},\n\
-                 {{\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":1,\"tid\":{INPUTS},\
-                 \"args\":{{\"name\":\"input to present\"}}}},\n\
-                 {{\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":1,\"tid\":{SHOWN},\
-                 \"args\":{{\"name\":\"shown\"}}}},\n"
-            )
-            .as_bytes(),
-        )?;
+        file.write_all(format!("[\n{}", track_names(0)).as_bytes())?;
         Ok(Self {
             file,
             origin: now,
@@ -105,6 +130,7 @@ impl Trace {
             waiting: Vec::new(),
             wheel: Vec::new(),
             shown: false,
+            named: vec![0],
         })
     }
 
@@ -150,14 +176,17 @@ impl Trace {
             .iter()
             .position(|(each, _)| *each == target)
             .map_or(0, |at| self.wheel.swap_remove(at).1);
-        let mut events = self.complete("frame", FRAMES, start, end);
+        let mut events = self.names(target);
+        let mut frame = self.complete("frame", track(target, FRAMES), start, end);
         with_args(
-            &mut events,
+            &mut frame,
             &format!("\"wheel\":{wheel},\"image\":{image},\"target\":{target}"),
         );
+        events.push_str(&frame);
         if let Some(at) = self.waiting.iter().position(|(each, _)| *each == target) {
             let (_, input) = self.waiting.swap_remove(at);
-            let mut answered = self.complete("input to present", INPUTS, input, end);
+            let inputs = track(target, INPUTS);
+            let mut answered = self.complete("input to present", inputs, input, end);
             with_args(&mut answered, &format!("\"target\":{target}"));
             events.push_str(&answered);
         }
@@ -173,14 +202,16 @@ impl Trace {
     pub(crate) fn shown(&mut self, target: u32, image: u64, at: Instant) -> io::Result<()> {
         let mut event = format!(
             "{{\"name\":\"shown\",\"cat\":\"uwui_desktop\",\"ph\":\"i\",\"s\":\"t\",\"ts\":{},\
-             \"pid\":1,\"tid\":{SHOWN}}},\n",
+             \"pid\":1,\"tid\":{}}},\n",
             micros(self.since_epoch(at)),
+            track(target, SHOWN),
         );
         with_args(
             &mut event,
             &format!("\"image\":{image},\"target\":{target}"),
         );
-        self.file.write_all(event.as_bytes())
+        let events = self.names(target) + &event;
+        self.file.write_all(events.as_bytes())
     }
 
     /// The frame of the image numbered `image` of the window of the target `target`, drawn just in
@@ -197,12 +228,23 @@ impl Trace {
         aimed: Instant,
         signal: Instant,
     ) -> io::Result<()> {
-        let mut event = self.complete("missed", SHOWN, aimed, signal);
+        let mut event = self.complete("missed", track(target, SHOWN), aimed, signal);
         with_args(
             &mut event,
             &format!("\"image\":{image},\"target\":{target}"),
         );
-        self.file.write_all(event.as_bytes())
+        let events = self.names(target) + &event;
+        self.file.write_all(events.as_bytes())
+    }
+
+    /// The lines that name the tracks of the window of the target `target`, the first time that it
+    /// writes; none after.
+    fn names(&mut self, target: u32) -> String {
+        if self.named.contains(&target) {
+            return String::new();
+        }
+        self.named.push(target);
+        track_names(target)
     }
 
     /// A complete event, a line, named `name` on track `track`, from `from` to `to`.
@@ -307,7 +349,7 @@ mod tests {
         let written = std::fs::read_to_string(&path).expect("the trace reads");
         let _ = std::fs::remove_file(&path);
         let lines: Vec<&str> = written.lines().collect();
-        assert_eq!(lines.len(), 15, "{written}");
+        assert_eq!(lines.len(), 18, "{written}");
         assert_eq!(lines[0], "[");
         assert!(lines[1].contains("\"tid\":1,\"args\":{\"name\":\"frames\"}"));
         assert!(lines[2].contains("\"tid\":2,\"args\":{\"name\":\"input to present\"}"));
@@ -347,14 +389,27 @@ mod tests {
         assert_eq!(lines[10], frame(&second(8_000), "1000.000", 0, 2, 0));
         assert_eq!(lines[11], frame(&second(20_000), "250.000", 1, 4, 0));
         assert_eq!(lines[12], frame(&second(31_000), "500.000", 0, 5, 0));
-        assert_eq!(lines[13], frame(&second(32_000), "1000.000", 2, 0, 1));
+        // The second window's tracks are named as it first writes, then hold its own events.
+        assert!(lines[13].contains("\"tid\":4,\"args\":{\"name\":\"frames 1\"}"));
+        assert!(lines[14].contains("\"tid\":5,\"args\":{\"name\":\"input to present 1\"}"));
+        assert!(lines[15].contains("\"tid\":6,\"args\":{\"name\":\"shown 1\"}"));
         assert_eq!(
-            lines[14],
+            lines[16],
+            event(
+                "frame",
+                &second(32_000),
+                "1000.000",
+                4,
+                "\"wheel\":2,\"image\":0,\"target\":1"
+            )
+        );
+        assert_eq!(
+            lines[17],
             event(
                 "input to present",
                 &second(30_000),
                 "3000.000",
-                2,
+                5,
                 "\"target\":1"
             )
         );

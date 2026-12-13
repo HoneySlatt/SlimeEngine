@@ -273,6 +273,11 @@ impl Told {
         if self.keys.focused == Some(window) {
             self.keys.focused = None;
             self.keys.repeat.stop();
+            // What the keyboard held goes with the focus, untold: the window is gone.
+            self.keys.modifiers = Modifiers::default();
+            if let Some(xkb) = &mut self.keys.xkb {
+                xkb.forget_sequence();
+            }
         }
     }
 
@@ -2006,5 +2011,77 @@ mod tests {
         assert!(told.inputs.is_empty(), "{:?}", told.inputs);
         assert!(told.window_mut(first).is_none());
         assert!(told.window_mut(second).is_some());
+    }
+
+    /// The window that holds the keyboard's focus closes while Control is held,
+    /// as Ctrl+W or Alt+F4 leaves it; the compositor gives the focus to the other window, then the
+    /// modifiers held, as the protocol asks. The other window must be told Control held.
+    #[test]
+    fn a_window_closed_with_control_held_tells_the_next_its_modifiers() {
+        let (mut told, second) = two_windows();
+        let first = WindowId::FIRST;
+        let (fd, size) = keymap();
+        told.keyboard(
+            wl_keyboard::Event::Keymap {
+                format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1),
+                fd,
+                size,
+            },
+            at(5_000),
+        );
+        // Control is the keymap's third modifier: its mask is 4.
+        let held = |depressed| wl_keyboard::Event::Modifiers {
+            serial: 2,
+            mods_depressed: depressed,
+            mods_latched: 0,
+            mods_locked: 0,
+            group: 0,
+        };
+        told.focus(Some(first), at(5_000));
+        told.keyboard(held(4), at(5_001));
+        assert!(
+            by_window(&mut told)
+                .iter()
+                .any(|(window, input)| *window == first && input.contains("control: true")),
+            "the first window is told Control held"
+        );
+        // The first window closes, Control still held.
+        told.closed(first);
+        told.focus(Some(second), at(5_010));
+        told.keyboard(held(4), at(5_010));
+        let given = by_window(&mut told);
+        assert!(
+            given
+                .iter()
+                .any(|(window, input)| *window == second && input.contains("control: true")),
+            "the second window is not told Control held: {given:#?}"
+        );
+    }
+
+    /// A dead key pressed in a window that then closes composes nothing with the
+    /// next key in the window that takes the focus, as when the focus leaves
+    /// (`a_dead_key_before_the_focus_leaves_composes_with_nothing_after`).
+    #[test]
+    fn a_dead_key_in_a_window_closed_composes_nothing_in_the_next() {
+        if !crate::xkb::composing_from_the_tests_file(
+            "wayland::protocol::tests::a_dead_key_in_a_window_closed_composes_nothing_in_the_next",
+        ) {
+            return;
+        }
+        let (mut told, second) = two_windows();
+        let mut french = Keyboard::new("en_US.UTF-8").expect("libxkbcommon loads");
+        french.set_test_layout("fr").expect("the layout compiles");
+        told.keys.xkb = Some(french);
+        told.focus(Some(WindowId::FIRST), at(5_000));
+        // `^`, dead on a French keyboard, then the window closes; then `e` in the second.
+        told.keyboard(key(1_000, 26, true), at(5_000));
+        told.closed(WindowId::FIRST);
+        told.focus(Some(second), at(5_020));
+        told.keyboard(key(1_030, 18, true), at(5_030));
+        let given = inputs(&mut told);
+        assert_eq!(
+            given.last().map(String::as_str),
+            Some("5030 Anchored Key KeyE Character(\"e\") Some(\"e\") Pressed")
+        );
     }
 }

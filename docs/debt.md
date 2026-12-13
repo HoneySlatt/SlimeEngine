@@ -73,7 +73,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Reading it on another thread needs a `Simulation::edit` that answers later.
   Followed at [M6c.Q2f](stage-6c.md#m6cq2f--the-editor-at-the-displays-rate), which holds the editor's frames to the display's rate.
 - **A host lets the waits on elements go itself** ([ADR-0312](adr/0312-waits-on-elements-kept-by-uwui-a-reader-for-waits-reads-what-a-condition-reads.md)).
-  `uwui::agents::Waits` checks a target's waits only after its frames, and `Ui::remove_target`, which removes a target's roots, leaves the waits that a `Waits` holds on it: a host of several windows cancels the waits of one that closes itself.
+  `uwui::agents::Waits` checks a target's waits only after its frames, and `Ui::remove_target`, which removes a target's roots, leaves the waits that a `Waits` holds on it, and the readers of meaning made on it, each one of the interface's 64 slots: a host of several windows cancels the waits of one that closes, and drops its readers, itself.
   A `Waits` dropped while it holds waits leaves their readers of meaning in the interface: `slime-app` clears its own as its run stops, but not after a panic, which calls no `stop`; a host that keeps its interface past a panicked run keeps those readers ([ADR-0316](adr/0316-the-engine-holds-the-interfaces-waits-checked-where-its-presentation-frames-it.md)).
   Followed at uwui's first stage, whose hosts hold several windows.
 - **Two of `slime-app`'s calls for the interface's waits are untested** ([ADR-0316](adr/0316-the-engine-holds-the-interfaces-waits-checked-where-its-presentation-frames-it.md)).
@@ -176,7 +176,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Followed by the series, whose row of the period told reads the host's own from M6d.7e2's work on Wayland.
 - **uwui's desktop host reads one Wayland seat** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The outputs and the seats that come or go during the run are followed since M6d.7e1a, but the layer reads one seat at a time, the first that the compositor names, another once it goes: a second seat's pointer and keyboard, as sway's several seats give, reach no window.
-  An output that comes or goes is not tested: no compositor of the series adds one during a run that the tests drive.
+  An output that comes or goes, a seat replaced, and the period read from the output that an image was in step with are not tested: their objects are a compositor's, which no unit test makes, and no compositor of the series adds an output during a run that the tests drive.
   Followed at uwui's first stage, should a program read several seats.
 - **That uwui's desktop host lets go of a window's surface in `Handler::closing` is checked by the runs alone** ([ADR-0302](adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md), [ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   wgpu's surface stands on the layer's raw handles. The layer's side is tested: every layer runs through `crates/uwui-windowing/src/running.rs`, whose tests on a fake platform find each window told closing before it is destroyed, those that the host closes during the run and those left as it ends, and the handler dropped before the windows, a panic's unwinding included.

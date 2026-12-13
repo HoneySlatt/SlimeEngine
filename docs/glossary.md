@@ -1338,9 +1338,11 @@ window*, the program measured. Decided, built in uwui's first stage
 ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
 
 **Platform layer.** The lower half of uwui's desktop host, `uwui-windowing`: it runs the
-platform's loop, gives the host above it a window, a person's input with its times and the
-platform's signal of frames, and takes its requests, knowing neither uwui's interface nor the GPU
-([ADR-0279](adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md)).
+platform's loop, gives the host above it windows, a person's input with its times and the
+platform's signal of frames, and takes its requests through its type `Layer`, which is no *layer*
+of the interface, knowing neither uwui's interface nor the GPU
+([ADR-0279](adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md),
+[ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
 
 **Play (editor).** The editor running the game's program on the level as the editor holds it,
 steps not written included, as private copies of the scenes that the game reads in place of their
@@ -1883,6 +1885,9 @@ Each target draws its own frames, at its own time, and asks for one when it chan
 Its host gives its size, its image's pixels and its scale, which every root on it fills
 (`Ui::set_target_size`,
 [ADR-0268](adr/0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md)).
+A host removes a target as its window closes, its roots with it, its number refused from then on
+(`Ui::remove_target`,
+[ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
 
 **Task pool.** Threads that run small pieces of work, *tasks*, as they come, each on the first
 thread free. The engine has one, `slime-tasks`, the machine's logical cores but one, whose tasks

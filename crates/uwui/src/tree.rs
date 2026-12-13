@@ -1642,8 +1642,10 @@ impl Ui {
     ///
     /// The target is refused from then on: an event there is not taken, a size or a time given
     /// there changes nothing, its frame gives an empty list, and a root added or moved there
-    /// panics. A host never names it again; [`TargetId::MAIN`] may be removed as any other.
-    /// Nothing happens for a target removed already
+    /// panics. A host never names it again; [`TargetId::MAIN`] may be removed as any other. The
+    /// interface keeps each removed target's number for its life, and leaves the readers of meaning
+    /// that agents and screen readers made on it, which read nothing from then on, until their
+    /// owner drops them ([`Ui::add_meaning_reader`]). Nothing happens for a target removed already
     /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
     pub fn remove_target(&mut self, target: TargetId) {
         if self.interaction.is_removed(target) {
