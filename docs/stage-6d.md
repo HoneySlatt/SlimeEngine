@@ -224,8 +224,8 @@ in git.
   [M6d.7c4](#m6d7c4--a-window-covered-by-others-on-windows), on 2026-12-13; then M6d.7e, before
   [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), which waits for the Windows virtual machine,
   the owner's choice of 2026-12-13, cut in three that day ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
-  [M6d.7e1a](#m6d7e1a--several-windows-on-linux) done on 2026-12-13, then
-  [M6d.7e1b](#m6d7e1b--several-windows-on-windows) and
+  [M6d.7e1a](#m6d7e1a--several-windows-on-linux) and
+  [M6d.7e1b](#m6d7e1b--several-windows-on-windows) done on 2026-12-13, then
   [M6d.7e2](#m6d7e2--uwuis-bar).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
@@ -3230,7 +3230,38 @@ The second part of M6d.7e ([ADR-0324](adr/0324-several-windows-the-run-ends-with
   still reach the program once its first window closed; each is held while covered, one cover's
   thread for both; CI is green.
 - **By hand.** The Windows virtual machine: two windows on two displays of different rates and
-  scales.
+  scales; a new window opened beside the window in use on the second display, focused, and not
+  focused during a drag; a dead key typed in one window, then Space in the other, and after
+  another program spent it: Space's text what Windows types.
+- **Decided** at its start ([ADR-0325](adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)),
+  the owner's choices of 2026-12-13 after a challenge: a new window takes the focus but during a
+  move, a resize or a menu of the program's; it opens beside the window in use, on its display.
+- **Result.** Done on 2026-12-13
+  ([ADR-0325](adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)):
+  - Designed first, then challenged, which found a hidden window that a shared refresh would wake,
+    a modal loop counted for good after its window closed, a drag test that could pass on its
+    fault, a window's state freed twice, and five smaller faults; two choices put to the owner.
+  - `uwui-windowing`'s Win32 layer: the run's state apart from each window's, each window's held
+    by its procedure for each call; the modal loops a stack; a window of messages alone that every
+    thread posts to; one thread of the vertical blank for each display in use, a window given a
+    refresh that came after its ask alone; one cover's thread for the process, the program's own
+    windows among those that cover; one cloak's hook; the keyboard the thread's, Space's text after
+    a dead key read from what Windows types.
+  - Tested in CI on the Windows runner: two windows at rest; the first closed, the second at rest,
+    a command still reaching the program, Ctrl+Break asked once; the second dragged by its title,
+    the button held still, both drawing, then closed within its drag, the first drawing on; both
+    held under a window of the test's own, one cover's and one signal's thread in the process; the
+    first held under the second, drawn again 291 ms after it moved away; the second minimized,
+    holding its frames beside the first. Unit tests: the refresh's dispatch, a refresh held as its
+    window hides, the modal stack, a later window's place, Space after a dead key.
+  - One closing review, three important findings: Space's text after a dead key right under one
+    reading of Windows alone, now read from Windows' own characters; four ADRs changed without
+    being superseded in part; two documents left as before. All fixed, with a pre-existing fault,
+    a refresh asked before its window hid still given, and seven smaller points, the tests made
+    able to fail where the drag had ended or a wake came first.
+  - Left for later ([`debt.md`](debt.md)): one deadline for every window, which keeps a resting
+    window watched; Windows' loops of a title's button, which now hold every window; several
+    displays, by hand.
 
 ### M6d.7e2 — uwui's bar
 
