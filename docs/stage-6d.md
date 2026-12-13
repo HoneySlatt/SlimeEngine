@@ -3101,7 +3101,8 @@ The fifth part of M6d.7c ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-wind
 - **Decided** at its start ([ADR-0322](adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)), the owner's choices of 2026-12-13 after a challenge:
   Chromium's rule of which windows cover, and a borderless window that fills its display; walks
   again while a window is held, against a missed event; `UWUI_COVERED_DRAWS` as a way out.
-- **Result.** Done on 2026-12-13, CI green on `<final>`
+- **Result.** Done on 2026-12-13, CI green on `4127b19b` but for the link that its measurements
+  add
   ([ADR-0322](adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)):
   - Designed first: Chromium's and Firefox's current sources and their history read, Microsoft's
     documentation; the design challenged, which found the layer's own fullscreen window a popup
@@ -3116,9 +3117,9 @@ The fifth part of M6d.7c ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-wind
     numbers alone (`win32_cover`), tested on every platform.
   - Tested in CI on the Windows runner's desktop: the example at rest while a window of the test's
     own blinks beside it; the spinning example under an opaque topmost window of the test's own,
-    held; with a strip seen, drawn again in 42 ms; covered again, held; the cover made
+    held; with a strip seen, drawn again in 41 ms; covered again, held; the cover made
     translucent, which Windows tells by no event, drawn again by the net in 1.3 s; hidden, then
-    closed, drawn again in 21 and 51 ms. Windows of the test's own read as the rule reads them.
+    closed, drawn again in 31 and 50 ms. Windows of the test's own read as the rule reads them.
   - One closing review, each finding proved by a test: the watch ended between frames drawn on a
     timer, a covering popup's events dropped once it shrank, a move begun at rest lost, a CI test
     that could pass on a broken release; all fixed, with seven smaller points.
