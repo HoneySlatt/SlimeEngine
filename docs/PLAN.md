@@ -24,8 +24,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     [M6d.9a3a2a](stage-6d.md#m6d9a3a2a--the-windowed-checks-in-yuna), of five;
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7 done to
-    [M6d.7c3a](stage-6d.md#m6d7c3a--a-windows-life-on-windows); next,
-    [M6d.7c4](stage-6d.md#m6d7c4--a-window-covered-by-others-on-windows), then
+    [M6d.7c4](stage-6d.md#m6d7c4--a-window-covered-by-others-on-windows); next,
     [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows) on a VM.
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
@@ -43,7 +42,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 |---|---|
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
-| [M6d.7a1 to M6d.7c3a — The host's core, Wayland, X11, resumes, Windows](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
+| [M6d.7a1 to M6d.7c4 — The host's core, Wayland, X11, resumes, Windows](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
 | [M6d.7c3b to M6d.7e — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3a1 — The wire, the library, the engine, families, waits, secrets](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
@@ -170,7 +169,7 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 - **Each window's size and scale** (M6d.5e2): the editor in the Windows virtual machine moved
   between screens of two scales, and its scale changed while it runs: laid out again at once,
   sharp; minimized and restored as it was.
-- **An application on uwui's desktop host** (M6d.7a1 to M6d.7c3a): `UWUI_TRACE=<file> cargo run
+- **An application on uwui's desktop host** (M6d.7a1 to M6d.7c4): `UWUI_TRACE=<file> cargo run
   -p uwui-desktop --example application` on the owner's desktop: its window and bar, pointer on its
   buttons, list and dialog, rest; closed by its button, then Ctrl+C; typing
   with the owner's layout: dead keys, Compose, a key held, the I-beam over its field; sharp on
@@ -179,7 +178,7 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   lagging its frame as before; typing, layouts, cursors, `Xft.dpi` 144, touch.
   Suspended, deep then s2idle, at rest, Wayland, Xwayland: `resumed after <seconds> s`.
   In the Windows virtual machine,
-  [M6d.7c1 to M6d.7c3a](stage-6d.md#m6d7c1--windows-window-frames-and-pointer)'s, in their cards.
+  [M6d.7c1 to M6d.7c4](stage-6d.md#m6d7c1--windows-window-frames-and-pointer)'s, in their cards.
 - **A secret field heard** (M6d.9a3a1): the `interface` example's, by Orca and by Narrator in the
   Windows virtual machine: a password, nothing spelled.
 - **The interface's waits** (M6d.9a2c4b): in the Windows virtual machine, `wait_for_elements`
