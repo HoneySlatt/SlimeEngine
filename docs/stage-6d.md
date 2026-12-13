@@ -222,7 +222,9 @@ in git.
   2026-12-12 ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)): done,
   [M6d.7c3a](#m6d7c3a--a-windows-life-on-windows), on 2026-12-12, and
   [M6d.7c4](#m6d7c4--a-window-covered-by-others-on-windows), on 2026-12-13; next,
-  [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), which waits for the Windows virtual machine.
+  [M6d.7e](#m6d7e--decorations-drawn-by-uwui-and-several-windows), before
+  [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), which waits for the Windows virtual machine,
+  the owner's choice of 2026-12-13.
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
   ([ADR-0190](adr/0190-uwuis-requirements.md),
