@@ -77,7 +77,11 @@ MIT OR Apache-2.0.
   ([ADR-0315](../../docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
   the person's input given to the interface on its window's target, each window's pointers' moves
   gathered, each event's time the layer's; the application's step, once; the windows that it
-  opened asked of the layer, those that close told to it and closed; each window's requests made; a
+  opened asked of the layer, those that close told to it and closed; each window's requests made;
+  where the platform draws no bar, each window's frame told to the interface, which draws it, and
+  what the frame asks served, a move, a resize, the window's menu, a maximize or a minimize on the
+  layer, a close asked of the application as the platform's own would, the window's size the
+  application reads its content's, below the bar ([ADR-0326](../../docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)); a
   lost device replaced and a surface given up made again, its window holding its frames meanwhile;
   each window's frame drawn when its pacing says so, its work counted from its own draw, the
   platform's signal asked just before its present, and an image drawn in part not presented, the
@@ -105,9 +109,8 @@ MIT OR Apache-2.0.
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
 (M6d.7c3b); macOS (M6d.7d), where `run` says that
-it has no layer and ends; a bar drawn by uwui where the
-compositor draws none, Weston and Mutter (M6d.7e2); the clipboard, input methods and screen readers
-(M6d.8).
+it has no layer and ends; the shadow of uwui's bar's frame (M6d.7e2b), and uwui's bar on Windows
+(M6d.7e2c); the clipboard, input methods and screen readers (M6d.8).
 [`debt.md`](../../docs/debt.md) holds the rest.
 
 ## Entry points

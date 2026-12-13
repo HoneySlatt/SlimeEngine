@@ -380,6 +380,7 @@ fn main() {
         size: [720, 480],
         min_size: None,
         fullscreen,
+        bar: 0,
     };
     let (blank, ran) = uwui_windowing::run(opening, Blank::default());
     let failure = blank

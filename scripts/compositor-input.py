@@ -9,6 +9,8 @@ wlroots' virtual pointers and keyboards for sway, libei for KWin and Mutter, XTe
     scripts/compositor-input.py move-to <x> <y>   # the pointer, in the output's logical pixels
     scripts/compositor-input.py key <keys>        # keys pressed together, `ctrl+a`
     scripts/compositor-input.py click             # the primary button, pressed and let go
+    scripts/compositor-input.py press             # the primary button pressed, held
+    scripts/compositor-input.py release           # the primary button let go
 
 `serve` holds a virtual keyboard and a virtual pointer for as long as it runs, and takes the other
 commands on a Unix socket, whose path `SLIME_COMPOSITOR_INPUT` gives them. A device made for each
@@ -161,10 +163,13 @@ class Wlroots:
         self.roundtrip(lambda *_: None)
 
     def click(self):
-        # zwlr_virtual_pointer_v1.button, pressed then let go, each in its frame.
-        for state in (1, 0):
-            self.send(self.pointer, 2, struct.pack("<III", self.now(), BTN_LEFT, state))
-            self.send(self.pointer, 4, b"")
+        self.button(True)
+        self.button(False)
+
+    def button(self, pressed):
+        # zwlr_virtual_pointer_v1.button, pressed or let go, in its frame.
+        self.send(self.pointer, 2, struct.pack("<III", self.now(), BTN_LEFT, int(pressed)))
+        self.send(self.pointer, 4, b"")
         self.roundtrip(lambda *_: None)
 
     def scroll(self, notches):
@@ -331,10 +336,13 @@ class Libei:
         self.frame(device)
 
     def click(self):
+        self.button(True)
+        self.button(False)
+
+    def button(self, pressed):
         device = self.device(self.CAP_BUTTON)
-        for pressed in (True, False):
-            self.lib.ei_device_button_button(device, BTN_LEFT, pressed)
-            self.frame(device)
+        self.lib.ei_device_button_button(device, BTN_LEFT, pressed)
+        self.frame(device)
 
     def key(self, keys):
         device = self.device(self.CAP_KEYBOARD)
@@ -399,6 +407,9 @@ class Xtest:
     def click(self):
         self.run("click", "1")
 
+    def button(self, pressed):
+        self.run("mousedown" if pressed else "mouseup", "1")
+
     def key(self, keys):
         self.run("key", "+".join(keys))
 
@@ -444,6 +455,8 @@ def serve(compositor, path):
                     devices.key(keys_of(words[1]))
                 elif words == ["click"]:
                     devices.click()
+                elif words in (["press"], ["release"]):
+                    devices.button(words == ["press"])
                 else:
                     raise ValueError(f"no command {' '.join(words)!r}")
                 answer = "done"
@@ -480,7 +493,7 @@ def main():
     elif (
         (arguments[:1] == ["move-to"] and len(arguments) == 3)
         or (arguments[:1] == ["key"] and len(arguments) == 2)
-        or arguments == ["click"]
+        or arguments in (["click"], ["press"], ["release"])
     ):
         send(arguments)
     else:

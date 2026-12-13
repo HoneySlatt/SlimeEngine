@@ -28,6 +28,14 @@
 //! run ends with status 101, without another call, each with its report. The third keeps the
 //! window open when asked to close: a second termination signal ends it with status 130.
 //!
+//! Where the compositor draws no bar and takes a person's input, one more moves the example's
+//! window by uwui's bar, resizes it by its corner, maximizes, restores and minimizes it by its
+//! buttons, each by the request that the compositor takes, seen from where the window lies under
+//! the pointer and the size of its buffers; a second run's window is closed by its button, which
+//! ends the run with status 0. It writes `bar: moved, resized, maximized, restored, minimized,
+//! closed`, or why it did not run. Where uwui draws the bar, the pointer's places in the window's
+//! content lie below it.
+//!
 //! A last test runs the blank window, `examples/blank.rs`, which `scripts/host-cost.py` measures
 //! the host above: it presents its first image, writes it in its trace, and ends on SIGTERM with
 //! status 0.
@@ -386,6 +394,19 @@ fn pointer_in_window(log: &str) -> Option<[f64; 2]> {
     Some([x, y])
 }
 
+/// The height of the bar that the host draws, in logical pixels, where the compositor draws none
+/// in the log: no configure of `zxdg_toplevel_decoration_v1` in its server side's mode, 2.
+fn host_bar(log: &str) -> f64 {
+    let server = log.lines().any(|line| {
+        line.contains("zxdg_toplevel_decoration_v1#") && line.contains(".configure(2)")
+    });
+    if server {
+        0.0
+    } else {
+        f64::from(uwui::host::BAR_HEIGHT)
+    }
+}
+
 /// Gives `command` to the series' input, if the compositor takes input, `scripts/compositor-input.py`.
 fn input(command: &str) -> bool {
     let Some(socket) = std::env::var_os("SLIME_COMPOSITOR_INPUT") else {
@@ -644,12 +665,14 @@ fn the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal() {
     let mut typed = false;
     if move_pointer(960, 540) {
         std::thread::sleep(Duration::from_secs(1));
-        // Where the window's top left lies on the output.
+        // Where the top left of the window's content lies on the output: below the bar that the
+        // host draws where the compositor draws none.
         let origin = match example.display {
             Display::Wayland => {
-                let [x, y] = pointer_in_window(&example.read_log())
+                let log = example.read_log();
+                let [x, y] = pointer_in_window(&log)
                     .unwrap_or_else(|| panic!("the pointer never reached the window: {shown}"));
-                [960.0 - x, 540.0 - y]
+                [960.0 - x, 540.0 - y + host_bar(&log)]
             }
             Display::X11 => example.x11_origin(),
         };
@@ -1215,6 +1238,240 @@ fn the_blank_window_presents_its_first_image_and_ends_on_a_signal() {
         std::thread::sleep(Duration::from_millis(50));
     };
     assert!(status.success(), "the blank window ended with {status}");
+}
+
+/// The size of the window's last buffer in the log, in pixels: its width and height, after a
+/// shared memory pool's offset, or first of a dmabuf's; in logical pixels at the series' scale of
+/// 1. None before the first.
+fn buffer_size(log: &str) -> Option<[f64; 2]> {
+    let line = log
+        .lines()
+        .rev()
+        .find(|line| line.contains(".create_buffer(") || line.contains(".create_immed("))?;
+    let (call, arguments) = line.split_once('(')?;
+    let numbers: Vec<f64> = arguments
+        .split(',')
+        .filter_map(|number| number.trim().trim_end_matches(')').parse().ok())
+        .collect();
+    // A pool's buffer: the offset, then the width and the height; a dmabuf's: both first.
+    let at = usize::from(call.ends_with(".create_buffer"));
+    Some([*numbers.get(at)?, *numbers.get(at + 1)?])
+}
+
+/// Waits up to 5 s for the window's buffers to have a size that `good` takes: that size.
+fn drawn_at(example: &Example, what: &str, good: impl Fn([f64; 2]) -> bool) -> [f64; 2] {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let size = buffer_size(&example.read_log());
+        if let Some(size) = size.filter(|&size| good(size)) {
+            return size;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the window was not {what}, drawn at {size:?}: {}",
+            example.log.display()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Waits up to 5 s for the log to hold `request`, `.move(` or `.set_maximized(`, more than
+/// `before` times: whether it did.
+fn requested(example: &Example, request: &str, before: usize) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if example.read_log().matches(request).count() > before {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+/// Where the top left of the example's window lies on the output, in logical pixels at the
+/// series' scale of 1: the pointer put on the output's point `at`, which the window covers, and
+/// found where the compositor says it lies in the window.
+fn window_origin(example: &Example, at: [u32; 2]) -> [f64; 2] {
+    let before = example.read_log().matches("wl_pointer#").count();
+    assert!(move_pointer(at[0], at[1]));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let log = example.read_log();
+        if log.matches("wl_pointer#").count() > before
+            && let Some([x, y]) = pointer_in_window(&log)
+        {
+            return [f64::from(at[0]) - x, f64::from(at[1]) - y];
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the pointer at {at:?} never reached the window"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Drags the primary button from `from` to `to` on the output, in steps, once the window asked
+/// `request` of the compositor after the first step past the drag's threshold.
+fn drag(example: &Example, request: &str, from: [f64; 2], to: [f64; 2]) {
+    let point = |at: [f64; 2]| at.map(|side| side.round() as u32);
+    let before = example.read_log().matches(request).count();
+    let [x, y] = point(from);
+    assert!(move_pointer(x, y));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(input("press"));
+    let step = [from[0] + 12.0, from[1] + 8.0];
+    let [x, y] = point(step);
+    assert!(move_pointer(x, y));
+    assert!(
+        requested(example, request, before),
+        "the window asked no {request} of the compositor"
+    );
+    for share in [0.25, 0.5, 0.75, 1.0] {
+        let at = [
+            step[0] + (to[0] - step[0]) * share,
+            step[1] + (to[1] - step[1]) * share,
+        ];
+        let [x, y] = point(at);
+        assert!(move_pointer(x, y));
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(input("release"));
+    std::thread::sleep(Duration::from_millis(500));
+}
+
+/// A click of the primary button at `at` on the output, the pointer resting there first.
+fn click_at(at: [f64; 2]) {
+    let [x, y] = at.map(|side| side.round() as u32);
+    assert!(move_pointer(x, y));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(input("click"));
+}
+
+/// Where the middle of the bar's button `place`, counted from its end, 0 the close button, lies
+/// in a window `width` logical pixels wide whose top left lies at `origin`: the bar's end padding,
+/// then buttons of 28 pixels with 2 between them, in the editor's look.
+fn bar_button(origin: [f64; 2], width: f64, place: f64) -> [f64; 2] {
+    let bar = f64::from(uwui::host::BAR_HEIGHT);
+    [
+        origin[0] + width - 4.0 - 14.0 - place * 30.0,
+        origin[1] + bar / 2.0,
+    ]
+}
+
+/// Where the compositor draws no bar but takes a person's input, uwui's bar moves the window by
+/// its caption, resizes it by its corner, maximizes and restores it, and minimizes it, each by
+/// the request that the compositor takes; a second run closes it by its button, which ends the
+/// run. It writes `bar: moved, resized, maximized, restored, minimized, closed`, else why it did
+/// not run.
+#[test]
+fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
+    if display() == Display::X11 {
+        println!("bar: not run, the window manager's");
+        return;
+    }
+    let example = Example::start("bar.log", "");
+    if let Err(error) = settled(&example) {
+        panic!("the example did not settle: {error}");
+    }
+    if std::env::var_os("SLIME_COMPOSITOR_INPUT").is_none() {
+        println!("bar: not run, no input");
+        let _ = example.end_on_sigterm();
+        return;
+    }
+    if host_bar(&example.read_log()) == 0.0 {
+        println!("bar: not run, the compositor's");
+        let _ = example.end_on_sigterm();
+        return;
+    }
+    let shown = example.log.display().to_string();
+    let mut done = Vec::new();
+    // Moved by its caption: the window's place changes by the drag's way.
+    let origin = window_origin(&example, [960, 540]);
+    let caption = [origin[0] + 100.0, origin[1] + 12.0];
+    drag(
+        &example,
+        ".move(",
+        caption,
+        [caption[0] + 120.0, caption[1] + 90.0],
+    );
+    let moved = window_origin(&example, [960, 540]);
+    assert!(
+        moved[0] - origin[0] > 60.0 && moved[1] - origin[1] > 40.0,
+        "the window moved from {origin:?} to {moved:?}: {shown}"
+    );
+    done.push("moved");
+    // Resized by its bottom right corner.
+    let [width, height] = drawn_at(&example, "drawn", |_| true);
+    let corner = [moved[0] + width - 2.0, moved[1] + height - 2.0];
+    drag(
+        &example,
+        ".resize(",
+        corner,
+        [corner[0] + 120.0, corner[1] + 80.0],
+    );
+    let resized = drawn_at(&example, "resized", |size| {
+        size[0] > width + 40.0 && size[1] > height + 30.0
+    });
+    done.push("resized");
+    // Maximized by its button: the compositor configures it to the output's width.
+    let origin = window_origin(&example, [960, 540]);
+    let before = example.read_log().matches(".set_maximized(").count();
+    click_at(bar_button(origin, resized[0], 1.0));
+    assert!(
+        requested(&example, ".set_maximized(", before),
+        "the button of maximizing asked nothing: {shown}"
+    );
+    drawn_at(&example, "maximized", |size| size[0] >= 1920.0);
+    done.push("maximized");
+    // Restored by the same button, which now restores it.
+    std::thread::sleep(Duration::from_millis(500));
+    let origin = window_origin(&example, [960, 540]);
+    let before = example.read_log().matches(".unset_maximized(").count();
+    click_at(bar_button(origin, 1920.0, 1.0));
+    assert!(
+        requested(&example, ".unset_maximized(", before),
+        "the button of restoring asked nothing: {shown}"
+    );
+    let restored = drawn_at(&example, "restored", |size| size == resized);
+    done.push("restored");
+    // Minimized by its button: the compositor takes the pointer and the keyboard from it.
+    std::thread::sleep(Duration::from_millis(500));
+    let origin = window_origin(&example, [960, 540]);
+    let before = example.read_log().matches(".set_minimized(").count();
+    click_at(bar_button(origin, restored[0], 2.0));
+    assert!(
+        requested(&example, ".set_minimized(", before),
+        "the button of minimizing asked nothing: {shown}"
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let log = example.read_log();
+        let after = log
+            .rsplit_once(".set_minimized(")
+            .map_or("", |(_, after)| after);
+        if after.contains("wl_pointer#") && after.contains(".leave(") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the pointer never left the minimized window: {shown}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    done.push("minimized");
+    let _ = example.end_on_sigterm();
+    // Closed by its button: the last window, which ends the run with success.
+    let mut example = Example::start("bar-close.log", "");
+    if let Err(error) = settled(&example) {
+        panic!("the example did not settle: {error}");
+    }
+    let [width, _] = drawn_at(&example, "drawn", |_| true);
+    let origin = window_origin(&example, [960, 540]);
+    click_at(bar_button(origin, width, 0.0));
+    let (status, _) = example.end_by_itself();
+    assert!(status.success(), "the example ended with {status}");
+    done.push("closed");
+    println!("bar: {}", done.join(", "));
 }
 
 /// On X11, the example at rest, the pointer far from its window: a click, the wheel and Shift

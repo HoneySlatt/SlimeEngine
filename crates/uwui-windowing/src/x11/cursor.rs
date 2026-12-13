@@ -21,6 +21,8 @@ fn names(shape: CursorShape) -> &'static [&'static str] {
         CursorShape::Text => &["text", "xterm"],
         CursorShape::ResizeHorizontal => &["ew-resize", "sb_h_double_arrow"],
         CursorShape::ResizeVertical => &["ns-resize", "sb_v_double_arrow"],
+        CursorShape::ResizeDiagonalDown => &["nwse-resize", "bottom_right_corner"],
+        CursorShape::ResizeDiagonalUp => &["nesw-resize", "bottom_left_corner"],
         // A shape added to `slime-input` that the layer does not map yet shows the default.
         _ => &["default", "left_ptr"],
     }
@@ -33,6 +35,8 @@ fn core_glyph(shape: CursorShape) -> u16 {
         CursorShape::Text => 152,
         CursorShape::ResizeHorizontal => 108,
         CursorShape::ResizeVertical => 116,
+        CursorShape::ResizeDiagonalDown => 14,
+        CursorShape::ResizeDiagonalUp => 12,
         _ => 68,
     }
 }
@@ -198,10 +202,12 @@ mod tests {
         assert_eq!(names(CursorShape::Text), ["text", "xterm"]);
         assert_eq!(names(CursorShape::Default), ["default", "left_ptr"]);
         // The glyphs of `cursorfont.h`: XC_xterm, XC_sb_h_double_arrow, XC_sb_v_double_arrow,
-        // XC_left_ptr.
+        // XC_bottom_right_corner, XC_bottom_left_corner, XC_left_ptr.
         assert_eq!(core_glyph(CursorShape::Text), 152);
         assert_eq!(core_glyph(CursorShape::ResizeHorizontal), 108);
         assert_eq!(core_glyph(CursorShape::ResizeVertical), 116);
+        assert_eq!(core_glyph(CursorShape::ResizeDiagonalDown), 14);
+        assert_eq!(core_glyph(CursorShape::ResizeDiagonalUp), 12);
         assert_eq!(core_glyph(CursorShape::Default), 68);
     }
 }

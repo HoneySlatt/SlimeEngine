@@ -30,11 +30,14 @@ use std::fmt::{self, Write as _};
 use std::panic::{self, AssertUnwindSafe};
 use std::time::SystemTime;
 
-use uwui::host::{Event, Input, TargetId, TargetSize};
+use uwui::host::{
+    BAR_HEIGHT, Edge, Event, Input, TargetId, TargetSize, Tiled, WindowFrame, WindowRequest,
+};
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
 use uwui_windowing::{
-    Control, Drawn, Handler, Happened, Layer, Opening, Stopped, WindowHappened, WindowId,
+    Configured, Control, Drawn, Handler, Happened, Layer, Opening, Stopped, WindowHappened,
+    WindowId,
 };
 
 use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
@@ -124,6 +127,7 @@ fn opening_of(window: &mut Window) -> Opening {
         size: window.size(),
         min_size: window.min_size(),
         fullscreen: requests.fullscreen == Some(true),
+        bar: BAR_HEIGHT as u32,
     }
 }
 
@@ -245,6 +249,8 @@ struct Shown {
     remake: Remake,
     /// Each of its pointers' last move, given to the interface before the next event or frame.
     held_moves: Vec<(EventTime, uwui_windowing::Input)>,
+    /// The frame that uwui draws, where the platform draws no bar, as the interface was last told.
+    frame: Option<WindowFrame>,
 }
 
 impl Shown {
@@ -260,6 +266,7 @@ impl Shown {
             },
             remake: Remake::default(),
             held_moves: Vec::new(),
+            frame: None,
         }
     }
 
@@ -548,7 +555,15 @@ impl<A: App> Host<A> {
             }
             if let Some(configured) = configured {
                 if let Some(window) = session.windows.get_mut(shown.target) {
-                    window.configured(configured.size, configured.fullscreen);
+                    window.configured(content_size(&configured), configured.fullscreen);
+                    shown.frame = configured.host_bar.then(|| {
+                        let mut frame = frame_of(&configured);
+                        window.title().clone_into(&mut frame.title);
+                        frame
+                    });
+                    session
+                        .ui
+                        .set_window_frame(shown.target, shown.frame.clone());
                 }
                 // The commit that follows the acknowledgement carries the new size.
                 shown.pacing.host_changed();
@@ -627,6 +642,15 @@ impl<A: App> Host<A> {
                 && make_requests(window, layer, shown, device)
             {
                 shown.pacing.host_changed();
+            }
+            // The frame that uwui draws shows the window's title.
+            if let (Some(frame), Some(window)) =
+                (&mut shown.frame, session.windows.get(shown.target))
+                && frame.title != window.title()
+            {
+                window.title().clone_into(&mut frame.title);
+                let frame = frame.clone();
+                session.ui.set_window_frame(shown.target, Some(frame));
             }
         }
         let now = layer.now();
@@ -709,8 +733,9 @@ impl<A: App> Host<A> {
             };
             let windows = &self.windows;
             let closed = session.close_windows(|ui, target| {
+                // The window closes: a close that its frame asks changes nothing.
                 if let Some(shown) = windows.iter().find(|shown| shown.target == target) {
-                    serve_outputs(ui, layer, shown.window, target, now);
+                    let _ = serve_outputs(ui, layer, shown.window, target, now);
                 }
             });
             for target in closed {
@@ -921,8 +946,11 @@ impl<A: App> Host<A> {
         }
         ui.set_frame_shown(target, shown.pacing.shown(now));
         let (list, _) = ui.frame(target);
-        serve_outputs(ui, layer, window, target, now);
+        let close = serve_outputs(ui, layer, window, target, now);
         let (drawn, result) = device.draw(image, ui.fonts(), &list);
+        if close {
+            session.close_requested(Asked::Window(target));
+        }
         if device.lost() {
             // Replaced before the next frame, which draws the interface whole.
             surface.discard(drawn, device);
@@ -1092,28 +1120,91 @@ fn give<A: App>(
     };
     let ui = &mut session.ui;
     let answer = ui.event(Event::new(target, time, translated));
-    if answer.taken() {
-        serve_outputs(ui, layer, window, target, now);
+    if answer.taken() && serve_outputs(ui, layer, window, target, now) {
+        session.close_requested(Asked::Window(target));
     }
 }
 
 /// Reads the outputs of `target`, shown by the layer's `window`, and serves them at `now`: the
-/// cursor's shape; the clipboard's reads answered with no text until the host has a clipboard, and
-/// the input method waiting for its own (M6d.8).
+/// cursor's shape; what the window's frame asks of the platform; the clipboard's reads answered
+/// with no text until the host has a clipboard, and the input method waiting for its own (M6d.8).
+/// Whether the frame asked the window closed, which the caller asks the application.
+#[must_use = "a close that the frame asked is asked of the application"]
 fn serve_outputs(
     ui: &mut Ui,
     layer: &mut Layer<'_>,
     window: WindowId,
     target: TargetId,
     now: Instant,
-) {
+) -> bool {
     let outputs = ui.outputs(target);
     if let Some(shape) = outputs.cursor {
         layer.set_cursor(window, shape);
     }
+    let mut close = false;
+    for request in outputs.window {
+        match request {
+            WindowRequest::Move { pointer } => layer.start_move(window, pointer),
+            WindowRequest::Resize { pointer, edge } => {
+                layer.start_resize(window, pointer, edge_of(edge));
+            }
+            WindowRequest::Menu { pointer, at } => layer.show_menu(window, pointer, at),
+            WindowRequest::Minimize => layer.minimize(window),
+            WindowRequest::Maximize => layer.set_maximized(window, true),
+            WindowRequest::Restore => layer.set_maximized(window, false),
+            // Asked of the application, as the platform's own button asks it.
+            _ => close = true,
+        }
+    }
     for read in outputs.clipboard_reads {
         let input = Input::ClipboardText { read, text: None };
         let _ = ui.event(Event::new(target, EventTime::received(now), input));
+    }
+    close
+}
+
+/// The frame that uwui draws for a window as the platform `configured` it, untitled: the host
+/// gives it the window's title.
+fn frame_of(configured: &Configured) -> WindowFrame {
+    let mut frame = WindowFrame::new("");
+    frame.maximized = configured.maximized;
+    frame.fullscreen = configured.fullscreen;
+    frame.tiled = Tiled {
+        top: configured.tiled.top,
+        bottom: configured.tiled.bottom,
+        left: configured.tiled.left,
+        right: configured.tiled.right,
+    };
+    frame.active = configured.active;
+    frame.minimize = configured.allows.minimize;
+    frame.maximize = configured.allows.maximize;
+    frame.menu = configured.allows.menu;
+    frame
+}
+
+/// The size of a window's content as the platform `configured` it, which the application reads:
+/// the window's, less the bar that uwui draws there, but while it fills the screen, without one.
+fn content_size(configured: &Configured) -> [u32; 2] {
+    let [width, height] = configured.size;
+    if configured.host_bar && !configured.fullscreen {
+        [width, height.saturating_sub(BAR_HEIGHT as u32).max(1)]
+    } else {
+        [width, height]
+    }
+}
+
+/// The layer's edge of uwui's `edge`.
+fn edge_of(edge: Edge) -> uwui_windowing::Edge {
+    use uwui_windowing::Edge as Layered;
+    match edge {
+        Edge::Top => Layered::Top,
+        Edge::Bottom => Layered::Bottom,
+        Edge::Left => Layered::Left,
+        Edge::Right => Layered::Right,
+        Edge::TopLeft => Layered::TopLeft,
+        Edge::TopRight => Layered::TopRight,
+        Edge::BottomLeft => Layered::BottomLeft,
+        Edge::BottomRight => Layered::BottomRight,
     }
 }
 
@@ -1246,6 +1337,11 @@ mod tests {
                     configured: Some(uwui_windowing::Configured {
                         size: [8, 8],
                         fullscreen: false,
+                        maximized: false,
+                        tiled: uwui_windowing::Tiled::default(),
+                        active: true,
+                        host_bar: false,
+                        allows: uwui_windowing::Allows::ALL,
                     }),
                     ..WindowHappened::default()
                 },
@@ -1418,5 +1514,40 @@ mod tests {
                 "3 PointerMoved { pointer: Pointer { id: PointerId(0), device: Mouse }, x: 3.0, y: 0.0 }"
             ]
         );
+    }
+
+    /// The content's size is the window's less uwui's bar, where uwui draws one and the window
+    /// does not fill its display; uwui's frame follows the window's states and what the platform
+    /// allows.
+    #[test]
+    fn the_content_lies_below_uwuis_bar_whose_frame_follows_the_window() {
+        let mut configured = uwui_windowing::Configured {
+            size: [720, 516],
+            fullscreen: false,
+            maximized: true,
+            tiled: uwui_windowing::Tiled {
+                left: true,
+                ..uwui_windowing::Tiled::default()
+            },
+            active: false,
+            host_bar: true,
+            allows: uwui_windowing::Allows {
+                minimize: false,
+                maximize: true,
+                menu: false,
+            },
+        };
+        assert_eq!(content_size(&configured), [720, 516 - BAR_HEIGHT as u32]);
+        let frame = frame_of(&configured);
+        assert!(frame.maximized && !frame.active && frame.tiled.left && !frame.tiled.right);
+        assert!(!frame.minimize && frame.maximize && !frame.menu);
+        configured.fullscreen = true;
+        assert_eq!(content_size(&configured), [720, 516]);
+        configured.fullscreen = false;
+        configured.host_bar = false;
+        assert_eq!(content_size(&configured), [720, 516]);
+        configured.host_bar = true;
+        configured.size = [10, 20];
+        assert_eq!(content_size(&configured), [10, 1], "one pixel at least");
     }
 }

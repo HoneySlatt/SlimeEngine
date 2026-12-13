@@ -8,7 +8,10 @@
 
 use std::os::fd::OwnedFd;
 
-use slime_input::{ButtonState, CursorShape, Modifiers, MouseButton, Pointer, ScrollDelta};
+use slime_input::{
+    ButtonState, CursorShape, Modifiers, MouseButton, Pointer, PointerDevice, PointerId,
+    ScrollDelta,
+};
 use std::time::Duration;
 
 use uwui_time::{EventTime, Instant};
@@ -38,7 +41,7 @@ use crate::anchor::Anchor;
 use crate::clock::{self, Clock};
 use crate::fingers::Fingers;
 use crate::xkb::{self, Keyboard};
-use crate::{Input, Presentation, WindowId};
+use crate::{Allows, Input, Presentation, Tiled, WindowId};
 
 /// Linux's codes of the mouse's buttons (`linux/input-event-codes.h`), which Wayland gives.
 const BTN_LEFT: u32 = 0x110;
@@ -56,10 +59,88 @@ const SEAT_VERSIONS: std::ops::RangeInclusive<u32> = 5..=7;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Configure {
     pub(super) serial: u32,
+    /// The toplevel's size and states.
+    pub(super) toplevel: Toplevel,
+}
+
+/// What a toplevel's configure tells: its size and its states.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Toplevel {
     /// The size that the compositor asks, in logical pixels; none where it leaves it to the
     /// application.
     pub(super) size: Option<[u32; 2]>,
     pub(super) fullscreen: bool,
+    pub(super) maximized: bool,
+    /// The sides tiled, or that the compositor constrains, which resize from no edge there.
+    pub(super) tiled: Tiled,
+    pub(super) active: bool,
+}
+
+impl Toplevel {
+    /// What a configure of `width`, `height` and `states`, xdg_toplevel's array of 32-bit numbers,
+    /// tells.
+    fn of(width: i32, height: i32, states: &[u8]) -> Self {
+        // Zero, or a side that is not a size, leaves the size to the application.
+        let size = match (u32::try_from(width), u32::try_from(height)) {
+            (Ok(width), Ok(height)) if width > 0 && height > 0 => Some([width, height]),
+            _ => None,
+        };
+        let mut told = Self {
+            size,
+            ..Self::default()
+        };
+        for state in states.as_chunks::<4>().0 {
+            use xdg_toplevel::State;
+            let state = u32::from_ne_bytes(*state);
+            let is = |each: State| state == each as u32;
+            if is(State::Fullscreen) {
+                told.fullscreen = true;
+            } else if is(State::Maximized) {
+                told.maximized = true;
+            } else if is(State::Activated) {
+                told.active = true;
+            } else if is(State::TiledLeft) || is(State::ConstrainedLeft) {
+                told.tiled.left = true;
+            } else if is(State::TiledRight) || is(State::ConstrainedRight) {
+                told.tiled.right = true;
+            } else if is(State::TiledTop) || is(State::ConstrainedTop) {
+                told.tiled.top = true;
+            } else if is(State::TiledBottom) || is(State::ConstrainedBottom) {
+                told.tiled.bottom = true;
+            }
+        }
+        told
+    }
+}
+
+/// What a toplevel's `wm_capabilities`, xdg_toplevel's array of 32-bit numbers, allows.
+fn allows_of(capabilities: &[u8]) -> Allows {
+    use xdg_toplevel::WmCapabilities as Capability;
+    let mut allows = Allows {
+        minimize: false,
+        maximize: false,
+        menu: false,
+    };
+    for capability in capabilities.as_chunks::<4>().0 {
+        let capability = u32::from_ne_bytes(*capability);
+        if capability == Capability::Minimize as u32 {
+            allows.minimize = true;
+        } else if capability == Capability::Maximize as u32 {
+            allows.maximize = true;
+        } else if capability == Capability::WindowMenu as u32 {
+            allows.menu = true;
+        }
+    }
+    allows
+}
+
+/// The serials of the presses that a request of the host's bar names: the mouse's last press of a
+/// button, on its window, and each finger's touch, by the finger's name while it touches.
+#[derive(Debug, Default)]
+pub(super) struct Presses {
+    mouse: Option<(WindowId, u32)>,
+    /// Each finger down: its name, the compositor's number and its touch's serial; a few.
+    fingers: Vec<(PointerId, i32, u32)>,
 }
 
 /// The wheel's motion within one of the pointer's frames.
@@ -77,7 +158,9 @@ pub(super) struct WindowTold {
     pub(super) window: WindowId,
     pub(super) configure: Option<Configure>,
     /// The window's size and states of the toplevel's last configure, until its surface's.
-    pending: (Option<[u32; 2]>, bool),
+    pending: Toplevel,
+    /// What the compositor allows of the window, once it said (`wm_capabilities`, version 5).
+    pub(super) allows: Option<Allows>,
     /// The person asked the window to close.
     pub(super) close: bool,
     /// When the last frame callback came, if one did.
@@ -85,7 +168,7 @@ pub(super) struct WindowTold {
     /// The images whose presentation the compositor told since the loop last took them, in order.
     pub(super) presentations: Vec<Presentation>,
     /// Whether the compositor draws the window's bar, once it said.
-    decorated: Option<bool>,
+    pub(super) decorated: Option<bool>,
     /// The physical pixels per logical one that the window draws at, which the pointer's positions
     /// and the wheel's pixels are multiplied by.
     pub(super) scale: f64,
@@ -107,7 +190,8 @@ impl WindowTold {
         Self {
             window,
             configure: None,
-            pending: (None, false),
+            pending: Toplevel::default(),
+            allows: None,
             close: false,
             signal: None,
             presentations: Vec::new(),
@@ -161,6 +245,8 @@ pub(super) struct Told {
     touch: Option<wl_touch::WlTouch>,
     /// Each finger down, by the compositor's number, with the window that it touched.
     touched: Vec<(i32, WindowId)>,
+    /// The presses that a request of the host's bar may name.
+    presses: Presses,
     /// The outputs, in the order that they came: a few.
     outputs: Vec<Output>,
     /// The tokens of activation that the compositor gave, each for a window.
@@ -237,6 +323,7 @@ impl Told {
             pointer_in: None,
             touch: None,
             touched: Vec::new(),
+            presses: Presses::default(),
             outputs: Vec::new(),
             tokens: Vec::new(),
             serial: None,
@@ -278,6 +365,49 @@ impl Told {
             if let Some(xkb) = &mut self.keys.xkb {
                 xkb.forget_sequence();
             }
+        }
+    }
+
+    /// The serial of `pointer`'s press on `window`, which a request of the host's bar names: the
+    /// mouse's last press of a button there, or the finger's touch while it touches there.
+    pub(super) fn press_of(&self, window: WindowId, pointer: Pointer) -> Option<u32> {
+        if pointer.device == PointerDevice::Mouse {
+            return self
+                .presses
+                .mouse
+                .filter(|&(each, _)| each == window)
+                .map(|(_, serial)| serial);
+        }
+        let &(_, id, serial) = self
+            .presses
+            .fingers
+            .iter()
+            .find(|&&(finger, _, _)| finger == pointer.id)?;
+        (self.touched_by(id) == Some(window)).then_some(serial)
+    }
+
+    /// The compositor took `pointer`'s press on `window` for a move or a resize of its own: a
+    /// finger leaves the window at once, at `received`, for its touch is the compositor's now,
+    /// which may tell it no more.
+    pub(super) fn press_taken(&mut self, window: WindowId, pointer: Pointer, received: Instant) {
+        if pointer.device == PointerDevice::Mouse {
+            return;
+        }
+        let Some(at) = self
+            .presses
+            .fingers
+            .iter()
+            .position(|&(finger, _, _)| finger == pointer.id)
+        else {
+            return;
+        };
+        let (_, id, _) = self.presses.fingers.remove(at);
+        self.touched.retain(|&(each, _)| each != id);
+        let left = self
+            .window_mut(window)
+            .and_then(|told| told.fingers.cancel_one(id));
+        if let Some(left) = left {
+            self.push(EventTime::received(received), window, left);
         }
     }
 
@@ -404,6 +534,10 @@ impl Told {
         };
         let touched = told.fingers.down(id, told.pixels(x, y));
         self.touched.push((id, window));
+        if let Input::PointerMoved { pointer, .. } = touched.inputs[0] {
+            self.presses.fingers.retain(|&(_, each, _)| each != id);
+            self.presses.fingers.push((pointer.id, id, serial));
+        }
         if let Some(replaced) = touched.replaced {
             self.push(EventTime::received(received), window, replaced);
         }
@@ -437,6 +571,7 @@ impl Told {
                     return;
                 };
                 self.touched.retain(|(each, _)| *each != id);
+                self.presses.fingers.retain(|&(_, each, _)| each != id);
                 let time = self.time(time, received);
                 let Some(lifted) = self.window_mut(window).and_then(|told| told.fingers.up(id))
                 else {
@@ -448,6 +583,7 @@ impl Told {
             }
             wl_touch::Event::Cancel => {
                 self.touched.clear();
+                self.presses.fingers.clear();
                 let mut left = Vec::new();
                 for told in &mut self.windows {
                     left.extend(
@@ -543,6 +679,7 @@ impl Told {
                 let state = match state {
                     WEnum::Value(wl_pointer::ButtonState::Pressed) => {
                         self.serial = Some(serial);
+                        self.presses.mouse = Some((window, serial));
                         ButtonState::Pressed
                     }
                     _ => ButtonState::Released,
@@ -1024,11 +1161,9 @@ impl Dispatch<xdg_surface::XdgSurface, WindowId> for Told {
         if let xdg_surface::Event::Configure { serial } = event
             && let Some(told) = told.window_mut(*window)
         {
-            let (size, fullscreen) = told.pending;
             told.configure = Some(Configure {
                 serial,
-                size,
-                fullscreen,
+                toplevel: told.pending,
             });
         }
     }
@@ -1051,16 +1186,9 @@ impl Dispatch<xdg_toplevel::XdgToplevel, WindowId> for Told {
                 width,
                 height,
                 states,
-            } => {
-                // Zero, or a side that is not a size, leaves the size to the application.
-                let size = match (u32::try_from(width), u32::try_from(height)) {
-                    (Ok(width), Ok(height)) if width > 0 && height > 0 => Some([width, height]),
-                    _ => None,
-                };
-                let fullscreen = states.as_chunks::<4>().0.iter().any(|&state| {
-                    u32::from_ne_bytes(state) == xdg_toplevel::State::Fullscreen as u32
-                });
-                told.pending = (size, fullscreen);
+            } => told.pending = Toplevel::of(width, height, &states),
+            xdg_toplevel::Event::WmCapabilities { capabilities } => {
+                told.allows = Some(allows_of(&capabilities));
             }
             xdg_toplevel::Event::Close => told.close = true,
             _ => {}
@@ -1308,6 +1436,8 @@ fn cursor_shape(shape: CursorShape) -> wp_cursor_shape_device_v1::Shape {
         CursorShape::Text => Shape::Text,
         CursorShape::ResizeHorizontal => Shape::EwResize,
         CursorShape::ResizeVertical => Shape::NsResize,
+        CursorShape::ResizeDiagonalDown => Shape::NwseResize,
+        CursorShape::ResizeDiagonalUp => Shape::NeswResize,
         CursorShape::Default => Shape::Default,
         // A shape added to `slime-input` that the host does not map yet shows the default.
         _ => Shape::Default,
@@ -1951,6 +2081,155 @@ mod tests {
             "{second_told}"
         );
         assert!(second_told.contains("Key KeyA"), "{second_told}");
+    }
+
+    /// xdg_toplevel's array of states, each a 32-bit number in the machine's order.
+    fn states(states: &[xdg_toplevel::State]) -> Vec<u8> {
+        states
+            .iter()
+            .flat_map(|&state| (state as u32).to_ne_bytes())
+            .collect()
+    }
+
+    /// A configure tells the size, or none, and each state; a constrained side counts as tiled,
+    /// where no edge resizes either.
+    #[test]
+    fn a_configure_tells_the_windows_states() {
+        use xdg_toplevel::State;
+        let told = Toplevel::of(0, 0, &states(&[State::Activated]));
+        assert_eq!(
+            told,
+            Toplevel {
+                size: None,
+                active: true,
+                ..Toplevel::default()
+            }
+        );
+        let told = Toplevel::of(
+            800,
+            600,
+            &states(&[
+                State::Maximized,
+                State::TiledLeft,
+                State::ConstrainedRight,
+                State::Fullscreen,
+            ]),
+        );
+        assert_eq!(told.size, Some([800, 600]));
+        assert!(told.maximized && told.fullscreen && !told.active);
+        assert_eq!(
+            told.tiled,
+            Tiled {
+                left: true,
+                right: true,
+                ..Tiled::default()
+            }
+        );
+        assert_eq!(Toplevel::of(-1, 600, &[]).size, None);
+    }
+
+    /// `wm_capabilities` allows what it lists alone; an empty list allows nothing.
+    #[test]
+    fn the_capabilities_allow_what_they_list() {
+        use xdg_toplevel::WmCapabilities as Capability;
+        let list = |capabilities: &[Capability]| -> Vec<u8> {
+            capabilities
+                .iter()
+                .flat_map(|&capability| (capability as u32).to_ne_bytes())
+                .collect()
+        };
+        assert_eq!(
+            allows_of(&list(&[Capability::Maximize, Capability::Fullscreen])),
+            Allows {
+                minimize: false,
+                maximize: true,
+                menu: false,
+            }
+        );
+        assert_eq!(
+            allows_of(&list(&[
+                Capability::WindowMenu,
+                Capability::Minimize,
+                Capability::Maximize
+            ])),
+            Allows::ALL
+        );
+        assert_eq!(
+            allows_of(&[]),
+            Allows {
+                minimize: false,
+                maximize: false,
+                menu: false,
+            }
+        );
+    }
+
+    /// A request of the host's bar names the serial of the mouse's last press on its window, or of
+    /// a finger's touch while it touches there; a finger whose touch the compositor takes leaves.
+    #[test]
+    fn a_request_names_the_serial_of_the_press_that_holds_the_window() {
+        let (mut told, second) = two_windows();
+        let first = WindowId::FIRST;
+        told.pointer_in = Some(first);
+        assert_eq!(told.press_of(first, Pointer::MOUSE), None, "no press yet");
+        told.pointer(
+            wl_pointer::Event::Button {
+                serial: 41,
+                time: 1_000,
+                button: BTN_LEFT,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+            },
+            at(6_000),
+        );
+        assert_eq!(told.press_of(first, Pointer::MOUSE), Some(41));
+        assert_eq!(
+            told.press_of(second, Pointer::MOUSE),
+            None,
+            "another window"
+        );
+        told.touch_down(second, (52, 1_001, 8), [1.0, 1.0], at(6_001));
+        let finger = told
+            .inputs
+            .iter()
+            .find_map(|(_, _, input)| match input {
+                Input::PointerMoved { pointer, .. } if pointer.id != PointerId::MOUSE => {
+                    Some(*pointer)
+                }
+                _ => None,
+            })
+            .expect("the finger is named");
+        assert_eq!(told.press_of(second, finger), Some(52));
+        assert_eq!(told.press_of(first, finger), None, "another window");
+        told.inputs.clear();
+        told.press_taken(second, finger, at(6_002));
+        assert_eq!(
+            inputs(&mut told),
+            [format!(
+                "6002 Received PointerLeft {{ pointer: {finger:?} }}"
+            )]
+        );
+        assert_eq!(told.press_of(second, finger), None, "the compositor's now");
+        // Its lifting, if it comes, gives nothing more.
+        told.touch(
+            wl_touch::Event::Up {
+                serial: 53,
+                time: 1_003,
+                id: 8,
+            },
+            at(6_003),
+        );
+        assert_eq!(inputs(&mut told), Vec::<String>::new());
+        // A finger that lifted names no press.
+        told.touch_down(second, (54, 1_004, 9), [1.0, 1.0], at(6_004));
+        told.touch(
+            wl_touch::Event::Up {
+                serial: 55,
+                time: 1_005,
+                id: 9,
+            },
+            at(6_005),
+        );
+        assert!(told.presses.fingers.is_empty());
     }
 
     /// Each finger follows the window that it touched; a cancel lets every window's fingers leave.
