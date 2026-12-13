@@ -1,19 +1,26 @@
-//! Whether other windows cover the window, computed on a thread of the layer's own from Windows'
-//! events
-//! (`docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md`).
+//! Whether other windows cover each window of the layer, computed on one thread of the layer's
+//! own for the process from Windows' events
+//! (`docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md`,
+//! `docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md`).
 //!
 //! Windows tells no window that others cover it. The thread hears the events of other programs'
 //! windows through out-of-context WinEvent hooks, which Windows delivers within its calls that read
-//! messages, then walks the windows above the one followed, from the topmost down
-//! ([`crate::win32_cover`] holds the rules, without Win32). It posts the window a message of the
-//! layer's own as its verdict changes, and keeps it where the window reads it at each ask of the
-//! signal, so that a message lost to a full queue is healed.
+//! messages, then walks the windows above each one followed, from the topmost down, the windows'
+//! order read once for all those due ([`crate::win32_cover`] holds the rules, without Win32). Each
+//! window has its own watch: the windows above it count, the program's own among them, so that one
+//! of its windows may cover another. The thread posts the layer's window of messages a message of
+//! the layer's own, naming the window, as its verdict changes, and keeps the verdict where the
+//! window reads it at each ask of the signal, so that a message lost to a full queue is healed.
 //!
-//! The hooks live only while the host draws and nothing else hides the window: at rest, the thread
-//! waits on its event alone and never wakes, and the window is seen. The window's own changes, its
-//! activation, its moves and sizes, the pointer on it, a resume, its displays changed, come from its
-//! procedure, not from the hooks, which skip the program's own events. Every rectangle is read in
-//! physical pixels, the thread aware of each display's scale whatever the windows' own awareness.
+//! The hooks live only while the host draws a window that nothing else hides: while none draws,
+//! the thread waits on its event alone and never wakes, and every window is seen. A window's own
+//! changes, its activation, its moves and sizes, the pointer on it, a resume, its displays changed,
+//! come from its procedure, not from the hooks, which skip the program's own events; the same
+//! changes are told to the other windows' watches as the WinEvents that they stand for, which the
+//! rules classify as another program's. Every rectangle is read in physical pixels, the thread aware
+//! of each display's scale whatever the windows' own awareness. The table that the two threads
+//! share is held only to copy or change a few values; the thread, as it ends, a panic's unwinding
+//! included, leaves every window seen.
 //!
 //! `UWUI_COVERED_DRAWS`, set to a value neither empty nor `0`, starts no thread: a covered window
 //! then draws.
@@ -23,8 +30,8 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::io;
 use std::os::windows::io::{AsRawHandle, OwnedHandle};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use uwui_time::Instant;
@@ -50,6 +57,7 @@ use windows_sys::core::BOOL;
 
 use super::life;
 use super::timer::{self, Poster, Timer};
+use crate::WindowId;
 use crate::clock;
 use crate::win32_cover::{
     self as rules, Class, Display, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE,
@@ -98,37 +106,77 @@ const MOST_EVENTS: usize = 1024;
 /// The most windows above the one followed that a walk reads: beyond, the window is counted seen.
 const MOST_WINDOWS: usize = 8192;
 
-/// What the window and its thread share.
+/// A window that the thread follows, as the windows' thread tells it.
+struct Followed {
+    id: WindowId,
+    hwnd: Handle,
+    /// Whether the host draws it and nothing else hides it.
+    draws: bool,
+    /// Whether the person moves or sizes it.
+    own_moving: bool,
+    /// Something of its own can only have uncovered it, since the thread's last turn.
+    uncovered: bool,
+    /// The verdict, which the window reads at each ask of the signal.
+    covered: bool,
+}
+
+/// What the windows' thread tells the cover's, and the verdicts.
+#[derive(Default)]
+struct Table {
+    followed: Vec<Followed>,
+    /// Events of the program's own windows, which its hooks skip, each told to the other windows'
+    /// watches: their kind, as a WinEvent's, and their window.
+    own: Vec<(u32, Handle)>,
+    /// Whether more came than were kept.
+    own_overflowed: bool,
+}
+
+/// What the windows' thread and the cover's share.
 struct Shared {
-    /// Set at each change below, and to end the thread.
+    /// Set at each change of the table, and to end the thread.
     wake: OwnedHandle,
     stop: AtomicBool,
-    /// Whether the host draws and nothing else hides the window.
-    draws: AtomicBool,
-    /// Whether the person moves or sizes the window itself.
-    own_moving: AtomicBool,
-    /// Something of the window's own can only have uncovered it.
-    uncovered: AtomicBool,
-    /// The verdict, which the window reads at each ask of the signal.
-    covered: AtomicBool,
+    /// Held only to copy or change a few values, never across a call of Win32.
+    table: Mutex<Table>,
 }
 
 impl Shared {
     fn wake(&self) {
         timer::set(&self.wake);
     }
+
+    /// The table, as a thread that panicked holding it left it: each value in it stays one of its
+    /// own.
+    fn table(&self) -> MutexGuard<'_, Table> {
+        self.table.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes `window`'s entry, if followed, then wakes the thread.
+    fn change(&self, window: WindowId, change: impl FnOnce(&mut Followed)) {
+        if let Some(followed) = self
+            .table()
+            .followed
+            .iter_mut()
+            .find(|each| each.id == window)
+        {
+            change(followed);
+        }
+        self.wake();
+    }
 }
 
-/// The thread that tells the window whether others cover it.
+/// The thread that tells each window of the layer whether others cover it, the program's own among
+/// them.
 pub(super) struct Cover {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Cover {
-    /// Starts the thread, which posts `window` `message` as its verdict changes, its parameter 1
-    /// where the window is covered: none where `UWUI_COVERED_DRAWS` asks a covered window to draw.
-    pub(super) fn start(window: Poster, message: u32) -> io::Result<Option<Self>> {
+    /// Starts the thread, which posts `messages` `message` as a window's verdict changes, its
+    /// parameters the window's number and 1 where it is covered: none where `UWUI_COVERED_DRAWS`
+    /// asks a covered window to draw.
+    pub(super) fn start(messages: Poster, message: u32) -> io::Result<Option<Self>> {
         if std::env::var_os(COVERED_DRAWS).is_some_and(|value| !value.is_empty() && value != "0") {
             tracing::info!("{COVERED_DRAWS} is set: a window covered by others keeps drawing");
             return Ok(None);
@@ -136,16 +184,13 @@ impl Cover {
         let shared = Arc::new(Shared {
             wake: timer::event()?,
             stop: AtomicBool::new(false),
-            draws: AtomicBool::new(false),
-            own_moving: AtomicBool::new(false),
-            uncovered: AtomicBool::new(false),
-            covered: AtomicBool::new(false),
+            table: Mutex::default(),
         });
         let thread = std::thread::Builder::new()
             .name("uwui cover".to_owned())
             .spawn({
                 let shared = Arc::clone(&shared);
-                move || run(&shared, window, message)
+                move || run(&shared, messages, message)
             })?;
         Ok(Some(Self {
             shared,
@@ -153,29 +198,76 @@ impl Cover {
         }))
     }
 
-    /// The host draws and nothing else hides the window, or not: the thread hears Windows' events
-    /// only while it does. Called on a change alone.
-    pub(super) fn draws(&self, draws: bool) {
-        self.shared.draws.store(draws, Ordering::Release);
+    /// Follows `window`, whose handle is `hwnd`: seen until the host draws it.
+    pub(super) fn follow(&self, window: WindowId, hwnd: HWND) {
+        self.shared.table().followed.push(Followed {
+            id: window,
+            hwnd: hwnd as Handle,
+            draws: false,
+            own_moving: false,
+            uncovered: false,
+            covered: false,
+        });
+    }
+
+    /// Follows `window` no more, as it goes: the other windows' watches are told so.
+    pub(super) fn forget(&self, window: WindowId, hwnd: HWND) {
+        self.shared
+            .table()
+            .followed
+            .retain(|each| each.id != window);
+        self.own_event(rules::EVENT_OBJECT_DESTROY, hwnd);
+    }
+
+    /// The host draws `window` and nothing else hides it, or not: the thread hears Windows' events
+    /// only while it draws one window at least. Called on a change alone.
+    pub(super) fn draws(&self, window: WindowId, draws: bool) {
+        self.shared
+            .change(window, |followed| followed.draws = draws);
+    }
+
+    /// Something of `window`'s own can only have uncovered it: raised, moved or sized, the pointer
+    /// on it, a resume, its displays changed.
+    pub(super) fn uncovered(&self, window: WindowId) {
+        self.shared
+            .change(window, |followed| followed.uncovered = true);
+    }
+
+    /// The person begins to move or size `window`, or ends.
+    pub(super) fn own_moving(&self, window: WindowId, moving: bool) {
+        self.shared
+            .change(window, |followed| followed.own_moving = moving);
+    }
+
+    /// An event of the program's own window `hwnd`, of `kind` as a WinEvent's, which the hooks
+    /// skip: told to the watches of the other windows, while one draws. A move told again before
+    /// the thread read the last counts once.
+    pub(super) fn own_event(&self, kind: u32, hwnd: HWND) {
+        let event = (kind, hwnd as Handle);
+        {
+            let mut table = self.shared.table();
+            if !table.followed.iter().any(|followed| followed.draws) {
+                return;
+            }
+            if table.own.last() == Some(&event) {
+                return;
+            }
+            if table.own.len() < MOST_EVENTS {
+                table.own.push(event);
+            } else {
+                table.own_overflowed = true;
+            }
+        }
         self.shared.wake();
     }
 
-    /// Something of the window's own can only have uncovered it: raised, moved or sized, the
-    /// pointer on it, a resume, its displays changed.
-    pub(super) fn uncovered(&self) {
-        self.shared.uncovered.store(true, Ordering::Release);
-        self.shared.wake();
-    }
-
-    /// The person begins to move or size the window, or ends.
-    pub(super) fn own_moving(&self, moving: bool) {
-        self.shared.own_moving.store(moving, Ordering::Release);
-        self.shared.wake();
-    }
-
-    /// Whether the window is covered, as the thread last said.
-    pub(super) fn covered(&self) -> bool {
-        self.shared.covered.load(Ordering::Acquire)
+    /// Whether `window` is covered, as the thread last said.
+    pub(super) fn covered(&self, window: WindowId) -> bool {
+        self.shared
+            .table()
+            .followed
+            .iter()
+            .any(|followed| followed.id == window && followed.covered)
     }
 }
 
@@ -218,8 +310,8 @@ unsafe extern "system" fn heard(
     });
 }
 
-/// The thread's body: never holds the window where it cannot read in physical pixels.
-fn run(shared: &Shared, window: Poster, message: u32) {
+/// The thread's body: never holds a window where it cannot read in physical pixels.
+fn run(shared: &Shared, messages: Poster, message: u32) {
     // SAFETY: a constant context that Windows defines, for this thread alone.
     if unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }.is_null()
     {
@@ -238,18 +330,14 @@ fn run(shared: &Shared, window: Poster, message: u32) {
     };
     let mut thread = Thread {
         shared,
-        window,
+        messages,
         message,
-        ours: window.0 as HWND,
         process: {
             // SAFETY: a call without arguments.
             unsafe { GetCurrentProcessId() }
         },
-        watch: Watch::default(),
+        watched: Vec::new(),
         hooks: Hooks::default(),
-        covers: Vec::new(),
-        area: None,
-        own_moving: false,
     };
     let handles = [shared.wake.as_raw_handle(), timer.handle().as_raw_handle()];
     let mut message = MSG::default();
@@ -265,7 +353,7 @@ fn run(shared: &Shared, window: Poster, message: u32) {
             )
         };
         // A wait that fails, which only a handle closed under it would make: the thread ends, the
-        // window seen, rather than spin.
+        // windows seen, rather than spin.
         if shared.stop.load(Ordering::Acquire) || woke == WAIT_FAILED {
             return;
         }
@@ -279,168 +367,292 @@ fn run(shared: &Shared, window: Poster, message: u32) {
         thread.turn(clock::now());
         timer.arm(
             thread
-                .watch
-                .walk_at()
+                .watched
+                .iter()
+                .filter_map(|watched| watched.watch.walk_at())
+                .min()
                 .map(|at| at.saturating_duration_since(clock::now())),
         );
     }
 }
 
+/// A window that the thread watches, and what its last walk found.
+struct Watched {
+    id: WindowId,
+    hwnd: Handle,
+    watch: Watch,
+    /// The windows that covered it at the last walk, with what each hid.
+    covers: Vec<(Handle, Rect)>,
+    /// Its client area at the last walk.
+    area: Option<Rect>,
+    own_moving: bool,
+}
+
 /// What the cover's thread holds.
 struct Thread<'a> {
     shared: &'a Shared,
-    window: Poster,
+    messages: Poster,
     message: u32,
-    ours: HWND,
     process: u32,
-    watch: Watch,
+    /// Each window followed, in the order that it was followed.
+    watched: Vec<Watched>,
     hooks: Hooks,
-    /// The windows that covered at the last walk, with what each hid.
-    covers: Vec<(Handle, Rect)>,
-    /// The window's client area at the last walk.
-    area: Option<Rect>,
-    own_moving: bool,
 }
 
 impl Thread<'_> {
     /// Takes in what came since the last turn, then walks the windows where it is due.
     fn turn(&mut self, now: Instant) {
-        let draws = self.shared.draws.load(Ordering::Acquire);
-        let was = self.watch.covered();
-        if self.watch.want(draws, now) {
-            if draws {
-                self.hooks.hear();
-            } else {
-                self.hooks.forget();
-                self.covers.clear();
+        let (followed, own, own_overflowed) = {
+            let mut table = self.shared.table();
+            let table = &mut *table;
+            let followed: Vec<(WindowId, Handle, bool, bool, bool)> = table
+                .followed
+                .iter_mut()
+                .map(|each| {
+                    let uncovered = std::mem::take(&mut each.uncovered);
+                    (each.id, each.hwnd, each.draws, each.own_moving, uncovered)
+                })
+                .collect();
+            (
+                followed,
+                std::mem::take(&mut table.own),
+                std::mem::take(&mut table.own_overflowed),
+            )
+        };
+        self.watched
+            .retain(|watched| followed.iter().any(|(id, ..)| *id == watched.id));
+        for &(id, hwnd, ..) in &followed {
+            if !self.watched.iter().any(|watched| watched.id == id) {
+                self.watched.push(Watched {
+                    id,
+                    hwnd,
+                    watch: Watch::default(),
+                    covers: Vec::new(),
+                    area: None,
+                    own_moving: false,
+                });
             }
-            // A new watch learns the window's own move, begun before it or not, from the flag.
-            self.own_moving = false;
-            // Events heard before the hooks went, or before the watch began, tell nothing.
+        }
+        for &(id, _, draws, own_moving, uncovered) in &followed {
+            let Some(watched) = self.watched.iter_mut().find(|watched| watched.id == id) else {
+                continue;
+            };
+            let was = watched.watch.covered();
+            if watched.watch.want(draws, now) {
+                // A new watch learns the window's own move, begun before it or not, from the flag.
+                watched.own_moving = false;
+                if !draws {
+                    watched.covers.clear();
+                }
+            }
+            let mut told = Vec::new();
+            if was != watched.watch.covered() {
+                told.push(Some(watched.watch.covered()));
+            }
+            if own_moving != watched.own_moving {
+                watched.own_moving = own_moving;
+                let event = if own_moving {
+                    Event::OwnMoveStarted
+                } else {
+                    Event::OwnMoveEnded
+                };
+                told.push(watched.watch.event(event, now));
+            }
+            if uncovered {
+                told.push(watched.watch.event(Event::Uncovered, now));
+            }
+            for told in told {
+                self.tell(id, told);
+            }
+        }
+        let watching = self.watched.iter().any(|watched| watched.watch.watching());
+        if watching && !self.hooks.hearing {
+            self.hooks.hear();
+            // Events heard before the hooks went tell nothing.
             HEARD_EVENTS.with_borrow_mut(Vec::clear);
             OVERFLOWED.set(false);
-        }
-        if was != self.watch.covered() {
-            self.tell(Some(self.watch.covered()));
-        }
-        let own_moving = self.shared.own_moving.load(Ordering::Acquire);
-        if own_moving != self.own_moving {
-            self.own_moving = own_moving;
-            let event = if own_moving {
-                Event::OwnMoveStarted
-            } else {
-                Event::OwnMoveEnded
-            };
-            let told = self.watch.event(event, now);
-            self.tell(told);
-        }
-        if self.shared.uncovered.swap(false, Ordering::AcqRel) {
-            let told = self.watch.event(Event::Uncovered, now);
-            self.tell(told);
+        } else if !watching && self.hooks.hearing {
+            self.hooks.forget();
         }
         let heard = HEARD_EVENTS.with_borrow_mut(std::mem::take);
-        if OVERFLOWED.replace(false) {
-            let told = self.watch.event(Event::Changed, now);
-            self.tell(told);
+        if OVERFLOWED.replace(false) || own_overflowed {
+            self.give_each(None, |_| Some(Event::Changed), now);
         }
-        if !heard.is_empty() {
+        if !heard.is_empty() || !own.is_empty() {
             // SAFETY: a call without arguments.
             let foreground = unsafe { GetForegroundWindow() };
-            let area = self.area.unwrap_or(Rect {
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-            });
-            for (kind, handle) in heard {
+            let heard = heard.into_iter().filter(|&(kind, handle)| {
                 let hwnd = handle as HWND;
                 // A child window moves within its top-level one; a window that went has none. A
                 // capture's end is a child's, as the taskbar's list of buttons', clicked.
-                let own_root = matches!(kind, EVENT_OBJECT_DESTROY | EVENT_SYSTEM_CAPTUREEND)
+                matches!(kind, EVENT_OBJECT_DESTROY | EVENT_SYSTEM_CAPTUREEND)
                     // SAFETY: any window's handle, which Windows checks.
-                    || unsafe { GetAncestor(hwnd, GA_ROOT) } == hwnd;
-                if !own_root {
-                    continue;
-                }
-                let covered = self
-                    .covers
-                    .iter()
-                    .find(|(cover, _)| *cover == handle)
-                    .map(|(_, hid)| *hid);
-                let window = Read::new(hwnd, foreground);
-                if let Some(event) = rules::classify(kind, handle, &window, covered, area) {
-                    let told = self.watch.event(event, now);
-                    self.tell(told);
-                }
+                    || unsafe { GetAncestor(hwnd, GA_ROOT) } == hwnd
+            });
+            for (kind, handle) in heard.chain(own) {
+                let window = Read::new(handle as HWND, foreground);
+                self.give_each(
+                    Some(handle),
+                    |watched| {
+                        let covered = watched
+                            .covers
+                            .iter()
+                            .find(|(cover, _)| *cover == handle)
+                            .map(|(_, hid)| *hid);
+                        let area = watched.area.unwrap_or(Rect {
+                            left: 0,
+                            top: 0,
+                            right: 0,
+                            bottom: 0,
+                        });
+                        rules::classify(kind, handle, &window, covered, area)
+                    },
+                    now,
+                );
             }
         }
-        if self.watch.due(now) {
-            let walked = self.walk();
-            let told = self.watch.walked(walked.covered, now);
-            self.tell(told);
-            self.covers = walked.covers;
-            if self.watch.watching() {
-                self.hooks
-                    .follow(self.covers.iter().filter_map(|&(cover, _)| {
-                        let mut process = 0;
-                        // SAFETY: any window's handle, which Windows checks, and a live number.
-                        unsafe { GetWindowThreadProcessId(cover as HWND, &raw mut process) };
-                        (process != 0 && process != self.process).then_some(process)
-                    }));
-            }
+        if self.watched.iter().any(|watched| watched.watch.due(now)) {
+            self.walk(now);
         }
     }
 
-    /// Walks the windows above the one followed: what covers it now.
-    fn walk(&mut self) -> Walked {
-        let Some(area) = client_area(self.ours) else {
-            self.area = None;
-            return Walked::default();
-        };
-        self.area = Some(area);
+    /// Gives each window watched, but the one whose handle is `but`, the event that `event` finds
+    /// for it, if any.
+    fn give_each(
+        &mut self,
+        but: Option<Handle>,
+        mut event: impl FnMut(&Watched) -> Option<Event>,
+        now: Instant,
+    ) {
+        let mut told = Vec::new();
+        for watched in &mut self.watched {
+            if !watched.watch.watching() || Some(watched.hwnd) == but {
+                continue;
+            }
+            if let Some(event) = event(watched) {
+                told.push((watched.id, watched.watch.event(event, now)));
+            }
+        }
+        for (id, told) in told {
+            self.tell(id, told);
+        }
+    }
+
+    /// Walks the windows above each window whose walk is due, the windows' order read once: what
+    /// covers each now.
+    fn walk(&mut self, now: Instant) {
+        let due: Vec<HWND> = self
+            .watched
+            .iter()
+            .filter(|watched| watched.watch.due(now))
+            .map(|watched| watched.hwnd as HWND)
+            .collect();
         let displays = displays();
-        let (above, reached) = windows_above(self.ours);
+        let order = top_level(&due);
         // SAFETY: a call without arguments.
         let foreground = unsafe { GetForegroundWindow() };
-        let walked = rules::walk(
-            area,
-            &displays,
-            above
-                .iter()
-                .map(|&hwnd| (hwnd as Handle, Read::new(hwnd, foreground))),
-            reached,
-            self.watch.moving(),
-        );
-        tracing::debug!(
-            covered = walked.covered,
-            covers = walked.covers.len(),
-            above = above.len(),
-            "the windows walked"
-        );
-        walked
+        let mut told = Vec::new();
+        for watched in &mut self.watched {
+            if !watched.watch.due(now) {
+                continue;
+            }
+            let walked = walk_above(watched, &order, &displays, foreground);
+            told.push((watched.id, watched.watch.walked(walked.covered, now)));
+            watched.covers = walked.covers;
+        }
+        for (id, told) in told {
+            self.tell(id, told);
+        }
+        let process = self.process;
+        let covers: Vec<Handle> = self
+            .watched
+            .iter()
+            .filter(|watched| watched.watch.watching())
+            .flat_map(|watched| watched.covers.iter().map(|&(cover, _)| cover))
+            .collect();
+        self.hooks.follow(covers.into_iter().filter_map(|cover| {
+            let mut owner = 0;
+            // SAFETY: any window's handle, which Windows checks, and a live number.
+            unsafe { GetWindowThreadProcessId(cover as HWND, &raw mut owner) };
+            (owner != 0 && owner != process).then_some(owner)
+        }));
     }
 
-    /// Tells the window its verdict, where it changed.
-    fn tell(&self, told: Option<bool>) {
-        if let Some(covered) = told {
-            self.shared.covered.store(covered, Ordering::Release);
-            self.window.post(self.message, usize::from(covered));
+    /// Tells `window` its verdict, where it changed.
+    fn tell(&self, window: WindowId, told: Option<bool>) {
+        let Some(covered) = told else {
+            return;
+        };
+        {
+            let mut table = self.shared.table();
+            match table.followed.iter_mut().find(|each| each.id == window) {
+                Some(followed) => followed.covered = covered,
+                // Gone meanwhile: nothing to tell.
+                None => return,
+            }
         }
+        self.messages
+            .post(self.message, window_number(window), isize::from(covered));
     }
 }
 
 impl Drop for Thread<'_> {
-    /// The window seen as the thread ends, a panic's unwinding included: no verdict outlives it.
+    /// Every window seen as the thread ends, a panic's unwinding included: no verdict outlives it.
     fn drop(&mut self) {
-        if self.shared.covered.swap(false, Ordering::AcqRel) {
-            self.window.post(self.message, 0);
+        let covered: Vec<WindowId> = self
+            .shared
+            .table()
+            .followed
+            .iter_mut()
+            .filter_map(|followed| std::mem::take(&mut followed.covered).then_some(followed.id))
+            .collect();
+        for window in covered {
+            self.messages.post(self.message, window_number(window), 0);
         }
     }
+}
+
+/// `window`'s number as a message's parameter: the layer numbers no more windows than that holds.
+pub(super) fn window_number(window: WindowId) -> usize {
+    usize::try_from(window.number()).unwrap_or(usize::MAX)
+}
+
+/// Walks the windows above `watched` in `order`, the windows from the topmost down: what covers it.
+fn walk_above(watched: &mut Watched, order: &Order, displays: &[Rect], foreground: HWND) -> Walked {
+    let Some(area) = client_area(watched.hwnd as HWND) else {
+        watched.area = None;
+        return Walked::default();
+    };
+    watched.area = Some(area);
+    let found = order
+        .windows
+        .iter()
+        .position(|&hwnd| hwnd == watched.hwnd as HWND);
+    let above = &order.windows[..found.unwrap_or(0)];
+    let walked = rules::walk(
+        area,
+        displays,
+        above
+            .iter()
+            .map(|&hwnd| (hwnd as Handle, Read::new(hwnd, foreground))),
+        found.is_some(),
+        watched.watch.moving(),
+    );
+    tracing::debug!(
+        window = watched.id.number(),
+        covered = walked.covered,
+        covers = walked.covers.len(),
+        above = above.len(),
+        "the windows walked"
+    );
+    walked
 }
 
 /// The hooks of the cover's thread, undone on it as they drop.
 #[derive(Default)]
 struct Hooks {
+    /// Whether the events of every program but this one are hooked.
+    hearing: bool,
     /// Those of every program but this one, while heard.
     heard: Vec<HWINEVENTHOOK>,
     /// Each process's whose windows' places are heard, by its id.
@@ -452,6 +664,7 @@ struct Hooks {
 impl Hooks {
     /// Hooks the events of every program's windows but this program's.
     fn hear(&mut self) {
+        self.hearing = true;
         for (first, last) in HEARD {
             // SAFETY: a callback of this program, out of context, which Windows calls on this
             // thread, for the events of other processes.
@@ -514,6 +727,7 @@ impl Hooks {
 
     /// Undoes every hook.
     fn forget(&mut self) {
+        self.hearing = false;
         for hook in self
             .heard
             .drain(..)
@@ -594,35 +808,46 @@ fn displays() -> Vec<Rect> {
     found
 }
 
-/// The top-level windows above `ours`, from the topmost down, and whether `ours` was found among
-/// them, which a walk that read too many does not tell.
-fn windows_above(ours: HWND) -> (Vec<HWND>, bool) {
-    struct Search {
-        ours: HWND,
-        above: Vec<HWND>,
-        reached: bool,
+/// The top-level windows, from the topmost down, read as far as the last of some windows.
+struct Order {
+    windows: Vec<HWND>,
+}
+
+/// The top-level windows from the topmost down, until every window of `wanted` is found among
+/// them, or `MOST_WINDOWS` are read: a window not found then lies nowhere among them.
+fn top_level(wanted: &[HWND]) -> Order {
+    struct Search<'a> {
+        wanted: &'a [HWND],
+        left: usize,
+        windows: Vec<HWND>,
     }
     unsafe extern "system" fn each(window: HWND, search: LPARAM) -> BOOL {
-        // SAFETY: the search that `windows_above` passed, which no one else reaches meanwhile.
-        let search = unsafe { &mut *(search as *mut Search) };
-        if window == search.ours {
-            search.reached = true;
+        // SAFETY: the search that `top_level` passed, which no one else reaches meanwhile.
+        let search = unsafe { &mut *(search as *mut Search<'_>) };
+        if search.windows.len() >= MOST_WINDOWS {
             return 0;
         }
-        if search.above.len() >= MOST_WINDOWS {
-            return 0;
+        search.windows.push(window);
+        if search.wanted.contains(&window) {
+            search.left -= 1;
         }
-        search.above.push(window);
-        1
+        BOOL::from(search.left > 0)
     }
     let mut search = Search {
-        ours,
-        above: Vec::new(),
-        reached: false,
+        wanted,
+        left: wanted.len(),
+        windows: Vec::new(),
     };
+    if search.left == 0 {
+        return Order {
+            windows: Vec::new(),
+        };
+    }
     // SAFETY: the callback above, and a search that lives during the call.
     unsafe { EnumWindows(Some(each), (&raw mut search) as LPARAM) };
-    (search.above, search.reached)
+    Order {
+        windows: search.windows,
+    }
 }
 
 /// A top-level window, read from Win32 as the rule asks: its class, its rectangle and its display
@@ -770,6 +995,14 @@ mod tests {
 
     use super::*;
     use crate::win32_cover::{self as ours, Window as _};
+
+    /// The top-level windows above `ours`, from the topmost down, and whether `ours` was found.
+    fn windows_above(ours: HWND) -> (Vec<HWND>, bool) {
+        let mut order = top_level(&[ours]).windows;
+        let found = order.iter().position(|&hwnd| hwnd == ours);
+        order.truncate(found.unwrap_or(0));
+        (order, found.is_some())
+    }
 
     #[test]
     fn the_rules_numbers_are_win32s() {

@@ -37,8 +37,9 @@
 //!   is told released.
 //! - The key that completes Alt+Space, which opens the system's menu, or Alt+F4 is not told.
 //! - The focus is told as it changes, then the modifiers held, or released as it goes; the keys
-//!   held, a dead key of the layer's own and a lone surrogate are forgotten then, as the keys held
-//!   at the end of a modal loop.
+//!   held and a lone surrogate are forgotten then, as the keys held at the end of a modal loop. A
+//!   dead key is kept, as Windows keeps it for the thread, whose next window to take the focus
+//!   types with it; but not where a press waits for its characters, which may spend it.
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, NamedKey};
 
@@ -990,7 +991,8 @@ impl Keys {
     }
 
     /// The window took the keyboard's focus, or lost it: told, then the modifiers held in Windows'
-    /// state `state`, or released. As it goes, what the layer held is forgotten.
+    /// state `state`, or released. As it goes, what the layer held is forgotten, but a dead key that
+    /// no waiting press may have spent, which Windows keeps for the thread.
     pub(crate) fn focus(
         &mut self,
         focused: bool,
@@ -1007,13 +1009,23 @@ impl Keys {
             self.tell_modifiers(state, layout, Stamp::Received, out);
             return;
         }
+        // A dead key outlives the focus, as Windows keeps it for the thread, unless a press waits,
+        // whose characters, which the layer will not read, may spend it.
+        let dead = if self.waiting.is_some() {
+            None
+        } else {
+            self.dead
+        };
         // A press that came while focused, whose characters will not be told.
         self.finish(layout, out);
         out.push((Stamp::Received, Input::Focus(false)));
         if self.told != Modifiers::default() {
             out.push((Stamp::Received, Input::Modifiers(Modifiers::default())));
         }
-        *self = Self::default();
+        *self = Self {
+            dead,
+            ..Self::default()
+        };
     }
 
     /// Win32's modal loop of a move, a resize or a menu ended, which took the keys meanwhile: the
@@ -1487,6 +1499,22 @@ mod tests {
                 release(KeyCode::ArrowLeft, named(NamedKey::ArrowLeft)),
             ]
         );
+        assert_eq!(
+            windows.send(&[down(VK_SPACE, SCAN_SPACE), typed('^')]),
+            [press(KeyCode::Space, named(NamedKey::Space), Some("^"))]
+        );
+    }
+
+    #[test]
+    fn a_dead_key_typed_before_the_focus_moved_gives_its_character_after_it() {
+        // `^` typed in one window, then the focus moved to another of the thread's windows, and
+        // Space there: Windows types `^`, its dead key being the thread's.
+        let mut windows = Windows::new(french());
+        windows.focus(true);
+        windows.send(&[down(VK_OEM_6, SCAN_BRACKET_LEFT), dead('^')]);
+        windows.send(&[up(VK_OEM_6, SCAN_BRACKET_LEFT)]);
+        windows.focus(false);
+        windows.focus(true);
         assert_eq!(
             windows.send(&[down(VK_SPACE, SCAN_SPACE), typed('^')]),
             [press(KeyCode::Space, named(NamedKey::Space), Some("^"))]

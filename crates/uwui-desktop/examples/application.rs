@@ -39,8 +39,8 @@
 //!   crash report in the user's state directory.
 //! - `keep` keeps its window open when asked to close from now on: `keeping its window`. A second
 //!   termination signal, half a second after the first, still ends it.
-//! - `spin` shows a bar of progress without a share in the bar, which moves at each frame:
-//!   `spinning`. Frames then run until the window holds them.
+//! - `spin` shows a bar of progress without a share in the bar, and in each other window, which
+//!   moves at each frame: `spinning`. Frames then run until each window holds them.
 //! - On Windows, `cloak` hides its window as Windows hides one on another virtual desktop, and
 //!   `uncloak` shows it again (`DWMWA_CLOAK`): `cloaking`, `uncloaking`.
 //!
@@ -124,8 +124,8 @@ struct Application {
     filling_asked: bool,
     /// Whether the bar of progress without a share shows, with `spin`.
     spinning: bool,
-    /// The other windows that it opened, each its target and its button *Close*.
-    others: Vec<(TargetId, ElementId)>,
+    /// The other windows that it opened, each its target, its root and its button *Close*.
+    others: Vec<(TargetId, ElementId, ElementId)>,
 }
 
 /// The lines of its standard input, with `--commands`.
@@ -274,10 +274,10 @@ impl App for Application {
                     self.close_dialog(ui);
                 }
                 ActionKind::Press
-                    if let Some(&(target, _)) = self
+                    if let Some(&(target, ..)) = self
                         .others
                         .iter()
-                        .find(|(_, close)| element == Some(*close)) =>
+                        .find(|(.., close)| element == Some(*close)) =>
                 {
                     closing.push(target);
                 }
@@ -327,7 +327,7 @@ impl App for Application {
 
     fn window_closed(&mut self, _: &mut Ui, _: &mut Windows, target: TargetId) {
         println!("window {} closed", target.0);
-        self.others.retain(|(other, _)| *other != target);
+        self.others.retain(|(other, ..)| *other != target);
         // The first window's roots go with it: the main root, the list and the dialog.
         if target == TargetId::MAIN {
             self.root = None;
@@ -368,24 +368,12 @@ impl Application {
             s.direction(FlexDirection::Column)
         });
         let mut close = None;
-        ui.build(root, 0, |children| {
-            let panel = Element::container()
-                .style(|s| {
-                    s.grow(1.0)
-                        .direction(FlexDirection::Column)
-                        .padding(20.0)
-                        .row_gap(16.0)
-                })
-                .class("panel");
-            children.add("panel", panel, |children| {
-                let text = format!("Window {}", target.0);
-                children.add("text", Element::label(text.as_str()), |_| {});
-                let button = Element::button("Close").style(|s| sized(s, 88.0, 28.0));
-                close = Some(children.add("close", button, |_| {}));
-            });
+        let spinning = self.spinning;
+        ui.build(root, self.revision, |children| {
+            close = Some(build_other(children, target, spinning));
         });
         if let Some(close) = close {
-            self.others.push((target, close));
+            self.others.push((target, root, close));
         }
         println!("opened window {}", target.0);
     }
@@ -415,8 +403,14 @@ impl Application {
         }
     }
 
-    /// Builds the main root where what it shows changed, and the list's rows that show.
+    /// Builds the other windows' roots and the main root where what they show changed, and the
+    /// list's rows that show.
     fn build(&mut self, ui: &mut Ui) {
+        for &(target, root, _) in &self.others {
+            ui.build(root, self.revision, |children| {
+                build_other(children, target, self.spinning);
+            });
+        }
         let Some(root) = self.root else {
             return;
         };
@@ -501,6 +495,31 @@ impl Application {
 }
 
 /// The main root's elements: its bar and its list.
+/// Builds another window's root, the window of `target`: its number, the bar of progress where
+/// `spinning`, and its button *Close*, which it answers.
+fn build_other(children: &mut Children<'_>, target: TargetId, spinning: bool) -> ElementId {
+    let mut close = None;
+    let panel = Element::container()
+        .style(|s| {
+            s.grow(1.0)
+                .direction(FlexDirection::Column)
+                .padding(20.0)
+                .row_gap(16.0)
+        })
+        .class("panel");
+    children.add("panel", panel, |children| {
+        let text = format!("Window {}", target.0);
+        children.add("text", Element::label(text.as_str()), |_| {});
+        if spinning {
+            let progress = Element::progress(None).style(|s| sized(s, 88.0, 4.0));
+            children.add("progress", progress, |_| {});
+        }
+        let button = Element::button("Close").style(|s| sized(s, 88.0, 28.0));
+        close = Some(children.add("close", button, |_| {}));
+    });
+    close.expect("the panel's children are added at once")
+}
+
 fn build(
     children: &mut Children<'_>,
     name: &str,

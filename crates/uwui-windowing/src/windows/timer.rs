@@ -1,9 +1,10 @@
 //! Waitable timers of a high resolution, and the thread that turns the loop at its deadline.
 //!
-//! The loop's deadline reaches the window as a message, not as a handle that the loop waits on, so
-//! that it ends the wait of Win32's own modal loop too, while the person moves or resizes the
-//! window, a loop that waits only for messages. The thread waits on the timer and on its own end,
-//! and posts the window one message each time the timer comes due: disarmed, it never wakes.
+//! The loop's deadline reaches the layer's window of messages as a message, not as a handle that
+//! the loop waits on, so that it ends the wait of Win32's own modal loop too, while the person
+//! moves or resizes a window, a loop that waits only for messages posted to a window. The thread
+//! waits on the timer and on its own end, and posts one message each time the timer comes due:
+//! disarmed, it never wakes.
 
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
 
@@ -13,7 +14,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WPARAM};
+use windows_sys::Win32::Foundation::{LPARAM, WAIT_OBJECT_0, WPARAM};
 use windows_sys::Win32::System::Threading::{
     CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CancelWaitableTimer, CreateEventW,
     CreateWaitableTimerExW, INFINITE, SetEvent, SetWaitableTimer, TIMER_ALL_ACCESS,
@@ -85,22 +86,22 @@ pub(super) fn set(event: &OwnedHandle) {
     unsafe { SetEvent(event.as_raw_handle()) };
 }
 
-/// The window that a thread posts its messages to: its handle as a number, which any thread may
-/// post to. The layer's threads end before the window goes, and the waker posts nothing after;
-/// a message posted to a window that went, by a waker that raced its end, is refused by Windows.
+/// The window that a thread posts its messages to, the layer's window of messages: its handle as a
+/// number, which any thread may post to. The layer's threads end before that window goes, and the
+/// waker posts nothing after.
 #[derive(Clone, Copy)]
 pub(super) struct Poster(pub(super) isize);
 
 impl Poster {
-    /// Posts the window `message`, without waiting for it.
-    pub(super) fn post(self, message: u32, wparam: WPARAM) {
+    /// Posts the window `message` with its parameters, without waiting for it.
+    pub(super) fn post(self, message: u32, wparam: WPARAM, lparam: LPARAM) {
         // SAFETY: a window's handle, which Windows checks: one that went refuses the message; a
         // message of the layer's own, which carries no pointer. A full queue loses it, as any.
-        unsafe { PostMessageW(self.0 as _, message, wparam, 0) };
+        unsafe { PostMessageW(self.0 as _, message, wparam, lparam) };
     }
 }
 
-/// The thread that posts the window `message` each time its timer comes due.
+/// The thread that posts the window of messages `message` each time its timer comes due.
 pub(super) struct Deadlines {
     timer: Arc<Timer>,
     stop: Arc<OwnedHandle>,
@@ -127,7 +128,7 @@ impl Deadlines {
                             // under it would make.
                             return;
                         }
-                        window.post(message, 0);
+                        window.post(message, 0, 0);
                     }
                 }
             })?;
