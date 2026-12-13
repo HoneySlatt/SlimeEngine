@@ -174,6 +174,14 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Which headless compositor's output tells a mode is not recorded: the series' row tells the presentation's period alone.
   The grid is anchored on every presentation, also those without the `vsync` flag, whose times the compositor takes in software.
   Followed by the series, whose row of the period told reads the host's own from M6d.7e2's work on Wayland.
+- **uwui's bar has no shadow, and is uwui's on Linux alone** ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
+  Its edges are a band of four logical pixels of the window's own, which the content's border loses to the resize, and no shadow is drawn: the margins outside the window, with uwui's shadow, come at M6d.7e2b.
+  Windows' bar is the system's until M6d.7e2c; macOS's comes with its layer at M6d.7d.
+  The buttons are fixed, minimize, maximize and close: the desktop's own layout, GNOME's `button-layout` read through the portal, waits for a host that speaks D-Bus, M6d.8's.
+  Weston gives no window's menu, which a secondary click on the bar then does not show, and no cursor's shape over the edges; the series moves windows under Weston on Xvfb, through its X11 backend, headless Weston taking no input.
+  The bar's height is a constant of uwui's, `BAR_HEIGHT`, not a token of its themes: the host adds it to a window's size before the interface is styled.
+  The bar's direction is the window's root's as the frame is first given; a root that changes its direction later leaves the buttons where they were.
+  A finger that moves a window is tested on the layer's records alone, not in the series, which gives no touch: by hand on the Deck ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
 - **uwui's desktop host reads one Wayland seat** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The outputs and the seats that come or go during the run are followed since M6d.7e1a, but the layer reads one seat at a time, the first that the compositor names, another once it goes: a second seat's pointer and keyboard, as sway's several seats give, reach no window.
   An output that comes or goes, a seat replaced, and the period read from the output that an image was in step with are not tested: their objects are a compositor's, which no unit test makes, and no compositor of the series adds an output during a run that the tests drive.
@@ -939,9 +947,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The outputs tell the window only what changed since the run last read them: a presentation must give the same interface at every call once it gave one (`Presentation::ui`), or the window keeps the cursor and the input method that the interface asked before; no presentation gives another, and the contract stays until one does ([ADR-0264](adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)).
   The cost of a move on the lowest machine that the quality bar names is not measured: that machine is not set up yet ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
   The moves between two frames, the wheel's phase, a field's purpose, the pointer's entering and whether the cursor shows are not built: no code reads them.
-  The surrounding text is not told as an output after each change, and whether a point is uwui's tells no kind of region, a bar's caption, edges or buttons: their readers are M6d.8's input methods and M6d.7e2's decorations ([ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)).
+  The surrounding text is not told as an output after each change: its reader is M6d.8's input methods ([ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)); the kinds of a point came at M6d.7e2a ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
   A question over a field of 4,000 bytes whose long word follows text of two directions costs about 0.2 ms, ten times as much as over one direction, the character at a point included; the cause, found neither in uwui nor yet in parley, is not known ([`measurements.md`](measurements.md#m6d5c2-the-clipboard-and-the-hosts-questions)).
-  Followed at M6d.7e2, the kinds of a point; a layer's own target with its reader; the pen, inertial scrolling and the hosts of Android and the web, which read the rest.
+  Followed by a layer's own target with its reader; the pen, inertial scrolling and the hosts of Android and the web, which read the rest.
 - **Starting many transitions at once looks each one up in the list of those under way** ([ADR-0232](adr/0232-transitions-read-the-derives-colours-and-share-what-they-show.md)).
   `Ui`'s styling and a section's reveal search the list of transitions under way before adding an element to it: a change of look that starts a transition on each of the editor's 12,487 elements makes about 78 million comparisons, inside the frame of the change that `ui.tree.look` times.
   Its share of that frame is not measured; found by M6d.5c3b's closing review, outside its change.

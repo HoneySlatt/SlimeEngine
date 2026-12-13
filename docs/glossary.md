@@ -263,6 +263,10 @@ an entity holds at most one component of each type, and the *world* stores compo
 ([ADR-0085](adr/0085-reflection.md)), and clones
 ([ADR-0108](adr/0108-what-the-world-knows-of-its-changes.md)).
 
+**Content area (interface).** The part of a target that the program's roots fill: the whole
+target, less the bar of the *window's frame* where uwui draws one (`uwui::tree::Ui::set_window_frame`,
+[ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
+
 **Cooked data.** Files in the engine's own formats that a game loads without parsing or converting
 anything, made from *source assets* by *cooking*. They are never committed: the cooker keeps them
 in a cache under `target/` ([ADR-0069](adr/0069-the-asset-pipeline.md)).
@@ -879,6 +883,10 @@ material is the first kind, an *unlit material* the second; games register their
 [ADR-0115](adr/0115-what-the-gpu-layer-gives-the-editor.md),
 [ADR-0129](adr/0129-drawing-for-the-editor.md); `Material::kind`,
 `Renderer::describe_materials`).
+
+**Kind of a point.** What a point of a window is for its platform: the interface's, a part of the
+*window's frame*, its caption, a button or an edge, or neither, which the host lets through
+(`uwui::tree::Ui::point_kind`, [ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
 
 **Kit (prefabs).** The *prefabs* that a level is built from, one per variant of a piece of terrain,
 a tree, a rock or a prop, each with its collider, placed and arranged in the editor rather than
@@ -2119,6 +2127,10 @@ color well: an element kind of `uwui` that keeps its state in the tree, which th
 value replaces only when it changes, with its own input, meaning and actions
 ([ADR-0148](adr/0148-widgets.md), [ADR-0150](adr/0150-layers.md),
 [ADR-0151](adr/0151-rich-widgets.md), [ADR-0152](adr/0152-the-dev-overlay-on-the-engines-interface.md)).
+
+**Window's frame (interface).** The bar, its title and buttons, and the edges that resize a window,
+which uwui draws where the platform draws none, as a root of its own below the program's, which no
+modal root stops (`uwui::tree::Ui::set_window_frame`, [ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
 
 **World panel.** The panel of the dev *overlay* that lists a *world*'s *entities* by name and
 edits the *components* of the one selected through *reflection*, returning each change as a
