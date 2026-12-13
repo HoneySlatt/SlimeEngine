@@ -3259,6 +3259,9 @@ The second part of M6d.7e ([ADR-0324](adr/0324-several-windows-the-run-ends-with
     being superseded in part; two documents left as before. All fixed, with a pre-existing fault,
     a refresh asked before its window hid still given, and seven smaller points, the tests made
     able to fail where the drag had ended or a wake came first.
+  - Measured ([`measurements.md`](measurements.md#m6d7e1b-several-windows-on-windows)): every CI
+    job within its 20 minutes; `windows (host)` 8 min 53 s, its three tests of several windows
+    60 s.
   - Left for later ([`debt.md`](debt.md)): one deadline for every window, which keeps a resting
     window watched; Windows' loops of a title's button, which now hold every window; several
     displays, by hand.
