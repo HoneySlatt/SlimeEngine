@@ -26,7 +26,10 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7 done to
     [M6d.7c4](stage-6d.md#m6d7c4--a-window-covered-by-others-on-windows); next,
-    [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows) on a VM.
+    [M6d.7e](stage-6d.md#m6d7e--decorations-drawn-by-uwui-and-several-windows), before M6d.7c3b
+    and M6d.7d, the owner's choice of 2026-12-13: the Windows virtual machine that M6d.7c3b's
+    measure needs is out of reach, and M6d.7e is checked on Linux and in CI alone;
+    [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows) once the virtual machine is back.
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures, and edits of shared files, one session at a time.
