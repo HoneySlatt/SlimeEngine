@@ -48,8 +48,8 @@
 //! (`session`), and what it keeps of the runs that did not end well (`crash`); `host` drives them
 //! at each turn, `gpu` draws each frame into its window's image, one device drawing every window,
 //! and `trace` writes the frames and each input to present where [`TRACE_ENV_VAR`] asks.
-//! The layer gives Wayland's windows, X11's and Windows' yet, one window on Windows until
-//! M6d.7e1b: elsewhere [`run`] says that it has none and ends.
+//! The layer gives Wayland's windows, X11's and Windows' yet: elsewhere [`run`] says that it has
+//! none and ends.
 //!
 //! No type of a platform's library appears in its public API.
 // A public enumeration may gain cases without breaking a program; one closed by nature says why

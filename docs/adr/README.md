@@ -408,3 +408,4 @@ the ADR linking to it.
 | [0322](0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md) | A Windows window covered by others: Chromium's rule, borderless displays, a net while held | Accepted |
 | [0323](0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md) | A radar of what is new, read at each stage's audit and at most two months apart | Accepted |
 | [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md) | Several windows: the run ends with the last, a signal asked once, targets removed; M6d.7e cut in three | Accepted; supersedes in part 0256, 0264 and 0270 |
+| [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) | Several windows on Windows: the run's state apart, a window of messages, a signal per display | Accepted |

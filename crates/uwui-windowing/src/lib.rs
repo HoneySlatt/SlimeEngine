@@ -404,8 +404,7 @@ impl Layer<'_> {
     }
 
     /// Opens a window as `opening` says: its name at once, and [`Handler::opened`] once the
-    /// platform sized it, at a later turn. On Windows, the layer opens one window until M6d.7e1b:
-    /// a second fails.
+    /// platform sized it, at a later turn.
     ///
     /// # Errors
     ///

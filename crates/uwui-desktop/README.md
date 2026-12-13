@@ -25,8 +25,7 @@ MIT OR Apache-2.0.
   (`Ui::remove_target`). The run ends with its last window; a termination signal asks the
   application once, for every window
   ([ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
-  On Windows, the layer opens one window until M6d.7e1b: a second closes at once, which
-  `window_closed` tells. There, the session's end, a restart, a shutdown or a log-off, gives the
+  On Windows, the session's end, a restart, a shutdown or a log-off, gives the
   application its `stop` with its windows still open, then ends the process, the application never
   dropped, the layer calling the host for it (`Handler::session_ends`); an installer's end of the
   program ends the run as a close allowed does ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
@@ -106,7 +105,7 @@ MIT OR Apache-2.0.
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
 (M6d.7c3b); macOS (M6d.7d), where `run` says that
-it has no layer and ends; several windows on Windows (M6d.7e1b); a bar drawn by uwui where the
+it has no layer and ends; a bar drawn by uwui where the
 compositor draws none, Weston and Mutter (M6d.7e2); the clipboard, input methods and screen readers
 (M6d.8).
 [`debt.md`](../../docs/debt.md) holds the rest.
