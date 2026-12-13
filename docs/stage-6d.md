@@ -225,8 +225,10 @@ in git.
   [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), which waits for the Windows virtual machine,
   the owner's choice of 2026-12-13, cut in three that day ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
   [M6d.7e1a](#m6d7e1a--several-windows-on-linux) and
-  [M6d.7e1b](#m6d7e1b--several-windows-on-windows) done on 2026-12-13, then
-  [M6d.7e2](#m6d7e2--uwuis-bar).
+  [M6d.7e1b](#m6d7e1b--several-windows-on-windows) done on 2026-12-13, then M6d.7e2, cut in three
+  that day ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)): done,
+  [M6d.7e2a](#m6d7e2a--uwuis-bar-under-weston-and-mutter), on 2026-12-13; then
+  [M6d.7e2b](#m6d7e2b--the-frames-shadow) and [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
   ([ADR-0190](adr/0190-uwuis-requirements.md),
@@ -3159,7 +3161,8 @@ The sixth part of M6d.7 ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-l
 - **Done when.** A window under Weston and Mutter moves, resizes, minimizes, maximizes and closes
   by its bar; CI is green.
 - **Cut in three** at its start, on 2026-12-13 ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)), the owner's choices after a challenge
-  of the design: several windows on Linux, then on Windows, then uwui's bar. macOS's bar comes with
+  of the design: several windows on Linux, then on Windows, then uwui's bar, itself cut in three
+  ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)). macOS's bar comes with
   its layer at M6d.7d; a layer's own target, a menu or a tooltip in a window of its own, waits for
   its reader. The run ends with its last window, a termination signal is asked once of the
   application for every window, and new notifications show on the active window.
@@ -3268,14 +3271,76 @@ The second part of M6d.7e ([ADR-0324](adr/0324-several-windows-the-run-ends-with
 
 ### M6d.7e2 — uwui's bar
 
-The third part of M6d.7e ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)). It follows the rules of
+The third part of M6d.7e ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
+a bar, its title, buttons and edges drawn by uwui under Weston and Mutter, through the kinds of a
+point; Windows' bar given a place in uwui's layout. **Cut in three** at its start, on 2026-12-13
+([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)), the owner's choices after a challenge of the
+design: uwui draws the bar in a frame of its own; its edges lie outside the window, with a shadow,
+at M6d.7e2b; its buttons are fixed, minimize, maximize and close.
+
+### M6d.7e2a — uwui's bar under Weston and Mutter
+
+The first part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)). It follows the rules of
 [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
 - **Goal.** A window has its bar wherever the compositor draws none.
-- **Delivers.** A bar, its title, buttons and edges drawn by uwui under Weston and Mutter, through
-  [ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)'s kinds of a
-  point; Windows' bar given a place in uwui's layout.
+- **Crates.** `uwui`; `slime-input`; `uwui-windowing`; `uwui-desktop`, its tests; the series.
+- **Delivers.** uwui's frame, its bar, title, buttons and edges, the edges over the window's own
+  pixels; the kinds of a point, public, in place of `Ui::covers`; the frame's requests in the
+  outputs; the layer's requests of a move, a resize, the window's menu, a maximize and a minimize;
+  Wayland's states and capabilities; sizes the content's on every platform.
 - **Done when.** M6d.7e's "Done when"; CI is green.
+- **By hand.** On the owner's desktop, which gives xdg-decoration: the compositor's bar, or uwui's
+  where it leaves the window its own; a finger on the Deck's screen moving the window; uwui's bar
+  at a scale of 1.25 and 1.5, sharp.
+- **Result.** Done on 2026-12-13 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)):
+  - Designed first: the field surveyed (xdg-shell, Weston, Mutter, GTK 4, libadwaita, libdecor,
+    winit's frame, Zed, Chromium, WinUI 3, Electron); the design challenged, which found the bar
+    stopped by a modal root and taken for the window's root, menus placed past the content, the
+    release that never comes after a move, Weston's error on a maximized window's geometry, a
+    finger that could not move a window, and sizes that meant two things; four decisions put to the
+    owner.
+  - `uwui`: the frame, a root of its own below the program's, which no modal root stops; the
+    program's roots below its bar; `Kind::WindowButton`; `Ui::point_kind`; a drag past the
+    threshold, a double click, a secondary click, an edge and each button asking the platform
+    through `Outputs::window`, the press given up.
+  - `uwui-windowing`: Wayland's requests on the serial of the pointer's press, a finger leaving
+    as the compositor takes it; the configure's states and `wm_capabilities`; the bar's height
+    added where uwui draws it; a size left to the window given back as it was last floating.
+  - `uwui-desktop`: each window's frame told to uwui, its requests served, a close by the bar
+    asked of the application, the window's size the content's.
+  - Tested: uwui's frame (11 tests), the layer's states, capabilities and serials, the host's
+    content and frame; in the series, the window moved, resized, maximized, restored, minimized
+    and closed by its bar under Mutter, and under Weston on Xvfb, headless Weston taking no input.
+  - Left for later ([`debt.md`](debt.md)): the shadow (M6d.7e2b), Windows (M6d.7e2c), the
+    desktop's layout of buttons, Weston's window menu and cursor over the edges.
+
+### M6d.7e2b — The frame's shadow
+
+The second part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)). It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** uwui's frame looks as the best desktops' windows do, and costs little.
+- **Delivers.** Margins outside the window's geometry, which hold the edges and uwui's shadow,
+  none on a maximized, fullscreen or tiled side; the geometry, the viewport and the input and
+  opaque regions set with the present that follows the configure's acknowledgement; the image's
+  size rounded once at fractional scales; the surface opaque where it has no margin; the shadow
+  drawn in the ring of margins alone; the margins falling to zero on the lowest tier and under less
+  transparency.
+- **Done when.** Under Weston and Mutter, the window's shadow shows outside it, resizes from the
+  margins, none while maximized; the cost at 4K measured; CI is green.
+
+### M6d.7e2c — Windows' bar in uwui's layout
+
+The third part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)). It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** A Windows window's bar is uwui's, as Chromium's and Zed's are.
+- **Delivers.** A custom frame: the caption removed from the frame, its resize borders kept,
+  `WM_NCHITTEST` answered from the kinds of a point, Snap Layouts on the button of maximizing,
+  a maximized window's inset.
+- **Done when.** In CI on Windows, the window moves, maximizes and closes by uwui's bar; by hand in
+  the Windows virtual machine, Snap Layouts; CI is green.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility
 

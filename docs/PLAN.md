@@ -25,9 +25,9 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     [M6d.9a3a2a](stage-6d.md#m6d9a3a2a--the-windowed-checks-in-yuna) waits for Yuna, branch
     `m6d9a3a2a-yuna`;
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
-  - Track B, in a worktree: done to M6d.7e1b; next,
-    [M6d.7e2](stage-6d.md#m6d7e2--uwuis-bar); M6d.7c3b once the Windows virtual machine is back,
-    then M6d.7d.
+  - Track B, in a worktree: done to M6d.7e2a; next,
+    [M6d.7e2b](stage-6d.md#m6d7e2b--the-frames-shadow), M6d.7e2c; M6d.7c3b once the Windows
+    virtual machine is back, then M6d.7d.
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures, and edits of shared files, one session at a time.
@@ -43,8 +43,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 |---|---|
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
-| [M6d.7a1 to M6d.7e1b — The host: core, Wayland, X11, Windows, several windows](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
-| [M6d.7c3b to M6d.7e2 — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
+| [M6d.7a1 to M6d.7e2a — The host: core, Wayland, X11, Windows, several windows, uwui's bar](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
+| [M6d.7c3b to M6d.7e2c — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3a1 — The wire, the library, the engine, families, waits, secrets](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3a2 to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a2a--the-windowed-checks-in-yuna) | Planned |
@@ -170,10 +170,11 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 - **Each window's size and scale** (M6d.5e2): the editor in the Windows virtual machine moved
   between screens of two scales, and its scale changed while it runs: laid out again at once,
   sharp; minimized and restored as it was.
-- **An application on uwui's desktop host** (M6d.7a1 to M6d.7e1b): `UWUI_TRACE=<file> cargo run
+- **An application on uwui's desktop host** (M6d.7a1 to M6d.7e2a): `UWUI_TRACE=<file> cargo run
   -p uwui-desktop --example application -- --commands` on the owner's desktop: its window and bar,
-  pointer on its buttons, list and dialog, rest; two windows, as
-  [M6d.7e1a](stage-6d.md#m6d7e1a--several-windows-on-linux)'s card says; closed by its button, then Ctrl+C; typing
+  pointer on its buttons, list and dialog, rest; two windows, the bar:
+  [M6d.7e1a](stage-6d.md#m6d7e1a--several-windows-on-linux)'s and
+  [M6d.7e2a](stage-6d.md#m6d7e2a--uwuis-bar-under-weston-and-mutter)'s cards; closed by its button, then Ctrl+C; typing
   with the owner's layout: dead keys, Compose, a key held, the I-beam over its field; sharp on
   displays of two scales; its list scrolled fast, variable refresh on and off, smooth, few `missed` in its trace.
   On Xwayland (`env -u WAYLAND_DISPLAY`): pointer, wheel, rest; resized mid-scroll, `shown`
@@ -192,4 +193,4 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 
 ## Known debt
 
-The known debt still open, 236 items, is in [`debt.md`](debt.md).
+The known debt still open, 237 items, is in [`debt.md`](debt.md).
