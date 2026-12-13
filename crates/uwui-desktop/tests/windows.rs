@@ -524,10 +524,17 @@ impl Example {
             if after == before {
                 return Ok(before);
             }
-            before = after;
             if Instant::now() >= deadline {
-                return Err(format!("never still for {STILL:?} within {SETTLE:?}"));
+                let woke: Vec<String> = after
+                    .iter()
+                    .filter(|(tid, cycles)| before.get(tid) != Some(cycles))
+                    .map(|(tid, _)| format!("{tid} {:?}", thread_name(*tid)))
+                    .collect();
+                return Err(format!(
+                    "never still for {STILL:?} within {SETTLE:?}, the last woken: {woke:?}"
+                ));
             }
+            before = after;
         }
     }
 
