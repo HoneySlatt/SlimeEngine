@@ -6,7 +6,8 @@
   output and the kinds of a point wait for their readers; the row "Clipboard's rights" on macOS)
   and [0253](0253-input-as-the-hosts-events-each-targets-outputs-m6d5c-cut-in-three.md) (the
   answer's third state carries no text); amended by
-  [0256](0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md) (the program's clipboard on the active target)
+  [0256](0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md) (the program's clipboard on the active target);
+  superseded in part by [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) (the kinds of a point)
 - Date: 2026-11-13
 
 ## Context

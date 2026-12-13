@@ -8,7 +8,8 @@
   [0256](0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md)
   (a root moved takes its new target's size) and
   [0258](0258-each-target-its-frame-and-its-time-a-change-asks-for-its-targets-frame.md) (the
-  table of targets keeps their sizes)
+  table of targets keeps their sizes); superseded in part by
+  [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) (what a root fills)
 - Date: 2026-11-14
 
 ## Context

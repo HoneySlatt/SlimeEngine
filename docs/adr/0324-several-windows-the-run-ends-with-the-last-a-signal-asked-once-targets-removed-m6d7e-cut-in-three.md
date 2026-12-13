@@ -6,7 +6,8 @@
   [0256](0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md)
   (the notifications' target, the active target once its target is removed) and
   [0264](0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)
-  (a target removed)
+  (a target removed); superseded in part by
+  [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) (what M6d.7e2 delivers)
 - Date: 2026-12-13
 
 ## Context
