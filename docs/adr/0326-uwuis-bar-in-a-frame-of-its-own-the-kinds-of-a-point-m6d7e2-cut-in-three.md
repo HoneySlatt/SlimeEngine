@@ -9,7 +9,9 @@
   and [0264](0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)
   (their rows "Whose point") and
   [0268](0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md)
-  (what a root fills)
+  (what a root fills); superseded in part by
+  [0327](0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)
+  (what M6d.7e2b delivers, the edges outside the window)
 - Date: 2026-12-13
 
 ## Context
