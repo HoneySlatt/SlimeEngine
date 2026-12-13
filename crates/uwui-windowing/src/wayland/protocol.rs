@@ -1215,7 +1215,7 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, WindowId> f
                 } else {
                     tracing::info!(
                         ?window,
-                        "the window has no bar: the compositor leaves it to the window"
+                        "the compositor leaves the window its bar: the host draws it"
                     );
                 }
             }

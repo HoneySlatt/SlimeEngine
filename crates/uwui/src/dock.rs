@@ -805,12 +805,13 @@ impl Dock {
             }
             kept
         });
-        // No larger than the window, which a layout kept on a larger screen may ask: its corner, which
-        // sizes it, stays within reach.
+        // No larger than the window's content area, which a layout kept on a larger screen may ask:
+        // its corner, which sizes it, stays within reach.
         let window = ui
             .root_settings(slot)
             .map_or([f32::INFINITY; 2], |settings| {
-                ui.coming_size(settings.target).logical()
+                let [width, height] = ui.coming_size(settings.target).logical();
+                [width, height - ui.content_top(settings.target)]
             });
         for floating in open {
             if self.layers.contains_key(&floating.panel) {

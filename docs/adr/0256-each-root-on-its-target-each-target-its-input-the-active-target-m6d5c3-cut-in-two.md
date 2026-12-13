@@ -15,7 +15,8 @@
   [0268](0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md) (a root moved takes its new
   target's size); superseded in part by
   [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)
-  (the notifications' target, the active target once its target is removed)
+  (the notifications' target, the active target once its target is removed) and
+  [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) (the row "Whose point")
 - Date: 2026-11-14
 
 ## Context

@@ -12,7 +12,8 @@
   (the engine's column: the size and scale given, a covered window under a compositing manager);
   superseded in part by
   [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)
-  (a target removed)
+  (a target removed) and
+  [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) (the row "Whose point")
 - Date: 2026-11-14
 
 ## Context

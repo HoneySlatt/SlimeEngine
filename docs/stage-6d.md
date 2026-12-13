@@ -3309,9 +3309,14 @@ The first part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-t
     added where uwui draws it; a size left to the window given back as it was last floating.
   - `uwui-desktop`: each window's frame told to uwui, its requests served, a close by the bar
     asked of the application, the window's size the content's.
-  - Tested: uwui's frame (11 tests), the layer's states, capabilities and serials, the host's
+  - Tested: uwui's frame (19 tests), the layer's states, capabilities and serials, the host's
     content and frame; in the series, the window moved, resized, maximized, restored, minimized
     and closed by its bar under Mutter, and under Weston on Xvfb, headless Weston taking no input.
+  - One closing review, two important findings: the X11 layer's test left unbuilt by the workspace's
+    commands, and Tab reaching the bar's buttons; all fixed, with a modal layer over the bar, a
+    secondary press on a button, the notifications, the palette and a dragged panel over the bar,
+    a test that could not fail, a double click across a press elsewhere, a frame that the program
+    removed, the window's place in Weston, and stale documents.
   - Left for later ([`debt.md`](debt.md)): the shadow (M6d.7e2b), Windows (M6d.7e2c), the
     desktop's layout of buttons, Weston's window menu and cursor over the edges.
 

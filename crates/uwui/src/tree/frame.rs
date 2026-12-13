@@ -6,8 +6,8 @@
 //! The frame is a root of the interface's own, the lowest of its target, kept apart from the stack
 //! of the program's roots: no modal root stops it, it is never the window's root, F6 and Tab never
 //! reach it, and a press on it takes no focus. The program's roots lie in the target's content
-//! area, below the bar; its layers, menus and tooltips, lie over the bar too, and take the points
-//! that they hold there.
+//! area, below the bar; its layers lie over the bar too, a menu or a dialog, and take the points
+//! that their boxes hold there, but a tooltip, which lets them through.
 
 use std::time::Duration;
 
@@ -77,6 +77,12 @@ impl Frames {
     /// Forgets `t`'s frame, whose target goes: its root goes with the target's.
     pub(super) fn forget(&mut self, t: TargetId) {
         self.list.retain(|frame| frame.target != t);
+    }
+
+    /// Forgets the frame whose root is `root`, which the program removed: the host's next frame
+    /// makes it again.
+    pub(super) fn forget_root(&mut self, root: ElementId) {
+        self.list.retain(|frame| frame.root != root);
     }
 }
 
@@ -265,8 +271,8 @@ impl Ui {
 
     /// What the point `x` and `y` of `target`, in its physical pixels, is for the platform: a
     /// part of the window's frame, the interface's, or neither, which the host lets through. A
-    /// layer that is not modal, a menu or a tooltip, takes the points that it holds over the frame;
-    /// no modal root stops the frame. Elsewhere a point is the interface's by the rule by which a
+    /// layer, a menu or a dialog, takes the points that its box holds over the frame, a tooltip
+    /// none; no modal root stops the frame elsewhere. Elsewhere a point is the interface's by the rule by which a
     /// press there is taken: what it draws there, what takes the pointer there, a button, a field
     /// or a surface, or any point while a modal root of `target` is open. A target that the
     /// interface does not know lets every point through. Windows asks it of each point, to tell
@@ -289,15 +295,13 @@ impl Ui {
         }
     }
 
-    /// Whether a layer of `t` that is not modal holds the point `x` and `y`: it lies over the
-    /// frame there.
+    /// Whether a layer of `t` holds the point `x` and `y`, where its box lies: it lies over the
+    /// frame there; a modal one stops the frame nowhere else. A tooltip lets the point through.
     pub(super) fn layer_holds(&self, t: TargetId, x: f32, y: f32) -> bool {
         let tooltip = self.interaction.of(t).tooltip;
         self.roots_on(t).into_iter().rev().any(|root| {
             Some(root) != tooltip
-                && self.node(root).is_some_and(|node| {
-                    node.layer.is_some() && !node.root.is_some_and(|root| root.modal)
-                })
+                && self.node(root).is_some_and(|node| node.layer.is_some())
                 && self.hit(root, x, y).is_some()
         })
     }
@@ -322,6 +326,10 @@ impl Ui {
         let Some(frame) = self.window_frames.of_mut(t) else {
             return false;
         };
+        // A press anywhere but on the caption ends a double click.
+        if kind != Some(PointKind::Caption) {
+            frame.clicked = None;
+        }
         if matches!(kind, Some(PointKind::Caption | PointKind::Edge(_))) {
             frame.taken.retain(|&each| each != button);
             frame.taken.push(button);
@@ -349,6 +357,13 @@ impl Ui {
                 true
             }
             (Some(PointKind::Caption | PointKind::Edge(_)), _) => true,
+            // A button acts on the primary button alone, the others taken and asking nothing.
+            (Some(PointKind::Button(_)), MouseButton::Left) => false,
+            (Some(PointKind::Button(_)), _) => {
+                frame.taken.retain(|&each| each != button);
+                frame.taken.push(button);
+                true
+            }
             _ => false,
         }
     }

@@ -25,7 +25,7 @@ A cell that starts with "—" is not observed: what it says comes from elsewhere
 | | Weston | sway | KWin | Mutter | X11 (Xvfb) |
 |---|---|---|---|---|---|
 | Version | — 16.0 | — 1.12 | — 6.7.5 | — 50.4 | — 21.1.24 |
-| Input | — none | — wlroots' virtual pointer and keyboard | — libei | — libei | — XTest |
+| Input | — none; XTest on Xvfb for uwui's bar | — wlroots' virtual pointer and keyboard | — libei | — libei | — XTest |
 | Backend | wayland | wayland | wayland | wayland | x11 |
 | Output's refresh | 240 Hz | 240 Hz | 60 Hz | 240 Hz | — none |
 | Presentation times | CLOCK_MONOTONIC_RAW | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | — none |

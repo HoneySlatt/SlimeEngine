@@ -4,7 +4,10 @@
   [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)
   (what M6d.7e2 delivers),
   [0255](0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md) (the kinds of a point),
-  [0249](0249-the-hosts-api-its-items-and-their-table.md) (the rows "Whose point" and "Insets") and
+  [0249](0249-the-hosts-api-its-items-and-their-table.md) (the rows "Whose point" and "Insets"),
+  [0256](0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md)
+  and [0264](0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)
+  (their rows "Whose point") and
   [0268](0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md)
   (what a root fills)
 - Date: 2026-12-13
@@ -75,11 +78,14 @@ maximized, fullscreen, tiled or active, and what the platform allows. The frame:
 - resizes by its edges, none while the window is maximized or fullscreen, none on a tiled or
   constrained side; no bar while fullscreen;
 - is stopped by no modal root, is never the window's root, takes no focus, and F6 and Tab never
-  reach it; a layer that is not modal, a menu or a tooltip, lies over it and takes its points.
+  reach it; a layer, a menu or a dialog, lies over it and takes the points that its box holds; a
+  tooltip lets them through.
 
 **What a root fills.** Every root that is no layer fills its target's content area: the target
-less the frame's bar. A layer lies within the whole target; a floating panel, the palette and the
-notifications within the content area. Elsewhere ADR-0268's rules stand.
+less the frame's bar. A layer placed beside an element, a menu or a tooltip, lies within the whole
+target; one placed at a point or floating, the palette, the notifications, a context menu or a
+floating panel, within the content area, a floating panel dragged too. Elsewhere ADR-0268's rules
+stand.
 
 **The edges outside, with a shadow**, the owner's choice, at M6d.7e2b; until then, a band of four
 logical pixels of the window's own, corners of 16 along each side. The same band serves later
@@ -89,8 +95,8 @@ where margins fall to zero: the lowest tier and less transparency.
 the desktop's own replaces once a host reads it (D-Bus, which M6d.8's accessibility brings).
 
 **The kinds of a point**, public now, `Ui::point_kind(target, x, y)`, which replaces `Ui::covers`:
-`Through`, `Interface`, `Caption`, `Button` (minimize, maximize, close) or `Edge` (8). A non-modal
-layer comes first, then the frame, then the interface's rule of a press, which a modal root makes
+`Through`, `Interface`, `Caption`, `Button` (minimize, maximize, close) or `Edge` (8). A layer's
+box comes first, then the frame, then the interface's rule of a press, which a modal root makes
 every point's. Windows' `WM_NCHITTEST` reads it at M6d.7e2c.
 
 The lead's, within them:
@@ -98,8 +104,8 @@ The lead's, within them:
 - **A press on the frame** asks the platform through the target's outputs, `Outputs::window`: an
   edge's resize at the press; on the caption, a move once the pointer passes the drag's threshold,
   a double click (400 ms) maximizing or restoring, a secondary press the window's menu; a button
-  on its release over it. A move, a resize or a menu gives the press up in the interface, which
-  takes no release of it. A move that asks one is taken, so that the host serves it at once, while
+  on its release over it, other buttons than the primary taken there and asking nothing. A move, a
+  resize or a menu gives the press up in the interface: its release, if it comes, asks nothing. A move that asks one is taken, so that the host serves it at once, while
   the button is held.
 - **The buttons** are a kind of their own, `Kind::WindowButton`, which the meaning reads as a
   button, its glyph the style's icons (`icons.minimize`, `maximize`, `restore`, `close`); the bar's

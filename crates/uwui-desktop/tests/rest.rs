@@ -1289,25 +1289,42 @@ fn requested(example: &Example, request: &str, before: usize) -> bool {
 }
 
 /// Where the top left of the example's window lies on the output, in logical pixels at the
-/// series' scale of 1: the pointer put on the output's point `at`, which the window covers, and
-/// found where the compositor says it lies in the window.
-fn window_origin(example: &Example, at: [u32; 2]) -> [f64; 2] {
-    let before = example.read_log().matches("wl_pointer#").count();
-    assert!(move_pointer(at[0], at[1]));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let log = example.read_log();
-        if log.matches("wl_pointer#").count() > before
-            && let Some([x, y]) = pointer_in_window(&log)
-        {
-            return [f64::from(at[0]) - x, f64::from(at[1]) - y];
+/// series' scale of 1: the pointer put on points of the output in turn, the middle first, until
+/// one lies in the window, found where the compositor says that it lies in the window. Weston
+/// places a window at a place of its own choosing.
+fn window_origin(example: &Example) -> [f64; 2] {
+    let points = [
+        [960, 540],
+        [480, 300],
+        [1440, 300],
+        [480, 780],
+        [1440, 780],
+        [960, 300],
+        [960, 780],
+    ];
+    for at in points {
+        // A step beside first, so that the compositor tells a move even where the pointer lay.
+        assert!(move_pointer(at[0] - 1, at[1] - 1));
+        std::thread::sleep(Duration::from_millis(100));
+        let before = example.read_log().matches("wl_pointer#").count();
+        assert!(move_pointer(at[0], at[1]));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            let log = example.read_log();
+            let last = log.lines().rev().find(|line| line.contains("wl_pointer#"));
+            if log.matches("wl_pointer#").count() > before
+                && last.is_some_and(|line| !line.contains(".leave("))
+                && let Some([x, y]) = pointer_in_window(&log)
+            {
+                return [f64::from(at[0]) - x, f64::from(at[1]) - y];
+            }
+            std::thread::sleep(Duration::from_millis(50));
         }
-        assert!(
-            Instant::now() < deadline,
-            "the pointer at {at:?} never reached the window"
-        );
-        std::thread::sleep(Duration::from_millis(50));
     }
+    panic!(
+        "the pointer reached the window at none of {points:?}: {}",
+        example.log.display()
+    );
 }
 
 /// Drags the primary button from `from` to `to` on the output, in steps, once the window asked
@@ -1386,7 +1403,7 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
     let shown = example.log.display().to_string();
     let mut done = Vec::new();
     // Moved by its caption: the window's place changes by the drag's way.
-    let origin = window_origin(&example, [960, 540]);
+    let origin = window_origin(&example);
     let caption = [origin[0] + 100.0, origin[1] + 12.0];
     drag(
         &example,
@@ -1394,7 +1411,7 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
         caption,
         [caption[0] + 120.0, caption[1] + 90.0],
     );
-    let moved = window_origin(&example, [960, 540]);
+    let moved = window_origin(&example);
     assert!(
         moved[0] - origin[0] > 60.0 && moved[1] - origin[1] > 40.0,
         "the window moved from {origin:?} to {moved:?}: {shown}"
@@ -1414,7 +1431,7 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
     });
     done.push("resized");
     // Maximized by its button: the compositor configures it to the output's width.
-    let origin = window_origin(&example, [960, 540]);
+    let origin = window_origin(&example);
     let before = example.read_log().matches(".set_maximized(").count();
     click_at(bar_button(origin, resized[0], 1.0));
     assert!(
@@ -1425,7 +1442,7 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
     done.push("maximized");
     // Restored by the same button, which now restores it.
     std::thread::sleep(Duration::from_millis(500));
-    let origin = window_origin(&example, [960, 540]);
+    let origin = window_origin(&example);
     let before = example.read_log().matches(".unset_maximized(").count();
     click_at(bar_button(origin, 1920.0, 1.0));
     assert!(
@@ -1436,7 +1453,7 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
     done.push("restored");
     // Minimized by its button: the compositor takes the pointer and the keyboard from it.
     std::thread::sleep(Duration::from_millis(500));
-    let origin = window_origin(&example, [960, 540]);
+    let origin = window_origin(&example);
     let before = example.read_log().matches(".set_minimized(").count();
     click_at(bar_button(origin, restored[0], 2.0));
     assert!(
@@ -1466,7 +1483,7 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
         panic!("the example did not settle: {error}");
     }
     let [width, _] = drawn_at(&example, "drawn", |_| true);
-    let origin = window_origin(&example, [960, 540]);
+    let origin = window_origin(&example);
     click_at(bar_button(origin, width, 0.0));
     let (status, _) = example.end_by_itself();
     assert!(status.success(), "the example ended with {status}");

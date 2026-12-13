@@ -56,15 +56,17 @@ impl WindowSettings {
         }
     }
 
-    /// The window's size as it opens, where the compositor leaves it to the application; a side of
-    /// zero counts as one.
+    /// The size of the window's content as it opens, where the compositor leaves it to the
+    /// application, below the bar that uwui draws where the platform draws none; a side of zero
+    /// counts as one.
     #[must_use]
     pub fn size(mut self, width: u32, height: u32) -> Self {
         self.size = [width.max(1), height.max(1)];
         self
     }
 
-    /// The smallest that the person may make the window.
+    /// The smallest that the person may make the window's content, below uwui's bar where uwui
+    /// draws one.
     #[must_use]
     pub fn min_size(mut self, width: u32, height: u32) -> Self {
         self.min_size = Some([width, height]);
@@ -174,8 +176,9 @@ impl Window {
         &self.app_id
     }
 
-    /// The window's size in logical pixels: the compositor's last choice, or the size that the
-    /// settings gave until it chose.
+    /// The size of the window's content in logical pixels, below the bar that uwui draws where the
+    /// platform draws none: the compositor's last choice, or the size that the settings gave until
+    /// it chose.
     pub fn size(&self) -> [u32; 2] {
         self.size
     }

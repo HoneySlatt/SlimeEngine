@@ -10,7 +10,8 @@
 //! - *The window*: an xdg-shell toplevel, its title, its app id, its minimum size, filling the
 //!   screen or not, its closing told to the host rather than done.
 //! - *Its bar*: asked of the compositor through xdg-decoration, which Weston and Mutter do not
-//!   give: there the window has none yet.
+//!   give: there the host draws it, its height added to the window's sizes; a move, a resize and
+//!   the window's menu asked on the serial of the pointer's press, a maximize and a minimize.
 //! - *Its frames' signal*: the compositor's frame callback; and when each image showed, through
 //!   `wp_presentation`, its time placed on the host's clock, with the display's period.
 //! - *The pointer*: its moves, buttons and wheel, each with the compositor's time anchored on the
@@ -335,7 +336,9 @@ impl Platform {
             .map_err(|cause| Error::new("the compositor gives no xdg_wm_base", cause))?;
         let decorations = globals.bind(handle, 1..=1, ()).ok();
         if decorations.is_none() {
-            tracing::info!("the compositor gives no xdg-decoration: the windows have no bar");
+            tracing::info!(
+                "the compositor gives no xdg-decoration: the host draws the windows' bar"
+            );
         }
         let viewporter: Option<wp_viewporter::WpViewporter> = globals.bind(handle, 1..=1, ()).ok();
         let fractional: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1> =

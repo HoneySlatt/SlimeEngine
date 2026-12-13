@@ -614,7 +614,7 @@ pub enum PointKind {
 
 /// What a window's frame asks of the platform ([`Outputs::window`]). Those that start from a press
 /// name the pointer that pressed, whose press the platform's own move, resize or menu then takes:
-/// the interface has given it up, and takes no release of it.
+/// the interface has given it up, and its release, if it comes, asks nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum WindowRequest {
