@@ -945,8 +945,17 @@ mod tests {
         };
         let (hid, facts) = layered(128);
         assert_eq!(hid, None, "{facts}");
-        let (hid, facts) = layered(255);
-        assert!(hid.is_some(), "{facts}");
+        // Opaque, its attributes read as set; but Windows gives a layered window the region of
+        // many rectangles, as CI's runner shows, which no rule takes for a cover.
+        let opaque = Made::new(WS_OVERLAPPEDWINDOW, WS_EX_LAYERED, AT);
+        // SAFETY: the test's own layered window.
+        unsafe { SetLayeredWindowAttributes(opaque.0, 0, 255, LWA_ALPHA) };
+        assert_eq!(
+            opaque.read().layered(),
+            Some((255, LWA_ALPHA)),
+            "{}",
+            opaque.facts()
+        );
 
         // A small popup, as a menu.
         let popup = Made::new(WS_POPUP, 0, AT);
