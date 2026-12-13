@@ -1,12 +1,17 @@
-//! Windows' signal of frames: the vertical blank of the display that holds the window, waited for
-//! on a thread of the layer's own
-//! (`docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md`).
+//! Windows' signal of frames: the vertical blank of each display that holds a window, waited for
+//! on a thread of the layer's own for each display in use
+//! (`docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md`,
+//! `docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md`).
 //!
-//! The thread waits for the host's ask, one at a time, then for the next vertical blank through
-//! `D3DKMTWaitForVerticalBlankEvent` on that display's output, found from the window's monitor and
-//! found again when the window moves to another; it notes when the blank came on the host's clock,
-//! and posts the window a message, which turns the loop, Win32's modal loop of a move or a resize
-//! too. Unasked, it waits on its event alone, and never wakes.
+//! [`Signals`] keeps one thread for each display that a window asked a refresh of, started at that
+//! first ask and kept while the display lives: ten windows on one display share one thread, one
+//! wake a refresh. A thread waits for an ask of any window on its display, then for the display's
+//! next vertical blank through `D3DKMTWaitForVerticalBlankEvent` on its output; it notes when the
+//! blank came on the host's clock and counts it, and posts the layer's window of messages a message
+//! that names the display and the blank's count, which turns the loop, Win32's modal loop of a move
+//! or a resize too. A window is given the blank whose count is past the one that it read as it
+//! asked ([`answers`]): a blank that came before its ask never paces its image. Unasked, a thread
+//! waits on its event alone, and never wakes.
 //!
 //! A wait that fails, returns sooner than half a period after the last refresh, or returns at its
 //! call, as the wait before did, sooner than fifteen sixteenths of a period after the last, as when
@@ -14,9 +19,9 @@
 //! comes a period after a blank that the wait blocked until, too soon, as the first of another
 //! display or the first after the timer's own refresh, so that the waits that follow are refreshes
 //! again; else on the grid of the last refresh. The period is the display's mode, else DWM's, else
-//! 60 a second, read again when the window moves to another display and when Windows tells that the
-//! displays changed (`WM_DISPLAYCHANGE`). A monitor whose output does not open, or whose wait
-//! fails, is left to the timer for a second before it is opened again.
+//! 60 a second, read again when Windows tells that the displays changed (`WM_DISPLAYCHANGE`), which
+//! also stops the threads of displays that went. A display whose output does not open, or whose
+//! wait fails, is left to the timer for a second before it is opened again.
 
 #![expect(
     unsafe_code,
@@ -39,7 +44,7 @@ use windows_sys::Win32::Foundation::{STATUS_SUCCESS, WAIT_OBJECT_0};
 use windows_sys::Win32::Graphics::Dwm::{DWM_TIMING_INFO, DwmGetCompositionTimingInfo};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateDCW, DEVMODEW, DeleteDC, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetMonitorInfoW,
-    HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFOEXW, MonitorFromWindow,
+    HMONITOR, MONITORINFO, MONITORINFOEXW,
 };
 use windows_sys::Win32::System::Threading::{INFINITE, WaitForMultipleObjects};
 
@@ -144,38 +149,66 @@ fn next_on_grid(now: Instant, last: Option<Instant>, period: Duration) -> Instan
     Instant::from_nanos(last.as_nanos().saturating_add(ahead))
 }
 
-/// What the window's thread and the signal's share.
+/// Whether a window that asked a refresh when its display's thread had told `asked_after` blanks,
+/// none where it asks none, is given the blank counted `count`: one that came after its ask.
+pub(super) fn answers(asked_after: Option<u64>, count: u64) -> bool {
+    asked_after.is_some_and(|asked_after| asked_after < count)
+}
+
+/// What the windows' thread and a display's signal share.
 struct Shared {
     /// Set by each ask; a wait resets it.
     asked: OwnedHandle,
     stop: AtomicBool,
     /// When the last refresh came, on the host's clock, in nanoseconds.
     at: AtomicU64,
-    /// The displays changed since the thread last opened an output: it reads it again.
+    /// How many refreshes the thread told.
+    count: AtomicU64,
+    /// The displays changed since the thread last opened its output: it reads it again.
     changed: AtomicBool,
 }
 
-/// The thread of the signal, which the window asks before each present.
-pub(super) struct Signal {
+/// The thread of one display's signal, which a window on it asks before each present.
+struct Signal {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Signal {
-    /// Starts the thread, which posts the window `message` at each refresh asked.
-    pub(super) fn start(window: Poster, message: u32) -> io::Result<Self> {
+    /// Starts the thread of `monitor`'s display, which posts `messages` `message` at each refresh
+    /// asked, its parameters `display` and the refresh's count.
+    fn start(
+        messages: Poster,
+        message: u32,
+        display: usize,
+        monitor: HMONITOR,
+    ) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             asked: timer::event()?,
             stop: AtomicBool::new(false),
             at: AtomicU64::new(0),
+            count: AtomicU64::new(0),
             changed: AtomicBool::new(false),
         });
         let timer = Timer::new()?;
+        // A display's handle as a number, which a thread may hold: Windows checks it at each use.
+        let monitor = monitor as isize;
         let thread = std::thread::Builder::new()
             .name("uwui signal".to_owned())
             .spawn({
                 let shared = Arc::clone(&shared);
-                move || run(&shared, &timer, window, message)
+                move || {
+                    run(
+                        &shared,
+                        &timer,
+                        monitor as HMONITOR,
+                        Told {
+                            messages,
+                            message,
+                            display,
+                        },
+                    );
+                }
             })?;
         Ok(Self {
             shared,
@@ -183,35 +216,119 @@ impl Signal {
         })
     }
 
-    /// The displays changed, or one's mode: the output and its period are read again at the next
-    /// ask.
-    pub(super) fn displays_changed(&self) {
-        self.shared.changed.store(true, Ordering::Release);
+    /// Asks for the next refresh: the count of the last one told before it.
+    fn ask(&self) -> u64 {
+        let count = self.shared.count.load(Ordering::Acquire);
+        timer::set(&self.shared.asked);
+        count
     }
 
-    /// Asks for the next refresh.
-    pub(super) fn ask(&self) {
+    /// Asks the thread to end, without waiting for it: it posts nothing more.
+    fn stop(&self) {
+        self.shared.stop.store(true, Ordering::Release);
         timer::set(&self.shared.asked);
     }
 
-    /// When the last refresh told came.
-    pub(super) fn last(&self) -> Instant {
-        Instant::from_nanos(self.shared.at.load(Ordering::Acquire))
+    fn finished(&self) -> bool {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
     }
 }
 
 impl Drop for Signal {
     fn drop(&mut self) {
-        self.shared.stop.store(true, Ordering::Release);
-        timer::set(&self.shared.asked);
+        self.stop();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
     }
 }
 
-/// The thread's loop: each ask answered by the next refresh.
-fn run(shared: &Shared, timer: &Timer, window: Poster, message: u32) {
+/// The threads of the displays in use, each named by a number never given again during the run.
+pub(super) struct Signals {
+    messages: Poster,
+    message: u32,
+    displays: Vec<(usize, HMONITOR, Signal)>,
+    /// Threads of displays that went, asked to end, joined once they have.
+    stopping: Vec<Signal>,
+    next: usize,
+}
+
+impl Signals {
+    /// No thread yet; each will post `messages` `message`.
+    pub(super) fn new(messages: Poster, message: u32) -> Self {
+        Self {
+            messages,
+            message,
+            displays: Vec::new(),
+            stopping: Vec::new(),
+            next: 0,
+        }
+    }
+
+    /// Asks the next refresh of `monitor`'s display, its thread started at the first ask: the
+    /// display's number, and the count of the last refresh that it told before the ask.
+    pub(super) fn ask(&mut self, monitor: HMONITOR) -> io::Result<(usize, u64)> {
+        if let Some((display, _, signal)) = self.displays.iter().find(|(_, of, _)| *of == monitor) {
+            return Ok((*display, signal.ask()));
+        }
+        let display = self.next;
+        let signal = Signal::start(self.messages, self.message, display, monitor)?;
+        self.next += 1;
+        let count = signal.ask();
+        self.displays.push((display, monitor, signal));
+        Ok((display, count))
+    }
+
+    /// When the last refresh of `display` came: none for a display that is not followed.
+    pub(super) fn last(&self, display: usize) -> Option<Instant> {
+        self.displays
+            .iter()
+            .find(|(of, _, _)| *of == display)
+            .map(|(_, _, signal)| Instant::from_nanos(signal.shared.at.load(Ordering::Acquire)))
+    }
+
+    /// The displays changed, or one's mode: each thread reads its output and its period again at
+    /// its next ask, and the threads of displays that went end, without waiting for them. The
+    /// numbers of those ended, whose windows ask again on the display that now holds them.
+    pub(super) fn displays_changed(&mut self) -> Vec<usize> {
+        self.stopping.retain(|signal| !signal.finished());
+        let mut ended = Vec::new();
+        let mut kept = Vec::new();
+        for (display, monitor, signal) in self.displays.drain(..) {
+            if exists(monitor) {
+                signal.shared.changed.store(true, Ordering::Release);
+                kept.push((display, monitor, signal));
+            } else {
+                signal.stop();
+                ended.push(display);
+                self.stopping.push(signal);
+            }
+        }
+        self.displays = kept;
+        ended
+    }
+}
+
+/// Whether Windows still knows `monitor`.
+fn exists(monitor: HMONITOR) -> bool {
+    let mut info = MONITORINFO {
+        cbSize: u32::try_from(size_of::<MONITORINFO>()).unwrap_or(u32::MAX),
+        ..Default::default()
+    };
+    // SAFETY: any display's handle, which Windows checks, and a live structure whose size its
+    // field says.
+    unsafe { GetMonitorInfoW(monitor, &raw mut info) != 0 }
+}
+
+/// Where a display's thread posts each refresh.
+struct Told {
+    messages: Poster,
+    message: u32,
+    display: usize,
+}
+
+/// The thread's loop: each ask answered by the next refresh of `monitor`'s display.
+fn run(shared: &Shared, timer: &Timer, monitor: HMONITOR, told_to: Told) {
     let mut output: Option<Output> = None;
     // The monitor whose output last failed, and when: left to the timer until `RETRY` passed.
     let mut failed: Option<(HMONITOR, Instant)> = None;
@@ -224,7 +341,6 @@ fn run(shared: &Shared, timer: &Timer, window: Poster, message: u32) {
         if woke != WAIT_OBJECT_0 || shared.stop.load(Ordering::Acquire) {
             break;
         }
-        let monitor = monitor(window);
         let changed = shared.changed.swap(false, Ordering::AcqRel);
         let open_on = output.as_ref().map(|output| output.monitor);
         if opens(open_on, monitor, changed, failed, clock::now()) {
@@ -263,14 +379,13 @@ fn run(shared: &Shared, timer: &Timer, window: Poster, message: u32) {
         };
         last = Some(refresh);
         shared.at.store(refresh.as_nanos(), Ordering::Release);
-        window.post(message, 0);
+        let count = shared.count.fetch_add(1, Ordering::AcqRel) + 1;
+        told_to.messages.post(
+            told_to.message,
+            told_to.display,
+            isize::try_from(count).unwrap_or(isize::MAX),
+        );
     }
-}
-
-/// The monitor that holds most of the window, or the nearest.
-fn monitor(window: Poster) -> HMONITOR {
-    // SAFETY: a window's handle, live while this thread runs; the call answers a monitor always.
-    unsafe { MonitorFromWindow(window.0 as _, MONITOR_DEFAULTTONEAREST) }
 }
 
 /// DWM's period: its composition's, the fastest display's since Windows 11 22H2.
@@ -523,6 +638,18 @@ mod tests {
             "the blanks come every {median:?}, not every {:?}: {gaps:?}",
             output.period
         );
+    }
+
+    #[test]
+    fn a_window_is_given_a_blank_that_came_after_its_ask_alone() {
+        // Asked when the thread had told 4 blanks: the 5th answers it, and every later one.
+        assert!(answers(Some(4), 5));
+        assert!(answers(Some(4), 9));
+        // The 4th, which came before its ask, posted and not yet read: not its.
+        assert!(!answers(Some(4), 4));
+        assert!(!answers(Some(4), 3));
+        // A window that asks nothing, its signal held while hidden, or already given its blank.
+        assert!(!answers(None, 5));
     }
 
     #[test]

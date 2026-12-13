@@ -37,9 +37,19 @@
 //!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
-//! long each took, `lose device: drawn again in 120 ms`. Another asks a second window, which the
-//! layer refuses on Windows until M6d.7e1b: the application is told it closed, and the first goes on
-//! at rest, then closes when asked. The last two run the blank window,
+//! long each took, `lose device: drawn again in 120 ms`.
+//!
+//! Three open a second window
+//! (`docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md`):
+//! both rest, the pointer away from them; the first closed, the second rests, a command still
+//! reaches the program through its waker, which opens a third, and Ctrl+Break asks it once to
+//! close. Both spinning, the second is dragged by its title: while the button is held still, both
+//! draw; closed from within its own drag, the first draws on. Both spinning, a window of the test's
+//! own over both holds both, the process running one cover's thread and one signal's thread; the
+//! second moved over the first holds the first alone, moved away lets it draw; the second minimized
+//! draws nothing while the first does.
+//!
+//! The last two run the blank window,
 //! `examples/blank.rs`, which presents its first image, writes it in its trace, and ends with
 //! status 0 when asked to close; with `--fullscreen`, its window covers its display, without a
 //! frame.
@@ -103,9 +113,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetMessageW, HWND_TOPMOST,
-    LWA_ALPHA, MSG, PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindow, WM_DESTROY, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    LWA_ALPHA, MSG, PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWMINNOACTIVE,
+    SW_SHOWNOACTIVATE, SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindow, WM_DESTROY,
+    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ENDSESSION_CLOSEAPP, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, SMTO_ABORTIFHUNG,
@@ -516,6 +526,23 @@ impl Example {
         traced(&self.read_trace(), "frame")
     }
 
+    /// The frames of the window of the target numbered `target`, the first's 0; of every window
+    /// for none.
+    fn frames_of(&self, target: Option<u32>) -> usize {
+        let Some(target) = target else {
+            return self.frames();
+        };
+        let of = format!("\"target\":{target}}}");
+        self.read_trace()
+            .lines()
+            .filter(|line| {
+                line.starts_with("{\"name\":\"frame\",")
+                    && line.contains("\"ph\":\"X\"")
+                    && line.contains(&of)
+            })
+            .count()
+    }
+
     /// Waits until it stays still for a second, for at most `SETTLE`: its threads as they are then.
     fn settled(&self) -> Result<Threads, String> {
         let deadline = Instant::now() + SETTLE;
@@ -573,8 +600,13 @@ impl Example {
 
     /// Waits until its trace holds more frames than `before`, for at most 10 s: how long it took.
     fn drawn_after(&self, before: usize, what: &str) -> Duration {
+        self.drawn_after_of(None, before, what)
+    }
+
+    /// [`Self::drawn_after`], of the window of `target`.
+    fn drawn_after_of(&self, target: Option<u32>, before: usize, what: &str) -> Duration {
         let start = Instant::now();
-        while self.frames() <= before {
+        while self.frames_of(target) <= before {
             assert!(
                 start.elapsed() < Duration::from_secs(10),
                 "{what} drew no frame"
@@ -619,11 +651,16 @@ impl Example {
 
     /// Waits until it draws no frame for a second, for at most 10 s: whether it did.
     fn stopped_drawing(&self) -> bool {
+        self.stopped_drawing_of(None)
+    }
+
+    /// [`Self::stopped_drawing`], of the window of `target`.
+    fn stopped_drawing_of(&self, target: Option<u32>) -> bool {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
-            let before = self.frames();
+            let before = self.frames_of(target);
             std::thread::sleep(STILL);
-            if self.frames() == before {
+            if self.frames_of(target) == before {
                 return true;
             }
             if Instant::now() >= deadline {
@@ -678,10 +715,15 @@ impl Example {
 
     /// How many frames it draws in `span`, once `settle` passed.
     fn frames_in(&self, settle: Duration, span: Duration) -> usize {
+        self.frames_in_of(None, settle, span)
+    }
+
+    /// [`Self::frames_in`], of the window of `target`.
+    fn frames_in_of(&self, target: Option<u32>, settle: Duration, span: Duration) -> usize {
         std::thread::sleep(settle);
-        let before = self.frames();
+        let before = self.frames_of(target);
         std::thread::sleep(span);
-        self.frames() - before
+        self.frames_of(target) - before
     }
 
     /// Asks its window to close, as its close button does.
@@ -1234,35 +1276,6 @@ fn the_application_draws_again_after_its_device_and_its_surface_are_lost() {
     assert!(success, "the example did not end with success");
 }
 
-/// On Windows, the layer opens one window until M6d.7e1b: a second one asked closes at once, the
-/// application told, and the first goes on at rest, then closes as asked
-/// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
-#[test]
-fn a_second_window_closes_at_once_the_first_going_on() {
-    let mut example = Example::start("second-window", &["--commands"]);
-    window_of(example.pid());
-    example.command("window", "opened window 1");
-    let told = example
-        .lines
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the example was told its window closed");
-    assert_eq!(told, "window 1 closed", "the second window did not close");
-    if let Err(error) = example.at_rest() {
-        panic!("the example is not at rest after its second window closed: {error}");
-    }
-    example.close();
-    assert_eq!(
-        example.ended(),
-        (
-            true,
-            ["closing asked", "stopped", "dropped"]
-                .map(str::to_owned)
-                .to_vec()
-        ),
-        "the first window did not close as asked"
-    );
-}
-
 #[test]
 fn the_blank_window_presents_its_first_image_and_ends_when_asked() {
     let example = Example::spawn("blank", "blank", &[]);
@@ -1502,24 +1515,47 @@ impl Drop for Cover {
 impl Example {
     /// Waits until it draws no more, then counts none drawn for [`COUNTED`]: `what` holds it.
     fn holds(&self, what: &str) {
-        assert!(self.stopped_drawing(), "the window kept drawing {what}");
-        let drawn = self.frames_in(Duration::ZERO, COUNTED);
-        println!("covered: {drawn} frames in {COUNTED:?} {what}");
-        assert_eq!(drawn, 0, "the window drew {what}");
+        self.holds_of(None, what);
+    }
+
+    /// [`Self::holds`], of the window of `target`.
+    fn holds_of(&self, target: Option<u32>, what: &str) {
+        let window = target.map_or_else(String::new, |target| format!(" {target}"));
+        assert!(
+            self.stopped_drawing_of(target),
+            "the window{window} kept drawing {what}"
+        );
+        let drawn = self.frames_in_of(target, Duration::ZERO, COUNTED);
+        println!("covered: window{window}, {drawn} frames in {COUNTED:?} {what}");
+        assert_eq!(drawn, 0, "the window{window} drew {what}");
     }
 
     /// Waits until it draws again, within `limit` where one is given, then counts [`SPINNING`]
     /// frames at least in [`COUNTED`], a second after, those already on their way drawn: `what`
     /// lets it draw.
     fn draws(&self, what: &str, limit: Option<Duration>) {
-        let before = self.frames();
-        let took = self.drawn_after(before, what);
+        self.draws_of(None, what, limit);
+    }
+
+    /// [`Self::draws`], of the window of `target`.
+    fn draws_of(&self, target: Option<u32>, what: &str, limit: Option<Duration>) {
+        let window = target.map_or_else(String::new, |target| format!(" {target}"));
+        let before = self.frames_of(target);
+        let took = self.drawn_after_of(target, before, what);
         if let Some(limit) = limit {
-            assert!(took < limit, "the window drew again {took:?} after {what}");
+            assert!(
+                took < limit,
+                "the window{window} drew again {took:?} after {what}"
+            );
         }
-        let drawn = self.frames_in(STILL, COUNTED);
-        println!("covered: drawn again in {took:?}, {drawn} frames in {COUNTED:?} {what}");
-        assert!(drawn >= SPINNING, "the window drew {drawn} frames {what}");
+        let drawn = self.frames_in_of(target, STILL, COUNTED);
+        println!(
+            "covered: window{window}, drawn again in {took:?}, {drawn} frames in {COUNTED:?} {what}"
+        );
+        assert!(
+            drawn >= SPINNING,
+            "the window{window} drew {drawn} frames {what}"
+        );
     }
 }
 
@@ -1595,6 +1631,293 @@ fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     example.draws("once the window closed", Some(EVENTS_TOLD));
 
     example.close();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+}
+
+/// The window of the process `pid` titled `title`, waited for 60 s at most.
+fn window_titled(pid: u32, title: &str) -> HWND {
+    struct Search<'a> {
+        pid: u32,
+        title: &'a str,
+        found: HWND,
+    }
+    unsafe extern "system" fn each(window: HWND, search: LPARAM) -> BOOL {
+        // SAFETY: the search given below, live during the enumeration.
+        let search = unsafe { &mut *(search as *mut Search<'_>) };
+        let mut pid = 0;
+        // SAFETY: a window that the system enumerates, and a live id that the call writes.
+        unsafe { GetWindowThreadProcessId(window, &raw mut pid) };
+        if pid == search.pid && window_title(window) == search.title {
+            search.found = window;
+            return 0;
+        }
+        1
+    }
+    let deadline = Instant::now() + SETTLE;
+    loop {
+        let mut search = Search {
+            pid,
+            title,
+            found: std::ptr::null_mut(),
+        };
+        // SAFETY: the callback above, given the live search.
+        unsafe { EnumWindows(Some(each), (&raw mut search) as LPARAM) };
+        if !search.found.is_null() {
+            return search.found;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the example shows no window {title:?} within {SETTLE:?}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Puts the mouse on the primary screen where none of `windows` lies: Windows moves the pointer in
+/// place as a window shows, hides or moves, a move told to the window under it, which would wake
+/// it, or release it from a cover.
+fn park_mouse_away_from(windows: &[HWND]) {
+    // SAFETY: plain reads of the screen's size.
+    let size = unsafe { [GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)] };
+    let under = |point: [i32; 2]| {
+        windows.iter().any(|&window| {
+            let [left, top, right, bottom] = bounds(window);
+            (left..right).contains(&point[0]) && (top..bottom).contains(&point[1])
+        })
+    };
+    let away = [
+        [size[0] - 8, size[1] / 2],
+        [8, size[1] / 2],
+        [size[0] / 2, 8],
+        [size[0] - 8, 8],
+        [8, 8],
+    ]
+    .into_iter()
+    .find(|&point| !under(point))
+    .expect("a point of the screen that no window of the example covers");
+    move_mouse(away);
+}
+
+/// How many threads of the process `pid` are named `name`.
+fn threads_named(pid: u32, name: &str) -> usize {
+    threads(pid)
+        .keys()
+        .filter(|&&tid| thread_name(tid) == name)
+        .count()
+}
+
+impl Example {
+    /// Opens its second window, `opened window 1`, and starts its endless bar of progress in both:
+    /// the first window's handle and the second's, each drawing.
+    fn two_windows_spinning(&mut self) -> (HWND, HWND) {
+        let first = window_titled(self.pid(), "uwui application");
+        self.command("window", "opened window 1");
+        let second = window_titled(self.pid(), "uwui application 1");
+        park_mouse_away_from(&[first, second]);
+        let before = [0, 1].map(|target| self.frames_of(Some(target)));
+        self.command("spin", "spinning");
+        for target in [0, 1] {
+            self.drawn_after_of(Some(target), before[target as usize], "the bar of progress");
+        }
+        (first, second)
+    }
+}
+
+#[test]
+fn two_windows_rest_and_the_program_hears_a_wake_and_ctrl_break_once_its_first_closed() {
+    let mut example = Example::start("windows-wake", &["--commands"]);
+    let first = window_titled(example.pid(), "uwui application");
+    example.command("window", "opened window 1");
+    let second = window_titled(example.pid(), "uwui application 1");
+    park_mouse_away_from(&[first, second]);
+    if let Err(error) = example.at_rest() {
+        panic!("the example is not at rest with two windows: {error}");
+    }
+    // The first closed: the second goes on alone, at rest.
+    example.command("close 0", "closing window 0");
+    example.told_within_ten_seconds("window 0 closed", "the first window was not closed");
+    if let Err(error) = example.at_rest() {
+        panic!("the example is not at rest once its first window closed: {error}");
+    }
+    // A command, which the waker brings, opens a third window.
+    example.command("window", "opened window 2");
+    window_titled(example.pid(), "uwui application 2");
+    // One question for the whole program, its two windows open.
+    // SAFETY: the example's own process group, which `spawn` made.
+    let sent = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, example.pid()) };
+    assert_ne!(sent, 0, "Ctrl+Break was not sent");
+    assert_eq!(
+        example.ended(),
+        (
+            true,
+            ["closing asked", "stopped", "dropped"]
+                .map(str::to_owned)
+                .to_vec()
+        ),
+        "Ctrl+Break was not asked once for every window"
+    );
+}
+
+#[test]
+fn two_windows_draw_while_one_is_dragged_and_one_closed_within_its_drag_lets_the_other_draw() {
+    assert!(
+        drag_full_windows(),
+        "Windows moves an outline, not the window, while its title is dragged: turn on \"Show \
+         window contents while dragging\", or set UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1 on a \
+         throwaway machine"
+    );
+    let mut example = Example::start("drag", &["--commands"]);
+    let (first, second) = example.two_windows_spinning();
+    // The second on the right of the first, its title in reach, away from the screen's edges,
+    // which would snap it.
+    let [_, top, right, _] = bounds(first);
+    // SAFETY: the example's live window, moved and neither sized nor raised.
+    unsafe {
+        SetWindowPos(
+            second,
+            std::ptr::null_mut(),
+            (right - 200).max(40),
+            top + 60,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+    // On its title, a little above its client area and well left of its buttons.
+    let client = on_screen(second, [0.0, 0.0]);
+    let title = [client[0] + 100, client[1] - 12];
+    move_mouse(title);
+    std::thread::sleep(Duration::from_millis(300));
+    let placed = bounds(second);
+    left_button(true);
+    let held = Held { at: title };
+    // Past Windows' threshold at once, in one direction, which no shake of the window reads.
+    let at = drag(held.at, 48);
+    let moved = within_two_seconds(|| bounds(second) != placed);
+    assert!(
+        moved,
+        "the drag of the title from {title:?} to {at:?} did not move the second window"
+    );
+    // Held still: no message comes to the dragged window, only the layer's own turn the host.
+    std::thread::sleep(Duration::from_millis(300));
+    let before = [0, 1].map(|target| example.frames_of(Some(target)));
+    let both = within(Duration::from_secs(10), || {
+        [0, 1]
+            .iter()
+            .all(|&target| example.frames_of(Some(target)) >= before[target as usize] + SPINNING)
+    });
+    let during = [0, 1].map(|target| example.frames_of(Some(target)) - before[target as usize]);
+    println!("dragged: {during:?} frames of each window, the button held still");
+    assert!(
+        both,
+        "the windows drew {during:?} frames while the second was dragged"
+    );
+    // Closed from within its own drag: the first draws on, the button still held.
+    example.command("close 1", "closing window 1");
+    example.told_within_ten_seconds("window 1 closed", "the second window was not closed");
+    let before = example.frames_of(Some(0));
+    let drew = within(Duration::from_secs(10), || {
+        example.frames_of(Some(0)) >= before + SPINNING
+    });
+    drop(held);
+    assert!(
+        drew,
+        "the first window drew {} frames once the second closed within its drag",
+        example.frames_of(Some(0)) - before
+    );
+    example.close();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+}
+
+#[test]
+fn each_window_is_held_while_covered_one_cover_thread_for_both() {
+    let mut example = Example::start("covered-two", &["--commands"]);
+    let (first, second) = example.two_windows_spinning();
+    // One display on the runner: one thread of its vertical blank for both windows, and one
+    // cover's thread for the process.
+    let pid = example.pid();
+    assert_eq!(threads_named(pid, "uwui cover"), 1, "the cover's threads");
+    assert_eq!(threads_named(pid, "uwui signal"), 1, "the signal's threads");
+
+    // A window of the test's own over both.
+    let union = |a: [i32; 4], b: [i32; 4]| {
+        [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]
+    };
+    let [left, top, right, bottom] = union(bounds(first), bounds(second));
+    let cover = Cover::over([left - 40, top - 40, right + 40, bottom + 40]);
+    example.holds_of(Some(0), "under an opaque window");
+    example.holds_of(Some(1), "under an opaque window");
+    drop(cover);
+    example.draws_of(Some(0), "once the window closed", Some(EVENTS_TOLD));
+    example.draws_of(Some(1), "once the window closed", Some(EVENTS_TOLD));
+
+    // The second over the whole first: the program's own window covers.
+    let [left, top, right, bottom] = bounds(first);
+    // SAFETY: the example's live window, raised, placed and sized, not activated.
+    unsafe {
+        SetWindowPos(
+            second,
+            std::ptr::null_mut(),
+            left - 40,
+            top - 40,
+            right - left + 80,
+            bottom - top + 80,
+            SWP_NOACTIVATE,
+        );
+    }
+    park_mouse_away_from(&[first, second]);
+    example.holds_of(Some(0), "under the program's other window");
+    let drawn = example.frames_in_of(Some(1), Duration::ZERO, COUNTED);
+    assert!(
+        drawn >= SPINNING,
+        "the window over the other drew {drawn} frames in {COUNTED:?}"
+    );
+    // Moved away, to the left of where the first lies.
+    // SAFETY: as above.
+    unsafe {
+        SetWindowPos(
+            second,
+            std::ptr::null_mut(),
+            0,
+            0,
+            360,
+            240,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+    park_mouse_away_from(&[first, second]);
+    example.draws_of(
+        Some(0),
+        "once the program's other window moved away",
+        Some(EVENTS_TOLD),
+    );
+
+    // The second minimized: it draws nothing, though the first draws on the same display.
+    // SAFETY: the example's live window, minimized without its activation.
+    unsafe { ShowWindow(second, SW_SHOWMINNOACTIVE) };
+    example.holds_of(Some(1), "minimized beside a window that draws");
+    let drawn = example.frames_in_of(Some(0), Duration::ZERO, COUNTED);
+    assert!(
+        drawn >= SPINNING,
+        "the first window drew {drawn} frames in {COUNTED:?} beside the minimized one"
+    );
+
+    // Each closed as its close button closes it: the second, minimized, the last, ends the run.
+    let close = |window: HWND| {
+        // SAFETY: the example's live window, given a message without pointers.
+        let posted = unsafe { PostMessageW(window, WM_CLOSE, 0, 0) };
+        assert_ne!(posted, 0, "WM_CLOSE was not posted");
+    };
+    close(first);
+    example.told_within_ten_seconds("window 0 closed", "the first window was not closed");
+    close(second);
     let (success, _) = example.ended();
     assert!(success, "the example did not end with success");
 }

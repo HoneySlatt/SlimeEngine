@@ -5,12 +5,12 @@
 //! A window holds its signal while one reason at least hides it: minimized, cloaked (on another
 //! virtual desktop, or hidden by the shell), its session locked, its session's display off, other
 //! windows covering all of it, which the cover's thread computes (`super::cover`). Windows tells
-//! the first four apart: `WM_SIZE`, a WinEvent hook on the cloak's two events of the program's own
-//! windows, `WM_WTSSESSION_CHANGE`,
-//! and `PBT_POWERSETTINGCHANGE` of the session's display. The window is also registered for the
-//! suspend's and the resume's notices, which Modern Standby sends only to a window registered so.
-//! A registration that fails is logged, its reason then never heard; each is undone before the
-//! window goes, by [`Notices`]'s drop.
+//! the first four apart: `WM_SIZE`; one WinEvent hook of the run's on the cloak's two events of the
+//! program's own windows ([`CloakHook`]); `WM_WTSSESSION_CHANGE`; and `PBT_POWERSETTINGCHANGE` of
+//! the session's display. Each window is also registered for the suspend's and the resume's
+//! notices, which Modern Standby sends only to a window registered so. A registration that fails is
+//! logged, its reason then never heard; each window's are undone before it goes, by [`Notices`]'s
+//! drop, the hook by its own.
 
 use std::io;
 
@@ -125,23 +125,55 @@ pub(super) fn cloaked(hwnd: HWND) -> bool {
     dwm_attribute::<u32>(hwnd, DWMWA_CLOAKED).is_some_and(|cloak| cloak != 0)
 }
 
-/// The window's registrations for the system's notices, undone as they drop, before the window
-/// goes.
+/// The hook of the cloak's events of the program's own windows, undone as it drops.
+pub(super) struct CloakHook(HWINEVENTHOOK);
+
+impl CloakHook {
+    /// Hooks `cloak_changed` on the cloak's events of the program's own windows, which Windows then
+    /// calls on this thread, within its calls that read messages: the cloaks of other programs'
+    /// windows wake nothing. A failure is logged, and no cloak is then heard.
+    pub(super) fn hook(cloak_changed: WINEVENTPROC) -> Self {
+        // SAFETY: a callback of this program, out of context, which Windows calls on this thread,
+        // for the windows of this process.
+        let hook = unsafe {
+            SetWinEventHook(
+                EVENT_OBJECT_CLOAKED,
+                EVENT_OBJECT_UNCLOAKED,
+                std::ptr::null_mut(),
+                cloak_changed,
+                GetCurrentProcessId(),
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            )
+        };
+        if hook.is_null() {
+            tracing::warn!("the cloak's events are not hooked: a cloaked window holds no frame");
+        }
+        Self(hook)
+    }
+}
+
+impl Drop for CloakHook {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: the hook that `hook` made on this thread, undone once.
+            unsafe { UnhookWinEvent(self.0) };
+        }
+    }
+}
+
+/// A window's registrations for the system's notices, undone as they drop, before the window goes.
 pub(super) struct Notices {
     hwnd: HWND,
     suspends: HPOWERNOTIFY,
     display: HPOWERNOTIFY,
     session: bool,
-    cloak: HWINEVENTHOOK,
 }
 
 impl Notices {
     /// Registers `hwnd` for the suspend's and the resume's notices, its session's lock and its
-    /// display's state, and hooks `cloak_changed` on the cloak's events of the program's own
-    /// windows, which Windows then calls on this thread, within its calls that read messages: the
-    /// cloaks of other programs' windows wake nothing. Each failure is logged and leaves its notice
-    /// unheard.
-    pub(super) fn register(hwnd: HWND, cloak_changed: WINEVENTPROC) -> Self {
+    /// display's state. Each failure is logged and leaves its notice unheard.
+    pub(super) fn register(hwnd: HWND) -> Self {
         // SAFETY: the live window, which receives the notices as `WM_POWERBROADCAST`.
         let suspends =
             unsafe { RegisterSuspendResumeNotification(hwnd, DEVICE_NOTIFY_WINDOW_HANDLE) };
@@ -174,28 +206,11 @@ impl Notices {
                 "the session's lock is not registered: a locked session holds no frame"
             );
         }
-        // SAFETY: a callback of this program, out of context, which Windows calls on this thread,
-        // for the windows of this process.
-        let cloak = unsafe {
-            SetWinEventHook(
-                EVENT_OBJECT_CLOAKED,
-                EVENT_OBJECT_UNCLOAKED,
-                std::ptr::null_mut(),
-                cloak_changed,
-                GetCurrentProcessId(),
-                0,
-                WINEVENT_OUTOFCONTEXT,
-            )
-        };
-        if cloak.is_null() {
-            tracing::warn!("the cloak's events are not hooked: a cloaked window holds no frame");
-        }
         Self {
             hwnd,
             suspends,
             display,
             session,
-            cloak,
         }
     }
 }
@@ -204,9 +219,6 @@ impl Drop for Notices {
     fn drop(&mut self) {
         // SAFETY: what `register` made, on the window that still lives, each undone once.
         unsafe {
-            if !self.cloak.is_null() {
-                UnhookWinEvent(self.cloak);
-            }
             if self.session {
                 WTSUnRegisterSessionNotification(self.hwnd);
             }

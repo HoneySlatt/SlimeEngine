@@ -226,6 +226,18 @@ impl WindowId {
     pub fn next(self) -> Self {
         Self(self.0 + 1)
     }
+
+    /// The window's number, counted from 0 in the order that the layer names them.
+    #[cfg_attr(
+        not(windows),
+        allow(
+            dead_code,
+            reason = "Windows' layer carries a window's number in its messages"
+        )
+    )]
+    pub(crate) fn number(self) -> u64 {
+        self.0
+    }
 }
 
 /// What came since the host's last turn.
