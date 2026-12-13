@@ -3317,6 +3317,9 @@ The first part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-t
     secondary press on a button, the notifications, the palette and a dragged panel over the bar,
     a test that could not fail, a double click across a press elsewhere, a frame that the program
     removed, the window's place in Weston, and stale documents.
+  - Measured ([`measurements.md`](measurements.md#m6d7e2a-uwuis-bar-under-weston-and-mutter)): every
+    CI job within its 20 minutes; the bar's test in the series 10.9 s in Weston on Xvfb and in
+    Mutter.
   - Left for later ([`debt.md`](debt.md)): the shadow (M6d.7e2b), Windows (M6d.7e2c), the
     desktop's layout of buttons, Weston's window menu and cursor over the edges.
 

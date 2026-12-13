@@ -5431,6 +5431,43 @@ threads in 10 s while a window of the test's own beside it shows and hides every
 The cost of a walk among many windows is not measured: the runner's desktop holds few
 ([`debt.md`](debt.md)).
 
+## M6d.7e2a, uwui's bar under Weston and Mutter
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-12-13, on `e9d52623`, the
+milestone's last code: CI's run 49161285916 and Compositors' run 49161285899, green but for the
+link to this section, which this section adds. The milestone's first run, on `661c50b6`, failed:
+the X11 layer's test, which the workspace's commands do not build, did not compile, the style
+fixtures and the look's counters were not written again, and `windows (host)` failed at the rest
+of the covered window's test beside a blinking window ([`debt.md`](debt.md)).
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 7 min 46 s |
+| `check (headless)` | 13 min 39 s |
+| `check (windowed)` | 10 min 54 s |
+| `check (game)` | 9 min 25 s |
+| `check (gles)` | 3 min 17 s |
+| `windows (tests)` | 17 min 21 s |
+| `windows (render)` | 5 min 15 s |
+| `windows (game)` | 7 min 55 s |
+| `windows (host)` | 9 min 11 s |
+| `windows-release` | 17 min 14 s |
+| `compositors (sway)` | 14 min 13 s |
+| `compositors (weston)` | 15 min 34 s |
+| `compositors (mutter)` | 13 min 49 s |
+| `compositors (kwin)` | 17 min 19 s |
+| `compositors (x11)` | 15 min 56 s |
+
+Every job stays within its limit of 20 minutes. The bar's test in the series, the window moved,
+resized, maximized, restored, minimized, then closed by its bar in a second run, takes 10.9 s in
+Weston on Xvfb and 10.9 s in Mutter on CI's runner, 12.2 s and 11.2 s on the Deck; Weston's job
+also starts Xvfb and Weston again for it. The look's rules and icons of the bar add 162
+allocations to the reading of the look's documents, 3,538 against 3,376, and 112 to the frame of a
+change of look over the editor's 12,487 elements, 109,565 against 109,453
+([`benches/counters.txt`](../benches/counters.txt)). The frame's cost per frame, a root of six
+elements, and the bar's look at 4K are not measured: the shadow's milestone, M6d.7e2b, measures
+the frame at 4K.
+
 ## M6d.7e1b, several windows on Windows
 
 How long CI's jobs took, on GitHub's hosted runners, on 2026-12-13, on `36715e1e`, the
