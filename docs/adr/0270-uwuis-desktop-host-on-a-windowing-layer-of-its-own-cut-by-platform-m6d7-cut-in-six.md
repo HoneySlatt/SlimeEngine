@@ -12,7 +12,8 @@
   [0306](0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)
   (no lines of the log in a crash report while the host keeps no log); superseded in part by
   [0315](0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md)
-  (Linux's notice of a resume)
+  (Linux's notice of a resume) and [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md) (what
+  M6d.7e delivers)
 - Date: 2026-11-15
 
 ## Context

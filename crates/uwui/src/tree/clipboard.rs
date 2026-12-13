@@ -60,6 +60,27 @@ impl Clipboard {
         (write, reads)
     }
 
+    /// Forgets what waits for `target`, removed: its text to write and its fields' reads; the
+    /// program's reads asked there are told on `to`'s outputs instead, so that each is answered.
+    pub(super) fn forget(&mut self, target: TargetId, to: TargetId) {
+        self.write.retain(|(each, _)| *each != target);
+        self.awaited
+            .retain(|&(_, asker, each)| asker == Asker::Program || each != target);
+        for (_, asker, each) in &mut self.awaited {
+            if *each == target && *asker == Asker::Program {
+                *each = to;
+            }
+        }
+        let awaited = &self.awaited;
+        self.asked
+            .retain(|(read, _)| awaited.iter().any(|(each, _, _)| each == read));
+        for (_, each) in &mut self.asked {
+            if *each == target {
+                *each = to;
+            }
+        }
+    }
+
     /// Puts `text` to be written in `target`'s outputs, in place of what waited there.
     fn put(&mut self, target: TargetId, text: String) {
         self.write.retain(|(each, _)| *each != target);
@@ -85,7 +106,8 @@ impl Ui {
     /// target, where the person's gesture was ([`Ui::active_target`],
     /// [`Outputs::clipboard_write`](crate::host::Outputs::clipboard_write)).
     pub fn write_clipboard(&mut self, text: &str) {
-        self.clipboard.put(self.interaction.active, text.to_owned());
+        self.clipboard
+            .put(self.interaction.active(), text.to_owned());
     }
 
     /// Asks the host to read the clipboard for the program, as an editor's paste without a field
@@ -96,7 +118,7 @@ impl Ui {
     /// A read dropped past the 16 that wait at most reaches the program with no text; one that the
     /// host never answers waits until newer reads push it out.
     pub fn read_clipboard(&mut self) -> ReadId {
-        self.ask_read(Asker::Program, self.interaction.active)
+        self.ask_read(Asker::Program, self.interaction.active())
     }
 
     /// Asks a read for `asker` in `target`'s outputs; past [`AWAITED_READS`], the oldest is

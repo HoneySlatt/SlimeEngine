@@ -1466,6 +1466,10 @@ impl Ui {
     /// whose size is its target's ([`Ui::set_target_size`]). A key that an open root holds already
     /// is followed by `-2`, `-3` and on, a number by the next number free, so that each root's is
     /// its own.
+    ///
+    /// # Panics
+    ///
+    /// If `settings` names a target removed ([`Ui::remove_target`]).
     #[track_caller]
     pub fn add_root(
         &mut self,
@@ -1484,6 +1488,10 @@ impl Ui {
         settings: RootSettings,
         element: Element,
     ) -> ElementId {
+        assert!(
+            !self.interaction.is_removed(settings.target),
+            "a root added on a target removed"
+        );
         let key = self.free_root_key(key);
         let mut node = Node::new(key, element, settings.target);
         node.root = Some(settings);
@@ -1534,8 +1542,13 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `root` is not a root of this interface.
+    /// If `root` is not a root of this interface, or `settings` names a target removed
+    /// ([`Ui::remove_target`]).
     pub fn set_root(&mut self, root: ElementId, settings: RootSettings) {
+        assert!(
+            !self.interaction.is_removed(settings.target),
+            "a root moved to a target removed"
+        );
         let from = self
             .node(root)
             .and_then(|node| node.root)
@@ -1617,6 +1630,34 @@ impl Ui {
         self.forget_clock(id);
         self.free_subtree(id);
         self.forget(id);
+    }
+
+    /// Removes `target`, as its host lets its window go: the roots that stand on it go, the layers
+    /// over them first, as [`Ui::remove`] takes them, a field that holds what the user typed
+    /// committing it; what the interface keeps of the target goes, its input, its size, its frames'
+    /// record and what waits in its outputs, which a host reads before ([`Ui::outputs`]). The
+    /// program's reads of the clipboard asked there are told on the active target's outputs, and
+    /// its notifications move there. Once the active target is removed, the active one is the
+    /// latest active of those left.
+    ///
+    /// The target is refused from then on: an event there is not taken, a size or a time given
+    /// there changes nothing, its frame gives an empty list, and a root added or moved there
+    /// panics. A host never names it again; [`TargetId::MAIN`] may be removed as any other.
+    /// Nothing happens for a target removed already
+    /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+    pub fn remove_target(&mut self, target: TargetId) {
+        if self.interaction.is_removed(target) {
+            return;
+        }
+        // From the top, so that each layer goes before the root that it stands over.
+        for root in self.roots_on(target).into_iter().rev() {
+            self.remove(root);
+        }
+        self.interaction.remove(target);
+        self.frames.retain(|each| each.target != target);
+        let active = self.interaction.active();
+        self.clipboard.forget(target, active);
+        self.move_notices(target);
     }
 
     /// Builds the children of `parent` with `build`, unless they were built for `revision`
@@ -1991,12 +2032,15 @@ impl Ui {
     ///
     /// Only `target`'s roots are styled, stepped, laid out, drawn and gathered; what another
     /// target holds, its changes, its transitions and its waiting bars, waits for that target's
-    /// frame, which [`Ui::needs_frame`] asks for. The notifications, which stand on
-    /// [`TargetId::MAIN`], settle in its frame. A target that the interface does not know, or that
-    /// has no roots, gives an empty list
+    /// frame, which [`Ui::needs_frame`] asks for. The notifications on it settle in its frame. A
+    /// target that the interface does not know, that has no roots, or that was removed
+    /// ([`Ui::remove_target`]), gives an empty list
     /// (`docs/adr/0258-each-target-its-frame-and-its-time-a-change-asks-for-its-targets-frame.md`).
     pub fn frame(&mut self, target: TargetId) -> (DisplayList, FrameStats) {
         let t = target;
+        if self.interaction.is_removed(t) {
+            return (DisplayList::default(), FrameStats::default());
+        }
         let mut stats = FrameStats {
             built: std::mem::take(&mut self.built),
             elements: self.len(),
@@ -2025,9 +2069,7 @@ impl Ui {
         // The pointer resting long enough shows a tooltip or opens a submenu; notifications whose
         // time ended go.
         self.settle_rest(t);
-        if t == TargetId::MAIN {
-            self.settle_notices();
-        }
+        self.settle_notices(t);
         self.settle_palette(t);
         self.settle_picker(t);
         // Layers take their surface from the root that they stand over, those whose anchor went
@@ -2760,7 +2802,7 @@ impl Ui {
     /// The target whose input `id` follows: its own, or the active target for an element that is
     /// in no root, whose input changes nothing.
     pub(crate) fn input_target(&self, id: ElementId) -> TargetId {
-        self.target_of(id).unwrap_or(self.interaction.active)
+        self.target_of(id).unwrap_or(self.interaction.active())
     }
 
     /// The target that the root `root` draws on; [`TargetId::MAIN`] for an id that names no root.
