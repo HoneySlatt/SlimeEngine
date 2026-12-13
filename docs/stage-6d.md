@@ -221,10 +221,12 @@ in git.
   [M6d.7c2](#m6d7c2--windows-keyboard-focus-and-touch), on 2026-12-12; then M6d.7c3, cut in three on
   2026-12-12 ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)): done,
   [M6d.7c3a](#m6d7c3a--a-windows-life-on-windows), on 2026-12-12, and
-  [M6d.7c4](#m6d7c4--a-window-covered-by-others-on-windows), on 2026-12-13; next,
-  [M6d.7e](#m6d7e--decorations-drawn-by-uwui-and-several-windows), before
+  [M6d.7c4](#m6d7c4--a-window-covered-by-others-on-windows), on 2026-12-13; then M6d.7e, before
   [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), which waits for the Windows virtual machine,
-  the owner's choice of 2026-12-13.
+  the owner's choice of 2026-12-13, cut in three that day ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
+  [M6d.7e1a](#m6d7e1a--several-windows-on-linux) done on 2026-12-13, then
+  [M6d.7e1b](#m6d7e1b--several-windows-on-windows) and
+  [M6d.7e2](#m6d7e2--uwuis-bar).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
   ([ADR-0190](adr/0190-uwuis-requirements.md),
@@ -3129,7 +3131,7 @@ The fifth part of M6d.7c ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-wind
     every CI job within 20 minutes.
   - Left for later ([`debt.md`](debt.md)): a window seen through a translucent window that Windows
     calls opaque, or captured by another program, held; the shell's classes and a borderless
-    game, by hand; the walk's cost among many windows; one thread per window until M6d.7e.
+    game, by hand; the walk's cost among many windows; one thread per window until M6d.7e1b.
 
 ### M6d.7d — macOS
 
@@ -3156,7 +3158,90 @@ The sixth part of M6d.7 ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-l
   ([`debt.md`](debt.md)).
 - **Done when.** A window under Weston and Mutter moves, resizes, minimizes, maximizes and closes
   by its bar; CI is green.
+- **Cut in three** at its start, on 2026-12-13 ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)), the owner's choices after a challenge
+  of the design: several windows on Linux, then on Windows, then uwui's bar. macOS's bar comes with
+  its layer at M6d.7d; a layer's own target, a menu or a tooltip in a window of its own, waits for
+  its reader. The run ends with its last window, a termination signal is asked once of the
+  application for every window, and new notifications show on the active window.
 
+### M6d.7e1a — Several windows on Linux
+
+The first part of M6d.7e ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)). It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** A program on uwui's desktop host opens several windows on Wayland and X11.
+- **Crates.** `uwui`; `uwui-windowing`; `uwui-desktop`, its examples and its tests.
+- **Delivers.** A target removed from uwui and refused from then on, the active target and the
+  notifications moved to one left; the layer's API for several windows, each opened without
+  waiting for another's round trip, each closed after the host's call that closes it, in Win32's
+  and AppKit's own loops as in the layer's; the host's windows, each a target, a surface on one
+  device that holds no window, its pacing and its budget, the application told each window that
+  closes, the run ended by the last, a termination asked once; Wayland's and X11's layers with
+  several windows; Wayland's outputs and seats followed, the display's period from the output that
+  an image was in step with; the trace by window. Windows keeps one window.
+- **Done when.** Under Weston, sway, KWin, Mutter and Xvfb, the example opens a second window,
+  both at rest; the first closed, the second goes on; a termination is asked once; the last window
+  closed ends the run; on Windows, a second window closes at once, the first going on; CI is
+  green.
+- **By hand.** On the owner's desktop: two windows of the example, the pointer, the keys and the
+  focus moving between them, one moved to a display of another scale, a display plugged during the
+  run; under Xwayland the same.
+- **Result.** Done on 2026-12-13
+  ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
+  - Designed first: the field surveyed (GPUI, Chromium, winit, Slint, GTK 4, SDL 3, the Wayland
+    protocol); the design challenged, which found the device kept on the first window's handles,
+    Windows' run held by its first window, `stop` after the targets went, removed targets made
+    again, and the notifications shown nowhere; four decisions put to the owner, the cut in two
+    then in three among them.
+  - uwui removes a target, refuses it from then on, and moves the active target and its
+    notifications to one left; each target has its own stack of notifications.
+  - `uwui-windowing` names its windows, each told opened before a turn and closing after the call
+    that closes it, from within Win32's loop too; Wayland's layer routes each event by surface and
+    follows its outputs and a seat; X11's follows the keyboard's focus window by window; Windows'
+    keeps one window, a second refused.
+  - `uwui-desktop`: one device without a window's handles, a surface, pacing, budget and trace's
+    tracks for each window, `Windows` and `App::window_closed`, the run ended by the last window,
+    a termination asked once.
+  - Tested: the core's order on a fake platform, uwui's removal, the protocol's and X11's
+    keyboard with two windows; two windows at rest, closed one by one, under Weston, sway, KWin,
+    Mutter and Xvfb in CI, and on the Deck in Weston and Xvfb; a second window refused on CI's
+    Windows runner.
+  - One closing review, three important findings, each proved by a test where it could be: the
+    modifiers and a dead key carried to the next window, the trace's tracks shared, the tests of
+    several windows missing; all fixed, with six smaller points.
+  - Measured ([`measurements.md`](measurements.md#m6d7e1a-several-windows-on-linux)): every CI job
+    within its time; the `rest` tests in Weston 70 s on the Deck, under their bound of 120 s.
+  - Left for later ([`debt.md`](debt.md)): one Wayland seat; several windows on one thread, their
+    memory and wakes not measured; Windows' several windows (M6d.7e1b); the Wayland objects that no
+    unit test makes.
+
+### M6d.7e1b — Several windows on Windows
+
+The second part of M6d.7e ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)). It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** A program on uwui's desktop host opens several windows on Windows.
+- **Delivers.** Windows' layer's state of the run apart from each window's; the waker's and the
+  deadline's messages on a window of messages alone that lives for the run; one thread of the
+  vertical blank for each display in use; one cover's thread for the process, which follows every
+  window of the host, the program's own windows among those that cover; the cloak's hook for every
+  window.
+- **Done when.** In CI on Windows, two windows draw while one is dragged; a wake and Ctrl+Break
+  still reach the program once its first window closed; each is held while covered, one cover's
+  thread for both; CI is green.
+- **By hand.** The Windows virtual machine: two windows on two displays of different rates and
+  scales.
+
+### M6d.7e2 — uwui's bar
+
+The third part of M6d.7e ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)). It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** A window has its bar wherever the compositor draws none.
+- **Delivers.** A bar, its title, buttons and edges drawn by uwui under Weston and Mutter, through
+  [ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)'s kinds of a
+  point; Windows' bar given a place in uwui's layout.
+- **Done when.** M6d.7e's "Done when"; CI is green.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility
 
