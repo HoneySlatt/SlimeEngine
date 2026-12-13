@@ -2306,8 +2306,8 @@ translation that knows Win32 by its numbers alone and that every platform tests,
 tells, then hands the message to Windows' own handling, which keeps Alt+F4 and Alt+Space's menu;
 touch and the pen come from pointer messages, which it answers so that Windows makes no mouse
 message of them ([ADR-0318](adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)).
-As the session ends, Windows sends the window `WM_ENDSESSION` and may end the process once it
-returns: the window's procedure calls the host through the lent host's other door,
+As the session ends, Windows sends each window `WM_ENDSESSION` and may end the process once it
+returns: the first window's procedure to get it calls the host through the lent host's other door,
 `Handler::session_ends`, where the host gives the application its `stop` and ends its crash record,
 then ends the process with the host's status, without `Handler::closing`; at an installer's end
 of the program, the run ends instead

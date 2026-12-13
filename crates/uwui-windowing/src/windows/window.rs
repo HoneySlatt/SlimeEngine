@@ -267,6 +267,10 @@ impl Window {
         let was = self.hiding.get();
         let now = was.with(reason, hides);
         self.hiding.set(now);
+        if !was.hides() && now.hides() && self.asked_after.take().is_some() {
+            // A refresh asked before it hid is not given: held as one asked while hidden.
+            self.signal_held.set(true);
+        }
         if was.hides() && !now.hides() && self.signal_held.take() {
             self.ask_refresh();
         }
@@ -661,7 +665,6 @@ impl Window {
             WM_INPUTLANGCHANGE => {
                 // Its parameter is the new layout, the thread's, which every window types with.
                 *self.run.layout.borrow_mut() = keyboard::table(lparam as HKL);
-                self.run.keys.borrow_mut().layout_changed();
                 None
             }
             // The swap chain draws all of the window: nothing to erase or paint.
@@ -819,7 +822,12 @@ impl Window {
                         (style & !(WS_OVERLAPPEDWINDOW as isize)) | WS_POPUP as isize,
                     );
                 }
-                self.fill_monitor(0);
+                // Not activated during a modal loop of the program's, which it would end.
+                self.fill_monitor(if self.run.in_modal() {
+                    SWP_NOACTIVATE
+                } else {
+                    0
+                });
             }
             (false, Some(restore)) => {
                 self.restore.set(None);

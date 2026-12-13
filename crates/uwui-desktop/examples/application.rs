@@ -494,7 +494,6 @@ impl Application {
     }
 }
 
-/// The main root's elements: its bar and its list.
 /// Builds another window's root, the window of `target`: its number, the bar of progress where
 /// `spinning`, and its button *Close*, which it answers.
 fn build_other(children: &mut Children<'_>, target: TargetId, spinning: bool) -> ElementId {
@@ -520,6 +519,7 @@ fn build_other(children: &mut Children<'_>, target: TargetId, spinning: bool) ->
     close.expect("the panel's children are added at once")
 }
 
+/// The main root's elements: its bar and its list.
 fn build(
     children: &mut Children<'_>,
     name: &str,

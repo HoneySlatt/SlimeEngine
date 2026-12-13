@@ -1,6 +1,7 @@
 # 0322. A Windows window covered by others: Chromium's rule, borderless displays, a net while held
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) (one cover's thread for the process)
 - Date: 2026-12-13
 
 ## Context

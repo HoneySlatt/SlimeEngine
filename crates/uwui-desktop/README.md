@@ -173,8 +173,11 @@ present in its trace, at rest again, the I-beam over its field; its right border
 drawn while the button is held, from within Win32's modal loop of the resize, down to its smallest
 size and no smaller; Ctrl+Break during such a drag ending the run, the button still held; closed
 by `WM_CLOSE`, as the close button asks, and by Ctrl+Break, each through its closing; its device
-then its surface lost, each drawn again, then at rest; a second window asked, which closes at once,
-the application told, the first at rest, then closed; the blank window's first frame in its trace,
+then its surface lost, each drawn again, then at rest; two windows at rest, the first closed, a
+command and Ctrl+Break still reaching the program; the second dragged by its title, both drawing
+while the button is held still, then closed within its drag, the first drawing on; both held under
+a window of the test's own, the first under the second, the second while minimized
+([ADR-0325](../../docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)); the blank window's first frame in its trace,
 then its end with status 0 when asked to close; the blank window opened with `--fullscreen`,
 covering its display without a frame; the field clicked, the window waited for until it holds
 the foreground, the keys `s` and `a` sent by scan codes, each let go however the test ends, and
