@@ -4404,5 +4404,6 @@ Not a milestone of uwui's alone: every ADR of the repository, between M6d.10a an
 - **Delivers.** As [ADR-0177](adr/0177-audits-and-releases.md) decides: its scope, a reviewing agent
   for each dimension, each finding verified and put to the owner; every budget measured again;
   the record, `docs/audits/<date>-stage-6d.md`; the fixes done or planned in
-  [`debt.md`](debt.md).
+  [`debt.md`](debt.md). A reading of the radar first, before the dependencies are updated
+  ([ADR-0323](adr/0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md)).
 - **Done when.** The record is written; the fixes that the owner chose are done; CI is green.
