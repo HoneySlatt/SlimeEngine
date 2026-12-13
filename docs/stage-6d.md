@@ -4148,8 +4148,15 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
     its scale at once. Yuna is asked to minimise and to open a headless seat's windows floating
     (`--floating`); the two `resized` scenarios are then written again for a resize that Yuna
     can give.
-  - Next: raise Yuna's pin in `flake.lock`, run the two checks again, measure CI's times, then
-    the closing review.
+  - Yuna's answer, designed by its ADR-0180 to ADR-0184 for its M2.6c, its command interface:
+    `yuna --headless --agent-seat --floating` prints `YUNA_SOCKET=<path>` after
+    `WAYLAND_DISPLAY=`; `yuna msg request` sizes a floating window (`set_floating_size`, in
+    logical pixels), minimises one, moves it to another output, and adds, removes or configures
+    an output; `yuna msg windows` and `outputs` list them; the fields' names are set by Yuna's
+    contract file. Yuna says when M2.6c reaches its `main`.
+  - Next, once it has: raise Yuna's pin in `flake.lock`; write `resized` and
+    `resized-while-submitting` again, the window sized by `yuna msg` rather than by an output at
+    scale 2; run `drive` and the three scenarios again; measure CI's times; the closing review.
   - CI's times before, on `main` on 2026-12-12: `windowed` 10.7 to 13.8 min, `game` 8.8 to
     13.4, `headless` 13.6 to 15.6, `lint` 8.2 to 11.0, `gles` 3.4 to 3.8. On the branch, Yuna's
     build kept: `windowed` 12.7 and `game` 13.5, each stopped by its last check, the one that
