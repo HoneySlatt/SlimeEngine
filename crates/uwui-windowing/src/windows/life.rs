@@ -102,19 +102,27 @@ pub(super) fn display_shown(setting: &POWERBROADCAST_SETTING) -> Option<bool> {
     Some(value != 0)
 }
 
-/// Whether `hwnd` is cloaked now: false where Windows does not say.
-pub(super) fn cloaked(hwnd: HWND) -> bool {
-    let mut cloak = 0u32;
-    // SAFETY: a live window, and a value of the attribute's own size, which the call fills.
+/// DWM's attribute `attribute` of `hwnd`, a value of plain data of `T`'s size: none where DWM does
+/// not say, as of a window that went.
+pub(super) fn dwm_attribute<T: Copy + Default>(hwnd: HWND, attribute: i32) -> Option<T> {
+    let mut value = T::default();
+    // SAFETY: any window's handle, which DWM checks, and a value of plain data of the size given,
+    // which the call fills with any bytes that `T` may hold: the attributes read are integers and
+    // rectangles.
     let read = unsafe {
         DwmGetWindowAttribute(
             hwnd,
-            DWMWA_CLOAKED as u32,
-            std::ptr::addr_of_mut!(cloak).cast(),
-            size_of::<u32>() as u32,
+            attribute as u32,
+            (&raw mut value).cast(),
+            size_of::<T>() as u32,
         )
     };
-    read == 0 && cloak != 0
+    (read == 0).then_some(value)
+}
+
+/// Whether `hwnd` is cloaked now: false where Windows does not say.
+pub(super) fn cloaked(hwnd: HWND) -> bool {
+    dwm_attribute::<u32>(hwnd, DWMWA_CLOAKED).is_some_and(|cloak| cloak != 0)
 }
 
 /// The window's registrations for the system's notices, undone as they drop, before the window

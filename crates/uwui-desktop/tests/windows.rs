@@ -27,11 +27,13 @@
 //! marker left. Told as an installer's Restart Manager tells it, the end ends the run as a close
 //! does, without asking the application.
 //!
-//! Another lays a window of the test's own, opaque and topmost, over the spinning example: its
-//! frames stop; with a strip of it seen, they run; covered whole again, they stop; the cover made
-//! translucent, which Windows tells by no event, the walks made while the example is held find it
-//! seen; opaque again, hidden then shown, the cover stops its frames; hidden, it lets them run;
-//! shown, it stops them; closed, it lets them run.
+//! Another first shows and hides a window of the test's own beside the example at rest, which wakes
+//! none of its threads; then lays a window of the test's own, opaque and topmost, over the
+//! spinning example: its
+//! frames stop; with a strip of it seen, they run, sooner than the walks made while it is held would
+//! find it; covered whole again, they stop; the cover made translucent, which Windows tells by no
+//! event, those walks find it seen; opaque again, hidden then shown, the cover stops its frames;
+//! hidden, it lets them run, as soon; shown, it stops them; closed, it lets them run, as soon.
 //!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
@@ -101,7 +103,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetMessageW, HWND_TOPMOST,
     LWA_ALPHA, MSG, PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
     SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindow, WM_DESTROY, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ENDSESSION_CLOSEAPP, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, SMTO_ABORTIFHUNG,
@@ -1373,7 +1375,7 @@ impl Cover {
             // SAFETY: the class registered above, a name ended by a null, no parent nor menu.
             let window = unsafe {
                 CreateWindowExW(
-                    WS_EX_TOPMOST,
+                    WS_EX_TOPMOST | WS_EX_NOACTIVATE,
                     class.as_ptr(),
                     class.as_ptr(),
                     WS_OVERLAPPEDWINDOW | WS_VISIBLE,
@@ -1468,23 +1470,56 @@ impl Example {
         assert_eq!(drawn, 0, "the window drew {what}");
     }
 
-    /// Waits until it draws again, then counts [`SPINNING`] frames at least in [`COUNTED`], a
-    /// second after, those already on their way drawn: `what` lets it draw.
-    fn draws(&self, what: &str) {
+    /// Waits until it draws again, within `limit` where one is given, then counts [`SPINNING`]
+    /// frames at least in [`COUNTED`], a second after, those already on their way drawn: `what`
+    /// lets it draw.
+    fn draws(&self, what: &str, limit: Option<Duration>) {
         let before = self.frames();
         let took = self.drawn_after(before, what);
+        if let Some(limit) = limit {
+            assert!(took < limit, "the window drew again {took:?} after {what}");
+        }
         let drawn = self.frames_in(STILL, COUNTED);
         println!("covered: drawn again in {took:?}, {drawn} frames in {COUNTED:?} {what}");
         assert!(drawn >= SPINNING, "the window drew {drawn} frames {what}");
     }
 }
 
+/// How soon a covered window draws again once an event that Windows tells uncovers it: under the
+/// walks made while it is held, the first two seconds after, that a missed event leaves to.
+const EVENTS_TOLD: Duration = Duration::from_millis(1500);
+
 #[test]
 fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     let mut example = Example::start("covered", &["--commands"]);
     let window = window_of(example.pid());
-    if let Err(error) = example.settled() {
-        panic!("the example is not still after its start: {error}");
+    // At rest, its cover's thread hears no other program's windows: one of the test's own, beside
+    // it, shown and hidden again and again, wakes none of its threads.
+    let [left, top, right, _] = bounds(window);
+    let display = display_bounds(window);
+    let beside = if right + 200 <= display[2] {
+        [right + 20, top, right + 180, top + 160]
+    } else {
+        [left - 180, top, left - 20, top + 160]
+    };
+    let blinking = Cover::over(beside);
+    let rest = std::sync::atomic::AtomicBool::new(false);
+    let rested = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !rest.load(std::sync::atomic::Ordering::Relaxed) {
+                blinking.show(false);
+                std::thread::sleep(Duration::from_millis(250));
+                blinking.show(true);
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        });
+        let rested = example.at_rest();
+        rest.store(true, std::sync::atomic::Ordering::Relaxed);
+        rested
+    });
+    drop(blinking);
+    if let Err(error) = rested {
+        panic!("the example woke at rest while another window blinked: {error}");
     }
     let before = example.frames();
     example.command("spin", "spinning");
@@ -1500,23 +1535,23 @@ fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     let cover = Cover::over(whole);
     example.holds("under an opaque window");
     cover.place(all_but_a_strip);
-    example.draws("with a strip of it seen");
+    example.draws("with a strip of it seen", Some(EVENTS_TOLD));
     cover.place(whole);
     example.holds("covered again");
     // Made translucent, which Windows tells by no event: the walks made while it is held find it.
     cover.translucent(true);
-    example.draws("under a translucent window");
+    example.draws("under a translucent window", None);
     // Opaque again, hidden, then shown.
     cover.translucent(false);
     cover.show(false);
     cover.show(true);
     example.holds("under the window shown again");
     cover.show(false);
-    example.draws("once the window hid");
+    example.draws("once the window hid", Some(EVENTS_TOLD));
     cover.show(true);
     example.holds("under the window shown once more");
     drop(cover);
-    example.draws("once the window closed");
+    example.draws("once the window closed", Some(EVENTS_TOLD));
 
     example.close();
     let (success, _) = example.ended();

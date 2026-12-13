@@ -64,7 +64,7 @@ a half and a whole second after the hold, then every two seconds; each event's w
 series again. A missed event costs two seconds of a frozen image at most, for one walk every two
 seconds while an application that wants to draw is covered.
 
-**`UWUI_COVERED_DRAWS`**, set to anything but `0`, starts no thread: a covered window draws, the
+**`UWUI_COVERED_DRAWS`**, set to a value neither empty nor `0`, starts no thread: a covered window draws, the
 other reasons that hide it holding still. A person whom a wrong hold stops has a way out at once;
 the application's own choice waits for uwui's first stage.
 
@@ -75,8 +75,9 @@ the application's own choice waits for uwui's first stage.
   ask of the signal; the window holds its signal for a fifth reason, `Covered`. The thread ends
   before the window goes, and its end, a panic's too, leaves the window seen.
 - **The hooks live only while the host draws** and nothing else hides the window: set as the host
-  asks a frame, gone as the layer's wait blocks with no frame asked or held, or as another reason
-  hides the window. The verdict lives with them: at rest the window is seen, and the first walk of
+  asks a frame, gone as the layer waits with no frame asked or held and no deadline within a
+  second, or as another reason hides the window; frames drawn just in time, or on an interface's
+  timer as a caret's blink, keep the window watched across their waits. The verdict lives with them: at rest the window is seen, and the first walk of
   the next watch comes at once.
 - The hooks skip the program's own events. The window's own changes come from its procedure: its
   activation, a move, a size or a change of order (`WM_WINDOWPOSCHANGED`), the person moving or

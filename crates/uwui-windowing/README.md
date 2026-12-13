@@ -112,9 +112,9 @@ onto it.
   (`cover`) computes while the host draws, its hooks of other programs' window events gone at
   rest: it walks the windows above, each that covers by Chromium's rule, or a borderless window
   that fills its display, taking its frame from the window's client area within the displays;
-  holds once two walks a quarter second apart agree, releases at once on what can only uncover,
+  holds once two walks some time apart agree, releases at once on what can only uncover,
   walks again while held against a missed event, and answers seen where it cannot tell;
-  `UWUI_COVERED_DRAWS=1` starts no such thread ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
+  `UWUI_COVERED_DRAWS`, set neither empty nor `0`, starts no such thread ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
   The images' times come at M6d.7c3b.
 - Holds the rules of a window covered by others on Windows (`win32_cover`), which know Win32 by its
   numbers alone, so that every platform compiles and tests them: which windows cover, what is
