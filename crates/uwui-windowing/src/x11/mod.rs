@@ -1334,6 +1334,10 @@ impl running::Platform for Platform {
         let _ = self.connection.destroy_window(gone.window);
         let _ = self.connection.flush();
         self.keys.forget(window);
+        // XKB's notices stop with the last focus.
+        if self.keys.focused_window().is_none() {
+            let _ = self.keys.follow_state(&self.connection);
+        }
         self.inputs.retain(|(_, each, _)| *each != window);
         self.sized.retain(|(each, _)| *each != window);
     }

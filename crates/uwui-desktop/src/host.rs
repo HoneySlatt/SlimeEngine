@@ -99,7 +99,7 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     if crashes.is_some() {
         crash::install_hook();
     }
-    let opening = opening(first);
+    let opening = opening_of(first);
     let host = Host {
         waiting: Some(Unwound::new((look, windows, app))),
         session: None,
@@ -116,7 +116,7 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
 }
 
 /// How `window` opens, its settings' requests taken.
-fn opening(window: &mut Window) -> Opening {
+fn opening_of(window: &mut Window) -> Opening {
     let requests = window.take_requests();
     Opening {
         title: window.title().to_owned(),
@@ -639,7 +639,8 @@ impl<A: App> Host<A> {
                 return Ok(Control::Exit);
             };
             let shown = &mut self.windows[at];
-            if shown.surface.is_none() {
+            // Not sized yet, or closed in this turn: its surface goes at the layer's `closing`.
+            if shown.surface.is_none() || layer.raw_handles(shown.window).is_none() {
                 continue;
             }
             if let Some(remade) = shown.remake.next() {
@@ -695,39 +696,54 @@ impl<A: App> Host<A> {
         Ok(Control::Wait(deadline))
     }
 
-    /// Asks the layer for the windows that the application opened, and closes those that close
-    /// while another stays, each told to the application and its outputs served before its target
-    /// goes; a window that the layer cannot open closes as the application's own would.
+    /// Closes the windows that close while another stays, each told to the application and its
+    /// outputs served before its target goes, then asks the layer for the windows that the
+    /// application opened, those that `App::window_closed` opened among them; a window closed
+    /// before the platform sized it never reaches the platform, or, asked of it already, is
+    /// forgotten at once, since the layer tells no window closing that it never told opened. A
+    /// window that the layer cannot open closes as the application's own would.
     fn open_and_close(&mut self, layer: &mut Layer<'_>, now: Instant) {
-        let Some(session) = &mut self.session else {
-            return;
-        };
-        for target in session.windows.take_opening() {
-            let Some(window) = session.windows.get_mut(target) else {
-                continue;
+        loop {
+            let Some(session) = &mut self.session else {
+                return;
             };
-            match layer.open(opening(window)) {
-                Ok(window) => self.windows.push(Shown::new(window, target)),
-                Err(error) => {
-                    tracing::warn!(%error, target = target.0, "a window cannot open");
-                    session.window_failed(target);
+            let windows = &self.windows;
+            let closed = session.close_windows(|ui, target| {
+                if let Some(shown) = windows.iter().find(|shown| shown.target == target) {
+                    serve_outputs(ui, layer, shown.window, target, now);
+                }
+            });
+            for target in closed {
+                if let Some(at) = self.windows.iter().position(|shown| shown.target == target) {
+                    // Its surface goes at the layer's `closing`, before the window; one that the
+                    // platform never sized has none, and no `closing` comes.
+                    layer.close(self.windows[at].window);
+                    if self.windows[at].surface.is_none() {
+                        self.windows.remove(at);
+                    }
+                }
+                if let Some(trace) = &mut self.trace {
+                    trace.unanswered(target.0);
                 }
             }
-        }
-        let windows = &self.windows;
-        let closed = session.close_windows(|ui, target| {
-            if let Some(shown) = windows.iter().find(|shown| shown.target == target) {
-                serve_outputs(ui, layer, shown.window, target, now);
+            let opening = session.windows.take_opening();
+            // As the run ends, no window opens.
+            if opening.is_empty() || session.ending() {
+                return;
             }
-        });
-        for target in closed {
-            if let Some(shown) = self.windows.iter().find(|shown| shown.target == target) {
-                // Its surface goes at the layer's `closing`, before the window.
-                layer.close(shown.window);
+            for target in opening {
+                let Some(window) = session.windows.get_mut(target) else {
+                    continue;
+                };
+                match layer.open(opening_of(window)) {
+                    Ok(window) => self.windows.push(Shown::new(window, target)),
+                    Err(error) => {
+                        tracing::warn!(%error, target = target.0, "a window cannot open");
+                        session.window_failed(target);
+                    }
+                }
             }
-            if let Some(trace) = &mut self.trace {
-                trace.unanswered(target.0);
-            }
+            // A window that failed closes through the next round.
         }
     }
 

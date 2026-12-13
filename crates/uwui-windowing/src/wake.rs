@@ -1,6 +1,6 @@
 //! What other threads ask of the layer's loop, its wakes and its end: part of the layer's core.
 //!
-//! The waker that the host gives its interface ([`crate::Window::waker`]) and the handler of the
+//! The waker that the host gives its interface ([`crate::Layer::waker`]) and the handler of the
 //! termination signals, SIGTERM, SIGINT and SIGHUP, and on Windows the console's Ctrl+C and
 //! Ctrl+Break (`ctrlc`), set a flag and *notify* the loop once, the platform's way: an eventfd
 //! written on Linux, a message posted to the window on Windows. Wakes that come before the loop

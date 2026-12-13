@@ -4,7 +4,7 @@
 //! It connects to the compositor that `WAYLAND_DISPLAY` names, through libwayland's own display,
 //! loaded at run time, which Vulkan's driver shares: the driver commits the surface as the host
 //! presents each image. The host orders its own requests around those commits: the frame callback
-//! is asked just before each present ([`crate::Window::ask_signal`]), so that it rides on the
+//! is asked just before each present ([`crate::Layer::ask_signal`]), so that it rides on the
 //! commit that shows the image.
 //!
 //! - *The window*: an xdg-shell toplevel, its title, its app id, its minimum size, filling the

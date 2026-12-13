@@ -211,8 +211,8 @@ impl<A: App> Session<A> {
     /// Closes the windows that close after this step, while one stays: each taken from the windows,
     /// told to the application ([`App::window_closed`]), its outputs served by `serve`, then its
     /// target removed from the interface. The targets closed, which the host closes on the
-    /// platform, in their order. Nothing goes as the run ends, which closes every window whole
-    /// after [`stop`](Self::stop).
+    /// platform, in their order. Nothing goes as the run ends: the platform closes every window,
+    /// and [`stop`](Self::stop) then finds the interface whole, every window's target and roots.
     pub(crate) fn close_windows(
         &mut self,
         mut serve: impl FnMut(&mut Ui, TargetId),

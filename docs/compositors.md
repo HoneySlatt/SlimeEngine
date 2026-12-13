@@ -86,8 +86,10 @@ The rows:
   too while `xdotool` clicks, scrolls and types Shift over the root window, far from its own
   ([ADR-0313](adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
 - **uwui's host's period told**: the display's period that `wp_presentation` tells with the same
-  example's first image shown, in its log; where it tells none, the host measures the period from
-  the signals' gaps. On X11, Present tells the images shown where the driver presents through it,
+  example's first image shown, in its log; where it tells none, the host takes the current mode's
+  period of the output that the image was in step with, since M6d.7e1a, and where that output
+  tells none either, measures the period from the signals' gaps: the row tells the compositor's
+  presentation alone. On X11, Present tells the images shown where the driver presents through it,
   which lavapipe does not, and RandR the period, which Xvfb does not: the trace of the same run
   tells whether any showed
   ([ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
