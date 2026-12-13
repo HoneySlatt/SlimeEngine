@@ -49,7 +49,7 @@ use std::task::Waker;
 use std::time::Duration;
 
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle, XcbDisplayHandle, XcbWindowHandle};
-use slime_input::{ButtonState, CursorShape};
+use slime_input::{ButtonState, CursorShape, Pointer};
 use uwui_time::{EventTime, Instant};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::properties::{WmHints, WmSizeHints};
@@ -72,7 +72,7 @@ use crate::fingers::Fingers;
 use crate::wait::Waits;
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, Configured, Drawn, Error, Happened, Input, Opening, WindowHappened, WindowId,
+    Activation, Configured, Drawn, Edge, Error, Happened, Input, Opening, WindowHappened, WindowId,
     running,
 };
 
@@ -167,10 +167,10 @@ struct Window {
 impl Window {
     /// The window's size or state changed, at `scale`: the next image shows it.
     fn configured(&mut self, scale: f64) {
-        self.gathered.configured = Some(Configured {
-            size: self.size.map(|side| logical_of(side, scale)),
-            fullscreen: self.fullscreen,
-        });
+        self.gathered.configured = Some(Configured::drawn_by_platform(
+            self.size.map(|side| logical_of(side, scale)),
+            self.fullscreen,
+        ));
     }
 
     /// How the window draws now, at `scale`: its pixels.
@@ -1425,6 +1425,13 @@ impl running::Platform for Platform {
             window.cursors.show(connection, shape);
         }
     }
+
+    // The window manager draws the bar, and acts on its own: the host draws none on X11.
+    fn start_move(&mut self, _: WindowId, _: Pointer) {}
+    fn start_resize(&mut self, _: WindowId, _: Pointer, _: Edge) {}
+    fn show_menu(&mut self, _: WindowId, _: Pointer, _: [f32; 2]) {}
+    fn set_maximized(&mut self, _: WindowId, _: bool) {}
+    fn minimize(&mut self, _: WindowId) {}
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {
         let Some(window) = self.windows.iter_mut().find(|each| each.id == window) else {

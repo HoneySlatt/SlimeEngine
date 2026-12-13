@@ -26,9 +26,13 @@ onto it.
   (`Layer::close`), destroying it once that returns; as the run ends, `Handler::closing` for each
   window still open. The host answers each turn with a `Control`, when to call it again, and makes
   its requests on the `Layer`, window by window: the title, minimum size, fullscreen, activation,
-  cursor, and the platform's signal asked before each present, which numbers the window's image;
-  `Happened` tells the inputs in their order, each naming its window, and for each window when its
-  images showed (`Presentation`), with the display's period, where the platform says it.
+  cursor; where the host draws the bar, a move, a resize, the window's menu, a maximize and a
+  minimize, which X11's and Windows' layers leave, their system drawing the bar; and the platform's
+  signal asked before each present, which numbers the window's image;
+  `Happened` tells the inputs in their order, each naming its window, and for each window its size
+  and states as the platform configures it, who draws its bar and what the platform allows
+  (`Configured`), and when its images showed (`Presentation`), with the display's period, where
+  the platform says it.
 - Gives a person's input as `Input`, in the window's physical pixels: each pointer named, the mouse
   pointer 0, each finger of a touch screen a pointer of its own, named anew at each touch, a pen
   the mouse's pointer until uwui's first stage, on Windows from its own messages, on Linux where
@@ -57,7 +61,12 @@ onto it.
   is set (`wait`, `clock`), which X11's layer shares; a resume told once in `Happened::resumed`,
   with the time suspended, measured from the host's clock against one that stops in a suspend
   ([ADR-0315](../../docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
-  each window an xdg-shell toplevel, its bar through xdg-decoration where the compositor draws one;
+  each window an xdg-shell toplevel, its bar through xdg-decoration where the compositor draws one,
+  else the host's, whose height it adds to the window's sizes, so that they stay the content's; its
+  states and `wm_capabilities`, a size left to the window given back as it was last floating; a
+  move, a resize, the window's menu on the serial of the pointer's press on the window, the mouse's
+  last or a finger's touch, sent at once, a finger leaving as the compositor takes its touch; a
+  maximize and a minimize ([ADR-0326](../../docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md));
   each window's frame callback as its signal; when each image showed, through `wp_presentation`,
   its time placed on the host's clock from the compositor's (`clock`), the display's period the
   current mode's of the output that the image was in step with where the compositor tells none; the
@@ -152,8 +161,8 @@ key's ([`debt.md`](../../docs/debt.md)).
 
 ## Entry points
 
-`run`, `Handler`, `Layer`, `WindowId`, `Happened`, `WindowHappened`, `Input` and `Opening`: the
-crate's rustdoc.
+`run`, `Handler`, `Layer`, `WindowId`, `Happened`, `WindowHappened`, `Configured`, `Input`,
+`Edge` and `Opening`: the crate's rustdoc.
 
 ## Tests
 
@@ -167,6 +176,8 @@ keys that Windows tells by their release alone, text without a press, Alt+Space 
 focus, the modifiers, and the keys found up at a turn. On Linux, it runs the
 keyboard's, on layouts that libxkbcommon compiles from its rules, and the translation of the
 compositor's pointer, touch and keyboard events, without a compositor, each given to its window,
+a configure's states and the compositor's capabilities read, the serial of the press that a move
+or a resize names, a finger leaving as the compositor takes it,
 the pointer, the keyboard's focus and each finger following theirs, a window closed forgotten;
 X11's pointer, its wheel, keys, focus window by window, touch, scale, cursor's theme, its frames' signal and the display's period, without
 a server; the time suspended that tells a resume, and the kernel's notice armed, read from

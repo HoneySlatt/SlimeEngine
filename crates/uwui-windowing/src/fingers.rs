@@ -93,8 +93,8 @@ impl<K: Eq + Hash + Copy> Fingers<K> {
     /// The finger of `key` cancelled, as when another window takes it: it leaves without lifting,
     /// so that it presses nothing; nothing for a key that touches nothing.
     #[cfg_attr(
-        not(windows),
-        allow(dead_code, reason = "Linux's protocols cancel every finger at once")
+        not(any(windows, target_os = "linux")),
+        allow(dead_code, reason = "Windows' and Wayland's layers cancel one finger")
     )]
     pub(crate) fn cancel_one(&mut self, key: K) -> Option<Input> {
         let finger = self.named.remove(&key)?;

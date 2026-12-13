@@ -134,6 +134,11 @@ pub struct Opening {
     pub min_size: Option<[u32; 2]>,
     /// Whether it opens filling the screen, without borders.
     pub fullscreen: bool,
+    /// The height, in logical pixels, of the bar that the host draws itself where the platform
+    /// draws none, which the layer adds to `size` and `min_size` there, so that they stay the
+    /// content's on every platform: 0 for a host that draws none
+    /// (`docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md`).
+    pub bar: u32,
 }
 
 /// A person's input, in the window's physical pixels.
@@ -181,10 +186,106 @@ pub enum Input {
 /// The platform's choice of the window's size and states, which the next image shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Configured {
-    /// The window's size, in logical pixels.
+    /// The window's size, in logical pixels: the host's bar included where it draws one
+    /// ([`Configured::host_bar`]).
     pub size: [u32; 2],
     /// Whether it fills the screen.
     pub fullscreen: bool,
+    /// Whether it fills its display's work area.
+    pub maximized: bool,
+    /// The sides that touch another window or the display's side, by a tiling of the compositor's.
+    pub tiled: Tiled,
+    /// Whether it holds the system's focus, as the platform draws it.
+    pub active: bool,
+    /// Whether the host draws the window's bar, the platform drawing none: on Wayland, where the
+    /// compositor gives no xdg-decoration or leaves the window its own.
+    pub host_bar: bool,
+    /// What the platform does of the host's requests.
+    pub allows: Allows,
+}
+
+impl Configured {
+    /// The size and the state of fullscreen of a window whose bar the platform draws, X11's and
+    /// Windows': the platform tells nothing else that the host's bar would read.
+    #[cfg_attr(
+        not(any(target_os = "linux", windows)),
+        allow(dead_code, reason = "the layers of X11 and Windows make it")
+    )]
+    pub(crate) fn drawn_by_platform(size: [u32; 2], fullscreen: bool) -> Self {
+        Self {
+            size,
+            fullscreen,
+            maximized: false,
+            tiled: Tiled::default(),
+            active: true,
+            host_bar: false,
+            allows: Allows::ALL,
+        }
+    }
+}
+
+/// The sides of a window that touch another window or the display's side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_structs, reason = "a window has four sides")]
+pub struct Tiled {
+    /// The top side.
+    pub top: bool,
+    /// The bottom side.
+    pub bottom: bool,
+    /// The left side.
+    pub left: bool,
+    /// The right side.
+    pub right: bool,
+}
+
+/// What the platform does of the host's requests on a window: a platform that tells nothing does
+/// them all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::exhaustive_structs,
+    reason = "the requests that a platform may refuse"
+)]
+pub struct Allows {
+    /// [`Layer::minimize`].
+    pub minimize: bool,
+    /// [`Layer::set_maximized`].
+    pub maximize: bool,
+    /// [`Layer::show_menu`].
+    pub menu: bool,
+}
+
+impl Allows {
+    /// Every request.
+    pub const ALL: Self = Self {
+        minimize: true,
+        maximize: true,
+        menu: true,
+    };
+}
+
+/// An edge of a window, a side or a corner, by which [`Layer::start_resize`] resizes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::exhaustive_enums,
+    reason = "a rectangle has four sides and four corners"
+)]
+pub enum Edge {
+    /// The top side.
+    Top,
+    /// The bottom side.
+    Bottom,
+    /// The left side.
+    Left,
+    /// The right side.
+    Right,
+    /// The top left corner.
+    TopLeft,
+    /// The top right corner.
+    TopRight,
+    /// The bottom left corner.
+    BottomLeft,
+    /// The bottom right corner.
+    BottomRight,
 }
 
 /// How the window's images are drawn: their size in physical pixels, and the physical pixels per
@@ -455,6 +556,45 @@ impl Layer<'_> {
     pub fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
         if self.has(window) {
             self.platform.set_cursor(window, shape);
+        }
+    }
+
+    /// Moves `window` with `pointer`, whose button or finger holds it on the host's bar, until it
+    /// is let go: the platform takes the press, whose release the host then never sees; a finger
+    /// leaves at once ([`Input::PointerLeft`]). Nothing where the pointer holds nothing on the
+    /// window, or where the platform draws the bar, X11 and Windows.
+    pub fn start_move(&mut self, window: WindowId, pointer: Pointer) {
+        if self.has(window) {
+            self.platform.start_move(window, pointer);
+        }
+    }
+
+    /// Resizes `window` by `edge` with `pointer`, as [`Layer::start_move`] moves it.
+    pub fn start_resize(&mut self, window: WindowId, pointer: Pointer, edge: Edge) {
+        if self.has(window) {
+            self.platform.start_resize(window, pointer, edge);
+        }
+    }
+
+    /// Shows the platform's menu of `window` at `at`, in its physical pixels, where `pointer`
+    /// pressed; nothing where the platform gives none ([`Allows::menu`]).
+    pub fn show_menu(&mut self, window: WindowId, pointer: Pointer, at: [f32; 2]) {
+        if self.has(window) {
+            self.platform.show_menu(window, pointer, at);
+        }
+    }
+
+    /// Maximizes `window`, or restores it.
+    pub fn set_maximized(&mut self, window: WindowId, maximized: bool) {
+        if self.has(window) {
+            self.platform.set_maximized(window, maximized);
+        }
+    }
+
+    /// Minimizes `window`; the platform may not tell when it shows again.
+    pub fn minimize(&mut self, window: WindowId) {
+        if self.has(window) {
+            self.platform.minimize(window);
         }
     }
 

@@ -36,10 +36,10 @@ use std::task::Waker;
 use raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle,
 };
-use slime_input::CursorShape;
+use slime_input::{CursorShape, Pointer};
 use uwui_time::Instant;
 use wayland_client::globals::{GlobalList, registry_queue_init};
-use wayland_client::protocol::{wl_compositor, wl_surface};
+use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
 use wayland_client::{Connection, EventQueue, Proxy, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
@@ -55,7 +55,8 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 use crate::clock::{self, Suspends};
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, Configured, Drawn, Error, Happened, Opening, WindowHappened, WindowId, running,
+    Activation, Allows, Configured, Drawn, Edge, Error, Happened, Opening, WindowHappened,
+    WindowId, running,
 };
 
 use crate::wait::Waits;
@@ -169,6 +170,26 @@ impl Scale {
     }
 }
 
+/// `size` with the host's bar of `bar` logical pixels above it.
+fn with_bar([width, height]: [u32; 2], bar: u32) -> [u32; 2] {
+    [width, height.saturating_add(bar)]
+}
+
+/// xdg-shell's edge of `edge`.
+fn resize_edge(edge: Edge) -> xdg_toplevel::ResizeEdge {
+    use xdg_toplevel::ResizeEdge;
+    match edge {
+        Edge::Top => ResizeEdge::Top,
+        Edge::Bottom => ResizeEdge::Bottom,
+        Edge::Left => ResizeEdge::Left,
+        Edge::Right => ResizeEdge::Right,
+        Edge::TopLeft => ResizeEdge::TopLeft,
+        Edge::TopRight => ResizeEdge::TopRight,
+        Edge::BottomLeft => ResizeEdge::BottomLeft,
+        Edge::BottomRight => ResizeEdge::BottomRight,
+    }
+}
+
 /// A side in whole pixels, rounded half away from zero, one at least.
 fn pixels(side: f64) -> u32 {
     let side = side.round();
@@ -207,6 +228,16 @@ struct Window {
     sized: bool,
     /// The window's size in logical pixels, as the compositor last chose it.
     logical: [u32; 2],
+    /// Its size the last time that it neither filled its display nor was maximized or tiled, which
+    /// it takes again when the compositor leaves it its size, as it restores it.
+    floating: [u32; 2],
+    /// The size that the window opened at and the smallest that the host allows, the content's,
+    /// in logical pixels, to which the host's bar is added where it draws one.
+    content: ([u32; 2], Option<[u32; 2]>),
+    /// The height of the host's bar, in logical pixels, where it draws one ([`Opening::bar`]).
+    bar: u32,
+    /// Whether the host draws the window's bar, as the layer last applied it to its sizes.
+    host_bar: bool,
     /// The scale that the compositor prefers, and how the window draws now.
     scale: Scale,
     scaled: Scaled,
@@ -300,7 +331,7 @@ impl Platform {
             .bind(handle, 1..=6, ())
             .map_err(|cause| Error::new("the compositor gives no wl_compositor", cause))?;
         let base = globals
-            .bind(handle, 1..=6, ())
+            .bind(handle, 1..=7, ())
             .map_err(|cause| Error::new("the compositor gives no xdg_wm_base", cause))?;
         let decorations = globals.bind(handle, 1..=1, ()).ok();
         if decorations.is_none() {
@@ -355,7 +386,11 @@ impl Platform {
         let toplevel = xdg_surface.get_toplevel(handle, id);
         toplevel.set_title(opening.title.clone());
         toplevel.set_app_id(opening.app_id.clone());
-        let [width, height] = opening.min_size.unwrap_or([0, 0]);
+        // Without xdg-decoration, the host draws the bar; with it, the compositor says before
+        // the first configure, and the sizes follow then.
+        let host_bar = globals.decorations.is_none() && opening.bar > 0;
+        let bar = if host_bar { opening.bar } else { 0 };
+        let [width, height] = with_bar(opening.min_size.unwrap_or([0, 0]), bar);
         toplevel.set_min_size(side(width), side(height));
         if opening.fullscreen {
             toplevel.set_fullscreen(None);
@@ -378,14 +413,19 @@ impl Platform {
         objects.surface.commit();
         let scale = Scale::default();
         self.told.opened(id);
+        let logical = with_bar(opening.size, bar);
         self.windows.push(Window {
             id,
-            scaled: scale.drawn(opening.size, objects.fractional.is_some()),
+            scaled: scale.drawn(logical, objects.fractional.is_some()),
             objects,
             surface: pointer,
             app_id: opening.app_id,
             sized: false,
-            logical: opening.size,
+            logical,
+            floating: logical,
+            content: (opening.size, opening.min_size),
+            bar: opening.bar,
+            host_bar,
             scale,
             next_image: 0,
         });
@@ -394,6 +434,34 @@ impl Platform {
 
     fn window(&self, window: WindowId) -> Option<&Window> {
         self.windows.iter().find(|each| each.id == window)
+    }
+
+    /// `window`'s toplevel, the seat and the serial of `pointer`'s press on it, which a move, a
+    /// resize or the window's menu names; none without a press there, which the compositor would
+    /// refuse.
+    fn press_on(
+        &self,
+        window: WindowId,
+        pointer: Pointer,
+    ) -> Option<(xdg_toplevel::XdgToplevel, wl_seat::WlSeat, u32)> {
+        let serial = self.told.press_of(window, pointer)?;
+        let seat = self.told.seat.as_ref()?.proxy.clone();
+        let toplevel = self.window(window)?.objects.toplevel.clone();
+        Some((toplevel, seat, serial))
+    }
+
+    /// The compositor takes `pointer`'s press on `window`: the request goes at once, before the
+    /// press is let go, which would make the compositor refuse it, and a finger leaves the window.
+    fn press_taken(&mut self, window: WindowId, pointer: Pointer) {
+        self.flush();
+        self.told.press_taken(window, pointer, clock::now());
+    }
+
+    /// Sends what waits to the compositor now; a full socket sends it at the next wait.
+    fn flush(&self) {
+        if let Err(error) = self.connection.flush() {
+            tracing::debug!(%error, "a request waits for the next turn");
+        }
     }
 
     fn window_mut(&mut self, window: WindowId) -> Option<&mut Window> {
@@ -407,14 +475,51 @@ impl Platform {
         let Some(told) = self.told.window_mut(window.id) else {
             return WindowHappened::default();
         };
+        // Where the compositor gives no xdg-decoration, or leaves the window its own bar.
+        let host_bar = window.bar > 0
+            && told
+                .decorated
+                .map_or(window.objects.decoration.is_none(), |server| !server);
+        if host_bar != window.host_bar {
+            window.host_bar = host_bar;
+            let bar = if host_bar { window.bar } else { 0 };
+            let [width, height] = with_bar(window.content.1.unwrap_or([0, 0]), bar);
+            window
+                .objects
+                .toplevel
+                .set_min_size(side(width), side(height));
+            if !window.sized {
+                window.logical = with_bar(window.content.0, bar);
+                window.floating = window.logical;
+            }
+        }
+        let allows = told.allows.unwrap_or(Allows::ALL);
         let configured = told.configure.take().map(|configure| {
             window.objects.xdg_surface.ack_configure(configure.serial);
-            if let Some(size) = configure.size {
-                window.logical = size;
+            let toplevel = configure.toplevel;
+            let floating = !toplevel.fullscreen
+                && !toplevel.maximized
+                && toplevel.tiled == crate::Tiled::default();
+            match toplevel.size {
+                Some(size) => {
+                    window.logical = size;
+                    if floating {
+                        window.floating = size;
+                    }
+                }
+                // Left to the window, as it leaves a maximized or full screen state: the size
+                // that it had before.
+                None if floating => window.logical = window.floating,
+                None => {}
             }
             Configured {
                 size: window.logical,
-                fullscreen: configure.fullscreen,
+                fullscreen: toplevel.fullscreen,
+                maximized: toplevel.maximized,
+                tiled: toplevel.tiled,
+                active: toplevel.active,
+                host_bar,
+                allows,
             }
         });
         let fractional = told.fractional_scale;
@@ -620,10 +725,12 @@ impl running::Platform for Platform {
     /// The minimum size is the surface's state, which the next commit applies: an image must
     /// follow.
     fn set_min_size(&mut self, window: WindowId, size: Option<[u32; 2]>) -> bool {
-        let Some(window) = self.window(window) else {
+        let Some(window) = self.window_mut(window) else {
             return false;
         };
-        let [width, height] = size.unwrap_or([0, 0]);
+        window.content.1 = size;
+        let bar = if window.host_bar { window.bar } else { 0 };
+        let [width, height] = with_bar(size.unwrap_or([0, 0]), bar);
         window
             .objects
             .toplevel
@@ -644,6 +751,52 @@ impl running::Platform for Platform {
 
     fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
         self.told.cursor.set(window, shape);
+    }
+
+    fn start_move(&mut self, window: WindowId, pointer: Pointer) {
+        let Some((toplevel, seat, serial)) = self.press_on(window, pointer) else {
+            return;
+        };
+        toplevel._move(&seat, serial);
+        self.press_taken(window, pointer);
+    }
+
+    fn start_resize(&mut self, window: WindowId, pointer: Pointer, edge: Edge) {
+        let Some((toplevel, seat, serial)) = self.press_on(window, pointer) else {
+            return;
+        };
+        toplevel.resize(&seat, serial, resize_edge(edge));
+        self.press_taken(window, pointer);
+    }
+
+    fn show_menu(&mut self, window: WindowId, pointer: Pointer, [x, y]: [f32; 2]) {
+        let Some((toplevel, seat, serial)) = self.press_on(window, pointer) else {
+            return;
+        };
+        // In the surface's logical pixels.
+        let scale = self
+            .window(window)
+            .map_or(1.0, |window| window.scaled.scale);
+        let logical = |at: f32| (f64::from(at) / scale).round() as i32;
+        toplevel.show_window_menu(&seat, serial, logical(x), logical(y));
+        self.flush();
+    }
+
+    fn set_maximized(&mut self, window: WindowId, maximized: bool) {
+        let Some(window) = self.window(window) else {
+            return;
+        };
+        if maximized {
+            window.objects.toplevel.set_maximized();
+        } else {
+            window.objects.toplevel.unset_maximized();
+        }
+    }
+
+    fn minimize(&mut self, window: WindowId) {
+        if let Some(window) = self.window(window) {
+            window.objects.toplevel.set_minimized();
+        }
     }
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {

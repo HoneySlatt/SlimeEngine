@@ -40,7 +40,8 @@ A cell that starts with "—" is not observed: what it says comes from elsewhere
 | Game minimized | at rest | draws its frames | at rest | at rest | draws its frames |
 | Agents' sessions and rest | pass | pass | pass | pass | pass |
 | uwui's host at rest | pass | pass | pass | pass | pass |
-| uwui's host's bar | none, no protocol | the compositor's | the compositor's | none, no protocol | — no window manager under Xvfb |
+| uwui's host's bar | uwui's, no protocol | the compositor's | the compositor's | uwui's, no protocol | — no window manager under Xvfb |
+| uwui's host's bar's parts | moved, resized, maximized, restored, minimized, closed | not run, the compositor's | not run, the compositor's | moved, resized, maximized, restored, minimized, closed | — the window manager's |
 | uwui's host's period told | 4.167 ms | none, measured from the signals | 16.667 ms | 4.167 ms | none, measured from the signals |
 | uwui's host's keys | not run, no input | typed | typed | typed | typed |
 | uwui's host's cursor | not run, the pointer never entered | by shape | by shape | by shape | by shape |
@@ -81,10 +82,19 @@ The rows:
   an image presented and at rest after its start; where the compositor takes input, the pointer
   put on its button *Add*, whose hover draws frames, and at rest again; then ended by SIGTERM
   through its closing (its test `rest`); and whether the compositor took
-  `zxdg_toplevel_decoration_v1`'s server side, in its log written with `WAYLAND_DEBUG=client`.
+  `zxdg_toplevel_decoration_v1`'s server side, in its log written with `WAYLAND_DEBUG=client`,
+  else uwui draws the bar
+  ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
   Xvfb has no window manager, which would draw the bar on X11. On X11, the example stays at rest
   too while `xdotool` clicks, scrolls and types Shift over the root window, far from its own
   ([ADR-0313](adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
+- **uwui's host's bar's parts**: where uwui draws the bar and the compositor takes input, the
+  same example's window moved by its caption, resized by its bottom right corner, maximized and
+  restored, then minimized, by its buttons, each by the request that the compositor took, seen
+  from the window's place under the pointer and the size of its buffers; then a second run closed
+  by its button, which ends it with status 0 (its test `rest`). Headless Weston takes no input: the
+  row's run is in Weston again, on Xvfb through its X11 backend, whose window takes XTest's input;
+  the same shell and the same requests, another output.
 - **uwui's host's period told**: the display's period that `wp_presentation` tells with the same
   example's first image shown, in its log; where it tells none, the host takes the current mode's
   period of the output that the image was in step with, since M6d.7e1a, and where that output
@@ -117,8 +127,8 @@ The rows:
 
 ## What differs
 
-- **Decorations.** Weston and Mutter draw none: winit's are drawn, without a title; uwui's host
-  has no bar there until M6d.7e.
+- **Decorations.** Weston and Mutter draw none: winit's are drawn, without a title; uwui draws its
+  host's own bar there.
 - **Fractional scale.** Weston gives integer scales alone; sway, KWin and Mutter give fractional
   ones, which the engine reads.
 - **Clipboard.** Weston and Mutter give no protocol of the clipboard's managers: the engine opens
@@ -144,7 +154,8 @@ The rows:
 
 - Variable refresh rates: no headless compositor emulates one; they are checked by hand on the
   owner's displays (ADR-0195).
-- Weston's input: Weston takes none, so its cursor and its clipboard's round trip do not run.
+- Headless Weston's input: Weston takes none, so its cursor and its clipboard's round trip do not
+  run; uwui's bar runs in Weston on Xvfb instead.
 - On X11, decorations, a window manager's minimizing and its cursors: Xvfb runs no window manager.
 - KWin at 240 Hz, which its virtual output does not give.
 - Windows and macOS, checked by hand in their virtual machines.

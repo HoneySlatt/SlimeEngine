@@ -93,7 +93,7 @@ use std::task::Waker;
 use raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle,
 };
-use slime_input::CursorShape;
+use slime_input::{CursorShape, Pointer};
 use uwui_time::{EventTime, Instant};
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
@@ -111,10 +111,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
     DispatchMessageW, ENDSESSION_CLOSEAPP, EndMenu, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO,
     FlashWindowEx, GWLP_USERDATA, GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE, IDC_ARROW,
-    IDC_IBEAM, IDC_SIZENS, IDC_SIZEWE, LoadCursorW, MSG, MWMO_INPUTAVAILABLE,
-    MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW, QS_ALLINPUT,
-    RegisterClassExW, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME, SW_SHOWDEFAULT, SW_SHOWNA,
-    SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor,
+    IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, LoadCursorW, MSG,
+    MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW,
+    QS_ALLINPUT, RegisterClassExW, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME, SW_SHOWDEFAULT,
+    SW_SHOWNA, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor,
     SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
     TranslateMessage, UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY,
     WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
@@ -131,7 +131,7 @@ use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::win32_cover as rules;
 use crate::win32_keys::{Keys, Layout, Stamp};
-use crate::{Activation, Control, Drawn, Error, Happened, Input, Opening, WindowId};
+use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, WindowId};
 
 /// The layer's own messages, all posted to its window of messages: another thread woke the loop
 /// (no parameter), a display's refresh came (the display's number, the refresh's count), the
@@ -1139,6 +1139,8 @@ impl running::Platform for View<'_> {
             CursorShape::Text => IDC_IBEAM,
             CursorShape::ResizeHorizontal => IDC_SIZEWE,
             CursorShape::ResizeVertical => IDC_SIZENS,
+            CursorShape::ResizeDiagonalDown => IDC_SIZENWSE,
+            CursorShape::ResizeDiagonalUp => IDC_SIZENESW,
             _ => IDC_ARROW,
         };
         // SAFETY: one of the system's cursors, which the call loads once and shares.
@@ -1152,6 +1154,14 @@ impl running::Platform for View<'_> {
             unsafe { SetCursor(cursor) };
         }
     }
+
+    // Windows draws the bar, and acts on its own, until the host's bar takes its place in the
+    // window (M6d.7e2c).
+    fn start_move(&mut self, _: WindowId, _: Pointer) {}
+    fn start_resize(&mut self, _: WindowId, _: Pointer, _: Edge) {}
+    fn show_menu(&mut self, _: WindowId, _: Pointer, _: [f32; 2]) {}
+    fn set_maximized(&mut self, _: WindowId, _: bool) {}
+    fn minimize(&mut self, _: WindowId) {}
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {
         self.0
@@ -1357,6 +1367,26 @@ impl running::Platform for Platform {
 
     fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
         View(&self.run).set_cursor(window, shape);
+    }
+
+    fn start_move(&mut self, window: WindowId, pointer: Pointer) {
+        View(&self.run).start_move(window, pointer);
+    }
+
+    fn start_resize(&mut self, window: WindowId, pointer: Pointer, edge: Edge) {
+        View(&self.run).start_resize(window, pointer, edge);
+    }
+
+    fn show_menu(&mut self, window: WindowId, pointer: Pointer, at: [f32; 2]) {
+        View(&self.run).show_menu(window, pointer, at);
+    }
+
+    fn set_maximized(&mut self, window: WindowId, maximized: bool) {
+        View(&self.run).set_maximized(window, maximized);
+    }
+
+    fn minimize(&mut self, window: WindowId) {
+        View(&self.run).minimize(window);
     }
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {

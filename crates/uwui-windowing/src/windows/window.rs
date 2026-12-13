@@ -347,10 +347,10 @@ impl Window {
         let size = pixels.map(|side| ((f64::from(side) / scale).round() as u32).max(1));
         let drawn = Drawn { pixels, scale };
         let mut told = self.told.borrow_mut();
-        told.configured = Some(Configured {
+        told.configured = Some(Configured::drawn_by_platform(
             size,
-            fullscreen: self.restore.get().is_some(),
-        });
+            self.restore.get().is_some(),
+        ));
         if self.drawn.get() != drawn {
             self.drawn.set(drawn);
             told.drawn = Some(drawn);

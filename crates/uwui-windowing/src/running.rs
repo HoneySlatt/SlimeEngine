@@ -22,11 +22,11 @@
 use std::task::Waker;
 
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
-use slime_input::CursorShape;
+use slime_input::{CursorShape, Pointer};
 use uwui_time::Instant;
 
 use crate::{
-    Activation, Control, Drawn, Error, Handler, Happened, Layer, Opening, Stopped, WindowId,
+    Activation, Control, Drawn, Edge, Error, Handler, Happened, Layer, Opening, Stopped, WindowId,
 };
 
 /// A platform's layer, its first window asked open: what the loop reads and waits for, and the
@@ -72,6 +72,16 @@ pub(crate) trait Platform {
     fn activate(&mut self, window: WindowId, activation: Activation);
 
     fn set_cursor(&mut self, window: WindowId, shape: CursorShape);
+    /// [`Layer::start_move`].
+    fn start_move(&mut self, window: WindowId, pointer: Pointer);
+    /// [`Layer::start_resize`].
+    fn start_resize(&mut self, window: WindowId, pointer: Pointer, edge: Edge);
+    /// [`Layer::show_menu`].
+    fn show_menu(&mut self, window: WindowId, pointer: Pointer, at: [f32; 2]);
+    /// [`Layer::set_maximized`].
+    fn set_maximized(&mut self, window: WindowId, maximized: bool);
+    /// [`Layer::minimize`].
+    fn minimize(&mut self, window: WindowId);
 
     /// Asks the signal for `window`'s image presented next: its number.
     fn ask_signal(&mut self, window: WindowId) -> u64;
@@ -335,6 +345,11 @@ mod tests {
         fn set_fullscreen(&mut self, _: WindowId, _: bool) {}
         fn activate(&mut self, _: WindowId, _: Activation) {}
         fn set_cursor(&mut self, _: WindowId, _: CursorShape) {}
+        fn start_move(&mut self, _: WindowId, _: Pointer) {}
+        fn start_resize(&mut self, _: WindowId, _: Pointer, _: Edge) {}
+        fn show_menu(&mut self, _: WindowId, _: Pointer, _: [f32; 2]) {}
+        fn set_maximized(&mut self, _: WindowId, _: bool) {}
+        fn minimize(&mut self, _: WindowId) {}
         fn ask_signal(&mut self, _: WindowId) -> u64 {
             0
         }
@@ -388,6 +403,7 @@ mod tests {
                 size: [1, 1],
                 min_size: None,
                 fullscreen: false,
+                bar: 0,
             };
             match (self.does, self.turns) {
                 (Does::End, 2) | (Does::Several, 4) => Control::Exit,
