@@ -5431,6 +5431,43 @@ threads in 10 s while a window of the test's own beside it shows and hides every
 The cost of a walk among many windows is not measured: the runner's desktop holds few
 ([`debt.md`](debt.md)).
 
+## M6d.7e1b, several windows on Windows
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-12-13, on `36715e1e`, the
+milestone's last code: CI's run 49112117355 and Compositors' run 49112117390, green but for the
+link to this section, which this section adds. The milestone's first run, on `6bcdc8ed`, failed in
+`windows (host)` at the rest of the covered window's test, beside a blinking window, and passed when
+run again ([`debt.md`](debt.md)).
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 43 s |
+| `check (headless)` | 12 min 52 s |
+| `check (windowed)` | 10 min 10 s |
+| `check (game)` | 11 min 36 s |
+| `check (gles)` | 3 min 11 s |
+| `windows (tests)` | 14 min 19 s |
+| `windows (render)` | 7 min 24 s |
+| `windows (game)` | 7 min 33 s |
+| `windows (host)` | 8 min 53 s |
+| `windows-release` | 15 min 50 s |
+| `compositors (sway)` | 15 min 28 s |
+| `compositors (weston)` | 16 min 52 s |
+| `compositors (mutter)` | 15 min 28 s |
+| `compositors (kwin)` | 13 min 3 s |
+| `compositors (x11)` | 15 min 58 s |
+
+Every job stays within its limit of 20 minutes. `windows (host)` took 8 min 53 s against 7 min 30 s
+at M6d.7e1a: its three tests of several windows, which replace one, take 60 s, 22, 5 and 33 s, nearly all
+their rests watched and their frames counted.
+
+On CI's runner, under WARP: two windows, the second dragged by its title, the button held still,
+drew 3 and 2 frames while the test counted, all its windows' turns from the window of messages;
+both covered by a window of the test's own drew again 55 ms after it closed; the first, covered by
+the second, drew again 291 and 311 ms after the second moved away, on two runs; the second,
+minimized, drew none in 2 s beside the first. The memory and the wakes of several windows that
+move, on Windows as on Linux, are not measured ([`debt.md`](debt.md)).
+
 ## M6d.7e1a, several windows on Linux
 
 How long CI's jobs took, on GitHub's hosted runners, on 2026-12-13, on `3491c40a`, the
