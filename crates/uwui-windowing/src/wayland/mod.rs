@@ -39,7 +39,7 @@ use raw_window_handle::{
 use slime_input::CursorShape;
 use uwui_time::Instant;
 use wayland_client::globals::{GlobalList, registry_queue_init};
-use wayland_client::protocol::{wl_compositor, wl_output, wl_seat, wl_surface};
+use wayland_client::protocol::{wl_compositor, wl_surface};
 use wayland_client::{Connection, EventQueue, Proxy, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
@@ -54,12 +54,48 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 
 use crate::clock::{self, Suspends};
 use crate::wake::{self, Asks};
-use crate::{Activation, Configured, Drawn, Error, Happened, Opening, running};
+use crate::{
+    Activation, Configured, Drawn, Error, Happened, Opening, WindowHappened, WindowId, running,
+};
 
 use crate::wait::Waits;
 use protocol::Told;
 
-/// The window's objects of the protocol.
+/// The globals that every window's objects are made from, bound once.
+struct Globals {
+    compositor: wl_compositor::WlCompositor,
+    base: xdg_wm_base::XdgWmBase,
+    decorations: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
+    /// The fractional scale's manager and the viewporter, where the compositor gives both.
+    fractional: Option<(
+        wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        wp_viewporter::WpViewporter,
+    )>,
+    activation: Option<xdg_activation_v1::XdgActivationV1>,
+    /// Where the compositor tells when each image showed.
+    presentation: Option<wp_presentation::WpPresentation>,
+}
+
+impl Drop for Globals {
+    fn drop(&mut self) {
+        if let Some((manager, viewporter)) = self.fractional.take() {
+            manager.destroy();
+            viewporter.destroy();
+        }
+        if let Some(decorations) = self.decorations.take() {
+            decorations.destroy();
+        }
+        if let Some(activation) = self.activation.take() {
+            activation.destroy();
+        }
+        if let Some(presentation) = self.presentation.take() {
+            presentation.destroy();
+        }
+        self.base.destroy();
+    }
+}
+
+/// A window's objects of the protocol.
 struct Objects {
     surface: wl_surface::WlSurface,
     xdg_surface: xdg_surface::XdgSurface,
@@ -70,14 +106,6 @@ struct Objects {
         wp_fractional_scale_v1::WpFractionalScaleV1,
         wp_viewport::WpViewport,
     )>,
-    activation: Option<xdg_activation_v1::XdgActivationV1>,
-    /// Where the compositor tells when each image showed.
-    presentation: Option<wp_presentation::WpPresentation>,
-    seat: Option<wl_seat::WlSeat>,
-    // Kept so that their objects live as long as the window's.
-    _outputs: Vec<wl_output::WlOutput>,
-    _compositor: wl_compositor::WlCompositor,
-    _base: xdg_wm_base::XdgWmBase,
 }
 
 /// The scale that the window draws at, as the compositor last preferred it.
@@ -162,28 +190,21 @@ impl Drop for Objects {
             fractional.destroy();
             viewport.destroy();
         }
-        if let Some(presentation) = self.presentation.take() {
-            presentation.destroy();
-        }
         self.toplevel.destroy();
         self.xdg_surface.destroy();
         self.surface.destroy();
     }
 }
 
-/// The layer on Wayland: its connection, the window and its loop's state.
-pub(crate) struct Platform {
+/// A window of the layer.
+struct Window {
+    id: WindowId,
     objects: Objects,
-    told: Told,
-    queue: EventQueue<Told>,
-    handle: QueueHandle<Told>,
-    connection: Connection,
-    waits: Waits,
-    asks: Arc<Asks>,
-    suspends: Suspends,
+    /// The window's surface, which `objects` keeps live.
+    surface: NonNull<std::ffi::c_void>,
     app_id: String,
-    /// libwayland's display and the window's surface, which `connection` and `objects` keep live.
-    handles: (NonNull<std::ffi::c_void>, NonNull<std::ffi::c_void>),
+    /// Whether the compositor configured it once: the host is told it sized then.
+    sized: bool,
     /// The window's size in logical pixels, as the compositor last chose it.
     logical: [u32; 2],
     /// The scale that the compositor prefers, and how the window draws now.
@@ -193,48 +214,57 @@ pub(crate) struct Platform {
     next_image: u64,
 }
 
+/// The layer on Wayland: its connection, its windows and its loop's state.
+pub(crate) struct Platform {
+    /// Dropped first: their objects go before the globals that made them.
+    windows: Vec<Window>,
+    globals: Globals,
+    told: Told,
+    queue: EventQueue<Told>,
+    handle: QueueHandle<Told>,
+    connection: Connection,
+    waits: Waits,
+    asks: Arc<Asks>,
+    suspends: Suspends,
+    /// libwayland's display, which `connection` keeps live.
+    display: NonNull<std::ffi::c_void>,
+    /// The windows sized since the core last asked, with how each draws.
+    sized: Vec<(WindowId, Drawn)>,
+    /// The name of the next window opened.
+    next: WindowId,
+}
+
 impl Platform {
-    /// Connects to the compositor, opens the window of `opening`, waits for its first configure,
-    /// and sets the termination's handler: the platform, and how the window draws.
-    pub(crate) fn open(opening: Opening) -> Result<(Self, Drawn), Error> {
+    /// Connects to the compositor, opens the first window of `opening`, waits for its first
+    /// configure, and sets the termination's handler.
+    pub(crate) fn open(opening: Opening) -> Result<Self, Error> {
         let waits = Waits::new().map_err(|cause| Error::new("the loop's waits", cause))?;
         let asks = Asks::new(waits.notifier());
         let connection = Connection::connect_to_env()
             .map_err(|cause| Error::new("no Wayland compositor answers", cause))?;
-        let (globals, mut queue) = registry_queue_init::<Told>(&connection)
+        let (globals, queue) = registry_queue_init::<Told>(&connection)
             .map_err(|cause| Error::new("the compositor's globals", cause))?;
         let handle = queue.handle();
         let mut told = Told::new();
-        let objects = Self::window(&globals, &handle, &opening)?;
+        let bound = Self::globals(&globals, &handle)?;
         told.cursor.manager = globals.bind(&handle, 1..=1, ()).ok();
         if told.cursor.manager.is_none() {
             tracing::info!(
-                "the compositor gives no wp_cursor_shape_v1: its own cursor shows over the window"
+                "the compositor gives no wp_cursor_shape_v1: its own cursor shows over the windows"
             );
         }
-        activate_at_start(&objects);
-        // The first configure comes after the first commit, without an image; it is acknowledged
-        // at the first turn, whose image shows it.
-        objects.surface.commit();
-        while told.configure.is_none() {
-            queue
-                .blocking_dispatch(&mut told)
-                .map_err(|cause| Error::new("the compositor's first configure", cause))?;
-        }
-        let logical = told
-            .configure
-            .and_then(|configure| configure.size)
-            .unwrap_or(opening.size);
-        let scale = Scale::default();
-        let scaled = scale.drawn(logical, objects.fractional.is_some());
-        let display = NonNull::new(connection.backend().display_ptr().cast());
-        let surface = NonNull::new(objects.surface.id().as_ptr().cast());
-        let (Some(display), Some(surface)) = (display, surface) else {
-            return Err(Error("the window's surface has no object".to_owned()));
+        protocol::bind_globals(
+            &mut told,
+            globals.registry(),
+            &globals.contents().clone_list(),
+            &handle,
+        );
+        let Some(display) = NonNull::new(connection.backend().display_ptr().cast()) else {
+            return Err(Error("the compositor's display has no object".to_owned()));
         };
-        wake::on_termination(&asks);
-        let platform = Self {
-            objects,
+        let mut platform = Self {
+            windows: Vec::new(),
+            globals: bound,
             told,
             queue,
             handle,
@@ -242,76 +272,87 @@ impl Platform {
             waits,
             asks,
             suspends: Suspends::new(),
-            app_id: opening.app_id,
-            handles: (display, surface),
-            logical,
-            scale,
-            scaled,
-            next_image: 0,
+            display,
+            sized: Vec::new(),
+            next: WindowId::FIRST,
         };
-        Ok((platform, scaled.drawn()))
+        let first = platform.make_window(opening)?;
+        activate_at_start(&platform.globals, &platform.windows[0].objects);
+        // The first configure comes after the first commit, without an image; it is acknowledged
+        // at the first turn, whose image shows it. Nothing else waits on the first window.
+        while platform
+            .told
+            .window_mut(first)
+            .is_some_and(|told| told.configure.is_none())
+        {
+            platform
+                .queue
+                .blocking_dispatch(&mut platform.told)
+                .map_err(|cause| Error::new("the compositor's first configure", cause))?;
+        }
+        wake::on_termination(&platform.asks);
+        Ok(platform)
     }
 
-    /// Makes the window of `opening`, and asks for its bar.
-    fn window(
-        globals: &GlobalList,
-        handle: &QueueHandle<Told>,
-        opening: &Opening,
-    ) -> Result<Objects, Error> {
-        let compositor: wl_compositor::WlCompositor = globals
+    /// Binds the globals that the windows are made from.
+    fn globals(globals: &GlobalList, handle: &QueueHandle<Told>) -> Result<Globals, Error> {
+        let compositor = globals
             .bind(handle, 1..=6, ())
             .map_err(|cause| Error::new("the compositor gives no wl_compositor", cause))?;
-        let base: xdg_wm_base::XdgWmBase = globals
+        let base = globals
             .bind(handle, 1..=6, ())
             .map_err(|cause| Error::new("the compositor gives no xdg_wm_base", cause))?;
-        let seat: Option<wl_seat::WlSeat> = globals
-            .bind(handle, 5..=7, ())
-            .inspect_err(|error| tracing::warn!(%error, "no seat: the window takes no input"))
-            .ok();
-        let decorations: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1> =
-            globals.bind(handle, 1..=1, ()).ok();
+        let decorations = globals.bind(handle, 1..=1, ()).ok();
+        if decorations.is_none() {
+            tracing::info!("the compositor gives no xdg-decoration: the windows have no bar");
+        }
         let viewporter: Option<wp_viewporter::WpViewporter> = globals.bind(handle, 1..=1, ()).ok();
-        let fractional_manager: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1> =
+        let fractional: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1> =
             globals.bind(handle, 1..=1, ()).ok();
-        let activation: Option<xdg_activation_v1::XdgActivationV1> =
-            globals.bind(handle, 1..=1, ()).ok();
-        let presentation: Option<wp_presentation::WpPresentation> =
-            globals.bind(handle, 1..=2, ()).ok();
+        let fractional = match (fractional, viewporter) {
+            (Some(fractional), Some(viewporter)) => Some((fractional, viewporter)),
+            (fractional, viewporter) => {
+                if let Some(fractional) = fractional {
+                    fractional.destroy();
+                }
+                if let Some(viewporter) = viewporter {
+                    viewporter.destroy();
+                }
+                None
+            }
+        };
+        let presentation = globals.bind(handle, 1..=2, ()).ok();
         if presentation.is_none() {
             tracing::info!(
-                "the compositor gives no wp_presentation: the window's frames start on its signal, \
-                 their time on its grid"
+                "the compositor gives no wp_presentation: the windows' frames start on its \
+                 signal, their time on its grid"
             );
         }
-        // Each output's scale, which a compositor without a scale for the surface gives (version
-        // 2); outputs that come later are not followed.
-        let outputs: Vec<wl_output::WlOutput> = globals.contents().with_list(|list| {
-            list.iter()
-                .filter(|global| global.interface == "wl_output" && global.version >= 2)
-                .map(|global| {
-                    globals
-                        .registry()
-                        .bind(global.name, global.version.min(4), handle, ())
-                })
-                .collect()
-        });
-        let surface = compositor.create_surface(handle, ());
-        let fractional = match (&fractional_manager, &viewporter) {
-            (Some(manager), Some(viewporter)) => Some((
-                manager.get_fractional_scale(&surface, handle, ()),
+        Ok(Globals {
+            compositor,
+            base,
+            decorations,
+            fractional,
+            activation: globals.bind(handle, 1..=1, ()).ok(),
+            presentation,
+        })
+    }
+
+    /// Makes a window of `opening`, asks for its bar, and commits its surface, which the
+    /// compositor configures: its name.
+    fn make_window(&mut self, opening: Opening) -> Result<WindowId, Error> {
+        let id = self.next;
+        self.next = id.next();
+        let (globals, handle) = (&self.globals, &self.handle);
+        let surface = globals.compositor.create_surface(handle, id);
+        let fractional = globals.fractional.as_ref().map(|(manager, viewporter)| {
+            (
+                manager.get_fractional_scale(&surface, handle, id),
                 viewporter.get_viewport(&surface, handle, ()),
-            )),
-            _ => None,
-        };
-        // The managers are needed no more once their objects are made.
-        if let Some(manager) = fractional_manager {
-            manager.destroy();
-        }
-        if let Some(viewporter) = viewporter {
-            viewporter.destroy();
-        }
-        let xdg_surface = base.get_xdg_surface(&surface, handle, ());
-        let toplevel = xdg_surface.get_toplevel(handle, ());
+            )
+        });
+        let xdg_surface = globals.base.get_xdg_surface(&surface, handle, id);
+        let toplevel = xdg_surface.get_toplevel(handle, id);
         toplevel.set_title(opening.title.clone());
         toplevel.set_app_id(opening.app_id.clone());
         let [width, height] = opening.min_size.unwrap_or([0, 0]);
@@ -319,29 +360,96 @@ impl Platform {
         if opening.fullscreen {
             toplevel.set_fullscreen(None);
         }
-        let decoration = decorations.as_ref().map(|manager| {
-            let decoration = manager.get_toplevel_decoration(&toplevel, handle, ());
+        let decoration = globals.decorations.as_ref().map(|manager| {
+            let decoration = manager.get_toplevel_decoration(&toplevel, handle, id);
             decoration.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
             decoration
         });
-        if decoration.is_none() {
-            tracing::info!("the compositor gives no xdg-decoration: the window has no bar");
-        }
-        Ok(Objects {
+        let Some(pointer) = NonNull::new(surface.id().as_ptr().cast()) else {
+            return Err(Error("the window's surface has no object".to_owned()));
+        };
+        let objects = Objects {
             surface,
             xdg_surface,
             toplevel,
             decoration,
             fractional,
-            activation,
-            presentation,
-            seat,
-            _outputs: outputs,
-            _compositor: compositor,
-            _base: base,
-        })
+        };
+        objects.surface.commit();
+        let scale = Scale::default();
+        self.told.opened(id);
+        self.windows.push(Window {
+            id,
+            scaled: scale.drawn(opening.size, objects.fractional.is_some()),
+            objects,
+            surface: pointer,
+            app_id: opening.app_id,
+            sized: false,
+            logical: opening.size,
+            scale,
+            next_image: 0,
+        });
+        Ok(id)
     }
 
+    fn window(&self, window: WindowId) -> Option<&Window> {
+        self.windows.iter().find(|each| each.id == window)
+    }
+
+    fn window_mut(&mut self, window: WindowId) -> Option<&mut Window> {
+        self.windows.iter_mut().find(|each| each.id == window)
+    }
+
+    /// What came to `window`: its configure acknowledged, its scale applied to its surface, which
+    /// the next present's commit carries; the window told sized at its first configure.
+    fn window_happened(&mut self, at: usize) -> WindowHappened {
+        let window = &mut self.windows[at];
+        let Some(told) = self.told.window_mut(window.id) else {
+            return WindowHappened::default();
+        };
+        let configured = told.configure.take().map(|configure| {
+            window.objects.xdg_surface.ack_configure(configure.serial);
+            if let Some(size) = configure.size {
+                window.logical = size;
+            }
+            Configured {
+                size: window.logical,
+                fullscreen: configure.fullscreen,
+            }
+        });
+        let fractional = told.fractional_scale;
+        let mut happened = WindowHappened {
+            configured,
+            drawn: None,
+            close_asked: std::mem::take(&mut told.close),
+            signal: told.signal.take(),
+            presentations: std::mem::take(&mut told.presentations),
+            // The compositor keeps the window's image.
+            exposed: false,
+        };
+        let id = window.id;
+        window.scale = Scale {
+            fractional,
+            integer: self.told.integer_scale(id),
+        };
+        let window = &mut self.windows[at];
+        let rescaled = window.scale_surface();
+        if let Some(told) = self.told.window_mut(id) {
+            told.scale = window.scaled.scale;
+        }
+        if !window.sized {
+            if happened.configured.is_some() {
+                window.sized = true;
+                self.sized.push((id, window.scaled.drawn()));
+            }
+        } else if rescaled {
+            happened.drawn = Some(window.scaled.drawn());
+        }
+        happened
+    }
+}
+
+impl Window {
     /// Draws the window of its logical size at the scale that the compositor prefers: asks the
     /// surface's buffer scale or its viewport's destination, which the next present's commit
     /// carries. Whether anything changed.
@@ -368,15 +476,14 @@ impl Platform {
             }
         }
         self.scaled = scaled;
-        self.told.scale = scaled.scale;
         true
     }
 }
 
 impl running::Platform for Platform {
-    /// Reads what the compositor sent and what other threads asked since the last turn: the
-    /// configure acknowledged, the scale applied to the surface, which the next present's commit
-    /// carries.
+    /// Reads what the compositor sent and what other threads asked since the last turn: each
+    /// window's configure acknowledged, its scale applied to its surface, which the next present's
+    /// commit carries.
     fn happened(&mut self) -> Result<Happened, Error> {
         // Before the events are timed: their anchor is made again after a suspend.
         let resumed = self.suspends.resumed();
@@ -387,37 +494,39 @@ impl running::Platform for Platform {
             .dispatch_pending(&mut self.told)
             .map_err(|cause| Error::new("the connection to the compositor", cause))?;
         self.told.repeat(clock::now());
-        for token in std::mem::take(&mut self.told.tokens) {
-            if let Some(activation) = &self.objects.activation {
-                activation.activate(token, &self.objects.surface);
+        for (window, token) in std::mem::take(&mut self.told.tokens) {
+            if let (Some(activation), Some(window)) =
+                (&self.globals.activation, self.window(window))
+            {
+                activation.activate(token, &window.objects.surface);
             }
         }
-        let configured = self.told.configure.take().map(|configure| {
-            self.objects.xdg_surface.ack_configure(configure.serial);
-            if let Some(size) = configure.size {
-                self.logical = size;
+        let mut windows = Vec::new();
+        for at in 0..self.windows.len() {
+            let happened = self.window_happened(at);
+            let WindowHappened {
+                configured,
+                drawn,
+                close_asked,
+                signal,
+                presentations,
+                exposed,
+            } = &happened;
+            if configured.is_some()
+                || drawn.is_some()
+                || *close_asked
+                || signal.is_some()
+                || !presentations.is_empty()
+                || *exposed
+            {
+                windows.push((self.windows[at].id, happened));
             }
-            Configured {
-                size: self.logical,
-                fullscreen: configure.fullscreen,
-            }
-        });
-        self.scale = Scale {
-            fractional: self.told.fractional_scale,
-            integer: self.told.integer_scale(),
-        };
-        let drawn = self.scale_surface().then(|| self.scaled.drawn());
+        }
         Ok(Happened {
             inputs: std::mem::take(&mut self.told.inputs),
-            configured,
-            drawn,
-            close_asked: std::mem::take(&mut self.told.close),
+            windows,
             terminated: self.asks.take_terminated(),
             woken: self.asks.take_woken(),
-            signal: self.told.signal.take(),
-            presentations: std::mem::take(&mut self.told.presentations),
-            // The compositor keeps the window's image.
-            exposed: false,
             resumed,
         })
     }
@@ -463,14 +572,35 @@ impl running::Platform for Platform {
         Ok(running::Waited::Ready)
     }
 
-    /// The display's and the surface's pointers, which the platform keeps live until it is
-    /// dropped.
-    fn raw_handles(&self) -> (RawDisplayHandle, RawWindowHandle) {
-        let (display, surface) = self.handles;
-        (
-            RawDisplayHandle::Wayland(WaylandDisplayHandle::new(display)),
-            RawWindowHandle::Wayland(WaylandWindowHandle::new(surface)),
-        )
+    fn sized(&mut self) -> Vec<(WindowId, Drawn)> {
+        std::mem::take(&mut self.sized)
+    }
+
+    /// Makes the window and commits its surface: its first configure comes at a later turn, which
+    /// tells it sized.
+    fn open(&mut self, opening: Opening) -> Result<WindowId, Error> {
+        self.make_window(opening)
+    }
+
+    fn has(&self, window: WindowId) -> bool {
+        self.window(window).is_some()
+    }
+
+    fn destroy(&mut self, window: WindowId) {
+        self.told.closed(window);
+        self.sized.retain(|(each, _)| *each != window);
+        // Its objects go as it drops.
+        self.windows.retain(|each| each.id != window);
+    }
+
+    /// The display's and the window's surface's pointers, which the platform keeps live until the
+    /// window is destroyed.
+    fn raw_handles(&self, window: WindowId) -> Option<(RawDisplayHandle, RawWindowHandle)> {
+        let window = self.window(window)?;
+        Some((
+            RawDisplayHandle::Wayland(WaylandDisplayHandle::new(self.display)),
+            RawWindowHandle::Wayland(WaylandWindowHandle::new(window.surface)),
+        ))
     }
 
     fn now(&self) -> Instant {
@@ -481,38 +611,52 @@ impl running::Platform for Platform {
         self.asks.waker()
     }
 
-    fn set_title(&mut self, title: &str) {
-        self.objects.toplevel.set_title(title.to_owned());
+    fn set_title(&mut self, window: WindowId, title: &str) {
+        if let Some(window) = self.window(window) {
+            window.objects.toplevel.set_title(title.to_owned());
+        }
     }
 
     /// The minimum size is the surface's state, which the next commit applies: an image must
     /// follow.
-    fn set_min_size(&mut self, size: Option<[u32; 2]>) -> bool {
+    fn set_min_size(&mut self, window: WindowId, size: Option<[u32; 2]>) -> bool {
+        let Some(window) = self.window(window) else {
+            return false;
+        };
         let [width, height] = size.unwrap_or([0, 0]);
-        self.objects
+        window
+            .objects
             .toplevel
             .set_min_size(side(width), side(height));
         true
     }
 
-    fn set_fullscreen(&mut self, fullscreen: bool) {
+    fn set_fullscreen(&mut self, window: WindowId, fullscreen: bool) {
+        let Some(window) = self.window(window) else {
+            return;
+        };
         if fullscreen {
-            self.objects.toplevel.set_fullscreen(None);
+            window.objects.toplevel.set_fullscreen(None);
         } else {
-            self.objects.toplevel.unset_fullscreen();
+            window.objects.toplevel.unset_fullscreen();
         }
     }
 
-    fn set_cursor(&mut self, shape: CursorShape) {
-        self.told.cursor.set(shape);
+    fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
+        self.told.cursor.set(window, shape);
     }
 
-    fn ask_signal(&mut self) -> u64 {
-        let image = self.next_image;
-        self.next_image += 1;
-        self.objects.surface.frame(&self.handle, ());
-        if let Some(presentation) = &self.objects.presentation {
-            presentation.feedback(&self.objects.surface, &self.handle, image);
+    fn ask_signal(&mut self, window: WindowId) -> u64 {
+        let handle = self.handle.clone();
+        let presentation = self.globals.presentation.clone();
+        let Some(window) = self.window_mut(window) else {
+            return 0;
+        };
+        let image = window.next_image;
+        window.next_image += 1;
+        window.objects.surface.frame(&handle, window.id);
+        if let Some(presentation) = presentation {
+            presentation.feedback(&window.objects.surface, &handle, (window.id, image));
         }
         image
     }
@@ -520,25 +664,28 @@ impl running::Platform for Platform {
     /// Asks the compositor for a token that activates the window, which comes back to the loop
     /// (`Told::tokens`): bringing it to the front names the person's last press, asking for
     /// attention names none.
-    fn activate(&mut self, activation: Activation) {
-        let Some(manager) = &self.objects.activation else {
+    fn activate(&mut self, window: WindowId, activation: Activation) {
+        let Some(manager) = &self.globals.activation else {
             // Told once: the next requests do nothing as well.
             static TOLD: std::sync::Once = std::sync::Once::new();
             TOLD.call_once(|| {
                 tracing::info!(
-                    "the compositor gives no xdg_activation_v1: the window's requests do nothing"
+                    "the compositor gives no xdg_activation_v1: the windows' requests do nothing"
                 );
             });
             return;
         };
-        let token = manager.get_activation_token(&self.handle, ());
+        let Some(window) = self.window(window) else {
+            return;
+        };
+        let token = manager.get_activation_token(&self.handle, window.id);
         if activation == Activation::Front
-            && let (Some(serial), Some(seat)) = (self.told.serial, &self.objects.seat)
+            && let (Some(serial), Some(seat)) = (self.told.serial, &self.told.seat)
         {
-            token.set_serial(serial, seat);
+            token.set_serial(serial, &seat.proxy);
         }
-        token.set_app_id(self.app_id.clone());
-        token.set_surface(&self.objects.surface);
+        token.set_app_id(window.app_id.clone());
+        token.set_surface(&window.objects.surface);
         token.commit();
     }
 }
@@ -546,12 +693,12 @@ impl running::Platform for Platform {
 /// Activates the window with the token that started the program, if the environment holds one:
 /// the launcher that started it lets it take the focus so. The variable stays set: a token is
 /// spent once, so a program that the application starts in turn and that reads it is refused.
-fn activate_at_start(objects: &Objects) {
+fn activate_at_start(globals: &Globals, objects: &Objects) {
     let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
     if token.is_empty() {
         return;
     }
-    match &objects.activation {
+    match &globals.activation {
         Some(activation) => activation.activate(token, &objects.surface),
         None => tracing::info!(
             "the compositor gives no xdg_activation_v1: the start's token goes unused"

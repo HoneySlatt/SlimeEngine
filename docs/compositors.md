@@ -46,6 +46,7 @@ A cell that starts with "—" is not observed: what it says comes from elsewhere
 | uwui's host's cursor | not run, the pointer never entered | by shape | by shape | by shape | by shape |
 | uwui's host's scale | 2.0 | 1.5 | 1.5 | 1.5 | 1.5 |
 | uwui's host's losses | drawn again | drawn again | drawn again | drawn again | drawn again |
+| uwui's host's windows | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one |
 
 The rows:
 
@@ -106,6 +107,11 @@ The rows:
   given up, each followed by a new swap chain's image presented and the example at rest; then the
   fourth device lost ending it with status 1, the application stopped
   ([ADR-0305](adr/0305-uwuis-desktop-host-makes-its-device-and-surface-again-a-programs-images-made-again-from-their-source.md)).
+- **uwui's host's windows**: the same example opens a second window, both draw their first image
+  and rest; the first closes while the second goes on and settles; a third opens; a termination
+  signal is asked once for both, which end with the run; then the only window closed ends the run
+  with status 0
+  ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
 
 ## What differs
 

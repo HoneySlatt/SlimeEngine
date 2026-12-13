@@ -264,7 +264,7 @@ run timeout -k 10 300 cargo test --locked -p slime-mcp --test drive | tee "$work
 grep '^minimized: ' "$work/drive.txt" | sed 's/^minimized: /Game minimized: /' | tee -a "$observations"
 observe "Agents' sessions and rest" "pass"
 
-step "uwui's desktop host: an application on uwui alone, at rest, woken by the pointer, typed into, ended by a signal, its device and surface lost"
+step "uwui's desktop host: an application on uwui alone, at rest, woken by the pointer, typed into, ended by a signal, its device and surface lost, several windows"
 # Its own layers (ADR-0270, ADR-0311, ADR-0313): Wayland's, and X11's, whose window under Xvfb has
 # no window manager and takes the keys as the window under the pointer.
 # On Wayland, the test writes the example's protocol, logged with WAYLAND_DEBUG=client, on its
@@ -308,6 +308,13 @@ run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocap
     2>"$report/application-lost.log" | tee "$work/application-lost.txt" ||
     { cat "$report/application-lost.log"; exit 1; }
 observe "uwui's host's losses" "$(sed -n 's/^lost: //p' "$work/application-lost.txt")"
+# Several windows (ADR-0324): two at rest, the first closed while the second goes on, a third
+# opened, a termination signal asked once for both; then the last window closed ending the run.
+run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture \
+    --test-threads=1 --exact several_windows_rest_close_one_by_one_and_end_on_one_question \
+    the_last_window_closed_ends_the_run 2>"$report/application-windows.log" ||
+    { cat "$report/application-windows.log"; exit 1; }
+observe "uwui's host's windows" "two at rest, closed one by one"
 if [ "$name" = x11 ]; then
     # X11's layer as another client sees it: its fullscreen hint not taken for a window manager's
     # where none runs, believed where one does, its pings answered, its start told ended, its

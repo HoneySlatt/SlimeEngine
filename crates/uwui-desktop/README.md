@@ -1,6 +1,6 @@
 # uwui-desktop
 
-uwui's desktop host: an application on uwui alone, in a window of its own, its frames drawn on the
+uwui's desktop host: an application on uwui alone, in windows of its own, their frames drawn on the
 platform's signal and none at rest
 ([ADR-0270](../../docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
 [ADR-0271](../../docs/adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md)).
@@ -13,15 +13,23 @@ MIT OR Apache-2.0.
 
 - Gives an application one call, `run(look, window, app)`, which never returns
   ([ADR-0226](../../docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)):
-  the look first, its fonts, style sheets and themes; the window's settings; the application, an
-  `App`, whose `start` builds its roots and may fail, whose `step` runs after the events and before
-  each frame, whose `close_requested` keeps the window open or lets it close, and whose `stop`
-  runs as the run ends, after a failure of the host too, so that it may keep its work; never after
-  a panic, nor after a second termination signal, which ends the process at once. On Windows, the
-  session's end, a restart, a shutdown or a log-off, gives the application its `stop` with its
-  window still open, then ends the process, the application never dropped, the layer calling the
-  host for it (`Handler::session_ends`); an installer's end of the program ends the run as a close
-  allowed does ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
+  the look first, its fonts, style sheets and themes; the first window's settings; the
+  application, an `App`, whose `start` builds its roots and may fail, whose `step` runs after the
+  events and before the frames, whose `close_requested` keeps a window, or the whole program, open
+  or lets it close, whose `window_closed` tells it each window that closes during the run, before
+  its roots go, and whose `stop` runs as the run ends, after a failure of the host too, so that it
+  may keep its work; never after a panic, nor after a second termination signal, which ends the
+  process at once. Each call takes the application's `Windows`: each window shows one target of
+  the interface, the first `TargetId::MAIN`, each that `Windows::open` opens a new number, never
+  used again; as a window closes while another stays, its target goes from the interface
+  (`Ui::remove_target`). The run ends with its last window; a termination signal asks the
+  application once, for every window
+  ([ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
+  On Windows, the layer opens one window until M6d.7e1b: a second closes at once, which
+  `window_closed` tells. There, the session's end, a restart, a shutdown or a log-off, gives the
+  application its `stop` with its windows still open, then ends the process, the application never
+  dropped, the layer calling the host for it (`Handler::session_ends`); an installer's end of the
+  program ends the run as a close allowed does ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
 - Stands on a platform layer, `uwui-windowing`, which runs the platform's loop and calls the host
   back at each turn, and knows neither the interface nor the GPU
   ([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md),
@@ -48,9 +56,12 @@ MIT OR Apache-2.0.
     engine's, adapted
     ([ADR-0264](../../docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
     [ADR-0305](../../docs/adr/0305-uwuis-desktop-host-makes-its-device-and-surface-again-a-programs-images-made-again-from-their-source.md)):
-    a device replaced at once, a surface given up made again after a wait or at once when the
-    window changes; past the budgets, the run ends.
-  - `session`: the application's run, its interface and its window, in the order of its calls.
+    a device replaced at once, a surface given up made again after a wait or at once when its
+    window changes, each window's surface within a budget of its own; past the budgets, the run
+    ends.
+  - `session`: the application's run, its interface and its windows, in the order of its calls:
+    a close asked of a window or of the whole program, the windows that close while another stays
+    told and their targets removed, the run's end with the last.
   - `crash`: what it keeps of the runs that did not end well, in the application's crash
     directory under the user's state directory
     ([ADR-0306](../../docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)):
@@ -59,18 +70,21 @@ MIT OR Apache-2.0.
     the run did not end and tells; the hours of use, the runs and the crashes counted.
 - A panic in any call of its layer to it, the application's code, uwui's or its own, and in
   `stop`, is caught before it leaves the call: the application is called no more and never
-  dropped, the device and the window still let go of, and the process ends with `EXIT_PANICKED`
+  dropped, the device and the windows still let go of, and the process ends with `EXIT_PANICKED`
   ([ADR-0298](../../docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md)).
-- `host`, at each turn of the layer: a closing asked or a termination signal given to the
-  application; the window's size and scale given to the device; a resume told to the program,
-  logged and counted as asked from outside
+- `host`, at each turn of the layer: a closing asked of a window, or a termination signal, once
+  for every window, given to the application; each window's size and scale given to its surface; a
+  resume told to the program, logged and counted as asked from outside of every window
   ([ADR-0315](../../docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
-  the person's input given to the interface, the pointer's moves gathered, each event's time the
-  layer's; the application's step and its requests made of the window; a lost device replaced and
-  a surface given up made again, the window holding its frames meanwhile; a frame drawn when the
-  pacing says so, the platform's signal asked just before its present, and an image drawn in part
-  not presented, the frame drawn again after a wait that doubles.
-- Opens its own device (`gpu`) on the window's raw handles, with wgpu's hint
+  the person's input given to the interface on its window's target, each window's pointers' moves
+  gathered, each event's time the layer's; the application's step, once; the windows that it
+  opened asked of the layer, those that close told to it and closed; each window's requests made; a
+  lost device replaced and a surface given up made again, its window holding its frames meanwhile;
+  each window's frame drawn when its pacing says so, its work counted from its own draw, the
+  platform's signal asked just before its present, and an image drawn in part not presented, the
+  frame drawn again after a wait that doubles.
+- Opens its own device (`gpu`) on the first window's raw handles, which draws every window, each
+  window a surface of its own on it, with wgpu's hint
   `MemoryHints::MemoryUsage`, Direct3D 12 on Windows, as the engine's
   ([ADR-0317](../../docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)),
   where `WGPU_BACKEND` names no other, its shaders compiled there by the `dxcompiler.dll` beside
@@ -78,9 +92,11 @@ MIT OR Apache-2.0.
   adapter that uses the least power, no optional feature, Mailbox
   where the surface offers it and Fifo elsewhere, and draws each frame's display list with
   `uwui-render` into the window's image. A lost device is replaced through the same wgpu
-  instance, every object of the old one gone first.
-- Writes a trace of its frames, of when each image showed, of the frames that missed their
-  refresh, and of each input to present where `UWUI_TRACE` names a file
+  instance, every surface and every object of the old one gone first, each window's surface made
+  again on the new one.
+- Writes a trace of its windows' frames, of when each image showed, of the frames that missed
+  their refresh, and of each input to present, each event naming its window's target, where
+  `UWUI_TRACE` names a file
   (`trace`; its contract in `TRACE_ENV_VAR`'s rustdoc,
   [ADR-0307](../../docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)),
   which `scripts/host-cost.py` reads.
@@ -90,8 +106,9 @@ MIT OR Apache-2.0.
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
 (M6d.7c3b); macOS (M6d.7d), where `run` says that
-it has no layer and ends; a bar drawn by uwui where the compositor draws none, Weston and Mutter
-(M6d.7e); the clipboard, input methods and screen readers (M6d.8).
+it has no layer and ends; several windows on Windows (M6d.7e1b); a bar drawn by uwui where the
+compositor draws none, Weston and Mutter (M6d.7e2); the clipboard, input methods and screen readers
+(M6d.8).
 [`debt.md`](../../docs/debt.md) holds the rest.
 
 ## Entry points
@@ -99,8 +116,9 @@ it has no layer and ends; a bar drawn by uwui where the compositor draws none, W
 - `run(look, window, app)`, its exit statuses `EXIT_HOST_FAILED`, `EXIT_START_FAILED`,
   `EXIT_PANICKED` and `EXIT_TERMINATED`; its rustdoc says where the crash directory lies and what
   it holds.
-- `App`, `Close`; `Look`; `WindowSettings`, how the window opens and the application's version;
-  `Window`, its state and the
+- `App`, `Asked`, `Close`; `Look`; `WindowSettings`, how a window opens and the application's
+  version; `Windows`, the application's windows, which `open` opens; `Window`, a window's target,
+  its state and the
   application's requests, `bring_to_front` and `request_attention` among them, and the doors of
   the tests `lose_device` and `lose_surface`.
 - `examples/application.rs`: buttons, a field, a list and a dialog, at rest between inputs, which
@@ -108,8 +126,9 @@ it has no layer and ends; a bar drawn by uwui where the compositor draws none, W
   it, `F8` and `F9` ask for the front and for attention five seconds later, so that another
   program can be brought forward first, each written as the window asks, with the window's size
   and state once `F11` was pressed; with `--commands`, the losses, a panic, a window kept open, an
-  endless bar of progress (`spin`) and, on Windows, its window cloaked (`cloak`, `uncloak`) taken
-  on its standard input.
+  endless bar of progress (`spin`), another window opened (`window`) and a window closed
+  (`close <n>`), and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
+  input.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its
   window and presents it again at each input, and nothing at rest; it writes the same trace, with
   the host's `trace.rs`; with `--fullscreen`, it opens filling its display.
@@ -133,12 +152,15 @@ activation passed on. The fourth: a panic in its step ending the run with `EXIT_
 `stop` called nor the application dropped, its crash report written and its marker left; the next
 start finding that marker, then killed; the start after finding the killed run's, ending cleanly,
 and the tally counting three runs and two crashes. The fifth: a window kept open when asked to
-close, ended by a second termination signal with `EXIT_TERMINATED`. The last: the blank window's
-first image in its trace, then its end on SIGTERM with status 0. Each run has a state directory
-of its own, never the user's. `scripts/check.sh windowed` runs them in a headless Weston, and
-`scripts/compositors.sh` the first three in Weston, sway, KWin and Mutter, the third on an output
-at 1.5, at 2 in Weston, and the first two under Xvfb, where the window's images' presentations
-are not told
+close, ended by a second termination signal with `EXIT_TERMINATED`. Two more open several
+windows: a second window, both drawing their first image and at rest; the first closed while the
+second goes on and settles; a third opened; a termination signal asked once for both, the run
+ending; and the only window closed by the application, the run ending with status 0. The last:
+the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
+state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
+Weston, and `scripts/compositors.sh` the first three and the two of several windows in Weston,
+sway, KWin and Mutter, the third on an output at 1.5, at 2 in Weston, and the first two and the
+two of several windows under Xvfb, where the window's images' presentations are not told
 ([`compositors.md`](../../docs/compositors.md)). `scripts/check.sh lint` checks that its tree
 holds no engine crate but `slime-color` and `slime-input`, that no other crate of the workspace
 depends on it, that `uwui` pulls no windowing library nor wgpu, and that its platform layer
@@ -152,7 +174,8 @@ present in its trace, at rest again, the I-beam over its field; its right border
 drawn while the button is held, from within Win32's modal loop of the resize, down to its smallest
 size and no smaller; Ctrl+Break during such a drag ending the run, the button still held; closed
 by `WM_CLOSE`, as the close button asks, and by Ctrl+Break, each through its closing; its device
-then its surface lost, each drawn again, then at rest; the blank window's first frame in its trace,
+then its surface lost, each drawn again, then at rest; a second window asked, which closes at once,
+the application told, the first at rest, then closed; the blank window's first frame in its trace,
 then its end with status 0 when asked to close; the blank window opened with `--fullscreen`,
 covering its display without a frame; the field clicked, the window waited for until it holds
 the foreground, the keys `s` and `a` sent by scan codes, each let go however the test ends, and

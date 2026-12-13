@@ -1,14 +1,18 @@
 //! The run of a platform's layer, which every layer shares: the handler called back on the
-//! platform's window, and the order in which both are let go of. Part of the core, which knows no
+//! platform's windows, and the order in which they are let go of. Part of the core, which knows no
 //! platform: tested here on a fake one.
 //!
-//! The handler is dropped before the platform, so that what it made on the window's raw handles,
-//! a GPU's surface, goes before the window, a panic's unwinding included; [`Handler::closing`] is
-//! called once the window opened, however the run ends but by a panic or by the session's end that
-//! ends the process.
+//! Around each turn, the handler is told each window that the platform sized since, then turned,
+//! then told closing each window that it closed in those calls, which the platform then destroys:
+//! what it made on a window's raw handles, a GPU's surface, goes before the window
+//! (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+//! As the run ends, each window still open is told closing, and the handler is dropped before the
+//! platform, a panic's unwinding included; [`Handler::closing`] is called once for each window
+//! told opened, however the run ends but by a panic or by the session's end that ends the process.
 //!
 //! A platform whose system holds the thread in a loop of its own, as Win32 does while the person
-//! moves or resizes a window, turns the host from within its wait, through [`Turn`]
+//! moves or resizes a window, turns the host from within its wait, through [`Turn`], in the same
+//! order
 //! (`docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md`);
 //! one whose system ends the process as its session ends, as Windows does once the window answers
 //! `WM_ENDSESSION`, gives the host its last call from there too, [`Turn::session_ends`], and the
@@ -21,10 +25,12 @@ use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 use slime_input::CursorShape;
 use uwui_time::Instant;
 
-use crate::{Activation, Control, Drawn, Error, Handler, Happened, Window};
+use crate::{
+    Activation, Control, Drawn, Error, Handler, Happened, Layer, Opening, Stopped, WindowId,
+};
 
-/// A platform's layer, its window open: what the loop reads and waits for, and the requests that
-/// [`Window`] carries to it.
+/// A platform's layer, its first window asked open: what the loop reads and waits for, and the
+/// requests that [`Layer`] carries to it.
 pub(crate) trait Platform {
     /// What came since the last turn.
     fn happened(&mut self) -> Result<Happened, Error>;
@@ -34,8 +40,21 @@ pub(crate) trait Platform {
     /// whether one of those turns ended the run.
     fn wait(&mut self, deadline: Option<Instant>, host: &mut dyn Turn) -> Result<Waited, Error>;
 
-    /// The window's raw handles, live as long as the platform.
-    fn raw_handles(&self) -> (RawDisplayHandle, RawWindowHandle);
+    /// The windows that the platform sized since it was last asked, each once, in the order that
+    /// they opened, with how each draws: the first at the first call.
+    fn sized(&mut self) -> Vec<(WindowId, Drawn)>;
+
+    /// Opens a window: its name, the platform telling it sized later ([`Platform::sized`]).
+    fn open(&mut self, opening: Opening) -> Result<WindowId, Error>;
+
+    /// Whether `window` is open.
+    fn has(&self, window: WindowId) -> bool;
+
+    /// Destroys `window`, whose host let go of its handles.
+    fn destroy(&mut self, window: WindowId);
+
+    /// `window`'s raw handles, live until it is destroyed and as long as the platform.
+    fn raw_handles(&self, window: WindowId) -> Option<(RawDisplayHandle, RawWindowHandle)>;
 
     /// The host's clock now.
     fn now(&self) -> Instant;
@@ -43,22 +62,24 @@ pub(crate) trait Platform {
     /// A waker that turns the loop from any thread.
     fn waker(&self) -> Waker;
 
-    fn set_title(&mut self, title: &str);
+    fn set_title(&mut self, window: WindowId, title: &str);
 
     /// Whether an image must follow to apply it.
-    fn set_min_size(&mut self, size: Option<[u32; 2]>) -> bool;
+    fn set_min_size(&mut self, window: WindowId, size: Option<[u32; 2]>) -> bool;
 
-    fn set_fullscreen(&mut self, fullscreen: bool);
+    fn set_fullscreen(&mut self, window: WindowId, fullscreen: bool);
 
-    fn activate(&mut self, activation: Activation);
+    fn activate(&mut self, window: WindowId, activation: Activation);
 
-    fn set_cursor(&mut self, shape: CursorShape);
+    fn set_cursor(&mut self, window: WindowId, shape: CursorShape);
 
-    /// Asks the signal for the image presented next: its number.
-    fn ask_signal(&mut self) -> u64;
+    /// Asks the signal for `window`'s image presented next: its number.
+    fn ask_signal(&mut self, window: WindowId) -> u64;
 }
 
-/// The host, turned by a platform from within its wait: [`Handler::turn`].
+/// The host, turned by a platform from within its wait: its windows sized since told, the turn,
+/// then the windows that it closed let go of, as the loop does
+/// ([`Handler`]).
 pub(crate) trait Turn {
     #[cfg_attr(
         not(windows),
@@ -67,7 +88,7 @@ pub(crate) trait Turn {
             reason = "only Win32's modal loop turns the host from within the layer's wait"
         )
     )]
-    fn turn(&mut self, window: &mut Window<'_>, happened: Happened) -> Control;
+    fn turn(&mut self, platform: &mut dyn Platform, happened: Happened) -> Control;
 
     /// [`Handler::session_ends`].
     #[cfg_attr(
@@ -80,13 +101,66 @@ pub(crate) trait Turn {
     fn session_ends(&mut self) -> i32;
 }
 
-impl<H: Handler> Turn for H {
-    fn turn(&mut self, window: &mut Window<'_>, happened: Happened) -> Control {
-        Handler::turn(self, window, happened)
+/// A handler, and the windows that it was told opened and not yet closing.
+pub(crate) struct Host<H> {
+    handler: H,
+    opened: Vec<WindowId>,
+}
+
+impl<H: Handler> Turn for Host<H> {
+    fn turn(&mut self, platform: &mut dyn Platform, happened: Happened) -> Control {
+        let mut closes = Vec::new();
+        for (window, drawn) in platform.sized() {
+            if !platform.has(window) {
+                continue;
+            }
+            let opened = self.handler.opened(
+                &mut Layer {
+                    platform,
+                    closes: &mut closes,
+                },
+                window,
+                drawn,
+            );
+            self.opened.push(window);
+            if opened == Err(Stopped) {
+                self.close(platform, closes);
+                return Control::Exit;
+            }
+        }
+        let control = self.handler.turn(
+            &mut Layer {
+                platform,
+                closes: &mut closes,
+            },
+            happened,
+        );
+        self.close(platform, closes);
+        control
     }
 
     fn session_ends(&mut self) -> i32 {
-        Handler::session_ends(self)
+        self.handler.session_ends()
+    }
+}
+
+impl<H: Handler> Host<H> {
+    /// Closes `windows`, each told to the handler first if it was told opened.
+    fn close(&mut self, platform: &mut dyn Platform, windows: Vec<WindowId>) {
+        for window in windows {
+            if let Some(at) = self.opened.iter().position(|&each| each == window) {
+                self.opened.remove(at);
+                self.handler.closing(window);
+            }
+            platform.destroy(window);
+        }
+    }
+
+    /// The run ends: each window told opened is told closing, in the order that they opened.
+    fn closing_all(&mut self) {
+        for window in std::mem::take(&mut self.opened) {
+            self.handler.closing(window);
+        }
     }
 }
 
@@ -99,60 +173,51 @@ pub(crate) enum Waited {
     Ended,
 }
 
-/// Runs `handler` on the platform that `opened` gives, with how its window draws, until a turn
-/// ends the run or the platform fails; hands `handler` back with how the run ended.
+/// Runs `handler` on the platform that `opened` gives, until a turn ends the run or the platform
+/// fails; hands `handler` back with how the run ended.
 pub(crate) fn run<P: Platform, H: Handler>(
-    opened: Result<(P, Drawn), Error>,
+    opened: Result<P, Error>,
     handler: H,
 ) -> (H, Result<(), Error>) {
-    let (platform, drawn) = match opened {
-        Ok(opened) => opened,
+    let platform = match opened {
+        Ok(platform) => platform,
         Err(error) => return (handler, Err(error)),
     };
-    let mut running = Running { handler, platform };
-    let ran = running.run(drawn);
-    let Running { handler, platform } = running;
+    let mut running = Running {
+        host: Host {
+            handler,
+            opened: Vec::new(),
+        },
+        platform,
+    };
+    let ran = running.run();
+    let Running { host, platform } = running;
     drop(platform);
-    (handler, ran)
+    (host.handler, ran)
 }
 
-/// The handler and the window that it draws into, in the order that they are dropped.
+/// The host and the windows that it draws into, in the order that they are dropped.
 struct Running<H, P> {
-    handler: H,
+    host: Host<H>,
     platform: P,
 }
 
 impl<H: Handler, P: Platform> Running<H, P> {
-    /// The loop, from the window's opening at `drawn` until a turn ends it or the platform fails;
-    /// the handler told that the window closes in both cases.
-    fn run(&mut self, drawn: Drawn) -> Result<(), Error> {
-        let opened = self.handler.opened(
-            &mut Window {
-                platform: &mut self.platform,
-            },
-            drawn,
-        );
-        let ran = match opened {
-            Ok(()) => self.turns(),
-            Err(_) => Ok(()),
-        };
-        self.handler.closing();
+    /// The loop, from the first window's opening until a turn ends it or the platform fails; the
+    /// handler told that each window that it was told opened closes, in both cases.
+    fn run(&mut self) -> Result<(), Error> {
+        let ran = self.turns();
+        self.host.closing_all();
         ran
     }
 
     fn turns(&mut self) -> Result<(), Error> {
         loop {
             let happened = self.platform.happened()?;
-            let control = self.handler.turn(
-                &mut Window {
-                    platform: &mut self.platform,
-                },
-                happened,
-            );
-            match control {
+            match self.host.turn(&mut self.platform, happened) {
                 Control::Exit => return Ok(()),
                 Control::Wait(deadline) => {
-                    if self.platform.wait(deadline, &mut self.handler)? == Waited::Ended {
+                    if self.platform.wait(deadline, &mut self.host)? == Waited::Ended {
                         return Ok(());
                     }
                 }
@@ -170,23 +235,44 @@ mod tests {
     use raw_window_handle::{WaylandDisplayHandle, WaylandWindowHandle};
 
     use super::*;
-    use crate::Stopped;
 
     /// What happened, in order, to the handler and the platform.
-    type Told = Rc<RefCell<Vec<&'static str>>>;
+    type Told = Rc<RefCell<Vec<String>>>;
+
+    fn tell(told: &Told, what: impl Into<String>) {
+        told.borrow_mut().push(what.into());
+    }
 
     /// A platform whose loop fails after `turns` turns: a run that should have ended before
-    /// fails rather than turning without end, each turn's record growing.
+    /// fails rather than turning without end, each turn's record growing. Each window it opens is
+    /// sized at once, told at the next turn.
     struct Fake {
         told: Told,
         turns: usize,
         /// How many times each wait turns the host from within, as a modal loop does.
         within: usize,
+        /// The windows open, and those sized and not yet told.
+        open: Vec<WindowId>,
+        sized: Vec<WindowId>,
+        next: u64,
+    }
+
+    impl Fake {
+        fn new(told: &Told, turns: usize, within: usize) -> Self {
+            Self {
+                told: Rc::clone(told),
+                turns,
+                within,
+                open: vec![WindowId::FIRST],
+                sized: vec![WindowId::FIRST],
+                next: 1,
+            }
+        }
     }
 
     impl Drop for Fake {
         fn drop(&mut self) {
-            self.told.borrow_mut().push("platform dropped");
+            tell(&self.told, "platform dropped");
         }
     }
 
@@ -200,20 +286,41 @@ mod tests {
         }
         fn wait(&mut self, _: Option<Instant>, host: &mut dyn Turn) -> Result<Waited, Error> {
             for _ in 0..self.within {
-                self.told.borrow_mut().push("within");
-                let control = host.turn(&mut Window { platform: self }, Happened::default());
-                if control == Control::Exit {
+                tell(&self.told, "within");
+                if host.turn(self, Happened::default()) == Control::Exit {
                     return Ok(Waited::Ended);
                 }
             }
             Ok(Waited::Ready)
         }
-        fn raw_handles(&self) -> (RawDisplayHandle, RawWindowHandle) {
+        fn sized(&mut self) -> Vec<(WindowId, Drawn)> {
+            let drawn = Drawn {
+                pixels: [1, 1],
+                scale: 1.0,
+            };
+            self.sized.drain(..).map(|window| (window, drawn)).collect()
+        }
+        fn open(&mut self, _: Opening) -> Result<WindowId, Error> {
+            let window = WindowId(self.next);
+            self.next += 1;
+            self.open.push(window);
+            self.sized.push(window);
+            Ok(window)
+        }
+        fn has(&self, window: WindowId) -> bool {
+            self.open.contains(&window)
+        }
+        fn destroy(&mut self, window: WindowId) {
+            self.open.retain(|&each| each != window);
+            self.sized.retain(|&each| each != window);
+            tell(&self.told, format!("destroyed {}", window.0));
+        }
+        fn raw_handles(&self, _: WindowId) -> Option<(RawDisplayHandle, RawWindowHandle)> {
             let pointer = std::ptr::NonNull::<std::ffi::c_void>::dangling();
-            (
+            Some((
                 RawDisplayHandle::Wayland(WaylandDisplayHandle::new(pointer)),
                 RawWindowHandle::Wayland(WaylandWindowHandle::new(pointer)),
-            )
+            ))
         }
         fn now(&self) -> Instant {
             Instant::from_nanos(0)
@@ -221,25 +328,34 @@ mod tests {
         fn waker(&self) -> Waker {
             Waker::noop().clone()
         }
-        fn set_title(&mut self, _: &str) {}
-        fn set_min_size(&mut self, _: Option<[u32; 2]>) -> bool {
+        fn set_title(&mut self, _: WindowId, _: &str) {}
+        fn set_min_size(&mut self, _: WindowId, _: Option<[u32; 2]>) -> bool {
             false
         }
-        fn set_fullscreen(&mut self, _: bool) {}
-        fn activate(&mut self, _: Activation) {}
-        fn set_cursor(&mut self, _: CursorShape) {}
-        fn ask_signal(&mut self) -> u64 {
+        fn set_fullscreen(&mut self, _: WindowId, _: bool) {}
+        fn activate(&mut self, _: WindowId, _: Activation) {}
+        fn set_cursor(&mut self, _: WindowId, _: CursorShape) {}
+        fn ask_signal(&mut self, _: WindowId) -> u64 {
             0
         }
     }
 
-    /// What the handler does: refuses to open, ends at its second turn, or panics in it.
+    /// What the handler does at each of its turns, counted from 1, and as a window opens.
     #[derive(Clone, Copy, PartialEq)]
     enum Does {
+        /// Refuses each window to open.
         Refuse,
+        /// Ends at its second turn.
         End,
+        /// Panics in its second turn.
         Panic,
+        /// Turns until the platform fails.
         Run,
+        /// Opens a window at its first turn, closes the first at its second, opens another at its
+        /// third and closes it at once, and ends at its fourth.
+        Several,
+        /// Opens a window at its first turn, and refuses it to open.
+        RefuseSecond,
     }
 
     struct Fakes {
@@ -250,39 +366,65 @@ mod tests {
 
     impl Drop for Fakes {
         fn drop(&mut self) {
-            self.told.borrow_mut().push("handler dropped");
+            tell(&self.told, "handler dropped");
         }
     }
 
     impl Handler for Fakes {
-        fn opened(&mut self, _: &mut Window<'_>, _: Drawn) -> Result<(), Stopped> {
-            self.told.borrow_mut().push("opened");
-            if self.does == Does::Refuse {
-                return Err(Stopped);
+        fn opened(&mut self, _: &mut Layer<'_>, window: WindowId, _: Drawn) -> Result<(), Stopped> {
+            tell(&self.told, format!("opened {}", window.0));
+            match self.does {
+                Does::Refuse => Err(Stopped),
+                Does::RefuseSecond if window != WindowId::FIRST => Err(Stopped),
+                _ => Ok(()),
             }
-            Ok(())
         }
-        fn turn(&mut self, _: &mut Window<'_>, _: Happened) -> Control {
+        fn turn(&mut self, layer: &mut Layer<'_>, _: Happened) -> Control {
             self.turns += 1;
-            self.told.borrow_mut().push("turn");
+            tell(&self.told, "turn");
+            let opening = || Opening {
+                title: "another".to_owned(),
+                app_id: "org.example.Test".to_owned(),
+                size: [1, 1],
+                min_size: None,
+                fullscreen: false,
+            };
             match (self.does, self.turns) {
-                (Does::End, 2) => Control::Exit,
+                (Does::End, 2) | (Does::Several, 4) => Control::Exit,
                 (Does::Panic, 2) => panic!("the handler panics"),
+                (Does::Several | Does::RefuseSecond, 1) => {
+                    let window = layer.open(opening()).expect("opened");
+                    tell(&self.told, format!("asked {}", window.0));
+                    Control::Wait(None)
+                }
+                (Does::Several, 2) => {
+                    layer.close(WindowId::FIRST);
+                    assert!(
+                        layer.raw_handles(WindowId::FIRST).is_none(),
+                        "a window asked closed has no handles"
+                    );
+                    Control::Wait(None)
+                }
+                (Does::Several, 3) => {
+                    let window = layer.open(opening()).expect("opened");
+                    layer.close(window);
+                    Control::Wait(None)
+                }
                 _ => Control::Wait(None),
             }
         }
-        fn closing(&mut self) {
-            self.told.borrow_mut().push("closing");
+        fn closing(&mut self, window: WindowId) {
+            tell(&self.told, format!("closing {}", window.0));
         }
         fn session_ends(&mut self) -> i32 {
-            self.told.borrow_mut().push("session ends");
+            tell(&self.told, "session ends");
             0
         }
     }
 
     /// Runs a handler that does `does` on a platform that fails after `turns` turns: what each
     /// told, in order, and the run's end, none for a panic.
-    fn ran(does: Does, turns: usize) -> (Vec<&'static str>, Option<Result<(), String>>) {
+    fn ran(does: Does, turns: usize) -> (Vec<String>, Option<Result<(), String>>) {
         ran_within(does, turns, 0)
     }
 
@@ -291,25 +433,17 @@ mod tests {
         does: Does,
         turns: usize,
         within: usize,
-    ) -> (Vec<&'static str>, Option<Result<(), String>>) {
+    ) -> (Vec<String>, Option<Result<(), String>>) {
         let told = Told::default();
-        let platform = Fake {
-            told: Rc::clone(&told),
-            turns,
-            within,
-        };
+        let platform = Fake::new(&told, turns, within);
         let handler = Fakes {
             told: Rc::clone(&told),
             does,
             turns: 0,
         };
-        let drawn = Drawn {
-            pixels: [1, 1],
-            scale: 1.0,
-        };
         let ended = catch_unwind(AssertUnwindSafe(|| {
-            let (handler, ran) = run(Ok((platform, drawn)), handler);
-            told.borrow_mut().push("handed back");
+            let (handler, ran) = run(Ok(platform), handler);
+            tell(&told, "handed back");
             drop(handler);
             ran.map_err(|error| error.to_string())
         }));
@@ -323,10 +457,87 @@ mod tests {
         assert_eq!(
             order,
             [
-                "opened",
+                "opened 0",
                 "turn",
                 "turn",
-                "closing",
+                "closing 0",
+                "platform dropped",
+                "handed back",
+                "handler dropped"
+            ]
+        );
+        assert_eq!(ended, Some(Ok(())));
+    }
+
+    #[test]
+    fn a_window_opens_at_a_later_turn_and_one_closed_goes_after_the_call_that_closed_it() {
+        let (order, ended) = ran(Does::Several, 100);
+        assert_eq!(
+            order,
+            [
+                "opened 0",
+                "turn",
+                "asked 1",
+                // Told at the next turn, before it.
+                "opened 1",
+                "turn",
+                // Closed by that turn: told, then destroyed, before anything else.
+                "closing 0",
+                "destroyed 0",
+                // Opened and closed in one call: never told, destroyed.
+                "turn",
+                "destroyed 2",
+                "turn",
+                // The run's end: the windows still open.
+                "closing 1",
+                "platform dropped",
+                "handed back",
+                "handler dropped"
+            ]
+        );
+        assert_eq!(ended, Some(Ok(())));
+    }
+
+    #[test]
+    fn a_turn_from_within_a_wait_opens_and_closes_windows_in_the_same_order() {
+        let (order, ended) = ran_within(Does::Several, 100, 3);
+        assert_eq!(
+            order,
+            [
+                "opened 0",
+                "turn",
+                "asked 1",
+                "within",
+                "opened 1",
+                "turn",
+                "closing 0",
+                "destroyed 0",
+                "within",
+                "turn",
+                "destroyed 2",
+                "within",
+                "turn",
+                "closing 1",
+                "platform dropped",
+                "handed back",
+                "handler dropped"
+            ]
+        );
+        assert_eq!(ended, Some(Ok(())));
+    }
+
+    #[test]
+    fn a_later_window_refused_ends_the_run_each_window_told_closing() {
+        let (order, ended) = ran(Does::RefuseSecond, 100);
+        assert_eq!(
+            order,
+            [
+                "opened 0",
+                "turn",
+                "asked 1",
+                "opened 1",
+                "closing 0",
+                "closing 1",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -343,11 +554,11 @@ mod tests {
         assert_eq!(
             order,
             [
-                "opened",
+                "opened 0",
                 "turn",
                 "within",
                 "turn",
-                "closing",
+                "closing 0",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -362,9 +573,9 @@ mod tests {
         assert_eq!(
             order,
             [
-                "opened",
+                "opened 0",
                 "turn",
-                "closing",
+                "closing 0",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -379,8 +590,8 @@ mod tests {
         assert_eq!(
             order,
             [
-                "opened",
-                "closing",
+                "opened 0",
+                "closing 0",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -395,7 +606,7 @@ mod tests {
         assert_eq!(
             order,
             [
-                "opened",
+                "opened 0",
                 "turn",
                 "turn",
                 "handler dropped",

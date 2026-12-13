@@ -37,7 +37,9 @@
 //!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
-//! long each took, `lose device: drawn again in 120 ms`. The last two run the blank window,
+//! long each took, `lose device: drawn again in 120 ms`. Another asks a second window, which the
+//! layer refuses on Windows until M6d.7e1b: the application is told it closed, and the first goes on
+//! at rest, then closes when asked. The last two run the blank window,
 //! `examples/blank.rs`, which presents its first image, writes it in its trace, and ends with
 //! status 0 when asked to close; with `--fullscreen`, its window covers its display, without a
 //! frame.
@@ -1230,6 +1232,35 @@ fn the_application_draws_again_after_its_device_and_its_surface_are_lost() {
     example.close();
     let (success, _) = example.ended();
     assert!(success, "the example did not end with success");
+}
+
+/// On Windows, the layer opens one window until M6d.7e1b: a second one asked closes at once, the
+/// application told, and the first goes on at rest, then closes as asked
+/// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+#[test]
+fn a_second_window_closes_at_once_the_first_going_on() {
+    let mut example = Example::start("second-window", &["--commands"]);
+    window_of(example.pid());
+    example.command("window", "opened window 1");
+    let told = example
+        .lines
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the example was told its window closed");
+    assert_eq!(told, "window 1 closed", "the second window did not close");
+    if let Err(error) = example.at_rest() {
+        panic!("the example is not at rest after its second window closed: {error}");
+    }
+    example.close();
+    assert_eq!(
+        example.ended(),
+        (
+            true,
+            ["closing asked", "stopped", "dropped"]
+                .map(str::to_owned)
+                .to_vec()
+        ),
+        "the first window did not close as asked"
+    );
 }
 
 #[test]

@@ -1021,6 +1021,80 @@ fn a_second_termination_ends_an_application_that_keeps_its_window() {
     );
 }
 
+impl Example {
+    /// Waits for the first image of the window of the target numbered `target` to be presented,
+    /// as its trace tells, for at most `SETTLE`.
+    fn first_image_of(&self, target: u32) {
+        let first = format!("\"image\":0,\"target\":{target}}}");
+        let deadline = Instant::now() + SETTLE;
+        while !self.read_trace().contains(&first) {
+            assert!(
+                Instant::now() < deadline,
+                "the window of target {target} presented no image: {}",
+                self.log.display()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Its next line, within 10 s.
+    fn next_line(&self, what: &str) -> String {
+        self.lines
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap_or_else(|_| panic!("the example wrote no line: {what}"))
+    }
+}
+
+/// Two windows open, each drawing its first image, then at rest; the first closed while the
+/// second stays, which goes on and settles; a third opened; a termination signal then asked once for
+/// both, which end with the run
+/// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+#[test]
+fn several_windows_rest_close_one_by_one_and_end_on_one_question() {
+    let mut example = Example::start_with("windows-application.log", "", true);
+    example.first_image_of(0);
+    example.command("window", "opened window 1");
+    example.first_image_of(1);
+    if let Err(error) = settled(&example) {
+        panic!("the example never settled with two windows: {error}");
+    }
+    if let Err(error) = at_rest(&example) {
+        panic!("the example is not at rest with two windows: {error}");
+    }
+    println!("two windows: at rest");
+    // The first window closed: the second goes on alone.
+    example.command("close 0", "closing window 0");
+    assert_eq!(
+        example.next_line("the first window closed"),
+        "window 0 closed"
+    );
+    if let Err(error) = settled(&example) {
+        panic!("the example never settled once its first window closed: {error}");
+    }
+    example.command("window", "opened window 2");
+    example.first_image_of(2);
+    println!("the first window closed: the others go on");
+    // One question for the whole program, its two windows open.
+    let rest = example.end_on_sigterm();
+    assert_eq!(
+        rest,
+        ["closing asked", "stopped", "dropped"],
+        "the termination was not asked once for every window"
+    );
+}
+
+/// The application closes its only window: the run ends, the application stopped, with
+/// status 0.
+#[test]
+fn the_last_window_closed_ends_the_run() {
+    let mut example = Example::start_with("last-window-application.log", "", true);
+    example.first_image_of(0);
+    example.command("close 0", "closing window 0");
+    let (status, rest) = example.end_by_itself();
+    assert!(status.success(), "the run ended with {status}");
+    assert_eq!(rest, ["stopped", "dropped"]);
+}
+
 /// A token of activation that no compositor gave, which the example's start passes on all the same.
 const TOKEN: &str = "uwui-desktop-test-token";
 

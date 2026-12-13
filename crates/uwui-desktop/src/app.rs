@@ -1,8 +1,10 @@
-//! The application's side of the host: its look, its window's settings and requests, and the calls
-//! that the host makes of it (`docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md`).
+//! The application's side of the host: its look, its windows' settings and requests, and the calls
+//! that the host makes of it (`docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md`,
+//! `docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
 
 use std::error::Error;
 
+use uwui::host::TargetId;
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::Ui;
@@ -21,9 +23,9 @@ pub struct Look {
     pub themes: Vec<Theme>,
 }
 
-/// How the window opens: its title, its identity, its size, its minimum size and whether it fills
-/// the screen; and the application's version, which its crash reports name. Sizes are in logical
-/// pixels.
+/// How a window opens: its title, its identity, its size, its minimum size and whether it fills
+/// the screen; and, for the first window, the application's version, which its crash reports name.
+/// Sizes are in logical pixels.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WindowSettings {
     title: String,
@@ -86,11 +88,14 @@ impl WindowSettings {
     }
 }
 
-/// The application's window, its state as the compositor last gave it and the requests that the
-/// application makes of it. A request is a wish: the compositor may refuse it, and the state shows
-/// what it chose. The host makes the requests after each [`App::step`] and [`App::start`].
+/// One of the application's windows, its state as the compositor last gave it and the requests
+/// that the application makes of it. A request is a wish: the compositor may refuse it, and the
+/// state shows what it chose. The host makes the requests after each [`App::step`] and
+/// [`App::start`].
 #[derive(Debug)]
 pub struct Window {
+    /// The interface's target that the window shows, which names it.
+    target: TargetId,
     title: String,
     app_id: String,
     size: [u32; 2],
@@ -120,7 +125,7 @@ pub(crate) struct Requests {
 }
 
 impl Window {
-    pub(crate) fn new(settings: WindowSettings) -> Self {
+    pub(crate) fn new(target: TargetId, settings: WindowSettings) -> Self {
         let WindowSettings {
             title,
             app_id,
@@ -130,6 +135,7 @@ impl Window {
             fullscreen,
         } = settings;
         Self {
+            target,
             title,
             app_id,
             size,
@@ -141,6 +147,12 @@ impl Window {
                 ..Requests::default()
             },
         }
+    }
+
+    /// The interface's target that the window shows, which names it among the application's
+    /// windows: [`TargetId::MAIN`] for the first.
+    pub fn target(&self) -> TargetId {
+        self.target
     }
 
     /// The window's title.
@@ -213,10 +225,11 @@ impl Window {
         self.requests.activation = Some(Activation::Attention);
     }
 
-    /// Loses the window's GPU device on purpose in the next frame, once drawn and before its
+    /// Loses the GPU device on purpose in the window's next frame, once drawn and before its
     /// submission, as a reset of the driver found there would: for the tests and the tools that
-    /// check how an application goes on after a lost device. The host drops that frame's image,
-    /// opens a new device and draws the window again, the application told nothing; the
+    /// check how an application goes on after a lost device. The device draws every window: the
+    /// host drops that frame's image, opens a new device and draws every window again, the
+    /// application told nothing; the
     /// fourth device lost within five minutes ends the run with
     /// [`EXIT_HOST_FAILED`](crate::EXIT_HOST_FAILED)
     /// (`docs/adr/0305-uwuis-desktop-host-makes-its-device-and-surface-again-a-programs-images-made-again-from-their-source.md`).
@@ -234,8 +247,9 @@ impl Window {
         self.requests.lose_surface = true;
     }
 
-    /// Closes the window, as the application chose: the run ends after this step, through
-    /// [`App::stop`], without asking [`App::close_requested`].
+    /// Closes the window after this step, as the application chose, without asking
+    /// [`App::close_requested`]: [`App::window_closed`] tells it, and its target goes; the last
+    /// window closed ends the run instead, through [`App::stop`].
     pub fn close(&mut self) {
         self.closing = true;
     }
@@ -257,14 +271,14 @@ impl Window {
     }
 }
 
-/// Whether the window closes, when the person or the system asks ([`App::close_requested`]).
+/// Whether what was asked closes, when the person or the system asks ([`App::close_requested`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[allow(
     clippy::exhaustive_enums,
     reason = "an application keeps its window open or lets it close"
 )]
 pub enum Close {
-    /// It closes: the run ends, through [`App::stop`].
+    /// It closes: the window, the run ending with the last; the whole program, the run ending.
     #[default]
     Allow,
     /// It stays open, as an editor with unsaved work asks first. A termination signal asks once:
@@ -273,43 +287,167 @@ pub enum Close {
     Keep,
 }
 
+/// What the person or the system asks to close ([`App::close_requested`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Asked {
+    /// One window, by its target: its close button, a shortcut of the system.
+    Window(TargetId),
+    /// The whole program, every window: a termination signal, SIGTERM, SIGINT or SIGHUP, or on
+    /// Windows the console's Ctrl+C or Ctrl+Break, asked once for all the windows.
+    Application,
+}
+
+/// The application's windows: each open, or opening, until it closes.
+#[derive(Debug)]
+pub struct Windows {
+    /// In the order that they were opened.
+    windows: Vec<Window>,
+    /// The windows asked open since the host last took them, by their targets.
+    opening: Vec<TargetId>,
+    /// The number of the next window's target: never one given before.
+    next: u32,
+}
+
+impl Windows {
+    /// The windows of a run, its first `first` on [`TargetId::MAIN`].
+    pub(crate) fn new(first: WindowSettings) -> Self {
+        Self {
+            windows: vec![Window::new(TargetId::MAIN, first)],
+            opening: Vec::new(),
+            next: TargetId::MAIN.0 + 1,
+        }
+    }
+
+    /// Opens a window as `settings` say, after this call of the application's: its target, a
+    /// number never given before, which the application adds its roots on at once
+    /// ([`RootSettings::on`](uwui::tree::RootSettings::on)). The window counts as open from now
+    /// on; one that the platform cannot open is closed as the host finds it, which
+    /// [`App::window_closed`] tells. On Windows, the host opens one window until M6d.7e1b: a
+    /// second closes so.
+    pub fn open(&mut self, settings: WindowSettings) -> TargetId {
+        let target = TargetId(self.next);
+        self.next += 1;
+        self.windows.push(Window::new(target, settings));
+        self.opening.push(target);
+        target
+    }
+
+    /// The window of `target`, if it is open.
+    pub fn get(&self, target: TargetId) -> Option<&Window> {
+        self.windows.iter().find(|window| window.target == target)
+    }
+
+    /// The window of `target`, if it is open, to make its requests.
+    pub fn get_mut(&mut self, target: TargetId) -> Option<&mut Window> {
+        self.windows
+            .iter_mut()
+            .find(|window| window.target == target)
+    }
+
+    /// The windows, in the order that they were opened.
+    pub fn iter(&self) -> impl Iterator<Item = &Window> {
+        self.windows.iter()
+    }
+
+    /// The windows, in the order that they were opened, to make their requests.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Window> {
+        self.windows.iter_mut()
+    }
+
+    /// How many windows are open, those that the application or the host closes in this step
+    /// included.
+    pub fn len(&self) -> usize {
+        self.windows.len()
+    }
+
+    /// Whether no window is open: never during a call of the application's.
+    pub fn is_empty(&self) -> bool {
+        self.windows.is_empty()
+    }
+
+    /// The windows asked open since the last call, by their targets.
+    pub(crate) fn take_opening(&mut self) -> Vec<TargetId> {
+        std::mem::take(&mut self.opening)
+    }
+
+    /// The windows that close after this step: the application closed them, or allowed them.
+    pub(crate) fn closing(&self) -> Vec<TargetId> {
+        self.windows
+            .iter()
+            .filter(|window| window.closing)
+            .map(|window| window.target)
+            .collect()
+    }
+
+    /// Whether a window stays open after this step.
+    pub(crate) fn any_stays(&self) -> bool {
+        self.windows.iter().any(|window| !window.closing)
+    }
+
+    /// Takes the window of `target` away: it closed.
+    pub(crate) fn remove(&mut self, target: TargetId) -> Option<Window> {
+        let at = self
+            .windows
+            .iter()
+            .position(|window| window.target == target)?;
+        self.opening.retain(|&each| each != target);
+        Some(self.windows.remove(at))
+    }
+}
+
 /// An application on uwui, which the host runs ([`run`](crate::run)).
 ///
-/// The host calls [`start`](Self::start) once its window and interface are made, then
-/// [`step`](Self::step) each time it wakes, after the events that came and before a frame;
-/// [`close_requested`](Self::close_requested) when the person or the system asks the window to
-/// close; and [`stop`](Self::stop) once, as the run ends, after a failure of the host too. Nothing runs while nothing happens: a step
-/// runs on an event, a wake of the interface's waker
+/// The host calls [`start`](Self::start) once its first window and interface are made, then
+/// [`step`](Self::step) each time it wakes, after the events that came and before the frames;
+/// [`close_requested`](Self::close_requested) when the person or the system asks a window, or the
+/// whole program, to close; [`window_closed`](Self::window_closed) as a window closes during the
+/// run; and [`stop`](Self::stop) once, as the run ends, after a failure of the host too. The run
+/// ends with its last window
+/// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+/// Nothing runs while nothing happens: a step runs on an event, a wake of the interface's waker
 /// ([`Ui::waker`](uwui::tree::Ui::waker)), a frame of the interface, or a time that it waits for.
 pub trait App {
-    /// Builds the application's roots and reads what it needs. The interface's style is the look's,
-    /// and its target, [`TargetId::MAIN`](uwui::host::TargetId::MAIN), the window.
+    /// Builds the application's roots and reads what it needs. The interface's style is the look's;
+    /// its first window shows the target [`TargetId::MAIN`], and the windows that it opens
+    /// ([`Windows::open`]) theirs.
     ///
     /// # Errors
     ///
     /// What keeps the application from starting, which the host reports before it ends with
     /// [`EXIT_START_FAILED`](crate::EXIT_START_FAILED).
-    fn start(&mut self, ui: &mut Ui, window: &mut Window) -> Result<(), Box<dyn Error>>;
+    fn start(&mut self, ui: &mut Ui, windows: &mut Windows) -> Result<(), Box<dyn Error>>;
 
     /// Reads the interface's actions ([`Ui::take_actions`]) and serves them, builds what changed,
-    /// and makes the window's requests.
-    fn step(&mut self, ui: &mut Ui, window: &mut Window);
+    /// and makes its windows' requests.
+    fn step(&mut self, ui: &mut Ui, windows: &mut Windows);
 
-    /// The person or the system asked the window to close: its button, a shortcut of the system,
-    /// or a termination signal, SIGTERM, SIGINT or SIGHUP, or on Windows the console's Ctrl+C or
-    /// Ctrl+Break. By default, it closes. Only the first termination signal is asked: one after it,
-    /// half a second or more later, however late, ends the process at once, so that an application
-    /// that keeps its window or no longer returns still ends
-    /// ([`EXIT_TERMINATED`](crate::EXIT_TERMINATED)).
-    fn close_requested(&mut self, ui: &mut Ui, window: &mut Window) -> Close {
-        let _ = (ui, window);
+    /// The person or the system asked `asked` to close: a window, by its button or a shortcut of
+    /// the system, or the whole program, by a termination signal, SIGTERM, SIGINT or SIGHUP, or on
+    /// Windows the console's Ctrl+C or Ctrl+Break, asked once for all its windows. By default, it
+    /// closes. Only the first termination signal is asked: one after it, half a second or more
+    /// later, however late, ends the process at once, so that an application that keeps its
+    /// windows or no longer returns still ends ([`EXIT_TERMINATED`](crate::EXIT_TERMINATED)).
+    fn close_requested(&mut self, ui: &mut Ui, windows: &mut Windows, asked: Asked) -> Close {
+        let _ = (ui, windows, asked);
         Close::Allow
     }
 
-    /// The run ends: the window closed, the application allowed it or closed it, or the host
-    /// failed, its connection to the compositor broken, or its device or its surface lost more
-    /// often than it makes them again, the window then perhaps gone. The last call, so that the
-    /// application may keep its work; the interface is still whole. By default, nothing.
+    /// The window of `target` closes during the run: the application closed it, allowed it to
+    /// close, or the platform could not open it. Its roots and the interface's target are whole
+    /// still, so that the application may keep what they hold; they go once this returns
+    /// ([`Ui::remove_target`]), and the window is no longer among `windows`. The last window's
+    /// close ends the run instead, through [`stop`](Self::stop), the interface whole. By default,
+    /// nothing.
+    fn window_closed(&mut self, ui: &mut Ui, windows: &mut Windows, target: TargetId) {
+        let _ = (ui, windows, target);
+    }
+
+    /// The run ends: the last window closed, the application allowed the whole program to close,
+    /// or the host failed, its connection to the compositor broken, or its device or a surface lost
+    /// more often than it makes them again, the windows then perhaps gone. The last call, so that
+    /// the application may keep its work; the interface is still whole, every window's roots
+    /// included. By default, nothing.
     ///
     /// Never called after a panic on the host's thread, in the application's code or in uwui's:
     /// the state that panicked is never handed back to be kept, where it could write over the last
@@ -320,14 +458,14 @@ pub trait App {
     /// Nor is it called when a second termination signal ends the process at once
     /// ([`EXIT_TERMINATED`](crate::EXIT_TERMINATED)).
     ///
-    /// On Windows, the session's end, a restart, a shutdown or a log-off, calls it with the window
+    /// On Windows, the session's end, a restart, a shutdown or a log-off, calls it with the windows
     /// still open, without [`close_requested`](App::close_requested), which the end never waits
     /// for; the process then ends at once, the application never dropped. Windows offers the
     /// person to end a program that takes more than five seconds there: work that needs longer is
     /// kept before. An end that comes while the application's own call runs, as within a dialog of
     /// the system that it opened, is left to Windows, without `stop`. An installer's end of the
     /// program (Windows' Restart Manager) ends the run as a close allowed does, `stop` called after
-    /// the window closed, then the application dropped
+    /// the windows closed, then the application dropped
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     fn stop(&mut self, ui: &mut Ui) {
         let _ = ui;

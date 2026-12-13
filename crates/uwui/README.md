@@ -27,7 +27,9 @@ Its logo is not under the code's licenses: its author keeps its rights, and
 - `tree::Ui` is an interface: its roots, each named by a key, on a target, in a direction
   (`Ui::add_root`), each filling its target at the size and scale that the target's host gives
   (`Ui::set_target_size`), and their trees of elements, kept from one frame to the next in an
-  arena. `Ui::build` runs a builder
+  arena. A host removes a target as its window closes (`Ui::remove_target`): its roots go, and its
+  number is refused from then on
+  (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`). `Ui::build` runs a builder
   when the revision that it reads moved, and matches the elements it adds with those before by their
   keys, so that their state and scroll survive; `Ui::frame` styles again the elements that changed,
   lays out by flexbox and grid the roots where something changed, mirrored for a root laid out from
@@ -225,7 +227,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   `tree::Units`), and the expressions that it reads; the box of a section's header
   (`Element::section_header`); tooltips of a title and a text (`Element::help`, `tree::Tooltip`).
 - What the editor tells and finds (`docs/adr/0151-rich-widgets.md`): notifications stacked at
-  the window's bottom end (`Ui::notify`, `tree::Notification`); the palette of commands, which
+  the bottom end of the window that the person used last, the active target's
+  (`Ui::notify`, `tree::Notification`); the palette of commands, which
   finds a program's commands by name, scrolling past what the window's height holds, and gives the
   chosen one as a shortcut's command (`Ui::open_palette`, `tree::PaletteCommand`); the sheet of
   shortcuts

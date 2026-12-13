@@ -18,7 +18,8 @@ use raw_window_handle::RawWindowHandle;
 use slime_input::{ButtonState, CursorShape, Key, KeyEvent};
 use uwui_time::Instant as HostInstant;
 use uwui_windowing::{
-    Configured, Control, Drawn, Handler, Happened, Input, Presentation, Stopped, Window,
+    Configured, Control, Drawn, Handler, Happened, Input, Layer, Presentation, Stopped,
+    WindowHappened, WindowId,
 };
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
@@ -73,43 +74,49 @@ impl Recorder {
 }
 
 impl Handler for Recorder {
-    fn opened(&mut self, window: &mut Window<'_>, drawn: Drawn) -> Result<(), Stopped> {
+    fn opened(&mut self, window: &mut Layer<'_>, _: WindowId, drawn: Drawn) -> Result<(), Stopped> {
         self.told.drawn.push(drawn);
-        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) =
-            (&self.window_id, window.raw_handles())
-        {
+        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) = (
+            &self.window_id,
+            window
+                .raw_handles(WindowId::FIRST)
+                .expect("the window is open"),
+        ) {
             let _ = sender.send(handle.window.get());
         }
         Ok(())
     }
 
-    fn turn(&mut self, window: &mut Window<'_>, happened: Happened) -> Control {
+    fn turn(&mut self, window: &mut Layer<'_>, mut happened: Happened) -> Control {
+        let told_now = first(&mut happened);
         self.told.turns += 1;
         let started = *self.started.get_or_insert_with(Instant::now);
-        if let Some(configured) = happened.configured {
+        if let Some(configured) = told_now.configured {
             self.told.configured.push(configured);
         }
-        if let Some(drawn) = happened.drawn {
+        if let Some(drawn) = told_now.drawn {
             self.told.drawn.push(drawn);
             self.told.drawn_at.push(Instant::now());
         }
         self.told
             .inputs
-            .extend(happened.inputs.into_iter().map(|(_, input)| input));
+            .extend(happened.inputs.into_iter().map(|(_, _, input)| input));
         if let Some(shapes) = &self.shapes {
             for shape in shapes.try_iter() {
-                window.set_cursor(shape);
+                window.set_cursor(WindowId::FIRST, shape);
             }
         }
-        if happened.exposed {
+        if told_now.exposed {
             self.told.exposed += 1;
         }
         let first = self.told.turns == 1;
-        if let Some(signal) = happened.signal {
+        if let Some(signal) = told_now.signal {
             self.told.signals.push((signal.as_nanos(), Instant::now()));
         }
-        if self.frames && (first || happened.signal.is_some()) {
-            let _ = window.ask_signal();
+        if self.frames && (first || told_now.signal.is_some()) {
+            let _ = window
+                .ask_signal(WindowId::FIRST)
+                .expect("the window is open");
         }
         let stopped = self
             .stop
@@ -121,11 +128,21 @@ impl Handler for Recorder {
         Control::Wait(Some(window.now() + Duration::from_millis(20)))
     }
 
-    fn closing(&mut self) {}
+    fn closing(&mut self, _: WindowId) {}
 
     fn session_ends(&mut self) -> i32 {
         0
     }
+}
+
+/// What came to the tests' one window, taken out of `happened`.
+fn first(happened: &mut Happened) -> WindowHappened {
+    let at = happened
+        .windows
+        .iter()
+        .position(|(window, _)| *window == WindowId::FIRST);
+    at.map(|at| happened.windows.swap_remove(at).1)
+        .unwrap_or_default()
 }
 
 /// Waits for the server to have let go of the connections that the test before closed: Xvfb
@@ -481,26 +498,32 @@ struct Host {
 }
 
 impl Host {
-    fn ask(&mut self, window: &mut Window<'_>) {
-        let image = window.ask_signal();
+    fn ask(&mut self, window: &mut Layer<'_>) {
+        let image = window
+            .ask_signal(WindowId::FIRST)
+            .expect("the window is open");
         self.asked.push((image, window.now()));
         let _ = self.to_driver.send(ToDriver::Asked(image));
     }
 }
 
 impl Handler for Host {
-    fn opened(&mut self, window: &mut Window<'_>, _: Drawn) -> Result<(), Stopped> {
-        if let (_, RawWindowHandle::Xcb(handle)) = window.raw_handles() {
+    fn opened(&mut self, window: &mut Layer<'_>, _: WindowId, _: Drawn) -> Result<(), Stopped> {
+        if let (_, RawWindowHandle::Xcb(handle)) = window
+            .raw_handles(WindowId::FIRST)
+            .expect("the window is open")
+        {
             let _ = self.to_driver.send(ToDriver::Window(handle.window.get()));
         }
         Ok(())
     }
 
-    fn turn(&mut self, window: &mut Window<'_>, happened: Happened) -> Control {
+    fn turn(&mut self, window: &mut Layer<'_>, mut happened: Happened) -> Control {
+        let told = first(&mut happened);
         let started = *self.started.get_or_insert_with(Instant::now);
         self.presentations
-            .extend(happened.presentations.iter().copied());
-        if let Some(configured) = happened.configured {
+            .extend(told.presentations.iter().copied());
+        if let Some(configured) = told.configured {
             self.sizes.push(configured.size);
             // The new size drawn: the next image asked, as a host does.
             if configured.size != [320, 240] && !self.asked_after_resize {
@@ -517,7 +540,7 @@ impl Handler for Host {
         Control::Wait(Some(window.now() + Duration::from_millis(5)))
     }
 
-    fn closing(&mut self) {}
+    fn closing(&mut self, _: WindowId) {}
 
     fn session_ends(&mut self) -> i32 {
         0
@@ -1270,19 +1293,22 @@ struct Sleeper {
 }
 
 impl Handler for Sleeper {
-    fn opened(&mut self, window: &mut Window<'_>, _: Drawn) -> Result<(), Stopped> {
-        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) =
-            (&self.opened, window.raw_handles())
-        {
+    fn opened(&mut self, window: &mut Layer<'_>, _: WindowId, _: Drawn) -> Result<(), Stopped> {
+        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) = (
+            &self.opened,
+            window
+                .raw_handles(WindowId::FIRST)
+                .expect("the window is open"),
+        ) {
             let _ = sender.send((handle.window.get(), window.waker()));
         }
         Ok(())
     }
 
-    fn turn(&mut self, _: &mut Window<'_>, happened: Happened) -> Control {
+    fn turn(&mut self, _: &mut Layer<'_>, happened: Happened) -> Control {
         self.turns.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.inputs
-            .extend(happened.inputs.into_iter().map(|(_, input)| input));
+            .extend(happened.inputs.into_iter().map(|(_, _, input)| input));
         if self.stop.load(std::sync::atomic::Ordering::SeqCst) {
             Control::Exit
         } else {
@@ -1290,7 +1316,7 @@ impl Handler for Sleeper {
         }
     }
 
-    fn closing(&mut self) {}
+    fn closing(&mut self, _: WindowId) {}
 
     fn session_ends(&mut self) -> i32 {
         0
@@ -1673,16 +1699,19 @@ struct Busy {
 }
 
 impl Handler for Busy {
-    fn opened(&mut self, window: &mut Window<'_>, _: Drawn) -> Result<(), Stopped> {
-        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) =
-            (&self.opened, window.raw_handles())
-        {
+    fn opened(&mut self, window: &mut Layer<'_>, _: WindowId, _: Drawn) -> Result<(), Stopped> {
+        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) = (
+            &self.opened,
+            window
+                .raw_handles(WindowId::FIRST)
+                .expect("the window is open"),
+        ) {
             let _ = sender.send((handle.window.get(), window.waker()));
         }
         Ok(())
     }
 
-    fn turn(&mut self, _: &mut Window<'_>, _: Happened) -> Control {
+    fn turn(&mut self, _: &mut Layer<'_>, _: Happened) -> Control {
         use std::sync::atomic::Ordering;
         if self.busy.swap(false, Ordering::SeqCst) {
             let _ = self.in_turn.send(());
@@ -1695,7 +1724,7 @@ impl Handler for Busy {
         }
     }
 
-    fn closing(&mut self) {}
+    fn closing(&mut self, _: WindowId) {}
 
     fn session_ends(&mut self) -> i32 {
         0
@@ -1883,24 +1912,30 @@ impl Waiter {
 }
 
 impl Handler for Waiter {
-    fn opened(&mut self, window: &mut Window<'_>, _: Drawn) -> Result<(), Stopped> {
-        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) =
-            (&self.opened, window.raw_handles())
-        {
+    fn opened(&mut self, window: &mut Layer<'_>, _: WindowId, _: Drawn) -> Result<(), Stopped> {
+        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) = (
+            &self.opened,
+            window
+                .raw_handles(WindowId::FIRST)
+                .expect("the window is open"),
+        ) {
             let _ = sender.send((handle.window.get(), window.waker()));
         }
         Ok(())
     }
 
-    fn turn(&mut self, window: &mut Window<'_>, happened: Happened) -> Control {
+    fn turn(&mut self, window: &mut Layer<'_>, mut happened: Happened) -> Control {
+        let told = first(&mut happened);
         self.turns += 1;
-        if happened.signal.is_some() {
+        if told.signal.is_some() {
             self.told_signals += 1;
         }
-        if self.signals && (self.turns == 1 || happened.signal.is_some()) {
-            let _ = window.ask_signal();
+        if self.signals && (self.turns == 1 || told.signal.is_some()) {
+            let _ = window
+                .ask_signal(WindowId::FIRST)
+                .expect("the window is open");
         }
-        if happened.close_asked {
+        if told.close_asked {
             self.close_asked = Some(Instant::now());
             return Control::Exit;
         }
@@ -1911,7 +1946,7 @@ impl Handler for Waiter {
         }
     }
 
-    fn closing(&mut self) {}
+    fn closing(&mut self, _: WindowId) {}
 
     fn session_ends(&mut self) -> i32 {
         0
@@ -2078,17 +2113,21 @@ struct ExposureWaiter {
 }
 
 impl Handler for ExposureWaiter {
-    fn opened(&mut self, window: &mut Window<'_>, _: Drawn) -> Result<(), Stopped> {
-        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) =
-            (&self.opened, window.raw_handles())
-        {
+    fn opened(&mut self, window: &mut Layer<'_>, _: WindowId, _: Drawn) -> Result<(), Stopped> {
+        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) = (
+            &self.opened,
+            window
+                .raw_handles(WindowId::FIRST)
+                .expect("the window is open"),
+        ) {
             let _ = sender.send((handle.window.get(), window.waker()));
         }
         Ok(())
     }
 
-    fn turn(&mut self, _: &mut Window<'_>, happened: Happened) -> Control {
-        if happened.exposed {
+    fn turn(&mut self, _: &mut Layer<'_>, mut happened: Happened) -> Control {
+        let told = first(&mut happened);
+        if told.exposed {
             self.exposed.push(Instant::now());
         }
         if self.stop.load(std::sync::atomic::Ordering::SeqCst) {
@@ -2098,7 +2137,7 @@ impl Handler for ExposureWaiter {
         }
     }
 
-    fn closing(&mut self) {}
+    fn closing(&mut self, _: WindowId) {}
 
     fn session_ends(&mut self) -> i32 {
         0
@@ -2525,19 +2564,22 @@ struct BusyRecorder {
 }
 
 impl Handler for BusyRecorder {
-    fn opened(&mut self, window: &mut Window<'_>, _: Drawn) -> Result<(), Stopped> {
-        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) =
-            (&self.opened, window.raw_handles())
-        {
+    fn opened(&mut self, window: &mut Layer<'_>, _: WindowId, _: Drawn) -> Result<(), Stopped> {
+        if let (Some(sender), (_, RawWindowHandle::Xcb(handle))) = (
+            &self.opened,
+            window
+                .raw_handles(WindowId::FIRST)
+                .expect("the window is open"),
+        ) {
             let _ = sender.send((handle.window.get(), window.waker()));
         }
         Ok(())
     }
 
-    fn turn(&mut self, _: &mut Window<'_>, happened: Happened) -> Control {
+    fn turn(&mut self, _: &mut Layer<'_>, happened: Happened) -> Control {
         use std::sync::atomic::Ordering;
         self.inputs
-            .extend(happened.inputs.into_iter().map(|(_, input)| input));
+            .extend(happened.inputs.into_iter().map(|(_, _, input)| input));
         if self.busy.swap(false, Ordering::SeqCst) {
             let _ = self.in_turn.send(());
             std::thread::sleep(Duration::from_millis(800));
@@ -2549,7 +2591,7 @@ impl Handler for BusyRecorder {
         }
     }
 
-    fn closing(&mut self) {}
+    fn closing(&mut self, _: WindowId) {}
 
     fn session_ends(&mut self) -> i32 {
         0
