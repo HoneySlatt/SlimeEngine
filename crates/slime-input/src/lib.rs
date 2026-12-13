@@ -385,6 +385,12 @@ pub enum CursorShape {
     ResizeHorizontal,
     /// Over what is dragged up and down, as the handle between two panels one above the other.
     ResizeVertical,
+    /// Over what is dragged along the diagonal from the top left to the bottom right, as a window's
+    /// top left or bottom right corner.
+    ResizeDiagonalDown,
+    /// Over what is dragged along the diagonal from the bottom left to the top right, as a window's
+    /// top right or bottom left corner.
+    ResizeDiagonalUp,
 }
 
 #[cfg(test)]

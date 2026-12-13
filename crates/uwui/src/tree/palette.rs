@@ -211,8 +211,8 @@ impl Ui {
         Some(self.add_quiet_layer(key, layer, |s| s))
     }
 
-    /// Where the palette and the sheet stand on `t`: their top start corner below the window's
-    /// top, so that they lie in its middle; none without a window's root.
+    /// Where the palette and the sheet stand on `t`: their top start corner below the top of the
+    /// window's content area, below its frame's bar, so that they lie in its middle; none without a window's root.
     fn own_place(&self, t: TargetId) -> Option<Place> {
         let over = self.window_root(t)?;
         // The window at the size that the frame that lays the palette out reads.
@@ -227,16 +227,17 @@ impl Ui {
         };
         Some(Place::At {
             over,
-            point: [x, TOP],
+            point: [x, self.content_top(t) + TOP],
         })
     }
 
-    /// The first root of `t` that is no layer: the window's.
+    /// The first root of `t` that is no layer, nor its window's frame: the window's.
     pub(super) fn window_root(&self, t: TargetId) -> Option<ElementId> {
         self.roots.iter().copied().find(|&root| {
-            self.node(root).is_some_and(|node| {
-                node.layer.is_none() && node.root.is_some_and(|r| r.target == t)
-            })
+            !self.window_frames.holds(root)
+                && self.node(root).is_some_and(|node| {
+                    node.layer.is_none() && node.root.is_some_and(|r| r.target == t)
+                })
         })
     }
 

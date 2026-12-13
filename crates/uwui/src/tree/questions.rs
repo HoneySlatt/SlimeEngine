@@ -140,18 +140,6 @@ impl Ui {
         })
     }
 
-    /// Whether the point `x` and `y` of `target`, in its physical pixels, is the interface's, by
-    /// the rule by which a press there is taken: what it draws there, what takes the pointer
-    /// there, a button, a field or a surface, or any point while a modal root of `target` is open;
-    /// none of a target that the interface does not know. A host
-    /// lets the rest through, a click to what lies beneath a window that lets it, or a drop. It
-    /// tells no kind of region: the parts of a window's bar that uwui draws, its caption, edges
-    /// and buttons, wait for the decorations of the desktop's host
-    /// (`docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md`).
-    pub fn covers(&self, target: TargetId, x: f32, y: f32) -> bool {
-        self.interaction.knows(target) && self.takes_press_at(target, x, y)
-    }
-
     /// The layout of the field `id` and its origin, its caret placed and its text scrolled first,
     /// as the next frame's paint would: the focus given without an edit, by Tab or the program,
     /// leaves both as the field was last drawn.

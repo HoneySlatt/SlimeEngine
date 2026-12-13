@@ -244,6 +244,7 @@ pub(crate) enum KindName {
     ToggleButton,
     Segments,
     Segment,
+    WindowButton,
     Progress,
     ColorWell,
     ColorPart,
@@ -252,7 +253,7 @@ pub(crate) enum KindName {
 
 impl KindName {
     /// Every kind, in the order of the enum, by which [`KindName::index`] numbers them.
-    pub(crate) const ALL: [Self; 28] = [
+    pub(crate) const ALL: [Self; 29] = [
         Self::Container,
         Self::Label,
         Self::Image,
@@ -277,6 +278,7 @@ impl KindName {
         Self::ToggleButton,
         Self::Segments,
         Self::Segment,
+        Self::WindowButton,
         Self::Progress,
         Self::ColorWell,
         Self::ColorPart,
@@ -480,6 +482,14 @@ pub(crate) fn read_by(kind: KindName) -> &'static [(&'static str, Option<Token<C
         KindName::Label | KindName::Button | KindName::ToggleButton | KindName::Segment => {
             &[("text", Some(CANVAS_TEXT))]
         }
+        KindName::WindowButton => &[
+            ("text", Some(CANVAS_TEXT)),
+            ("icons.font", None),
+            ("icons.minimize", None),
+            ("icons.maximize", None),
+            ("icons.restore", None),
+            ("icons.close", None),
+        ],
         KindName::Container
         | KindName::Image
         | KindName::TabBar

@@ -6,8 +6,9 @@ use crate::Rect;
 use crate::display::{
     BoxPrimitive, DisplayList, ImagePrimitive, Primitive, ShadowPrimitive, TextPrimitive, snap,
 };
+use crate::host::WindowButton;
 use crate::style::{Display, PaintStyle};
-use crate::text::TextBounds;
+use crate::text::{TextBounds, TextStyle};
 use crate::tree::{ElementId, Kind, LayoutDirection, Ui};
 
 /// Draws again the elements of `root` that changed since they were last drawn, and gives how
@@ -93,6 +94,36 @@ fn primitives(
                 }),
                 None,
             ));
+        }
+        // A button of a window's frame: its glyph of the icons' font, in the middle of its box.
+        Kind::WindowButton { button, restore } => {
+            let icons = &node.style.icons;
+            let glyph = match button {
+                WindowButton::Minimize => &icons.minimize,
+                WindowButton::Maximize if *restore => &icons.restore,
+                WindowButton::Maximize => &icons.maximize,
+                _ => &icons.close,
+            };
+            if !icons.font.is_empty() && !glyph.is_empty() {
+                let style = TextStyle {
+                    fonts: vec![icons.font.clone()],
+                    ..node.style.text.style.clone()
+                };
+                let layout =
+                    Arc::clone(texts.get(fonts, glyph, &style, scale, TextBounds::default()));
+                let drawn = layout.drawn_box();
+                primitives.push((
+                    Primitive::Text(TextPrimitive {
+                        origin: [
+                            content.x + (content.width - drawn.width) / 2.0 - drawn.x,
+                            content.y + (content.height - layout.height()) / 2.0,
+                        ],
+                        layout,
+                        color,
+                    }),
+                    None,
+                ));
+            }
         }
         // A surface's image fills its box, where the pointer's places are counted from.
         Kind::Surface { image } => primitives.push((

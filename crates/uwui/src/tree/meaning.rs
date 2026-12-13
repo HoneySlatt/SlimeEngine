@@ -758,6 +758,7 @@ impl Ui {
             Kind::ToggleButton { .. } => Role::ToggleButton,
             Kind::Segments { .. } => Role::RadioGroup,
             Kind::Segment { .. } => Role::RadioButton,
+            Kind::WindowButton { .. } => Role::Button,
             Kind::Progress { .. } => Role::ProgressIndicator,
             Kind::ColorWell { .. } => Role::ColorWell,
             // The square and the strips are read as sliders, their values in words.

@@ -62,6 +62,14 @@ pub struct Icons {
     pub search: String,
     /// A cross: the mark that empties a field of search.
     pub clear: String,
+    /// The button of a window's bar that minimizes it.
+    pub minimize: String,
+    /// The button of a window's bar that maximizes it.
+    pub maximize: String,
+    /// The button of a window's bar that restores it, maximized.
+    pub restore: String,
+    /// The button of a window's bar that closes it.
+    pub close: String,
 }
 
 /// How a change of an element's style shows: its colors and its opacity going from what they showed

@@ -9,8 +9,8 @@ use std::time::Instant;
 
 use slime_input::{ButtonState, Ime, Key, KeyCode, KeyEvent, NamedKey, Pointer};
 use uwui::Rect;
-use uwui::host::TargetSize;
 use uwui::host::{Answer, Event, Input, RangeBox, TargetId, TextAround, TextQuery, TextUnit};
+use uwui::host::{PointKind, TargetSize};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::EventTime;
@@ -357,16 +357,19 @@ fn questions_about_another_target_have_no_answer() {
     assert_eq!(ui.text_around(other, query), None);
     assert_eq!(ui.range_box(other, 0..1, TextUnit::Utf8), None);
     assert_eq!(ui.character_at(other, 10.0, 10.0, TextUnit::Utf8), None);
-    assert!(!ui.covers(other, 10.0, 10.0));
+    assert_eq!(ui.point_kind(other, 10.0, 10.0), PointKind::Through);
 }
 
 #[test]
 fn a_point_is_the_interfaces_where_a_press_would_be_taken() {
     let (ui, ids) = fields(&["ab"]);
     let field = ui.rect(ids[0]).expect("laid out");
-    assert!(ui.covers(MAIN, field.x + 4.0, field.y + 4.0));
+    assert_eq!(
+        ui.point_kind(MAIN, field.x + 4.0, field.y + 4.0),
+        PointKind::Interface
+    );
     // The root lays its field out and draws nothing of its own beside it.
-    assert!(!ui.covers(MAIN, 700.0, 500.0));
+    assert_eq!(ui.point_kind(MAIN, 700.0, 500.0), PointKind::Through);
 }
 
 #[test]
@@ -673,8 +676,8 @@ fn a_point_is_the_interfaces_under_a_button_that_draws_nothing_and_anywhere_unde
         children.add("bare", bare, |_| {});
     });
     ui.frame(TargetId::MAIN);
-    assert!(ui.covers(MAIN, 50.0, 20.0));
-    assert!(!ui.covers(MAIN, 300.0, 200.0));
+    assert_eq!(ui.point_kind(MAIN, 50.0, 20.0), PointKind::Interface);
+    assert_eq!(ui.point_kind(MAIN, 300.0, 200.0), PointKind::Through);
     let modal = RootSettings {
         modal: true,
         ..settings
@@ -682,7 +685,7 @@ fn a_point_is_the_interfaces_under_a_button_that_draws_nothing_and_anywhere_unde
     ui.add_root("dialog", modal, |s| s);
     ui.frame(TargetId::MAIN);
     assert!(
-        ui.covers(MAIN, 300.0, 20.0),
+        ui.point_kind(MAIN, 300.0, 20.0) == PointKind::Interface,
         "any point while a modal root is open"
     );
 }

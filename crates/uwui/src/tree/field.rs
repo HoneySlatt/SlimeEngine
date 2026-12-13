@@ -606,6 +606,12 @@ impl Ui {
     /// field of numbers that holds the focus, the arrows of a drag over one that does not, or
     /// while one is dragged; the arrow elsewhere.
     pub(super) fn cursor(&self, t: TargetId) -> CursorShape {
+        // Over an edge of the window's frame: its arrows.
+        if let Some([x, y]) = self.interaction.of(t).pointer
+            && let Some(shape) = self.frame_cursor(t, x, y)
+        {
+            return shape;
+        }
         if let Some(captured) = self.interaction.of(t).captured
             && self
                 .node(captured)

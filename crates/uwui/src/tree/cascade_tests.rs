@@ -236,6 +236,10 @@ fn every_leaf_changed() -> Style {
         &mut icons.left,
         &mut icons.search,
         &mut icons.clear,
+        &mut icons.minimize,
+        &mut icons.maximize,
+        &mut icons.restore,
+        &mut icons.close,
     ] {
         *glyph = "x".to_owned();
     }

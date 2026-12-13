@@ -72,7 +72,8 @@ color {
 text {
     // Lucide's font of icons, and its `check`, `chevron-down`, `chevron-right`, `chevron-left`,
     // `search` and `x`, by their codepoints, which `Lucide.codepoints.json` names, that controls
-    // draw in place of their shapes; a theme stacked after this one names others.
+    // draw in place of their shapes, then `minus`, `square`, `copy` and `x` that a window's bar
+    // draws on its buttons; a theme stacked after this one names others.
     icon_font lucide
     icon_tick "\u{E06C}"
     icon_down "\u{E06D}"
@@ -80,4 +81,8 @@ text {
     icon_left "\u{E06E}"
     icon_search "\u{E151}"
     icon_clear "\u{E1B2}"
+    icon_minimize "\u{E11C}"
+    icon_maximize "\u{E167}"
+    icon_restore "\u{E09E}"
+    icon_close "\u{E1B2}"
 }

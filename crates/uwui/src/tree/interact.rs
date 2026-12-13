@@ -269,8 +269,10 @@ impl TargetInput {
 
 impl Ui {
     /// What [`Input::PointerMoved`](crate::host::Input::PointerMoved) does.
-    pub(super) fn pointer_moved_input(&mut self, t: TargetId, x: f32, y: f32) {
+    /// Gives whether the interface took the move: one that asked the window's frame to move it.
+    pub(super) fn pointer_moved_input(&mut self, t: TargetId, x: f32, y: f32) -> bool {
         self.interaction.of_mut(t).pointer = Some([x, y]);
+        let moves = self.frame_drag(t, [x, y]);
         if let Some((surface, _)) = self.interaction.of(t).surface {
             let at = self.on_surface(surface, [x, y]);
             self.interaction.of_mut(t).surface_at = at;
@@ -325,11 +327,13 @@ impl Ui {
                 self.focus_on(t, Some(item));
             }
         }
+        moves
     }
 
     /// What [`Input::PointerLeft`](crate::host::Input::PointerLeft) does.
     pub(super) fn pointer_left_input(&mut self, t: TargetId) {
         self.interaction.of_mut(t).pointer = None;
+        self.frame_press_lost(t);
         self.hover(t);
         self.rest_on(t, None);
     }
@@ -337,6 +341,7 @@ impl Ui {
     /// A finger or a stylus left while its press was held, as a touch that the platform cancels:
     /// lets go of what the press held, without an action.
     pub(super) fn press_given_up(&mut self, t: TargetId) {
+        self.frame_press_lost(t);
         let input = self.interaction.of_mut(t);
         input.drag = None;
         input.splitting = None;
@@ -366,6 +371,7 @@ impl Ui {
     pub(super) fn pointer_button_input(
         &mut self,
         t: TargetId,
+        pointer: Pointer,
         button: MouseButton,
         state: ButtonState,
     ) -> bool {
@@ -383,6 +389,10 @@ impl Ui {
                     self.raise_panel(hit);
                 }
             }
+        }
+        // The window's frame takes a press on its caption or its edges, and its release.
+        if self.frame_button(t, pointer, button, state) {
+            return true;
         }
         if self.surface_button(t, button, state) {
             return true;
@@ -492,8 +502,9 @@ impl Ui {
                     if self.node(target).is_some_and(|node| node.element.draggable) {
                         self.interaction.of_mut(t).drag = Some((target, [x, y], false));
                     }
-                    // An item of a bar of menus takes the focus from the keys alone.
-                    if !self.in_menu_bar(target) {
+                    // An item of a bar of menus takes the focus from the keys alone, a button of
+                    // the window's frame never.
+                    if !self.in_menu_bar(target) && !self.in_frame(target) {
                         self.focus_on(t, Some(target));
                     }
                     // A slider's thumb comes under the pointer, wherever it pressed the track; a
@@ -966,7 +977,7 @@ impl Ui {
             .roots_on(t)
             .into_iter()
             .rev()
-            .filter(|&root| Some(root) != tooltip)
+            .filter(|&root| Some(root) != tooltip && !self.window_frames.holds(root))
             .filter(|&root| {
                 self.node(root)
                     .and_then(|node| node.layer.as_ref())
@@ -1097,8 +1108,9 @@ impl Ui {
                 else {
                     return;
                 };
-                // A button of a notification gives its command and closes it.
-                if self.press_notice(id) {
+                // A button of a window's frame asks the platform; one of a notification gives its
+                // command and closes it.
+                if self.press_frame_button(id) || self.press_notice(id) {
                     return;
                 }
                 // A check box pressed toggles, which the program reads as its value; a section opens
@@ -1384,11 +1396,19 @@ impl Ui {
     /// (`docs/adr/0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md`).
     /// Roots on other targets are not reached.
     pub fn element_at(&self, target: TargetId, x: f32, y: f32) -> Option<ElementId> {
+        // The window's frame takes its bar and edges where no layer lies over them, whatever modal
+        // root is open.
+        if let Some(frame) = self.frame_root(target)
+            && self.frame_point(target, x, y).is_some()
+            && !self.layer_holds(target, x, y)
+        {
+            return self.hit(frame, x, y).or(Some(frame));
+        }
         let tooltip = self.interaction.of(target).tooltip;
         // The deepest box of the top root that let the point through.
         let mut through = None;
         for (at, &root) in self.roots.iter().enumerate().rev() {
-            if self.root_target(root) != target {
+            if self.root_target(root) != target || self.window_frames.holds(root) {
                 continue;
             }
             // The pointer passes through a tooltip.
@@ -1411,9 +1431,9 @@ impl Ui {
             }
             // The lowest root of the target, the point having gone through none: its own, as a
             // lone root's, which spares the question of what it would take.
-            let lowest = !self.roots[..at]
-                .iter()
-                .any(|&below| self.root_target(below) == target);
+            let lowest = !self.roots[..at].iter().any(|&below| {
+                self.root_target(below) == target && !self.window_frames.holds(below)
+            });
             if lowest && through.is_none() {
                 return hit;
             }
@@ -1472,7 +1492,7 @@ impl Ui {
     }
 
     /// The deepest element below `id`, itself included, drawn at `x` and `y`.
-    fn hit(&self, id: ElementId, x: f32, y: f32) -> Option<ElementId> {
+    pub(super) fn hit(&self, id: ElementId, x: f32, y: f32) -> Option<ElementId> {
         let node = self.node(id)?;
         if node.style.layout.display == Display::None {
             return None;
@@ -1675,7 +1695,7 @@ impl Ui {
     /// root of its target, or a root above it.
     pub(super) fn in_scope(&self, id: ElementId) -> bool {
         // Most interfaces hold no modal root: no walk to the root then.
-        if !self.interaction.any_modal() {
+        if !self.interaction.any_modal() || self.in_frame(id) {
             return true;
         }
         let Some(t) = self.target_of(id) else {
@@ -1730,6 +1750,7 @@ impl Ui {
                         | Kind::FloatingPanel { .. }
                         | Kind::ToggleButton { .. }
                         | Kind::Segment { .. }
+                        | Kind::WindowButton { .. }
                         | Kind::ColorWell { .. }
                 )
             })
