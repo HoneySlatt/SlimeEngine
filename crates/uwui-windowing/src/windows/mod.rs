@@ -150,6 +150,11 @@ const COVERED: u32 = WM_APP + 3;
 /// common controls, a feature the layer needs nothing else of.
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
+/// How far a deadline may lie for the cover's watch to go on across a wait without a signal asked:
+/// frames drawn just in time, again after a frame without an image, or on a timer of the
+/// interface's, as a caret's blink, keep their window watched, so that a hold can be confirmed.
+const WATCHED_ACROSS: Duration = Duration::from_secs(1);
+
 /// The scale of a window at 96 dots an inch, Windows' scale of 1.
 const DPI_OF_ONE: f64 = 96.0;
 
@@ -345,6 +350,16 @@ impl State {
         {
             self.cover_draws.set(draws);
             cover.draws(draws);
+        }
+    }
+
+    /// The host waits for `deadline`, none for none: where it awaits no signal and no deadline
+    /// comes within [`WATCHED_ACROSS`], it rests, and the cover's thread unhooks, the window seen.
+    fn waits(&self, deadline: Option<Instant>) {
+        let soon =
+            deadline.is_some_and(|at| at.saturating_duration_since(clock::now()) <= WATCHED_ACROSS);
+        if !self.awaiting.get() && !soon {
+            self.tell_cover(false);
         }
     }
 
@@ -990,7 +1005,10 @@ impl State {
             )
         };
         match control {
-            Control::Wait(deadline) => self.arm(deadline),
+            Control::Wait(deadline) => {
+                self.arm(deadline);
+                self.waits(deadline);
+            }
             Control::Exit => {
                 self.ended.set(true);
                 self.end_modal();
@@ -1334,6 +1352,8 @@ impl running::Platform for View<'_> {
         let state = self.0;
         let image = state.images.get();
         state.images.set(image + 1);
+        // This ask takes the place of one held, which the verdict healed below would ask again.
+        state.signal_held.set(false);
         // The cover's verdict, read again: a message of it that a full queue lost is healed here.
         if let Some(cover) = state.cover() {
             let covered = cover.covered();
@@ -1516,10 +1536,7 @@ impl running::Platform for Platform {
             if state.pending.get() || state.due() {
                 return Ok(Waited::Ready);
             }
-            // The host rests: the cover's thread unhooks, and the window is seen.
-            if !state.awaiting.get() {
-                state.tell_cover(false);
-            }
+            state.waits(deadline);
             // SAFETY: no handle: the wait ends with a message in the queue, seen or not.
             unsafe {
                 MsgWaitForMultipleObjectsEx(

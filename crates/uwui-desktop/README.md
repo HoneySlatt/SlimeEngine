@@ -84,9 +84,12 @@ MIT OR Apache-2.0.
   (`trace`; its contract in `TRACE_ENV_VAR`'s rustdoc,
   [ADR-0307](../../docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)),
   which `scripts/host-cost.py` reads.
+- Holds its frames on Windows while other windows cover all of its window, as its platform layer
+  tells it; `UWUI_COVERED_DRAWS`, set neither empty nor `0`, keeps such a window drawing
+  ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
-(M6d.7c3b), a window covered by others (M6d.7c4); macOS (M6d.7d), where `run` says that
+(M6d.7c3b); macOS (M6d.7d), where `run` says that
 it has no layer and ends; a bar drawn by uwui where the compositor draws none, Weston and Mutter
 (M6d.7e); the clipboard, input methods and screen readers (M6d.8).
 [`debt.md`](../../docs/debt.md) holds the rest.

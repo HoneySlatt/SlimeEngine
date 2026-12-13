@@ -15,7 +15,8 @@
 //! procedure, not from the hooks, which skip the program's own events. Every rectangle is read in
 //! physical pixels, the thread aware of each display's scale whatever the windows' own awareness.
 //!
-//! `UWUI_COVERED_DRAWS`, set to anything but `0`, starts no thread: a covered window then draws.
+//! `UWUI_COVERED_DRAWS`, set to a value neither empty nor `0`, starts no thread: a covered window
+//! then draws.
 
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
 
@@ -27,10 +28,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
 use uwui_time::Instant;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
-use windows_sys::Win32::Graphics::Dwm::{
-    DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_SYSTEMBACKDROP_TYPE, DwmGetWindowAttribute,
-};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WAIT_FAILED};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_SYSTEMBACKDROP_TYPE};
 use windows_sys::Win32::Graphics::Gdi::{
     ClientToScreen, EnumDisplayMonitors, GetMonitorInfoW, GetWindowRgnBox, HDC, HMONITOR,
     MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow,
@@ -42,10 +41,10 @@ use windows_sys::Win32::UI::HiDpi::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EnumWindows, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
-    GetClassNameW, GetClientRect, GetForegroundWindow, GetLayeredWindowAttributes, GetWindowLongW,
-    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, MSG,
-    MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW,
-    QS_ALLINPUT, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    GetClassNameW, GetClientRect, GetForegroundWindow, GetLayeredWindowAttributes,
+    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    IsZoomed, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE,
+    PeekMessageW, QS_ALLINPUT, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
 };
 use windows_sys::core::BOOL;
 
@@ -53,11 +52,11 @@ use super::life;
 use super::timer::{self, Poster, Timer};
 use crate::clock;
 use crate::win32_cover::{
-    self as rules, Class, Display, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, Event,
-    Handle, Rect, Region, Walked, Watch,
+    self as rules, Class, Display, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE,
+    EVENT_SYSTEM_CAPTUREEND, Event, Handle, Rect, Region, Walked, Watch,
 };
 
-/// The variable that, set to anything but `0`, keeps a covered window drawing.
+/// The variable that, set to a value neither empty nor `0`, keeps a covered window drawing.
 const COVERED_DRAWS: &str = "UWUI_COVERED_DRAWS";
 
 /// The events heard while the host draws, of every program but this one: a window that takes the
@@ -256,16 +255,18 @@ fn run(shared: &Shared, window: Poster, message: u32) {
     let mut message = MSG::default();
     loop {
         // SAFETY: two live handles, which this thread holds until it ends.
-        unsafe {
+        let woke = unsafe {
             MsgWaitForMultipleObjectsEx(
                 2,
                 handles.as_ptr(),
                 INFINITE,
                 QS_ALLINPUT,
                 MWMO_INPUTAVAILABLE,
-            );
-        }
-        if shared.stop.load(Ordering::Acquire) {
+            )
+        };
+        // A wait that fails, which only a handle closed under it would make: the thread ends, the
+        // window seen, rather than spin.
+        if shared.stop.load(Ordering::Acquire) || woke == WAIT_FAILED {
             return;
         }
         // The hooks' events, which Windows hands their callback within these calls.
@@ -312,8 +313,9 @@ impl Thread<'_> {
             } else {
                 self.hooks.forget();
                 self.covers.clear();
-                self.own_moving = false;
             }
+            // A new watch learns the window's own move, begun before it or not, from the flag.
+            self.own_moving = false;
             // Events heard before the hooks went, or before the watch began, tell nothing.
             HEARD_EVENTS.with_borrow_mut(Vec::clear);
             OVERFLOWED.set(false);
@@ -352,9 +354,12 @@ impl Thread<'_> {
             });
             for (kind, handle) in heard {
                 let hwnd = handle as HWND;
-                // A child window moves within its top-level one; a window that went has none.
-                // SAFETY: any window's handle, which Windows checks.
-                if kind != EVENT_OBJECT_DESTROY && unsafe { GetAncestor(hwnd, GA_ROOT) } != hwnd {
+                // A child window moves within its top-level one; a window that went has none. A
+                // capture's end is a child's, as the taskbar's list of buttons', clicked.
+                let own_root = matches!(kind, EVENT_OBJECT_DESTROY | EVENT_SYSTEM_CAPTUREEND)
+                    // SAFETY: any window's handle, which Windows checks.
+                    || unsafe { GetAncestor(hwnd, GA_ROOT) } == hwnd;
+                if !own_root {
                     continue;
                 }
                 let covered = self
@@ -640,49 +645,33 @@ impl Read {
             display: OnceCell::new(),
         }
     }
-
-    /// The attribute `attribute` of DWM, of `T`'s size: none where DWM does not say.
-    fn dwm<T: Default>(&self, attribute: i32) -> Option<T> {
-        let mut value = T::default();
-        // SAFETY: any window's handle, which DWM checks, and a value of the size given, which the
-        // call fills.
-        let read = unsafe {
-            DwmGetWindowAttribute(
-                self.hwnd,
-                attribute as u32,
-                (&raw mut value).cast(),
-                size_of::<T>() as u32,
-            )
-        };
-        (read == 0).then_some(value)
-    }
 }
 
 // Each call reads a window by its handle, which Windows checks: one that went answers as nothing.
 impl rules::Window for Read {
     fn visible(&self) -> bool {
-        // SAFETY: any window's handle, and live values that the call fills.
+        // SAFETY: any window's handle, which the call only reads.
         unsafe { IsWindowVisible(self.hwnd) != 0 }
     }
 
     fn minimized(&self) -> bool {
-        // SAFETY: any window's handle, and live values that the call fills.
+        // SAFETY: any window's handle, which the call only reads.
         unsafe { IsIconic(self.hwnd) != 0 }
     }
 
     fn maximized(&self) -> bool {
-        // SAFETY: any window's handle, and live values that the call fills.
+        // SAFETY: any window's handle, which the call only reads.
         unsafe { IsZoomed(self.hwnd) != 0 }
     }
 
     fn style(&self) -> u32 {
-        // SAFETY: any window's handle, and live values that the call fills.
-        unsafe { GetWindowLongW(self.hwnd, GWL_STYLE) as u32 }
+        // SAFETY: any window's handle, which the call only reads.
+        unsafe { GetWindowLongPtrW(self.hwnd, GWL_STYLE) as u32 }
     }
 
     fn ex_style(&self) -> u32 {
-        // SAFETY: any window's handle, and live values that the call fills.
-        unsafe { GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32 }
+        // SAFETY: any window's handle, which the call only reads.
+        unsafe { GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE) as u32 }
     }
 
     fn class(&self) -> Class {
@@ -733,17 +722,17 @@ impl rules::Window for Read {
     }
 
     fn backdrop(&self) -> u32 {
-        self.dwm::<i32>(DWMWA_SYSTEMBACKDROP_TYPE)
+        life::dwm_attribute::<i32>(self.hwnd, DWMWA_SYSTEMBACKDROP_TYPE)
             .map_or(0, |backdrop| backdrop as u32)
     }
 
     fn frame(&self) -> Option<Rect> {
-        self.dwm::<RECT>(DWMWA_EXTENDED_FRAME_BOUNDS).map(rect)
+        life::dwm_attribute::<RECT>(self.hwnd, DWMWA_EXTENDED_FRAME_BOUNDS).map(rect)
     }
 
     fn display(&self) -> Option<Display> {
         *self.display.get_or_init(|| {
-            // SAFETY: any window's handle, and live values that the call fills.
+            // SAFETY: any window's handle, which the call only reads.
             let monitor = unsafe { MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONULL) };
             if monitor.is_null() {
                 return None;

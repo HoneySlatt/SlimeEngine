@@ -223,7 +223,11 @@ pub(crate) fn covers(window: &impl Window, area: Rect) -> Option<Rect> {
     if window.style() & WS_POPUP != 0 && window.class() != Class::Taskbar {
         // A menu, a tooltip, a dialog of the system's: passing, or showing what lies behind. Only a
         // borderless window that fills its display covers, as a game's or a video's.
-        return fills_its_display(window, ex_style, outer, display()?).then_some(outer);
+        let hides = match shown {
+            Some(shown) => outer.within(shown)?,
+            None => outer,
+        };
+        return fills_its_display(window, ex_style, outer, display()?).then_some(hides);
     }
     let mut hides = window.frame().unwrap_or(outer);
     if window.maximized() {
@@ -436,19 +440,15 @@ pub(crate) fn classify(
         EVENT_SYSTEM_MOVESIZEEND => return Some(Event::MoveEnded),
         _ => {}
     }
-    if !may_cover(window) {
+    // A window that covered may stop covering, whatever its shape now.
+    if covered.is_none() && !may_cover(window) {
         return None;
     }
     match kind {
         EVENT_OBJECT_LOCATIONCHANGE => {
             // A window's every repaint may tell its place, as a layered one's: only a change that
             // may cover or uncover counts.
-            let now = window.outer();
-            let changed = match covered {
-                Some(_) => covers(window, area) != covered,
-                None => now.and_then(|outer| outer.within(area)).is_some(),
-            };
-            changed.then_some(Event::Located)
+            (covers(window, area) != covered).then_some(Event::Located)
         }
         EVENT_OBJECT_STATECHANGE => Some(Event::Located),
         EVENT_OBJECT_SHOW
@@ -927,6 +927,12 @@ mod tests {
     #[test]
     fn a_popup_covers_only_as_a_borderless_window_that_fills_its_display() {
         assert_eq!(covers(&popup(DISPLAY), AREA), Some(DISPLAY));
+        // Within its region.
+        let shaped = Fake {
+            region: Region::Simple(rect(0, 0, 960, 1080)),
+            ..popup(DISPLAY)
+        };
+        assert_eq!(covers(&shaped, AREA), Some(rect(0, 0, 960, 1080)));
         let none = [
             // A menu, a dialog of the system's.
             popup(rect(50, 50, 600, 450)),
@@ -1209,6 +1215,31 @@ mod tests {
         let away = framed(rect(1000, 600, 1200, 800));
         assert_eq!(
             classify(EVENT_OBJECT_LOCATIONCHANGE, 1, &away, None, AREA),
+            None
+        );
+        // It lies over the area but covers nothing, translucent: its repaints count not.
+        let translucent = Fake {
+            ex_style: WS_EX_LAYERED,
+            layered: Some((128, LWA_ALPHA)),
+            ..framed(frame)
+        };
+        assert_eq!(
+            classify(EVENT_OBJECT_LOCATIONCHANGE, 1, &translucent, None, AREA),
+            None
+        );
+        // A borderless window that covered as it filled its display, now smaller: it no longer
+        // covers, which counts, though a popup's events else count not.
+        let shrunk = popup(rect(0, 0, 800, 600));
+        assert_eq!(
+            classify(EVENT_OBJECT_LOCATIONCHANGE, 1, &shrunk, Some(DISPLAY), AREA),
+            Some(Event::Located)
+        );
+        assert_eq!(
+            classify(EVENT_SYSTEM_FOREGROUND, 1, &shrunk, Some(DISPLAY), AREA),
+            Some(Event::Changed)
+        );
+        assert_eq!(
+            classify(EVENT_SYSTEM_FOREGROUND, 1, &shrunk, None, AREA),
             None
         );
     }
