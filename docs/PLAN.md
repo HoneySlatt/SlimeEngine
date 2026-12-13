@@ -16,7 +16,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 ## Current
 
 - Stage 6d, uwui leaving the engine, for 0.7: [`stage-6d.md`](stage-6d.md), its whole plan.
-- Done: M6d.0a to M6d.3c3: M6d.1, M6d.2 and M6d.3.
+- The radar ([ADR-0323](adr/0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md)):
+  read on [2026-12-13](radar/2026-12-13.md); next, before 2027-02-13.
 - Two tracks at most, the owner's choice of 2026-11-11, each milestone in its own session:
   - Track A, uwui's core, in the main checkout: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
@@ -26,17 +27,15 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, in a worktree: M6d.4 to M6d.6 done; M6d.7 done to
     [M6d.7c4](stage-6d.md#m6d7c4--a-window-covered-by-others-on-windows); next,
-    [M6d.7e](stage-6d.md#m6d7e--decorations-drawn-by-uwui-and-several-windows), before M6d.7c3b
-    and M6d.7d, the owner's choice of 2026-12-13: the Windows virtual machine that M6d.7c3b's
-    measure needs is out of reach, and M6d.7e is checked on Linux and in CI alone;
-    [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows) once the virtual machine is back.
+    [M6d.7e](stage-6d.md#m6d7e--decorations-drawn-by-uwui-and-several-windows), before M6d.7d and
+    [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows), which waits for the Windows
+    virtual machine, the owner's choice of 2026-12-13.
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures, and edits of shared files, one session at a time.
 - Waiting for the owner: deleting the branches `m6d1b-bench`, `m6d4a-prototype` and
   `m6d5a-prototype`, the last two linked by measurements; the
-  [checks by hand](#checks-by-hand-waiting-for-the-owner); the
-  [decisions taken in the owner's absence](#decisions-for-the-owners-review).
+  [checks by hand](#checks-by-hand-waiting-for-the-owner).
 - After Stage 6d: uwui's stages, Stage 6e, the rest of Stage 6c ([`stage-6c.md`](stage-6c.md)),
   then Stage 7 ([`ROADMAP.md`](ROADMAP.md#stage-7--runtime-systems--08)).
 
@@ -62,7 +61,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 
 ## Decisions for the owner's review
 
-None waits: the owner approved ADR-0318 and ADR-0319 on 2026-12-12.
+None waits.
 
 ## Ideas waiting for their milestone
 

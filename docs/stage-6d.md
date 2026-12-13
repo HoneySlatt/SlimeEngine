@@ -4428,7 +4428,11 @@ Not a milestone of uwui's alone: every ADR of the repository, between M6d.10a an
   ([ADR-0299](adr/0299-what-an-agent-reads-before-a-crate-the-crates-status-in-its-readme-alone.md)). The engine following uwui by one exact commit
   ([ADR-0276](adr/0276-the-engine-follows-uwui-by-one-exact-commit-until-its-1-0.md)): the commit written once and checked, `slime-app`'s re-exports for games,
   the script for a change of both sides, `deny.toml`'s source, both `AGENTS.md` naming the libraries
-  that move together, and the engine's weekly job against uwui's `main`.
+  that move together, and the engine's weekly job against uwui's `main`. `scripts/check.sh`
+  checks that, in the engine, `slime-gfx` alone depends on wgpu and `slime-platform` alone on
+  winit, by `cargo tree` as uwui's crates are; the quality bar's scenario of a new major version
+  then names that check instead of review
+  ([`ROADMAP.md`](ROADMAP.md#architecture-and-stability)).
 - **Done when.** Both repositories' CI are green; the editor draws as before on the theme Pro, in
   its image tests; the engine's budgets are unchanged.
 - **Measured.** Both CIs' times; the engine's build time.
@@ -4439,5 +4443,6 @@ Not a milestone of uwui's alone: every ADR of the repository, between M6d.10a an
 - **Delivers.** As [ADR-0177](adr/0177-audits-and-releases.md) decides: its scope, a reviewing agent
   for each dimension, each finding verified and put to the owner; every budget measured again;
   the record, `docs/audits/<date>-stage-6d.md`; the fixes done or planned in
-  [`debt.md`](debt.md).
+  [`debt.md`](debt.md). A reading of the radar first, before the dependencies are updated
+  ([ADR-0323](adr/0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md)).
 - **Done when.** The record is written; the fixes that the owner chose are done; CI is green.

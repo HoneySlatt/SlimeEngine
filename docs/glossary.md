@@ -1437,6 +1437,11 @@ some types, with those components, `&T` to read one and `&mut T` to change it th
 (`slime_world::Query`, `slime_world::QueryMut`,
 [ADR-0082](adr/0082-the-worlds-storage-and-handles.md)).
 
+**Radar.** The project's reading, on a fixed schedule, of what changed outside it: Rust, the
+dependencies, the platforms and the techniques of the stage. Each change gets a verdict, adopt now,
+adopt at a named milestone, wait or not for this project, recorded in `docs/radar/`
+([ADR-0323](adr/0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md)).
+
 **Rank (hierarchy).** An entity's place among its parent's children, the first at 0: what a
 *command* that creates or moves an entity gives, and what a deletion records, so that undoing it
 puts each entity back where it was (`World::set_parent_at`, `World::rank`).
