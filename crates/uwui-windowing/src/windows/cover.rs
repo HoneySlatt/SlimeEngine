@@ -889,6 +889,26 @@ mod tests {
         fn read(&self) -> Read {
             Read::new(self.0, std::ptr::null_mut())
         }
+
+        /// What the rule reads of it, for a failure's message.
+        fn facts(&self) -> String {
+            let read = self.read();
+            format!(
+                "visible {}, minimized {}, style {:#x}, ex_style {:#x}, class {:?}, layered {:?}, \
+                 outer {:?}, region {:?}, cloaked {}, backdrop {}, frame {:?}",
+                read.visible(),
+                read.minimized(),
+                read.style(),
+                read.ex_style(),
+                read.class(),
+                read.layered(),
+                read.outer(),
+                read.region(),
+                read.cloaked(),
+                read.backdrop(),
+                read.frame(),
+            )
+        }
     }
 
     impl Drop for Made {
@@ -930,11 +950,14 @@ mod tests {
         let layered = |alpha| {
             let window = Made::new(WS_OVERLAPPEDWINDOW, WS_EX_LAYERED, AT);
             // SAFETY: the test's own layered window.
-            unsafe { SetLayeredWindowAttributes(window.0, 0, alpha, LWA_ALPHA) };
-            rules::covers(&window.read(), ALL)
+            let set = unsafe { SetLayeredWindowAttributes(window.0, 0, alpha, LWA_ALPHA) };
+            assert_ne!(set, 0, "{}", io::Error::last_os_error());
+            (rules::covers(&window.read(), ALL), window.facts())
         };
-        assert_eq!(layered(128), None);
-        assert!(layered(255).is_some());
+        let (hid, facts) = layered(128);
+        assert_eq!(hid, None, "{facts}");
+        let (hid, facts) = layered(255);
+        assert!(hid.is_some(), "{facts}");
 
         // A small popup, as a menu.
         let popup = Made::new(WS_POPUP, 0, AT);
