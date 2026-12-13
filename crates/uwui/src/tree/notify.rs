@@ -73,144 +73,229 @@ pub struct Notification {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NotificationId(u64);
 
-/// The notifications that the interface shows, and their layer.
+/// The notifications that the interface shows, and their layers.
 #[derive(Default)]
 pub(super) struct Notices {
-    /// The layer that stacks them, while one shows.
-    root: Option<ElementId>,
-    /// The notifications, the oldest first: each its number, what it tells, and when its time
-    /// started on the host's clock.
-    shown: Vec<(NotificationId, Notification, Instant)>,
+    /// Each target's stack, while a notification shows there or its stack waits to be built or
+    /// closed.
+    stacks: Vec<Stack>,
+    /// The notifications, the oldest first.
+    shown: Vec<Shown>,
     /// The number that the next notification takes.
     next: u64,
-    /// Whether the stack is to be built again, and the revision of its build.
-    changed: bool,
+    /// The revision of the last build of a stack.
     revision: u64,
+}
+
+/// A notification that shows.
+#[derive(Clone, Debug)]
+struct Shown {
+    id: NotificationId,
+    /// What it tells.
+    notification: Notification,
+    /// When its time started, on the host's clock.
+    since: Instant,
+    /// The target whose stack shows it.
+    target: TargetId,
+}
+
+/// The stack of notifications on one target.
+struct Stack {
+    target: TargetId,
+    /// The layer that stacks them, while one shows.
+    root: Option<ElementId>,
+    /// Whether it is to be built again.
+    changed: bool,
     /// The elements of the stack that close a notification or give a command: the close mark's
     /// command is none.
     presses: Vec<(ElementId, NotificationId, Option<String>)>,
 }
 
+impl Notices {
+    /// `target`'s stack, made if it had none.
+    fn stack_mut(&mut self, target: TargetId) -> &mut Stack {
+        let at = match self.stacks.iter().position(|stack| stack.target == target) {
+            Some(at) => at,
+            None => {
+                self.stacks.push(Stack {
+                    target,
+                    root: None,
+                    changed: false,
+                    presses: Vec::new(),
+                });
+                self.stacks.len() - 1
+            }
+        };
+        &mut self.stacks[at]
+    }
+}
+
 impl Ui {
-    /// Shows `notification` at the bottom end of the main target's window ([`TargetId::MAIN`]),
-    /// over the notifications that show, and gives
+    /// Shows `notification` at the bottom end of the active target's window
+    /// ([`Ui::active_target`]), the one that the person used last, over the notifications that show
+    /// there, and gives
     /// its number, which [`Ui::update_notification`] and [`Ui::close_notification`] take. It goes
     /// after the time that its kind sets on the host's clock ([`Ui::set_frame_shown`]), counted again
     /// while the pointer rests on it; one with a bar of progress, or an error, stays until it is
-    /// closed. Each has a mark that closes it, and its buttons give their commands. Of more than 5,
-    /// the oldest goes. Screen readers read it as it comes, a warning or an error at once.
+    /// closed. Each has a mark that closes it, and its buttons give their commands. One that shows
+    /// stays on its window, and moves to the active one if its window's target is removed
+    /// ([`Ui::remove_target`]). Of more than 5, the oldest goes. Screen readers read it as it
+    /// comes, a warning or an error at once.
     pub fn notify(&mut self, notification: Notification) -> NotificationId {
         let id = NotificationId(self.notices.next);
         self.notices.next += 1;
-        self.notices.shown.push((id, notification, self.now));
+        let target = self.interaction.active();
+        self.notices.shown.push(Shown {
+            id,
+            notification,
+            since: self.now,
+            target,
+        });
         if self.notices.shown.len() > SHOWN {
-            self.notices.shown.remove(0);
+            let oldest = self.notices.shown.remove(0);
+            self.notices_changed(oldest.target);
         }
-        self.notices_changed();
+        self.notices_changed(target);
         id
     }
 
-    /// Notes that the notifications changed: their stack is built again at the next frame of
-    /// [`TargetId::MAIN`], which they stand on and which asks for it.
-    fn notices_changed(&mut self) {
-        self.notices.changed = true;
-        self.changed_on(TargetId::MAIN);
+    /// Notes that the notifications on `target` changed: its stack is built again at its next
+    /// frame, which this asks for.
+    fn notices_changed(&mut self, target: TargetId) {
+        self.notices.stack_mut(target).changed = true;
+        self.changed_on(target);
+    }
+
+    /// The notifications on `target`, removed, move to the active target, its stack forgotten: its
+    /// layer went with the target's roots.
+    pub(super) fn move_notices(&mut self, target: TargetId) {
+        self.notices.stacks.retain(|stack| stack.target != target);
+        let to = self.interaction.active();
+        let mut moved = false;
+        for shown in &mut self.notices.shown {
+            if shown.target == target {
+                shown.target = to;
+                moved = true;
+            }
+        }
+        if moved && to != target {
+            self.notices_changed(to);
+        }
     }
 
     /// Replaces what the notification `id` tells, as a bar of progress moves on or a task ends, its
     /// time starting again; whether it still shows.
     pub fn update_notification(&mut self, id: NotificationId, notification: Notification) -> bool {
         let now = self.now;
-        let Some(shown) = self.notices.shown.iter_mut().find(|(each, ..)| *each == id) else {
+        let Some(shown) = self.notices.shown.iter_mut().find(|shown| shown.id == id) else {
             return false;
         };
-        shown.1 = notification;
-        shown.2 = now;
-        self.notices_changed();
+        shown.notification = notification;
+        shown.since = now;
+        let target = shown.target;
+        self.notices_changed(target);
         true
     }
 
     /// Takes the notification `id` away; whether it showed.
     pub fn close_notification(&mut self, id: NotificationId) -> bool {
-        let before = self.notices.shown.len();
-        self.notices.shown.retain(|(each, ..)| *each != id);
-        let closed = self.notices.shown.len() != before;
-        if closed {
-            self.notices_changed();
-        }
-        closed
+        let Some(at) = self.notices.shown.iter().position(|shown| shown.id == id) else {
+            return false;
+        };
+        let closed = self.notices.shown.remove(at);
+        self.notices_changed(closed.target);
+        true
     }
 
     /// The notifications that show, the oldest first.
     pub fn notifications(&self) -> Vec<NotificationId> {
-        self.notices.shown.iter().map(|(id, ..)| *id).collect()
+        self.notices.shown.iter().map(|shown| shown.id).collect()
     }
 
-    /// How long until the first notification whose time runs ends, on the host's clock; none
-    /// when none waits for its end. The one under the pointer counts its time again at each frame,
-    /// so that it ends only once the pointer leaves it, which a frame follows.
-    pub(crate) fn notice_remaining(&self) -> Option<Duration> {
-        let rested = self
-            .resting_on(TargetId::MAIN)
-            .and_then(|on| self.notice_of(on));
+    /// How long until the first notification on `t` whose time runs ends, on the host's clock;
+    /// none when none waits for its end. The one under the pointer counts its time again at each
+    /// frame, so that it ends only once the pointer leaves it, which a frame follows.
+    pub(crate) fn notice_remaining(&self, t: TargetId) -> Option<Duration> {
+        let rested = self.resting_on(t).and_then(|on| self.notice_of(on));
         self.notices
             .shown
             .iter()
-            .filter(|(id, notification, _)| notification.progress.is_none() && Some(*id) != rested)
-            .filter_map(|(_, notification, since)| {
-                let shown = self.now - *since;
-                Some(notification.kind.time()?.saturating_sub(shown))
+            .filter(|shown| {
+                shown.target == t
+                    && shown.notification.progress.is_none()
+                    && Some(shown.id) != rested
+            })
+            .filter_map(|shown| {
+                let since = self.now - shown.since;
+                Some(shown.notification.kind.time()?.saturating_sub(since))
             })
             .min()
     }
 
-    /// Takes away the notifications whose time ended, counted again while the pointer rests on
-    /// one, builds the stack again where it changed, and keeps it at the window's bottom end. Run
-    /// before a frame lays out.
-    pub(crate) fn settle_notices(&mut self) {
+    /// Takes away the notifications on `t` whose time ended, counted again while the pointer rests
+    /// on one, builds `t`'s stack again where it changed, and keeps it at the window's bottom end.
+    /// Run before `t`'s frame lays out.
+    pub(crate) fn settle_notices(&mut self, t: TargetId) {
         let now = self.now;
         // The notification under the pointer starts its time again.
-        let rested = self
-            .resting_on(TargetId::MAIN)
-            .and_then(|on| self.notice_of(on));
+        let rested = self.resting_on(t).and_then(|on| self.notice_of(on));
         let before = self.notices.shown.len();
-        self.notices.shown.retain_mut(|(id, notification, since)| {
-            if Some(*id) == rested {
-                *since = now;
+        self.notices.shown.retain_mut(|shown| {
+            if shown.target != t {
                 return true;
             }
-            let lasting = notification.progress.is_some();
-            match notification.kind.time() {
-                Some(time) if !lasting => now - *since < time,
+            if Some(shown.id) == rested {
+                shown.since = now;
+                return true;
+            }
+            let lasting = shown.notification.progress.is_some();
+            match shown.notification.kind.time() {
+                Some(time) if !lasting => now - shown.since < time,
                 _ => true,
             }
         });
         if self.notices.shown.len() != before {
-            self.notices.changed = true;
+            self.notices.stack_mut(t).changed = true;
         }
-        if std::mem::take(&mut self.notices.changed) {
-            self.build_notices();
+        let Some(at) = self
+            .notices
+            .stacks
+            .iter()
+            .position(|stack| stack.target == t)
+        else {
+            return;
+        };
+        if std::mem::take(&mut self.notices.stacks[at].changed) {
+            self.build_notices(t);
         }
-        self.place_notices();
+        self.place_notices(t);
     }
 
-    /// Builds the stack again: a layer at the window's bottom end, each notification a box of the
-    /// class `notification` and of its kind's, its text, its bar of progress, its buttons and the
-    /// mark that closes it.
-    fn build_notices(&mut self) {
-        if self.notices.shown.is_empty() {
-            if let Some(root) = self.notices.root.take() {
+    /// Builds `t`'s stack again: a layer at the window's bottom end, each notification a box of
+    /// the class `notification` and of its kind's, its text, its bar of progress, its buttons and
+    /// the mark that closes it.
+    fn build_notices(&mut self, t: TargetId) {
+        let shown: Vec<Shown> = self
+            .notices
+            .shown
+            .iter()
+            .filter(|shown| shown.target == t)
+            .cloned()
+            .collect();
+        if shown.is_empty() {
+            let gone = self.notices.stack_mut(t).root.take();
+            self.notices.stacks.retain(|stack| stack.target != t);
+            if let Some(root) = gone {
                 self.close_layer(root, false);
             }
-            self.notices.presses.clear();
             return;
         }
-        let root = match self.notices.root {
+        let root = match self.notices.stack_mut(t).root {
             Some(root) => root,
             None => {
                 // Without a window's root yet, the stack is built once there is one.
-                let Some(over) = self.window_root(TargetId::MAIN) else {
-                    self.notices.changed = true;
+                let Some(over) = self.window_root(t) else {
+                    self.notices.stack_mut(t).changed = true;
                     return;
                 };
                 let layer = Layer {
@@ -223,11 +308,10 @@ impl Ui {
                 };
                 // It takes the focus from no one.
                 let root = self.add_quiet_layer("notifications", layer, |s| s);
-                self.notices.root = Some(root);
+                self.notices.stack_mut(t).root = Some(root);
                 root
             }
         };
-        let shown = self.notices.shown.clone();
         let mut presses = Vec::new();
         self.notices.revision += 1;
         let revision = self.notices.revision;
@@ -235,7 +319,10 @@ impl Ui {
             let column =
                 Element::container().style(|s| s.direction(FlexDirection::Column).row_gap(8.0));
             children.add("notifications", column, |stack| {
-                for (id, notification, _) in &shown {
+                for Shown {
+                    id, notification, ..
+                } in &shown
+                {
                     let role = match notification.kind {
                         NotificationKind::Warning | NotificationKind::Error => Role::Alert,
                         _ => Role::Status,
@@ -276,16 +363,22 @@ impl Ui {
                 }
             });
         });
-        self.notices.presses = presses;
+        self.notices.stack_mut(t).presses = presses;
     }
 
-    /// Keeps the stack at the window's bottom end, its margin from its edges: a point at that
+    /// Keeps `t`'s stack at the window's bottom end, its margin from its edges: a point at that
     /// corner, from which a layer at a point turns up and towards the start.
-    fn place_notices(&mut self) {
-        let (Some(root), Some(over)) = (self.notices.root, self.window_root(TargetId::MAIN)) else {
+    fn place_notices(&mut self, t: TargetId) {
+        let root = self
+            .notices
+            .stacks
+            .iter()
+            .find(|stack| stack.target == t)
+            .and_then(|stack| stack.root);
+        let (Some(root), Some(over)) = (root, self.window_root(t)) else {
             return;
         };
-        let surface = self.surface_size(TargetId::MAIN);
+        let surface = self.surface_size(t);
         let rtl = self.root_settings(over).map(|root| root.direction)
             == Some(super::LayoutDirection::RightToLeft);
         let x = if rtl { MARGIN } else { surface[0] - MARGIN };
@@ -303,8 +396,9 @@ impl Ui {
     pub(super) fn press_notice(&mut self, id: ElementId) -> bool {
         let Some((_, notification, command)) = self
             .notices
-            .presses
+            .stacks
             .iter()
+            .flat_map(|stack| &stack.presses)
             .find(|(each, ..)| *each == id)
             .cloned()
         else {
@@ -322,8 +416,13 @@ impl Ui {
 
     /// The notification that holds `id`, if one does.
     fn notice_of(&self, id: ElementId) -> Option<NotificationId> {
-        let root = self.notices.root?;
-        if self.root_of(id) != Some(root) {
+        let root = self.root_of(id)?;
+        if !self
+            .notices
+            .stacks
+            .iter()
+            .any(|stack| stack.root == Some(root))
+        {
             return None;
         }
         let mut at = Some(id);
@@ -348,10 +447,17 @@ impl Ui {
     /// Forgets the stack's layer, which closed: the notifications that still show are built again
     /// in a new one.
     pub(super) fn forget_notices(&mut self, root: ElementId) {
-        if self.notices.root == Some(root) {
-            self.notices.root = None;
-            self.notices.presses.clear();
-            self.notices.changed = !self.notices.shown.is_empty();
-        }
+        let notices = &mut self.notices;
+        let Some(stack) = notices
+            .stacks
+            .iter_mut()
+            .find(|stack| stack.root == Some(root))
+        else {
+            return;
+        };
+        stack.root = None;
+        stack.presses.clear();
+        let target = stack.target;
+        stack.changed = notices.shown.iter().any(|shown| shown.target == target);
     }
 }

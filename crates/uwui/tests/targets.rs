@@ -1118,7 +1118,7 @@ fn each_target_rests_and_spins_on_its_own_frames() {
 }
 
 #[test]
-fn notifications_settle_in_the_main_targets_frame_with_or_without_its_roots() {
+fn notifications_settle_in_the_active_targets_frame_with_or_without_its_roots() {
     let mut ui = ui();
     ui.notify(Notification {
         kind: NotificationKind::Information,
@@ -1129,7 +1129,7 @@ fn notifications_settle_in_the_main_targets_frame_with_or_without_its_roots() {
     assert_eq!(
         ui.next_frame_due(A),
         None,
-        "the notifications stand on the main target"
+        "the notifications stand on the active target, the main one before any input"
     );
     frame_at(&mut ui, TargetId::MAIN, 6_000);
     assert_eq!(ui.next_frame_due(TargetId::MAIN), None, "its time ended");
@@ -1162,6 +1162,130 @@ fn a_notification_given_or_closed_asks_for_the_main_targets_frame() {
         ui.needs_frame(TargetId::MAIN),
         "the closed error shows until that frame"
     );
+}
+
+/// A notification shows on the target that the person used last, and one shown stays on its own
+/// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+#[test]
+fn a_new_notification_shows_on_the_active_target_and_one_shown_stays_on_its_own() {
+    let Two { mut ui, .. } = two_targets();
+    frame_each(&mut ui);
+    assert!(click(&mut ui, A, 50.0, 20.0));
+    let saved = Notification {
+        kind: NotificationKind::Information,
+        text: "Saved".to_owned(),
+        ..Notification::default()
+    };
+    ui.notify(saved.clone());
+    assert_eq!(
+        ui.next_frame_due(A),
+        Some(ms(5_000)),
+        "on `a`, the active target"
+    );
+    assert!(ui.needs_frame(A));
+    assert_eq!(ui.next_frame_due(TargetId::MAIN), None);
+    assert!(click(&mut ui, B, 50.0, 20.0));
+    let (before, _) = frame_at(&mut ui, B, 1_000);
+    ui.notify(saved);
+    let (after, _) = ui.frame(B);
+    assert!(after.len() > before.len(), "the second shows on `b`");
+    assert_eq!(ui.next_frame_due(B), Some(ms(6_000)));
+    assert_eq!(
+        ui.next_frame_due(A),
+        Some(ms(5_000)),
+        "the first stays on `a`"
+    );
+}
+
+/// A target removed takes its roots, a field's typing committed, and is refused from then on
+/// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+#[test]
+fn a_target_removed_takes_its_roots_and_is_refused_from_then_on() {
+    let Two {
+        mut ui,
+        roots,
+        buttons,
+        fields,
+    } = two_targets();
+    frame_each(&mut ui);
+    assert!(click(&mut ui, A, 50.0, 60.0));
+    assert_eq!(ui.focus_in(A), Some(fields[0]));
+    let typed = give(
+        &mut ui,
+        A,
+        Input::Key(&key(Key::Character("s".into()), Some("s"))),
+    );
+    assert!(typed.taken());
+    let _ = ui.take_actions();
+    ui.remove_target(A);
+    assert!(
+        ui.rect(roots[0]).is_none() && ui.rect(buttons[0]).is_none(),
+        "its roots went"
+    );
+    assert!(
+        ui.take_actions()
+            .iter()
+            .any(|action| matches!(action.kind, ActionKind::Committed(_))),
+        "the field's typing committed"
+    );
+    assert!(ui.rect(buttons[1]).is_some(), "`b`'s roots stay");
+    assert!(
+        !click(&mut ui, A, 50.0, 20.0),
+        "an event there is not taken"
+    );
+    ui.set_target_size(A, TargetSize::new([800, 600], 1.0).expect("a size"));
+    assert_eq!(ui.target_size(A), None, "a size there changes nothing");
+    let (list, _) = ui.frame(A);
+    assert!(list.is_empty(), "its frame draws nothing");
+    assert!(!ui.needs_frame(A) && ui.next_frame_due(A).is_none());
+    assert_eq!(ui.outputs(A).cursor, None);
+    // Removed again, nothing happens.
+    ui.remove_target(A);
+    assert!(click(&mut ui, B, 50.0, 20.0), "`b` takes its input");
+}
+
+#[test]
+#[should_panic(expected = "a root added on a target removed")]
+fn a_root_added_on_a_target_removed_panics() {
+    let mut ui = ui();
+    ui.remove_target(A);
+    ui.add_root("late", settings(A), |s| s);
+}
+
+/// The active target removed, the latest active of those left takes over, then the first known;
+/// the notifications and the program's reads of the clipboard there move to it.
+#[test]
+fn the_active_target_removed_hands_over_to_the_latest_left_with_what_waited_on_it() {
+    let Two { mut ui, .. } = two_targets();
+    frame_each(&mut ui);
+    assert!(click(&mut ui, B, 50.0, 20.0));
+    assert!(click(&mut ui, A, 50.0, 20.0));
+    assert_eq!(ui.active_target(), A);
+    ui.notify(Notification {
+        kind: NotificationKind::Error,
+        text: "A texture is missing".to_owned(),
+        ..Notification::default()
+    });
+    let read = ui.read_clipboard();
+    ui.frame(A);
+    ui.remove_target(A);
+    assert_eq!(ui.active_target(), B, "the latest active of those left");
+    assert!(
+        ui.needs_frame(B),
+        "the error moved to `b`, whose frame shows it"
+    );
+    let (shown, _) = ui.frame(B);
+    assert!(!shown.is_empty());
+    assert_eq!(
+        ui.outputs(B).clipboard_reads,
+        [read],
+        "the program's read is asked on `b`"
+    );
+    // `b` removed too: the main target, known from the start, takes over.
+    ui.remove_target(B);
+    assert_eq!(ui.active_target(), TargetId::MAIN);
+    assert_eq!(ui.notifications().len(), 1, "the error still shows");
+    assert!(ui.needs_frame(TargetId::MAIN));
 }
 
 #[test]

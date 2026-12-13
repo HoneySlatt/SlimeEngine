@@ -63,8 +63,9 @@ pub struct TargetId(pub u32);
 
 impl TargetId {
     /// The main target, which the interface knows from the start: the only one of a host of one
-    /// window, and the one that a host of several names its main window. Notifications stand on
-    /// its roots, and what names no element goes to it until a key or a button names another
+    /// window, and the first window of a host of several, which may remove it as any other
+    /// ([`Ui::remove_target`](crate::tree::Ui::remove_target)). What names no element, a new
+    /// notification among them, goes to it until a key, a button or the focus names another
     /// ([`Ui::active_target`](crate::tree::Ui::active_target)).
     pub const MAIN: Self = Self(0);
 }

@@ -157,7 +157,7 @@ impl Ui {
         let settings = self
             .root_of(layer.place.anchor())
             .and_then(|root| self.node(root)?.root)
-            .unwrap_or(RootSettings::on(self.interaction.active));
+            .unwrap_or(RootSettings::on(self.interaction.active()));
         let t = settings.target;
         let before = self.interaction.of(t).focus;
         // A floating panel stands beside the work rather than over it: F6 reaches it.

@@ -9,7 +9,10 @@
   [0256](0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md)
   (a target removed waits for its reader); amended by
   [0268](0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md)
-  (the engine's column: the size and scale given, a covered window under a compositing manager)
+  (the engine's column: the size and scale given, a covered window under a compositing manager);
+  superseded in part by
+  [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)
+  (a target removed)
 - Date: 2026-11-14
 
 ## Context

@@ -32,8 +32,11 @@ impl Ui {
     /// has no area, minimized, gives nothing ([`TargetSize::new`] refuses it): the target keeps
     /// its size, and its roots their layout. A host gives the size of the image that it draws the
     /// target's display list into, which may be smaller than the window; a position beyond it
-    /// falls outside every root.
+    /// falls outside every root. A target removed ([`Ui::remove_target`]) takes none.
     pub fn set_target_size(&mut self, target: TargetId, size: TargetSize) {
+        if self.interaction.is_removed(target) {
+            return;
+        }
         let record = self.frame_record(target);
         if record.given == Some(size) {
             return;

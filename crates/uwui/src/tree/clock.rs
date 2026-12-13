@@ -64,8 +64,11 @@ impl Ui {
     /// ([`Event::time`](crate::host::Event::time)), and never goes back: what waits, the pointer's
     /// rest and the notifications, counts on it. Until a host gives a time, it is the clock's zero:
     /// a host gives one before it adds what waits, which would otherwise wait from zero and end at
-    /// the first time given.
+    /// the first time given. A target removed ([`Ui::remove_target`]) takes none.
     pub fn set_frame_shown(&mut self, target: TargetId, shown: FrameShown) {
+        if self.interaction.is_removed(target) {
+            return;
+        }
         let record = self.frame_record(target);
         record.at = match record.shown {
             Some(_) => record.at.max(shown.at),
@@ -175,15 +178,11 @@ impl Ui {
 
     /// The time on the host's clock of the next frame of `target` that the interface asks for,
     /// though nothing moves meanwhile: its pointer rests where a tooltip will show or a submenu
-    /// open, or, on [`TargetId::MAIN`], a notification waits for its time to end. A program that
+    /// open, or a notification on it waits for its time to end. A program that
     /// draws only when something changes asks for a frame then; none when nothing waits. What moves
     /// asks for every frame instead ([`Ui::needs_frame`]).
     pub fn next_frame_due(&self, target: TargetId) -> Option<Instant> {
-        let notices = if target == TargetId::MAIN {
-            self.notice_remaining()
-        } else {
-            None
-        };
+        let notices = self.notice_remaining(target);
         self.rest_remaining(target)
             .into_iter()
             .chain(notices)

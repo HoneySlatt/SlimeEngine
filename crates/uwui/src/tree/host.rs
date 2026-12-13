@@ -102,7 +102,7 @@ impl Ui {
             return Answer::NotTaken;
         }
         if matches!(event.input, Input::Key(_) | Input::PointerButton { .. }) {
-            self.interaction.active = t;
+            self.interaction.activate(t);
         }
         let taken = match event.input {
             Input::PointerMoved { x, y, .. } => {
@@ -122,7 +122,7 @@ impl Ui {
                 false
             }
             Input::Focus(true) => {
-                self.interaction.active = t;
+                self.interaction.activate(t);
                 false
             }
             Input::Focus(false) => {

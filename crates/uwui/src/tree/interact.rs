@@ -42,7 +42,13 @@ pub(super) struct Interaction {
     /// [`TargetId::MAIN`].
     targets: Vec<(TargetId, TargetInput)>,
     /// The target of the last key, button or focus given: what names no element follows it.
-    pub(super) active: TargetId,
+    active: TargetId,
+    /// The targets made active, the latest last, each once: the latest of those left takes over
+    /// when the active one is removed.
+    recent: Vec<TargetId>,
+    /// The targets removed, refused from then on
+    /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+    removed: Vec<TargetId>,
     /// The actions that the program has not taken yet.
     pub(super) actions: Vec<Action>,
     /// The shortcuts, in the order of their tables.
@@ -82,9 +88,49 @@ impl Interaction {
             .map(|(target, input)| (*target, input))
     }
 
-    /// Whether the interface knows `target`: [`TargetId::MAIN`], or a target that has had a root.
+    /// Whether the interface knows `target`: [`TargetId::MAIN`], or a target that has had a root;
+    /// never a target removed.
     pub(super) fn knows(&self, target: TargetId) -> bool {
-        target == TargetId::MAIN || self.targets.iter().any(|(each, _)| *each == target)
+        !self.is_removed(target)
+            && (target == TargetId::MAIN || self.targets.iter().any(|(each, _)| *each == target))
+    }
+
+    /// Whether `target` was removed.
+    pub(super) fn is_removed(&self, target: TargetId) -> bool {
+        self.removed.contains(&target)
+    }
+
+    /// The active target: that of the last key, button or focus given.
+    pub(super) fn active(&self) -> TargetId {
+        self.active
+    }
+
+    /// Makes `target` the active one.
+    pub(super) fn activate(&mut self, target: TargetId) {
+        self.active = target;
+        self.recent.retain(|&each| each != target);
+        self.recent.push(target);
+    }
+
+    /// Forgets `target`'s input and refuses it from then on: the active target, if it was, becomes
+    /// the latest active of those left, else the first known of those left.
+    pub(super) fn remove(&mut self, target: TargetId) {
+        self.targets.retain(|(each, _)| *each != target);
+        self.recent.retain(|&each| each != target);
+        if !self.is_removed(target) {
+            self.removed.push(target);
+        }
+        if self.active == target {
+            let left = self
+                .recent
+                .last()
+                .copied()
+                .or_else(|| self.targets.first().map(|(each, _)| *each))
+                .or_else(|| (!self.is_removed(TargetId::MAIN)).then_some(TargetId::MAIN));
+            if let Some(left) = left {
+                self.active = left;
+            }
+        }
     }
 
     /// Whether a modal root is open on any target.
@@ -567,7 +613,7 @@ impl Ui {
     /// (`docs/adr/0168-rearranging-the-hierarchy.md`). None while nothing is dragged. A drag
     /// is its target's, whose press started it: the active target's first, then any other's.
     pub fn dragging(&self) -> Option<Dragging> {
-        let active = self.interaction.active;
+        let active = self.interaction.active();
         self.dragging_on(active).or_else(|| {
             self.interaction
                 .targets()
@@ -630,7 +676,7 @@ impl Ui {
     /// with Ctrl or Shift (`docs/adr/0167-the-hierarchy.md`); those of the active target
     /// ([`Ui::active_target`]).
     pub fn held_modifiers(&self) -> Modifiers {
-        self.interaction.of(self.interaction.active).modifiers
+        self.interaction.of(self.interaction.active()).modifiers
     }
 
     /// What [`Input::Key`](crate::host::Input::Key) does; gives whether the interface took it.
@@ -1036,7 +1082,7 @@ impl Ui {
         action
             .element
             .and_then(|id| self.target_of(id))
-            .unwrap_or(self.interaction.active)
+            .unwrap_or(self.interaction.active())
     }
 
     /// Does `action`, as [`Ui::act`] says, for any input: the pointer's, which keeps whether it was
@@ -1131,7 +1177,7 @@ impl Ui {
     /// The element that holds the focus of the active target ([`Ui::active_target`]), which the
     /// keys reach.
     pub fn focus(&self) -> Option<ElementId> {
-        self.focus_in(self.interaction.active)
+        self.focus_in(self.interaction.active())
     }
 
     /// The element that holds the focus of `target`: each target keeps its own, which takes the
@@ -1148,7 +1194,7 @@ impl Ui {
     /// ([`Ui::act`]). A focus that the program gives does not change it
     /// (`docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md`).
     pub fn active_target(&self) -> TargetId {
-        self.interaction.active
+        self.interaction.active()
     }
 
     /// Gives the focus to `id`, a button, a field or a widget that is not disabled and is drawn, or
@@ -1163,7 +1209,7 @@ impl Ui {
                 Some(t) => t,
                 None => return,
             },
-            None => self.interaction.active,
+            None => self.interaction.active(),
         };
         self.interaction.of_mut(t).by_pointer = false;
         self.focus_on(t, id);

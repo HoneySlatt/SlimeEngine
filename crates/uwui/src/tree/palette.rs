@@ -56,7 +56,7 @@ impl Ui {
     /// height, the chosen one kept in sight.
     pub fn open_palette(&mut self, hint: &str, commands: Vec<PaletteCommand>) {
         self.close_palette();
-        let t = self.interaction.active;
+        let t = self.interaction.active();
         let Some(root) = self.own_layer(t, "palette") else {
             return;
         };
@@ -128,7 +128,7 @@ impl Ui {
     /// scrolls within the window's height. Escape and a press outside close it.
     pub fn open_shortcut_sheet(&mut self, title: &str, commands: &[PaletteCommand]) {
         self.close_shortcut_sheet();
-        let t = self.interaction.active;
+        let t = self.interaction.active();
         let Some(root) = self.own_layer(t, "shortcuts") else {
             return;
         };

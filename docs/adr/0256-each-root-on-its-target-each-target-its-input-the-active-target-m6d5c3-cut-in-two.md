@@ -13,7 +13,9 @@
   target's own frame),
   [0264](0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md) (a target removed waits for its reader) and
   [0268](0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md) (a root moved takes its new
-  target's size)
+  target's size); superseded in part by
+  [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)
+  (the notifications' target, the active target once its target is removed)
 - Date: 2026-11-14
 
 ## Context
