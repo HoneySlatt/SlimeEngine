@@ -320,7 +320,7 @@ the ADR linking to it.
 | [0234](0234-uwuis-colour-model-before-its-api-is-stable.md) | uwui's colour model before its API is stable, HDR content after | Accepted; amends 0137 and 0190 |
 | [0235](0235-content-from-outside-the-tree.md) | Content from outside the tree: the element is uwui's, the player the application's | Accepted; amends 0171 and 0190 |
 | [0236](0236-one-trial-of-content-from-outside-for-aerith-and-magnolia.md) | One trial of content from outside, for Aerith and Magnolia | Accepted; amends 0181 and 0213 |
-| [0237](0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md) | The user's layer: the size of text and less motion as preferences, density and contrast by names | Accepted; amends 0149, 0223, 0226, 0231 and 0232 |
+| [0237](0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md) | The user's layer: the size of text and less motion as preferences, density and contrast by names | Accepted; superseded in part by 0328; amends 0149, 0223, 0226, 0231 and 0232 |
 | [0238](0238-tokens-typed-named-in-code-declared-by-each-crate.md) | Tokens: the themes' values named in code, typed by kind, declared by each crate | Accepted; amends 0223, 0229, 0230, 0231 and 0232; amended by 0241 and 0242 |
 | [0239](0239-content-made-outside-and-maps-in-the-editor.md) | What a game's content needs: importers, characters, large sources, and maps in the editor | Accepted; amends 0209 and 0217 |
 | [0240](0240-the-series-input-its-table-and-its-jobs.md) | The series' input, its table and its jobs | Accepted; amends 0195 |
@@ -409,5 +409,6 @@ the ADR linking to it.
 | [0323](0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md) | A radar of what is new, read at each stage's audit and at most two months apart | Accepted |
 | [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md) | Several windows: the run ends with the last, a signal asked once, targets removed; M6d.7e cut in three | Accepted; supersedes in part 0256, 0264 and 0270; superseded in part by 0326 |
 | [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) | Several windows on Windows: the run's state apart, a window of messages, a signal per display | Accepted; supersedes in part 0317, 0318, 0320 and 0322 |
-| [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) | uwui's bar in a frame of its own, the kinds of a point; M6d.7e2 cut in three | Accepted; supersedes in part 0249, 0255, 0256, 0264, 0268 and 0324 |
+| [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) | uwui's bar in a frame of its own, the kinds of a point; M6d.7e2 cut in three | Accepted; supersedes in part 0249, 0255, 0256, 0264, 0268 and 0324; superseded in part by 0328 |
 | [0327](0327-yunas-build-kept-in-cis-cache-an-exception-to-adr-0228.md) | Yuna's build kept in CI's cache, an exception to ADR-0228 | Accepted; amends 0228 |
+| [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md) | The frame's shape decided by uwui, four rounded corners, a solid frame; M6d.7e2b cut in two | Accepted; supersedes in part 0237 and 0326 |
