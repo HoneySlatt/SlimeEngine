@@ -5430,3 +5430,41 @@ tells by no event, by the walks made while held, in 1.32 s. The example at rest 
 threads in 10 s while a window of the test's own beside it shows and hides every quarter second.
 The cost of a walk among many windows is not measured: the runner's desktop holds few
 ([`debt.md`](debt.md)).
+
+## M6d.7e1a, several windows on Linux
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-12-13, on `3491c40a`, the
+milestone's last code: CI's run 49076762904 and Compositors' run 49076762895, green but for the
+link to this section, which this section adds, and for `windows (host)`, whose test of the cursor
+after a resize failed once, then passed when run again (job 150988197752,
+[`debt.md`](debt.md)).
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 9 s |
+| `check (headless)` | 13 min 19 s |
+| `check (windowed)` | 11 min 30 s |
+| `check (game)` | 9 min 18 s |
+| `check (gles)` | 3 min 38 s |
+| `windows (tests)` | 11 min 14 s |
+| `windows (render)` | 6 min 56 s |
+| `windows (game)` | 5 min 17 s |
+| `windows (host)` | 7 min 30 s |
+| `windows-release` | 18 min 16 s |
+| `compositors (sway)` | 14 min 15 s |
+| `compositors (weston)` | 18 min 22 s |
+| `compositors (mutter)` | 12 min 42 s |
+| `compositors (kwin)` | 17 min 10 s |
+| `compositors (x11)` | 19 min 11 s |
+
+Every job stays within its limit of 20 minutes. `compositors (x11)` keeps 49 s of margin; it took
+19 min 52 s on the milestone's first run, `46568f0d`: the two tests of several windows that each
+compositor now runs take about 35 s, nearly all the 10 s of rest watched with two windows open
+and the settling after; the next runs watch that job. `windows-release` took 18 min 16 s against
+10 min 27 s at M6d.7c4, though the milestone touched nothing of a release's build: taken for the
+runners' swings.
+
+On the Deck, its 8 threads shared with other sessions, `uwui-desktop`'s `rest` tests take 70 s in a
+headless Weston, the two of several windows among them, under the bound of 120 s that
+`scripts/check.sh windowed` sets; the two under Xvfb take 45 s, with the test of the losses. The
+memory and the wakes of several windows that move are not measured ([`debt.md`](debt.md)).
