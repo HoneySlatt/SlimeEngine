@@ -106,9 +106,9 @@ ui.kdl.read	bytes taken reading the most nodes document	150994752
 ui.kdl.read	bytes that the large document holds	24117248
 ui.kdl.read	bytes that the look document holds	188416
 ui.kdl.read	bytes that the most nodes document holds	50331648
-ui.tree.editor	allocations of a frame after one value of the inspector changed	32085
+ui.tree.editor	allocations of a frame after one value of the inspector changed	31999
 ui.tree.editor	allocations of a frame standing still	28
-ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	7147134
+ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	6807316
 ui.tree.editor	bytes allocated by a frame standing still	4565512
 ui.tree.editor	elements	12487
 ui.tree.editor	elements visited by a frame standing still	24974
@@ -123,12 +123,12 @@ ui.tree.look	allocations of a frame of the transition	96760
 ui.tree.look	allocations of reading the editor's default layout	49
 ui.tree.look	allocations of reading the editor's tables of shortcuts	324
 ui.tree.look	allocations of reading the look's documents	3376
-ui.tree.look	allocations of the first frame at twice the size of text	894412
-ui.tree.look	allocations of the frame after the size of text changed	894226
+ui.tree.look	allocations of the first frame at twice the size of text	828503
+ui.tree.look	allocations of the frame after the size of text changed	828320
 ui.tree.look	allocations of the frame of the change	109453
 ui.tree.look	allocations of the frame of the change, own styles naming tokens	109801
 ui.tree.look	bytes allocated by a frame of the transition	22270003
-ui.tree.look	bytes allocated by the frame after the size of text changed	91045054
+ui.tree.look	bytes allocated by the frame after the size of text changed	71684227
 ui.tree.look	bytes allocated by the frame of the change	24688249
 ui.tree.look	elements drawn by a frame of the transition	12487
 ui.tree.look	elements styled by the first frame at twice the size of text	12487
