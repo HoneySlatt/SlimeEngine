@@ -229,7 +229,10 @@ in git.
   [M6d.7e1b](#m6d7e1b--several-windows-on-windows) done on 2026-12-13, then M6d.7e2, cut in three
   that day ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)): done,
   [M6d.7e2a](#m6d7e2a--uwuis-bar-under-weston-and-mutter), on 2026-12-13; then
-  [M6d.7e2b](#m6d7e2b--the-frames-shadow) and [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout).
+  [M6d.7e2b](#m6d7e2b--the-frames-shadow), cut in two on 2026-12-14
+  ({adr}): [M6d.7e2b1](#m6d7e2b1--uwuis-frame-with-margins-drawn-cheaply) in
+  progress, then [M6d.7e2b2](#m6d7e2b2--wayland-gives-the-frame-its-margins); then
+  [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
   ([ADR-0190](adr/0190-uwuis-requirements.md),
@@ -3326,18 +3329,46 @@ The first part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-t
 
 ### M6d.7e2b — The frame's shadow
 
-The second part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)). It follows the rules of
+The second part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)):
+margins outside the window's geometry, holding its edges and uwui's shadow. **Cut in two** at its
+start, on 2026-12-14 ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)), the owner's choices after a challenge of the design: uwui's frame
+decides the window's shape, which the host gives the platform; four rounded corners; a solid frame
+under less transparency, on an adapter that renders on the processor, and where the surface has no
+alpha; less transparency in `Preferences` now.
+
+### M6d.7e2b1 — uwui's frame with margins, drawn cheaply
+
+The first part of M6d.7e2b ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)). It follows the rules of
 [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
-- **Goal.** uwui's frame looks as the best desktops' windows do, and costs little.
-- **Delivers.** Margins outside the window's geometry, which hold the edges and uwui's shadow,
-  none on a maximized, fullscreen or tiled side; the geometry, the viewport and the input and
-  opaque regions set with the present that follows the configure's acknowledgement; the image's
-  size rounded once at fractional scales; the surface opaque where it has no margin; the shadow
-  drawn in the ring of margins alone; the margins falling to zero on the lowest tier and under less
-  transparency.
-- **Done when.** Under Weston and Mutter, the window's shadow shows outside it, resizes from the
-  margins, none while maximized; the cost at 4K measured; CI is green.
+- **Goal.** uwui's frame looks as the best desktops' windows do, and costs little, before any
+  platform shows it.
+- **Crates.** `uwui`, `uwui-render`, their tests; `slime-benches`.
+- **Delivers.** The frame's shape decided by uwui: margins from its shadow and the edges' reach,
+  none on a maximized, fullscreen or tiled side; the window's rect and content area, every root,
+  layer and the modal dimming within and clipped to them; edges in the margins, `Through` beyond;
+  four rounded corners, the content clipped to them; the shadow drawn in the ring alone; the image
+  cleared with the window's colour where it is opaque; a solid frame under
+  `Preferences::reduced_transparency`.
+- **Done when.** Offscreen, a framed window drawn with its shadow outside it and nothing else
+  there, its corners rounded, none maximized; the cost at 4K and on the Deck measured; CI is green.
+
+### M6d.7e2b2 — Wayland gives the frame its margins
+
+The second part of M6d.7e2b ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)). It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** uwui's frame shows its shadow under Weston and Mutter.
+- **Crates.** `uwui-windowing`, `uwui-desktop`, their tests; the series.
+- **Delivers.** The frame's shape given to the layer, which sets the geometry, the viewport and the
+  input and opaque regions with the present that carries the image drawn for them; the image's size
+  rounded once at fractional scales; the surface premultiplied while the window has margins or
+  rounded corners, carried through a lost device; the solid frame on an adapter that renders on the
+  processor, unless the host's switch forces the shadow, and where the surface has no alpha.
+- **Done when.** Under Weston and Mutter, the geometry and regions in the protocol, the window
+  resized from its margins, a click beyond them passing through, none while maximized; the shadow's
+  pixels seen under Weston; CI is green.
+- **By hand.** On GNOME, the shadow beside the system's windows, at scales of 1, 1.25 and 1.5.
 
 ### M6d.7e2c — Windows' bar in uwui's layout
 

@@ -10,7 +10,9 @@
   [0232](0232-transitions-read-the-derives-colours-and-share-what-they-show.md) (the derive lists
   no lengths). The target of the frame after a change of the size of text compares it with the
   same tree's first frame at the size that it changes to, decided by the owner at the milestone's
-  closing review: at 200 % more lines are laid out than at the look's own size
+  closing review: at 200 % more lines are laid out than at the look's own size; superseded in
+  part by [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)
+  (when less transparency joins `Preferences`)
 - Date: 2026-11-11
 
 ## Context
