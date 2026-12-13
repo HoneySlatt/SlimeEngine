@@ -14,6 +14,10 @@
 //!   application's identity is not used.
 //! - *Its life* (`life`): a window hidden, minimized, cloaked, its session locked or its display
 //!   off, holds its signal until it shows again; Windows' notice of a resume turns the loop at once.
+//! - *Covered by others* (`cover`): a thread of the layer's own, whose hooks hear other programs'
+//!   window events while the host draws, walks the windows above the window and tells it whether
+//!   they cover all of it, which then holds its signal; the window tells it its own changes
+//!   (`docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md`).
 //!   The session's end is never held back: `WM_QUERYENDSESSION` is answered yes, and
 //!   `WM_ENDSESSION` gives the host its last call, [`Turn::session_ends`], within the message,
 //!   then ends the process, but for an installer's Restart Manager, whose end ends the run
@@ -56,6 +60,7 @@
 
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
 
+mod cover;
 mod keyboard;
 mod life;
 mod pointer;
@@ -107,16 +112,18 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SW_SHOWDEFAULT, SWP_FRAMECHANGED, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetCursor,
     SetForegroundWindow, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, SetWindowTextW,
-    ShowWindow, TranslateMessage, UnregisterClassW, WINDOWPLACEMENT, WM_APP, WM_CANCELMODE,
-    WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP,
-    WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
-    WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_POINTERCAPTURECHANGED,
-    WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE,
-    WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE, WM_SYSCOMMAND,
-    WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_POPUP,
-    WS_VISIBLE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    ShowWindow, TranslateMessage, UnregisterClassW, WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS,
+    WM_ACTIVATE, WM_APP, WM_CANCELMODE, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE,
+    WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_ERASEBKGND,
+    WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KILLFOCUS,
+    WM_NCCREATE, WM_PAINT, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER,
+    WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POWERBROADCAST, WM_QUERYENDSESSION,
+    WM_SETCURSOR, WM_SETFOCUS, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE,
+    WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
+use self::cover::Cover;
 use self::life::{Hidden, Hiding, Notices};
 use self::pointer::Held;
 use self::signal::Signal;
@@ -132,14 +139,21 @@ use crate::win32_keys::{
 };
 use crate::{Activation, Configured, Control, Drawn, Error, Happened, Input, Opening, Window};
 
-/// The layer's own messages: another thread woke the loop, the signal came, the deadline passed.
+/// The layer's own messages: another thread woke the loop, the signal came, the deadline passed,
+/// other windows cover the window or no longer do.
 const WAKE: u32 = WM_APP;
 const SIGNAL: u32 = WM_APP + 1;
 const DEADLINE: u32 = WM_APP + 2;
+const COVERED: u32 = WM_APP + 3;
 
 /// The mouse left the window, as `TrackMouseEvent` asked: `windows-sys` declares it among the
 /// common controls, a feature the layer needs nothing else of.
 const WM_MOUSELEAVE: u32 = 0x02A3;
+
+/// How far a deadline may lie for the cover's watch to go on across a wait without a signal asked:
+/// frames drawn just in time, again after a frame without an image, or on a timer of the
+/// interface's, as a caret's blink, keep their window watched, so that a hold can be confirmed.
+const WATCHED_ACROSS: Duration = Duration::from_secs(1);
 
 /// The scale of a window at 96 dots an inch, Windows' scale of 1.
 const DPI_OF_ONE: f64 = 96.0;
@@ -201,6 +215,8 @@ struct Restore {
 struct Threads {
     signal: Signal,
     deadlines: Deadlines,
+    /// None where it did not start, or where `UWUI_COVERED_DRAWS` keeps a covered window drawing.
+    cover: Option<Cover>,
 }
 
 /// The window and all that its procedure reaches.
@@ -240,6 +256,13 @@ struct State {
     layout: RefCell<Layout>,
     /// The signal asked while the window is hidden, asked again as it shows.
     signal_held: Cell<bool>,
+    /// Whether the host waits for the signal that it asked, given or held: it draws.
+    awaiting: Cell<bool>,
+    /// What the cover's thread was last told: whether the host draws and nothing but a cover hides
+    /// the window.
+    cover_draws: Cell<bool>,
+    /// Whether the person moves or sizes the window, within Win32's modal loop.
+    sizing: Cell<bool>,
     images: Cell<u64>,
     /// When the signal last came, not yet told.
     signalled: Cell<Option<Instant>>,
@@ -288,6 +311,9 @@ impl State {
             keys: RefCell::default(),
             layout: RefCell::default(),
             signal_held: Cell::new(false),
+            awaiting: Cell::new(false),
+            cover_draws: Cell::new(false),
+            sizing: Cell::new(false),
             images: Cell::new(0),
             signalled: Cell::new(None),
             deadline: Cell::new(None),
@@ -310,6 +336,41 @@ impl State {
 
     fn threads(&self) -> Option<&Threads> {
         self.threads.get()
+    }
+
+    fn cover(&self) -> Option<&Cover> {
+        self.threads()?.cover.as_ref()
+    }
+
+    /// Tells the cover's thread whether the host draws and nothing but a cover hides the window,
+    /// where that changed: its hooks live only while it does.
+    fn tell_cover(&self, draws: bool) {
+        if self.cover_draws.get() != draws
+            && let Some(cover) = self.cover()
+        {
+            self.cover_draws.set(draws);
+            cover.draws(draws);
+        }
+    }
+
+    /// The host waits for `deadline`, none for none: where it awaits no signal and no deadline
+    /// comes within [`WATCHED_ACROSS`], it rests, and the cover's thread unhooks, the window seen.
+    fn waits(&self, deadline: Option<Instant>) {
+        let soon =
+            deadline.is_some_and(|at| at.saturating_duration_since(clock::now()) <= WATCHED_ACROSS);
+        if !self.awaiting.get() && !soon {
+            self.tell_cover(false);
+        }
+    }
+
+    /// Tells the cover's thread that something of the window's own can only have uncovered it,
+    /// while it watches.
+    fn uncovered(&self) {
+        if self.cover_draws.get()
+            && let Some(cover) = self.cover()
+        {
+            cover.uncovered();
+        }
     }
 
     /// Resumes a panic that the procedure held.
@@ -364,6 +425,11 @@ impl State {
             && let Some(threads) = self.threads()
         {
             threads.signal.ask();
+        }
+        if now.hides_but_covered() {
+            self.tell_cover(false);
+        } else if self.awaiting.get() {
+            self.tell_cover(true);
         }
     }
 
@@ -646,8 +712,14 @@ impl State {
             if pointer::made_of_touch_or_pen(unsafe { GetMessageExtraInfo() }) {
                 return Some(answer);
             }
-            if matches!(input, Input::PointerMoved { .. }) && !self.inside.replace(true) {
-                self.track_leaving();
+            if matches!(input, Input::PointerMoved { .. }) {
+                if !self.inside.replace(true) {
+                    self.track_leaving();
+                }
+                // The pointer on the window, not held by it: some of it is seen.
+                if self.hiding.get().has(Hidden::Covered) && !self.held.borrow().any() {
+                    self.uncovered();
+                }
             }
             let capture = self.held.borrow_mut().follow(&input);
             self.input(input);
@@ -754,10 +826,23 @@ impl State {
             }
             WM_ENTERSIZEMOVE | WM_ENTERMENULOOP => {
                 self.modal.set(self.modal.get() + 1);
+                if message == WM_ENTERSIZEMOVE {
+                    // Seen while the person moves it: nothing is walked until it ends.
+                    self.sizing.set(true);
+                    if let Some(cover) = self.cover() {
+                        cover.own_moving(true);
+                    }
+                }
                 None
             }
             WM_EXITSIZEMOVE | WM_EXITMENULOOP => {
                 self.modal.set(self.modal.get().saturating_sub(1));
+                if message == WM_EXITSIZEMOVE {
+                    self.sizing.set(false);
+                    if let Some(cover) = self.cover() {
+                        cover.own_moving(false);
+                    }
+                }
                 // The loop took the keys meanwhile, their releases among them.
                 let mut told = Vec::new();
                 self.keys.borrow_mut().modal_ended(
@@ -803,7 +888,30 @@ impl State {
                 self.pending.set(true);
                 Some(0)
             }
+            COVERED => {
+                self.hide(Hidden::Covered, wparam != 0);
+                Some(0)
+            }
+            // Raised by the person or by a program: it lies above what covered it. Moved or sized,
+            // or brought before others: what covered it may not now.
+            WM_ACTIVATE => {
+                if u32::from((wparam & 0xFFFF) as u16) != WA_INACTIVE {
+                    self.uncovered();
+                }
+                None
+            }
+            WM_WINDOWPOSCHANGED => {
+                // SAFETY: Windows gives the window's new place, live during the message.
+                let placed = unsafe { &*(lparam as *const WINDOWPOS) };
+                let unchanged = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER;
+                if !self.sizing.get() && placed.flags & unchanged != unchanged {
+                    self.uncovered();
+                }
+                // Windows' own handling sends `WM_SIZE` and `WM_MOVE`.
+                None
+            }
             SIGNAL => {
+                self.awaiting.set(false);
                 if let Some(threads) = self.threads() {
                     self.signalled.set(Some(threads.signal.last()));
                     self.pending.set(true);
@@ -827,6 +935,7 @@ impl State {
                     PBT_APMRESUMEAUTOMATIC => {
                         self.suspends.borrow_mut().notified();
                         self.pending.set(true);
+                        self.uncovered();
                     }
                     PBT_POWERSETTINGCHANGE if lparam != 0 => {
                         // SAFETY: Windows gives the setting that changed, live during the message.
@@ -851,10 +960,12 @@ impl State {
             WM_QUERYENDSESSION => Some(1),
             WM_ENDSESSION => Some(self.session_ends(wparam != 0, lparam)),
             WM_DISPLAYCHANGE => {
-                // A display's mode or the displays changed: the signal reads its period again.
+                // A display's mode or the displays changed: the signal reads its period again, and
+                // what covers the window is walked again.
                 if let Some(threads) = self.threads() {
                     threads.signal.displays_changed();
                 }
+                self.uncovered();
                 None
             }
             _ => None,
@@ -894,7 +1005,10 @@ impl State {
             )
         };
         match control {
-            Control::Wait(deadline) => self.arm(deadline),
+            Control::Wait(deadline) => {
+                self.arm(deadline);
+                self.waits(deadline);
+            }
             Control::Exit => {
                 self.ended.set(true);
                 self.end_modal();
@@ -1238,11 +1352,22 @@ impl running::Platform for View<'_> {
         let state = self.0;
         let image = state.images.get();
         state.images.set(image + 1);
+        // This ask takes the place of one held, which the verdict healed below would ask again.
+        state.signal_held.set(false);
+        // The cover's verdict, read again: a message of it that a full queue lost is healed here.
+        if let Some(cover) = state.cover() {
+            let covered = cover.covered();
+            if covered != state.hiding.get().has(Hidden::Covered) {
+                state.hide(Hidden::Covered, covered);
+            }
+        }
+        state.awaiting.set(true);
         if state.hiding.get().hides() {
             state.signal_held.set(true);
         } else if let Some(threads) = state.threads() {
             threads.signal.ask();
         }
+        state.tell_cover(!state.hiding.get().hides_but_covered());
         image
     }
 }
@@ -1345,6 +1470,10 @@ impl Platform {
                 .map_err(|cause| Error::new("the signal's thread", cause))?,
             deadlines: Deadlines::start(window, DEADLINE)
                 .map_err(|cause| Error::new("the deadlines' thread", cause))?,
+            cover: Cover::start(window, COVERED).unwrap_or_else(|error| {
+                tracing::warn!(%error, "the cover's thread: a covered window keeps drawing");
+                None
+            }),
         };
         let _ = state.threads.set(threads);
         // Before the window shows, which gives it the focus and the keys.
@@ -1407,6 +1536,7 @@ impl running::Platform for Platform {
             if state.pending.get() || state.due() {
                 return Ok(Waited::Ready);
             }
+            state.waits(deadline);
             // SAFETY: no handle: the wait ends with a message in the queue, seen or not.
             unsafe {
                 MsgWaitForMultipleObjectsEx(

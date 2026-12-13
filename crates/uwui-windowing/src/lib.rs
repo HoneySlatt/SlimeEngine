@@ -58,6 +58,16 @@ mod running;
     allow(dead_code, reason = "no windowing layer drives the core here yet")
 )]
 mod wake;
+// Whether other windows cover a window on Windows, by their rectangles: compiled and tested on
+// every platform, used by Windows' layer alone.
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "Windows' layer alone reads the windows' rectangles"
+    )
+)]
+mod win32_cover;
 // Windows' keyboard, a translation that knows Win32 by its numbers: compiled and tested on every
 // platform, used by Windows' layer alone.
 #[cfg_attr(

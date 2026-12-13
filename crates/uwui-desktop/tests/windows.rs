@@ -27,6 +27,14 @@
 //! marker left. Told as an installer's Restart Manager tells it, the end ends the run as a close
 //! does, without asking the application.
 //!
+//! Another first shows and hides a window of the test's own beside the example at rest, which wakes
+//! none of its threads; then lays a window of the test's own, opaque and topmost, over the
+//! spinning example: its
+//! frames stop; with a strip of it seen, they run, sooner than the walks made while it is held would
+//! find it; covered whole again, they stop; the cover made translucent, which Windows tells by no
+//! event, those walks find it seen; opaque again, hidden then shown, the cover stops its frames;
+//! hidden, it lets them run, as soon; shown, it stops them; closed, it lets them run, as soon.
+//!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
 //! long each took, `lose device: drawn again in 120 ms`. The last two run the blank window,
@@ -55,10 +63,12 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_NOT_READY, GetLastError, HWND, LPARAM, LocalFree, POINT, RECT,
+    CloseHandle, ERROR_NOT_READY, GetLastError, HWND, LPARAM, LRESULT, LocalFree, POINT, RECT,
+    WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    COLOR_WINDOW, ClientToScreen, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    MonitorFromWindow,
 };
 use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -88,6 +98,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SM_CYSCREEN, SPI_GETDRAGFULLWINDOWS, SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE,
     SWP_NOZORDER, SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE, TOUCH_MASK_CONTACTAREA,
     TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WS_CAPTION, WS_POPUP,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetMessageW, HWND_TOPMOST,
+    LWA_ALPHA, MSG, PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindow, WM_DESTROY, WNDCLASSEXW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ENDSESSION_CLOSEAPP, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, SMTO_ABORTIFHUNG,
@@ -508,10 +524,17 @@ impl Example {
             if after == before {
                 return Ok(before);
             }
-            before = after;
             if Instant::now() >= deadline {
-                return Err(format!("never still for {STILL:?} within {SETTLE:?}"));
+                let woke: Vec<String> = after
+                    .iter()
+                    .filter(|(tid, cycles)| before.get(tid) != Some(cycles))
+                    .map(|(tid, _)| format!("{tid} {:?}", thread_name(*tid)))
+                    .collect();
+                return Err(format!(
+                    "never still for {STILL:?} within {SETTLE:?}, the last woken: {woke:?}"
+                ));
             }
+            before = after;
         }
     }
 
@@ -1313,6 +1336,232 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
         shown >= SPINNING,
         "the window drew {shown} frames in {COUNTED:?} once uncloaked"
     );
+
+    example.close();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+}
+
+/// A window of the test's own, opaque and topmost, laid over the example's, on a thread that reads
+/// its messages, so that Windows never takes it for one that hangs; closed as it drops.
+struct Cover {
+    window: isize,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Cover {
+    /// Opens the window at `at`, its left, top, right and bottom on the screen.
+    fn over(at: [i32; 4]) -> Self {
+        unsafe extern "system" fn procedure(
+            window: HWND,
+            message: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            if message == WM_DESTROY {
+                // SAFETY: a call of the window's own thread, which ends its loop.
+                unsafe { PostQuitMessage(0) };
+                return 0;
+            }
+            // SAFETY: Windows' own handling of a message of the live window.
+            unsafe { DefWindowProcW(window, message, wparam, lparam) }
+        }
+        let (send, made) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let class: Vec<u16> = "uwui test cover\0".encode_utf16().collect();
+            let description = WNDCLASSEXW {
+                cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).expect("a small structure"),
+                lpfnWndProc: Some(procedure),
+                lpszClassName: class.as_ptr(),
+                hbrBackground: (COLOR_WINDOW + 1) as usize as HBRUSH,
+                ..Default::default()
+            };
+            // SAFETY: a live description whose class name lives during the call; registered
+            // already by an earlier cover, it answers zero and serves.
+            unsafe { RegisterClassExW(&raw const description) };
+            // SAFETY: the class registered above, a name ended by a null, no parent nor menu.
+            let window = unsafe {
+                CreateWindowExW(
+                    WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                    class.as_ptr(),
+                    class.as_ptr(),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    at[0],
+                    at[1],
+                    at[2] - at[0],
+                    at[3] - at[1],
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                )
+            };
+            send.send(window as isize)
+                .expect("the test waits for its cover");
+            let mut message = MSG::default();
+            // SAFETY: a live message, which the calls fill, then read, of this thread's queue.
+            while unsafe { GetMessageW(&raw mut message, std::ptr::null_mut(), 0, 0) } > 0 {
+                // SAFETY: the message just taken.
+                unsafe { DispatchMessageW(&raw const message) };
+            }
+        });
+        let window = made.recv().expect("the cover's thread");
+        assert_ne!(window, 0, "the cover did not open");
+        Self {
+            window,
+            thread: Some(thread),
+        }
+    }
+
+    fn hwnd(&self) -> HWND {
+        self.window as HWND
+    }
+
+    /// Moves it to `at`, topmost still.
+    fn place(&self, at: [i32; 4]) {
+        // SAFETY: the live cover, whose thread reads the messages that the call sends.
+        unsafe {
+            SetWindowPos(
+                self.hwnd(),
+                HWND_TOPMOST,
+                at[0],
+                at[1],
+                at[2] - at[0],
+                at[3] - at[1],
+                SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    /// Lets half of what lies behind it show, or none.
+    fn translucent(&self, translucent: bool) {
+        // SAFETY: the live cover's styles, whose thread reads the messages that the calls send.
+        unsafe {
+            let styles = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            let layered = WS_EX_LAYERED as isize;
+            let styles = if translucent {
+                styles | layered
+            } else {
+                styles & !layered
+            };
+            SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, styles);
+            if translucent {
+                SetLayeredWindowAttributes(self.hwnd(), 0, 128, LWA_ALPHA);
+            }
+        }
+    }
+
+    fn show(&self, shown: bool) {
+        let command = if shown { SW_SHOWNOACTIVATE } else { SW_HIDE };
+        // SAFETY: the live cover, whose thread reads the messages that the call sends.
+        unsafe { ShowWindow(self.hwnd(), command) };
+    }
+}
+
+impl Drop for Cover {
+    fn drop(&mut self) {
+        // SAFETY: the live cover, which its thread destroys, ending its loop.
+        unsafe { PostMessageW(self.hwnd(), WM_CLOSE, 0, 0) };
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Example {
+    /// Waits until it draws no more, then counts none drawn for [`COUNTED`]: `what` holds it.
+    fn holds(&self, what: &str) {
+        assert!(self.stopped_drawing(), "the window kept drawing {what}");
+        let drawn = self.frames_in(Duration::ZERO, COUNTED);
+        println!("covered: {drawn} frames in {COUNTED:?} {what}");
+        assert_eq!(drawn, 0, "the window drew {what}");
+    }
+
+    /// Waits until it draws again, within `limit` where one is given, then counts [`SPINNING`]
+    /// frames at least in [`COUNTED`], a second after, those already on their way drawn: `what`
+    /// lets it draw.
+    fn draws(&self, what: &str, limit: Option<Duration>) {
+        let before = self.frames();
+        let took = self.drawn_after(before, what);
+        if let Some(limit) = limit {
+            assert!(took < limit, "the window drew again {took:?} after {what}");
+        }
+        let drawn = self.frames_in(STILL, COUNTED);
+        println!("covered: drawn again in {took:?}, {drawn} frames in {COUNTED:?} {what}");
+        assert!(drawn >= SPINNING, "the window drew {drawn} frames {what}");
+    }
+}
+
+/// How soon a covered window draws again once an event that Windows tells uncovers it: under the
+/// walks made while it is held, the first two seconds after, that a missed event leaves to.
+const EVENTS_TOLD: Duration = Duration::from_millis(1500);
+
+#[test]
+fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
+    let mut example = Example::start("covered", &["--commands"]);
+    let window = window_of(example.pid());
+    // At rest, its cover's thread hears no other program's windows: one of the test's own, beside
+    // it, shown and hidden again and again, wakes none of its threads.
+    let [left, top, right, _] = bounds(window);
+    let display = display_bounds(window);
+    let beside = if right + 200 <= display[2] {
+        [right + 20, top, right + 180, top + 160]
+    } else {
+        [left - 180, top, left - 20, top + 160]
+    };
+    // Windows moves the pointer in place as windows show or hide, a move told to the window under
+    // it: the pointer is put over the blinking window, never over the example.
+    move_mouse([(beside[0] + beside[2]) / 2, (beside[1] + beside[3]) / 2]);
+    let blinking = Cover::over(beside);
+    let rest = std::sync::atomic::AtomicBool::new(false);
+    let rested = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !rest.load(std::sync::atomic::Ordering::Relaxed) {
+                blinking.show(false);
+                std::thread::sleep(Duration::from_millis(250));
+                blinking.show(true);
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        });
+        let rested = example.at_rest();
+        rest.store(true, std::sync::atomic::Ordering::Relaxed);
+        rested
+    });
+    drop(blinking);
+    if let Err(error) = rested {
+        panic!("the example woke at rest while another window blinked: {error}");
+    }
+    let before = example.frames();
+    example.command("spin", "spinning");
+    example.drawn_after(before, "the bar of progress");
+
+    // Its rectangle, with room for the cover's invisible borders; then all but a strip of its
+    // client area at its top, which the taskbar never covers.
+    let [left, top, right, bottom] = bounds(window);
+    let whole = [left - 40, top - 40, right + 40, bottom + 40];
+    let strip_top = on_screen(window, [0.0, 0.0])[1] + 40;
+    let all_but_a_strip = [left - 40, strip_top, right + 40, bottom + 40];
+
+    let cover = Cover::over(whole);
+    example.holds("under an opaque window");
+    cover.place(all_but_a_strip);
+    example.draws("with a strip of it seen", Some(EVENTS_TOLD));
+    cover.place(whole);
+    example.holds("covered again");
+    // Made translucent, which Windows tells by no event: the walks made while it is held find it.
+    cover.translucent(true);
+    example.draws("under a translucent window", None);
+    // Opaque again, hidden, then shown.
+    cover.translucent(false);
+    cover.show(false);
+    cover.show(true);
+    example.holds("under the window shown again");
+    cover.show(false);
+    example.draws("once the window hid", Some(EVENTS_TOLD));
+    cover.show(true);
+    example.holds("under the window shown once more");
+    drop(cover);
+    example.draws("once the window closed", Some(EVENTS_TOLD));
 
     example.close();
     let (success, _) = example.ended();

@@ -5392,3 +5392,41 @@ swings, which the next runs watch. `windows (host)`'s `windows` test of `uwui-de
 hidden window, a resume and the session's end, takes 2 min 13 s, against 1 min 47 s at M6d.7c2.
 On the runner, WARP draws the example's endless bar of progress at 13 frames in 2 s: a window
 locked or cloaked draws none in 2 s once the frames already on their way are drawn.
+
+## M6d.7c4, a window covered by others on Windows
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-12-13, on `4127b19b`, the
+milestone's last code: CI's run 49048279782 and Compositors' run 49048279769, green but for the
+link to this section, which this section adds.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 7 min 50 s |
+| `check (headless)` | 17 min 52 s |
+| `check (windowed)` | 10 min 41 s |
+| `check (game)` | 13 min 7 s |
+| `check (gles)` | 3 min 19 s |
+| `windows (tests)` | 17 min 9 s |
+| `windows (render)` | 6 min 16 s |
+| `windows (game)` | 7 min 32 s |
+| `windows (host)` | 7 min 45 s |
+| `windows-release` | 10 min 27 s |
+| `compositors (sway)` | 14 min 0 s |
+| `compositors (weston)` | 12 min 36 s |
+| `compositors (mutter)` | 13 min 33 s |
+| `compositors (kwin)` | 14 min 46 s |
+| `compositors (x11)` | 19 min 35 s |
+
+Every job stays within its limit of 20 minutes; `compositors (x11)` keeps 25 s of margin and
+`check (headless)` 2 min 8 s, though the milestone touched neither's tests: taken for the runners'
+swings, which the next runs watch. `windows (host)`'s `windows` test of `uwui-desktop`, now with
+a covered window, takes 2 min 59 s, against 2 min 13 s at M6d.7c3a.
+
+On the runner, the example's endless bar of progress draws 9 to 10 frames in 2 s; under a window
+of the test's own that covers it whole, none in 2 s, a quarter second after the cover and the
+frames already on their way. Drawn again once Windows tells an event that uncovers it: a strip
+seen, in 41 ms; the cover hidden, in 31 ms; closed, in 50 ms; made translucent, which Windows
+tells by no event, by the walks made while held, in 1.32 s. The example at rest wakes none of its
+threads in 10 s while a window of the test's own beside it shows and hides every quarter second.
+The cost of a walk among many windows is not measured: the runner's desktop holds few
+([`debt.md`](debt.md)).

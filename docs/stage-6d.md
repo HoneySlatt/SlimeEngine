@@ -220,8 +220,8 @@ in git.
   [M6d.7c1](#m6d7c1--windows-window-frames-and-pointer) and
   [M6d.7c2](#m6d7c2--windows-keyboard-focus-and-touch), on 2026-12-12; then M6d.7c3, cut in three on
   2026-12-12 ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)): done,
-  [M6d.7c3a](#m6d7c3a--a-windows-life-on-windows), on 2026-12-12; next,
-  [M6d.7c4](#m6d7c4--a-window-covered-by-others-on-windows), then
+  [M6d.7c3a](#m6d7c3a--a-windows-life-on-windows), on 2026-12-12, and
+  [M6d.7c4](#m6d7c4--a-window-covered-by-others-on-windows), on 2026-12-13; next,
   [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), which waits for the Windows virtual machine.
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
@@ -3094,7 +3094,40 @@ The fifth part of M6d.7c ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-wind
   frames, and moving it away draws them again; CI is green. It may come before M6d.7c3b, which
   waits for the virtual machine.
 - **By hand.** The Windows virtual machine: the window covered, partly and whole, by ordinary,
-  transparent and topmost windows.
+  transparent and topmost windows; by a borderless game or video filling the display, Windows
+  Terminal at an opacity, Game Bar, the views of the tasks and Alt+Tab, whose previews live; on two
+  displays and at a scale above 100 %; a census of those windows' classes and styles (Spy++),
+  which ADR-0322's rule names from Chromium's source and from memory.
+- **Decided** at its start ([ADR-0322](adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)), the owner's choices of 2026-12-13 after a challenge:
+  Chromium's rule of which windows cover, and a borderless window that fills its display; walks
+  again while a window is held, against a missed event; `UWUI_COVERED_DRAWS` as a way out.
+- **Result.** Done on 2026-12-13, CI green on `4127b19b` but for the link that its measurements
+  add
+  ([ADR-0322](adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)):
+  - Designed first: Chromium's and Firefox's current sources and their history read, Microsoft's
+    documentation; the design challenged, which found the layer's own fullscreen window a popup
+    whose events the rule would drop, and no net for a missed event; three decisions put to the
+    owner.
+  - `uwui-windowing`'s Win32 layer holds the signal while other windows cover all of the window,
+    a fifth reason (`Covered`): a thread of its own (`cover`), whose hooks of other programs'
+    window events live only while the host draws, walks the windows above the window, holds once
+    two walks a quarter second apart agree, releases at once on what can only uncover, walks again
+    while held, and answers seen where it cannot tell; the window tells it its own changes. The
+    rules, the walk's geometry, the events' meaning and the watch's states know Win32 by its
+    numbers alone (`win32_cover`), tested on every platform.
+  - Tested in CI on the Windows runner's desktop: the example at rest while a window of the test's
+    own blinks beside it; the spinning example under an opaque topmost window of the test's own,
+    held; with a strip seen, drawn again in 41 ms; covered again, held; the cover made
+    translucent, which Windows tells by no event, drawn again by the net in 1.3 s; hidden, then
+    closed, drawn again in 31 and 50 ms. Windows of the test's own read as the rule reads them.
+  - One closing review, each finding proved by a test: the watch ended between frames drawn on a
+    timer, a covering popup's events dropped once it shrank, a move begun at rest lost, a CI test
+    that could pass on a broken release; all fixed, with seven smaller points.
+  - Measured ([`measurements.md`](measurements.md#m6d7c4-a-window-covered-by-others-on-windows)):
+    every CI job within 20 minutes.
+  - Left for later ([`debt.md`](debt.md)): a window seen through a translucent window that Windows
+    calls opaque, or captured by another program, held; the shell's classes and a borderless
+    game, by hand; the walk's cost among many windows; one thread per window until M6d.7e.
 
 ### M6d.7d — macOS
 
