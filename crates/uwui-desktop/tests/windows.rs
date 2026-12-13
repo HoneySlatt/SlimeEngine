@@ -1509,6 +1509,9 @@ fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     } else {
         [left - 180, top, left - 20, top + 160]
     };
+    // Windows moves the pointer in place as windows show or hide, a move told to the window under
+    // it: the pointer is put over the blinking window, never over the example.
+    move_mouse([(beside[0] + beside[2]) / 2, (beside[1] + beside[3]) / 2]);
     let blinking = Cover::over(beside);
     let rest = std::sync::atomic::AtomicBool::new(false);
     let rested = std::thread::scope(|scope| {
