@@ -1,103 +1,103 @@
-yard editor 2969d1deccc53132
-yard editor/window 944eba97611379e4
-yard editor/window/menus 37e351f97809a071
-yard editor/window/menus/File d791c24c3f678769
-yard editor/window/menus/Edit d791c24c3f678769
-yard editor/window/menus/View d791c24c3f678769
-yard editor/window/menus/Play d791c24c3f678769
-yard editor/window/menus/Help d791c24c3f678769
-yard editor/window/dock 7820b994b51061a2
-yard editor/window/dock/split hierarchy 4f6e5931bad5a1d3
-yard editor/window/dock/split hierarchy/split hierarchy f7f55e63cb90d509
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy dd2a2e94aed7928a
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/tabs 8356611c26063025
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/tabs/hierarchy 11312f94038ddfef
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy 7f4deaeb285cd2f7
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content e87da571861efb30
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/search ed2f95c8d2efea13
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows 46ef7b28b7da47f0
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0 2969d1deccc53132
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content 7f386fadb25e79a2
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/indent fbd8042e072d2eea
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/fold 7d60b34f134bd0ff
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/name f078d43e11fe3315
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/eye 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/lock 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1 2969d1deccc53132
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content 7f386fadb25e79a2
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/indent 6b96f7815534f98b
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/fold 7d60b34f134bd0ff
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/name f078d43e11fe3315
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/placement 9c7273c396adb095
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/eye 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/lock 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2 2969d1deccc53132
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content 7f386fadb25e79a2
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/indent 6b96f7815534f98b
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/fold 7d60b34f134bd0ff
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/name f078d43e11fe3315
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/placement 9c7273c396adb095
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/eye 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/lock 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3 2969d1deccc53132
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content 7f386fadb25e79a2
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/indent 6b96f7815534f98b
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/fold 7d60b34f134bd0ff
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/name f078d43e11fe3315
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/placement 9c7273c396adb095
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/eye 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/lock 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4 2969d1deccc53132
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content 7f386fadb25e79a2
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/indent 6b96f7815534f98b
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/fold 7d60b34f134bd0ff
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/name f078d43e11fe3315
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/placement 9c7273c396adb095
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/eye 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/lock 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5 2969d1deccc53132
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content 7f386fadb25e79a2
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/indent 6b96f7815534f98b
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/fold 7d60b34f134bd0ff
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/name f078d43e11fe3315
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/placement 9c7273c396adb095
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/eye 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/lock 0945f77867b619df
-yard editor/window/dock/split hierarchy/split hierarchy/border components e5cf45a528f4243e
-yard editor/window/dock/split hierarchy/split hierarchy/stack components 35091da1ebfe9217
-yard editor/window/dock/split hierarchy/split hierarchy/stack components/tabs 8356611c26063025
-yard editor/window/dock/split hierarchy/split hierarchy/stack components/tabs/components 11312f94038ddfef
-yard editor/window/dock/split hierarchy/split hierarchy/stack components/panel components 7f4deaeb285cd2f7
-yard editor/window/dock/split hierarchy/split hierarchy/stack components/panel components/content 5dfee009bbb5abf4
-yard editor/window/dock/split hierarchy/split hierarchy/stack components/panel components/content/selected 9cf513e9329c6820
-yard editor/window/dock/split hierarchy/split hierarchy/stack components/panel components/content/selected/none b70b9c580ede5f58
-yard editor/window/dock/split hierarchy/border viewport b280fd5c1f524902
-yard editor/window/dock/split hierarchy/split viewport dacac25d0b3d9154
-yard editor/window/dock/split hierarchy/split viewport/stack viewport 5d230c52d9cbf3c0
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/tabs 8356611c26063025
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/tabs/viewport 11312f94038ddfef
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport 7f4deaeb285cd2f7
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play dbdae8a47bb0d37c
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/start 88c3dc22e9928db7
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/pause 88c3dc22e9928db7
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/step 88c3dc22e9928db7
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/stop 88c3dc22e9928db7
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds 733912e70fed9023
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds/¼× a89ea23c69dbf878
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds/½× a89ea23c69dbf878
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds/1× 71663b791d29ca0c
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds/2× a89ea23c69dbf878
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/viewports beeee1adcf28cc63
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/viewports/viewport e416e7afc135018e
-yard editor/window/dock/split hierarchy/split viewport/border history e5cf45a528f4243e
-yard editor/window/dock/split hierarchy/split viewport/stack history b2693815b6072711
-yard editor/window/dock/split hierarchy/split viewport/stack history/tabs 8356611c26063025
-yard editor/window/dock/split hierarchy/split viewport/stack history/tabs/history 11312f94038ddfef
-yard editor/window/dock/split hierarchy/split viewport/stack history/tabs/console dbd6ca77ef99091f
-yard editor/window/dock/split hierarchy/split viewport/stack history/panel history 7f4deaeb285cd2f7
-yard editor/window/dock/split hierarchy/split viewport/stack history/panel history/content 5dfee009bbb5abf4
-yard editor/window/dock/split hierarchy/split viewport/stack history/panel history/content/#0 0c4a71a584316b19
-yard editor/window/status 9ce7fd81219787e2
-yard editor/window/status/level 4d926b8eaa6fddbe
-yard editor/window/status/unwritten 4d926b8eaa6fddbe
-yard editor/window/status/selected 4d926b8eaa6fddbe
+yard editor 8a5436a794a8ec08
+yard editor/window d76ba8b6b44c7bbe
+yard editor/window/menus 330990692b923c3b
+yard editor/window/menus/File 86292cf907f7b1c3
+yard editor/window/menus/Edit 86292cf907f7b1c3
+yard editor/window/menus/View 86292cf907f7b1c3
+yard editor/window/menus/Play 86292cf907f7b1c3
+yard editor/window/menus/Help 86292cf907f7b1c3
+yard editor/window/dock 890efa091b42ba18
+yard editor/window/dock/split hierarchy ffc39d61deadb4e1
+yard editor/window/dock/split hierarchy/split hierarchy dab138de7e9db9e3
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy c1d041ef347e7a10
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/tabs ac3d4af3c8c21a27
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/tabs/hierarchy e7c9a267470ec4a5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy f066a0d53b842ebd
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content 381cf2924b8af952
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/search f3c099d98a94fba1
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows ba520d8e86666b92
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0 8a5436a794a8ec08
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content aaa1e2aafedc5218
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/indent d02f136b6ac58bf0
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/fold 860d3a9c74fc4455
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/name 4e89bef71147d8f7
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/eye d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#0/content/lock d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1 8a5436a794a8ec08
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content aaa1e2aafedc5218
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/indent 1cffe11f3ad99b49
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/fold 860d3a9c74fc4455
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/name 4e89bef71147d8f7
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/placement bbfcf23c8176ce77
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/eye d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#1/content/lock d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2 8a5436a794a8ec08
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content aaa1e2aafedc5218
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/indent 1cffe11f3ad99b49
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/fold 860d3a9c74fc4455
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/name 4e89bef71147d8f7
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/placement bbfcf23c8176ce77
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/eye d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#2/content/lock d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3 8a5436a794a8ec08
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content aaa1e2aafedc5218
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/indent 1cffe11f3ad99b49
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/fold 860d3a9c74fc4455
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/name 4e89bef71147d8f7
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/placement bbfcf23c8176ce77
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/eye d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#3/content/lock d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4 8a5436a794a8ec08
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content aaa1e2aafedc5218
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/indent 1cffe11f3ad99b49
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/fold 860d3a9c74fc4455
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/name 4e89bef71147d8f7
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/placement bbfcf23c8176ce77
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/eye d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#4/content/lock d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5 8a5436a794a8ec08
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content aaa1e2aafedc5218
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/indent 1cffe11f3ad99b49
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/fold 860d3a9c74fc4455
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/name 4e89bef71147d8f7
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/placement bbfcf23c8176ce77
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/eye d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/stack hierarchy/panel hierarchy/content/rows/#5/content/lock d21ae7357c23bab5
+yard editor/window/dock/split hierarchy/split hierarchy/border components 9f31dbf0bdf22b3c
+yard editor/window/dock/split hierarchy/split hierarchy/stack components 9849fdd3d7d191dd
+yard editor/window/dock/split hierarchy/split hierarchy/stack components/tabs ac3d4af3c8c21a27
+yard editor/window/dock/split hierarchy/split hierarchy/stack components/tabs/components e7c9a267470ec4a5
+yard editor/window/dock/split hierarchy/split hierarchy/stack components/panel components f066a0d53b842ebd
+yard editor/window/dock/split hierarchy/split hierarchy/stack components/panel components/content 7d5057766c9e8dee
+yard editor/window/dock/split hierarchy/split hierarchy/stack components/panel components/content/selected 4bcf5ad6f268c162
+yard editor/window/dock/split hierarchy/split hierarchy/stack components/panel components/content/selected/none ded310a0e4a4ad2a
+yard editor/window/dock/split hierarchy/border viewport e3efe5d3a1d1a478
+yard editor/window/dock/split hierarchy/split viewport 54f24f58e4933ece
+yard editor/window/dock/split hierarchy/split viewport/stack viewport 44fe28c30a36ec82
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/tabs ac3d4af3c8c21a27
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/tabs/viewport e7c9a267470ec4a5
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport f066a0d53b842ebd
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play 121a03ca49590266
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/start bd204ede74b904fd
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/pause bd204ede74b904fd
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/step bd204ede74b904fd
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/stop bd204ede74b904fd
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds 799715a57db26b91
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds/¼× bf717ff4ccedb94a
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds/½× bf717ff4ccedb94a
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds/1× 9b4c60bf7aad1496
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/play/speeds/2× bf717ff4ccedb94a
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/viewports 6631771d84267751
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/viewports/viewport 4367e8d6c1a0572c
+yard editor/window/dock/split hierarchy/split viewport/border history 9f31dbf0bdf22b3c
+yard editor/window/dock/split hierarchy/split viewport/stack history fbff6c8aff38725b
+yard editor/window/dock/split hierarchy/split viewport/stack history/tabs ac3d4af3c8c21a27
+yard editor/window/dock/split hierarchy/split viewport/stack history/tabs/history e7c9a267470ec4a5
+yard editor/window/dock/split hierarchy/split viewport/stack history/tabs/console 0576d7b82de71f75
+yard editor/window/dock/split hierarchy/split viewport/stack history/panel history f066a0d53b842ebd
+yard editor/window/dock/split hierarchy/split viewport/stack history/panel history/content 7d5057766c9e8dee
+yard editor/window/dock/split hierarchy/split viewport/stack history/panel history/content/#0 0fcad787f9fd5ad3
+yard editor/window/status d91484370a821dd8
+yard editor/window/status/level dff3978c1afa1cbc
+yard editor/window/status/unwritten dff3978c1afa1cbc
+yard editor/window/status/selected dff3978c1afa1cbc
