@@ -565,7 +565,8 @@ pub struct Margins {
 }
 
 /// The shape of a window that uwui's frame draws, which a host gives the platform: the margins
-/// around the window within its image, and the radii of its corners
+/// around the window within its image, how far its edges reach into them, and the radii of its
+/// corners
 /// ([`Ui::window_shape`](crate::tree::Ui::window_shape)). The window's geometry is the image less
 /// the margins; the image is opaque within the window but at its rounded corners.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -574,6 +575,10 @@ pub struct WindowShape {
     /// The margins, none on a side of a maximized or fullscreen window, a tiled side, or a solid
     /// frame's.
     pub margins: Margins,
+    /// How far into each margin, from the window, the pointer reaches the frame's edges: the
+    /// margin's width at most. Beyond, the pointer passes through to what lies behind the window,
+    /// which a host asks of the platform by the window's input region.
+    pub reach: Margins,
     /// The radii of the window's corners, in logical pixels: top left, top right, bottom right,
     /// bottom left; 0 on a corner beside a side without a margin.
     pub radii: [f32; 4],

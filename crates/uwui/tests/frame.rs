@@ -657,6 +657,14 @@ fn the_frames_tokens_and_the_windows_states_give_its_shape() {
     let (mut ui, _) = framed(WindowFrame::new("t"));
     let shape = ui.window_shape(MAIN).expect("a frame");
     assert_eq!(shape.margins, FALLBACK);
+    // The edges reach 12 pixels into each margin; the pointer passes through beyond.
+    let reach = Margins {
+        top: 12,
+        bottom: 12,
+        left: 12,
+        right: 12,
+    };
+    assert_eq!(shape.reach, reach);
     assert_eq!(shape.radii, [12.0; 4]);
     assert!(shape.translucent());
     // A tiled left side has no margin, nor its corners a radius.
@@ -674,6 +682,7 @@ fn the_frames_tokens_and_the_windows_states_give_its_shape() {
             ..FALLBACK
         }
     );
+    assert_eq!(shape.reach, Margins { left: 0, ..reach });
     assert_eq!(shape.radii, [0.0, 12.0, 12.0, 0.0]);
     // Maximized, fullscreen, solid, or under less transparency: none.
     let mut maximized = WindowFrame::new("t");
@@ -684,6 +693,7 @@ fn the_frames_tokens_and_the_windows_states_give_its_shape() {
         ui.set_window_frame(MAIN, Some(frame));
         let shape = ui.window_shape(MAIN).expect("a frame");
         assert!(!shape.translucent(), "{shape:?}");
+        assert_eq!(shape.reach, Margins::default());
     }
     ui.set_window_frame(MAIN, Some(WindowFrame::new("t")));
     ui.set_preferences(Preferences {
