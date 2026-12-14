@@ -3,19 +3,22 @@
 
 use std::time::Duration;
 
+use slime_color::LinearColor;
 use slime_input::{ButtonState, MouseButton};
 use uwui_agent::interface::{Action as AgentAction, Reply, Request};
 use uwui_agent::page::Page;
 use uwui_agent::{Agent, Fault, Named};
 
-use super::consent::{Attached, Consent, Mark, MarkChoice, Prompt, SHOWN_NAME, shown_name};
+use super::consent::{
+    Attached, Consent, Mark, MarkChoice, Prompt, SHOWN_NAME, shown_name, shown_path,
+};
 use super::{Answer, Waiting, Waits, answer, wait};
 use crate::action::{Action, ActionKind, FieldValue, Intent, Origin};
-use crate::host::{Person, TargetId, TargetSize};
+use crate::host::{Event, Input, Person, TargetId, TargetSize};
 use crate::style::Dimension;
 use crate::text::Fonts;
-use crate::time::{FrameShown, Instant};
-use crate::tree::{Element, ElementId, PERSON_ROOT_DELAY, RootSettings, Ui};
+use crate::time::{EventTime, FrameShown, Instant};
+use crate::tree::{Element, ElementId, PERSON_ROOT_DELAY, Role, RootSettings, Ui};
 
 /// The number of the agent's session that the tests answer, as its carrier would give it.
 const AGENT: u64 = 7;
@@ -23,8 +26,8 @@ const AGENT: u64 = 7;
 /// When the tests open the prompt or the mark: past the clock's zero.
 const OPENED: Instant = Instant::from_nanos(1_000_000_000);
 
-/// An interface of one root on the main target, 800 × 600 at scale 1, of a button, `app`, and a
-/// field, `note`, at time [`OPENED`]; and the button.
+/// An interface of one root on the main target, 800 × 600 at scale 1, of a button, `app`, a field,
+/// `note`, and a color well, `well`, drawn at time [`OPENED`]; and the button.
 fn interface() -> (Ui, ElementId) {
     let mut ui = Ui::new(Fonts::new());
     ui.set_target_size(
@@ -42,6 +45,8 @@ fn interface() -> (Ui, ElementId) {
         };
         app = Some(children.add("app", Element::button("app").style(sized), |_| {}));
         children.add("note", Element::text_field("").style(sized), |_| {});
+        let well = Element::color_well(LinearColor::rgba(0.2, 0.4, 0.6, 1.0)).style(sized);
+        children.add("well", well, |_| {});
     });
     ui.frame(TargetId::MAIN);
     (ui, app.expect("built"))
@@ -124,7 +129,7 @@ fn path(ui: &Ui, id: ElementId) -> String {
     ui.path_text(id).expect("a path")
 }
 
-/// A person's click answers the prompt once its first half second has passed, not before; no
+/// A person's click answers the prompt once the half second after its first frame has passed, not before; no
 /// button holds the focus as it opens, and what lies below it takes no click.
 #[test]
 fn a_person_s_pointer_answers_the_prompt_after_its_first_half_second() {
@@ -170,7 +175,7 @@ fn the_prompt_names_the_agent_its_client_and_the_executable() {
     let (mut ui, _) = interface();
     let mut asking = agent("claude\u{202E}edoc", AGENT);
     asking.executable = None;
-    Prompt::open(&mut ui, TargetId::MAIN, "a game", &asking);
+    let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &asking);
     let text = |ui: &Ui, key: &str| {
         let id = ui
             .element_by_path(&format!("agents-prompt/panel/{key}"))
@@ -193,6 +198,7 @@ fn the_prompt_names_the_agent_its_client_and_the_executable() {
 fn no_agent_answers_the_prompt() {
     let (mut ui, _) = interface();
     let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
     later(&mut ui, PERSON_ROOT_DELAY);
     let once = ui
         .element_by_path("agents-prompt/panel/buttons/allow-once")
@@ -312,6 +318,7 @@ fn no_agent_answers_the_prompt() {
 fn the_program_s_roots_stand_below_the_person_s() {
     let (mut ui, _) = interface();
     let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
     let dialog = ui.add_root(
         "dialog",
         RootSettings {
@@ -496,4 +503,354 @@ fn names_are_shown_cut_and_cleaned() {
     assert_eq!(long.chars().count(), SHOWN_NAME);
     assert!(long.ends_with('…'));
     assert_eq!(shown_name(&"é".repeat(SHOWN_NAME)), "é".repeat(SHOWN_NAME));
+}
+
+/// Moves the interface's time to `after` past [`OPENED`], as an event would, drawing nothing.
+fn at(ui: &mut Ui, after: Duration) {
+    ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(OPENED + after));
+}
+
+/// The prompt's button `key`.
+fn prompt_button(ui: &Ui, key: &str) -> ElementId {
+    ui.element_by_path(&format!("agents-prompt/panel/buttons/{key}"))
+        .expect("its button")
+}
+
+/// The prompt opened while the interface rested, its clock behind, counts its half second from its
+/// first frame, whatever time it last had: a click or the person's keys just after it first shows
+/// answer nothing.
+#[test]
+fn the_half_second_counts_from_the_prompt_s_first_frame() {
+    let (mut ui, _) = interface();
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let always = prompt_button(&ui, "allow-always");
+    // At rest for ten seconds, then its first frame.
+    later(&mut ui, Duration::from_secs(10));
+    at(&mut ui, Duration::from_millis(10_050));
+    click(&mut ui, always);
+    for intent in [Intent::Next, Intent::Accept] {
+        ui.act(Action {
+            element: None,
+            kind: ActionKind::Intent(intent),
+            origin: Origin::Person,
+        });
+    }
+    assert_eq!(answers(&mut ui, &prompt), [], "too soon after it showed");
+    at(&mut ui, Duration::from_secs(10) + PERSON_ROOT_DELAY);
+    click(&mut ui, always);
+    assert_eq!(answers(&mut ui, &prompt), [Consent::Always]);
+}
+
+/// A press begun in the half second acts at no release, even one after it.
+#[test]
+fn a_press_begun_in_the_half_second_acts_at_no_release() {
+    let (mut ui, _) = interface();
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
+    let once = prompt_button(&ui, "allow-once");
+    let rect = ui.rect(once).expect("laid out");
+    at(&mut ui, PERSON_ROOT_DELAY - Duration::from_millis(50));
+    ui.pointer_moved(rect.x + 1.0, rect.y + 1.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    at(&mut ui, PERSON_ROOT_DELAY + Duration::from_millis(50));
+    ui.pointer_button(MouseButton::Left, ButtonState::Released);
+    assert_eq!(answers(&mut ui, &prompt), [], "pressed too soon");
+    click(&mut ui, once);
+    assert_eq!(answers(&mut ui, &prompt), [Consent::Once]);
+}
+
+/// The window taking the focus starts the half second again: the click that brought it forward
+/// answers nothing.
+#[test]
+fn the_window_s_focus_starts_the_half_second_again() {
+    let (mut ui, _) = interface();
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
+    let refuse = prompt_button(&ui, "refuse");
+    let focused = OPENED + Duration::from_secs(2);
+    let _ = ui.event(Event::new(
+        TargetId::MAIN,
+        EventTime::simulated(focused),
+        Input::Focus(true),
+    ));
+    click(&mut ui, refuse);
+    assert_eq!(
+        answers(&mut ui, &prompt),
+        [],
+        "the click that focused the window"
+    );
+    at(&mut ui, Duration::from_secs(2) + PERSON_ROOT_DELAY);
+    click(&mut ui, refuse);
+    assert_eq!(answers(&mut ui, &prompt), [Consent::Refused]);
+}
+
+/// The prompt and the mark read a person's press alone: an agent's, or another action of the
+/// person's on their buttons, answers nothing.
+#[test]
+fn the_prompt_and_the_mark_read_a_person_s_press_alone() {
+    let (mut ui, _) = interface();
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut mark = Mark::new();
+    mark.show(
+        &mut ui,
+        TargetId::MAIN,
+        &[Attached {
+            agent: agent("claude", AGENT),
+            granted: true,
+        }],
+    );
+    let once = prompt_button(&ui, "allow-once");
+    let detach = ui
+        .element_by_path(&format!("agents-mark/panel/#{AGENT}/detach"))
+        .expect("its button");
+    for element in [once, detach] {
+        for (kind, origin) in [
+            (ActionKind::Press, Origin::Agent(AGENT)),
+            (ActionKind::ContextMenu { at: [0.0, 0.0] }, Origin::Person),
+            (ActionKind::Intent(Intent::Accept), Origin::Person),
+        ] {
+            let action = Action {
+                element: Some(element),
+                kind,
+                origin,
+            };
+            assert_eq!(prompt.answer(&action), None, "{action:?}");
+            assert_eq!(mark.answer(&action), None, "{action:?}");
+        }
+    }
+    let pressed = |element| Action {
+        element: Some(element),
+        kind: ActionKind::Press,
+        origin: Origin::Person,
+    };
+    assert_eq!(prompt.answer(&pressed(once)), Some(Consent::Once));
+    assert_eq!(
+        mark.answer(&pressed(detach)),
+        Some(MarkChoice::Detach(AGENT))
+    );
+    assert_eq!(prompt.answer(&pressed(detach)), None);
+    assert_eq!(mark.answer(&pressed(once)), None);
+}
+
+/// A wait held before the prompt opens is not met by its buttons as they appear.
+#[test]
+fn a_wait_held_across_the_prompt_appearing_is_not_met_by_it() {
+    let (mut ui, _) = interface();
+    let mut waits = Waits::default();
+    let request = Request::Wait {
+        target: 0,
+        role: "button".to_owned(),
+        name: "Allow".to_owned(),
+        holding: Vec::new(),
+        lacking: Vec::new(),
+        absent: false,
+        after: None,
+        limit: None,
+        bytes: None,
+    };
+    let held = wait(&mut ui, &mut waits, &request, page(), || false).expect("read");
+    assert!(matches!(held, Waiting::Held(_)));
+    let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
+    assert!(waits.check(&mut ui, TargetId::MAIN).met.is_empty());
+    waits.clear(Some(&mut ui));
+}
+
+/// An agent's Tab reaches the program's elements while the mark shows, never the mark's; an agent
+/// takes no focus that the mark holds, through an element or its value.
+#[test]
+fn an_agent_s_focus_never_reaches_nor_leaves_the_mark() {
+    let (mut ui, app) = interface();
+    let mut mark = Mark::new();
+    mark.show(
+        &mut ui,
+        TargetId::MAIN,
+        &[Attached {
+            agent: agent("claude", AGENT),
+            granted: false,
+        }],
+    );
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    assert_eq!(ui.focus(), None);
+    assert_eq!(agent_act(&mut ui, "", AgentAction::Next), Ok(Reply::Done));
+    assert_eq!(ui.focus(), Some(app), "the agent's Tab reached the program");
+    let detach = ui
+        .element_by_path(&format!("agents-mark/panel/#{AGENT}/detach"))
+        .expect("its button");
+    ui.set_focus(Some(detach));
+    for action in [
+        AgentAction::Focus,
+        AgentAction::Press,
+        AgentAction::SetValue {
+            value: "x".to_owned(),
+        },
+    ] {
+        let element = if matches!(action, AgentAction::SetValue { .. }) {
+            "main/note"
+        } else {
+            "main/app"
+        };
+        assert!(refused(agent_act(&mut ui, element, action)).contains("the person's focus"));
+    }
+    ui.as_origin(Origin::Agent(AGENT), |ui| ui.set_focus(Some(app)));
+    assert_eq!(ui.focus(), Some(detach), "the person's focus stays");
+    ui.act(Action {
+        element: None,
+        kind: ActionKind::Intent(Intent::Accept),
+        origin: Origin::Person,
+    });
+    let actions = ui.take_actions();
+    assert_eq!(
+        actions
+            .iter()
+            .filter_map(|action| mark.answer(action))
+            .collect::<Vec<_>>(),
+        [MarkChoice::Detach(AGENT)]
+    );
+}
+
+/// The mark follows the target that it is shown on, and its target removed, shows again on
+/// another.
+#[test]
+fn the_mark_follows_its_target() {
+    let (mut ui, _) = interface();
+    ui.set_target_size(
+        TargetId(2),
+        TargetSize::new([400, 300], 1.0).expect("a size"),
+    );
+    let attached = [Attached {
+        agent: agent("claude", 3),
+        granted: false,
+    }];
+    let target = |ui: &Ui, mark: &Mark| {
+        mark.root()
+            .and_then(|root| ui.root_settings(root))
+            .map(|settings| settings.target)
+    };
+    let mut mark = Mark::new();
+    mark.show(&mut ui, TargetId(2), &attached);
+    assert_eq!(target(&ui, &mark), Some(TargetId(2)));
+    mark.show(&mut ui, TargetId::MAIN, &attached);
+    assert_eq!(target(&ui, &mark), Some(TargetId::MAIN));
+    mark.show(&mut ui, TargetId(2), &attached);
+    ui.remove_target(TargetId(2));
+    mark.show(&mut ui, TargetId::MAIN, &attached);
+    assert_eq!(target(&ui, &mark), Some(TargetId::MAIN));
+}
+
+/// A program's root moved onto the prompt's target stands below it.
+#[test]
+fn a_root_moved_onto_the_prompt_s_target_stands_below_it() {
+    let (mut ui, _) = interface();
+    ui.set_target_size(
+        TargetId(2),
+        TargetSize::new([400, 300], 1.0).expect("a size"),
+    );
+    let side = ui.add_root("side", RootSettings::on(TargetId(2)), |s| s);
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.set_root(side, RootSettings::on(TargetId::MAIN));
+    assert_eq!(ui.roots().last(), Some(&prompt.root()));
+}
+
+/// What the person typed and did not commit is committed as the person's, though an agent's
+/// focus elsewhere commits it.
+#[test]
+fn what_the_person_typed_is_committed_as_the_person_s() {
+    let (mut ui, _) = interface();
+    let note = ui.element_by_path("main/note").expect("the field");
+    ui.set_focus(Some(note));
+    assert!(ui.restore_typed(note, "typed by the person"));
+    let _ = ui.take_actions();
+    assert_eq!(
+        agent_act(&mut ui, "main/app", AgentAction::Focus),
+        Ok(Reply::Done)
+    );
+    let commits: Vec<Origin> = ui
+        .take_actions()
+        .into_iter()
+        .filter(|action| matches!(action.kind, ActionKind::Committed(FieldValue::Text(_))))
+        .map(|action| action.origin)
+        .collect();
+    assert_eq!(commits, [Origin::Person]);
+}
+
+/// A color that an agent sets through a well's picker reaches the program as the agent's.
+#[test]
+fn a_color_set_by_an_agent_through_the_picker_is_the_agent_s() {
+    let (mut ui, _) = interface();
+    let well = ui.element_by_path("main/well").expect("the well");
+    assert_eq!(
+        agent_act(&mut ui, "main/well", AgentAction::Press),
+        Ok(Reply::Done)
+    );
+    ui.frame(TargetId::MAIN);
+    let Ok(Reply::Elements { elements, .. }) = reply(
+        &mut ui,
+        Request::Elements {
+            role: String::new(),
+            name: "red".to_owned(),
+            cursor: None,
+            limit: None,
+            bytes: None,
+        },
+    ) else {
+        panic!("elements");
+    };
+    let red = elements
+        .first()
+        .expect("the picker's red channel")
+        .path
+        .clone();
+    let value = AgentAction::SetValue {
+        value: "0.5".to_owned(),
+    };
+    assert_eq!(agent_act(&mut ui, &red, value), Ok(Reply::Done));
+    let of_well: Vec<Origin> = ui
+        .take_actions()
+        .into_iter()
+        .filter(|action| action.element == Some(well))
+        .map(|action| action.origin)
+        .collect();
+    assert!(!of_well.is_empty());
+    assert!(
+        of_well.iter().all(|&origin| origin == Origin::Agent(AGENT)),
+        "{of_well:?}"
+    );
+}
+
+/// Screen readers read the prompt as a dialog and the mark as a status.
+#[test]
+fn screen_readers_read_the_prompt_and_the_mark() {
+    let (mut ui, _) = interface();
+    let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut mark = Mark::new();
+    mark.show(
+        &mut ui,
+        TargetId::MAIN,
+        &[Attached {
+            agent: agent("claude", AGENT),
+            granted: false,
+        }],
+    );
+    ui.frame(TargetId::MAIN);
+    let role = |ui: &Ui, path: &str| {
+        let id = ui.element_by_path(path).expect("a panel");
+        ui.meaning_of(id).expect("read").role
+    };
+    assert_eq!(role(&ui, "agents-prompt/panel"), Role::Dialog);
+    assert_eq!(role(&ui, "agents-mark/panel"), Role::Status);
+}
+
+/// An executable's path is cut in its middle, its file's name kept; a name drops the separators of
+/// lines and paragraphs and the soft hyphen.
+#[test]
+fn a_path_keeps_its_file_s_name() {
+    let path = format!("/nix/store/{}-claude-code-2.1.3/bin/claude", "a".repeat(32));
+    let shown = shown_path(&path);
+    assert_eq!(shown.chars().count(), SHOWN_NAME);
+    assert!(shown.starts_with("/nix/store/"), "{shown}");
+    assert!(shown.ends_with("claude-code-2.1.3/bin/claude"), "{shown}");
+    assert_eq!(shown_path("/usr/bin/claude"), "/usr/bin/claude");
+    assert_eq!(shown_name("cla\u{00AD}ude\u{2028}x\u{2029}"), "claudex");
 }

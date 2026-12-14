@@ -18,7 +18,7 @@ use uwui_agent::interface::{self, Reply, Request};
 use uwui_agent::page::Page;
 use uwui_agent::{
     CORE_VERSION, Door, Family, Fault, FromProgram, FromTool, Hello, InFlight, Limits, Named,
-    ProgramSession, Reader, ToolSession, Value,
+    ProgramSession, Proof, Reader, ToolSession, Value,
 };
 use uwui_mcp::{Answer, Sent};
 
@@ -192,7 +192,11 @@ fn serve(mut ui: Ui, jobs: &mpsc::Receiver<Job>, items: Option<u64>, held: &Atom
         .expect("a hello");
     let FromTool::Welcomed { reads, reply, .. } = program
         .receive(read(&hello, Limits::HELLO), &Door::closed(), |secret| {
-            secret == SECRET
+            if secret == SECRET {
+                Proof::Token
+            } else {
+                Proof::Neither
+            }
         })
         .expect("read")
     else {
@@ -257,7 +261,7 @@ fn serve(mut ui: Ui, jobs: &mpsc::Receiver<Job>, items: Option<u64>, held: &Atom
                 let read_cancel =
                     session
                         .program
-                        .receive(read(&cancel, READS), &Door::closed(), |_| false);
+                        .receive(read(&cancel, READS), &Door::closed(), |_| Proof::Neither);
                 assert!(
                     matches!(read_cancel, Ok(FromTool::Cancel { id: cancelled }) if cancelled == id),
                     "{read_cancel:?}"
@@ -295,7 +299,7 @@ fn taken(
             },
         ),
         &Door::closed(),
-        |_| false,
+        |_| Proof::Neither,
     );
     let (family, name, params) = match received {
         Ok(FromTool::Request {

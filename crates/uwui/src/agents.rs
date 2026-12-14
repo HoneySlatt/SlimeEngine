@@ -119,13 +119,13 @@ pub fn answer(
         )?,
         Request::ElementAt { x, y, target } => {
             let target = target.map_or_else(|| ui.active_target(), TargetId);
-            // The middle of the pixel, as the pointer would be there; nothing of the person's.
+            // The middle of the pixel, as the pointer would be there; nothing of the person's,
+            // whose meaning lies in the same root as the element under the point.
+            let (x, y) = (*x as f32 + 0.5, *y as f32 + 0.5);
             let found = ui
-                .meaning_at(target, *x as f32 + 0.5, *y as f32 + 0.5)
-                .filter(|meaning| {
-                    ui.element_by_path(&meaning.path)
-                        .is_none_or(|id| !ui.is_persons(id))
-                });
+                .element_at(target, x, y)
+                .filter(|&id| !ui.is_persons(id))
+                .and_then(|_| ui.meaning_at(target, x, y));
             Reply::Elements {
                 elements: found
                     .map(|meaning| summary(ui, meaning, page.text_bytes()))
@@ -661,8 +661,16 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
                 .to_owned(),
         );
     }
-    if id.is_none() && ui.focus().is_some_and(|focus| ui.is_persons(focus)) {
-        return Err("the focus is the person's: no agent acts through it".to_owned());
+    // Nor while the person's focus is in a person's root there: an agent would take it away.
+    if ui
+        .focus_in(target)
+        .is_some_and(|focus| ui.is_persons(focus))
+    {
+        return Err(
+            "the person's focus is on what is the person's alone: no agent acts on its window \
+             meanwhile"
+                .to_owned(),
+        );
     }
     // The element of an action that needs one, which it takes now.
     let taking = |ui: &Ui, wanted: ElementAction| {

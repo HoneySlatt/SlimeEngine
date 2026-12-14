@@ -409,9 +409,10 @@ the conventions of `slime_serialize::format` for what TOML lacks; or the same in
 encoding* ([ADR-0086](adr/0086-serialization.md)).
 
 **Door (agents).** What a program decides of each hello of uwui's *core for agents*
-(`uwui_agent::Door`): a hello that gives the *carrier*'s *token* or a *grant* is welcomed, one of
-an agent that the person refused in this run is refused, and any other waits while the *prompt*
-asks the person, or is refused by a door that asks no one, as a program that a tool started has
+(`uwui_agent::Door`): a hello that gives the *carrier*'s *token* is welcomed, and one that gives a
+*grant* where the door asks; one of an agent that the person refused in this run is refused; any
+other waits while the *prompt* asks the person, or is refused by a door that asks no one, as a
+program that a tool started has
 ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Double-sided material.** A material whose back faces are drawn too, shaded with their normals
@@ -1343,7 +1344,8 @@ editor is decided, not built yet ([ADR-0109](adr/0109-stable-references-and-undo
 
 **Person's root.** A root of an interface that is the person's alone (`RootSettings::person`): it
 stands above the program's roots, no agent lists, finds, waits on, captures or acts on it, by an
-element or through the focus, and its elements take no action in their first half second. The
+element or through the focus, and its elements take no action in the half second after its first
+frame or its window's focus. The
 *prompt* and the *mark* are person's roots ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Peter-panning.** A shadow that starts a little away from the object that casts it, because the

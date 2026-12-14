@@ -13,14 +13,8 @@ use std::collections::BTreeSet;
 use crate::session::{Hello, Named};
 
 /// Who did something to a program: the person at it, or an agent through a session.
-///
-/// Not marked `non_exhaustive`: a program is driven by its person or by an agent, and a match on
-/// both is meant to stop compiling if that ever changes.
-#[allow(
-    clippy::exhaustive_enums,
-    reason = "the person or an agent: closed by nature (ADR-0282)"
-)]
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Author {
     /// The person, through the program's own input.
     Person,
@@ -44,7 +38,20 @@ pub struct Agent {
     pub session: u64,
 }
 
-/// What a program's carrier makes of a hello ([`Door::admit`]).
+/// What a hello's secret proves, as its carrier compares it with its token and its grants
+/// ([`Door::admit`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Proof {
+    /// The token of the tool that started the program.
+    Token,
+    /// A grant that the person gave the agent by *Always allow this agent*.
+    Grant,
+    /// Neither: an empty secret, or one that the carrier does not know.
+    Neither,
+}
+
+/// What a program's door makes of a hello ([`Door::admit`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Admission {
@@ -60,8 +67,8 @@ pub enum Admission {
 /// person refused in this run.
 ///
 /// It holds no secret: its carrier compares the hello's with its token and its grants, in a time
-/// that does not depend on where they differ, and gives [`Door::admit`] the outcome. One door
-/// serves all of a program's connections.
+/// that does not depend on where they differ, and gives [`Door::admit`] what it proves
+/// ([`Proof`]). One door serves all of a program's connections.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Door {
     /// Whether a hello without a token or a grant asks the person.
@@ -101,11 +108,12 @@ impl Door {
         self.asks = asks;
     }
 
-    /// What the program makes of `hello`, `known` when its secret is the carrier's token or a grant
-    /// of the person's: welcomed; refused, for an agent and client that the person refused in this
-    /// run, or by a door that asks no one; asked otherwise.
-    pub fn admit(&self, hello: &Hello, known: bool) -> Admission {
-        if known {
+    /// What the program makes of `hello`, whose secret proves `proof`: welcomed for the token, and
+    /// for a grant by a door that asks; refused for an agent and client that the person refused in
+    /// this run, and by a door that asks no one, which listens to the tool that started it alone;
+    /// asked otherwise.
+    pub fn admit(&self, hello: &Hello, proof: Proof) -> Admission {
+        if proof == Proof::Token || (proof == Proof::Grant && self.asks) {
             return Admission::Welcome;
         }
         if self.is_refused(&hello.agent, &hello.client) {
@@ -114,10 +122,10 @@ impl Door {
             );
         }
         if !self.asks {
-            return Admission::Refuse(if hello.secret.is_empty() {
-                "the program listens to no one but the tool that started it".to_owned()
-            } else {
+            return Admission::Refuse(if proof == Proof::Neither && !hello.secret.is_empty() {
                 "the secret is not the program's".to_owned()
+            } else {
+                "the program listens to no one but the tool that started it".to_owned()
             });
         }
         Admission::Ask

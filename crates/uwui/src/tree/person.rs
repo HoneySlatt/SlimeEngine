@@ -5,8 +5,9 @@
 //! an agent may drive the program, or the mark that names the agents attached, stands above the
 //! program's roots on its target. No agent reaches it: no action of an agent's acts on it or
 //! moves the focus into it, and `uwui::agents` neither lists it, nor finds it at a pixel, nor waits
-//! on it, nor captures it, nor reads its style. A press reaches none of its elements in its first
-//! half second, so that a click or a key meant for what stood there before it answers nothing.
+//! on it, nor captures it, nor reads its style. A press reaches none of its elements in the half
+//! second after its first frame, nor after its window takes the focus, and a press begun then acts
+//! at no release, so that a click or a key meant for what stood there before answers nothing.
 
 use std::time::Duration;
 
@@ -15,14 +16,16 @@ use crate::action::{Action, ActionKind, Origin};
 use crate::host::TargetId;
 use crate::time::Instant;
 
-/// How long a person's root takes no action once added: longer than a click or a key already on
-/// its way, short enough not to keep the person waiting.
+/// How long a person's root takes no action once its first frame shows it, or its window takes
+/// the focus: longer than a click or a key already on its way, short enough not to keep the person
+/// waiting.
 pub const PERSON_ROOT_DELAY: Duration = Duration::from_millis(500);
 
-/// The person's roots that stand, each with the time from which its elements take actions.
+/// The person's roots that stand, each with the time from which its elements take actions: none
+/// until its target's first frame shows it.
 #[derive(Debug, Default)]
 pub(super) struct PersonRoots {
-    roots: Vec<(ElementId, Instant)>,
+    roots: Vec<(ElementId, Option<Instant>)>,
 }
 
 impl Ui {
@@ -69,12 +72,12 @@ impl Ui {
     }
 
     /// Whether an action of `origin` reaches `id`: any element that is not the person's alone; an
-    /// element of a person's root, for the person, once its first half second has passed.
+    /// element of a person's root, for the person, once its half second has passed.
     pub(super) fn takes_action(&self, id: ElementId, origin: Origin) -> bool {
         let Some(&(_, from)) = self.person_root_of(id) else {
             return true;
         };
-        !origin.is_agent() && self.now >= from
+        !origin.is_agent() && from.is_some_and(|from| self.now >= from)
     }
 
     /// Whether an agent may give `id` the focus: any element but those of a person's root.
@@ -89,7 +92,7 @@ impl Ui {
     }
 
     /// The person's root that `id` lies in, and the time from which it takes actions.
-    fn person_root_of(&self, id: ElementId) -> Option<&(ElementId, Instant)> {
+    fn person_root_of(&self, id: ElementId) -> Option<&(ElementId, Option<Instant>)> {
         // Most interfaces hold no person's root: no walk to the root then.
         if self.persons.roots.is_empty() {
             return None;
@@ -99,7 +102,7 @@ impl Ui {
     }
 
     /// Whether a person's modal root stands on `target`, a prompt: while it does, an agent's act
-    /// on that target is refused, and its host takes none of an agent's input there, keys and
+    /// on that target is refused, and its host is to take none of an agent's input there, keys and
     /// pointer included.
     pub fn asks_person(&self, target: TargetId) -> bool {
         self.persons.roots.iter().any(|&(root, _)| {
@@ -110,14 +113,42 @@ impl Ui {
     }
 
     /// `root`, just added with `settings`, joins the person's roots if it is one; then the person's
-    /// roots stand above every other.
+    /// roots stand above every other. Its elements take no action until its first frame.
     pub(super) fn person_root_added(&mut self, root: ElementId, settings: RootSettings) {
         if settings.person {
-            self.persons
-                .roots
-                .push((root, self.now + PERSON_ROOT_DELAY));
+            self.persons.roots.push((root, None));
         }
         self.keep_person_roots_on_top();
+    }
+
+    /// `target`'s frame begins: its person's roots that it shows for the first time take actions
+    /// half a second after the time that it shows at, whatever time the interface last had, which
+    /// a host at rest left behind.
+    pub(super) fn person_roots_framed(&mut self, target: TargetId) {
+        if self.persons.roots.iter().all(|(_, from)| from.is_some()) {
+            return;
+        }
+        let shown = self.frame_time(target).max(self.now);
+        for at in 0..self.persons.roots.len() {
+            let (root, from) = self.persons.roots[at];
+            if from.is_none() && self.root_target(root) == target {
+                self.persons.roots[at].1 = Some(shown + PERSON_ROOT_DELAY);
+            }
+        }
+    }
+
+    /// `target`'s window took the focus: its person's roots take no action for half a second
+    /// again, so that the click that brought the window forward answers nothing.
+    pub(super) fn person_roots_focused(&mut self, target: TargetId) {
+        let again = self.now + PERSON_ROOT_DELAY;
+        for at in 0..self.persons.roots.len() {
+            let (root, from) = self.persons.roots[at];
+            if let Some(from) = from
+                && self.root_target(root) == target
+            {
+                self.persons.roots[at].1 = Some(from.max(again));
+            }
+        }
     }
 
     /// `root` went: it is no longer the person's.

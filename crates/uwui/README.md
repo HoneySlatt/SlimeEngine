@@ -170,7 +170,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   place of its own, or modal, keeping its target's input and focus while it is open. A root may be
   the *person's root*, the person's alone (`RootSettings::person`): it stands above the program's
   roots, no agent's action acts on it or moves the focus into it, a modal one gives none of its
-  buttons the focus as it opens, and its elements take no action in their first half second
+  buttons the focus as it opens, and its elements take no action in the half second after its first frame or its window's focus
   (`PERSON_ROOT_DELAY`); `Ui::asks_person` says whether a modal one stands on a target
   ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)). An element's
   description, its tooltip, and whether a press opens a layer beside it, are part of what it means.

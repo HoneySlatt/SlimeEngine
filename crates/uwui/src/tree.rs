@@ -1152,7 +1152,8 @@ pub struct RootSettings {
     /// Whether it is the person's alone, as the root is added: the host's prompt that asks the
     /// person, or its mark of the agents attached. It stands above the program's roots, no agent
     /// reaches it ([`Origin::Agent`](crate::action::Origin::Agent)), and its elements take no
-    /// action in their first half second ([`PERSON_ROOT_DELAY`])
+    /// action in the half second after its first frame or its window's focus
+    /// ([`PERSON_ROOT_DELAY`])
     /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
     pub person: bool,
 }
@@ -2096,6 +2097,8 @@ impl Ui {
         self.asked = asked;
         // The size that the host gave is the one this frame lays out at.
         self.settle_size(t);
+        // A person's root shown for the first time counts its half second from this frame.
+        self.person_roots_framed(t);
         // Transitions move on to the clock; then styles: a style that changed lays its element
         // out again. The input's states follow what they made, a focus hidden or disabled dropped,
         // and are styled in turn.

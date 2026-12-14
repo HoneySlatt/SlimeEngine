@@ -463,7 +463,7 @@ mod tests {
         overlay.ui_mut().act(Action {
             element: None,
             kind: ActionKind::Command("world".to_owned()),
-            origin: Origin::Person,
+            origin: Origin::Agent(1),
         });
         frame(&mut overlay, statistics);
         let open = panel_box(&overlay, "World");

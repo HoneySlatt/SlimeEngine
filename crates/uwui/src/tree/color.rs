@@ -518,7 +518,10 @@ impl Ui {
                         let mut values = [color.r, color.g, color.b, color.a];
                         values[place] = number;
                         let [r, g, b, a] = values;
-                        self.commit_color(well, LinearColor::rgba(r, g, b, a));
+                        // The well's change is done by whoever changed the channel.
+                        self.as_origin(action.origin, |ui| {
+                            ui.commit_color(well, LinearColor::rgba(r, g, b, a));
+                        });
                     } else {
                         self.build_picker();
                     }
@@ -526,7 +529,7 @@ impl Ui {
                 (None, ActionKind::Committed(FieldValue::Text(text))) if element == code => {
                     match parse_hex(text) {
                         Some(color) => {
-                            self.commit_color(well, color);
+                            self.as_origin(action.origin, |ui| ui.commit_color(well, color));
                         }
                         None => self.build_picker(),
                     }

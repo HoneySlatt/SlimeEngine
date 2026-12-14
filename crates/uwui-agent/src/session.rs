@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::CORE_VERSION;
-use crate::consent::{Admission, Door};
+use crate::consent::{Admission, Door, Proof};
 use crate::error::AgentError;
 use crate::message::{Fault, Frame, Limits, MAX_EXACT_INTEGER, Message, encode};
 
@@ -388,9 +388,9 @@ impl ProgramSession {
     }
 
     /// What the program makes of `frame`, the next message from the tool. A hello is judged by
-    /// `door`, `known` saying whether its secret is the carrier's token or a grant of the
-    /// person's, compared as the carrier must: in a time that does not depend on where it
-    /// differs. While the person is asked, a request is answered [`Fault::INVALID`] and anything
+    /// `door`, `proof` saying what its secret proves, the carrier's token, a grant of the
+    /// person's or neither, compared as the carrier must: in a time that does not depend on where
+    /// it differs. While the person is asked, a request is answered [`Fault::INVALID`] and anything
     /// else ignored: a tool waits for its welcome.
     ///
     /// # Errors
@@ -401,7 +401,7 @@ impl ProgramSession {
         &mut self,
         frame: Frame,
         door: &Door,
-        known: impl FnOnce(&str) -> bool,
+        proof: impl FnOnce(&str) -> Proof,
     ) -> Result<FromTool, AgentError> {
         if self.asking.is_some() {
             return match frame.message {
@@ -420,7 +420,7 @@ impl ProgramSession {
             };
         }
         let Some(served) = &self.served else {
-            return self.hello(frame.message, door, known);
+            return self.hello(frame.message, door, proof);
         };
         let (id, method, params) = match frame.message {
             Message::Request { id, method, params } => (id, method, params),
@@ -681,7 +681,7 @@ impl ProgramSession {
         &mut self,
         message: Message,
         door: &Door,
-        known: impl FnOnce(&str) -> bool,
+        proof: impl FnOnce(&str) -> Proof,
     ) -> Result<FromTool, AgentError> {
         // A hello's version of the core, read before the rest: another core's hello may not read
         // as this one's, and its refusal says why.
@@ -714,7 +714,7 @@ impl ProgramSession {
             Ok(hello) => hello,
             Err(error) => return refuse(format!("the first message is not a hello: {error}")),
         };
-        let admission = door.admit(&hello, known(&hello.secret));
+        let admission = door.admit(&hello, proof(&hello.secret));
         if let Admission::Refuse(reason) = admission {
             return refuse(reason);
         }
@@ -1174,8 +1174,14 @@ mod tests {
         )
     }
 
-    fn the_secret(secret: &str) -> bool {
-        secret == "open sesame"
+    /// What a carrier whose token is `open sesame`, and that knows the grant `a grant`, makes of
+    /// a hello's secret.
+    fn the_secret(secret: &str) -> Proof {
+        match secret {
+            "open sesame" => Proof::Token,
+            "a grant" => Proof::Grant,
+            _ => Proof::Neither,
+        }
     }
 
     /// Opens a session between both ends, the tool asking for `families`: the welcome.
@@ -1891,10 +1897,12 @@ mod tests {
         let door = Door::asking();
         for grant in [None, Some("a grant of 128 bits".to_owned())] {
             let mut tool = ToolSession::new();
-            let sent = tool.hello(&hello(&[("play", 1)])).expect("written");
+            let mut asking = hello(&[("play", 1)]);
+            asking.secret = String::new();
+            let sent = tool.hello(&asking).expect("written");
             let mut program = program();
             let FromTool::Ask { agent, client } = program
-                .receive(frame(&sent), &door, |_| false)
+                .receive(frame(&sent), &door, the_secret)
                 .expect("read")
             else {
                 panic!("asked");
@@ -1906,11 +1914,11 @@ mod tests {
             assert!(program.asking() && !program.welcomed());
             // A request sent before the welcome is answered so, and does not wait in flight.
             let early = program
-                .receive(frame(&raw_request(3)), &door, |_| true)
+                .receive(frame(&raw_request(3)), &door, the_secret)
                 .expect("read");
             assert_eq!(fault_code(early), Fault::INVALID);
             assert!(matches!(
-                program.receive(frame(&sent), &door, |_| true),
+                program.receive(frame(&sent), &door, the_secret),
                 Ok(FromTool::Answered { .. })
             ));
             let FromTool::Welcomed { reply, .. } = program.allow(grant.clone()).expect("allowed")
@@ -1947,9 +1955,15 @@ mod tests {
             panic!("refused");
         };
         assert!(reason.contains("person refused"), "{reason}");
-        let Message::Response { outcome, .. } = frame(&reply).message else {
+        let Message::Response { id, outcome } = frame(&reply).message else {
             panic!("an answer");
         };
+        let Message::Request { id: hello_id, .. } =
+            frame(&hello_of("an agent", "a server", "")).message
+        else {
+            panic!("a hello");
+        };
+        assert_eq!(id, Some(hello_id), "the hello's refusal, by its number");
         assert_eq!(outcome.map_err(|fault| fault.code), Err(Fault::NOT_WELCOME));
         assert!(!asked.welcomed() && !asked.asking());
         assert!(door.is_refused(&Named::new("an agent", "2.0"), &Named::new("a server", "")));
@@ -1979,10 +1993,10 @@ mod tests {
         ));
     }
 
-    /// A door that asks no one refuses a hello without the token, naming what it lacks, and asks
-    /// nothing; a grant that the carrier knows is welcomed by any door.
+    /// A door that asks no one refuses a hello without the token, naming what it lacks, a grant
+    /// among them, and asks nothing; a door that asks welcomes a grant, and the token always.
     #[test]
-    fn a_closed_door_asks_no_one() {
+    fn a_closed_door_welcomes_the_token_alone() {
         let door = Door::closed();
         assert!(!door.asks());
         let (mut refused, outcome) = judged(&door, "an agent", "a server");
@@ -1995,14 +2009,26 @@ mod tests {
             refused.refuse_asked(&mut Door::closed()),
             Err(AgentError::OutOfTurn(_))
         ));
-        let mut program = program();
-        assert!(matches!(
-            program.receive(
-                frame(&hello_of("an agent", "a server", "a grant")),
-                &door,
-                |secret| { secret == "a grant" }
-            ),
-            Ok(FromTool::Welcomed { .. })
-        ));
+        for (door, secret, welcomed) in [
+            (Door::closed(), "open sesame", true),
+            (Door::closed(), "a grant", false),
+            (Door::closed(), "guess", false),
+            (Door::asking(), "open sesame", true),
+            (Door::asking(), "a grant", true),
+        ] {
+            let mut program = program();
+            let outcome = program
+                .receive(
+                    frame(&hello_of("an agent", "a server", secret)),
+                    &door,
+                    the_secret,
+                )
+                .expect("read");
+            assert_eq!(
+                matches!(outcome, FromTool::Welcomed { .. }),
+                welcomed,
+                "{secret}: {outcome:?}"
+            );
+        }
     }
 }

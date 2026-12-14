@@ -35,9 +35,12 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Since M6d.9a3a2c1, uwui lists, finds, waits on, captures and acts on none of their elements for an agent, and refuses an agent's acts on a target where the prompt shows (`Ui::asks_person`).
   A host's capture of a whole window, the engine's `play/capture`, would show them, and the engine's scripted keys, `play/press`, reach the game's input whatever shows: no host shows a person's root yet.
   Followed at [M6d.9a3a2c2](stage-6d.md#m6d9a3a2c2--attaching-end-to-end), which shows the prompt and the mark in both hosts.
-- **A person's root takes no press in its first half second, and shows nothing of it** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  A click on the prompt in that time does nothing, with no sign; a modal root of the program's, opened while the prompt shows, waits below it and takes no focus as it closes.
+- **A person's root takes no press for half a second, and shows nothing of it** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  A click on the prompt in the half second after its first frame, or after its window takes the focus, does nothing, with no sign.
   Followed at [M6d.9a3a2c2](stage-6d.md#m6d9a3a2c2--attaching-end-to-end), which draws the prompt in the hosts' looks.
+- **A wait walks up to its root for each element it reads while a person's root stands** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  `Ui::is_persons` costs nothing without a person's root; with one, the mark of every agent attached from M6d.9a3a2c2 on, each element that a wait reads is followed up to its root: not measured.
+  Followed at [M6d.9a3a2c2](stage-6d.md#m6d9a3a2c2--attaching-end-to-end), which measures `interface/wait` with the mark shown.
 - **The measures still run in headless Weston and sway** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
   `scripts/start-times.sh` and `scripts/resources.sh` start Weston, `scripts/input-to-present.sh` and `scripts/host-cost.py` sway, and `slime-mcp`'s `answer` test is run by hand in a headless Weston; `scripts/check.sh`'s checks run in Yuna since M6d.9a3a2a.
   Each moves to Yuna at its next measure, against a new baseline: its figures are not comparable across compositors.

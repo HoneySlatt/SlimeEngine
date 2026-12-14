@@ -99,6 +99,17 @@ fn press_action(element: ElementId) -> Action {
     }
 }
 
+/// An agent, by the number of its session.
+const AGENT: Origin = Origin::Agent(1);
+
+/// A press of `element` by [`AGENT`].
+fn agent_press(element: ElementId) -> Action {
+    Action {
+        origin: AGENT,
+        ..press_action(element)
+    }
+}
+
 #[test]
 fn a_button_pressed_and_let_go_over_it_gives_a_press_and_holds_the_pointer_meanwhile() {
     let (mut ui, buttons) = row();
@@ -135,32 +146,32 @@ fn a_button_pressed_and_let_go_over_it_gives_a_press_and_holds_the_pointer_meanw
 #[test]
 fn an_agent_s_actions_reach_the_queue_as_a_person_s() {
     let (mut ui, buttons) = row();
-    ui.act(press_action(buttons[2]));
+    ui.act(agent_press(buttons[2]));
     ui.act(Action {
         element: None,
         kind: ActionKind::Intent(Intent::Next),
-        origin: Origin::Person,
+        origin: AGENT,
     });
     assert_eq!(ui.focus(), Some(buttons[0]));
     ui.act(Action {
         element: None,
         kind: ActionKind::Intent(Intent::Accept),
-        origin: Origin::Person,
+        origin: AGENT,
     });
     ui.act(Action {
         element: None,
         kind: ActionKind::Intent(Intent::Cancel),
-        origin: Origin::Person,
+        origin: AGENT,
     });
     assert_eq!(
         ui.take_actions(),
         [
-            press_action(buttons[2]),
-            press_action(buttons[0]),
+            agent_press(buttons[2]),
+            agent_press(buttons[0]),
             Action {
                 element: None,
                 kind: ActionKind::Intent(Intent::Cancel),
-                origin: Origin::Person,
+                origin: AGENT,
             },
         ]
     );

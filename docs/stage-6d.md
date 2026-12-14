@@ -4337,34 +4337,46 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
 - **Done when.** Without a window: a person's pointer answers the prompt; an agent's element
   action, `Accept`, command, key or wait does not; CI is green.
 - **Result.** Done on 2026-12-14.
-  - `uwui-agent` judges each hello by the program's *door* (`Door`): the token or a *grant*
-    welcomes it, an agent and client refused in this run are refused, and any other is refused by
-    a door that asks no one, or asked: `FromTool::Ask`, the session then answering any request
-    `INVALID` until `ProgramSession::allow`, this time or always, the welcome giving the grant
+  - `uwui-agent` judges each hello by the program's *door* (`Door`), given what its secret
+    proves (`Proof`): the token welcomes it, and a *grant* where the door asks; an agent and client
+    refused in this run are refused, by their names; any other is refused by a door that asks no
+    one, `Door::closed`, or asked: `FromTool::Ask`, the session answering any request `INVALID`
+    until `ProgramSession::allow`, this time or always, the welcome giving the grant
     (`Welcome::grant`, an optional field, the core at version 2), or `ProgramSession::refuse_asked`,
-    kept by the door for the run, by the agent's and client's names. `Author` names the person or
-    an `Agent`, with its client, the executable that the system names and its session.
+    kept by the door for the run. `Author` names the person or an `Agent`, with its client, the
+    executable that the system names and its session.
   - Each of uwui's actions carries its origin (`Action::origin`), the person or an agent by its
-    session, which `uwui::agents::answer` takes and `uwui-channel` gives each request
-    (`Incoming::session`); what follows from an action keeps it.
+    session, which `uwui::agents::answer` takes and `uwui-channel` numbers across the process
+    (`Incoming::session`); what follows from an action keeps it, a picker's colour included, and
+    what the person typed commits as the person's.
   - The *person's root* (`RootSettings::person`) stands above the program's roots, a modal one of
     the program's opened meanwhile waiting below it; no agent lists, finds, waits on, captures,
-    styles or acts on it, by an element or the focus, and an agent's acts on a target where a
-    modal one stands are refused (`Ui::asks_person`); its elements take no action in their first
-    half second, and a modal one gives no button the focus.
-  - `uwui::agents::consent` holds the prompt (`Prompt`) and the mark (`Mark`), each reading a
-    person's press alone; names shown cut and cleaned of what controls lines and directions.
+    styles or acts on it, takes the focus into it or out of it, and an agent's acts on a target
+    where a modal one stands are refused (`Ui::asks_person`). Its elements take no action in the
+    half second after its first frame, or after its window takes the focus, a press begun then
+    acting at no release; a modal one gives no button the focus.
+  - `uwui::agents::consent` holds the prompt (`Prompt`), a dialog to screen readers, and the mark
+    (`Mark`), a status, each reading a person's press alone; names shown cut and cleaned of what
+    controls lines and directions or shows nothing, an executable's path cut in its middle.
   - The listener keeps today's behaviour behind `Door::closed()`: listening for a tool that did not
     start the program, and the door that asks, come with M6d.9a3a2c2.
-  - Tested without a window: a person's click answers the prompt after its half second, not
-    before; an agent's press, focus, `Accept`, `Next`, `Cancel`, command, pixel, capture, style and
+  - Tested without a window: a person's click answers the prompt half a second after its first
+    frame, not before, nor after a rest, nor by a press begun too soon, nor just after its window's
+    focus; an agent's press, focus, `Accept`, `Next`, `Cancel`, command, pixel, capture, style and
     wait do not, nor its press or `Accept` given to `Ui::act`; the program's roots below the
-    prompt; the mark's names, numbers and buttons; the door's welcome, ask, grant and refusal kept
-    for the run. An agent's keys, `play/press`, reach the game's input and never uwui's: the hosts
+    prompt, one moved there too; the mark's names, numbers, buttons and target, and the person's
+    focus on it kept; the door's token, grant, ask and refusal kept for the run; each session's
+    number. An agent's keys, `play/press`, reach the game's input and never uwui's: the hosts
     refuse them while the prompt shows at M6d.9a3a2c2.
+  - The closing review found the half second counted from a clock left behind at rest, a press
+    begun in it acting, a grant welcomed by a closed door, an agent's colour reaching the program
+    as the person's, the scene example deaf to agents' sliders, the mark left on its old target,
+    an agent taking the person's focus from the mark, paths cut at their end, the prompt silent to
+    screen readers, guards no test held, and documents behind. All fixed
+    (`.delegation/m6d9a3a2c1-review-1/`).
   - Nothing measured: without a person's root, each check is one test of an empty list.
-  - Left for later ([`debt.md`](debt.md)): what a host captures or injects, and a sign of the
-    first half second, with M6d.9a3a2c2.
+  - Left for later ([`debt.md`](debt.md)): what a host captures or injects, a sign of the half
+    second, and a wait's cost while the mark shows, with M6d.9a3a2c2.
 
 ### M6d.9a3a2c2 — Attaching, end to end
 

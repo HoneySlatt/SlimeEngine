@@ -3,7 +3,7 @@
 //! (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
 //!
 //! Both are roots of the person's alone ([`RootSettings::person`](crate::tree::RootSettings::person)): above the program's roots, out
-//! of every agent's reach, their elements taking no action in their first half second. The host
+//! of every agent's reach, their elements taking no action in the half second after their first frame. The host
 //! shows them; the program reads its actions as it does its own, and gives each to
 //! [`Prompt::answer`] and [`Mark::answer`], which read a person's press alone. What an agent names
 //! itself is shown as text cut and cleaned ([`shown_name`]): it may say anything.
@@ -16,7 +16,7 @@ use uwui_agent::{Agent, Named};
 use crate::action::{Action, ActionKind, Origin};
 use crate::host::TargetId;
 use crate::style::{Align, Dimension, FlexDirection, Justify, StyleBuilder};
-use crate::tree::{Element, ElementId, Ui};
+use crate::tree::{Element, ElementId, Role, Ui};
 
 /// The most characters of a name that the prompt and the mark show; a longer one is cut, and
 /// marked so.
@@ -38,7 +38,7 @@ pub enum Consent {
 /// The prompt that asks the person whether an agent may drive the program: a person's root,
 /// modal on its target, that names the agent and its client as they name themselves and the
 /// executable that the system names, with *Allow this time*, *Always allow this agent* and
-/// *Refuse*. No button holds the focus as it opens, and none acts in its first half second.
+/// *Refuse*. No button holds the focus as it opens, and none acts in the half second after its first frame.
 #[derive(Debug)]
 pub struct Prompt {
     root: ElementId,
@@ -53,6 +53,7 @@ impl Prompt {
     /// # Panics
     ///
     /// If `target` was removed ([`Ui::remove_target`]), as [`Ui::add_root`] does.
+    #[must_use = "the prompt reads the person's answer, and closes"]
     pub fn open(ui: &mut Ui, target: TargetId, program: &str, agent: &Agent) -> Self {
         // What lies below the prompt takes no input: the class `modal` lets a style sheet dim it,
         // as below a modal layer.
@@ -68,7 +69,7 @@ impl Prompt {
         let executable = agent
             .executable
             .as_deref()
-            .map_or_else(|| "unknown to the system".to_owned(), shown_name);
+            .map_or_else(|| "unknown to the system".to_owned(), shown_path);
         let lines = [
             format!("An agent asks to drive {}", shown_name(program)),
             format!("Agent: “{}”", named(&agent.agent)),
@@ -87,7 +88,11 @@ impl Prompt {
                         .gap(8.0)
                         .max_width(Dimension::Pixels(560.0))
                 });
-            children.add("panel", panel.named("Agent asks to drive"), |children| {
+            // A dialog to screen readers, which read it as it shows, though it focuses nothing.
+            let panel = panel
+                .role(Role::Dialog)
+                .named("An agent asks to drive the program");
+            children.add("panel", panel, |children| {
                 let keys = ["title", "agent", "client", "executable", "note"];
                 for (key, line) in keys.into_iter().zip(lines) {
                     children.add(key, Element::label(line), |_| {});
@@ -184,7 +189,7 @@ impl Mark {
 
     /// Shows `attached` on `target`, each numbered where two give one name, in their order; takes
     /// the mark away when none is. The mark's root stays while an agent is attached, so that its
-    /// first half second without actions is counted once.
+    /// half second without actions is counted once.
     pub fn show(&mut self, ui: &mut Ui, target: TargetId, attached: &[Attached]) {
         if attached.is_empty() {
             if let Some(root) = self.root.take() {
@@ -194,17 +199,15 @@ impl Mark {
             self.shown.clear();
             return;
         }
-        if self.root.is_some() && self.shown == attached {
+        let on_target = self
+            .root
+            .and_then(|root| ui.root_settings(root))
+            .is_some_and(|root| root.target == target);
+        if on_target && self.shown == attached {
             return;
         }
         let root = match self.root {
-            Some(root)
-                if ui
-                    .root_settings(root)
-                    .is_some_and(|root| root.target == target) =>
-            {
-                root
-            }
+            Some(root) if on_target => root,
             _ => {
                 if let Some(root) = self.root.take() {
                     ui.remove(root);
@@ -226,7 +229,9 @@ impl Mark {
             let panel = Element::container()
                 .class("agents-mark-panel")
                 .style(|s| s.direction(FlexDirection::Column).padding(8.0).gap(4.0));
-            children.add("panel", panel.named("Agents attached"), |children| {
+            // Read politely by screen readers as an agent attaches.
+            let panel = panel.role(Role::Status).named("Agents attached");
+            children.add("panel", panel, |children| {
                 for (each, name) in attached.iter().zip(&names) {
                     let row = Element::container().style(|s| {
                         s.direction(FlexDirection::Row)
@@ -327,23 +332,48 @@ fn numbered(attached: &[Attached]) -> Vec<String> {
 }
 
 /// `text`, a name that an agent or the system gives, as the prompt and the mark show it: without
-/// the characters that control a line or the direction of text, which could make it pass for
-/// another or reorder what stands around it, cut to [`SHOWN_NAME`] characters and marked `…` when
-/// cut; `(no name)` when nothing is left.
+/// the characters that control a line or the direction of text, or that show nothing, which could
+/// make it pass for another or reorder what stands around it, cut to [`SHOWN_NAME`] characters and
+/// marked `…` at its end when cut; `(no name)` when nothing is left.
 pub fn shown_name(text: &str) -> String {
-    let kept: Vec<char> = text
-        .chars()
-        .filter(|&c| !c.is_control() && !directional(c))
-        .collect();
-    let kept: String = if kept.len() > SHOWN_NAME {
-        kept[..SHOWN_NAME - 1]
+    let kept = cleaned(text);
+    if kept.len() <= SHOWN_NAME {
+        return named_or_none(kept.into_iter().collect());
+    }
+    named_or_none(kept[..SHOWN_NAME - 1].iter().chain(['…'].iter()).collect())
+}
+
+/// `path`, an executable's that the system gives, cleaned as [`shown_name`] cleans a name, and cut
+/// in its middle when longer than [`SHOWN_NAME`] characters, so that its file's name stays whole
+/// where it fits: `/nix/store/…/bin/claude`.
+pub fn shown_path(path: &str) -> String {
+    let kept = cleaned(path);
+    if kept.len() <= SHOWN_NAME {
+        return named_or_none(kept.into_iter().collect());
+    }
+    // A short head, for where it lies, and the rest for its end.
+    let head = SHOWN_NAME / 4;
+    let tail = SHOWN_NAME - head - 1;
+    named_or_none(
+        kept[..head]
             .iter()
-            .chain(std::iter::once(&'…'))
-            .collect()
-    } else {
-        kept.into_iter().collect()
-    };
-    let trimmed = kept.trim();
+            .chain(['…'].iter())
+            .chain(&kept[kept.len() - tail..])
+            .collect(),
+    )
+}
+
+/// The characters of `text` that a name shows: none that controls a line or the direction of
+/// text, or that shows nothing.
+fn cleaned(text: &str) -> Vec<char> {
+    text.chars()
+        .filter(|&c| !c.is_control() && !hidden(c))
+        .collect()
+}
+
+/// `text` trimmed, or `(no name)` when nothing is left.
+fn named_or_none(text: String) -> String {
+    let trimmed = text.trim();
     if trimmed.is_empty() {
         "(no name)".to_owned()
     } else {
@@ -351,15 +381,29 @@ pub fn shown_name(text: &str) -> String {
     }
 }
 
-/// Whether `c` is one of Unicode's marks and controls of direction, or a character that shows
-/// nothing and joins or parts others, which a name could hide behind.
-fn directional(c: char) -> bool {
+/// Whether `c` is one of Unicode's formats that show nothing or change what stands around them: the
+/// marks and controls of direction, the separators of lines and paragraphs, the soft hyphen, the
+/// characters that join or part others, and the tags; a name could hide behind them.
+fn hidden(c: char) -> bool {
     matches!(
         c,
-        '\u{061C}'
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180F}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0000}'..='\u{E0FFF}'
     )
 }

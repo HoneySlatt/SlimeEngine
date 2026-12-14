@@ -480,6 +480,11 @@ impl Ui {
                     }
                     return taken;
                 };
+                // A press on a person's root that takes no action yet is taken, and acts at no
+                // release: it was meant for what stood there before.
+                if !self.takes_action(target, self.interaction.origin) {
+                    return true;
+                }
                 self.interaction.of_mut(t).captured = Some(target);
                 let [x, y] = self.interaction.of(t).pointer.unwrap_or_default();
                 // A floating panel's bar or corner, held, moves or sizes it.
@@ -1081,7 +1086,11 @@ impl Ui {
     /// changes and commits reach the queue. A press of what is not such a button, or of what
     /// names nothing, is left out, as is a resume, which its host alone tells
     /// ([`Ui::resumed`]). An action acts on the target of its element, or on the active
-    /// target without one ([`Ui::active_target`]): an intent moves that target's focus.
+    /// target without one ([`Ui::active_target`]): an intent moves that target's focus. Every
+    /// action that it queues carries `action.origin`; an agent's ([`Origin::Agent`]) acts on no
+    /// element of a person's root, moves no focus into one nor takes one from it, and a person's
+    /// press there acts only once its half second has passed
+    /// ([`RootSettings::person`](super::RootSettings::person)).
     pub fn act(&mut self, action: Action) {
         let t = self.action_target(&action);
         self.interaction.of_mut(t).by_pointer = false;
@@ -1237,11 +1246,21 @@ impl Ui {
         {
             return;
         }
+        // An agent never takes the focus from a person's root.
+        if self
+            .interaction
+            .of(t)
+            .focus
+            .is_some_and(|focus| !self.agent_reaches(focus))
+        {
+            return;
+        }
         if let Some(before) = self.interaction.of_mut(t).focus.take() {
             // A field that the focus leaves commits what the user typed; its caret goes, and its
             // input ends.
             if Some(before) != id && self.node(before).is_some_and(|node| node.field.is_some()) {
-                self.commit(before);
+                // What a field holds uncommitted the person typed: an agent's value commits at once.
+                self.as_origin(Origin::Person, |ui| ui.commit(before));
                 self.mark_paint(before);
                 self.interaction.of_mut(t).told.field_left();
                 self.drop_field_reads(t);

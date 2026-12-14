@@ -67,7 +67,7 @@ use slime_render::{
     Camera, Material, MaterialValues, RenderStats, Renderer, SceneLoad, ShaderSources, ShaderWatch,
 };
 use slime_world::World;
-use uwui::action::{Action, ActionKind, FieldValue, Intent, Origin};
+use uwui::action::{Action, ActionKind, FieldValue, Intent};
 use uwui::tree::{Element, ElementId, Ui};
 
 use sample_scene::{BLOOM, EXPOSURE, SKY, SampleScene};
@@ -261,7 +261,7 @@ impl SceneExample {
                     kind:
                         ActionKind::Changed(FieldValue::Number(value))
                         | ActionKind::Committed(FieldValue::Number(value)),
-                    origin: Origin::Person,
+                    ..
                 } => {
                     let value = value as f32;
                     match self

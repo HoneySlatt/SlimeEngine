@@ -51,8 +51,9 @@ Attaching to a program already running, rights and previews come with M6d.9a's l
   (`CORE_VERSION`). A request of a family not served is answered `NOT_SERVED`.
 - **Consent.** The *door* (`Door`) judges each hello the same whoever dialled
   ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  A hello whose secret is the carrier's token, or a *grant* that the person gave, is welcomed; the
-  carrier compares the secret, in a time that does not depend on where it differs. One of an
+  A hello whose secret is the carrier's token is welcomed, and one that gives a *grant* that the
+  person gave, by a door that asks; the carrier compares the secret, in a time that does not depend
+  on where it differs, and says what it proves (`Proof`). One of an
   agent and client that the person refused in this run is refused. Any other is refused by a door
   that asks no one, `Door::closed`, for a program that a tool started or that has no window; a
   door that asks, `Door::asking`, gives `FromTool::Ask` instead. The hello then waits, and the
@@ -120,7 +121,7 @@ Attaching to a program already running, rights and previews come with M6d.9a's l
 use serde_json::Value;
 use uwui_agent::{
     CORE_VERSION, Door, Family, FromProgram, FromTool, Hello, InFlight, Limits, Named, ProgramSession,
-    Reader, ToolSession,
+    Proof, Reader, ToolSession,
 };
 
 // Each end reads what the other wrote through a reader of its own.
@@ -149,14 +150,16 @@ let hello = tool
     .expect("written");
 let FromTool::Welcomed { reply, .. } = program
     // A real carrier compares a token in a time that does not depend on where it differs.
-    .receive(read(&hello), &Door::closed(), |secret| secret == "the token")
+    .receive(read(&hello), &Door::closed(), |secret| {
+        if secret == "the token" { Proof::Token } else { Proof::Neither }
+    })
     .expect("read")
 else {
     panic!("welcomed");
 };
 assert!(matches!(tool.receive(read(&reply)), Ok(FromProgram::Welcomed(_))));
 let (id, request) = tool.request("play/pause", Value::Null).expect("served");
-let FromTool::Request { name, .. } = program.receive(read(&request), &Door::closed(), |_| false).expect("read")
+let FromTool::Request { name, .. } = program.receive(read(&request), &Door::closed(), |_| Proof::Neither).expect("read")
 else {
     panic!("a request");
 };
