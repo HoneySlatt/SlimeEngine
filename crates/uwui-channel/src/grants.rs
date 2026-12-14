@@ -126,6 +126,11 @@ impl Grants {
         self.change(|list| list.retain(|each| each != granted))
     }
 
+    /// Whether it still keeps `granted`, which the person may have forgotten since.
+    pub fn holds(&self, granted: &Granted) -> bool {
+        self.granted.contains(granted)
+    }
+
     /// How many grants it keeps.
     pub fn len(&self) -> usize {
         self.granted.len()
@@ -436,6 +441,8 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
         let _ = fs::remove_file(&beside);
     }
     renamed?;
+    // The file is written: a folder that cannot be synced only leaves the rename to the system's
+    // own time, which the log says.
     #[cfg(unix)]
     if let Some(folder) = path.parent() {
         let folder = if folder.as_os_str().is_empty() {
@@ -443,7 +450,9 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
         } else {
             folder
         };
-        fs::File::open(folder)?.sync_all()?;
+        if let Err(error) = fs::File::open(folder).and_then(|folder| folder.sync_all()) {
+            tracing::warn!(%error, "the grants' folder is not synced");
+        }
     }
     Ok(())
 }

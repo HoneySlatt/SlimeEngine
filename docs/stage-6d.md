@@ -4514,14 +4514,17 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
   - The closing review found the ADRs' index without ADR-0333, a detach that let the agent's
     queued requests run, a forgotten grant written back by another run, a granted agent let in
     unmarked before the first frame or without an interface, the editor's listening open to
-    agents, and tests missing for six protections. All fixed
-    (`.delegation/m6d9a3a2c2a-review-1/`).
+    agents, and tests missing for six protections. All fixed; a check of the fixes found a
+    listener that welcomed grants before its host said that its mark showed, a waiting grant let
+    in after listening was turned off, and tests that failed only by hanging, fixed in turn
+    (`.delegation/m6d9a3a2c2a-review-1/`, `.delegation/m6d9a3a2c2a-review-1-check/`).
   - Measured ([`measurements.md`](measurements.md#m6d9a3a2c2a-attaching-to-the-engines-programs)):
     a wait's check after a scroll, 16 elements read, costs 3.1 µs with the mark shown, 2.9 µs
     without; after a pointer's move, the same.
-  - Left for later ([`debt.md`](debt.md)): the mark in a capture of the engine's whole window, and
-    uwui's desktop host, at M6d.9a3a2c2b; an agent may run the editor's operation that listens,
-    until M6d.9b; `uwui-channel`'s own writer and reader of versions.
+  - Left for later ([`debt.md`](debt.md)): the mark in a capture of the engine's whole window,
+    uwui's desktop host and a click through a compositor, at M6d.9a3a2c2b; a cancelled
+    `attach_program` whose prompt stays up, and `uwui-channel`'s own writer and reader of
+    versions, at uwui's first stage.
 
 ### M6d.9a3a2c2b — uwui's desktop host serves agents
 

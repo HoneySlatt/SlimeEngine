@@ -2150,7 +2150,18 @@ fn a_listener_dropped_takes_no_more_connections() {
 
 /// A listener whose door asks the person, started by no tool, its grants kept for the run.
 fn asking() -> Listener {
-    Listener::open(None, Door::asking(), Grants::for_the_run(), "test", || {}).expect("a port")
+    let listener =
+        Listener::open(None, Door::asking(), Grants::for_the_run(), "test", || {}).expect("a port");
+    // As a host whose interface shows the mark.
+    listener.set_marked(true);
+    listener
+}
+
+/// The end of `attach`, within ten seconds: a test whose protection is gone fails at once rather
+/// than at the tool's ten minutes.
+fn ended<T>(attach: thread::JoinHandle<T>) -> T {
+    eventually("the attach ended", || attach.is_finished());
+    attach.join().expect("joined")
 }
 
 /// Attaches `agent` to `listener` on a thread of its own, with `grant`: the person's answer comes
@@ -2433,7 +2444,7 @@ fn a_listener_dropped_lets_the_hellos_that_wait_go() {
     let _ = asked(&listener);
     let dropped = Instant::now();
     drop(listener);
-    assert!(attach.join().expect("joined").is_err());
+    assert!(ended(attach).is_err());
     assert!(
         dropped.elapsed() < Duration::from_secs(10),
         "told at once, not at the tool's bound"
@@ -2451,14 +2462,59 @@ fn a_refusal_refuses_the_same_agent_s_other_hellos_that_wait() {
     let other = attaching(&listener, "another", None);
     eventually("three wait", || locked(&listener.shared.asks).len() == 3);
     assert!(listener.refuse(asked_first.session));
-    for refused in [first, second] {
-        assert!(matches!(
-            refused.join().expect("joined"),
-            Err(ChannelError::Refused(_))
-        ));
-    }
     let left = asked(&listener);
     assert_eq!(left.agent.name, "another", "asked next");
+    for refused in [first, second] {
+        assert!(matches!(ended(refused), Err(ChannelError::Refused(_))));
+    }
     assert!(listener.refuse(left.session));
     assert!(other.join().expect("joined").is_err());
+}
+
+/// A listener shows no mark until its host says so: a granted hello waits until then, and is
+/// welcomed without a question once the mark shows, while the door still asks and the grant still
+/// holds; one whose listening was turned off meanwhile waits on.
+#[test]
+fn a_grant_waits_for_the_mark_while_the_door_asks() {
+    let listener =
+        Listener::open(None, Door::asking(), Grants::for_the_run(), "test", || {}).expect("a port");
+    listener.set_marked(true);
+    let attach = attaching(&listener, "granted", None);
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, true));
+    let (first, grant) = ended(attach).expect("welcomed");
+    let grant = grant.expect("a grant");
+    drop(first);
+    eventually("detached", || listener.attached().is_empty());
+    // Unmarked, as a new run before its interface shows: the grant waits.
+    listener.set_marked(false);
+    let attach = attaching(&listener, "granted", Some(grant.clone()));
+    let _ = asked(&listener);
+    listener.set_asks(false);
+    listener.set_marked(true);
+    assert!(listener.asked().is_some(), "listening off: it waits on");
+    listener.set_asks(true);
+    listener.set_marked(true);
+    let (client, none) = ended(attach).expect("welcomed by its grant");
+    assert!(none.is_none());
+    assert!(listener.attached()[0].granted);
+    drop(client);
+}
+
+/// A door that asks no one tells a grant's hello so, not that its secret is wrong.
+#[test]
+fn a_closed_door_refuses_a_grant_as_listening_to_no_one() {
+    let listener = asking();
+    let attach = attaching(&listener, "granted", None);
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, true));
+    let (first, grant) = ended(attach).expect("welcomed");
+    drop(first);
+    listener.set_asks(false);
+    let refused = ended(attaching(&listener, "granted", grant));
+    assert!(
+        matches!(&refused, Err(ChannelError::Refused(reason)) if reason.contains("listens to no one")),
+        "{:?}",
+        refused.err()
+    );
 }

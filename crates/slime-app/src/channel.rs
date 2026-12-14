@@ -210,7 +210,13 @@ impl DevChannel {
             let _ = writeln!(stdout, "{ANNOUNCEMENT}{address}").and_then(|()| stdout.flush());
             watch_standard_input();
         }
-        tracing::info!(%address, asks, "the development channel listens");
+        if asks && !windowed {
+            tracing::warn!(
+                "the run has no window to ask the person on: it listens to no agent but the tool \
+                 that started it"
+            );
+        }
+        tracing::info!(%address, asks = asks && windowed, "the development channel listens");
         let mut channel = Self::listening_with(listener, program);
         channel.wanted = asks;
         channel.windowed = windowed;
@@ -224,17 +230,15 @@ impl DevChannel {
         self.listener.set_asks(listen && self.windowed);
     }
 
-    /// Whether the person turned listening on.
+    /// Whether the person turned listening on, in a run with a window, where the person is asked.
     pub(crate) fn listening(&self) -> bool {
-        self.wanted
+        self.wanted && self.windowed
     }
 
     /// The channel of `listener`, of the program `program`, which holds nothing yet. Unlike
     /// [`DevChannel::open`], it neither writes where it listens nor watches the standard input,
     /// whose end stops every run of the process.
     fn listening_with(listener: Listener, program: String) -> Self {
-        // No mark shows before the presentation's interface does.
-        listener.set_marked(false);
         Self {
             listener,
             person: Person::new(program),

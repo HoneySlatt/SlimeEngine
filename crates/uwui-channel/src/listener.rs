@@ -359,7 +359,7 @@ impl<F: Families> Listener<F> {
             grants: Mutex::new(grants),
             asks: Mutex::new(VecDeque::new()),
             attachments: AtomicU64::new(0),
-            marked: AtomicBool::new(true),
+            marked: AtomicBool::new(false),
         });
         let program = program.to_owned();
         let waiting = Arc::new(AtomicUsize::new(0));
@@ -485,17 +485,28 @@ impl<F: Families> Listener<F> {
 
     /// Whether the program shows its mark, which names each agent attached: while it does not, as
     /// before its interface shows, a grant lets no agent in, and a hello that gives one waits, so
-    /// that no agent is let in unmarked; once it does, the hellos that wait with a grant that holds
-    /// are welcomed, without asking the person. It does from the start.
+    /// that no agent is let in unmarked; while it does, the hellos that wait with a grant that
+    /// still holds, the door asking, are welcomed without asking the person, at each call, so that
+    /// a host that says so at each frame lets in one that came as the mark first showed. It does
+    /// not until its host says so.
     pub fn set_marked(&self, marked: bool) {
-        if self.shared.marked.swap(marked, Ordering::Relaxed) || !marked {
+        self.shared.marked.store(marked, Ordering::Relaxed);
+        if !marked || !locked(&self.shared.door).asks() {
             return;
         }
-        let granted: Vec<u64> = locked(&self.shared.asks)
-            .iter()
-            .filter(|asked| locked(&asked.connection.waiting_grant).is_some())
-            .map(|asked| asked.connection.number)
-            .collect();
+        // A grant forgotten meanwhile lets its hello in no more: it waits for the person.
+        let granted: Vec<u64> = {
+            let grants = locked(&self.shared.grants);
+            locked(&self.shared.asks)
+                .iter()
+                .filter(|asked| {
+                    locked(&asked.connection.waiting_grant)
+                        .as_ref()
+                        .is_some_and(|grant| grants.holds(grant))
+                })
+                .map(|asked| asked.connection.number)
+                .collect()
+        };
         for session in granted {
             if let Some(connection) = self.take_ask(session) {
                 let grant = locked(&connection.waiting_grant).take();
@@ -1237,7 +1248,9 @@ fn judge<F: Families>(
                 return Proof::Token;
             }
             let proved = locked(&shared.grants).proves(secret, executable).cloned();
-            if shared.marked.load(Ordering::Relaxed) {
+            // A door that asks no one refuses a grant as such; one that asks holds it until the
+            // mark shows.
+            if shared.marked.load(Ordering::Relaxed) || !door.asks() {
                 granted = proved;
             } else {
                 waiting_grant = proved;

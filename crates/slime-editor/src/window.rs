@@ -3772,6 +3772,23 @@ mod tests {
         ));
     }
 
+    /// No agent turns the editor's listening for agents on or off through its interface: its
+    /// command or its press of the menu's item does nothing, the person's does.
+    #[test]
+    fn no_agent_listens_for_agents_through_the_interface() {
+        let mut yard = Yard::new("listen-for-agents");
+        let command = |origin| Action {
+            element: None,
+            kind: ActionKind::Command(operation::LISTEN_FOR_AGENTS.to_owned()),
+            origin,
+        };
+        assert!(yard.model.request_of(&command(Origin::Agent(1))).is_none());
+        assert!(matches!(
+            yard.model.request_of(&command(Origin::Person)),
+            Some(Request::Run { name, .. }) if name == operation::LISTEN_FOR_AGENTS
+        ));
+    }
+
     /// Runs the operation `name` with `arguments`, then two frames.
     fn run_with(yard: &mut Yard, name: &str, arguments: &[&str]) {
         yard.session

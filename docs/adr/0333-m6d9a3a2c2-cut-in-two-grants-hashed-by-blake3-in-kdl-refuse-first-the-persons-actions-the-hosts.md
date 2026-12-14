@@ -113,6 +113,11 @@ operation is refused to agents, by its name and through its interface.
   only who holds the token can, which the tool that started the program gives. An MCP client that
   gives the name of its server, as `slime-mcp`, goes unmarked in a played game; it is code that
   runs as the person, which ADR-0321 does not guard against.
+- The engine's programs keep their grants by their executable's name: two programs of one name
+  share them.
+- `Ui::take_person_actions` is public, for the host; a program that shares its `Ui` could take the
+  person's answers first. Keeping them from it is a convention of the host's until uwui's first
+  stage gives the host an interface of its own.
 - A capture of the engine's whole window shows the mark until M6d.9a3a2c2b
   ([`debt.md`](../debt.md)); while the prompt shows, the host refuses it.
 - `uwui-channel`'s file written whole is a third beside `slime-files`' and `uwui-desktop`'s, and
