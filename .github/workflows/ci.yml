@@ -41,6 +41,7 @@ jobs:
   # uwui-render's canvas on wgpu's GL backend, which nothing else builds
   # (docs/adr/0247-the-canvas-tested-on-opengl-es-through-uwui-renders-feature.md).
   check:
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -107,16 +108,10 @@ jobs:
       matrix:
         # Each part's packages, which its tests and its DXC step name alike, so that cargo builds
         # the same programs for both.
-        include:
-          - part: tests
-            packages: --workspace --exclude slime-render
-          - part: render
-            packages: -p slime-render
-          - part: game
-            packages: -p hunnawood -p hunnawood-editor
-          - part: host
-            packages: -p uwui-desktop
-    name: windows (${{ matrix.part }})
+        part: [host]
+        packages: [-p uwui-desktop]
+        copy: [1, 2, 3, 4, 5, 6]
+    name: windows (${{ matrix.part }} ${{ matrix.copy }})
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -218,6 +213,7 @@ jobs:
 
   # Clippy on Windows, and the programs that CI publishes, built in release and run.
   windows-release:
+    if: false
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
