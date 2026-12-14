@@ -28,9 +28,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   An event waits behind the message being written on its connection, which may be an image of 1 GiB.
   Followed at uwui's first stage, whose carrier of `uwui dev` is the second to keep the bounds, and which moves them into the core.
 - **The measures still run in headless Weston and sway** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  `scripts/start-times.sh` and `scripts/resources.sh` start Weston, `scripts/input-to-present.sh` and `scripts/host-cost.py` sway; `scripts/check.sh`'s checks run in Yuna since M6d.9a3a2a.
+  `scripts/start-times.sh` and `scripts/resources.sh` start Weston, `scripts/input-to-present.sh` and `scripts/host-cost.py` sway, and `slime-mcp`'s `answer` test is run by hand in a headless Weston; `scripts/check.sh`'s checks run in Yuna since M6d.9a3a2a.
   Each moves to Yuna at its next measure, against a new baseline: its figures are not comparable across compositors.
-  Yuna is not a compositor of the series yet ([`compositors.md`](compositors.md)): followed once it gives a seat's clipboard and input methods to tests, which M6d.8 needs.
+  Yuna is not a compositor of the series ([`compositors.md`](compositors.md)), which ADR-0321 kept as it was: a question for the owner when M6d.8 tests the clipboard and input methods on every compositor.
 - **`uwui-windowing`'s X11 test is linted by no one**.
   It is declared `test = false`, which `--all-targets` leaves out, and `scripts/check.sh` names the others of its kind but not this one: clippy finds 66 faults there, nearly all an `unwrap`, which the workspace's lints refuse.
   Found at M6d.7c3a; it compiles and runs in the series' column of X11. Followed by its own change: the faults fixed, then the test named in `scripts/check.sh`.
@@ -848,7 +848,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   How the jobs grew and were split: [`history.md`](history.md#ci-and-its-limit-of-20-minutes).
 - **The quality bar's budgets are checked by hand, or not measured yet** ([ADR-0175](adr/0175-the-quality-bar.md)).
   CI keeps the benchmarks' counters and the ratio of the editor's interface ([ADR-0186](adr/0186-counters-and-ratios-in-ci.md)), on Linux only; every time is measured by hand.
-  A game hidden is checked at rest in a headless Weston in CI, and was on the owner's compositor by hand; minimized on Windows, not checked yet ([ADR-0187](adr/0187-a-hidden-window-at-rest.md)).
+  A game hidden is checked at rest in a headless Yuna in CI, minimized ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)), and was on the owner's compositor by hand; minimized on Windows, not checked yet ([ADR-0187](adr/0187-a-hidden-window-at-rest.md)).
   Starts and input to present are measured on the owner's machine only, their times absolute, in a headless Weston and a headless sway: a person's path through the desktop's compositor and display is not measured ([ADR-0189](adr/0189-first-measures-of-time.md)).
   The editor's start passes its budget, its steps run one after the other: the GPU opened, the system's fonts read, the renderer's pipelines made ([`measurements.md`](measurements.md#m6cq2d-ryzen-7-5800x-and-rx-6900-xt)).
   The zone opened in the editor passes its budget too ([ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md)).
@@ -1218,7 +1218,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`), and no right guards it.
   Followed at [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying), then refused unless declared at M6d.9b ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)).
 - **A windowed run that panics is checked under Wayland alone** ([ADR-0298](adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md)).
-  `slime-app`'s windowed driver catches a panic in each call that the event loop makes of it (`crates/slime-app/src/windowed.rs`); `windowed_lifecycle.rs` checks it in a headless Weston.
+  `slime-app`'s windowed driver catches a panic in each call that the event loop makes of it (`crates/slime-app/src/windowed.rs`); `windowed_lifecycle.rs` checks it in a headless Yuna.
   On Windows, while the user resizes or moves the window, the loop does not ask the driver whether to end until the user lets go: a panic then leaves the window on screen, undrawn, until that moment, which nobody has seen.
   No program makes a windowed run panic, so no check by hand covers Windows or macOS.
   Followed by M6d.7c and M6d.7d, which catch the panics of Win32's and AppKit's callbacks in uwui's layer, onto which the engine moves.

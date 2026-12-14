@@ -93,7 +93,7 @@ dependencies. Each milestone delivers what ADR-0155 decides for it, and:
 
 - records the design of a part in a new ADR, which amends ADR-0155 where it changes it;
 - adds a dependency only when it first uses it, and checks what it adds to CI's build;
-- ends with an agent's session in `scripts/check.sh`, in a headless Weston when windowed, and image
+- ends with an agent's session in `scripts/check.sh`, in a headless Yuna when windowed, and image
   tests of the panels it adds;
 - measures the budgets of the [quality bar](ROADMAP.md#4-quality-bar) that it touches, and records
   how long CI's jobs take in [`measurements.md`](measurements.md), each within its limit of 20

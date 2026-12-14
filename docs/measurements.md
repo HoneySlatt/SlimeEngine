@@ -5550,7 +5550,8 @@ last code: CI's run 49186712552 and Compositors' run 49186712528, both green. Th
 and the game's runs moved from a headless Weston to a headless Yuna
 ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)). The run found no Yuna kept in
 GitHub's cache, `flake.lock` having changed: each Linux job built Yuna from its source in its
-shell's step, 2 min 13 s to 2 min 40 s against about 46 s when the build is imported.
+shell's step, 2 min 1 s to 2 min 40 s, against 35 s to 51 s in CI's run 49084414127 on the
+branch, which imported it, its import 2.9 s.
 
 | Job | Before, on `main`, 2026-12-12 | After |
 |---|---|---|
@@ -5571,9 +5572,12 @@ shell's step, 2 min 13 s to 2 min 40 s against about 46 s when the build is impo
 | `compositors (x11)` | | 17 min 9 s |
 
 Every job stays within its limit of 20 minutes. The times before are the four runs of CI on `main`
-from 2026-12-12 at 08:31 to 21:19 UTC, each job's least and most. Once a run has kept Yuna's
-build, each Linux job's shell step takes about 46 s, some 1.5 to 2 minutes less than in the run
-above. The series' jobs enter the shell with Yuna too, through the same step.
+from 2026-12-12 at 08:31 to 21:19 UTC, each job's least and most; the series' jobs were not timed
+before. Once a branch has kept Yuna's build, each Linux job's shell step takes 1.5 to 2 minutes
+less than in the run above. The series' jobs enter the shell with Yuna too, through the same step.
 
-On the Deck, Yuna's build from its source took about 2 min 15 s of `nix develop`, with 4 cores;
-the lifecycle test's three resized scenarios take a few seconds in Yuna.
+On the Deck, its 8 threads shared with other sessions, Yuna's build from its source took about
+2 min 15 s of `nix develop`, with 4 cores. `uwui-desktop`'s `rest` tests, the input's part
+among them, took 78.5 s in a headless Yuna, under the bound of 120 s that `scripts/check.sh
+windowed` sets, against 70 s in Weston without input at M6d.7e1a; in CI, 77.9 s. The lifecycle
+test's three rescaled scenarios take a few seconds.

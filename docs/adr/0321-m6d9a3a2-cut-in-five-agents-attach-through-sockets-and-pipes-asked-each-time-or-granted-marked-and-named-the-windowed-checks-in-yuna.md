@@ -1,8 +1,9 @@
 # 0321. M6d.9a3a2 cut in five; agents attach through sockets and pipes, asked each time or granted, marked and named; the windowed checks in Yuna
 
 - Status: Accepted; supersedes in part [0013](0013-windowed-smoke-test-in-weston.md),
-  [0024](0024-windowed-lifecycle-check-in-weston.md) and
-  [0123](0123-the-linux-checks-in-two-jobs.md) (the compositor that the windowed checks run in),
+  [0024](0024-windowed-lifecycle-check-in-weston.md),
+  [0123](0123-the-linux-checks-in-two-jobs.md), [0185](0185-rest-checked-in-ci.md) and
+  [0187](0187-a-hidden-window-at-rest.md) (the compositor that the windowed checks run in),
   [0122](0122-the-development-channel.md) (the channel's transport: where a program listens, how a
   tool reaches it) and [0214](0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md) (what
   leaves under MIT OR Apache-2.0)

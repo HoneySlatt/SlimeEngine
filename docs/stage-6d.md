@@ -170,10 +170,11 @@ in git.
   [M6d.9a2c4b](#m6d9a2c4b--the-engine-that-waits-on-the-interface), done on 2026-11-25, closing
   M6d.9a2; then M6d.9a3a, cut in two on 2026-12-12
   ([ADR-0319](adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)): done,
-  [M6d.9a3a1](#m6d9a3a1--secrets-and-what-a-person-types), on the same day; next,
-  M6d.9a3a2, cut in five on the same day
+  [M6d.9a3a1](#m6d9a3a1--secrets-and-what-a-person-types), on the same day; then M6d.9a3a2, cut
+  in five on the same day
   ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
-  [M6d.9a3a2a](#m6d9a3a2a--the-windowed-checks-in-yuna) to
+  done, [M6d.9a3a2a](#m6d9a3a2a--the-windowed-checks-in-yuna), on 2026-12-14; next,
+  [M6d.9a3a2b](#m6d9a3a2b--the-channels-transport-in-uwui) to
   [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then
   [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
@@ -4129,36 +4130,36 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
 - **Goal.** The checks that ran in a headless Weston run in a headless Yuna, whose seat takes a
   person's keys and pointer.
 - **Crates.** None: `flake.nix`, `scripts/check.sh`, CI, and the tests that start a compositor.
-- **Delivers.** Yuna pinned in `flake.nix`; `check.sh`'s windowed and headless parts in Yuna; a
+- **Delivers.** Yuna pinned in `flake.nix`; `check.sh`'s windowed and game parts in Yuna; a
   way for a test to press keys and click there as a person; the documents that name Weston for
   these checks. The series of compositors stays as it is; the scripts that measure move at their
   next measure, against a new baseline.
 - **Done when.** Every check that ran in Weston passes in Yuna, a test clicks the example's *Add*
   as a person; CI is green, its jobs within their time.
 - **Measured.** CI's jobs' times, before and after.
-- **Result.** Done on 2026-12-14, CI green on `37ad0637`.
-  - `flake.nix` pins Yuna, built from its source on the shell's nixpkgs with its own rust-overlay,
-    so that it raises its toolchain apart; Weston stays in the shell for the series and the
-    measures.
-  - `.github/actions/nix-shell` keeps Yuna's store path in GitHub's cache, keyed on `flake.lock`,
-    as `nix-store --export` writes it, its references fetched from nixpkgs' cache: a file binary
-    cache would refuse a path whose references it does not hold. Every Linux job of CI and of the
-    series enters the shell through it.
+- **Result.** Done on 2026-12-14.
+  - `flake.nix` pins Yuna by its revision, built from its source on the shell's nixpkgs with its
+    own rust-overlay, so that it raises its toolchain apart; Weston stays in the shell for the
+    series and the measures.
+  - `.github/actions/nix-shell` keeps Yuna's store path in GitHub's cache, keyed on `flake.nix`
+    and `flake.lock`, its references fetched from nixpkgs' cache: the one cache of CI's but the
+    zone's ([ADR-0327](adr/0327-yunas-build-kept-in-cis-cache-an-exception-to-adr-0228.md)).
+    Every Linux job of CI and of the series enters the shell through it.
   - `scripts/check.sh` starts `yuna --headless --agent-seat` where it started Weston, in the
-    windowed and game parts. `rest` hovers, clicks the field, types `s` and `a` and clicks *Add*
-    through the seat's virtual pointer and keyboard, served by `scripts/compositor-input.py`,
-    which speaks Yuna's protocols as sway's; its window's origin is found by the bar's tests'
-    probe, Yuna laying a first window in a column at the left.
-  - The lifecycle test's `resized`, `resized-while-submitting` and `oversize` run in a Yuna at
-    scale 2 whose windows float (`--floating`): the test doubles the child's window through
-    `yuna msg`, where Weston doubled it by giving its scale after the first frame. `drive`'s game
-    minimized rests in Yuna, which minimises a window that its client asks to hide. Both waited
-    for Yuna to learn them, the owner's choice of 2026-12-12.
+    windowed and game parts. `rest`, in a Yuna of its own, hovers, clicks the field, types `s` and
+    `a` and clicks *Add* through the seat's virtual pointer and keyboard, served by
+    `scripts/compositor-input.py`, which speaks Yuna's protocols as sway's; its window's origin is
+    found by the bar's tests' probe, Yuna laying a first window in a column at the left.
+  - The lifecycle test's `resized`, `resized-while-submitting` and `oversize` run in a Yuna whose
+    windows float (`--floating`): once the child's window opens, the test turns the output's scale
+    from 1 to 2 through `yuna msg`, as Weston at scale 2 told its scale after the first frame, and
+    checks that the first frame was drawn at 1. `drive`'s game minimized rests in Yuna, which
+    minimises a window that its client asks to hide. Both waited for Yuna to learn them, the
+    owner's choice of 2026-12-12.
   - Measured ([`measurements.md`](measurements.md#m6d9a3a2a-the-windowed-checks-in-yuna)): CI's
-    jobs before and after, each within its 20 minutes; Yuna built from its source costs a job
-    about 2 minutes once, when `flake.lock` changes, its build imported about 5 seconds.
+    jobs before and after, each within its 20 minutes, and what Yuna's build costs them.
   - Left for later ([`debt.md`](debt.md)): the measures' scripts still start Weston and sway, to
-    move at their next measure; Yuna is not yet a compositor of the series.
+    move at their next measure; Yuna is not a compositor of the series.
 
 ### M6d.9a3a2b — The channel's transport in uwui
 

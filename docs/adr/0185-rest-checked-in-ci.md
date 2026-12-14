@@ -5,7 +5,8 @@
   its frames on demand while it runs) and [0175](0175-the-quality-bar.md) (rest read for each
   thread; a hidden game checked from M6c.Q2c); amended by
   [0195](0195-a-series-of-headless-compositors.md) (rest also checked on each compositor of the
-  series)
+  series); superseded in part by
+  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (the compositor that CI checks it in)
 - Date: 2026-11-05
 
 ## Context

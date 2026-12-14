@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0021](0021-frame-pacing.md) (on Wayland, frames wait for the
   compositor's signal, and the loop sets no deadline of its own while it asks for a frame); amended by
   [0227](0227-the-time-that-motion-reads.md) (the loop wakes for its tasks, and draws nothing) and
-  [0264](0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md) (a covered window holds its frames) and [0271](0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md) (the rule for uwui's desktop host, and for the engine from M6c.Q2f)
+  [0264](0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md) (a covered window holds its frames) and [0271](0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md) (the rule for uwui's desktop host, and for the engine from M6c.Q2f); superseded in part by
+  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (the compositor that CI checks it in)
 - Date: 2026-11-05
 
 ## Context
