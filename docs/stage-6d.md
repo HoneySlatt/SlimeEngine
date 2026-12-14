@@ -4378,6 +4378,9 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
     target acting at once, invisible characters left in names, and guards still untested, fixed
     in turn (`.delegation/m6d9a3a2c1-review-1/`, `.delegation/m6d9a3a2c1-review-1-check/`).
   - Nothing measured: without a person's root, each check is one test of an empty list.
+  - CI green on `ae0db14f`, every job within its 20 minutes, the longest `windows (tests)`'s
+    16.4; on the branch, `slime-app`'s channel test of a page that waits lost its game once, the
+    known failure under load, and passed when run again.
   - Left for later ([`debt.md`](debt.md)): what a host captures or injects, a sign of the half
     second, and a wait's cost while the mark shows, with M6d.9a3a2c2.
 
