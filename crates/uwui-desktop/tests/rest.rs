@@ -659,9 +659,8 @@ fn the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal() {
         );
     }
 
-    // The output's middle, which the window covers in each compositor of the series: the window's
-    // place on the output follows from where the pointer lies in it, both in logical pixels at
-    // the scale of 1 that the series' input counts in.
+    // The output's middle first, which the window covers in most compositors of the series; else
+    // the points that `window_origin` tries, as Yuna lays a first window in a column at the left.
     let mut typed = false;
     if move_pointer(960, 540) {
         std::thread::sleep(Duration::from_secs(1));
@@ -669,10 +668,8 @@ fn the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal() {
         // host draws where the compositor draws none.
         let origin = match example.display {
             Display::Wayland => {
-                let log = example.read_log();
-                let [x, y] = pointer_in_window(&log)
-                    .unwrap_or_else(|| panic!("the pointer never reached the window: {shown}"));
-                [960.0 - x, 540.0 - y + host_bar(&log)]
+                let [x, y] = window_origin(&example);
+                [x, y + host_bar(&example.read_log())]
             }
             Display::X11 => example.x11_origin(),
         };
