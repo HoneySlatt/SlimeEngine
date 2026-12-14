@@ -21,9 +21,16 @@
 //! - *The keyboard*: its keys through libxkbcommon (`crate::xkb`), their times anchored as the
 //!   pointer's; their repeat, the layer's own (`repeat`); the focus and the modifiers.
 //! - *The scale*: `wp_fractional_scale_v1` with `wp_viewporter`, the image
-//!   `round(logical × scale)` pixels and the viewport the window's logical size; else the surface's
-//!   preferred integer scale; else the largest integer scale of the outputs that it lies on;
-//!   else 1.
+//!   `round(logical × scale)` pixels and the viewport the surface's logical size; else the
+//!   surface's preferred integer scale; else the largest integer scale of the outputs that it lies
+//!   on; else 1.
+//! - *The frame's shape*, where the host draws the frame ([`crate::Layer::set_shape`]): the
+//!   surface holds the window and its margins, its size rounded once at the scale; the window's
+//!   geometry, the input region, the window and its edges' reach, and the opaque region, the
+//!   window less its rounded corners
+//!   (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
+//!   They, the buffer's scale and the viewport go just before the present, with the frame
+//!   callback, so that the commit of the image drawn for them carries them.
 //! - *Activation*: the start's `XDG_ACTIVATION_TOKEN`, and the host's requests, through
 //!   `xdg_activation_v1`.
 
@@ -56,7 +63,7 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 use crate::clock::{self, Suspends};
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, Allows, Configured, Drawn, Edge, Error, Happened, Opening, WindowHappened,
+    Activation, Allows, Configured, Drawn, Edge, Error, Happened, Opening, Shape, WindowHappened,
     WindowId, running,
 };
 
@@ -171,6 +178,82 @@ impl Scale {
     }
 }
 
+/// The window's geometry and regions on its surface, in the surface's logical pixels, each
+/// rectangle `[x, y, width, height]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Regions {
+    /// The window within the surface: xdg-shell's window geometry.
+    geometry: [i32; 4],
+    /// Where the pointer reaches the window: the window and its edges' reach.
+    input: [i32; 4],
+    /// Where the image is opaque: the window less the squares of its rounded corners.
+    opaque: Vec<[i32; 4]>,
+}
+
+impl Regions {
+    /// The regions of a window of `logical` pixels, the host's bar included, of `shape`.
+    fn of([width, height]: [u32; 2], shape: Shape) -> Self {
+        let Shape {
+            margins,
+            reach,
+            radii,
+        } = shape;
+        let (width, height) = (side(width), side(height));
+        let (left, top) = (side(margins.left), side(margins.top));
+        let reach_of = |reach: u32, margin: u32| side(reach.min(margin));
+        let (reach_left, reach_top) = (
+            reach_of(reach.left, margins.left),
+            reach_of(reach.top, margins.top),
+        );
+        let input = [
+            left - reach_left,
+            top - reach_top,
+            width
+                .saturating_add(reach_left)
+                .saturating_add(reach_of(reach.right, margins.right)),
+            height
+                .saturating_add(reach_top)
+                .saturating_add(reach_of(reach.bottom, margins.bottom)),
+        ];
+        // A corner's square no larger than half the window, so that the rectangles stay whole.
+        let [top_left, top_right, bottom_right, bottom_left] =
+            radii.map(|radius| side(radius).min(width / 2).min(height / 2));
+        let top_band = top_left.max(top_right);
+        let bottom_band = bottom_left.max(bottom_right);
+        let opaque = [
+            [left + top_left, top, width - top_left - top_right, top_band],
+            [left, top + top_band, width, height - top_band - bottom_band],
+            [
+                left + bottom_left,
+                top + height - bottom_band,
+                width - bottom_left - bottom_right,
+                bottom_band,
+            ],
+        ]
+        .into_iter()
+        .filter(|&[_, _, width, height]| width > 0 && height > 0)
+        .collect();
+        Self {
+            geometry: [left, top, width, height],
+            input,
+            opaque,
+        }
+    }
+}
+
+/// `logical` with `shape`'s margins around it: the surface's size, in logical pixels.
+fn with_margins([width, height]: [u32; 2], shape: Option<Shape>) -> [u32; 2] {
+    let margins = shape.map(|shape| shape.margins).unwrap_or_default();
+    [
+        width
+            .saturating_add(margins.left)
+            .saturating_add(margins.right),
+        height
+            .saturating_add(margins.top)
+            .saturating_add(margins.bottom),
+    ]
+}
+
 /// `size` with the host's bar of `bar` logical pixels above it.
 fn with_bar([width, height]: [u32; 2], bar: u32) -> [u32; 2] {
     [width, height.saturating_add(bar)]
@@ -242,6 +325,11 @@ struct Window {
     /// The scale that the compositor prefers, and how the window draws now.
     scale: Scale,
     scaled: Scaled,
+    /// The shape of the frame that the host draws, once it gives one ([`crate::Layer::set_shape`]).
+    shape: Option<Shape>,
+    /// What the surface was last asked, which a commit applied or the next applies: the buffer's
+    /// scale, the viewport's destination, and the window's geometry and regions.
+    sent: (i32, Option<[u32; 2]>, Option<Regions>),
     /// The number of the next image presented.
     next_image: u64,
 }
@@ -420,6 +508,8 @@ impl Platform {
         self.windows.push(Window {
             id,
             scaled: scale.drawn(logical, objects.fractional.is_some()),
+            shape: None,
+            sent: (1, None, None),
             objects,
             surface: pointer,
             app_id: opening.app_id,
@@ -471,8 +561,8 @@ impl Platform {
         self.windows.iter_mut().find(|each| each.id == window)
     }
 
-    /// What came to `window`: its configure acknowledged, its scale applied to its surface, which
-    /// the next present's commit carries; the window told sized at its first configure.
+    /// What came to `window`: its configure acknowledged, how it draws at its new size or scale,
+    /// which the next present's commit carries; the window told sized at its first configure.
     fn window_happened(&mut self, at: usize) -> WindowHappened {
         let window = &mut self.windows[at];
         let Some(told) = self.told.window_mut(window.id) else {
@@ -541,7 +631,7 @@ impl Platform {
             integer: self.told.integer_scale(id),
         };
         let window = &mut self.windows[at];
-        let rescaled = window.scale_surface();
+        let rescaled = window.rescale();
         if let Some(told) = self.told.window_mut(id) {
             told.scale = window.scaled.scale;
         }
@@ -558,33 +648,64 @@ impl Platform {
 }
 
 impl Window {
-    /// Draws the window of its logical size at the scale that the compositor prefers: asks the
-    /// surface's buffer scale or its viewport's destination, which the next present's commit
-    /// carries. Whether anything changed.
-    fn scale_surface(&mut self) -> bool {
-        let viewport = self
-            .objects
-            .fractional
-            .as_ref()
-            .map(|(_, viewport)| viewport);
-        let scaled = self.scale.drawn(self.logical, viewport.is_some());
+    /// How the window draws at its size, its margins around it, and the scale that the compositor
+    /// prefers: whether it changed.
+    fn rescale(&mut self) -> bool {
+        let viewport = self.objects.fractional.is_some();
+        let scaled = self
+            .scale
+            .drawn(with_margins(self.logical, self.shape), viewport);
         if scaled == self.scaled {
             return false;
         }
-        if scaled.buffer_scale != self.scaled.buffer_scale {
-            self.objects.surface.set_buffer_scale(scaled.buffer_scale);
+        self.scaled = scaled;
+        true
+    }
+
+    /// Asks the surface, for the commit that follows, what changed since it was last asked: the
+    /// buffer's scale, the viewport's destination, and the window's geometry and regions, which
+    /// `compositor` makes.
+    fn send(&mut self, compositor: &wl_compositor::WlCompositor, handle: &QueueHandle<Told>) {
+        let (buffer_scale, destination, regions) = &mut self.sent;
+        if self.scaled.buffer_scale != *buffer_scale {
+            *buffer_scale = self.scaled.buffer_scale;
+            self.objects.surface.set_buffer_scale(*buffer_scale);
         }
-        if let Some(viewport) = viewport
-            && scaled.destination != self.scaled.destination
+        if let Some((_, viewport)) = &self.objects.fractional
+            && self.scaled.destination != *destination
         {
-            match scaled.destination {
+            *destination = self.scaled.destination;
+            match *destination {
                 Some([width, height]) => viewport.set_destination(side(width), side(height)),
                 // Unset: the surface's size is its image's, divided by its buffer scale.
                 None => viewport.set_destination(-1, -1),
             }
         }
-        self.scaled = scaled;
-        true
+        let Some(shape) = self.shape else {
+            return;
+        };
+        let wanted = Regions::of(self.logical, shape);
+        if regions.as_ref() == Some(&wanted) {
+            return;
+        }
+        let [x, y, width, height] = wanted.geometry;
+        self.objects
+            .xdg_surface
+            .set_window_geometry(x, y, width, height);
+        let region = |rectangles: &[[i32; 4]]| {
+            let region = compositor.create_region(handle, ());
+            for &[x, y, width, height] in rectangles {
+                region.add(x, y, width, height);
+            }
+            region
+        };
+        let input = region(&[wanted.input]);
+        self.objects.surface.set_input_region(Some(&input));
+        input.destroy();
+        let opaque = region(&wanted.opaque);
+        self.objects.surface.set_opaque_region(Some(&opaque));
+        opaque.destroy();
+        *regions = Some(wanted);
     }
 }
 
@@ -802,12 +923,16 @@ impl running::Platform for Platform {
         }
     }
 
+    /// The window's shape, its scale and its size go with the frame callback, on the commit of
+    /// the image presented next.
     fn ask_signal(&mut self, window: WindowId) -> u64 {
         let handle = self.handle.clone();
         let presentation = self.globals.presentation.clone();
+        let compositor = self.globals.compositor.clone();
         let Some(window) = self.window_mut(window) else {
             return 0;
         };
+        window.send(&compositor, &handle);
         let image = window.next_image;
         window.next_image += 1;
         window.objects.surface.frame(&handle, window.id);
@@ -815,6 +940,15 @@ impl running::Platform for Platform {
             presentation.feedback(&window.objects.surface, &handle, (window.id, image));
         }
         image
+    }
+
+    fn set_shape(&mut self, window: WindowId, shape: Shape) -> Option<Drawn> {
+        let window = self.window_mut(window)?;
+        if window.shape != Some(shape) {
+            window.shape = Some(shape);
+            window.rescale();
+        }
+        Some(window.scaled.drawn())
     }
 
     /// Asks the compositor for a token that activates the window, which comes back to the loop
@@ -895,6 +1029,103 @@ mod tests {
                 scale: 2.0,
                 buffer_scale: 2,
                 destination: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_frames_margins_join_the_image_rounded_once() {
+        let scale = Scale {
+            fractional: Some(180),
+            integer: None,
+        };
+        let shape = Shape {
+            margins: crate::Margins {
+                top: 25,
+                bottom: 25,
+                left: 25,
+                right: 25,
+            },
+            ..Shape::default()
+        };
+        let surface = with_margins([721, 480], Some(shape));
+        assert_eq!(surface, [771, 530]);
+        // 771 × 1.5 is 1156.5, 1157 pixels; the window and its margins rounded apart would make
+        // 1082 + 2 × 38, 1158.
+        let scaled = scale.drawn(surface, true);
+        assert_eq!(scaled.pixels, [1157, 795]);
+        assert_eq!(scaled.destination, Some([771, 530]));
+        assert_eq!(with_margins([721, 480], None), [721, 480]);
+    }
+
+    #[test]
+    fn the_window_lies_in_its_margins_reached_by_its_edges_opaque_but_at_its_corners() {
+        let margins = crate::Margins {
+            top: 22,
+            bottom: 26,
+            left: 24,
+            right: 24,
+        };
+        let reach = crate::Margins {
+            top: 12,
+            bottom: 12,
+            left: 12,
+            right: 12,
+        };
+        let shape = Shape {
+            margins,
+            reach,
+            radii: [12; 4],
+        };
+        assert_eq!(
+            Regions::of([720, 516], shape),
+            Regions {
+                geometry: [24, 22, 720, 516],
+                input: [12, 10, 744, 540],
+                opaque: vec![[36, 22, 696, 12], [24, 34, 720, 492], [36, 526, 696, 12]],
+            }
+        );
+        // A tiled left side: no margin, no reach, its corners square.
+        let tiled = Shape {
+            margins: crate::Margins { left: 0, ..margins },
+            reach: crate::Margins { left: 0, ..reach },
+            radii: [0, 12, 12, 0],
+        };
+        assert_eq!(
+            Regions::of([720, 516], tiled),
+            Regions {
+                geometry: [0, 22, 720, 516],
+                input: [0, 10, 732, 540],
+                opaque: vec![[0, 22, 708, 12], [0, 34, 720, 492], [0, 526, 708, 12]],
+            }
+        );
+        // Maximized, or a solid frame: the window fills its surface, opaque, the pointer reaching
+        // it all.
+        assert_eq!(
+            Regions::of([1920, 1080], Shape::default()),
+            Regions {
+                geometry: [0, 0, 1920, 1080],
+                input: [0, 0, 1920, 1080],
+                opaque: vec![[0, 0, 1920, 1080]],
+            }
+        );
+        // A reach past its margin, and radii past half the window, held within them.
+        let tiny = Shape {
+            margins: crate::Margins {
+                top: 4,
+                bottom: 4,
+                left: 4,
+                right: 4,
+            },
+            reach,
+            radii: [40; 4],
+        };
+        assert_eq!(
+            Regions::of([20, 10], tiny),
+            Regions {
+                geometry: [4, 4, 20, 10],
+                input: [0, 0, 28, 18],
+                opaque: vec![[9, 4, 10, 5], [9, 9, 10, 5]],
             }
         );
     }

@@ -18,8 +18,8 @@ use uwui_time::{EventTime, Instant};
 use wayland_client::backend::ObjectId;
 use wayland_client::globals::GlobalListContents;
 use wayland_client::protocol::{
-    wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat,
-    wl_surface, wl_touch,
+    wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region, wl_registry,
+    wl_seat, wl_surface, wl_touch,
 };
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::wp::cursor_shape::v1::client::{
@@ -1033,6 +1033,7 @@ pub(super) fn bind_globals(
 }
 
 delegate_noop!(Told: ignore wl_compositor::WlCompositor);
+delegate_noop!(Told: ignore wl_region::WlRegion);
 delegate_noop!(Told: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(Told: ignore wp_viewporter::WpViewporter);
 delegate_noop!(Told: ignore wp_viewport::WpViewport);

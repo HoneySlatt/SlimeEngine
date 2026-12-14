@@ -26,14 +26,16 @@ onto it.
   (`Layer::close`), destroying it once that returns; as the run ends, `Handler::closing` for each
   window still open. The host answers each turn with a `Control`, when to call it again, and makes
   its requests on the `Layer`, window by window: the title, minimum size, fullscreen, activation,
-  cursor; where the host draws the bar, a move, a resize, the window's menu, a maximize and a
-  minimize, which X11's and Windows' layers leave, their system drawing the bar; and the platform's
-  signal asked before each present, which numbers the window's image;
+  cursor; where the host draws the bar, a move, a resize, the window's menu, a maximize, a
+  minimize, and the frame's shape before each image, which answers the image's size with its
+  margins, all of which X11's and Windows' layers leave, their system drawing the bar; and the
+  platform's signal asked before each present, which numbers the window's image;
   `Happened` tells the inputs in their order, each naming its window, and for each window its size
   and states as the platform configures it, who draws its bar and what the platform allows
   (`Configured`), and when its images showed (`Presentation`), with the display's period, where
   the platform says it.
-- Gives a person's input as `Input`, in the window's physical pixels: each pointer named, the mouse
+- Gives a person's input as `Input`, in the window's physical pixels from its image's top left, a
+  frame's margins included: each pointer named, the mouse
   pointer 0, each finger of a touch screen a pointer of its own, named anew at each touch, a pen
   the mouse's pointer until uwui's first stage, on Windows from its own messages, on Linux where
   the system gives it as a mouse; the wheel; the keys, modifiers and focus. Each event's time is
@@ -73,7 +75,13 @@ onto it.
   pointer, `wl_touch`'s fingers and the keyboard with its repeat, which Wayland leaves to its
   clients, each event given to the window whose surface the compositor names; the cursor's shapes
   through `wp_cursor_shape_v1`, each window's own; each window's scale, fractional through a
-  viewport, else an integer one; activation through `xdg_activation_v1`; the outputs followed as
+  viewport, else an integer one; the shape of the frame that the host draws (`Layer::set_shape`),
+  its margins within the surface, whose size is rounded once at the scale, the window's geometry,
+  an input region of the window and its edges' reach, and an opaque region of the window less its
+  rounded corners, which go with the scale just before the present, so that the commit of the
+  image drawn for them carries them
+  ([ADR-0328](../../docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md));
+  activation through `xdg_activation_v1`; the outputs followed as
   they come and go, and one seat, the first that the compositor names, another taken as it goes.
 - Holds X11's layer, on Linux (`x11`): two connections of libxcb, its own, which makes the windows
   and reads every event, each given to the window that it names, and Vulkan's driver's, which the raw handle names and the loop never

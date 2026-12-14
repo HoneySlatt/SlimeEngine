@@ -141,7 +141,8 @@ pub struct Opening {
     pub bar: u32,
 }
 
-/// A person's input, in the window's physical pixels.
+/// A person's input, in the window's physical pixels, from its image's top left: a frame's margins
+/// included ([`Layer::set_shape`]).
 ///
 /// A pen is the mouse's pointer, its contact the primary button, until uwui's first stage reads its
 /// pressure and tilt: on Windows, from its pointer messages; on Wayland and X11, where the system
@@ -149,7 +150,7 @@ pub struct Opening {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Input {
-    /// A pointer moved to `x` and `y`, from the window's top left.
+    /// A pointer moved to `x` and `y`, from the window's image's top left.
     PointerMoved {
         /// Which pointer.
         pointer: Pointer,
@@ -288,14 +289,50 @@ pub enum Edge {
     BottomRight,
 }
 
-/// How the window's images are drawn: their size in physical pixels, and the physical pixels per
-/// logical one.
+/// How the window's images are drawn: their size in physical pixels, a frame's margins included
+/// ([`Layer::set_shape`]), and the physical pixels per logical one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drawn {
     /// The image's size, one pixel at least on each side.
     pub pixels: [u32; 2],
     /// The scale, above zero.
     pub scale: f64,
+}
+
+/// The whole logical pixels on each side of a window, between its edge and its image's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_structs, reason = "a window has four sides")]
+pub struct Margins {
+    /// Above the window.
+    pub top: u32,
+    /// Below it.
+    pub bottom: u32,
+    /// On its left.
+    pub left: u32,
+    /// On its right.
+    pub right: u32,
+}
+
+/// The shape of a window whose frame the host draws, which the layer gives the platform as it is
+/// and decides nothing of
+/// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`):
+/// its image holds the window and margins around it, where the host draws the window's shadow.
+/// The default is a window that fills its image, square.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::exhaustive_structs,
+    reason = "the shape that xdg-shell and wl_surface carry"
+)]
+pub struct Shape {
+    /// The margins around the window within its image.
+    pub margins: Margins,
+    /// How far into each margin, from the window, the pointer reaches the window: its margin at
+    /// most. Beyond, the pointer passes through to what lies behind the window.
+    pub reach: Margins,
+    /// The radii of the window's corners, in whole logical pixels, rounded up: top left, top
+    /// right, bottom right, bottom left. The window's image is opaque within the window but at
+    /// its corners.
+    pub radii: [u32; 4],
 }
 
 /// When an image that the host presented showed, as the platform told it.
@@ -596,6 +633,21 @@ impl Layer<'_> {
         if self.has(window) {
             self.platform.minimize(window);
         }
+    }
+
+    /// Gives `window` the `shape` of the frame that the host draws, from its image presented next:
+    /// how its images are drawn then, the margins included, rounded once at a fractional scale;
+    /// none where the platform draws the window's frame itself, X11 and Windows, whose images keep
+    /// the window's size, or for a window that is not open. Called before each image is drawn, the
+    /// shape unchanged changing nothing. On Wayland, the window's geometry, its image's size and
+    /// scale, and its input and opaque regions go with the commit of the image presented next, as
+    /// the signal does ([`Layer::ask_signal`]): each image shows the shape that it was drawn for.
+    /// The person's input then counts from the image's top left, its margins included.
+    pub fn set_shape(&mut self, window: WindowId, shape: Shape) -> Option<Drawn> {
+        if !self.has(window) {
+            return None;
+        }
+        self.platform.set_shape(window, shape)
     }
 
     /// Asks the platform's signal of frames for `window`'s image presented next, and when it shows
