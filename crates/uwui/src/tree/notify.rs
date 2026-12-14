@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use super::{Element, ElementId, Layer, Place, Role, Ui};
-use crate::action::{Action, ActionKind};
+use crate::action::ActionKind;
 use crate::host::TargetId;
 use crate::style::{Align, FlexDirection};
 use crate::time::Instant;
@@ -410,10 +410,7 @@ impl Ui {
         };
         self.close_notification(notification);
         if let Some(command) = command {
-            self.interaction.actions.push(Action {
-                element: None,
-                kind: ActionKind::Command(command),
-            });
+            self.queue(None, ActionKind::Command(command));
         }
         true
     }

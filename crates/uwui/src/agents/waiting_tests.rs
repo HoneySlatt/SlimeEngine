@@ -6,10 +6,14 @@ use uwui_agent::interface::{MAX_SEEN, Reply, Request};
 use uwui_agent::page::Page;
 
 use super::*;
+use crate::action::Origin;
 use crate::host::{TargetId, TargetSize};
 use crate::style::{Dimension, StyleBuilder};
 use crate::text::Fonts;
 use crate::tree::{Element, ElementState, Role, RootSettings};
+
+/// The number of the agent's session that the tests answer, as its carrier would give it.
+const AGENT: u64 = 7;
 
 /// A page as a tool of a long line asks it.
 fn page() -> Page {
@@ -283,7 +287,13 @@ fn a_list_to_choose_from_closed_is_seen_once() {
     let mut waits = Waits::default();
     let pick = element(&ui, "main/pick");
     // Its options open on a press.
-    act(&mut ui, "main/pick", &uwui_agent::interface::Action::Press).expect("pressed");
+    act(
+        &mut ui,
+        "main/pick",
+        &uwui_agent::interface::Action::Press,
+        Origin::Agent(AGENT),
+    )
+    .expect("pressed");
     ui.frame(TargetId::MAIN);
     let opened = asking("ListBox", false, None);
     let (given, after, _) = at_once(wait(&mut ui, &mut waits, &opened, page(), || false));
@@ -293,7 +303,13 @@ fn a_list_to_choose_from_closed_is_seen_once() {
     let wait_id = held(wait(&mut ui, &mut waits, &closed, page(), || false));
     assert!(frame_and_answer(&mut ui, &mut waits, &[(wait_id, &closed)]).is_empty());
     ui.set_focus(Some(pick));
-    act(&mut ui, "", &uwui_agent::interface::Action::Cancel).expect("cancelled");
+    act(
+        &mut ui,
+        "",
+        &uwui_agent::interface::Action::Cancel,
+        Origin::Agent(AGENT),
+    )
+    .expect("cancelled");
     let met = frame_and_answer(&mut ui, &mut waits, &[(wait_id, &closed)]);
     let [(_, (given, after, false))] = &met[..] else {
         panic!("closed once: {met:?}");
@@ -304,20 +320,44 @@ fn a_list_to_choose_from_closed_is_seen_once() {
     let again = asking("ListBox", true, Some(after));
     let wait_id = held(wait(&mut ui, &mut waits, &again, page(), || false));
     assert!(frame_and_answer(&mut ui, &mut waits, &[(wait_id, &again)]).is_empty());
-    act(&mut ui, "main/pick", &uwui_agent::interface::Action::Press).expect("pressed");
+    act(
+        &mut ui,
+        "main/pick",
+        &uwui_agent::interface::Action::Press,
+        Origin::Agent(AGENT),
+    )
+    .expect("pressed");
     assert!(frame_and_answer(&mut ui, &mut waits, &[(wait_id, &again)]).is_empty());
-    act(&mut ui, "", &uwui_agent::interface::Action::Cancel).expect("cancelled");
+    act(
+        &mut ui,
+        "",
+        &uwui_agent::interface::Action::Cancel,
+        Origin::Agent(AGENT),
+    )
+    .expect("cancelled");
     assert_eq!(
         frame_and_answer(&mut ui, &mut waits, &[(wait_id, &again)]).len(),
         1
     );
     // From an empty handle, a list already open as the wait starts arms it: closed, it meets it.
-    act(&mut ui, "main/pick", &uwui_agent::interface::Action::Press).expect("pressed");
+    act(
+        &mut ui,
+        "main/pick",
+        &uwui_agent::interface::Action::Press,
+        Origin::Agent(AGENT),
+    )
+    .expect("pressed");
     ui.frame(TargetId::MAIN);
     let open_at_start = asking("ListBox", true, Some(&closed_after));
     let wait_id = held(wait(&mut ui, &mut waits, &open_at_start, page(), || false));
     ui.set_focus(Some(pick));
-    act(&mut ui, "", &uwui_agent::interface::Action::Cancel).expect("cancelled");
+    act(
+        &mut ui,
+        "",
+        &uwui_agent::interface::Action::Cancel,
+        Origin::Agent(AGENT),
+    )
+    .expect("cancelled");
     assert_eq!(
         frame_and_answer(&mut ui, &mut waits, &[(wait_id, &open_at_start)]).len(),
         1
@@ -552,7 +592,13 @@ fn a_wait_while_its_target_holds_a_change_not_framed_is_walked_after_the_frame()
 #[test]
 fn an_answer_without_waits_refuses_a_wait() {
     let (mut ui, _) = interface(&["open"]);
-    let refused = answer(&mut ui, &asking("button", false, None), page(), || false);
+    let refused = answer(
+        &mut ui,
+        &asking("button", false, None),
+        AGENT,
+        page(),
+        || false,
+    );
     let Err(fault) = refused else {
         panic!("a wait answered: {refused:?}");
     };

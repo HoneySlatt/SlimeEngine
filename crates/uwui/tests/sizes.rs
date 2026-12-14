@@ -5,7 +5,7 @@
 use slime_color::LinearColor;
 use slime_input::{ButtonState, MouseButton, ScrollDelta};
 use uwui::Rect;
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::host::{Person, PointKind, TargetId, TargetSize};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
@@ -162,6 +162,7 @@ fn a_root_over_another_takes_the_pointer_where_it_would_take_a_press_and_lets_it
         [Action {
             element: Some(upper_button),
             kind: ActionKind::Press,
+            origin: Origin::Person,
         }]
     );
     // Its box that draws: the upper's.

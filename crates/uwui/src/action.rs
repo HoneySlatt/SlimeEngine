@@ -3,7 +3,10 @@
 //! (`docs/adr/0142-input-and-focus.md`).
 //!
 //! A person's input becomes actions ([`Ui::event`](crate::tree::Ui::event)); an agent sends the
-//! same ([`Ui::act`](crate::tree::Ui::act)).
+//! same ([`Ui::act`](crate::tree::Ui::act)). Each action carries its origin, the person or an
+//! agent, so that the program knows who did it, and the interface keeps an agent out of what is the
+//! person's alone
+//! (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
 //! The interface handles some itself, the intents that move the focus; the others wait in its
 //! queue until the program takes them ([`Ui::take_actions`](crate::tree::Ui::take_actions)).
 
@@ -12,7 +15,7 @@ use slime_input::{Modifiers, MouseButton, ScrollDelta};
 
 use crate::tree::ElementId;
 
-/// An action: what was done, and the element it was done to, if any.
+/// An action: what was done, the element it was done to, if any, and who did it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Action {
     /// The element: the button pressed, the element that held the focus when a key was pressed;
@@ -20,6 +23,29 @@ pub struct Action {
     pub element: Option<ElementId>,
     /// What was done.
     pub kind: ActionKind,
+    /// Who did it: what an action does queues the actions that follow from it with its origin, a
+    /// field's commit after an agent's `Accept` an agent's.
+    pub origin: Origin,
+}
+
+/// Who did an action: the person, through the host's input or the program, or an agent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Origin {
+    /// The person: the host's input, and what the program does in its name.
+    #[default]
+    Person,
+    /// An agent, by the number of its session, which its carrier gives
+    /// (`uwui_agent::Author::Agent`): it never reaches what is the person's alone
+    /// ([`RootSettings::person`](crate::tree::RootSettings::person)).
+    Agent(u64),
+}
+
+impl Origin {
+    /// Whether an agent did it.
+    pub fn is_agent(self) -> bool {
+        matches!(self, Self::Agent(_))
+    }
 }
 
 /// What an action does.

@@ -5,7 +5,7 @@
 //! meaning and their state.
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
-use uwui::action::{Action, ActionKind, FieldValue};
+use uwui::action::{Action, ActionKind, FieldValue, Origin};
 use uwui::display::Primitive;
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
@@ -43,6 +43,7 @@ fn interface(direction: LayoutDirection, element: Element) -> (Ui, ElementId, El
         direction,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let mut id = None;
@@ -123,6 +124,7 @@ fn a_check_box_toggles_by_the_pointer_the_keys_and_an_agent() {
     ui.act(Action {
         element: Some(check),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     });
     assert_eq!(values(&mut ui), ["changed true", "committed true"]);
     // A press let go away from it toggles nothing.
@@ -348,6 +350,7 @@ fn section(open: bool) -> (Ui, ElementId, ElementId, ElementId) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let (mut folding, mut button) = (None, None);
@@ -463,6 +466,7 @@ fn a_tab_chosen_by_the_pointer_or_the_keys_shows_its_panel() {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let bar = build_tabs(&mut ui, root, 0, 0);
@@ -498,6 +502,7 @@ fn a_tab_chosen_by_the_pointer_or_the_keys_shows_its_panel() {
     ui.act(Action {
         element: Some(tabs[1]),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     });
     assert_eq!(ui.chosen(bar), Some(1));
     assert!(ui.take_actions().is_empty());
@@ -514,6 +519,7 @@ fn a_split_shares_its_length_and_its_handle_is_dragged_and_moved_by_the_keys() {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {
@@ -576,6 +582,7 @@ fn a_box_whose_content_does_not_fit_shows_a_scroll_bar_that_scrolls_it() {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let mut scroll = None;
@@ -627,6 +634,7 @@ fn a_third_child_of_two_panels_is_neither_drawn_nor_reached() {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {

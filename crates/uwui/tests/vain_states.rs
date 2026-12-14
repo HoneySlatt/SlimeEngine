@@ -60,6 +60,7 @@ fn a_hover_written_for_a_kind_that_the_pointer_never_reaches_is_warned_of_once()
             direction: LayoutDirection::LeftToRight,
             modal: false,
             target: uwui::host::TargetId::MAIN,
+            person: false,
         };
         let root = ui.add_root("main", settings, |s| s);
         ui.build(root, 0, |children| {

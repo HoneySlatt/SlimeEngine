@@ -17,7 +17,7 @@ use uwui::tree::{Element, RootSettings, Ui};
 use uwui_agent::interface::{self, Reply, Request};
 use uwui_agent::page::Page;
 use uwui_agent::{
-    CORE_VERSION, Family, Fault, FromProgram, FromTool, Hello, InFlight, Limits, Named,
+    CORE_VERSION, Door, Family, Fault, FromProgram, FromTool, Hello, InFlight, Limits, Named,
     ProgramSession, Reader, ToolSession, Value,
 };
 use uwui_mcp::{Answer, Sent};
@@ -191,7 +191,9 @@ fn serve(mut ui: Ui, jobs: &mpsc::Receiver<Job>, items: Option<u64>, held: &Atom
         })
         .expect("a hello");
     let FromTool::Welcomed { reads, reply, .. } = program
-        .receive(read(&hello, Limits::HELLO), |secret| secret == SECRET)
+        .receive(read(&hello, Limits::HELLO), &Door::closed(), |secret| {
+            secret == SECRET
+        })
         .expect("read")
     else {
         panic!("not welcomed");
@@ -252,7 +254,10 @@ fn serve(mut ui: Ui, jobs: &mpsc::Receiver<Job>, items: Option<u64>, held: &Atom
                     .cancel(id)
                     .expect("written")
                     .expect("the request waits");
-                let read_cancel = session.program.receive(read(&cancel, READS), |_| false);
+                let read_cancel =
+                    session
+                        .program
+                        .receive(read(&cancel, READS), &Door::closed(), |_| false);
                 assert!(
                     matches!(read_cancel, Ok(FromTool::Cancel { id: cancelled }) if cancelled == id),
                     "{read_cancel:?}"
@@ -289,6 +294,7 @@ fn taken(
                 bytes: 0,
             },
         ),
+        &Door::closed(),
         |_| false,
     );
     let (family, name, params) = match received {
@@ -343,10 +349,13 @@ fn written(reply: &Reply) -> Result<Value, Fault> {
     uwui_agent::write(reply).map_err(|error| Fault::new(Fault::INVALID, error.to_string()))
 }
 
+/// The number of the session of the one agent that the program in memory serves.
+const SESSION: u64 = 1;
+
 /// The interface's answer to `request` on `page`: its outcome, and the bytes that follow it, a
 /// capture's pixels, each a gray of its column.
 fn interface(ui: &mut Ui, request: &Request, page: Page) -> (Result<Value, Fault>, Vec<u8>) {
-    match answer(ui, request, page, || false) {
+    match answer(ui, request, SESSION, page, || false) {
         Ok(UiAnswer::Reply(reply)) => (written(&reply), Vec::new()),
         Ok(UiAnswer::Capture(shown)) => {
             let pixels = (0..shown.height)

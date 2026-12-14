@@ -12,8 +12,9 @@ Its name is provisional: the names of uwui's crates are settled at M6d.10a
 
 M6d.9a3a2b: the transport, moved from `slime-channel` and relicensed under MIT OR Apache-2.0,
 on Unix sockets and Windows' named pipes, its TCP gone; generic over the families that a host
-serves (`Families`). A program listens only when a tool that started it gave it a token: asking the
-person, and listening for a tool that did not start the program, come at M6d.9a3a2c. Linux and
+serves (`Families`). A program listens only when a tool that started it gave it a token, its door
+closed (`uwui_agent::Door::closed`): asking the person, which `uwui-agent` judges since
+M6d.9a3a2c1, and listening for a tool that did not start the program, come at M6d.9a3a2c2. Linux and
 Windows alone: elsewhere, macOS included, a program does not listen and a tool connects to none
 (`docs/debt.md`).
 
@@ -79,7 +80,8 @@ Windows alone: elsewhere, macOS included, a program does not listen and a tool c
 - `Families`: a host's families, at their versions, and their messages read and written.
 - `Listener::open(token, program, wake)`: the program's end; `Listener::round` and
   `Listener::next` take the requests, `Incoming::answer` answers one, `Listener::publish` leaves
-  an event for those subscribed.
+  an event for those subscribed; `Incoming::session` numbers the session that a request came on,
+  from 1, which names its agent (`uwui::action::Origin::Agent`).
 - `launch(&mut command, timeout)` starts a program with a new token and waits for it to say where
   it listens; `Client::connect(&address, &token, &agent, &client)` connects, `Client::request`
   asks, `Client::send` and `Pending::wait` ask without waiting at once, `Client::send_call` asks at

@@ -4,7 +4,7 @@
 //! focus back; the pointer that gives an item the focus; the columns of an item; their meaning.
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
 use uwui::style::{FlexDirection, StyleBuilder};
@@ -46,6 +46,7 @@ impl Menu {
             direction,
             modal: false,
             target: uwui::host::TargetId::MAIN,
+            person: false,
         };
         let root = ui.add_root("main", settings, column);
         let mut button = None;
@@ -295,6 +296,7 @@ fn an_agents_press_on_an_item_closes_its_menu_too() {
     menu.ui.act(Action {
         element: Some(new),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     });
     assert_eq!(
         menu.actions(),

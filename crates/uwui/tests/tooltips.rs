@@ -46,6 +46,7 @@ fn interface() -> (Ui, ElementId, [ElementId; 2]) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| {
         style(s, None).direction(FlexDirection::Column)

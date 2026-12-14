@@ -755,9 +755,13 @@ impl DevChannel {
                 debug_assert!(!windowed, "a windowed run's capture waits for its image");
                 failed("a run without a window shows no image")
             }
-            Request::Interface { request } => {
-                answer_interface(presentation, request, incoming.page(), within(share))
-            }
+            Request::Interface { request } => answer_interface(
+                presentation,
+                request,
+                incoming.session(),
+                incoming.page(),
+                within(share),
+            ),
             Request::Pick { .. } => unreachable!("`answer` asks the presentation to pick"),
             Request::Logs {
                 after,
@@ -992,19 +996,21 @@ fn is_capture(request: &Request) -> bool {
     )
 }
 
-/// What `presentation`'s interface answers to `request`, as uwui answers its family
+/// What `presentation`'s interface answers to `request` of the agent of the session numbered
+/// `agent`, as uwui answers its family
 /// (`docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md`),
 /// a refusal as a failure; a capture, which waits for the frame's image, is not one of them.
 fn answer_interface(
     presentation: &mut dyn Presentation,
     request: &interface::Request,
+    agent: u64,
     page: Page,
     time_up: impl FnMut() -> bool,
 ) -> Reply {
     let Some(ui) = presentation.ui() else {
         return failed(NO_INTERFACE);
     };
-    match uwui::agents::answer(ui, request, page, time_up) {
+    match uwui::agents::answer(ui, request, agent, page, time_up) {
         Ok(Answer::Reply(reply)) => Reply::Interface { reply },
         Ok(Answer::Capture(_)) => unreachable!("a capture waits for the frame's image"),
         // An answer that uwui gained and that the engine does not carry yet.
@@ -1619,6 +1625,9 @@ mod tests {
         }
     }
 
+    /// The number of the agent's session that the tests answer, as the listener would give it.
+    const AGENT: u64 = 1;
+
     /// The interface's family is answered by uwui, a refusal as a failure; a capture is cut from
     /// the window's image alone, which draws the window's target; a presentation without an
     /// interface refuses it all.
@@ -1635,7 +1644,7 @@ mod tests {
         // A page as a tool of a long line asks it, whose time never passes.
         let interfaced = |presentation: &mut dyn Presentation, request: &interface::Request| {
             let page = Page::new(1, usize::MAX);
-            answer_interface(presentation, request, page, || false)
+            answer_interface(presentation, request, AGENT, page, || false)
         };
         let Reply::Interface {
             reply: interface::Reply::Elements {
@@ -1686,7 +1695,8 @@ mod tests {
             bytes: None,
         };
         let elsewhere = Page::new(2, usize::MAX);
-        let Reply::Failed { code, .. } = answer_interface(&mut panel, &rest, elsewhere, || false)
+        let Reply::Failed { code, .. } =
+            answer_interface(&mut panel, &rest, AGENT, elsewhere, || false)
         else {
             panic!("a cursor of another process read");
         };

@@ -52,7 +52,7 @@ use accesskit::{
     Toggled, TreeId, TreeInfo, TreeUpdate,
 };
 use uwui::Rect;
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::host::TargetId;
 use uwui::tree::{
     ElementAction, ElementId, FieldText, LayoutDirection, MeaningChanges, MeaningNode,
@@ -210,6 +210,7 @@ impl ScreenReaderTree {
             (AccessAction::Click, _) if takes(ui, ElementAction::Press) => ui.act(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
+                origin: Origin::Person,
             }),
             // A section opened or folded.
             (AccessAction::Expand | AccessAction::Collapse, _)

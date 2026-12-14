@@ -26,10 +26,7 @@ impl Ui {
             return;
         };
         if *mark != ItemMark::Submenu {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Press,
-            });
+            self.queue(Some(id), ActionKind::Press);
             self.close_menus(id);
             return;
         }
@@ -45,10 +42,7 @@ impl Ui {
             return;
         }
         self.close_other_submenus(id);
-        self.interaction.actions.push(Action {
-            element: Some(id),
-            kind: ActionKind::Press,
-        });
+        self.queue(Some(id), ActionKind::Press);
     }
 
     /// Closes the submenus that the other items of the menu of the item `id` opened.
@@ -102,6 +96,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
+                origin: self.interaction.origin,
             });
             return true;
         }
@@ -193,6 +188,7 @@ impl Ui {
             NamedKey::ArrowDown | NamedKey::ArrowUp => self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
+                origin: self.interaction.origin,
             }),
             NamedKey::Escape => {
                 let back = self.interaction.of_mut(t).bar_before.take();
@@ -220,6 +216,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(next),
                 kind: ActionKind::Press,
+                origin: self.interaction.origin,
             });
         }
     }
@@ -236,6 +233,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
+                origin: self.interaction.origin,
             });
         }
     }

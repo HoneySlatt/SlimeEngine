@@ -4,7 +4,7 @@
 
 use super::{ElementId, Kind, Place, Ui};
 use crate::Rect;
-use crate::action::{Action, ActionKind};
+use crate::action::ActionKind;
 
 /// The least size of a floating panel that the pointer sizes, in its control's sizes.
 const LEAST_SIZE: [f32; 2] = [8.0, 4.0];
@@ -112,10 +112,7 @@ impl Ui {
             return;
         };
         if origin != grab.origin || size != grab.size {
-            self.interaction.actions.push(Action {
-                element: Some(grab.root),
-                kind: ActionKind::Placed { origin, size },
-            });
+            self.queue(Some(grab.root), ActionKind::Placed { origin, size });
         }
     }
 
@@ -178,6 +175,7 @@ impl Ui {
         let first = self.roots.iter().position(|&each| each == root);
         self.roots.retain(|each| !raised.contains(each));
         self.roots.extend(&raised);
+        self.keep_person_roots_on_top();
         // Its target draws its roots in another order.
         let drawn_on = self.root_target(root);
         self.changed_on(drawn_on);

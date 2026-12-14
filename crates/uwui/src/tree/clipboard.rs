@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 
 use super::{ElementId, Kind, Ui};
-use crate::action::{Action, ActionKind};
+use crate::action::ActionKind;
 use crate::host::{ReadId, TargetId};
 
 /// How many reads of the clipboard wait for their answers at most: a host that answers none keeps
@@ -132,13 +132,13 @@ impl Ui {
         {
             clipboard.asked.retain(|&(asked, _)| asked != dropped);
             if asker == Asker::Program {
-                self.interaction.actions.push(Action {
-                    element: None,
-                    kind: ActionKind::ClipboardText {
+                self.queue(
+                    None,
+                    ActionKind::ClipboardText {
                         read: dropped,
                         text: None,
                     },
-                });
+                );
             }
         }
         let clipboard = &mut self.clipboard;
@@ -239,13 +239,13 @@ impl Ui {
                     self.paste_into(id, text);
                 }
             }
-            Asker::Program => self.interaction.actions.push(Action {
-                element: None,
-                kind: ActionKind::ClipboardText {
+            Asker::Program => self.queue(
+                None,
+                ActionKind::ClipboardText {
                     read,
                     text: text.map(str::to_owned),
                 },
-            }),
+            ),
         }
         true
     }

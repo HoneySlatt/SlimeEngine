@@ -9,7 +9,7 @@ use slime_input::{Key, KeyEvent, NamedKey};
 use super::control::Control;
 use super::{Along, ColorPart, Element, ElementId, Kind, Layer, Place, Side, Ui};
 use crate::Rect;
-use crate::action::{Action, ActionKind, FieldValue};
+use crate::action::{ActionKind, FieldValue};
 use crate::display::{BoxPrimitive, GradientPrimitive, Primitive};
 use crate::host::TargetId;
 use crate::style::{Dimension, FlexDirection};
@@ -343,16 +343,10 @@ impl Ui {
         *held = color;
         (*hue, *saturation) = (shown.h, shown.s);
         if changed {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Changed(FieldValue::Color(color)),
-            });
+            self.queue(Some(id), ActionKind::Changed(FieldValue::Color(color)));
         }
         if commit {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Committed(FieldValue::Color(color)),
-            });
+            self.queue(Some(id), ActionKind::Committed(FieldValue::Color(color)));
         }
         if changed || turned {
             self.mark_paint(id);

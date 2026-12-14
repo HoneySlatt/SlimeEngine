@@ -158,14 +158,21 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   and benchmarks turn on, `host::Person` gives a person's input at no time of its own. `Ui` turns
   the input into `action::Action`s: a button pressed, an intent of navigation, the
   command of a shortcut. The program reads them from a queue (`Ui::take_actions`); an agent sends
-  them (`Ui::act`). The interface moves the focus itself, by Tab in the order of the tree and by the
+  them (`Ui::act`). Each carries its origin (`action::Origin`): the person, or an agent by the
+  number of its session, which what follows from an action keeps, a field's commit after an
+  agent's `Accept` an agent's. The interface moves the focus itself, by Tab in the order of the tree and by the
   arrows to the nearest element on screen, within its scope, and by F6 from one root to the next,
   and from one pane to the next within a root (`Element::pane`,
   [ADR-0172](../../docs/adr/0172-regions-of-tabs.md)); a
   focus that a press of the pointer gave to anything but a field leaves the keys to the program, and
   a game keeps Tab until its interface holds a focus (`Ui::set_tab_enters`,
   [ADR-0153](../../docs/adr/0153-tab-and-f6-in-a-games-interface.md)); a root may be a popup at a
-  place of its own, or modal, keeping its target's input and focus while it is open. An element's
+  place of its own, or modal, keeping its target's input and focus while it is open. A root may be
+  the *person's root*, the person's alone (`RootSettings::person`): it stands above the program's
+  roots, no agent's action acts on it or moves the focus into it, a modal one gives none of its
+  buttons the focus as it opens, and its elements take no action in their first half second
+  (`PERSON_ROOT_DELAY`); `Ui::asks_person` says whether a modal one stands on a target
+  ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)). An element's
   description, its tooltip, and whether a press opens a layer beside it, are part of what it means.
 - `shortcuts::Shortcuts` is a table of shortcuts, a document of KDL: chords of the keys' meaning
   that name commands, in scopes, the classes of the elements around the focus; `Ui::set_shortcuts`
@@ -329,8 +336,9 @@ Its logo is not under the code's licenses: its author keeps its rights, and
 - `agents`, built only with the feature `agents`, answers the interface's family of uwui's core for
   agents, whose messages `uwui_agent::interface` holds
   (`docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md`).
-  It serves nothing by itself: a host gives it each request with the `Ui` that answers
-  (`agents::answer`), with the most that a page holds and the time that it may take, and asks
+  It serves nothing by itself: a host gives it each request with the `Ui` that answers and the
+  number of the agent's session (`agents::answer`), with the most that a page holds and the time
+  that it may take, and asks
   which pixels of a target's image an element covers once that image is drawn (`agents::shown`).
   It lists elements by pages, each with its target, their long texts cut
   (`docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md`):
@@ -358,6 +366,18 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   it holds nowhere. The wait's `after` is a handle written as a cursor is, bound to its process,
   its interface and its condition, which holds the numbers of the elements seen and their sum
   (`docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md`).
+  No agent reaches the person's roots: it lists, finds at a pixel, waits on, captures and styles
+  none of their elements, which it is told are no element, and while one is modal on a target it
+  acts on nothing there. `agents::consent` holds the two that a host shows
+  ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
+  the *prompt* (`Prompt`), modal, which asks the person whether an agent may drive the program,
+  naming it and its client as they name themselves and the executable as the system does, with
+  *Allow this time*, *Always allow this agent* and *Refuse*; and the *mark* (`Mark`), which names
+  each agent attached while one is, numbered where two give one name, with *Detach*, and *Forget
+  this agent* for one granted always. Each reads a person's press of its buttons alone
+  (`Prompt::answer`, `Mark::answer`); names are shown cut and cleaned of what controls lines and
+  directions (`consent::shown_name`). Their own styles lay them out, the host's look colours them
+  by their classes.
   A build for shipping leaves the feature out.
 
 ## Depends on

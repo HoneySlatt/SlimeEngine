@@ -6,7 +6,7 @@
 use slime_input::{
     ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey, ScrollDelta,
 };
-use uwui::action::{Action, ActionKind, Intent};
+use uwui::action::{Action, ActionKind, Intent, Origin};
 use uwui::host::{Person, TargetId, TargetSize};
 use uwui::shortcuts::{Platform, Shortcuts};
 use uwui::style::{Dimension, Display, FlexDirection, Sides, StyleBuilder, Track};
@@ -95,6 +95,7 @@ fn press_action(element: ElementId) -> Action {
     Action {
         element: Some(element),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     }
 }
 
@@ -138,15 +139,18 @@ fn an_agent_s_actions_reach_the_queue_as_a_person_s() {
     ui.act(Action {
         element: None,
         kind: ActionKind::Intent(Intent::Next),
+        origin: Origin::Person,
     });
     assert_eq!(ui.focus(), Some(buttons[0]));
     ui.act(Action {
         element: None,
         kind: ActionKind::Intent(Intent::Accept),
+        origin: Origin::Person,
     });
     ui.act(Action {
         element: None,
         kind: ActionKind::Intent(Intent::Cancel),
+        origin: Origin::Person,
     });
     assert_eq!(
         ui.take_actions(),
@@ -156,6 +160,7 @@ fn an_agent_s_actions_reach_the_queue_as_a_person_s() {
             Action {
                 element: None,
                 kind: ActionKind::Intent(Intent::Cancel),
+                origin: Origin::Person,
             },
         ]
     );
@@ -515,6 +520,7 @@ fn a_modal_root_takes_the_pointer_and_the_focus_and_gives_the_focus_back_when_it
         [Action {
             element: Some(inside[0]),
             kind: ActionKind::Intent(Intent::Cancel),
+            origin: Origin::Person,
         }]
     );
     ui.remove(modal);
@@ -749,6 +755,7 @@ fn a_disabled_or_hidden_button_is_not_pressed_and_loses_the_focus() {
     let accept = Action {
         element: None,
         kind: ActionKind::Intent(Intent::Accept),
+        origin: Origin::Person,
     };
     // Disabled while it holds the focus: Accept presses nothing, and the next frame drops it.
     ui.set_focus(Some(buttons[0]));
@@ -766,6 +773,7 @@ fn a_disabled_or_hidden_button_is_not_pressed_and_loses_the_focus() {
         [Action {
             element: Some(buttons[0]),
             kind: ActionKind::Intent(Intent::Accept),
+            origin: Origin::Person,
         }]
     );
     ui.frame(TargetId::MAIN);
@@ -783,6 +791,7 @@ fn a_disabled_or_hidden_button_is_not_pressed_and_loses_the_focus() {
         [Action {
             element: None,
             kind: ActionKind::Intent(Intent::Accept),
+            origin: Origin::Person,
         }]
     );
     ui.key(&named(NamedKey::Tab));
@@ -1002,6 +1011,7 @@ fn intent(intent: Intent) -> Action {
     Action {
         element: None,
         kind: ActionKind::Intent(intent),
+        origin: Origin::Person,
     }
 }
 

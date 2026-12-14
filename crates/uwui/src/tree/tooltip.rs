@@ -122,6 +122,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
+                origin: self.interaction.origin,
             });
         } else {
             self.close_other_submenus(id);

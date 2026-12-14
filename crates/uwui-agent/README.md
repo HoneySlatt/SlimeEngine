@@ -22,8 +22,9 @@ M6d.9a2c1: each family described, and held to its version
 ([ADR-0308](../../docs/adr/0308-m6d9a2c-cut-in-four-each-familys-messages-described-in-lines-read-from-its-types-a-kept-copy-for-each-version.md)).
 M6d.9a2c4a: the interface's wait, `interface` 4
 ([ADR-0314](../../docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
-Attaching to a program already running,
-consent, rights and previews come with M6d.9a's later parts
+M6d.9a3a2c1: the person's consent, asked or granted, and the author of what a session does
+([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+Attaching to a program already running, rights and previews come with M6d.9a's later parts
 ([`stage-6d.md`](../../docs/stage-6d.md#m6d9a--one-core-for-agents-and-its-mcp-server)).
 
 ## Role
@@ -43,11 +44,24 @@ consent, rights and previews come with M6d.9a's later parts
 - The first message, `hello`, names the agent and the program that carries it, as they say they
   are, gives the carrier's secret, says how large an answer the tool reads (`Limits`), and lists
   the *families* that the tool speaks, each at its version: a family is a named group of requests and events, `play` for `play/pause`. The
-  `ProgramSession` welcomes it with the families that the program serves at the same versions, and
-  refuses the others one by one, each with the version that it serves, if any (`Refusal`), so that
+  `ProgramSession` judges it by its `Door`, then welcomes it with the families that the program
+  serves at the same versions, and refuses the others one by one, each with the version that it serves, if any (`Refusal`), so that
   a tool tells which side is older
   ([ADR-0275](../../docs/adr/0275-a-familys-refusal-gives-the-version-that-the-program-serves.md)), or refuses the hello whole for another version of the core
-  (`CORE_VERSION`) or another secret. A request of a family not served is answered `NOT_SERVED`.
+  (`CORE_VERSION`). A request of a family not served is answered `NOT_SERVED`.
+- **Consent.** The *door* (`Door`) judges each hello the same whoever dialled
+  ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  A hello whose secret is the carrier's token, or a *grant* that the person gave, is welcomed; the
+  carrier compares the secret, in a time that does not depend on where it differs. One of an
+  agent and client that the person refused in this run is refused. Any other is refused by a door
+  that asks no one, `Door::closed`, for a program that a tool started or that has no window; a
+  door that asks, `Door::asking`, gives `FromTool::Ask` instead. The hello then waits, and the
+  session answers any request meanwhile `INVALID`, until the carrier gives the person's answer:
+  `ProgramSession::allow`, this time, or always with the grant of 128 bits that the carrier drew,
+  which the welcome gives the tool (`Welcome::grant`); or `ProgramSession::refuse_asked`, which
+  the door keeps for the run. `Author` names who did something to a program: the person, or an
+  `Agent`, as it names itself, with its client, the executable that the system named and its
+  session's number.
 - `ToolSession` numbers the requests, refuses to send one of a family not served, and matches each
   answer to the request that waits for it.
 - A request is *in flight* from when the tool sends it until its answer comes: several may be, the
@@ -105,7 +119,7 @@ consent, rights and previews come with M6d.9a's later parts
 ```rust
 use serde_json::Value;
 use uwui_agent::{
-    CORE_VERSION, Family, FromProgram, FromTool, Hello, InFlight, Limits, Named, ProgramSession,
+    CORE_VERSION, Door, Family, FromProgram, FromTool, Hello, InFlight, Limits, Named, ProgramSession,
     Reader, ToolSession,
 };
 
@@ -135,14 +149,14 @@ let hello = tool
     .expect("written");
 let FromTool::Welcomed { reply, .. } = program
     // A real carrier compares a token in a time that does not depend on where it differs.
-    .receive(read(&hello), |secret| secret == "the token")
+    .receive(read(&hello), &Door::closed(), |secret| secret == "the token")
     .expect("read")
 else {
     panic!("welcomed");
 };
 assert!(matches!(tool.receive(read(&reply)), Ok(FromProgram::Welcomed(_))));
 let (id, request) = tool.request("play/pause", Value::Null).expect("served");
-let FromTool::Request { name, .. } = program.receive(read(&request), |_| false).expect("read")
+let FromTool::Request { name, .. } = program.receive(read(&request), &Door::closed(), |_| false).expect("read")
 else {
     panic!("a request");
 };
@@ -168,4 +182,5 @@ The rustdoc holds each item's contract: the codes of a `Fault`, the limits, the 
   uwui's text and layout.
 - Open a socket, start a thread or wait: its carrier does.
 - Read past its limits, or panic on what a connection sends.
-- Write a hello's secret anywhere but in the hello: its `Debug` form hides it.
+- Write a hello's secret anywhere but in the hello, or a welcome's grant anywhere but in the
+  welcome: their `Debug` forms hide them.

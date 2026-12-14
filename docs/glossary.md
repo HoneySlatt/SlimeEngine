@@ -6,7 +6,7 @@ game-development vocabulary is not repeated here. Entries are in alphabetical or
 **Action (interface).** What a person or an agent does to an interface: a button pressed, an
 *intent* of navigation, or the command of a *shortcut* (`uwui::action::Action`). A person's
 input becomes actions; an agent sends them; the program reads them from a queue and does what they
-ask ([ADR-0142](adr/0142-input-and-focus.md)).
+ask ([ADR-0142](adr/0142-input-and-focus.md)). Each carries its *origin*.
 
 **Adapter.** A GPU as wgpu sees it, through one graphics API: a discrete or integrated GPU, or a
 software driver such as lavapipe or WARP. The engine opens one adapter's *device* to use it.
@@ -408,6 +408,12 @@ descriptions: a TOML table of its fields, the versions of its types past 1 under
 the conventions of `slime_serialize::format` for what TOML lacks; or the same in the *binary
 encoding* ([ADR-0086](adr/0086-serialization.md)).
 
+**Door (agents).** What a program decides of each hello of uwui's *core for agents*
+(`uwui_agent::Door`): a hello that gives the *carrier*'s *token* or a *grant* is welcomed, one of
+an agent that the person refused in this run is refused, and any other waits while the *prompt*
+asks the person, or is refused by a door that asks no one, as a program that a tool started has
+([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
 **Double-sided material.** A material whose back faces are drawn too, shaded with their normals
 reversed (glTF).
 
@@ -685,6 +691,10 @@ without timestamp queries. A `GpuTimer` times the passes of one *submission*, ea
 *view*'s statistics report one per kind of pass (`scene_gpu_time`, `tone_mapping_gpu_time`, the
 bloom's passes summed) with the CPU time of its part of the call (`slime_render::RenderStats`,
 `View::stats`).
+
+**Grant (agents).** The credential of 128 bits that the person gives an agent by *Always allow
+this agent* on the *prompt*: the welcome gives it the tool, which gives it as its hello's secret in
+a later run to be welcomed without a prompt ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Graphics API.** The interface between programs and GPU drivers: Vulkan (the engine's choice on
 Linux) and Direct3D 12 (on Windows). wgpu translates the engine's calls into one of them.
@@ -1030,6 +1040,10 @@ light (`illuminance`); about 100 000 for direct sunlight, 400 at sunrise.
 **Manifest (assets).** The list of what was cooked for a game: each *asset*'s ID, kind, cooked file
 and size, and the IDs it needs to load ([ADR-0069](adr/0069-the-asset-pipeline.md)).
 
+**Mark (agents).** What a program shows while an agent is attached: a *person's root* that names
+each agent, numbered where two give one name, with *Detach*, and *Forget this agent* for one
+*granted* (`uwui::agents::consent::Mark`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
 **Marquee (editor).** A rectangle that the user drags over the *viewport* with the left button, which
 selects what is drawn inside it, the outermost *placement* of each, as the GPU's *picking* finds it:
 what is hidden or locked is not selected ([ADR-0159](adr/0159-picking-and-the-selection.md),
@@ -1198,6 +1212,10 @@ those that change the selection or the window do not. Not a world's *command*, w
 may make (`slime_editor::OPERATIONS`, [ADR-0155](adr/0155-the-editors-design.md),
 [ADR-0156](adr/0156-the-editors-window-and-its-operations.md)).
 
+**Origin (action).** Who did an *action*: the person, through the host's input or the program, or
+an agent, by the number of its session (`uwui::action::Origin`); what follows from an action keeps
+its origin ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
 **Orthographic projection.** A camera's projection in which what is farther is as large, every
 pixel seen along the camera's axis, as a map or a plan is drawn (`slime_render::Projection`): a box
 as high as the camera's height, as wide as its aspect makes it, from its near plane to its far one,
@@ -1323,6 +1341,11 @@ the numbers that follow the count of the world it is loaded into; and for an ent
 that they change by it (`slime_world::Command`); an entity's handle being a cache of it in the
 editor is decided, not built yet ([ADR-0109](adr/0109-stable-references-and-undo.md)).
 
+**Person's root.** A root of an interface that is the person's alone (`RootSettings::person`): it
+stands above the program's roots, no agent lists, finds, waits on, captures or acts on it, by an
+element or through the focus, and its elements take no action in their first half second. The
+*prompt* and the *mark* are person's roots ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
 **Peter-panning.** A shadow that starts a little away from the object that casts it, because the
 *depth bias* pushes the stored depths back, or the *normal offset* moves the point looked up: in
 the renderer, by up to 4.5 of the shadow map's texels.
@@ -1435,6 +1458,12 @@ another (`Ui::set_platform`, [ADR-0241](adr/0241-every-document-of-uwui-in-kdl-r
 *later*, what is fetched far ahead and the editor's thumbnails. The loads' tasks and their copies to
 the GPU go class by class, then in the order the loads started
 ([ADR-0113](adr/0113-asset-requests-residency-and-priorities.md)).
+
+**Prompt (agents).** The *person's root*, modal on its target, by which a program asks the person
+whether an agent may drive it, naming the agent and its client as they name themselves and the
+executable as the system does: *Allow this time*, *Always allow this agent*, which gives a *grant*,
+or *Refuse*, which refuses that agent for the rest of the run (`uwui::agents::consent::Prompt`,
+[ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Property path.** Where a part of a reflected *value* is, as fields joined by `.` and indices in
 brackets: `color.r`, `ids[2]` (`slime_reflect::Path`). A field of an enum is one of the variant

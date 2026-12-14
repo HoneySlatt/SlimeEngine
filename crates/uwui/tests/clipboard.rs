@@ -46,6 +46,7 @@ fn rooted_fields(texts: &[&str]) -> (Ui, ElementId, Vec<ElementId>) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let mut ids = Vec::new();

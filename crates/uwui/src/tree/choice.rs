@@ -8,7 +8,7 @@ use super::control::Control;
 use super::{
     Along, ChoiceOption, Element, ElementId, ItemMark, Kind, Layer, Place, Role, Side, Ui,
 };
-use crate::action::{Action, ActionKind, FieldValue};
+use crate::action::{ActionKind, FieldValue};
 use crate::style::{Dimension, FlexDirection};
 
 impl Ui {
@@ -166,10 +166,7 @@ impl Ui {
         self.mark_paint(id);
         self.mark_meaning(id);
         for kind in [ActionKind::Changed, ActionKind::Committed] {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: kind(FieldValue::Chosen(place)),
-            });
+            self.queue(Some(id), kind(FieldValue::Chosen(place)));
         }
         true
     }

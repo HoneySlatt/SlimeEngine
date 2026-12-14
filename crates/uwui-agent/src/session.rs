@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::CORE_VERSION;
+use crate::consent::{Admission, Door};
 use crate::error::AgentError;
 use crate::message::{Fault, Frame, Limits, MAX_EXACT_INTEGER, Message, encode};
 
@@ -139,7 +140,9 @@ pub struct Hello {
     pub agent: Named,
     /// The program that carries the agent's requests, an MCP server.
     pub client: Named,
-    /// What the carrier asks of each connection, as a token; empty where it asks nothing.
+    /// What the carrier asks of each connection: the token of the tool that started the program,
+    /// or the grant that the person gave the agent ([`Welcome::grant`]); empty for neither, which
+    /// asks the person where the program asks ([`Door`]).
     pub secret: String,
     /// The families that the tool speaks, each at its version.
     pub families: Vec<Family>,
@@ -161,8 +164,8 @@ impl fmt::Debug for Hello {
     }
 }
 
-/// The program's answer to a hello it accepts.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The program's answer to a hello it accepts. Its `Debug` form hides the grant.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct Welcome {
     /// [`CORE_VERSION`] of the program.
@@ -180,6 +183,25 @@ pub struct Welcome {
     /// before them.
     #[serde(default)]
     pub events: Vec<String>,
+    /// The grant that the person gave the agent by *Always allow this agent*: 128 bits as text,
+    /// which the tool keeps and gives as its hello's secret to be welcomed again without a prompt.
+    /// None otherwise, and in the welcome of a program before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant: Option<String>,
+}
+
+impl fmt::Debug for Welcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Welcome")
+            .field("core", &self.core)
+            .field("program", &self.program)
+            .field("served", &self.served)
+            .field("refused", &self.refused)
+            .field("in_flight", &self.in_flight)
+            .field("events", &self.events)
+            .field("grant", &self.grant.as_ref().map(|_| "hidden"))
+            .finish()
+    }
 }
 
 /// A family that the tool asked for and the program does not serve.
@@ -229,6 +251,19 @@ pub struct ProgramSession {
     reads: Limits,
     /// The requests in flight, by number: the size of each one's line.
     flying: BTreeMap<u64, usize>,
+    /// The hello that waits for the person's answer, once the door asked.
+    asking: Option<Asking>,
+}
+
+/// A hello that waits for the person's answer: the welcome that the program would give it.
+#[derive(Debug)]
+struct Asking {
+    /// The hello's number, which the answer gives back.
+    id: u64,
+    agent: Named,
+    client: Named,
+    reads: Limits,
+    welcome: Welcome,
 }
 
 /// What the program's end makes of a message from the tool.
@@ -247,8 +282,19 @@ pub enum FromTool {
         /// The welcome, to send.
         reply: Vec<u8>,
     },
-    /// The first message refused, as not a hello, of another core, or without the carrier's
-    /// secret: the answer to send, after which the connection is closed.
+    /// The hello of an agent that the program asks the person about ([`Door::admit`]): the
+    /// carrier shows the person the agent, its client and the executable that the system names,
+    /// and gives the answer to [`ProgramSession::allow`] or [`ProgramSession::refuse_asked`]. It
+    /// sends nothing meanwhile, and the tool waits.
+    Ask {
+        /// The agent, as it names itself.
+        agent: Named,
+        /// The program that carries it, as it names itself.
+        client: Named,
+    },
+    /// The first message refused, as not a hello, of another core, without the carrier's secret
+    /// where the door asks no one, of an agent refused in this run, or by the person: the answer
+    /// to send, after which the connection is closed.
     Refused {
         /// Why, which the answer says too. It may quote what the tool sent: a log escapes it.
         reason: String,
@@ -332,6 +378,7 @@ impl ProgramSession {
             served: None,
             reads: Limits::HELLO,
             flying: BTreeMap::new(),
+            asking: None,
         }
     }
 
@@ -340,9 +387,11 @@ impl ProgramSession {
         self.served.is_some()
     }
 
-    /// What the program makes of `frame`, the next message from the tool. `secret_is` says
-    /// whether the hello's secret is the carrier's, compared as the carrier must: a token in a time
-    /// that does not depend on where it differs.
+    /// What the program makes of `frame`, the next message from the tool. A hello is judged by
+    /// `door`, `known` saying whether its secret is the carrier's token or a grant of the
+    /// person's, compared as the carrier must: in a time that does not depend on where it
+    /// differs. While the person is asked, a request is answered [`Fault::INVALID`] and anything
+    /// else ignored: a tool waits for its welcome.
     ///
     /// # Errors
     ///
@@ -351,10 +400,27 @@ impl ProgramSession {
     pub fn receive(
         &mut self,
         frame: Frame,
-        secret_is: impl FnOnce(&str) -> bool,
+        door: &Door,
+        known: impl FnOnce(&str) -> bool,
     ) -> Result<FromTool, AgentError> {
+        if self.asking.is_some() {
+            return match frame.message {
+                Message::Request { id, .. } => encode(
+                    &Message::Response {
+                        id: Some(id),
+                        outcome: Err(Fault::new(
+                            Fault::INVALID,
+                            "the hello waits for the person's answer: a tool waits for its welcome",
+                        )),
+                    },
+                    0,
+                )
+                .map(|reply| FromTool::Answered { reply }),
+                _ => Ok(FromTool::Ignored),
+            };
+        }
         let Some(served) = &self.served else {
-            return self.hello(frame.message, secret_is);
+            return self.hello(frame.message, door, known);
         };
         let (id, method, params) = match frame.message {
             Message::Request { id, method, params } => (id, method, params),
@@ -614,7 +680,8 @@ impl ProgramSession {
     fn hello(
         &mut self,
         message: Message,
-        secret_is: impl FnOnce(&str) -> bool,
+        door: &Door,
+        known: impl FnOnce(&str) -> bool,
     ) -> Result<FromTool, AgentError> {
         // A hello's version of the core, read before the rest: another core's hello may not read
         // as this one's, and its refusal says why.
@@ -647,8 +714,9 @@ impl ProgramSession {
             Ok(hello) => hello,
             Err(error) => return refuse(format!("the first message is not a hello: {error}")),
         };
-        if !secret_is(&hello.secret) {
-            return refuse("the secret is not the program's".to_owned());
+        let admission = door.admit(&hello, known(&hello.secret));
+        if let Admission::Refuse(reason) = admission {
+            return refuse(reason);
         }
         let mut served = Vec::new();
         let mut refused = Vec::new();
@@ -690,10 +758,82 @@ impl ProgramSession {
             refused,
             in_flight: self.in_flight,
             events,
+            grant: None,
         };
+        let asking = Asking {
+            id: id.expect("a hello read is a request"),
+            agent: hello.agent,
+            client: hello.client,
+            reads: hello.limits,
+            welcome,
+        };
+        if admission == Admission::Ask {
+            let ask = FromTool::Ask {
+                agent: asking.agent.clone(),
+                client: asking.client.clone(),
+            };
+            self.asking = Some(asking);
+            return Ok(ask);
+        }
+        self.welcome(asking)
+    }
+
+    /// The person allowed the agent whose hello waits ([`FromTool::Ask`]): this time, or always,
+    /// `grant` then the credential of 128 bits that its carrier drew, which the welcome gives the
+    /// tool and the carrier keeps hashed. The hello is welcomed.
+    ///
+    /// # Errors
+    ///
+    /// [`AgentError::OutOfTurn`] when no hello waits for the person's answer;
+    /// [`AgentError::Unwritable`] as [`ProgramSession::receive`].
+    pub fn allow(&mut self, grant: Option<String>) -> Result<FromTool, AgentError> {
+        let mut asking = self.asking.take().ok_or(AgentError::OutOfTurn(
+            "no hello waits for the person's answer",
+        ))?;
+        asking.welcome.grant = grant;
+        self.welcome(asking)
+    }
+
+    /// The person refused the agent whose hello waits ([`FromTool::Ask`]), or the program gave up
+    /// asking: `door` refuses that agent and its client for the rest of the run without asking
+    /// again, and the hello is refused.
+    ///
+    /// # Errors
+    ///
+    /// As [`ProgramSession::allow`].
+    pub fn refuse_asked(&mut self, door: &mut Door) -> Result<FromTool, AgentError> {
+        let asking = self.asking.take().ok_or(AgentError::OutOfTurn(
+            "no hello waits for the person's answer",
+        ))?;
+        door.refuse(&asking.agent, &asking.client);
+        let reason = "the person refused this agent".to_owned();
         let reply = encode(
             &Message::Response {
-                id,
+                id: Some(asking.id),
+                outcome: Err(Fault::new(Fault::NOT_WELCOME, reason.clone())),
+            },
+            0,
+        )?;
+        Ok(FromTool::Refused { reason, reply })
+    }
+
+    /// Whether a hello waits for the person's answer.
+    pub fn asking(&self) -> bool {
+        self.asking.is_some()
+    }
+
+    /// Welcomes the hello that `asking` holds.
+    fn welcome(&mut self, asking: Asking) -> Result<FromTool, AgentError> {
+        let Asking {
+            id,
+            agent,
+            client,
+            reads,
+            welcome,
+        } = asking;
+        let reply = encode(
+            &Message::Response {
+                id: Some(id),
                 outcome: Ok(serde_json::to_value(&welcome).map_err(AgentError::unwritable)?),
             },
             0,
@@ -705,11 +845,11 @@ impl ProgramSession {
                 .map(|family| family.name)
                 .collect(),
         );
-        self.reads = hello.limits;
+        self.reads = reads;
         Ok(FromTool::Welcomed {
-            agent: hello.agent,
-            client: hello.client,
-            reads: hello.limits,
+            agent,
+            client,
+            reads,
             reply,
         })
     }
@@ -1050,7 +1190,9 @@ mod tests {
             client,
             reads,
             reply,
-        } = program.receive(frame(&sent), the_secret).expect("read")
+        } = program
+            .receive(frame(&sent), &Door::closed(), the_secret)
+            .expect("read")
         else {
             panic!("welcomed");
         };
@@ -1101,7 +1243,9 @@ mod tests {
             name,
             params,
             ..
-        } = program.receive(frame(&sent), the_secret).expect("read")
+        } = program
+            .receive(frame(&sent), &Door::closed(), the_secret)
+            .expect("read")
         else {
             panic!("a request for the program");
         };
@@ -1148,8 +1292,9 @@ mod tests {
                 0,
             )
             .expect("written");
-            let FromTool::Answered { reply } =
-                program.receive(frame(&sent), the_secret).expect("read")
+            let FromTool::Answered { reply } = program
+                .receive(frame(&sent), &Door::closed(), the_secret)
+                .expect("read")
             else {
                 panic!("{method}: answered by the session");
             };
@@ -1165,8 +1310,9 @@ mod tests {
     fn a_hello_of_another_core_without_the_secret_or_none_is_refused() {
         let refused = |sent: Vec<u8>, why: &str| {
             let mut program = program();
-            let FromTool::Refused { reason, reply } =
-                program.receive(frame(&sent), the_secret).expect("read")
+            let FromTool::Refused { reason, reply } = program
+                .receive(frame(&sent), &Door::closed(), the_secret)
+                .expect("read")
             else {
                 panic!("refused");
             };
@@ -1320,7 +1466,9 @@ mod tests {
         );
         for sent in [&sent_first, &sent_second] {
             assert!(matches!(
-                program.receive(frame(sent), the_secret).expect("read"),
+                program
+                    .receive(frame(sent), &Door::closed(), the_secret)
+                    .expect("read"),
                 FromTool::Request { .. }
             ));
         }
@@ -1351,19 +1499,19 @@ mod tests {
         });
         for id in [10, 11] {
             assert!(matches!(
-                program.receive(frame(&raw_request(id)), the_secret),
+                program.receive(frame(&raw_request(id)), &Door::closed(), the_secret),
                 Ok(FromTool::Request { .. })
             ));
         }
-        let busy = program.receive(frame(&raw_request(12)), the_secret);
+        let busy = program.receive(frame(&raw_request(12)), &Door::closed(), the_secret);
         assert_eq!(fault_code(busy.expect("read")), Fault::BUSY);
         // Answered, not yet written: still in flight.
         program.answer(10, Ok(Value::Null), 0).expect("written");
-        let busy = program.receive(frame(&raw_request(13)), the_secret);
+        let busy = program.receive(frame(&raw_request(13)), &Door::closed(), the_secret);
         assert_eq!(fault_code(busy.expect("read")), Fault::BUSY);
         program.written(10);
         assert!(matches!(
-            program.receive(frame(&raw_request(14)), the_secret),
+            program.receive(frame(&raw_request(14)), &Door::closed(), the_secret),
             Ok(FromTool::Request { id: 14, .. })
         ));
         // The bytes too: a line fits, and a second one passes them.
@@ -1384,10 +1532,10 @@ mod tests {
             Err(AgentError::Full)
         ));
         assert!(matches!(
-            program.receive(frame(&raw_request(20)), the_secret),
+            program.receive(frame(&raw_request(20)), &Door::closed(), the_secret),
             Ok(FromTool::Request { .. })
         ));
-        let busy = program.receive(frame(&raw_request(21)), the_secret);
+        let busy = program.receive(frame(&raw_request(21)), &Door::closed(), the_secret);
         assert_eq!(fault_code(busy.expect("read")), Fault::BUSY);
     }
 
@@ -1395,10 +1543,10 @@ mod tests {
     fn a_number_already_in_flight_is_refused() {
         let (_, mut program, _) = opened(InFlight::DEFAULT);
         assert!(matches!(
-            program.receive(frame(&raw_request(5)), the_secret),
+            program.receive(frame(&raw_request(5)), &Door::closed(), the_secret),
             Ok(FromTool::Request { .. })
         ));
-        let again = program.receive(frame(&raw_request(5)), the_secret);
+        let again = program.receive(frame(&raw_request(5)), &Door::closed(), the_secret);
         assert_eq!(fault_code(again.expect("read")), Fault::INVALID);
         assert_eq!(program.flying.len(), 1, "the refused one is not in flight");
     }
@@ -1407,7 +1555,9 @@ mod tests {
     fn a_cancel_names_a_request_in_flight_and_is_ignored_otherwise() {
         let (mut tool, mut program, _) = opened(InFlight::DEFAULT);
         let (id, sent) = tool.request("play/state", Value::Null).expect("in flight");
-        program.receive(frame(&sent), the_secret).expect("read");
+        program
+            .receive(frame(&sent), &Door::closed(), the_secret)
+            .expect("read");
         // Parameters that are no object do not read, even an array that holds the number.
         for params in [json!([id]), json!(id), Value::Null] {
             let unreadable = encode(
@@ -1419,13 +1569,13 @@ mod tests {
             )
             .expect("written");
             assert!(matches!(
-                program.receive(frame(&unreadable), the_secret),
+                program.receive(frame(&unreadable), &Door::closed(), the_secret),
                 Ok(FromTool::Ignored)
             ));
         }
         let cancel = tool.cancel(id).expect("written").expect("in flight");
         assert!(matches!(
-            program.receive(frame(&cancel), the_secret),
+            program.receive(frame(&cancel), &Door::closed(), the_secret),
             Ok(FromTool::Cancel { id: cancelled }) if cancelled == id
         ));
         assert!(
@@ -1438,7 +1588,7 @@ mod tests {
             .expect("written");
         program.written(id);
         assert!(matches!(
-            program.receive(frame(&cancel), the_secret),
+            program.receive(frame(&cancel), &Door::closed(), the_secret),
             Ok(FromTool::Ignored)
         ));
         let unreadable = encode(
@@ -1450,7 +1600,7 @@ mod tests {
         )
         .expect("written");
         assert!(matches!(
-            program.receive(frame(&unreadable), the_secret),
+            program.receive(frame(&unreadable), &Door::closed(), the_secret),
             Ok(FromTool::Ignored)
         ));
         assert!(matches!(
@@ -1475,8 +1625,9 @@ mod tests {
             bytes: 10,
         };
         let sent = tool.hello(&asked).expect("written");
-        let FromTool::Welcomed { reply, .. } =
-            program.receive(frame(&sent), the_secret).expect("read")
+        let FromTool::Welcomed { reply, .. } = program
+            .receive(frame(&sent), &Door::closed(), the_secret)
+            .expect("read")
         else {
             panic!("welcomed");
         };
@@ -1566,15 +1717,17 @@ mod tests {
         let (id, sent) = tool
             .subscribe(&["play/time", "play/time"])
             .expect("declared");
-        let FromTool::Subscribe { id: asked, events } =
-            program.receive(frame(&sent), the_secret).expect("read")
+        let FromTool::Subscribe { id: asked, events } = program
+            .receive(frame(&sent), &Door::closed(), the_secret)
+            .expect("read")
         else {
             panic!("a subscription for the carrier");
         };
         assert_eq!((asked, events), (id, vec!["play/time".to_owned()]));
         let again = core_request(id, SUBSCRIBE, json!({ "events": ["play/time"] }));
-        let FromTool::Answered { reply } =
-            program.receive(frame(&again), the_secret).expect("read")
+        let FromTool::Answered { reply } = program
+            .receive(frame(&again), &Door::closed(), the_secret)
+            .expect("read")
         else {
             panic!("answered by the session");
         };
@@ -1598,7 +1751,7 @@ mod tests {
         );
         let (id, sent) = tool.unsubscribe(&["play/time"]).expect("declared");
         assert!(matches!(
-            program.receive(frame(&sent), the_secret).expect("read"),
+            program.receive(frame(&sent), &Door::closed(), the_secret).expect("read"),
             FromTool::Unsubscribe { id: asked, events } if asked == id && events == ["play/time"]
         ));
     }
@@ -1620,8 +1773,9 @@ mod tests {
         ] {
             for method in [SUBSCRIBE, UNSUBSCRIBE] {
                 let sent = core_request(7, method, params.clone());
-                let FromTool::Answered { reply } =
-                    program.receive(frame(&sent), the_secret).expect("read")
+                let FromTool::Answered { reply } = program
+                    .receive(frame(&sent), &Door::closed(), the_secret)
+                    .expect("read")
                 else {
                     panic!("{method} {params}: answered by the session");
                 };
@@ -1638,7 +1792,9 @@ mod tests {
         // None was in flight: the number serves again.
         let sent = core_request(7, SUBSCRIBE, json!({ "events": ["play/time"] }));
         assert!(matches!(
-            program.receive(frame(&sent), the_secret).expect("read"),
+            program
+                .receive(frame(&sent), &Door::closed(), the_secret)
+                .expect("read"),
             FromTool::Subscribe { id: 7, .. }
         ));
         assert!(matches!(
@@ -1666,9 +1822,13 @@ mod tests {
             tool.subscribe(&["play/time"]),
             Err(AgentError::Full)
         ));
-        program.receive(frame(&sent), the_secret).expect("read");
+        program
+            .receive(frame(&sent), &Door::closed(), the_secret)
+            .expect("read");
         let busy = core_request(id + 1, UNSUBSCRIBE, json!({ "events": ["play/time"] }));
-        let FromTool::Answered { reply } = program.receive(frame(&busy), the_secret).expect("read")
+        let FromTool::Answered { reply } = program
+            .receive(frame(&busy), &Door::closed(), the_secret)
+            .expect("read")
         else {
             panic!("answered by the session");
         };
@@ -1685,7 +1845,9 @@ mod tests {
         let mut asked = hello(&[("play", 1)]);
         asked.limits.line = 200;
         let sent = tool.hello(&asked).expect("written");
-        program.receive(frame(&sent), the_secret).expect("welcomed");
+        program
+            .receive(frame(&sent), &Door::closed(), the_secret)
+            .expect("welcomed");
         let event = program
             .event("play/time", json!({ "paused": true }))
             .expect("written")
@@ -1701,5 +1863,146 @@ mod tests {
             .event("play/time", json!("x".repeat(200)))
             .expect("written");
         assert!(long.is_none(), "past the tool's line");
+    }
+
+    /// The hello of `agent`, carried by `client`, which gives `secret`.
+    fn hello_of(agent: &str, client: &str, secret: &str) -> Vec<u8> {
+        let mut asked = hello(&[("play", 1)]);
+        asked.agent = Named::new(agent, "1.0");
+        asked.client = Named::new(client, "0.1");
+        asked.secret = secret.to_owned();
+        ToolSession::new().hello(&asked).expect("written")
+    }
+
+    /// What `door` makes of `agent`'s hello without a token or a grant, on a new session.
+    fn judged(door: &Door, agent: &str, client: &str) -> (ProgramSession, FromTool) {
+        let mut program = program();
+        let outcome = program
+            .receive(frame(&hello_of(agent, client, "")), door, the_secret)
+            .expect("read");
+        (program, outcome)
+    }
+
+    /// A hello without a token or a grant waits while the person is asked, the session answering
+    /// nothing else meanwhile; allowed this time, it is welcomed without a grant, and allowed
+    /// always, with the grant that the carrier drew, which the tool reads and no `Debug` shows.
+    #[test]
+    fn a_hello_without_a_token_waits_for_the_person_and_is_welcomed_as_allowed() {
+        let door = Door::asking();
+        for grant in [None, Some("a grant of 128 bits".to_owned())] {
+            let mut tool = ToolSession::new();
+            let sent = tool.hello(&hello(&[("play", 1)])).expect("written");
+            let mut program = program();
+            let FromTool::Ask { agent, client } = program
+                .receive(frame(&sent), &door, |_| false)
+                .expect("read")
+            else {
+                panic!("asked");
+            };
+            assert_eq!(
+                (agent.to_string(), client.to_string()),
+                ("an agent 1.0".to_owned(), "a server".to_owned())
+            );
+            assert!(program.asking() && !program.welcomed());
+            // A request sent before the welcome is answered so, and does not wait in flight.
+            let early = program
+                .receive(frame(&raw_request(3)), &door, |_| true)
+                .expect("read");
+            assert_eq!(fault_code(early), Fault::INVALID);
+            assert!(matches!(
+                program.receive(frame(&sent), &door, |_| true),
+                Ok(FromTool::Answered { .. })
+            ));
+            let FromTool::Welcomed { reply, .. } = program.allow(grant.clone()).expect("allowed")
+            else {
+                panic!("welcomed");
+            };
+            assert!(program.welcomed() && !program.asking());
+            let FromProgram::Welcomed(welcome) = tool.receive(frame(&reply)).expect("read") else {
+                panic!("welcomed");
+            };
+            assert_eq!(welcome.served, [Family::new("play", 1)]);
+            assert_eq!(welcome.grant, grant);
+            if let Some(grant) = &grant {
+                assert!(!format!("{welcome:?}").contains(grant.as_str()), "hidden");
+            }
+            assert!(
+                matches!(program.allow(None), Err(AgentError::OutOfTurn(_))),
+                "asked once"
+            );
+        }
+    }
+
+    /// A refusal refuses the agent and its client for the rest of the run, whatever versions they
+    /// give, without asking again, a change of listening aside; another agent is still asked, and
+    /// a known secret still welcomed.
+    #[test]
+    fn a_refusal_is_kept_for_the_run() {
+        let mut door = Door::asking();
+        let (mut asked, FromTool::Ask { .. }) = judged(&door, "an agent", "a server") else {
+            panic!("asked");
+        };
+        let FromTool::Refused { reason, reply } = asked.refuse_asked(&mut door).expect("refused")
+        else {
+            panic!("refused");
+        };
+        assert!(reason.contains("person refused"), "{reason}");
+        let Message::Response { outcome, .. } = frame(&reply).message else {
+            panic!("an answer");
+        };
+        assert_eq!(outcome.map_err(|fault| fault.code), Err(Fault::NOT_WELCOME));
+        assert!(!asked.welcomed() && !asked.asking());
+        assert!(door.is_refused(&Named::new("an agent", "2.0"), &Named::new("a server", "")));
+        door.set_asks(false);
+        door.set_asks(true);
+        let (_, again) = judged(&door, "an agent", "a server");
+        assert!(
+            matches!(&again, FromTool::Refused { reason, .. } if reason.contains("rest of the program's run")),
+            "{again:?}"
+        );
+        assert!(matches!(
+            judged(&door, "an agent", "another server").1,
+            FromTool::Ask { .. }
+        ));
+        assert!(matches!(
+            judged(&door, "another agent", "a server").1,
+            FromTool::Ask { .. }
+        ));
+        let mut program = program();
+        assert!(matches!(
+            program.receive(
+                frame(&hello_of("an agent", "a server", "open sesame")),
+                &door,
+                the_secret
+            ),
+            Ok(FromTool::Welcomed { .. })
+        ));
+    }
+
+    /// A door that asks no one refuses a hello without the token, naming what it lacks, and asks
+    /// nothing; a grant that the carrier knows is welcomed by any door.
+    #[test]
+    fn a_closed_door_asks_no_one() {
+        let door = Door::closed();
+        assert!(!door.asks());
+        let (mut refused, outcome) = judged(&door, "an agent", "a server");
+        assert!(
+            matches!(&outcome, FromTool::Refused { reason, .. } if reason.contains("no one but the tool")),
+            "{outcome:?}"
+        );
+        assert!(!refused.asking());
+        assert!(matches!(
+            refused.refuse_asked(&mut Door::closed()),
+            Err(AgentError::OutOfTurn(_))
+        ));
+        let mut program = program();
+        assert!(matches!(
+            program.receive(
+                frame(&hello_of("an agent", "a server", "a grant")),
+                &door,
+                |secret| { secret == "a grant" }
+            ),
+            Ok(FromTool::Welcomed { .. })
+        ));
     }
 }

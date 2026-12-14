@@ -318,6 +318,7 @@ fn the_sheet_of_shortcuts_lists_two_chords_that_show_alike() {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: uwui::host::TargetId::MAIN,
+        person: false,
     };
     ui.add_root("main", settings, |s| s);
     ui.open_shortcut_sheet("Shortcuts", &[]);

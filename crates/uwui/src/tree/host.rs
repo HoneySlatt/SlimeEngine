@@ -11,7 +11,7 @@ use slime_input::{ButtonState, Ime, KeyEvent, Modifiers, MouseButton, Pointer, S
 use super::interact::Follows;
 use super::{ElementId, Ui};
 use crate::Rect;
-use crate::action::{Action, ActionKind};
+use crate::action::ActionKind;
 #[cfg(feature = "test-input")]
 use crate::host::Person;
 use crate::host::{Answer, Event, Input, InputMethod, Outputs, TargetId};
@@ -48,10 +48,7 @@ impl Ui {
     /// suspended
     /// (`docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md`).
     pub fn resumed(&mut self, suspended: std::time::Duration) {
-        self.interaction.actions.push(Action {
-            element: None,
-            kind: ActionKind::Resumed { suspended },
-        });
+        self.queue(None, ActionKind::Resumed { suspended });
     }
 
     /// Gives the interface an input event that came to `event.target` at `event.time`, and answers

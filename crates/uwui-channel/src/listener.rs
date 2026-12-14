@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use uwui_agent::page::Page;
-use uwui_agent::{Fault, FromTool, InFlight, Limits, ProgramSession, Reader, Value};
+use uwui_agent::{Door, Fault, FromTool, InFlight, Limits, ProgramSession, Reader, Value};
 
 use crate::address::Address;
 use crate::error::ChannelError;
@@ -103,6 +103,9 @@ struct Shared<F: Families> {
     subscriptions: AtomicU64,
     /// The program's own user, the only one whose processes it serves.
     user: User,
+    /// The number of the last session welcomed: each connection welcomed takes the next, from 1
+    /// ([`Incoming::session`]).
+    sessions: AtomicU64,
 }
 
 /// A connection welcomed: its session, the requests that wait for the program, the answers that wait
@@ -110,6 +113,8 @@ struct Shared<F: Families> {
 struct Connection<F: Families> {
     /// Its session, which its reader and its writer lock, the program never.
     session: Mutex<ProgramSession>,
+    /// The number of its session among the listener's, from 1.
+    number: u64,
     /// What its threads and the program change, under a lock that none holds while it reads or
     /// writes the connection, encodes or decodes.
     state: Mutex<State<F>>,
@@ -288,6 +293,7 @@ impl<F: Families> Listener<F> {
                 .collect(),
             subscriptions: AtomicU64::new(0),
             user,
+            sessions: AtomicU64::new(0),
         });
         let program = program.to_owned();
         let waiting = Arc::new(AtomicUsize::new(0));
@@ -584,6 +590,13 @@ impl<F: Families> Incoming<F> {
         state.closed || state.finishing || state.cancelled.contains(&self.id)
     }
 
+    /// The number of the session that it came on, from 1, each connection's its own among the
+    /// listener's: what the program names the agent that did what the request does by, as
+    /// `uwui_agent::Agent::session` does.
+    pub fn session(&self) -> u64 {
+        self.connection.number
+    }
+
     /// Whether `other` came on the same connection: what a program counts the requests that it holds
     /// of one connection by ([`MAX_WAITS`]).
     pub fn same_connection(&self, other: &Incoming<F>) -> bool {
@@ -744,6 +757,7 @@ fn serve<F: Families>(
     };
     let connection = Arc::new(Connection {
         session: Mutex::new(session),
+        number: shared.sessions.fetch_add(1, Ordering::Relaxed) + 1,
         state: Mutex::new(State::default()),
         changed: Condvar::new(),
         unwritten: AtomicU64::new(0),
@@ -813,7 +827,7 @@ fn welcome<F: Families>(
         uwui_agent::Message::Request { id, .. } => Some(*id),
         _ => None,
     };
-    match session.receive(frame, |secret| token.matches(secret)) {
+    match session.receive(frame, &Door::closed(), |secret| token.matches(secret)) {
         Ok(FromTool::Welcomed {
             agent,
             client,
@@ -890,7 +904,7 @@ fn read_requests<F: Families>(
         if !wait_for_room(connection) {
             return;
         }
-        let received = locked(&connection.session).receive(frame, |_| false);
+        let received = locked(&connection.session).receive(frame, &Door::closed(), |_| false);
         match received {
             Ok(FromTool::Request {
                 id,

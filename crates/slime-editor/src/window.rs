@@ -2868,6 +2868,7 @@ mod tests {
     use slime_platform::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
     use slime_reflect::Reflect;
     use slime_world::{Command, PersistentId};
+    use uwui::action::Origin;
     use uwui::display::Primitive;
     use uwui::host::Person;
     use uwui::text::{TextBounds, TextStyle};
@@ -3724,6 +3725,7 @@ mod tests {
         let chosen = Action {
             element: None,
             kind: ActionKind::Command(format!("{PLACE}{lamp}")),
+            origin: Origin::Person,
         };
         assert!(matches!(
             yard.model.request_of(&chosen),
@@ -5015,6 +5017,7 @@ mod tests {
         yard.model.ui.act(Action {
             element: Some(history),
             kind: ActionKind::ContextMenu { at: [0.0, 0.0] },
+            origin: Origin::Person,
         });
         yard.frame();
         let move_to = found(&yard, Role::MenuItem, "Move to").expect("in its context menu");
@@ -5137,6 +5140,7 @@ mod tests {
         yard.model.ui.act(Action {
             element: Some(floating),
             kind: ActionKind::ContextMenu { at: [400.0, 300.0] },
+            origin: Origin::Person,
         });
         yard.frame();
         let move_to = found(&yard, Role::MenuItem, "Move to").expect("in its context menu");
@@ -5157,6 +5161,7 @@ mod tests {
         yard.model.ui.act(Action {
             element: Some(console),
             kind: ActionKind::ContextMenu { at: [0.0, 0.0] },
+            origin: Origin::Person,
         });
         yard.frame();
         let close = found(&yard, Role::MenuItem, "Close").expect("in its context menu");
@@ -5602,6 +5607,7 @@ mod tests {
         yard.model.ui.act(Action {
             element: Some(edit),
             kind: ActionKind::Press,
+            origin: Origin::Person,
         });
         yard.frame();
         let undo = yard
@@ -5612,6 +5618,7 @@ mod tests {
         yard.model.ui.act(Action {
             element: Some(undo),
             kind: ActionKind::Press,
+            origin: Origin::Person,
         });
         yard.frame();
         yard.frame();
@@ -5876,6 +5883,7 @@ mod tests {
         yard.model.ui.act(Action {
             element: Some(open),
             kind: ActionKind::Press,
+            origin: Origin::Person,
         });
         yard.frame();
         assert!(yard.waiting("path").is_some());
@@ -5919,6 +5927,7 @@ mod tests {
         yard.model.ui.act(Action {
             element: Some(cancel),
             kind: ActionKind::Press,
+            origin: Origin::Person,
         });
         yard.frame();
         assert!(yard.model.ui.element_by_path("choose").is_none());

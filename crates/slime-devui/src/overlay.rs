@@ -377,6 +377,7 @@ pub fn render_figures(stats: &RenderStats) -> Vec<String> {
 mod tests {
     use slime_gfx::{RenderPassDescriptor, TextureFormat};
     use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
+    use uwui::action::Origin;
     use uwui::host::{Person, TargetSize};
     use uwui::tree::Role;
 
@@ -462,6 +463,7 @@ mod tests {
         overlay.ui_mut().act(Action {
             element: None,
             kind: ActionKind::Command("world".to_owned()),
+            origin: Origin::Person,
         });
         frame(&mut overlay, statistics);
         let open = panel_box(&overlay, "World");

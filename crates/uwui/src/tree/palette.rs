@@ -6,7 +6,7 @@
 use slime_input::{Key, KeyEvent, NamedKey};
 
 use super::{ElementId, ItemMark, Kind, Layer, Place, Role, Ui};
-use crate::action::{Action, ActionKind};
+use crate::action::ActionKind;
 use crate::host::TargetId;
 use crate::style::{Dimension, FlexDirection, StyleBuilder};
 
@@ -413,10 +413,7 @@ impl Ui {
             return;
         };
         self.close_palette();
-        self.interaction.actions.push(Action {
-            element: None,
-            kind: ActionKind::Command(command),
-        });
+        self.queue(None, ActionKind::Command(command));
     }
 
     /// Finds the commands again for what the palette's field holds, the best chosen.
