@@ -626,6 +626,8 @@ impl Platform {
                 active: toplevel.active,
                 host_bar,
                 allows,
+                // The compositor draws nothing around the host's bar.
+                platform_frame: false,
             }
         });
         let fractional = told.fractional_scale;

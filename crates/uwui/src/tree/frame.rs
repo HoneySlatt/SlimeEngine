@@ -195,7 +195,7 @@ impl Ui {
 
     /// The shape that `told` gives a window, by the frame's tokens in `tokens`.
     fn shape_of(&self, told: &WindowFrame) -> WindowShape {
-        let solid = told.solid || self.preferences.reduced_transparency;
+        let solid = told.solid || told.platform_frame || self.preferences.reduced_transparency;
         if solid || told.maximized || told.fullscreen {
             return WindowShape::default();
         }
@@ -514,6 +514,11 @@ impl Ui {
         if matches!(kind, Some(PointKind::Caption | PointKind::Edge(_))) {
             frame.taken.retain(|&each| each != button);
             frame.taken.push(button);
+            // The platform moves, resizes and gives its menu itself: the press asks nothing.
+            if frame.told.platform_frame {
+                frame.clicked = None;
+                return true;
+            }
         }
         match (kind, button) {
             (Some(PointKind::Edge(edge)), MouseButton::Left) => {
@@ -699,7 +704,8 @@ impl Ui {
 /// at `scale`, that `at` lies on, as `told` and the frame's `margins` leave them: none while it is
 /// maximized or fills its display, none on a tiled side. A side with a margin is resized from it,
 /// as far as the edges reach into it; a side without, from a band of the window's own pixels, but
-/// a tiled one. A corner reaches along each of its sides.
+/// a tiled one. A corner reaches along each of its sides. Where the platform keeps a frame of its
+/// own, whose borders resize the other sides, the top's band alone, with its corners.
 fn edge_at(
     told: &WindowFrame,
     margins: Margins,
@@ -713,7 +719,10 @@ fn edge_at(
     let [left, top, right, bottom] = window;
     // Each side's band, outside the window and inside it, and how far its corners reach along it.
     let band = |margin: u32, tiled: bool| {
-        if margin > 0 {
+        if told.platform_frame {
+            // The platform's own borders: the top's corners reach along these sides alone.
+            (0.0, 0.0, CORNER * scale)
+        } else if margin > 0 {
             (
                 (margin as f32).min(REACH) * scale,
                 0.0,
@@ -725,7 +734,11 @@ fn edge_at(
             (0.0, EDGE * scale, CORNER * scale)
         }
     };
-    let (top_out, top_in, top_corner) = band(margins.top, told.tiled.top);
+    let (top_out, top_in, top_corner) = if told.platform_frame {
+        (0.0, EDGE * scale, CORNER * scale)
+    } else {
+        band(margins.top, told.tiled.top)
+    };
     let (bottom_out, bottom_in, bottom_corner) = band(margins.bottom, told.tiled.bottom);
     let (left_out, left_in, left_corner) = band(margins.left, told.tiled.left);
     let (right_out, right_in, right_corner) = band(margins.right, told.tiled.right);

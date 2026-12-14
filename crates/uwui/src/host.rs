@@ -528,6 +528,13 @@ pub struct WindowFrame {
     /// behind the window, or on the lowest tier; the user's less transparency makes it solid too
     /// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
     pub solid: bool,
+    /// Whether the platform keeps a frame of its own around the bar: its shadow, and its borders,
+    /// which resize the window on its sides and bottom. The frame then has no margins, shadow or
+    /// rounded corners, whatever the surface, resizes the window by its top edge alone, and takes a
+    /// press on its caption or an edge without asking anything, as the platform acts on it itself:
+    /// Windows'
+    /// (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`).
+    pub platform_frame: bool,
 }
 
 impl WindowFrame {
@@ -545,6 +552,7 @@ impl WindowFrame {
             maximize: true,
             menu: true,
             solid: false,
+            platform_frame: false,
         }
     }
 }

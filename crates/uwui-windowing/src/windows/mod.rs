@@ -16,7 +16,10 @@
 //!   fills one. Leaving its display, it comes back at its place, at the size in logical pixels that
 //!   it had there, at the scale of the display that then holds it: Windows' placement keeps a size
 //!   in physical pixels, which a scale changed meanwhile would make another. The system groups the
-//!   windows by their program: the application's identity is not used.
+//!   windows by their program: the application's identity is not used. Where the host draws the
+//!   window's bar (`frame`), Windows' caption is taken out of the frame, its borders and DWM's
+//!   shadow kept; the hit test on the bar asks the host, and Windows moves, resizes and maximizes
+//!   the window by its caption and top edge itself.
 //! - *The run* ([`Run`]): what is the run's and not a window's, the host lent by the layer's wait,
 //!   Win32's modal loops, a panic held, the inputs in their order, the keyboard, the threads; a
 //!   window of messages alone (`HWND_MESSAGE`), made before the first window and destroyed after
@@ -54,7 +57,7 @@
 //!   it, on the host's clock: each finger a pointer, the pen as the mouse. The layer answers those
 //!   messages, so that Windows makes no mouse message of them, and drops a mouse message that it
 //!   still marks as made of them; a touchpad's pointer, and the pointer messages of the window's
-//!   frame and of its activation, stay Windows'.
+//!   frame, the host's bar's caption and top edge among it, and of its activation, stay Windows'.
 //! - *The keyboard*: the thread's, one for every window, its focus told to the window that holds
 //!   it. Its messages and their characters, which `TranslateMessage` gives, turned into keys and
 //!   modifiers by the translation that every platform tests (`crate::win32_keys`), from what
@@ -76,6 +79,7 @@
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
 
 mod cover;
+mod frame;
 mod keyboard;
 mod life;
 mod pointer;
@@ -116,12 +120,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     FlashWindowEx, GWLP_USERDATA, GetQueueStatus, GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE,
     IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, KillTimer,
     LoadCursorW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE,
-    PeekMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER, QS_TOUCH, RegisterClassExW, SM_CXPADDEDBORDER,
-    SM_CYCAPTION, SM_CYSIZEFRAME, SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
-    USER_TIMER_MINIMUM, UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY,
-    WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    PeekMessageW, PostMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER, QS_TOUCH, RegisterClassExW,
+    SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME,
+    SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
+    SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, USER_TIMER_MINIMUM,
+    UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY, WM_SYSCOMMAND, WM_TIMER,
+    WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 use self::cover::Cover;
@@ -135,7 +140,7 @@ use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::win32_cover as rules;
 use crate::win32_keys::{Keys, Layout, Stamp};
-use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, WindowId};
+use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, Region, WindowId};
 
 /// The layer's own messages, all posted to its window of messages: another thread woke the loop
 /// (no parameter), a display's refresh came (the display's number, the refresh's count), the
@@ -527,6 +532,22 @@ impl Run {
         Some(status)
     }
 
+    /// What the host tells of the point `at` of `window`'s bar ([`crate::Handler::point`]): the
+    /// client's while the host's own turn runs, no wait lends it, the run ended, or a panic is held.
+    fn point(&self, window: WindowId, at: [f32; 2]) -> Region {
+        if self.ended.get() || self.panic.borrow().is_some() {
+            return Region::Client;
+        }
+        let Some(mut host) = self.host.get().filter(|_| !self.turning.get()) else {
+            return Region::Client;
+        };
+        self.turning.set(true);
+        let _turning = Turning(self);
+        // SAFETY: the host is lent by the layer's wait, which this procedure runs within, and
+        // which uses it not while it lends it; no turn runs now to hold it.
+        unsafe { host.as_mut() }.point(window, at)
+    }
+
     /// Arms the deadline, none to disarm it.
     fn arm(&self, deadline: Option<Instant>) {
         if self.deadline.get() == deadline {
@@ -694,7 +715,13 @@ impl Run {
         let id = self.next.get();
         // SAFETY: the system's arrow, loaded once and shared.
         let arrow = unsafe { LoadCursorW(std::ptr::null_mut(), IDC_ARROW) };
-        let window = Rc::new(Window::new(Rc::clone(self), id, opening.min_size, arrow));
+        let window = Rc::new(Window::new(
+            Rc::clone(self),
+            id,
+            opening.min_size,
+            arrow,
+            opening.bar,
+        ));
         let beside = if first { None } else { self.beside() };
         // A later window made small at its first place, so that it is made on that display, at
         // its scale, then placed and sized.
@@ -738,14 +765,19 @@ impl Run {
         }
         // SAFETY: the live window.
         window.dpi.set(unsafe { GetDpiForWindow(hwnd) }.max(1));
-        let [width, height] = window.outer(window.physical(opening.size));
-        let (at, flags) = match beside {
+        let [width, height] = window.outer(window.physical(window.with_bar(opening.size)));
+        let (at, mut flags) = match beside {
             Some(beside) => (
                 cascade(beside.corner, beside.step, [width, height], beside.work),
                 SWP_NOZORDER | SWP_NOACTIVATE,
             ),
             None => ([0, 0], SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE),
         };
+        // Its frame computed again at its scale, Windows' caption taken out where the host draws
+        // the bar.
+        if opening.bar > 0 {
+            flags |= SWP_FRAMECHANGED;
+        }
         // SAFETY: the live window, which the call places and sizes, sending its messages.
         unsafe {
             SetWindowPos(
@@ -1055,6 +1087,17 @@ unsafe extern "system" fn messages_procedure(
 /// loop is given.
 struct View<'a>(&'a Rc<Run>);
 
+impl View<'_> {
+    /// Posts `window` the system menu's `command`, which Windows then acts on as its own buttons'
+    /// commands, after the host's turn: a maximize, a restore or a minimize.
+    fn command(&self, window: WindowId, command: u32) {
+        if let Some(window) = self.0.window(window) {
+            // SAFETY: the live window, of this thread; a message without pointers.
+            unsafe { PostMessageW(window.hwnd(), WM_SYSCOMMAND, command as WPARAM, 0) };
+        }
+    }
+}
+
 impl running::Platform for View<'_> {
     fn happened(&mut self) -> Result<Happened, Error> {
         Ok(self.0.happened())
@@ -1125,6 +1168,7 @@ impl running::Platform for View<'_> {
         let Some(window) = self.0.window(window) else {
             return false;
         };
+        let size = size.map(|size| window.with_bar(size));
         window.min_size.set(size);
         if let Some(min) = size {
             let [width, height] = window.client_pixels();
@@ -1201,13 +1245,19 @@ impl running::Platform for View<'_> {
         }
     }
 
-    // Windows draws the bar, and acts on its own, until the host's bar takes its place in the
-    // window (M6d.7e2c).
+    // Windows moves, resizes and shows the menu of a window by its own caption, borders and the
+    // host's bar's caption and top edge, which the host's answers to `WM_NCHITTEST` give it.
     fn start_move(&mut self, _: WindowId, _: Pointer) {}
     fn start_resize(&mut self, _: WindowId, _: Pointer, _: Edge) {}
     fn show_menu(&mut self, _: WindowId, _: Pointer, _: [f32; 2]) {}
-    fn set_maximized(&mut self, _: WindowId, _: bool) {}
-    fn minimize(&mut self, _: WindowId) {}
+
+    fn set_maximized(&mut self, window: WindowId, maximized: bool) {
+        self.command(window, if maximized { SC_MAXIMIZE } else { SC_RESTORE });
+    }
+
+    fn minimize(&mut self, window: WindowId) {
+        self.command(window, SC_MINIMIZE);
+    }
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {
         self.0
@@ -1515,6 +1565,7 @@ mod tests {
             WindowId::FIRST,
             None,
             std::ptr::null_mut(),
+            0,
         ));
         run.windows.borrow_mut().push(Rc::clone(&window));
         (run, window)
@@ -1638,6 +1689,43 @@ mod tests {
             self.ends.set(self.ends.get() + 1);
             0
         }
+
+        fn point(&mut self, _: WindowId, at: [f32; 2]) -> Region {
+            assert!(!self.panics, "the host's answer panics");
+            if at[0] < 10.0 {
+                Region::Edge(Edge::TopLeft)
+            } else {
+                Region::Caption
+            }
+        }
+    }
+
+    #[test]
+    fn the_host_tells_a_point_of_its_bar_from_within_the_wait_alone() {
+        let mut host = Host {
+            turns: Rc::new(Cell::new(0)),
+            panics: false,
+            ends: Rc::new(Cell::new(0)),
+        };
+        let (run, _window) = a_run();
+        // No wait lends the host: the client's.
+        assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
+        let lent: NonNull<dyn Turn> = NonNull::<Host>::from(&mut host);
+        run.host.set(Some(lent));
+        assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Caption);
+        assert_eq!(
+            run.point(WindowId::FIRST, [5.0, 5.0]),
+            Region::Edge(Edge::TopLeft)
+        );
+        assert!(!run.turning.get(), "the answer ends as it returns");
+        // The host's own turn runs: never asked again within it.
+        run.turning.set(true);
+        assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
+        run.turning.set(false);
+        // A panic held: the host is asked nothing more.
+        run.hold_panic(Box::new("held"));
+        assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
+        run.host.set(None);
     }
 
     #[test]
@@ -1744,6 +1832,7 @@ mod tests {
             WindowId::FIRST.next(),
             None,
             std::ptr::null_mut(),
+            0,
         );
         assert!(later.hiding.get().has(Hidden::Locked));
         // The display off too, then the session unlocked: still hidden, still held.
@@ -1764,6 +1853,7 @@ mod tests {
             WindowId::FIRST.next(),
             None,
             std::ptr::null_mut(),
+            0,
         ));
         run.windows.borrow_mut().push(Rc::clone(&second));
         // The first asked after the display's 4th refresh; the second, hidden, asked none.

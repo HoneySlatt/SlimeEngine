@@ -26,8 +26,8 @@ use slime_input::{CursorShape, Pointer};
 use uwui_time::Instant;
 
 use crate::{
-    Activation, Control, Drawn, Edge, Error, Handler, Happened, Layer, Opening, Shape, Stopped,
-    WindowId,
+    Activation, Control, Drawn, Edge, Error, Handler, Happened, Layer, Opening, Region, Shape,
+    Stopped, WindowId,
 };
 
 /// A platform's layer, its first window asked open: what the loop reads and waits for, and the
@@ -115,6 +115,16 @@ pub(crate) trait Turn {
         )
     )]
     fn session_ends(&mut self) -> i32;
+
+    /// [`Handler::point`].
+    #[cfg_attr(
+        not(windows),
+        allow(
+            dead_code,
+            reason = "only Windows asks the host what a point of its bar is"
+        )
+    )]
+    fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region;
 }
 
 /// A handler, and the windows that it was told opened and not yet closing.
@@ -157,6 +167,10 @@ impl<H: Handler> Turn for Host<H> {
 
     fn session_ends(&mut self) -> i32 {
         self.handler.session_ends()
+    }
+
+    fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region {
+        self.handler.point(window, at)
     }
 }
 
