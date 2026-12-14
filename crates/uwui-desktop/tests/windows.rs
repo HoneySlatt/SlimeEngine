@@ -64,7 +64,13 @@
 //!
 //! A program at rest leaves its waits for nothing: Windows counts each thread's cycles on the
 //! processor (`QueryThreadCycleTime`), which reading does not wake. Every thread of the process
-//! counts, the drivers' and the system's with the program's own.
+//! counts, the drivers' and the system's with the program's own. Windows' thread pool ends a worker
+//! that stayed idle for a while, by itself: a watch where nothing ran but such workers that ended
+//! is made again, a whole watch where nothing runs still asked
+//! (`docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md`).
+//! A test that fails names what lay around: each thread that ran or ended by its name and the
+//! module where it started, the modules loaded meanwhile and the foreground; the cursor shown and
+//! the window under it; the window under a dragged title and its thread's state.
 
 #![cfg(windows)]
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
@@ -144,6 +150,9 @@ use common::{ADD, example, traced};
 
 /// How long the program is watched: the quality bar's window of rest.
 const REST: Duration = Duration::from_secs(10);
+/// How many times a watch at rest is made again where Windows' thread pool released idle workers
+/// and nothing else ran: the pool keeps a worker idle for a while after its work, then ends it.
+const POOL_RELEASES: usize = 3;
 /// How long it must stay still before it is watched.
 const STILL: Duration = Duration::from_secs(1);
 /// How long it may take to come to rest: its first frames, on WARP, a GPU of the CPU.
@@ -308,19 +317,29 @@ fn pool_worker_start() -> Option<usize> {
     })
 }
 
-/// Where the thread `tid` started, as the module of `modules` that holds its start and the
-/// offset there, `d3d10warp.dll+0x1a2b0`, or as a worker of Windows' thread pool; `?` where it
-/// cannot be read.
-fn thread_start(tid: u32, modules: &Modules) -> String {
+/// Where the thread `tid` started; none where it cannot be read.
+fn thread_start_address(tid: u32) -> Option<usize> {
     // SAFETY: a thread's id; the handle, if any, is closed below.
     let thread = unsafe { OpenThread(THREAD_QUERY_INFORMATION, 0, tid) };
     if thread.is_null() {
-        return "?".to_owned();
+        return None;
     }
     let start = start_address(thread);
     // SAFETY: the handle opened above.
     unsafe { CloseHandle(thread) };
-    let Some(start) = start else {
+    start
+}
+
+/// Whether the thread `tid` is a worker of Windows' thread pool.
+fn pool_worker(tid: u32) -> bool {
+    thread_start_address(tid).is_some_and(|start| Some(start) == pool_worker_start())
+}
+
+/// Where the thread `tid` started, as the module of `modules` that holds its start and the
+/// offset there, `d3d10warp.dll+0x1a2b0`, or as a worker of Windows' thread pool; `?` where it
+/// cannot be read.
+fn thread_start(tid: u32, modules: &Modules) -> String {
+    let Some(start) = thread_start_address(tid) else {
         return "?".to_owned();
     };
     if Some(start) == pool_worker_start() {
@@ -698,6 +717,16 @@ fn on_screen(window: HWND, at: [f64; 2]) -> [i32; 2] {
     ]
 }
 
+/// What a watch at rest found.
+enum Watched {
+    /// Nothing ran.
+    Still,
+    /// Nothing ran but workers of Windows' thread pool that ended: the threads left.
+    PoolReleased(Threads),
+    /// Something ran: what, and what lay around.
+    Woke(String),
+}
+
 /// An example running, its output's lines as they come.
 struct Example {
     child: Child,
@@ -818,21 +847,65 @@ impl Example {
     }
 
     /// Waits until it settles, then watches it for `REST`: what woke, if anything did.
+    ///
+    /// A watch where nothing ran but workers of Windows' thread pool that ended, released after
+    /// their idle time by the pool itself, is made again, [`POOL_RELEASES`] times at most: a whole
+    /// watch where nothing at all runs is still asked.
     fn at_rest(&self) -> Result<(), String> {
-        let before = self.settled()?;
+        let mut before = self.settled()?;
         println!("at rest: {} threads watched", before.len());
+        for watch in 0..=POOL_RELEASES {
+            match self.watched(&before) {
+                Watched::Still => return Ok(()),
+                Watched::PoolReleased(after) if watch < POOL_RELEASES => {
+                    println!(
+                        "at rest: Windows' pool released {} idle workers, watched again",
+                        before.len() - after.len()
+                    );
+                    before = after;
+                }
+                Watched::PoolReleased(_) => {
+                    return Err(format!(
+                        "Windows' pool released workers within each of {} watches",
+                        POOL_RELEASES + 1
+                    ));
+                }
+                Watched::Woke(error) => return Err(error),
+            }
+        }
+        unreachable!("the last watch returns")
+    }
+
+    /// Watches it for `REST` from `before`, its threads as they were: what woke, if anything did.
+    fn watched(&self, before: &Threads) -> Watched {
         // Read before the watch, so that a thread that ends during it is named.
         let modules_before = modules(self.pid());
         let names: BTreeMap<u32, String> = before
             .keys()
             .map(|&tid| (tid, thread_named(tid, &modules_before)))
             .collect();
+        let pool: Vec<u32> = before
+            .keys()
+            .copied()
+            .filter(|&tid| pool_worker(tid))
+            .collect();
         let foreground_before = foreground();
         let traced_before = self.read_trace().lines().count();
         std::thread::sleep(REST);
         let after = threads(self.pid());
-        if after == before {
-            return Ok(());
+        if after == *before {
+            return Watched::Still;
+        }
+        // Only ended, each a worker of the pool, every other thread still.
+        let pool_released = after
+            .iter()
+            .all(|(tid, cycles)| before.get(tid) == Some(cycles))
+            && before
+                .keys()
+                .filter(|tid| !after.contains_key(tid))
+                .all(|tid| pool.contains(tid));
+        if pool_released {
+            return Watched::PoolReleased(after);
         }
         // The modules loaded and unloaded meanwhile, the foreground before and after: what came
         // from outside the program.
@@ -881,7 +954,7 @@ impl Example {
             .filter(|tid| !after.contains_key(tid))
             .map(|tid| &names[tid])
             .collect();
-        Err(format!(
+        Watched::Woke(format!(
             "it woke in {REST:?}: {woke:?}, threads ended {gone:?}, traced meanwhile {traced:?}, \
              modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
              {foreground_before} then {foreground_after}"
