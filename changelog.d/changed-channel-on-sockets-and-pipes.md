@@ -4,4 +4,4 @@
   token is given in `UWUI_AGENT_TOKEN`, no longer `SLIME_DEV_TOKEN`, and the game announces
   `uwui-agent-channel <address>`. A game on Linux without `XDG_RUNTIME_DIR` does not listen, and
   none listens on macOS yet
-  ([ADR-0321](docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  (ADR-0321).
