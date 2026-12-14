@@ -24,7 +24,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.9a3a2a; next,
     [M6d.9a3a2b](stage-6d.md#m6d9a3a2b--the-channels-transport-in-uwui), of five;
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
-  - Track B, in a worktree: done to M6d.7e2b1; next,
+  - Track B, in a worktree: done to M6d.7e2b1; now
+    [W1](stage-6d.md#w1--the-hosts-windows-job-made-reliable); next,
     [M6d.7e2b2](stage-6d.md#m6d7e2b2--wayland-gives-the-frame-its-margins), M6d.7e2c; M6d.7c3b
     once the Windows virtual machine is back, then M6d.7d.
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
@@ -192,4 +193,4 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 
 ## Known debt
 
-The known debt still open, 238 items, is in [`debt.md`](debt.md).
+The open known debt, 238 items, is in [`debt.md`](debt.md).
