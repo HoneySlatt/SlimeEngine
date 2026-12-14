@@ -18,8 +18,8 @@ pub use gpu::{DrawContext, Error};
 
 use atlas::{Atlas, Placed};
 use canvas::{
-    Canvas, CanvasBox, CanvasGradient, CanvasRenderer, CanvasShadow, CanvasStats, ImageId,
-    ImagePart, ImageQuad, PixelRect,
+    Canvas, CanvasBox, CanvasGradient, CanvasRenderer, CanvasShadow, CanvasStats, CanvasWindow,
+    ImageId, ImagePart, ImageQuad, PixelRect,
 };
 
 /// Draws display lists ([`DisplayList`]) through its canvas ([`CanvasRenderer`]), into targets of
@@ -155,6 +155,25 @@ impl UiRenderer {
         for (index, view) in atlas.views() {
             pages[index] = Some(add_image(view));
         }
+        if let Some(window) = list.window() {
+            let shadow = |shadow: &uwui::display::ShadowPrimitive| CanvasShadow {
+                rect: pixel_rect(window.rect),
+                radii: window.radii,
+                color: shadow.color,
+                offset: shadow.offset,
+                blur: shadow.blur,
+                spread: shadow.spread,
+                covered: true,
+                clip: None,
+            };
+            canvas.draw_window(&CanvasWindow {
+                rect: pixel_rect(window.rect),
+                radii: window.radii,
+                background: window.background,
+                shadows: &[shadow(&window.shadow), shadow(&window.outline)],
+                bounds: pixel_rect(window.bounds),
+            });
+        }
         let mut given = HashMap::new();
         let mut places = places.into_iter();
         let (mut glyphs, mut missing_images) = (0, 0);
@@ -183,6 +202,7 @@ impl UiRenderer {
                     offset: shadow.offset,
                     blur: shadow.blur,
                     spread: shadow.spread,
+                    covered: shadow.covered,
                     clip,
                 }),
                 Primitive::Text(text) => {

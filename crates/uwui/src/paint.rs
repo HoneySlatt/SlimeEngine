@@ -227,6 +227,7 @@ fn box_primitives(
             offset: [along * scale, shadow.offset[1] * scale],
             blur: shadow.blur * scale,
             spread: shadow.spread * scale,
+            covered: paint.background.a >= 1.0,
         }));
     }
     let border = paint.border_width > 0.0 && paint.border.a > 0.0;
@@ -249,19 +250,22 @@ fn box_primitives(
 /// laid out left out; a box that scrolls and a list, their scroll bars after their children, over
 /// them; a layer's backdrop first, over the whole window. Gives how many elements it walked.
 pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize {
-    // A layer's backdrop covers the window, whose size the layer takes, which changes without
-    // drawing the layer again: made at each gathering rather than kept.
+    // A layer's backdrop covers the window's rect, whose size the layer takes, which changes
+    // without drawing the layer again: made at each gathering rather than kept.
     if let Some(node) = ui.node(root)
         && node.layer.is_some()
         && node.style.layout.display != Display::None
         && node.style.paint.backdrop.a > 0.0
     {
-        let [width, height] = ui
-            .laid_out_size(node.drawn_on)
-            .pixels()
-            .map(|side| side as f32);
+        let scale = ui.laid_out_size(node.drawn_on).scale();
+        let window = ui.window_rect(node.drawn_on);
         let backdrop = Primitive::Box(BoxPrimitive {
-            rect: Rect::new(0.0, 0.0, width, height),
+            rect: Rect::new(
+                window.x * scale,
+                window.y * scale,
+                window.width * scale,
+                window.height * scale,
+            ),
             radii: [0.0; 4],
             fill: node.style.paint.backdrop,
             border_width: 0.0,

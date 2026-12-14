@@ -378,13 +378,17 @@ impl Ui {
         let (Some(root), Some(over)) = (root, self.window_root(t)) else {
             return;
         };
-        let surface = self.surface_size(t);
+        let window = self.window_rect(t);
         let rtl = self.root_settings(over).map(|root| root.direction)
             == Some(super::LayoutDirection::RightToLeft);
-        let x = if rtl { MARGIN } else { surface[0] - MARGIN };
+        let x = if rtl {
+            window.x + MARGIN
+        } else {
+            window.x + window.width - MARGIN
+        };
         let place = Place::At {
             over,
-            point: [x, surface[1] - MARGIN],
+            point: [x, window.y + window.height - MARGIN],
         };
         if self.layer_place(root) != Some(place) {
             self.set_layer_place(root, place);

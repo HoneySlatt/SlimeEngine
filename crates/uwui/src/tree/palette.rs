@@ -62,8 +62,9 @@ impl Ui {
         };
         let (mut field, mut list) = (None, None);
         let hint = hint.to_owned();
-        // The window at the size that the frame that lays the palette out reads.
-        let surface = self.coming_size(t).logical();
+        // The content area at the size that the frame that lays the palette out reads.
+        let content = self.content_rect_at(t, self.coming_size(t));
+        let surface = [content.width, content.height];
         self.build(root, 0, |children| {
             let palette = super::Element::container()
                 .style(|s| column(s).width(Dimension::Pixels(WIDTH)))
@@ -140,8 +141,9 @@ impl Ui {
                 .map_or_else(|| command.to_owned(), |each| each.name.clone())
         };
         let title = title.to_owned();
-        // The window at the size that the frame that lays the palette out reads.
-        let surface = self.coming_size(t).logical();
+        // The content area at the size that the frame that lays the palette out reads.
+        let content = self.content_rect_at(t, self.coming_size(t));
+        let surface = [content.width, content.height];
         self.build(root, 0, |children| {
             let sheet = super::Element::container()
                 .style(|s| column(s).width(Dimension::Pixels(WIDTH)))
@@ -215,19 +217,19 @@ impl Ui {
     /// window's content area, below its frame's bar, so that they lie in its middle; none without a window's root.
     fn own_place(&self, t: TargetId) -> Option<Place> {
         let over = self.window_root(t)?;
-        // The window at the size that the frame that lays the palette out reads.
-        let surface = self.coming_size(t).logical();
+        // The content area at the size that the frame that lays the palette out reads.
+        let content = self.content_rect_at(t, self.coming_size(t));
         // Its top start corner, its left or, from right to left, its right.
         let rtl = self.root_settings(over).map(|root| root.direction)
             == Some(super::LayoutDirection::RightToLeft);
         let x = if rtl {
-            ((surface[0] + WIDTH) / 2.0).min(surface[0] - 8.0)
+            ((content.width + WIDTH) / 2.0).min(content.width - 8.0)
         } else {
-            ((surface[0] - WIDTH) / 2.0).max(8.0)
+            ((content.width - WIDTH) / 2.0).max(8.0)
         };
         Some(Place::At {
             over,
-            point: [x, self.content_top(t) + TOP],
+            point: [content.x + x, content.y + TOP],
         })
     }
 

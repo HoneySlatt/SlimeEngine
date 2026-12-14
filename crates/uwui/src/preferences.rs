@@ -1,5 +1,7 @@
 //! What the user chose over every look, which the interface applies to what it styles: the size of
-//! text and less motion (`docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md`).
+//! text and less motion (`docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md`),
+//! and less transparency, which the window's frame reads
+//! (`docs/adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
 //!
 //! [`Ui::set_preferences`](crate::tree::Ui::set_preferences) is the host's API's door for them: a
 //! host gives the system's through it, and a program its user's choice, which comes before the
@@ -10,7 +12,8 @@
 //! look's themes, which reach what code writes by the themes' names only, so that a length or a
 //! colour that code writes as a number stays the author's.
 
-/// What the user chose over every look: the size of text, and whether transitions end at once.
+/// What the user chose over every look: the size of text, whether transitions end at once, and
+/// whether windows' frames are solid.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Preferences {
     /// How large each text is drawn, against the size that its style gives.
@@ -18,6 +21,12 @@ pub struct Preferences {
     /// Whether the user asked for less motion: transitions end at once, those under way included,
     /// as `prefers-reduced-motion` asks of a web page.
     pub reduced_motion: bool,
+    /// Whether the user asked for less transparency: the windows' frames are solid, without
+    /// margins, shadow or rounded corners, as `prefers-reduced-transparency` asks of a web page.
+    /// Only the program sets it until the reader of the system's preferences comes, at uwui's
+    /// first stage
+    /// (`docs/adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
+    pub reduced_transparency: bool,
 }
 
 /// The size of text that the user chose, a curve from the size that a style gives a text to the

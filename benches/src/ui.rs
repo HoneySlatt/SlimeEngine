@@ -427,6 +427,7 @@ pub fn menu(context: &mut Context) -> Result<Vec<Row>, String> {
                     offset: [0.0, 8.0 * scale],
                     blur: 24.0 * scale,
                     spread: 0.0,
+                    covered: false,
                 },
                 None,
             );

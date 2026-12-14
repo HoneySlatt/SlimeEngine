@@ -4,18 +4,27 @@
 //! buttons, as the window's states leave them; what a press on it asks of the platform, a move
 //! past the drag's threshold, a double click, a secondary click, an edge, each button; the frame
 //! working while a modal root is open, taking no focus, never the window's root; and the cursor
-//! over its edges.
+//! over its edges. With margins
+//! (`docs/adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`):
+//! the window's shape from the frame's tokens and its states; the program's roots, its layers, its
+//! notifications and a dialog's backdrop within the window; edges in the margins, points beyond
+//! them through, a modal root open too; and the window drawn first in the display list.
 
+use slime_color::LinearColor;
 use slime_input::{
     ButtonState, CursorShape, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer, PointerId,
 };
+use uwui::Rect;
 use uwui::action::ActionKind;
+use uwui::display::Primitive;
 use uwui::host::{
-    BAR_HEIGHT, Edge, Event, Input, Outputs, PointKind, TargetId, TargetSize, Tiled, WindowButton,
-    WindowFrame, WindowRequest,
+    BAR_HEIGHT, Edge, Event, Input, Margins, Outputs, PointKind, TargetId, TargetSize, Tiled,
+    WINDOW_TOKENS, WindowButton, WindowFrame, WindowRequest,
 };
+use uwui::preferences::Preferences;
 use uwui::style::{Dimension, FlexDirection};
 use uwui::text::Fonts;
+use uwui::theme::Theme;
 use uwui::time::{EventTime, Instant};
 use uwui::tree::{
     Along, Element, ElementId, Layer, LayoutDirection, Notification, NotificationKind, Place,
@@ -50,6 +59,14 @@ fn framed(frame: WindowFrame) -> (Ui, ElementId) {
     ui.set_window_frame(MAIN, Some(frame));
     ui.frame(MAIN);
     (ui, root)
+}
+
+/// The frame of an active window titled `title`, solid: no margins, its edges a band of the
+/// window's own pixels.
+fn solid(title: &str) -> WindowFrame {
+    let mut frame = WindowFrame::new(title);
+    frame.solid = true;
+    frame
 }
 
 /// The tests' time, `millis` after the interface's start.
@@ -100,7 +117,7 @@ fn middle(ui: &Ui, path: &str) -> [f32; 2] {
 
 #[test]
 fn the_programs_roots_lie_below_the_bar_which_takes_the_frames_points() {
-    let (mut ui, root) = framed(WindowFrame::new("A title"));
+    let (mut ui, root) = framed(solid("A title"));
     let rect = ui.rect(root).expect("laid out");
     let bar = BAR_HEIGHT;
     assert_eq!((rect.y, rect.height), (bar, HEIGHT - bar));
@@ -151,7 +168,7 @@ fn the_programs_roots_lie_below_the_bar_which_takes_the_frames_points() {
 
 #[test]
 fn a_maximized_window_has_no_edges_a_tiled_side_none_and_a_full_screen_no_bar() {
-    let mut maximized = WindowFrame::new("t");
+    let mut maximized = solid("t");
     maximized.maximized = true;
     let (ui, _) = framed(maximized);
     assert_eq!(ui.point_kind(MAIN, 1.0, 300.0), PointKind::Through);
@@ -159,7 +176,7 @@ fn a_maximized_window_has_no_edges_a_tiled_side_none_and_a_full_screen_no_bar() 
     assert!(ui.element_by_path("window-frame/bar/restore").is_some());
     assert!(ui.element_by_path("window-frame/bar/maximize").is_none());
 
-    let mut tiled = WindowFrame::new("t");
+    let mut tiled = solid("t");
     tiled.tiled = Tiled {
         left: true,
         top: true,
@@ -174,7 +191,7 @@ fn a_maximized_window_has_no_edges_a_tiled_side_none_and_a_full_screen_no_bar() 
         PointKind::Edge(Edge::Right)
     );
 
-    let mut full = WindowFrame::new("t");
+    let mut full = solid("t");
     full.fullscreen = true;
     let (ui, root) = framed(full);
     assert_eq!(ui.rect(root).expect("laid out").y, 0.0);
@@ -184,7 +201,7 @@ fn a_maximized_window_has_no_edges_a_tiled_side_none_and_a_full_screen_no_bar() 
 
 #[test]
 fn the_buttons_follow_what_the_platform_allows() {
-    let mut frame = WindowFrame::new("t");
+    let mut frame = solid("t");
     frame.minimize = false;
     frame.maximize = false;
     let (ui, _) = framed(frame);
@@ -195,7 +212,7 @@ fn the_buttons_follow_what_the_platform_allows() {
 
 #[test]
 fn a_drag_on_the_caption_past_the_threshold_asks_a_move() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     move_to(&mut ui, 0, [300.0, 10.0]);
     assert!(button(&mut ui, 0, MouseButton::Left, ButtonState::Pressed));
     move_to(&mut ui, 5, [301.0, 11.0]);
@@ -221,7 +238,7 @@ fn a_drag_on_the_caption_past_the_threshold_asks_a_move() {
 
 #[test]
 fn a_double_click_on_the_caption_maximizes_and_restores() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     click(&mut ui, 0, MouseButton::Left, [300.0, 10.0]);
     assert_eq!(requests(&mut ui), []);
     click(&mut ui, 200, MouseButton::Left, [301.0, 10.0]);
@@ -233,7 +250,7 @@ fn a_double_click_on_the_caption_maximizes_and_restores() {
     click(&mut ui, 1_000, MouseButton::Left, [301.0, 10.0]);
     assert_eq!(requests(&mut ui), []);
 
-    let mut maximized = WindowFrame::new("t");
+    let mut maximized = solid("t");
     maximized.maximized = true;
     ui.set_window_frame(MAIN, Some(maximized));
     ui.frame(MAIN);
@@ -241,7 +258,7 @@ fn a_double_click_on_the_caption_maximizes_and_restores() {
     click(&mut ui, 2_100, MouseButton::Left, [300.0, 10.0]);
     assert_eq!(requests(&mut ui), [WindowRequest::Restore]);
 
-    let mut fixed = WindowFrame::new("t");
+    let mut fixed = solid("t");
     fixed.maximize = false;
     ui.set_window_frame(MAIN, Some(fixed));
     ui.frame(MAIN);
@@ -256,7 +273,7 @@ fn a_double_click_on_the_caption_maximizes_and_restores() {
 
 #[test]
 fn a_secondary_click_on_the_caption_asks_the_menu_and_a_press_on_an_edge_a_resize() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     move_to(&mut ui, 0, [300.0, 10.0]);
     assert!(button(&mut ui, 0, MouseButton::Right, ButtonState::Pressed));
     assert_eq!(
@@ -282,7 +299,7 @@ fn a_secondary_click_on_the_caption_asks_the_menu_and_a_press_on_an_edge_a_resiz
         }]
     );
 
-    let mut menuless = WindowFrame::new("t");
+    let mut menuless = solid("t");
     menuless.menu = false;
     ui.set_window_frame(MAIN, Some(menuless));
     move_to(&mut ui, 20, [300.0, 10.0]);
@@ -301,7 +318,7 @@ fn a_secondary_click_on_the_caption_asks_the_menu_and_a_press_on_an_edge_a_resiz
 
 #[test]
 fn each_button_asks_what_it_shows_on_its_release_over_it() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     for (path, asked) in [
         ("window-frame/bar/minimize", WindowRequest::Minimize),
         ("window-frame/bar/maximize", WindowRequest::Maximize),
@@ -329,7 +346,7 @@ fn each_button_asks_what_it_shows_on_its_release_over_it() {
     ));
     assert_eq!(requests(&mut ui), []);
     // A maximized window's button restores it.
-    let mut maximized = WindowFrame::new("t");
+    let mut maximized = solid("t");
     maximized.maximized = true;
     ui.set_window_frame(MAIN, Some(maximized));
     ui.frame(MAIN);
@@ -340,7 +357,7 @@ fn each_button_asks_what_it_shows_on_its_release_over_it() {
 
 #[test]
 fn the_frame_works_under_a_modal_root_takes_no_focus_and_is_not_the_windows_root() {
-    let (mut ui, root) = framed(WindowFrame::new("t"));
+    let (mut ui, root) = framed(solid("t"));
     let field = ui.element_by_path("window/field").expect("the field");
     ui.set_focus(Some(field));
     // A press on a button of the bar leaves the focus where it was.
@@ -384,7 +401,7 @@ fn the_frame_works_under_a_modal_root_takes_no_focus_and_is_not_the_windows_root
 
 #[test]
 fn a_layer_over_the_bar_takes_its_points() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     // A layer above the field, at the content's top, lies over the bar.
     let field = ui.element_by_path("window/field").expect("the field");
     let layer = Layer {
@@ -407,7 +424,7 @@ fn a_layer_over_the_bar_takes_its_points() {
 
 #[test]
 fn the_cursor_shows_each_edges_arrows() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     for (point, shape) in [
         ([1.0, 300.0], CursorShape::ResizeHorizontal),
         ([300.0, HEIGHT - 1.0], CursorShape::ResizeVertical),
@@ -424,16 +441,16 @@ fn the_cursor_shows_each_edges_arrows() {
 
 #[test]
 fn a_removed_target_forgets_its_frame() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     let other = TargetId(4);
     ui.set_target_size(other, TargetSize::new([400, 300], 1.0).expect("a size"));
     let _ = ui.add_root("other", RootSettings::on(other), |s| s);
-    ui.set_window_frame(other, Some(WindowFrame::new("other")));
+    ui.set_window_frame(other, Some(solid("other")));
     ui.frame(other);
     assert_eq!(ui.point_kind(other, 200.0, 10.0), PointKind::Caption);
     ui.remove_target(other);
     assert_eq!(ui.point_kind(other, 200.0, 10.0), PointKind::Through);
-    ui.set_window_frame(other, Some(WindowFrame::new("other")));
+    ui.set_window_frame(other, Some(solid("other")));
     assert_eq!(ui.point_kind(MAIN, 300.0, 10.0), PointKind::Caption);
 }
 
@@ -455,7 +472,7 @@ fn labelled(direction: LayoutDirection) -> Ui {
     ui.build(root, 1, |children| {
         children.add("text", Element::label("Nothing takes the focus"), |_| {});
     });
-    ui.set_window_frame(MAIN, Some(WindowFrame::new("t")));
+    ui.set_window_frame(MAIN, Some(solid("t")));
     ui.frame(MAIN);
     ui
 }
@@ -503,7 +520,7 @@ fn the_buttons_lie_at_the_bars_start_from_right_to_left() {
 
 #[test]
 fn a_modal_layer_over_the_bar_takes_the_points_of_its_box() {
-    let (mut ui, root) = framed(WindowFrame::new("t"));
+    let (mut ui, root) = framed(solid("t"));
     let layer = Layer {
         place: Place::Floating {
             over: root,
@@ -548,7 +565,7 @@ fn the_notifications_lie_below_the_bar() {
     let mut ui = Ui::new(fonts);
     ui.set_target_size(MAIN, TargetSize::new([480, 200], 1.0).expect("a size"));
     let _ = ui.add_root("window", RootSettings::on(MAIN), |s| s);
-    ui.set_window_frame(MAIN, Some(WindowFrame::new("t")));
+    ui.set_window_frame(MAIN, Some(solid("t")));
     for number in 0..5 {
         ui.notify(Notification {
             kind: NotificationKind::Information,
@@ -567,7 +584,7 @@ fn the_notifications_lie_below_the_bar() {
 
 #[test]
 fn a_secondary_press_on_a_button_asks_nothing_of_anyone() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     let close = middle(&ui, "window-frame/bar/close");
     click(&mut ui, 0, MouseButton::Right, close);
     assert_eq!(requests(&mut ui), []);
@@ -581,7 +598,7 @@ fn a_secondary_press_on_a_button_asks_nothing_of_anyone() {
 
 #[test]
 fn a_press_elsewhere_ends_a_double_click() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     click(&mut ui, 0, MouseButton::Left, [300.0, 10.0]);
     move_to(&mut ui, 50, [400.0, 300.0]);
     let _ = button(&mut ui, 50, MouseButton::Left, ButtonState::Pressed);
@@ -592,7 +609,7 @@ fn a_press_elsewhere_ends_a_double_click() {
 
 #[test]
 fn a_finger_on_the_caption_moves_the_window_with_it() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     let finger = Pointer::finger(PointerId(3));
     for input in [
         Input::PointerMoved {
@@ -618,10 +635,244 @@ fn a_finger_on_the_caption_moves_the_window_with_it() {
 
 #[test]
 fn a_frame_removed_by_the_program_is_made_again() {
-    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (mut ui, _) = framed(solid("t"));
     let frame = ui.element_by_path("window-frame").expect("the frame");
     ui.remove(frame);
-    ui.set_window_frame(MAIN, Some(WindowFrame::new("t")));
+    ui.set_window_frame(MAIN, Some(solid("t")));
     ui.frame(MAIN);
     assert_eq!(ui.point_kind(MAIN, 300.0, 10.0), PointKind::Caption);
+}
+
+/// The margins that the frame's tokens give at their fallbacks: a blur of 16, which the canvas
+/// draws one and a half times as far, 24 pixels, 2 pixels down.
+const FALLBACK: Margins = Margins {
+    top: 22,
+    bottom: 26,
+    left: 24,
+    right: 24,
+};
+
+#[test]
+fn the_frames_tokens_and_the_windows_states_give_its_shape() {
+    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let shape = ui.window_shape(MAIN).expect("a frame");
+    assert_eq!(shape.margins, FALLBACK);
+    assert_eq!(shape.radii, [12.0; 4]);
+    assert!(shape.translucent());
+    // A tiled left side has no margin, nor its corners a radius.
+    let mut tiled = WindowFrame::new("t");
+    tiled.tiled = Tiled {
+        left: true,
+        ..Tiled::default()
+    };
+    ui.set_window_frame(MAIN, Some(tiled));
+    let shape = ui.window_shape(MAIN).expect("a frame");
+    assert_eq!(
+        shape.margins,
+        Margins {
+            left: 0,
+            ..FALLBACK
+        }
+    );
+    assert_eq!(shape.radii, [0.0, 12.0, 12.0, 0.0]);
+    // Maximized, fullscreen, solid, or under less transparency: none.
+    let mut maximized = WindowFrame::new("t");
+    maximized.maximized = true;
+    let mut full = WindowFrame::new("t");
+    full.fullscreen = true;
+    for frame in [maximized, full, solid("t")] {
+        ui.set_window_frame(MAIN, Some(frame));
+        let shape = ui.window_shape(MAIN).expect("a frame");
+        assert!(!shape.translucent(), "{shape:?}");
+    }
+    ui.set_window_frame(MAIN, Some(WindowFrame::new("t")));
+    ui.set_preferences(Preferences {
+        reduced_transparency: true,
+        ..Preferences::default()
+    });
+    assert!(!ui.window_shape(MAIN).expect("a frame").translucent());
+    ui.set_preferences(Preferences::default());
+    assert_eq!(ui.window_shape(MAIN).expect("a frame").margins, FALLBACK);
+    // The look's tokens, once declared: a blur of 8 holds within the edges' reach, 12.
+    ui.declare_tokens(&WINDOW_TOKENS).expect("declared");
+    let theme = Theme::from_text(
+        "frame.theme.kdl",
+        "version 1\nlength { window_shadow_blur 8; window_shadow_y 0; window_radius 6 }\n",
+    );
+    ui.set_style(&[], &[theme]).expect("a theme");
+    let shape = ui.window_shape(MAIN).expect("a frame");
+    assert_eq!(
+        shape.margins,
+        Margins {
+            top: 12,
+            bottom: 12,
+            left: 12,
+            right: 12
+        }
+    );
+    assert_eq!(shape.radii, [6.0; 4]);
+}
+
+#[test]
+fn the_programs_roots_layers_and_notifications_lie_within_the_window() {
+    let (mut ui, root) = framed(WindowFrame::new("t"));
+    ui.frame(MAIN);
+    let (left, top) = (FALLBACK.left as f32, FALLBACK.top as f32);
+    let window = Rect::new(
+        left,
+        top,
+        WIDTH - left - FALLBACK.right as f32,
+        HEIGHT - top - FALLBACK.bottom as f32,
+    );
+    // The program's root below the bar, within the window.
+    let rect = ui.rect(root).expect("laid out");
+    assert_eq!(
+        rect,
+        Rect::new(
+            window.x,
+            window.y + BAR_HEIGHT,
+            window.width,
+            window.height - BAR_HEIGHT
+        )
+    );
+    // The bar at the window's top.
+    let bar = ui
+        .element_by_path("window-frame/bar")
+        .and_then(|bar| ui.rect(bar))
+        .expect("the bar");
+    assert_eq!(
+        (bar.x, bar.y, bar.width),
+        (window.x, window.y, window.width)
+    );
+    // A menu at the window's bottom right turns back within it; notifications there too.
+    let layer = Layer {
+        place: Place::At {
+            over: root,
+            point: [WIDTH - 30.0, HEIGHT - 30.0],
+        },
+        modal: true,
+        dismiss: false,
+    };
+    let menu = ui.open_layer("menu", layer, |s| {
+        s.width(Dimension::Pixels(200.0))
+            .height(Dimension::Pixels(100.0))
+    });
+    ui.notify(Notification {
+        kind: NotificationKind::Information,
+        text: "Saved".to_owned(),
+        ..Notification::default()
+    });
+    ui.frame(MAIN);
+    ui.frame(MAIN);
+    let within = |rect: Rect| {
+        rect.x >= window.x
+            && rect.y >= window.y
+            && rect.x + rect.width <= window.x + window.width
+            && rect.y + rect.height <= window.y + window.height
+    };
+    let menu = ui.rect(menu).expect("laid out");
+    assert!(within(menu), "{menu:?}");
+    let notices = ui
+        .element_by_path("notifications")
+        .and_then(|stack| ui.rect(stack))
+        .expect("the notifications");
+    assert!(within(notices), "{notices:?}");
+    // The modal menu's backdrop covers the window, not its margins.
+    let (list, _) = ui.frame(MAIN);
+    let drawn = list.window().expect("the window drawn first");
+    assert_eq!(drawn.rect, window);
+    for item in list.items() {
+        if let Primitive::Box(shape) = &item.primitive
+            && shape.rect.width >= window.width
+        {
+            assert!(within(shape.rect), "{:?}", shape.rect);
+        }
+    }
+}
+
+#[test]
+fn edges_lie_in_the_margins_and_beyond_their_reach_points_pass_through() {
+    let (mut ui, root) = framed(WindowFrame::new("t"));
+    let (left, top) = (FALLBACK.left as f32, FALLBACK.top as f32);
+    let (right, bottom) = (
+        WIDTH - FALLBACK.right as f32,
+        HEIGHT - FALLBACK.bottom as f32,
+    );
+    for (point, kind) in [
+        ([left - 6.0, 300.0], PointKind::Edge(Edge::Left)),
+        ([right + 11.0, 300.0], PointKind::Edge(Edge::Right)),
+        ([300.0, top - 1.0], PointKind::Edge(Edge::Top)),
+        ([300.0, bottom + 5.0], PointKind::Edge(Edge::Bottom)),
+        ([left - 4.0, top - 4.0], PointKind::Edge(Edge::TopLeft)),
+        ([left + 20.0, top - 4.0], PointKind::Edge(Edge::TopLeft)),
+        (
+            [right + 4.0, bottom - 20.0],
+            PointKind::Edge(Edge::BottomRight),
+        ),
+        // Beyond the edges' reach, 12 pixels: the shadow lets the pointer through.
+        ([left - 13.0, 300.0], PointKind::Through),
+        ([2.0, 2.0], PointKind::Through),
+        // Inside the window, no band of its own pixels: the bar, the program's field.
+        ([left + 1.0, 300.0], PointKind::Through),
+        ([300.0, top + 2.0], PointKind::Caption),
+    ] {
+        assert_eq!(ui.point_kind(MAIN, point[0], point[1]), kind, "{point:?}");
+    }
+    // A press in the margin, on an edge, resizes.
+    move_to(&mut ui, 0, [left - 6.0, 300.0]);
+    assert!(button(&mut ui, 0, MouseButton::Left, ButtonState::Pressed));
+    assert_eq!(
+        requests(&mut ui),
+        [WindowRequest::Resize {
+            pointer: Pointer::MOUSE,
+            edge: Edge::Left
+        }]
+    );
+    // A modal root open makes every point of the window the interface's, but not the margins.
+    let layer = Layer {
+        place: Place::At {
+            over: root,
+            point: [200.0, 200.0],
+        },
+        modal: true,
+        dismiss: false,
+    };
+    let _ = ui.open_layer("dialog", layer, |s| {
+        s.width(Dimension::Pixels(100.0))
+            .height(Dimension::Pixels(50.0))
+    });
+    ui.frame(MAIN);
+    assert_eq!(ui.point_kind(MAIN, left + 1.0, 400.0), PointKind::Interface);
+    assert_eq!(ui.point_kind(MAIN, 2.0, 2.0), PointKind::Through);
+    assert_eq!(
+        ui.point_kind(MAIN, left - 6.0, 300.0),
+        PointKind::Edge(Edge::Left)
+    );
+}
+
+#[test]
+fn the_window_is_drawn_first_its_shadow_lighter_while_inactive() {
+    let (mut ui, _) = framed(WindowFrame::new("t"));
+    let (list, _) = ui.frame(MAIN);
+    let drawn = *list.window().expect("the window drawn first");
+    assert_eq!(drawn.bounds, Rect::new(0.0, 0.0, WIDTH, HEIGHT));
+    assert_eq!(drawn.radii, [12.0; 4]);
+    assert_eq!(drawn.shadow.blur, 16.0);
+    assert_eq!(drawn.shadow.offset, [0.0, 2.0]);
+    assert_eq!(drawn.background.a, 1.0);
+    let mut inactive = WindowFrame::new("t");
+    inactive.active = false;
+    ui.set_window_frame(MAIN, Some(inactive));
+    let (list, _) = ui.frame(MAIN);
+    let dimmed = list.window().expect("drawn").shadow.color;
+    assert_eq!(dimmed.a, drawn.shadow.color.a * 0.5);
+    // Its margins stay: the window never moves as the focus comes and goes.
+    assert_eq!(ui.window_shape(MAIN).expect("a frame").margins, FALLBACK);
+    // A solid frame's window fills the image, cleared with its color, without a shadow's room.
+    ui.set_window_frame(MAIN, Some(solid("t")));
+    let (list, _) = ui.frame(MAIN);
+    let drawn = list.window().expect("drawn");
+    assert_eq!(drawn.rect, Rect::new(0.0, 0.0, WIDTH, HEIGHT));
+    assert_eq!(drawn.radii, [0.0; 4]);
+    let _: LinearColor = drawn.background;
 }

@@ -810,8 +810,8 @@ impl Dock {
         let window = ui
             .root_settings(slot)
             .map_or([f32::INFINITY; 2], |settings| {
-                let [width, height] = ui.coming_size(settings.target).logical();
-                [width, height - ui.content_top(settings.target)]
+                let content = ui.content_rect_at(settings.target, ui.coming_size(settings.target));
+                [content.width, content.height]
             });
         for floating in open {
             if self.layers.contains_key(&floating.panel) {
