@@ -1,7 +1,8 @@
 //! uwui's platform layer on Windows, on Win32 through `windows-sys`
 //! (`docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md`,
 //! `docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md`,
-//! `docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md`).
+//! `docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md`,
+//! `docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md`).
 //!
 //! - *The windows* (`window`): each a top-level window of the layer's class, aware of each display's
 //!   scale (per-monitor awareness, its second version), opened at its logical size times its
@@ -39,9 +40,9 @@
 //!   host itself, through the core's [`Turn`], at any message of any of its windows: every window
 //!   draws during a drag of one. A turn that a message of the layer's own threads asks waits, on a
 //!   timer, while input waits: Windows reads posted messages first, and turns longer than a
-//!   refresh would keep the modal loop from reading the mouse. A panic in a procedure is held, the modal loops ended, and the
-//!   panic resumed once the layer's wait has it back; while it is held, no modal loop turns the
-//!   host. A window that the host closes is destroyed at once, from within its own modal loop too,
+//!   refresh would keep the modal loop from reading the mouse. A panic in a procedure is held, the
+//!   modal loops ended, and the panic resumed once the layer's wait has it back; while it is held,
+//!   no modal loop turns the host. A window that the host closes is destroyed at once, from within its own modal loop too,
 //!   that loop ended first: each procedure holds its window's state for the call.
 //! - *The frames' signal*: the vertical blank of the display that holds each window, one thread for
 //!   each display in use (`signal`). Windows tells no image's time to this layer yet: the host
@@ -246,6 +247,8 @@ struct Run {
     modal: RefCell<Vec<(HWND, Modal)>>,
     /// Whether the host's turn runs, which a procedure must not turn again.
     turning: Cell<bool>,
+    /// Whether a turn within a modal loop waits for the timer that comes once input is read.
+    put_off: Cell<bool>,
     /// A turn from within a modal loop ended the run.
     ended: Cell<bool>,
     /// A panic in a procedure, resumed once the layer has its thread back.
@@ -280,6 +283,7 @@ impl Run {
             host: Cell::new(None),
             modal: RefCell::default(),
             turning: Cell::new(false),
+            put_off: Cell::new(false),
             ended: Cell::new(false),
             panic: RefCell::new(None),
         }
@@ -660,17 +664,24 @@ impl Run {
     /// posted as it ends, would keep a modal loop from ever reading the mouse, a window dragged by
     /// its title never moving. The turn is then put off to a timer, whose message Windows makes
     /// only once the queue holds no input; the modal loop's moves of a window, which Windows sends
-    /// as it reads the input, turn the host meanwhile.
+    /// as it reads the input, turn the host meanwhile. A timer already armed is left to come, as
+    /// one armed again would start its wait over; where none can be armed, the turn comes now.
     fn turn_within_after_input(self: &Rc<Self>, hwnd: HWND, message: u32, wparam: WPARAM) {
         if message == WM_TIMER && wparam == PUT_OFF {
             // SAFETY: the timer that this function set on the live window of messages.
             unsafe { KillTimer(hwnd, PUT_OFF) };
+            self.put_off.set(false);
         }
         if self.in_modal() && (self.pending.get() || self.due()) && input_waits() {
-            // SAFETY: the live window of messages, of this thread; a timer of the same id set
-            // again replaces it.
-            unsafe { SetTimer(hwnd, PUT_OFF, USER_TIMER_MINIMUM, None) };
-            return;
+            if self.put_off.get() {
+                return;
+            }
+            // SAFETY: the live window of messages, of this thread, whose procedure kills the timer
+            // as it comes; its destruction destroys it too.
+            if unsafe { SetTimer(hwnd, PUT_OFF, USER_TIMER_MINIMUM, None) } != 0 {
+                self.put_off.set(true);
+                return;
+            }
         }
         self.turn_within();
     }
@@ -995,7 +1006,9 @@ unsafe extern "system" fn procedure(
 
 /// Whether input waits in the thread's queue: the mouse's, the keyboard's, a touch's or a pen's.
 fn input_waits() -> bool {
-    // SAFETY: a plain read of this thread's queue; its high word, what the queue holds now.
+    // SAFETY: a call without pointers on this thread's queue. It marks the input there as seen,
+    // which keeps no wait from ending: the layer's waits ask `MWMO_INPUTAVAILABLE`, which ends on
+    // input seen too, and Win32's modal loops read their queue before they wait.
     let status = unsafe { GetQueueStatus(QS_INPUT | QS_POINTER | QS_TOUCH) };
     status >> 16 != 0
 }
@@ -1814,6 +1827,27 @@ mod tests {
         let lent: NonNull<dyn Turn> = NonNull::<Host>::from(host);
         run.host.set(Some(lent));
         (run, window)
+    }
+
+    #[test]
+    fn a_turn_within_a_modal_loop_comes_at_once_where_no_input_waits() {
+        let turns = Rc::new(Cell::new(0));
+        let mut host = Host {
+            turns: Rc::clone(&turns),
+            ends: Rc::new(Cell::new(0)),
+            panics: false,
+        };
+        let (run, _window) = in_a_modal_loop(&mut host);
+        // The test's thread holds no input: a wake, as the layer's threads post it, turns the
+        // host at once, as the timer of a turn put off does, which it then forgets.
+        assert!(!input_waits());
+        run.turn_within_after_input(std::ptr::null_mut(), WAKE, 0);
+        assert_eq!(turns.get(), 1);
+        run.pending.set(true);
+        run.put_off.set(true);
+        run.turn_within_after_input(std::ptr::null_mut(), WM_TIMER, PUT_OFF);
+        assert_eq!(turns.get(), 2);
+        assert!(!run.put_off.get());
     }
 
     #[test]

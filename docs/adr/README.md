@@ -268,7 +268,7 @@ the ADR linking to it.
 | [0182](0182-the-engine-under-mit-or-apache-2-0.md) | The engine under MIT OR Apache-2.0 | Superseded by 0214 for the engine; amends 0006 and 0181 |
 | [0183](0183-uwuis-logo.md) | uwui's logo | Accepted |
 | [0184](0184-the-engines-logo.md) | The engine's logo | Accepted |
-| [0185](0185-rest-checked-in-ci.md) | Rest, checked in CI | Accepted; superseded in part by 0321; amends 0021, 0156 and 0175; amended by 0195 |
+| [0185](0185-rest-checked-in-ci.md) | Rest, checked in CI | Accepted; superseded in part by 0321 and 0329; amends 0021, 0156 and 0175; amended by 0195 |
 | [0186](0186-counters-and-ratios-in-ci.md) | Counters and ratios in CI | Accepted; amends 0005, 0104 and 0175; amended by 0189 |
 | [0187](0187-a-hidden-window-at-rest.md) | A hidden window at rest | Accepted; superseded in part by 0321; amends 0021; amended by 0227, 0264 and 0271 |
 | [0188](0188-a-light-check-for-documentation.md) | A light check for documentation | Accepted; amends 0007 |
@@ -412,4 +412,4 @@ the ADR linking to it.
 | [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) | uwui's bar in a frame of its own, the kinds of a point; M6d.7e2 cut in three | Accepted; supersedes in part 0249, 0255, 0256, 0264, 0268 and 0324; superseded in part by 0328 |
 | [0327](0327-yunas-build-kept-in-cis-cache-an-exception-to-adr-0228.md) | Yuna's build kept in CI's cache, an exception to ADR-0228 | Accepted; amends 0228 |
 | [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md) | The frame's shape decided by uwui, four rounded corners, a solid frame; M6d.7e2b cut in two | Accepted; supersedes in part 0137, 0237, 0243 and 0326 |
-| [0329](0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md) | The host's Windows job made reliable: a pool's release watched again, turns within a drag yield to input | Accepted |
+| [0329](0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md) | The host's Windows job made reliable: a pool's release watched again, turns within a drag yield to input | Accepted; supersedes in part 0185 |

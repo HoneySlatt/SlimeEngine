@@ -38,6 +38,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   `a_subscription_cancelled_before_its_answer_is_answered_so_and_starts_nothing` failed twice in a row on `feeb792`, then passed on `e3ba654`, the same binary passing on `b1bd343`: the cancel of a subscription was not seen in ten seconds.
   The test sees the cancel only while the connection's writer, blocked by an answer of 32 MiB that the tool does not read, has not taken the subscription; if the system lets the writer write it whole, the writer takes the subscription at once, and the cancel is gone before the test looks. Not confirmed.
   Its failure now says the bytes unwritten, the items to write and the cancels: 0 bytes unwritten confirms it, and the test then needs a writer held otherwise than by the system's buffers.
+  It failed so on 2026-12-14, on M6d.7e2b1's run of `d91d25a8`: "0 bytes unwritten, 0 items to write, cancels {}, the connection open", which confirms it.
   Followed at the next failure, by track A, whose milestone in progress takes it.
 - **`slime-mcp`'s connections to a program cannot be cancelled while they wait for its welcome** ([ADR-0274](adr/0274-the-engines-families-typed-on-the-cores-way-a-family-not-served-refused-as-it-is-sent-m6d9a2b-cut-in-two.md)).
   `slime_channel::Client::connect` waits up to 600 s for the program's welcome, its answers' time, and nothing cancels it; three of the server's connects take it: `start_game`'s, `drive_played_game`'s, and the one that replaces a connection broken.
@@ -197,16 +198,16 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   wgpu's surface stands on the layer's raw handles. The layer's side is tested: every layer runs through `crates/uwui-windowing/src/running.rs`, whose tests on a fake platform find each window told closing before it is destroyed, those that the host closes during the run and those left as it ends, and the handler dropped before the windows, a panic's unwinding included.
   The host's side, a window's surface dropped in `closing` and the device with the last (`crates/uwui-desktop/src/host.rs`), fails no unit test if it changes: no test drives the host on a fake platform, whose windows the layer keeps private. The `rest` test that closes a window while another goes on runs it in each compositor of the series and under Xvfb, without telling the order apart.
   Followed at uwui's first stage, if a host on a fake layer is wanted.
-- **The cursor over a button was once not the arrow on CI's Windows runner** ([ADR-0329](adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md)).
+- **The cursor over a button was twice not the arrow on CI's Windows runner** ([ADR-0329](adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md)).
   On 2026-12-14, on a slow runner, `the_application_rests_wakes_for_the_mouse_and_closes_when_asked`
   (`crates/uwui-desktop/tests/windows.rs`) found another cursor than the arrow over *Add* for 2 s,
-  after the hover drew; its cause is not known. The other failures of the job then had theirs
-  found and fixed at W1. The test now names the cursor shown and the window under it.
-  Followed at the next failure of that test, from what it tells.
-- **A test of `slime-channel` failed once on CI's Windows runner.**
-  On 2026-12-14, `windows (tests)` failed at `a_subscription_cancelled_before_its_answer_is_answered_so_and_starts_nothing`
-  on M6d.7e2b1's run of `d91d25a8`, then passed when run again; its cause is not known.
-  Followed at the next failure of that test.
+  after the hover drew, outside any modal loop; its cause is not known.
+  On M6d.7e1a's run of `3491c40a`, `the_application_draws_while_the_person_resizes_its_window_down_to_its_smallest`
+  found the cursor still Windows' own after the border: a resize's modal loop starved of the
+  button's release, as the drag's was of the mouse's moves, would leave it so, which W1's fix
+  would cover; not confirmed.
+  Both tests now name the cursor shown and the window under it. Followed at the next failure of
+  either, from what it tells.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
   Each window's swap chain holds its images: the memory of several windows at 4K, and the turns and wakes of ten windows that move, are not measured; the quality bar sets no figure for them.

@@ -1,6 +1,7 @@
 # 0329. The host's Windows job made reliable: a pool's release watched again, turns within a drag yield to input
 
-- Status: Accepted
+- Status: Accepted; supersedes in part [0185](0185-rest-checked-in-ci.md) (what counts on
+  Windows: a worker of Windows' thread pool that ends)
 - Date: 2026-12-14
 
 ## Context
@@ -10,12 +11,12 @@ presented by WARP, Direct3D 12 on the processor. From 2026-12-13 it failed at mo
 different test each time, the others passing; on 2026-12-14 it failed at each of its five runs on
 `main`. The runner's image was the same at the runs that passed and those that failed, and so was
 the code that Windows runs: the causes were in the tests and the layer, shown more often as tests
-were added. The rest of a program is checked as [ADR-0185](0185-rest-checked-in-ci.md) says: none
-of its threads runs for 10 s.
+were added. The rest of a program is checked as [ADR-0185](0185-rest-checked-in-ci.md) says: in
+10 s, none of its threads runs, starts or ends; no thread is excused.
 
 Probes of six and ten runs of the job, their failures telling what lay around them, found three
 causes, each tied to the runner's speed, which varies from one machine to the next: WARP drew 4 to
-6 frames in 2 s on a slow runner, 11 to 13 on a fast one.
+6 frames in 2 s on a slow runner, 11 to 14 on a fast one.
 
 - **The touch keyboard.** Windows starts `TabTip.exe` a second after a first touch. It then asks
   the window in the foreground through UI Automation, which loads `uiautomationcore.dll`,
@@ -39,10 +40,14 @@ causes, each tied to the runner's speed, which varies from one machine to the ne
   question, which a person's program answers too: not a fault of the program, but a wake that
   belongs to no other test.
 - **A rest where only the pool released workers is watched again**, the owner's choice of
-  2026-12-14. A watch where nothing ran but threads that ended, each a worker of Windows' pool, is
-  made again, three times at most; a whole watch where nothing at all runs is still asked. A worker
-  of the pool is told by its start address, read on a worker that runs a callback of the test's
-  own: `ntdll.dll` lies at one address in every process of a session.
+  2026-12-14, which supersedes ADR-0185 on Windows for what counts. The rule then in force there:
+  a program is at rest when, in 10 s, none of its threads runs, starts or ends, every thread of
+  the process counted, the drivers' and the system's too; a watch where nothing ran or started but
+  threads that ended, each a worker of Windows' thread pool, is made again, three times at most,
+  so that a whole watch where nothing at all runs, starts or ends is still asked. A worker of the
+  pool is told by its start address, read on a worker that runs a callback of the test's own:
+  `ntdll.dll` lies at one address in every process of a session. A thread whose start cannot be
+  read is no worker of the pool.
 - **A turn within a modal loop yields to input.** After a message of the window of messages, while a
   modal loop runs, a turn waits while input waits in the thread's queue (`GetQueueStatus`): it is
   put off to a timer of that window, whose `WM_TIMER` Windows makes only once the queue holds no
@@ -53,8 +58,8 @@ causes, each tied to the runner's speed, which varies from one machine to the ne
   is not the one expected names the cursor shown and the window under it; a drag that moved
   nothing names the window under the title, the foreground, its thread's state, and whether the
   window moved later.
-- **The drag test makes each turn last 50 ms**, the example's `slow` command, longer than any
-  display's refresh, so that it fails on a fast runner too where turns do not yield.
+- **The drag test makes each step last 50 ms at least**, the example's `slow` command, longer than a
+  refresh at 20 Hz and above, so that it fails on a fast runner too where turns do not yield.
 
 ## Alternatives considered
 
@@ -77,8 +82,10 @@ causes, each tied to the runner's speed, which varies from one machine to the ne
 - The touch test depends on its place: run with the others, it may wake the next test's example.
   CI and `CONTRIBUTING.md` run it last.
 - A rest check may take up to four watches, 40 s, where the pool releases workers.
-- Within a modal loop, a turn that the vertical blank asks may wait a timer's 10 ms at least after
-  input is read; while input keeps coming, the window's moves turn the host instead.
+- Within a modal loop, a turn that a message of the layer's own asks, the vertical blank's, a
+  wake's, the deadline's or the cover's, waits while input waits, for a timer of 10 ms at least
+  armed as the message comes, and for the input to be read; while input keeps coming, the window's
+  moves turn the host instead.
 - The figures of the probes are in [`measurements.md`](../measurements.md#w1-the-hosts-windows-job-made-reliable).
 
 ## Validation and reconsideration

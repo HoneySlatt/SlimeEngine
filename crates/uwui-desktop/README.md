@@ -176,14 +176,17 @@ pulls neither `uwui`, `uwui-render` nor wgpu, and serves no other crate.
 
 On Windows, the `windows` test, `test = false`, runs the examples on the desktop of the session,
 the examples built first, DXC beside them, one test at a time: the application at rest after its
-start, by each thread's cycles on the processor, every thread named where one runs or ends; its
+start, by each thread's cycles on the processor, every thread named where one runs or ends, with
+the module where it started, a watch where only workers of Windows' thread pool ended made again
+([ADR-0329](../../docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md)); its
 title; the mouse moved onto *Add* through `SendInput`, its hover drawn, the arrow shown, an input to
 present in its trace, at rest again, the I-beam over its field; its right border dragged, frames
 drawn while the button is held, from within Win32's modal loop of the resize, down to its smallest
 size and no smaller; Ctrl+Break during such a drag ending the run, the button still held; closed
 by `WM_CLOSE`, as the close button asks, and by Ctrl+Break, each through its closing; its device
 then its surface lost, each drawn again, then at rest; two windows at rest, the first closed, a
-command and Ctrl+Break still reaching the program; the second dragged by its title, both drawing
+command and Ctrl+Break still reaching the program; the second dragged by its title, each step
+made longer than a refresh, both drawing
 while the button is held still, then closed within its drag, the first drawing on; both held under
 a window of the test's own, the first under the second, the second while minimized
 ([ADR-0325](../../docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)); the blank window's first frame in its trace,
@@ -193,7 +196,8 @@ the foreground, the keys `s` and `a` sent by scan codes, each let go however the
 the row `sa` that *Add* makes found; *Add* tapped through Windows' touch injection, where the
 runner allows it, its one row found and no second one, and where it does not, `touch: not run`
 and the error written, or a failure where `UWUI_TEST_EXPECTS_TOUCH=1` asks for touch, as on CI's
-runner; F11 pressed by its scan code, the window covering its display without a frame, then
+runner, a test run last and alone, as Windows' touch keyboard, started after a first touch, asks
+the foreground window through UI Automation; F11 pressed by its scan code, the window covering its display without a frame, then
 pressed again, the window back framed at its place and size; the example's endless bar of progress
 drawing, its frames stopped while its session is told locked and while it cloaks its own window,
 and drawn again after each; the same bar under a window of the test's own, opaque and topmost,

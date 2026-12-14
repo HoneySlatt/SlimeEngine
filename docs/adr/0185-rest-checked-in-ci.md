@@ -6,7 +6,8 @@
   thread; a hidden game checked from M6c.Q2c); amended by
   [0195](0195-a-series-of-headless-compositors.md) (rest also checked on each compositor of the
   series); superseded in part by
-  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (the compositor that CI checks it in)
+  [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) (the compositor that CI checks it in) and
+  [0329](0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md) (what counts on Windows: a worker of Windows' thread pool that ends)
 - Date: 2026-11-05
 
 ## Context

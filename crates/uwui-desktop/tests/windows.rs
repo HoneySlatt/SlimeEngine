@@ -14,9 +14,9 @@
 //! asks for touch, as CI does. It runs last, alone, as CI runs it: Windows starts its touch
 //! keyboard, `TabTip.exe`, a second after a first touch, which then asks the window in the
 //! foreground through UI Automation, loading Windows' modules of accessibility into the example,
-//! a wake of the next test's example at its rest. F11, pressed by its scan code once the window holds the foreground,
-//! makes the window cover its display without a frame; pressed again, it brings the window back,
-//! framed, at its place and size.
+//! a wake of the next test's example at its rest. F11, pressed by its scan code once the window
+//! holds the foreground, makes the window cover its display without a frame; pressed again, it
+//! brings the window back, framed, at its place and size.
 //!
 //! Another shows the example's endless bar of progress, which draws as fast as the runner lets it, then
 //! tells its window that its session is locked, as Windows' `WM_WTSSESSION_CHANGE` does, then has
@@ -168,7 +168,10 @@ type Threads = BTreeMap<u32, u64>;
 fn threads(pid: u32) -> Threads {
     // SAFETY: a snapshot of every thread of the system, closed below.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
-    assert!(!snapshot.is_null(), "the threads cannot be read");
+    assert!(
+        snapshot != INVALID_HANDLE_VALUE,
+        "the threads cannot be read"
+    );
     let mut entry = THREADENTRY32 {
         dwSize: u32::try_from(size_of::<THREADENTRY32>()).expect("a small structure"),
         ..Default::default()
@@ -313,7 +316,12 @@ fn pool_worker_start() -> Option<usize> {
             drop(unsafe { Box::from_raw(sender) });
             return None;
         }
-        start.recv_timeout(Duration::from_secs(10)).ok().flatten()
+        let start = start.recv_timeout(Duration::from_secs(10)).ok().flatten();
+        if start.is_none() {
+            // Strict, not silent: no worker is then told apart, and a pool's release fails a rest.
+            println!("Windows' pool: its workers' start was not read");
+        }
+        start
     })
 }
 
@@ -352,7 +360,7 @@ fn thread_start(tid: u32, modules: &Modules) -> String {
 }
 
 /// The thread `tid` as a failure names it: its name and where it started.
-fn thread_named(tid: u32, modules: &Modules) -> String {
+fn thread_described(tid: u32, modules: &Modules) -> String {
     format!(
         "{tid} {:?} from {}",
         thread_name(tid),
@@ -423,6 +431,10 @@ fn foreground() -> String {
 fn gui_thread(window: HWND) -> String {
     // SAFETY: a window; no process id asked.
     let tid = unsafe { GetWindowThreadProcessId(window, std::ptr::null_mut()) };
+    // A window that went has no thread, and thread 0 would read the foreground's.
+    if tid == 0 {
+        return "gone".to_owned();
+    }
     let mut info = GUITHREADINFO {
         cbSize: u32::try_from(size_of::<GUITHREADINFO>()).expect("a small structure"),
         ..Default::default()
@@ -864,9 +876,13 @@ impl Example {
                     );
                     before = after;
                 }
-                Watched::PoolReleased(_) => {
+                Watched::PoolReleased(after) => {
+                    let ended: Vec<&u32> = before
+                        .keys()
+                        .filter(|tid| !after.contains_key(tid))
+                        .collect();
                     return Err(format!(
-                        "Windows' pool released workers within each of {} watches",
+                        "Windows' pool released workers within each of {} watches, the last {ended:?}",
                         POOL_RELEASES + 1
                     ));
                 }
@@ -882,7 +898,7 @@ impl Example {
         let modules_before = modules(self.pid());
         let names: BTreeMap<u32, String> = before
             .keys()
-            .map(|&tid| (tid, thread_named(tid, &modules_before)))
+            .map(|&tid| (tid, thread_described(tid, &modules_before)))
             .collect();
         let pool: Vec<u32> = before
             .keys()
@@ -943,7 +959,7 @@ impl Example {
             .map(|(tid, cycles)| {
                 let was = before.get(tid).copied().unwrap_or_default();
                 let name = names.get(tid).map_or_else(
-                    || format!("new {}", thread_named(*tid, &modules_after)),
+                    || format!("new {}", thread_described(*tid, &modules_after)),
                     Clone::clone,
                 );
                 format!("{name}: {} cycles", cycles.saturating_sub(was))
