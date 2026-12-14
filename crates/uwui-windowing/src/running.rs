@@ -26,7 +26,8 @@ use slime_input::{CursorShape, Pointer};
 use uwui_time::Instant;
 
 use crate::{
-    Activation, Control, Drawn, Edge, Error, Handler, Happened, Layer, Opening, Stopped, WindowId,
+    Activation, Control, Drawn, Edge, Error, Handler, Happened, Layer, Opening, Shape, Stopped,
+    WindowId,
 };
 
 /// A platform's layer, its first window asked open: what the loop reads and waits for, and the
@@ -85,6 +86,11 @@ pub(crate) trait Platform {
 
     /// Asks the signal for `window`'s image presented next: its number.
     fn ask_signal(&mut self, window: WindowId) -> u64;
+    /// [`Layer::set_shape`]: none on a platform that draws the windows' frames itself.
+    fn set_shape(&mut self, window: WindowId, shape: Shape) -> Option<Drawn> {
+        let _ = (window, shape);
+        None
+    }
 }
 
 /// The host, turned by a platform from within its wait: its windows sized since told, the turn,
