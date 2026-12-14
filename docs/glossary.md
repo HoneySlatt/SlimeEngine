@@ -2179,6 +2179,8 @@ modal root stops (`uwui::tree::Ui::set_window_frame`, [ADR-0326](adr/0326-uwuis-
 It decides the window's shape: its *margins*, the whole logical pixels around the window within
 the target's image that hold its shadow and the edges that resize it, and its rounded corners; a
 *solid frame* has neither (`uwui::tree::Ui::window_shape`, [ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
+Where the platform keeps a frame of its own around uwui's bar, Windows', the bar alone is uwui's
+(`uwui::host::WindowFrame::platform_frame`, [ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)).
 
 **Window's rect (interface).** The part of a target that the window covers: the whole target, less
 the *margins* of its *window's frame*. Every root but the frame's lies within it, and everything but

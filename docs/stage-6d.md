@@ -3491,9 +3491,11 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
   uwui's, keeping Windows' caption.
 - **Done when.** In CI on Windows, the window moves, maximizes, restores, minimizes and closes by
   uwui's bar, its hit test read; CI is green.
-- **By hand.** In the Windows virtual machine: the bar beside Windows' own windows on Windows 10
-  and 11, at scales of 1, 1.25 and 1.5; a finger and the pen on the caption and the buttons; an
-  auto-hidden taskbar under a maximized window; Narrator reading one bar.
+- **By hand.** In the Windows virtual machine, on Windows 11: the bar beside Windows' own windows,
+  at scales of 1, 1.25 and 1.5, and moved between displays of two scales, restored and maximized;
+  the bar and DWM's border as the window gains and loses the focus; a finger and the pen on the
+  caption and the buttons; an auto-hidden taskbar under a maximized window; Narrator reading one
+  bar. Windows 10 stays debt.
 
 ### M6d.7e2c2 — Windows' buttons and Snap Layouts
 

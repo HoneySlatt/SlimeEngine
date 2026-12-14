@@ -17,7 +17,11 @@
 //!    [`Handler::closing`] for it, where the host lets go of what it made on its handles; at the
 //!    run's end, it then hands the host back; but as the session ends on Windows, which may end
 //!    the process at once, it calls [`Handler::session_ends`] instead, and ends the process
-//!    (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+//!    (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`);
+//! 4. on Windows, as the pointer moves over the bar that the host draws, it asks the host what a
+//!    point of it is ([`Handler::point`]), and Windows acts on the caption and edges that the host
+//!    tells
+//!    (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`).
 //!
 //! Its *core*, which knows no platform, is tested without a window on every platform: the run that
 //! calls the handler back on a platform's window and lets go of both in order (`running`), the
@@ -136,7 +140,9 @@ pub struct Opening {
     pub fullscreen: bool,
     /// The height, in logical pixels, of the bar that the host draws itself where the platform
     /// draws none, which the layer adds to `size` and `min_size` there, so that they stay the
-    /// content's on every platform: 0 for a host that draws none
+    /// content's on every platform: 0 for a host that draws none. On Windows, a height above 0
+    /// takes Windows' caption out of the window's frame, the host telling where its own bar's
+    /// caption lies ([`Handler::point`])
     /// (`docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md`).
     pub bar: u32,
 }
@@ -521,8 +527,10 @@ pub trait Handler {
 
     /// What the point `at` of `window`, in its physical pixels from its image's top left, is: asked
     /// on Windows alone, of each point within the height of the bar that the host draws, as the
-    /// pointer moves there (`WM_NCHITTEST`), from within the layer's wait, never while the host's
-    /// own turn runs, where the layer answers [`Region::Client`] itself. The host answers from what
+    /// pointer moves there (`WM_NCHITTEST`), from within the layer's wait, for a window told
+    /// [`opened`](Self::opened) alone, never while the host's own turn runs, where the layer
+    /// answers [`Region::Client`] itself. A host that draws the bar on Windows answers it: Windows
+    /// moves the window by the caption that it tells, and by no other. The host answers from what
     /// it last laid out, at once, changing nothing. The default: [`Region::Client`]
     /// (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`).
     fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region {

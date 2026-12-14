@@ -170,7 +170,12 @@ impl<H: Handler> Turn for Host<H> {
     }
 
     fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region {
-        self.handler.point(window, at)
+        // A window that the handler was not told opened is none of its own yet.
+        if self.opened.contains(&window) {
+            self.handler.point(window, at)
+        } else {
+            Region::Client
+        }
     }
 }
 

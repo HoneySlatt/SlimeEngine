@@ -117,8 +117,10 @@ impl Ui {
     /// maximized one no edges, a tiled one none on its tiled sides. A press on the frame asks the
     /// platform through the target's outputs ([`crate::host::Outputs::window`]): a drag on the
     /// caption moves the window, a double click maximizes or restores it, a secondary click shows
-    /// the platform's menu of it, a press on an edge resizes it, and each button does what it shows.
-    /// A frame given again unchanged does nothing; a target removed takes none.
+    /// the platform's menu of it, a press on an edge resizes it, and each button does what it shows;
+    /// within a frame of the platform's own, only the buttons ask anything
+    /// ([`WindowFrame::platform_frame`]). A frame given again unchanged does nothing; a target
+    /// removed takes none.
     pub fn set_window_frame(&mut self, target: TargetId, frame: Option<WindowFrame>) {
         if self.interaction.is_removed(target) {
             return;
@@ -187,8 +189,8 @@ impl Ui {
     /// on a tiled side, and none, nor rounded corners, in a solid frame, which the host's
     /// [`WindowFrame::solid`] or the user's less transparency
     /// ([`Preferences::reduced_transparency`](crate::preferences::Preferences::reduced_transparency))
-    /// asks. A corner is rounded where both its sides have margins. None for a target without a
-    /// frame.
+    /// asks, nor within a frame of the platform's own ([`WindowFrame::platform_frame`]). A corner is
+    /// rounded where both its sides have margins. None for a target without a frame.
     pub fn window_shape(&self, target: TargetId) -> Option<WindowShape> {
         self.window_frames.of(target).map(|frame| frame.shape)
     }

@@ -129,6 +129,9 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   window's root, out of F6's and Tab's way; a drag on its caption, a double click, a secondary
   click, an edge and each button ask the platform through the outputs, the press given up to it
   (`docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md`).
+  Where the platform keeps a frame of its own around the bar, Windows', it has no margins and
+  resizes by its top edge alone, and only its buttons ask anything (`WindowFrame::platform_frame`,
+  `docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`).
   The frame decides the window's shape (`Ui::window_shape`), which the host gives the platform:
   margins around the window within the target's image, from the frame's tokens
   (`host::WINDOW_TOKENS`, which a host declares), holding its shadow and the edges that resize it,

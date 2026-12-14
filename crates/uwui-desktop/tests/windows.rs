@@ -794,6 +794,29 @@ fn bar_buttons(window: HWND) -> Vec<[i32; 2]> {
     buttons
 }
 
+/// The bar's buttons once the window's layout follows its size, waited for 2 s at most: as many,
+/// and each as far from the client area's right side, as `from_right` says; a scan of the layout
+/// before, as the window maximized or moved but not drawn yet, answers the buttons where they lay.
+/// The last scan where they never settled, for the failure.
+fn buttons_laid_out(window: HWND, from_right: &[i32]) -> Result<Vec<[i32; 2]>, Vec<[i32; 2]>> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let buttons = bar_buttons(window);
+        let right = client_bounds(window)[2];
+        if buttons
+            .iter()
+            .map(|at| right - at[0])
+            .eq(from_right.iter().copied())
+        {
+            return Ok(buttons);
+        }
+        if Instant::now() >= deadline {
+            return Err(buttons);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// The rectangle of the window's client area on the screen as left, top, right and bottom.
 fn client_bounds(window: HWND) -> [i32; 4] {
     let mut rect = RECT::default();
@@ -1391,6 +1414,12 @@ const SCAN_ESCAPE: u16 = 0x01;
 
 #[test]
 fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
+    assert!(
+        drag_full_windows(),
+        "Windows moves an outline, not the window, while its caption is dragged: turn on \"Show \
+         window contents while dragging\", or set UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1 on a \
+         throwaway machine"
+    );
     let example = Example::start("bar", &[]);
     let window = window_of(example.pid());
     if let Err(error) = example.settled() {
@@ -1432,11 +1461,17 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
         assert_eq!(hit_at(window, at), Some(code), "{what} at {at:?}");
     }
     let buttons = bar_buttons(window);
-    let [minimize, maximize, _] = buttons[..] else {
+    let [_, maximize, _] = buttons[..] else {
         panic!(
             "the bar holds {} buttons, not three: {buttons:?}",
             buttons.len()
         );
+    };
+    let from_right: Vec<i32> = buttons.iter().map(|at| client[2] - at[0]).collect();
+    let laid_out = |what: &str| {
+        buttons_laid_out(window, &from_right).unwrap_or_else(|found| {
+            panic!("{what}: the bar's buttons lie at {found:?}, not {from_right:?} from its right")
+        })
     };
     let placed = bounds(window);
 
@@ -1457,6 +1492,7 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
         client_bounds(window),
         work_area(window)
     );
+    laid_out("maximized by a double click");
     let caption = on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]);
     assert_eq!(
         hit_at(window, on_screen(window, [200.0, 1.0])),
@@ -1499,7 +1535,7 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
         within_two_seconds(|| zoomed(window)),
         "the button at {maximize:?} did not maximize the window"
     );
-    let restore = bar_buttons(window)[1];
+    let restore = laid_out("maximized by its button")[1];
     move_mouse(restore);
     std::thread::sleep(Duration::from_millis(300));
     click();
@@ -1508,6 +1544,7 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
         "the button at {restore:?} did not restore the window at {placed:?}: {:?}",
         bounds(window)
     );
+    let minimize = laid_out("restored by its button")[0];
     move_mouse(minimize);
     std::thread::sleep(Duration::from_millis(300));
     click();
@@ -1541,7 +1578,7 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
     );
 
     // The button of closing asks the application, which ends.
-    let close = bar_buttons(window)[2];
+    let close = laid_out("moved")[2];
     move_mouse(close);
     std::thread::sleep(Duration::from_millis(300));
     click();
