@@ -13,8 +13,8 @@ use slime_render::{
     RenderStats, Renderer, Scene, ShaderSources, Sky, ViewDraw,
 };
 use uwui_render::canvas::{
-    Canvas, CanvasBox, CanvasShadow, CanvasStats, ImageId, ImageKind, ImagePart, ImageQuad,
-    PixelRect,
+    Canvas, CanvasBox, CanvasShadow, CanvasStats, CanvasWindow, ImageId, ImageKind, ImagePart,
+    ImageQuad, PixelRect,
 };
 
 use crate::measure::{Context, Row, ms, percentile, timed};
@@ -370,6 +370,158 @@ pub fn canvas(context: &mut Context) -> Result<Vec<Row>, String> {
         )?);
     }
     Ok(rows)
+}
+
+/// A window's frame that uwui draws, at the tiers' sizes, logical pixels at the scale that lays out
+/// 1280 × 800 of them, as uwui's frame shapes it with its look's tokens
+/// (`docs/adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`):
+/// margins of 24 logical pixels, 22 above and 26 below, corners of 12, a shadow blurred by 16 and 2
+/// down, an outline; within the window, the bar and the program's content, opaque. Drawn three
+/// ways, each its CPU and its GPU time: the window as the canvas draws it, cleared with its color,
+/// its shadows in the ring of its margins alone; the same shadow drawn whole, a quad over the window
+/// and three deviations around it, the window filled over it, as a naive frame would; and the
+/// window alone, without margins, as a solid frame or a maximized one, the cost that the frame's
+/// shadow adds measured against it.
+pub fn frame(context: &mut Context) -> Result<Vec<Row>, String> {
+    let runs = context.runs(CANVAS_FRAMES);
+    let gpu = &context.gpu;
+    let gfx = |error: GfxError| error.to_string();
+    let mut renderer = InterfaceRenderer::new(gpu, FORMAT).map_err(gfx)?;
+    let mut rows = Vec::new();
+    for (width, height) in TIERS {
+        let target = gpu
+            .create_render_target("benchmark frame", width, height, FORMAT)
+            .map_err(gfx)?;
+        let (w, h) = (width as f32, height as f32);
+        let scale = h / 800.0;
+        let at = format!("at {width} × {height}");
+        let window = PixelRect::new(
+            24.0 * scale,
+            22.0 * scale,
+            w - 48.0 * scale,
+            h - 48.0 * scale,
+        );
+        let shadow = CanvasShadow {
+            rect: window,
+            radii: [12.0 * scale; 4],
+            color: LinearColor::rgba(0.0, 0.0, 0.0, 0.25),
+            offset: [0.0, 2.0 * scale],
+            blur: 16.0 * scale,
+            spread: 0.0,
+            covered: true,
+            clip: None,
+        };
+        let outline = CanvasShadow {
+            color: LinearColor::rgba(0.0, 0.0, 0.0, 0.35),
+            offset: [0.0; 2],
+            blur: 0.0,
+            spread: scale,
+            ..shadow
+        };
+        let background = LinearColor::rgb(0.008, 0.008, 0.01);
+        let ring = framed_window(
+            &mut |canvas| {
+                canvas.draw_window(&CanvasWindow {
+                    rect: window,
+                    radii: shadow.radii,
+                    background,
+                    shadows: &[shadow, outline],
+                    bounds: PixelRect::new(0.0, 0.0, w, h),
+                });
+            },
+            window,
+            scale,
+        );
+        let whole = framed_window(
+            &mut |canvas| {
+                canvas.draw_shadow(&CanvasShadow {
+                    covered: false,
+                    ..shadow
+                });
+                canvas.draw_shadow(&CanvasShadow {
+                    covered: false,
+                    ..outline
+                });
+                canvas.draw_box(&CanvasBox {
+                    rect: window,
+                    radii: shadow.radii,
+                    fill: background,
+                    border_width: 0.0,
+                    border: LinearColor::BLACK,
+                    clip: None,
+                });
+            },
+            window,
+            scale,
+        );
+        let full = PixelRect::new(0.0, 0.0, w, h);
+        let alone = framed_window(
+            &mut |canvas| {
+                canvas.draw_window(&CanvasWindow {
+                    rect: full,
+                    radii: [0.0; 4],
+                    background,
+                    shadows: &[],
+                    bounds: full,
+                });
+            },
+            full,
+            scale,
+        );
+        for (canvas, what) in [
+            (&ring, "the window and its shadows in its margins' ring"),
+            (&whole, "the window over its shadows drawn whole"),
+            (&alone, "the window alone, without margins"),
+        ] {
+            let what = format!("{what}, {at}");
+            let (cpu, gpu_times, stats) = canvas_frames(
+                gpu,
+                runs,
+                || renderer.draw_canvas(gpu, canvas, &[], &target),
+                |stats| stats.gpu_time,
+            )?;
+            rows.extend(Row::times(
+                &format!("CPU of `InterfaceRenderer::draw_canvas`, {what}"),
+                &cpu,
+            ));
+            if !gpu_times.is_empty() {
+                rows.push(Row::new(
+                    format!(
+                        "canvas on the GPU, {what}, median of what {} frames reported",
+                        gpu_times.len()
+                    ),
+                    ms(percentile(&gpu_times, 0.5)),
+                ));
+            }
+            rows.push(Row::count(format!("items, {what}"), stats.items));
+        }
+    }
+    Ok(rows)
+}
+
+/// A canvas that draws a window with `frame`, then within `window` its bar, 36 logical pixels at
+/// `scale`, and the program's content, opaque, filling the rest.
+fn framed_window(frame: &mut dyn FnMut(&mut Canvas), window: PixelRect, scale: f32) -> Canvas {
+    let mut canvas = Canvas::new();
+    frame(&mut canvas);
+    let bar = 36.0 * scale;
+    let fill = |rect, fill| CanvasBox {
+        rect,
+        radii: [0.0; 4],
+        fill,
+        border_width: 0.0,
+        border: LinearColor::BLACK,
+        clip: None,
+    };
+    canvas.draw_box(&fill(
+        PixelRect::new(window.x, window.y, window.width, bar),
+        LinearColor::rgb(0.012, 0.012, 0.015),
+    ));
+    canvas.draw_box(&fill(
+        PixelRect::new(window.x, window.y + bar, window.width, window.height - bar),
+        LinearColor::rgb(0.007, 0.007, 0.009),
+    ));
+    canvas
 }
 
 /// The rows of a screen, a canvas drawn with its images, into `target`, `what` naming it and its
