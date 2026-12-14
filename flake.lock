@@ -60,6 +60,27 @@
         "type": "github"
       }
     },
+    "rust-overlay_2": {
+      "inputs": {
+        "nixpkgs": [
+          "yuna",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797176844,
+        "narHash": "sha256-1UCh4V8vr2l/OrYeVgwVdDHORYG0XsY0PHi1rqJRqpg=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "620b6d10bec8609fc1978eeab96076a56cbf8221",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
     "umbriel": {
       "flake": false,
       "locked": {
@@ -100,18 +121,16 @@
           "nixpkgs"
         ],
         "pluto": "pluto",
-        "rust-overlay": [
-          "rust-overlay"
-        ],
+        "rust-overlay": "rust-overlay_2",
         "umbriel": "umbriel",
         "uwui": "uwui"
       },
       "locked": {
-        "lastModified": 1797104279,
-        "narHash": "sha256-UzCDWLWGH0tposuSGLKLQ3rAKSWoiGhU5+Afc5aar7g=",
+        "lastModified": 1797206102,
+        "narHash": "sha256-+dCc2qhth3Hic4zucHmSbVQ3fssHN0tJ8Yzv37IjnwE=",
         "owner": "HoneySlatt",
         "repo": "Yuna",
-        "rev": "63587b8702bfb626acbc2ae53e729bc50b03a687",
+        "rev": "e5c3898087e0b8646451f687b7e7007ae58bebf2",
         "type": "github"
       },
       "original": {

@@ -8,14 +8,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Yuna, the compositor without a screen in which scripts/check.sh runs the windowed checks,
-    # its seat taking a person's keys and pointer (ADR-0321). Built from its source, on this
-    # flake's nixpkgs and rust-overlay, so that it draws with the shell's own Mesa and adds no
-    # second nixpkgs to fetch; raised in a commit of its own. CI keeps the build, keyed on its
-    # store path (.github/workflows/ci.yml).
+    # its seat taking a person's keys and pointer (ADR-0321). Built from its source on this
+    # flake's nixpkgs, so that it draws with the shell's own Mesa and adds no second nixpkgs to
+    # fetch, and with its own rust-overlay, so that it raises its toolchain apart from this
+    # project's; raised in a commit of its own. CI keeps the build, keyed on flake.lock
+    # (.github/actions/nix-shell).
     yuna = {
       url = "github:HoneySlatt/Yuna";
       inputs.nixpkgs.follows = "nixpkgs";
-      inputs.rust-overlay.follows = "rust-overlay";
     };
   };
 
