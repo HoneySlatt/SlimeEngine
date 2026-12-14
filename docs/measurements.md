@@ -5631,3 +5631,29 @@ after failures that [`debt.md`](debt.md) records, and Compositors' run 491930691
 | `compositors (x11)` | 18 min 46 s |
 
 Every job stays within its limit of 20 minutes.
+
+## W1, the host's Windows job made reliable
+
+CI's `windows (host)` on GitHub's hosted runners (image `windows-2025-vs2026` 20261207.335.1 at
+every run below), on 2026-12-13 and 2026-12-14. A runner's speed is read in its log as the frames
+that the hidden window's test counts in 2 s while shown, drawn by WARP on the runner's processor:
+4 to 6 on a slow runner, 11 to 14 on a fast one, the same image throughout.
+
+Before W1, the job's runs from 2026-12-12 to 2026-12-14 whose log tells that count:
+
+| Runner | Runs | Failed | Where |
+|---|---|---|---|
+| Slow, 4 to 6 frames | 13 | 9 | the drag, a rest that a thread's end woke, the cursor, one older test |
+| Between, 8 to 10 frames | 14 | 3 | tests of older versions, their lines moved since |
+| Fast, 11 to 13 frames | 16 | 13 | the covered window's rest, after the touch test |
+
+The probes, on draft pull requests whose job ran alone, several times at once:
+
+| Probe | Code | Runs | Failed |
+|---|---|---|---|
+| 1 | failures that tell what lay around them; three runs with the touch test last | 6 | 4: the touch keyboard's UI Automation (1, fast), the pool's release (3, slow), the drag (1, slow) |
+| 2 to 4 | the touch test last | 22 | 2: the drag and the pool's release, each on a slow runner |
+| 5 | the drag's turns made to last 50 ms, no fix | 6 | 3: the drag, at 5, 8 and 9 frames, the window moving 6 s late or not within 12 s while both windows drew 21 to 40 frames |
+| 6 | the drag's turns at 50 ms, the turn that yields to input, the pool's release watched again | 12 | none, three runners slow |
+
+The job's time stays within 7 and 9 minutes, its tests within 232 s and 250 s.

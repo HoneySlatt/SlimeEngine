@@ -232,6 +232,7 @@ in git.
   [M6d.7e2b](#m6d7e2b--the-frames-shadow), cut in two on 2026-12-14
   ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)): done,
   [M6d.7e2b1](#m6d7e2b1--uwuis-frame-with-margins-drawn-cheaply), on 2026-12-14; then
+  [W1](#w1--the-hosts-windows-job-made-reliable), done on 2026-12-14; then
   [M6d.7e2b2](#m6d7e2b2--wayland-gives-the-frame-its-margins); then
   [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
@@ -3415,6 +3416,23 @@ Not a milestone of uwui's: track B's, before M6d.7e2b2, the owner's choice of 20
   that tell what lay around them.
 - **Done when.** No test skipped, no budget raised, no assertion loosened without the owner's go;
   `windows (host)` green on `main` at several runs in a row; CI is green.
+- **Result.** Done on 2026-12-14 ([ADR-0329](adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md)):
+  - The runner's image unchanged between runs that passed and failed: the causes lay in the
+    tests and the layer, each tied to the runner's speed, which varies from one machine to the
+    next ([`measurements.md`](measurements.md#w1-the-hosts-windows-job-made-reliable)).
+  - Failures tell what lay around them: each thread that ran or ended with the module where it
+    started, the modules loaded and the foreground; the cursor shown; the window under a dragged
+    title and its thread's state. Probes of the job alone, six and ten runs at once, read them.
+  - Windows' touch keyboard, started a second after the first touch, asks the foreground window
+    through UI Automation: the touch test runs last, alone, in CI and in `CONTRIBUTING.md`.
+  - A worker of Windows' thread pool, ended by the pool after its idle time, woke a rest: a watch
+    where only such workers ended is made again, three times at most, the owner's choice.
+  - A fault of the layer: within a modal loop of a move, turns longer than a refresh kept Windows
+    from reading the mouse, the refresh's posted message always read first; a turn asked by the
+    layer's own message now waits on a timer while input waits. The drag test makes each turn last
+    50 ms: it failed at three runs of six before, none of twelve after.
+  - Left for later ([`debt.md`](debt.md)): the cursor over a button found once not the arrow, and
+    a test of `slime-channel` failed once, causes not known.
 
 ### M6d.7e2c — Windows' bar in uwui's layout
 
