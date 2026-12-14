@@ -184,9 +184,11 @@ engine's UI framework draws its *display list* through it, glyphs as images of t
 ([ADR-0132](adr/0132-the-engines-ui-framework.md)).
 
 **Carrier (agents).** The code that owns a connection of uwui's *core for agents*: it gives the
-core's session the bytes that came, and sends the bytes that the session gives back. The engine's,
-on the desktop, is `slime-channel`'s listener and client, on the machine's own address with a
-*token* ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)).
+core's session the bytes that came, and sends the bytes that the session gives back. On the
+desktop, it is `uwui-channel`'s listener and client, on a Unix socket or a named pipe of the user's
+own, with a *token*, which the engine's `slime-channel` uses
+([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md),
+[ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 For uwui's *MCP* library, the carrier is what takes its requests to a program, a request at a
 time: `uwui_mcp::Carrier`, which an MCP server's own type is, `slime-mcp`'s over the engine's
 ([ADR-0269](adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md)).
@@ -198,6 +200,12 @@ so that shadows there are finer. The renderer draws four, each twice as deep as 
 the tiles of one *shadow atlas* ([ADR-0064](adr/0064-cascaded-shadow-maps.md)), and shades a point
 with the finest cascade that holds it, which fades into the next across a band at its edge
 ([ADR-0065](adr/0065-reading-the-cascades.md)).
+
+**Channel for agents.** uwui's link between a running program and the tools that drive it,
+`uwui-channel`: the program's listener at a Unix socket or a named pipe of the user's own, and the
+tool's client, carrying the session of uwui's *core for agents*. The *development channel* is it,
+with the engine's *families*
+([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Checkpoint (plan).** A check of a stage so far that the *owner* makes by hand between two of its
 *milestones*, whose findings adjust the plan: Stage 6c has two, the owner trying the editor after
@@ -356,12 +364,12 @@ are (`uwui_agent::description`, [ADR-0308](adr/0308-m6d9a2c-cut-in-four-each-fam
 
 **Development channel.** The link between a running game and the tools that drive it: the *MCP*
 server, tests, and from Stage 6c the editor. It speaks uwui's *core for agents*, the engine's
-*families* on it. A game started with a *token* in its environment listens on the machine's own
-address; through it, a tool pauses, steps and reads the game, changes
+*families* on it, carried by uwui's channel for agents. A game started with a *token* in its
+environment listens at a socket or a pipe of the user's own; through it, a tool pauses, steps and reads the game, changes
 its world, plays it with keys, captures its image or one of its views, reads and changes its views'
 settings, reads its *reports*, picks the entity at a pixel, reads and uses its interface element by
 element ([ADR-0143](adr/0143-what-agents-see-of-the-interface.md)), and saves and loads its run
-(`slime-channel`,
+(`slime-channel`, `uwui-channel`,
 [ADR-0110](adr/0110-how-the-editor-runs-a-games-code.md),
 [ADR-0122](adr/0122-the-development-channel.md)). The *editor's program* listens the same way, and
 answers the editor's requests ([ADR-0135](adr/0135-the-editors-program.md)). A *build for

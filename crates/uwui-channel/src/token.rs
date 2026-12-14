@@ -1,12 +1,12 @@
-//! The secret that a game asks of each connection to its channel.
+//! The secret that a program asks of each connection from the tool that started it.
 
 use std::fmt;
 use std::str::FromStr;
 
 use crate::error::ChannelError;
 
-/// The secret of a game's development channel: 128 bits drawn from the system's randomness by
-/// whoever starts the game, given to it in its environment ([`TOKEN_ENV_VAR`](crate::TOKEN_ENV_VAR)),
+/// The secret of a program's channel for agents: 128 bits drawn from the system's randomness by
+/// whoever starts the program, given to it in its environment ([`TOKEN_ENV_VAR`](crate::TOKEN_ENV_VAR)),
 /// and asked of each connection (`docs/adr/0110-how-the-editor-runs-a-games-code.md`). It is
 /// written as 32 lowercase hexadecimal digits. Its `Debug` form hides it, so that a log never
 /// holds it; its `Display` form is the text that the environment carries.

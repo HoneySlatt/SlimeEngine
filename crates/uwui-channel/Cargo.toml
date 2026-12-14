@@ -1,0 +1,42 @@
+[package]
+name = "uwui-channel"
+description = "uwui's channel for agents: a program's listener and a tool's client, on Unix sockets and Windows' named pipes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The token, 128 bits drawn from the system's randomness, and the number of a program's lists
+# (ADR-0122, ADR-0260).
+getrandom.workspace = true
+thiserror.workspace = true
+# The connections accepted and refused.
+tracing.workspace = true
+# The session of uwui's core for agents, which the channel carries (ADR-0246).
+uwui-agent.workspace = true
+
+# The peer's user and process, and the program's own user, which the standard library does not
+# give yet (ADR-0321).
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["net", "process"] }
+
+# Named pipes, their access list and their peer's process (ADR-0321).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+# The tests' family of messages, written through serde as the engine's are.
+serde.workspace = true

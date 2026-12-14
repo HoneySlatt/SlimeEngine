@@ -712,7 +712,7 @@ fn start(
             .name("play log".to_owned())
             .spawn(move || read_log(stderr, &tell));
     }
-    let (address, token) = (launched.address, launched.token.clone());
+    let (address, token) = (launched.address.clone(), launched.token.clone());
     *process.lock().unwrap_or_else(PoisonError::into_inner) = Some(launched.child);
     // The editor drives the game that it plays as its own agent.
     let editor = Named::new(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
@@ -736,7 +736,7 @@ fn start(
         })
     };
     let client =
-        Client::connect_with(address, &token, &editor, &editor, notify).map_err(unanswered)?;
+        Client::connect_with(&address, &token, &editor, &editor, notify).map_err(unanswered)?;
     if !client
         .events()
         .iter()

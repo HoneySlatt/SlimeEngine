@@ -108,7 +108,7 @@ fn main() {
     let (said, _) = session.tool("read_logs", json!({}));
     assert!(
         said.iter().any(|line| {
-            line.contains("an agent connected to the development channel")
+            line.contains("an agent connected to the channel for agents")
                 && line.contains("agent=\"edit 1\"")
                 && line.contains("client=\"slime-mcp ")
         }),
@@ -123,7 +123,7 @@ fn main() {
         .to_owned();
     let (said, _) = session.tool("read_logs", json!({ "cursor": end }));
     assert!(
-        !said[0].contains("an agent connected to the development channel"),
+        !said[0].contains("an agent connected to the channel for agents"),
         "{said:?}"
     );
     let (said, result) = session.try_tool("read_logs", json!({ "after": 0 }));
@@ -612,7 +612,7 @@ fn main() {
     let started = std::time::Instant::now();
     loop {
         let (said, result) = session.try_tool("game_state", json!({}));
-        if result["isError"] == json!(true) && said[0] != "the game has stopped" {
+        if result["isError"] == json!(true) && said[0] != "the program has stopped" {
             assert!(said[0].contains("drive the editor again"), "{said:?}");
             break;
         }

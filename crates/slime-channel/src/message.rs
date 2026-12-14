@@ -3,8 +3,10 @@
 use serde::{Deserialize, Serialize};
 use uwui_agent::{Fault, Value, interface};
 
+use uwui_agent::AgentError;
+use uwui_channel::ChannelError;
+
 use crate::EDITING;
-use crate::error::ChannelError;
 
 /// What a tool asks a game once its hello is welcomed, each answered by a [`Reply`]: requests of
 /// the families of play, the world, editing and the interface ([`FAMILIES`](crate::FAMILIES)), each
@@ -406,7 +408,8 @@ pub enum Reply {
     },
     /// Where the game that an editor plays listens, and its token.
     Played {
-        /// Its address, as `127.0.0.1:41899`.
+        /// Its address, as [`Address`](crate::Address) writes it:
+        /// `/run/user/1000/uwui-agents/hunnawood-41899.sock` on Linux.
         address: String,
         /// Its token, as text.
         token: String,
@@ -583,16 +586,6 @@ pub struct GameTime {
 impl Event {
     /// The name of [`Event::Time`], which a tool subscribes to.
     pub const TIME: &'static str = "play/time";
-
-    /// The method and the parameters that carry the event.
-    pub(crate) fn call(&self) -> Result<(String, Value), ChannelError> {
-        Ok(uwui_agent::call(self)?)
-    }
-
-    /// The event that `method` and `params` make, or why none.
-    pub(crate) fn read(method: &str, params: Value) -> Result<Self, Fault> {
-        uwui_agent::read_call(method, params)
-    }
 }
 
 impl Request {
@@ -648,7 +641,7 @@ impl Reply {
     }
 
     /// The outcome that carries the reply: [`Reply::Failed`] as a fault of its code.
-    pub(crate) fn outcome(&self) -> Result<Result<Value, Fault>, ChannelError> {
+    pub(crate) fn outcome(&self) -> Result<Result<Value, Fault>, AgentError> {
         Ok(match self {
             Self::Failed { code, message } => Err(Fault::new(*code, message.clone())),
             Self::Interface { reply } => Ok(uwui_agent::write(reply)?),
@@ -679,7 +672,10 @@ impl Reply {
 
 #[cfg(test)]
 mod tests {
+    use uwui_channel::Families;
+
     use super::*;
+    use crate::Engine;
 
     #[test]
     fn every_kind_of_message_comes_back_from_its_method_and_its_parameters() {
@@ -964,7 +960,7 @@ mod tests {
                 left_out: vec![text("zone/door: a component of no known type")],
             },
             Reply::Played {
-                address: text("127.0.0.1:41899"),
+                address: text("/run/user/1000/uwui-agents/hunnawood-41899.sock"),
                 token: text("0123"),
             },
             Reply::Operations {
@@ -1049,15 +1045,15 @@ mod tests {
             held: false,
         })];
         for event in events {
-            let (method, params) = event.call().expect("written");
+            let (method, params) = Engine::write_event(&event).expect("written");
             assert!(
-                crate::events().contains(&method),
+                Engine::events().contains(&method),
                 "{method} is declared by its family"
             );
-            assert_eq!(Event::read(&method, params), Ok(event));
+            assert_eq!(Engine::read_event(&method, params), Ok(event));
         }
         assert_eq!(
-            crate::events(),
+            Engine::events(),
             ["play/time"],
             "each declared event has its variant"
         );

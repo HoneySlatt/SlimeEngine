@@ -328,7 +328,12 @@ the temporary files of its cook: delete the directory to clean it.
 A game built with its default features holds the engine's development channel, when they turn on
 `slime-app`'s `development` feature, as *Hunna Wood*'s do
 ([ADR-0122](docs/adr/0122-the-development-channel.md)): started with a token in its environment, it
-listens on the machine's own address for the tools that drive it; started without one, it does not.
+listens for the tools that drive it, on Linux at a socket in `$XDG_RUNTIME_DIR/uwui-agents`, on
+Windows at a named pipe, the user's alone
+([`crates/uwui-channel/README.md`](crates/uwui-channel/README.md)); started without one, it does
+not. A Linux run without `XDG_RUNTIME_DIR` does not listen: `scripts/check.sh` gives the tests a
+runtime folder of its own, and a test run by hand needs one, a short one, `mktemp -d`, as a
+socket's path holds at most 107 bytes.
 The engine's MCP server, `slime-mcp`, starts a game so, and gives an agent the tools to pause and
 step it, read and change its world, play it with keys, save and load its run to files of the agent's
 own, capture its image or one of its views, change how a view draws, pick the entity at a pixel,

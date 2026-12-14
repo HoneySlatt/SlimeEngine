@@ -11,14 +11,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# The secret token, 128 bits drawn from the system's randomness (ADR-0122).
-getrandom.workspace = true
 # The messages, the engine's families, written through serde (ADR-0246).
 serde.workspace = true
-thiserror.workspace = true
-tracing.workspace = true
-# The session of uwui's core for agents, which the channel carries (ADR-0246).
+# The session of uwui's core for agents, whose messages the families are (ADR-0246).
 uwui-agent.workspace = true
+# The channel's transport, uwui's, which carries the engine's families (ADR-0321).
+uwui-channel.workspace = true
 
 [dev-dependencies]
 # The JSON Schema of the engine's families' messages, which their test describes (ADR-0308).

@@ -3884,14 +3884,25 @@ mod tests {
         command
     }
 
+    /// The programs that listen for agents, as the channel finds them, or why none: what a Play
+    /// that never started says of its game.
+    fn listening() -> String {
+        match slime_channel::find() {
+            Ok(found) => format!("{found:?}"),
+            Err(error) => slime_channel::why(&error),
+        }
+    }
+
     /// Frames of `yard` until `done` holds, at most for half a minute.
     fn until(yard: &mut Yard, what: &str, done: impl Fn(&Yard) -> bool) {
         let started = std::time::Instant::now();
         while !done(yard) {
             assert!(
                 started.elapsed() < std::time::Duration::from_secs(30),
-                "{what}: not within half a minute; console: {:?}",
-                yard.shared.borrow().console
+                "{what}: not within half a minute; Play: {:?}; console: {:?}; listening: {:?}",
+                yard.shared.borrow().play,
+                yard.shared.borrow().console,
+                listening()
             );
             std::thread::sleep(std::time::Duration::from_millis(20));
             yard.frame();

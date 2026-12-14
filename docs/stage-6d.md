@@ -173,8 +173,9 @@ in git.
   [M6d.9a3a1](#m6d9a3a1--secrets-and-what-a-person-types), on the same day; then M6d.9a3a2, cut
   in five on the same day
   ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
-  done, [M6d.9a3a2a](#m6d9a3a2a--the-windowed-checks-in-yuna), on 2026-12-14; next,
-  [M6d.9a3a2b](#m6d9a3a2b--the-channels-transport-in-uwui) to
+  done, [M6d.9a3a2a](#m6d9a3a2a--the-windowed-checks-in-yuna) and
+  [M6d.9a3a2b](#m6d9a3a2b--the-channels-transport-in-uwui), on 2026-12-14; next,
+  [M6d.9a3a2c1](#m6d9a3a2c1--consent-in-the-core) to
   [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then
   [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
@@ -3149,7 +3150,7 @@ The fifth part of M6d.7 ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-l
 - **Goal.** The host on macOS, and macOS in CI.
 - **Delivers.** An AppKit window, the view's display link, `mach_continuous_time`, the wake's
   notice; a CI job on macOS for uwui's crates and the host, its runner and scope designed at its
-  start.
+  start; `uwui-channel` on macOS, its sockets in the user's `$TMPDIR`, its peer by `getpeereid`.
 - **Done when.** The card's whole "Done when"; CI is green, macOS included.
 - **By hand.** macOS 26 ([ADR-0196](adr/0196-checks-by-hand-on-macos.md)).
 
@@ -4272,6 +4273,36 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
 - **Done when.** Every session test passes on it, a peer of another user refused, on Linux and in
   CI on Windows.
 - **Measured.** `slime-mcp`'s answer, as before.
+- **Result.** Done on 2026-12-14.
+  - `uwui-channel` holds the listener, the client, `launch`, the token and the session's bounds,
+    moved from `slime-channel`, generic over `Families`, the families that a host serves and how
+    their messages read into its types; `slime-channel` keeps the engine's families, `Engine`, and
+    names uwui's types for them. The listener's tests moved with it, on a family of the tests' own.
+  - On Linux, a socket in `$XDG_RUNTIME_DIR/uwui-agents`, mode 0700, which the channel refuses
+    unless it is the user's alone; the socket, of mode 0600, named after the program and its
+    process, a process's later listeners numbered; its lock, which `find` tries, removing a socket
+    whose lock is free. On Windows, a pipe named after the user's identifier, the program and its
+    process, open to the user alone, its first instance claimed, read and written overlapped so
+    that a read and a write go at once. The peer's user from the system on both ends: a listener
+    closes another user's process before its hello, a tool refuses another user's program before
+    it sends the token.
+  - The token is given in `UWUI_AGENT_TOKEN` and the address announced after
+    `uwui-agent-channel `, uwui's names, which `SLIME_DEV_TOKEN` and `slime-dev-channel` were.
+  - macOS waits for M6d.7d and its job of CI, the owner's choice of 2026-12-14: the channel
+    neither listens nor connects there ([`debt.md`](debt.md)).
+  - Tested: every session test of the listener and the client, moved, on both systems; another
+    user's process closed before its hello, and another user's program refused by its tool, each
+    through a user given in place of the system's; a socket left behind found and removed, a lock
+    that its path no longer names, the folder's refusals, several listeners of one process, the
+    listener's drop; `slime-app`'s, `slime-mcp`'s and the editor's tests through the new transport.
+    The closing review's findings are answered (`.delegation/m6d9a3a2b-review-1/`).
+  - Measured ([`measurements.md`](measurements.md#m6d9a3a2b-the-channels-transport-in-uwui)):
+    `slime-mcp`'s answer before and after, on the Steam Deck under the load of other work, every
+    pass marked so; the channel's own answer, some 20 µs sooner on a socket than on TCP.
+  - CI green on `a0c4b8e6`, every job within its 20 minutes.
+  - Left for later: a socket whose program was killed stays until a tool's `find` removes it;
+    `uwui-channel`'s listener keeps the bounds until a second carrier, as `slime-channel`'s did
+    ([`debt.md`](debt.md)).
 
 ### M6d.9a3a2c1 — Consent in the core
 
