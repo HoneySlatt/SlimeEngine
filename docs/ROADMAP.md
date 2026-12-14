@@ -215,10 +215,10 @@ Each is decided by ADR at the stage where it becomes necessary, not earlier. uwu
 | Network transport | To evaluate | Stage 10b |
 | Games' interfaces | uwui's core with a layer of the engine's, confirmed by a measure; a framework of their own if it fails (ADR-0209) | M6d.10b |
 | The merge tool of levels | the stage that builds it (ADR-0208) | Stage 6c's resumption |
-| The light of each tier | one architecture of dynamic light; on each tier, the way of tracing whose image is closest to the reference path tracer at equal GPU time: rays traced by the hardware, tracing in software, probes updated over frames, probes cooked; ray tracing never required (ADR-0216) | Stage 9a, by measure on each tier |
+| The light of each tier | one architecture of dynamic light, diffuse and reflected, sharp and glossy reflections among it (ADR-0330); on each tier, the way of tracing whose image is closest to the reference path tracer at equal GPU time: rays traced by the hardware, tracing in software, probes updated over frames, probes cooked; ray tracing never required (ADR-0216) | Stage 9a, by measure on each tier |
 | When rays start | wgpu's experimental ray queries, measured on RADV, the Steam Deck and Direct3D 12, against a native Vulkan path (ADR-0216) | Stage 9a |
 | Virtual geometry's design | the base of all geometry: clusters of triangles in a hierarchy of detail, culling on the GPU, small triangles rasterized in software, and the way of applying materials that goes with it, a visibility buffer if measured better; foliage measured apart (ADR-0216) | Stage 9a's start |
-| The shader's three layers | the surface, a material's; the model of light, which a game may write; the gathering of light and its visibility, the engine's, per tier; a system of shader modules that joins them, a dependency put to the owner (ADR-0216) | before Stage 7 |
+| The shader's three layers | the surface, a material's; the model of light, which a game may write; the gathering of light and its visibility, the engine's, per tier; a system of shader modules that joins them, a dependency put to the owner (ADR-0216); a surface that can carry clear coat, anisotropy, sheen, transmission and thin film, and every layer able to give its position of the previous frame, for motion vectors (ADR-0330) | before Stage 7 |
 | A budget of pipelines per game | bounded permutations of the material graph (ADR-0208) | Stage 9b |
 | The genre of the 2D game sold | the 2D test game's, its directory renamed if it differs (ADR-0219) | when it is planned, around Stage 9b |
 | The module of language models in play | optional, off by default; its budgets and the facts that bind it (ADR-0217) | Stage 9b, with characters' AI |
@@ -512,7 +512,7 @@ Before it: the scenes rebuilt alike in Unreal for physics, sound and animation; 
 - Riding: a character attached to a mount or a seat, with its animations, input and camera (ADR-0098)
 - Audio: sources, listener, spatialization, buses, mixing, streaming; the importer of audio files, moved from Stage 4 (ADR-0068); the backend chosen against sound placed precisely around the listener's head, reverberation per room and sounds muffled by walls (ADR-0098)
 - The core of skeletal animation: skeletons, skinning, clips, blending, moved from Stage 9b (ADR-0097); poses that are not entities, and bones that things are attached to (ADR-0108); clips imported from FBX and BVH beside glTF's (ADR-0209, ADR-0239)
-- Input action mapping, on the keys and buttons held that Stage 6a keeps (ADR-0107)
+- Input action mapping, on the keys and buttons held that Stage 6a keeps (ADR-0107); vibrations and haptics sent back to gamepads (ADR-0330)
 - UI of games: text, menus, HUD, on uwui, whose first stage gives it motion, transforms, masks, text styled by ranges and focus driven by gamepads (ADR-0170, ADR-0194); UI on surfaces in the world, screen readers, and UI documents, the games' screens as data (ADR-0098, ADR-0132); the engine's layer over uwui's core, drawn in the render graph with the game's materials, 3D within an interface, the game's time (ADR-0209); the foundations of section 4's menus: every input answered in the frame, transitions interrupted, screens preloaded, sound on the motion (ADR-0215)
 - Physics', sound's and animation's criteria (section 4), their figures set at the stage's start, measured against Unreal's on the scenes rebuilt alike (ADR-0215)
 - Games get the registry of operations that the editor has, and input actions that tester agents drive (ADR-0220)
@@ -554,6 +554,7 @@ The foundations:
 - The shader in three layers, joined by a system of shader modules (section 5); the editor's views and the interfaces of games drawn with materials follow them
 - The render graph open to games, in the stage's first milestone: passes that a game registers; buffers and compute in the graph; a size drawn apart from the size shown; targets kept from one frame to the next; a model of resources ready to drive explicit barriers and the aliasing of memory on the native backends (ADR-0216)
 - The sky computed on the GPU, which a game may replace
+- Motion vectors from everything that moves, skinned and deformed meshes included, which temporal anti-aliasing, the upscalers, motion blur and the denoiser read (ADR-0330)
 - The reference path tracer first, the ground truth of image tests and visual targets (ADR-0208), and the measure of an image's closeness to it; tracing in software built first, which serves the path tracer on CI's CPU drivers, the modest tier and the probes; the surface and the light that a ray meets computed by the same code as the rasterizer's (ADR-0216)
 - Virtual geometry, the base of all geometry, as its design decides (section 5); meshes cooked in clusters come with Stage 9b's cooked archives (ADR-0216)
 - Learned inference on the engine's own compute shaders (section 5)
@@ -562,6 +563,7 @@ The foundations:
 Light:
 
 - Dynamic light without long bakes, one architecture for every tier, each tier's way of tracing chosen by its closeness to the path tracer at equal GPU time (section 5); artists light once, whatever the tier (ADR-0216)
+- Reflections, sharp and glossy, in that architecture, each tier's way chosen by the same measure (ADR-0330)
 - Shadows: shadows of point lights, the tiles of spot lights' shadows sized by how large each light shows on screen (ADR-0058)
 - Many lights, by a method that keeps several ways of lighting possible in one frame: clustered forward is expected, chosen here by measurement (ADR-0098)
 - The learned denoiser; temporal anti-aliasing; the engine's own temporal upscaler, learned, and FSR, the upscaler run before the effects after the frame (ADR-0216)
@@ -572,6 +574,7 @@ Looks and subjects:
 
 - The look of a game in its look file: the curve of tones, each effect after the frame, its color grading; the model of light that a game writes; passes of the game's own and the kinds of materials that it registers (ADR-0098, ADR-0111, ADR-0215)
 - Stylised tools, as section 4's bar lists them, and the pieces for 2D and stylized games that no earlier stage needed (section 1, ADR-0215)
+- Materials' models beyond the base: clear coat, anisotropy, sheen, transmission and thin film (ADR-0330)
 - Realism, subject by subject (section 4): skin lit through subsurface scattering, eyes, hair; transparency, fog, ambient occlusion, decals; a day-night cycle; HDR output, and images of high range imported from OpenEXR (ADR-0098, ADR-0215, ADR-0239)
 - The stability of the image as a measured goal: no shimmering, no trails, no detail that pops in (ADR-0098)
 - The blind tests by people and the test of signature (section 4)
