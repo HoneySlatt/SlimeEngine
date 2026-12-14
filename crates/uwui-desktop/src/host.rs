@@ -14,8 +14,10 @@
 //! window's target, each window's pointers' moves gathered; the application steps once; the
 //! windows that it opened are asked of the layer, those that close told to it and their targets
 //! removed, the last ending the run; each window's requests are made; a device lost is replaced and
-//! a surface given up made again, within their budget (`recovery`); each window whose pacing says
-//! so draws a frame, the signal asked just before its present. Where a trace is asked
+//! a surface given up made again, within their budget (`recovery`); uwui's frame of each window is
+//! told its title and whether it is solid, where they changed; each window whose pacing says so
+//! draws a frame, its shape given to the layer before its image is taken, the signal asked just
+//! before its present. Where a trace is asked
 //! (`crate::trace`), each frame and each input to the present of its window's image after it are
 //! written.
 //!
@@ -50,11 +52,21 @@ use crate::session::{Session, StartError, Unwound};
 use crate::trace::Trace;
 use crate::{EXIT_HOST_FAILED, EXIT_PANICKED, EXIT_START_FAILED};
 
-/// The variable of the environment that forces the shadow of uwui's frame, at `1`, on an adapter
-/// that draws on the processor, where the frame is solid otherwise: the series of compositors draws
-/// it on lavapipe so
-/// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
+/// The variable of the environment that forces the shadow of uwui's frame, set to a value neither
+/// empty nor `0`, on an adapter that draws on the processor, where the frame is solid otherwise:
+/// the series of compositors draws it on lavapipe so
+/// (`docs/adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md`).
 pub(crate) const FRAME_SHADOW: &str = "UWUI_FRAME_SHADOW";
+
+/// Whether the environment forces the frame's shadow ([`FRAME_SHADOW`]), told in the log.
+fn shadow_forced() -> bool {
+    let forced =
+        std::env::var_os(FRAME_SHADOW).is_some_and(|value| !value.is_empty() && value != "0");
+    if forced {
+        tracing::info!("{FRAME_SHADOW} is set: uwui's frame casts its shadow on any adapter");
+    }
+    forced
+}
 
 /// Why the host stopped.
 #[derive(Debug)]
@@ -120,7 +132,7 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
         trace: None,
         failure: None,
         ended: None,
-        shadow_forced: std::env::var_os(FRAME_SHADOW).is_some_and(|value| value == "1"),
+        shadow_forced: shadow_forced(),
     };
     let (mut host, ran) = uwui_windowing::run(opening, host);
     host.end_application(ran, true)
@@ -655,21 +667,10 @@ impl<A: App> Host<A> {
             {
                 shown.pacing.host_changed();
             }
-            // The frame that uwui draws shows the window's title, and is solid where the device
-            // or the surface asks it, a device replaced or a surface made again included.
-            let solid = solid_frame(Some(device), shown, self.shadow_forced);
-            if let (Some(frame), Some(window)) =
-                (&mut shown.frame, session.windows.get(shown.target))
-                && (frame.title != window.title() || frame.solid != solid)
-            {
-                window.title().clone_into(&mut frame.title);
-                frame.solid = solid;
-                let frame = frame.clone();
-                session.ui.set_window_frame(shown.target, Some(frame));
-            }
         }
         let now = layer.now();
         self.recover(layer, now)?;
+        self.tell_frames();
         let mut deadline: Option<Instant> = None;
         let mut earlier = |at: Instant| deadline = Some(deadline.map_or(at, |due| due.min(at)));
         let mut drew = false;
@@ -733,6 +734,27 @@ impl<A: App> Host<A> {
             }
         }
         Ok(Control::Wait(deadline))
+    }
+
+    /// Tells uwui each window's frame again where it changed: the window's title, and whether it is
+    /// solid, as the device and the window's surface ask, after a device replaced or a surface made
+    /// again too, before the turn's frames are drawn.
+    fn tell_frames(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        for shown in &mut self.windows {
+            let solid = solid_frame(self.device.as_ref(), shown, self.shadow_forced);
+            if let (Some(frame), Some(window)) =
+                (&mut shown.frame, session.windows.get(shown.target))
+                && (frame.title != window.title() || frame.solid != solid)
+            {
+                window.title().clone_into(&mut frame.title);
+                frame.solid = solid;
+                let frame = frame.clone();
+                session.ui.set_window_frame(shown.target, Some(frame));
+            }
+        }
     }
 
     /// Closes the windows that close while another stays, each told to the application and its

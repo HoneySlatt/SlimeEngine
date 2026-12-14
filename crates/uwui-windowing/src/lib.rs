@@ -637,9 +637,10 @@ impl Layer<'_> {
 
     /// Gives `window` the `shape` of the frame that the host draws, from its image presented next:
     /// how its images are drawn then, the margins included, rounded once at a fractional scale;
-    /// none where the platform draws the window's frame itself, X11 and Windows, whose images keep
-    /// the window's size, or for a window that is not open. Called before each image is drawn, the
-    /// shape unchanged changing nothing. On Wayland, the window's geometry, its image's size and
+    /// none on X11 and Windows, whose systems draw the windows' frames and whose images keep the
+    /// window's size, or for a window that is not open. Called before each image is drawn, the
+    /// shape unchanged changing nothing; a host that draws no frame gives the default shape, the
+    /// window filling its image. On Wayland, the window's geometry, its image's size and
     /// scale, and its input and opaque regions go with the commit of the image presented next, as
     /// the signal does ([`Layer::ask_signal`]): each image shows the shape that it was drawn for.
     /// The person's input then counts from the image's top left, its margins included.
