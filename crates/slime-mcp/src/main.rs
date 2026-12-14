@@ -35,7 +35,8 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 use slime_channel::{
-    Address, ChannelError, Client, EDITING, Edit, Named, Refusal, Reply, Token, launch_unless, why,
+    Address, ChannelError, Client, EDITING, Edit, Keys, Named, Refusal, Reply, Token, find,
+    launch_unless, why,
 };
 use uwui_mcp::{
     Answer, Carrier, Sent, Taken, Tools, Value, agent_of, failure, fault, interface_family, text,
@@ -63,7 +64,11 @@ const INSTRUCTIONS: &str = "Drives a game built with SlimeEngine, or its editor,
      the interface's, at the game that it plays, and back at the editor; the editor's tools \
      reach the editor all along, and a step that it makes reaches the game a moment after it \
      answers. `stop_game` ends the editor, and the game that it plays with it; `play.stop` ends \
-     that game alone. `cook` and `run_tests` run in the repository's root, where the server runs.";
+     that game alone. `list_programs` lists the programs of the user's that listen for agents, \
+     which the person turned on (`UWUI_AGENTS=listen`, or the editor's File > Listen for agents); \
+     `attach_program` attaches to one, once its person allows it, and `stop_game` detaches from \
+     it, leaving it running. The server never attaches again by itself to a program that it \
+     attached to. `cook` and `run_tests` run in the repository's root, where the server runs.";
 
 /// The numbers that the server gives each start of a game and each program that it connects to, as
 /// its tools name them: an agent's cursor of a log names the program whose log it read.
@@ -132,11 +137,15 @@ fn running(state: &mut GameState) -> Result<&mut Game, String> {
 /// by side: a tool that asks the game takes the server's lock to choose one, never while its
 /// request waits for its answer.
 struct Game {
-    child: Child,
+    /// The program that the server started; none for one that it attached to, which it leaves
+    /// running.
+    child: Option<Child>,
     client: Arc<Client>,
-    /// Where it listens, and its token: a new connection replaces one that broke.
+    /// Where it listens, and its token: a new connection replaces one that broke. None for a
+    /// program that the server attached to, which it never connects to again by itself: the person
+    /// consented to that session alone.
     address: Address,
-    token: Token,
+    token: Option<Token>,
     /// The agent that started it, as its MCP client names itself, which each connection names to
     /// the game.
     agent: Named,
@@ -229,6 +238,13 @@ struct StartGame {
     timeout_seconds: Option<u64>,
 }
 
+/// What `attach_program` takes.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct AttachProgram {
+    /// Where the program listens, as `list_programs` gives it.
+    address: String,
+}
+
 /// What `drive_played_game` takes.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct DrivePlayed {
@@ -288,9 +304,17 @@ fn run_to_end(command: &mut Command) -> CallToolResult {
 }
 
 impl Game {
-    /// How the game ended, with the end of its log, if it has.
+    /// How the game ended, with the end of its log, if it has; for a program that the server
+    /// attached to, how its session ended, once it did.
     fn ended(&mut self) -> Option<String> {
-        match self.child.try_wait() {
+        let Some(child) = &mut self.child else {
+            return self.client.is_broken().then(|| {
+                "the program that the server attached to ended, or its person detached the agent: \
+                 attach again with `attach_program`"
+                    .to_owned()
+            });
+        };
+        match child.try_wait() {
             Ok(Some(status)) => Some(format!("the game ended: {status}\n{}", tail(&self.log))),
             _ => None,
         }
@@ -363,12 +387,110 @@ fn start(
         log.display()
     );
     *state = GameState::Running(Box::new(Game {
-        child: launched.child,
+        child: Some(launched.child),
         client: Arc::new(client),
         address: launched.address,
-        token: launched.token,
+        token: Some(launched.token),
         agent,
         log,
+        program: number,
+        played: None,
+        drives: 0,
+        reconnecting: false,
+    }));
+    Ok(said)
+}
+
+/// Where the server keeps the grants that people gave its agents: `slime-mcp/agent-grants.kdl` in
+/// the user's state directory; none where it has none.
+fn keys_path() -> Option<PathBuf> {
+    slime_files::state_directory()
+        .map(|directory| directory.join("slime-mcp").join("agent-grants.kdl"))
+}
+
+/// The programs of the user's that listen for agents, as an agent reads them.
+fn programs() -> Result<String, String> {
+    let found = find().map_err(|error| why(&error))?;
+    if found.is_empty() {
+        return Ok(
+            "no program listens for agents: its person turns it on (`UWUI_AGENTS=listen`, \
+                   or the editor's File > Listen for agents)"
+                .to_owned(),
+        );
+    }
+    Ok(found
+        .iter()
+        .map(|found| {
+            format!(
+                "{} (process {}), at {}",
+                found.program, found.process, found.address
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// Attaches to the program that listens at `address` as the start numbered `number`, for `agent`,
+/// off the server's lock, with the grant that the server keeps for that agent on that program, if
+/// it keeps one; once the person allowed it, makes it the server's game, keeping the grant that
+/// the person gave. A start given up meanwhile leaves the program.
+fn attach(
+    game: &Mutex<GameState>,
+    number: u64,
+    address: &str,
+    agent: Named,
+) -> Result<String, String> {
+    let attached = address
+        .parse::<Address>()
+        .map_err(|error| why(&error))
+        .and_then(|address| {
+            let found = find().map_err(|error| why(&error))?;
+            let program = found
+                .into_iter()
+                .find(|found| found.address == address)
+                .ok_or_else(|| format!("no program listens at {address}: see `list_programs`"))?
+                .program;
+            let mut keys = keys_path().and_then(|path| {
+                Keys::open(path)
+                    .inspect_err(|error| eprintln!("the agents' grants are not read: {error}"))
+                    .ok()
+            });
+            let grant = keys
+                .as_ref()
+                .and_then(|keys| keys.grant(&program, &agent.name))
+                .cloned();
+            let (client, granted) =
+                Client::attach(&address, grant.as_ref(), &agent, &server(), |_| {})
+                    .map_err(|error| why(&error))?;
+            if let (Some(keys), Some(granted)) = (&mut keys, granted)
+                && let Err(error) = keys.keep(&program, &agent.name, granted)
+            {
+                eprintln!("the agent's grant is not kept: {error}");
+            }
+            Ok((address, client))
+        });
+    let mut state = locked(game);
+    if !starting(&state, number) {
+        return Err(GIVEN_UP.to_owned());
+    }
+    let (address, client) = match attached {
+        Ok(attached) => attached,
+        Err(why) => {
+            *state = GameState::Absent;
+            return Err(why);
+        }
+    };
+    let said = format!(
+        "attached to {}, at {address}; `stop_game` detaches, leaving it running",
+        client.program()
+    );
+    *state = GameState::Running(Box::new(Game {
+        child: None,
+        client: Arc::new(client),
+        address,
+        token: None,
+        agent,
+        log: PathBuf::new(),
         program: number,
         played: None,
         drives: 0,
@@ -412,11 +534,16 @@ async fn stop_off_thread(game: &Mutex<GameState>, running: Box<Game>) -> Result<
 /// long requests may all hold. Killed if it did not end within [`STOP_TIMEOUT`]. An editor ends
 /// with the game that it plays.
 fn stopped(mut running: Game) -> String {
-    drop(running.child.stdin.take());
-    match wait(&mut running.child, STOP_TIMEOUT) {
+    let Some(child) = &mut running.child else {
+        let program = running.client.program().to_owned();
+        drop(running);
+        return format!("the server detached from {program}, which runs on");
+    };
+    drop(child.stdin.take());
+    match wait(child, STOP_TIMEOUT) {
         Some(status) => format!("the game ended: {status}"),
         None => {
-            killed(&mut running.child);
+            killed(child);
             format!(
                 "the game did not end within {STOP_TIMEOUT:?}, and was killed\n{}",
                 tail(&running.log)
@@ -669,12 +796,15 @@ fn recovered(game: &Mutex<GameState>, route: &Route, error: &str) -> String {
                 "{error}; the server connects to the game again: the request may have run"
             );
         }
+        let Some(token) = running.token.clone() else {
+            *state = GameState::Absent;
+            return format!(
+                "{error}: the connection to the program that the server attached to is lost, and \
+                 the server never attaches again by itself: attach again with `attach_program`"
+            );
+        };
         running.reconnecting = true;
-        (
-            running.address.clone(),
-            running.token.clone(),
-            running.agent.clone(),
-        )
+        (running.address.clone(), token, running.agent.clone())
     };
     // Off the lock: a game may take a while to welcome a connection. Only this request connects:
     // the state says so to the others until it is done.
@@ -761,10 +891,69 @@ impl Server {
     }
 
     #[tool(
+        description = "Lists the programs of the user's that listen for agents: those whose person \
+                       turned it on (`UWUI_AGENTS=listen`, or the editor's File > Listen for \
+                       agents), each its name, its process and where it listens, which \
+                       `attach_program` takes."
+    )]
+    async fn list_programs(&self) -> Result<CallToolResult, McpError> {
+        tokio::task::spawn_blocking(programs)
+            .await
+            .map(|listed| listed.map_or_else(failure, text))
+            .map_err(|error| McpError::internal_error(error.to_string(), None))
+    }
+
+    #[tool(
+        description = "Attaches to a program that runs already and listens for agents, at the \
+                       address that `list_programs` gives. Its person is asked whether this agent \
+                       may drive it, and the call waits for the answer, ten minutes at most; a \
+                       grant that the person gave this agent before (*Always allow this agent*) \
+                       lets it in at once. Once attached, the game's tools drive it as one that \
+                       `start_game` started; `stop_game` detaches, leaving it running. The server \
+                       never attaches again by itself: once the connection is lost, attach again. \
+                       One program at a time."
+    )]
+    async fn attach_program(
+        &self,
+        Parameters(AttachProgram { address }): Parameters<AttachProgram>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let number = numbered();
+        {
+            let mut state = locked(&self.game);
+            let _ = forget_ended(&mut state);
+            if !matches!(*state, GameState::Absent) {
+                return Ok(failure(
+                    "the server drives a program already: `stop_game` stops or detaches it",
+                ));
+            }
+            *state = GameState::Starting { number };
+        }
+        let game = Arc::clone(&self.game);
+        let agent = agent_of(&context);
+        let mut attaching =
+            tokio::task::spawn_blocking(move || attach(&game, number, &address, agent));
+        let attached = tokio::select! {
+            attached = &mut attaching => attached
+                .unwrap_or_else(|error| Err(format!("the attach's thread failed: {error}"))),
+            () = context.ct.cancelled() => Err(GIVEN_UP.to_owned()),
+        };
+        // An attach cancelled or failed is given up; one that made the program the server's,
+        // detached from.
+        if (context.ct.is_cancelled() || attached.is_err())
+            && let Some(running) = give_up(&self.game, number)
+        {
+            let _ = stop_off_thread(&self.game, running).await;
+        }
+        Ok(attached.map_or_else(failure, text))
+    }
+
+    #[tool(
         description = "Stops the game that `start_game` started, as a termination signal would, \
                        and waits for its end: an editor ends with the game that it plays. A game \
                        that does not end within 120 s is killed. A start still under way is \
-                       given up, and the program that it started stopped after this answer."
+                       given up, and the program that it started stopped after this answer. A \
+                       program that `attach_program` attached to is detached from, and runs on."
     )]
     async fn stop_game(&self) -> Result<CallToolResult, McpError> {
         let running = {
@@ -961,7 +1150,7 @@ mod tests {
     #[test]
     fn the_server_is_built_each_tool_s_name_given_once() {
         let server = Server::new().expect("no name taken twice");
-        assert_eq!(server.tools.router().list_all().len(), 38);
+        assert_eq!(server.tools.router().list_all().len(), 40);
         let instructions = server.tools.instructions();
         let paragraphs: Vec<&str> = instructions.split("\n\n").collect();
         assert_eq!(

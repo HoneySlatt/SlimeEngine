@@ -3108,6 +3108,7 @@ dependencies = [
  "slime-world",
  "slime-world-render",
  "uwui",
+ "uwui-agent",
  "uwui-kdl",
  "uwui-render",
 ]
@@ -3241,6 +3242,7 @@ dependencies = [
  "serde",
  "serde_json",
  "slime-channel",
+ "slime-files",
  "tokio",
  "uwui-mcp",
 ]

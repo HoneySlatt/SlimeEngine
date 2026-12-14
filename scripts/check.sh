@@ -113,6 +113,7 @@ if runs lint; then
     cargo clippy --locked -p slime-mcp --test drive -- -D warnings
     cargo clippy --locked -p slime-mcp --test views -- -D warnings
     cargo clippy --locked -p slime-mcp --test interface -- -D warnings
+    cargo clippy --locked -p slime-mcp --test attach -- -D warnings
     cargo clippy --locked -p slime-mcp --test widgets -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit_window -- -D warnings
@@ -131,6 +132,7 @@ if runs lint; then
     cargo clippy --locked -p slime-mcp --test drive --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test views --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test interface --target x86_64-pc-windows-msvc -- -D warnings
+    cargo clippy --locked -p slime-mcp --test attach --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test widgets --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit_window --target x86_64-pc-windows-msvc -- -D warnings
@@ -431,7 +433,8 @@ if runs windowed; then
     # Built first, with the features of the runs below, so that `timeout` bounds the runs alone: a
     # build from nothing, its dependencies optimised (ADR-0221), takes longer on CI's runners.
     cargo build --locked --examples
-    cargo test --locked --no-run -p slime-mcp --test interface --test widgets --test edit_window --test views
+    cargo test --locked --no-run -p slime-mcp --test interface --test widgets --test edit_window --test views \
+        --test attach
     cargo test --locked --no-run -p slime-app --test windowed_lifecycle
     cargo test --locked --no-run -p uwui-desktop --test rest
     # A Yuna of its own for the application on uwui alone, given a person's keys and pointer, so
@@ -450,6 +453,14 @@ if runs windowed; then
     # keys typed reached the row added.
     env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         SLIME_COMPOSITOR_INPUT="$runtime/input" timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --test-threads=1 ||
+        { cat "$runtime/yuna_input.log"; exit 1; }
+    # Agents attach to the `interface` example, started listening as a person would, through the
+    # MCP server: the person allows one by the keys through the seat, refuses another, whose
+    # prompt an attached agent's `accept` leaves as it is, and grants the first always, which lets
+    # it in again once the example runs again (ADR-0321, ADR-0333).
+    env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" \
+        VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" SLIME_COMPOSITOR_INPUT="$runtime/input" \
+        timeout -k 10 300 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||
         { cat "$runtime/yuna_input.log"; exit 1; }
     # The runs below, in a Yuna that takes no input, as Weston took none.
     start_yuna yuna_check 1920x1080@60,1
