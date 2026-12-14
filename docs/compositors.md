@@ -41,7 +41,9 @@ A cell that starts with "—" is not observed: what it says comes from elsewhere
 | Agents' sessions and rest | pass | pass | pass | pass | pass |
 | uwui's host at rest | pass | pass | pass | pass | pass |
 | uwui's host's bar | uwui's, no protocol | the compositor's | the compositor's | uwui's, no protocol | — no window manager under Xvfb |
-| uwui's host's bar's parts | moved, resized, maximized, restored, minimized, closed | not run, the compositor's | not run, the compositor's | moved, resized, maximized, restored, minimized, closed | — the window manager's |
+| uwui's host's bar's parts | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | not run, the compositor's | not run, the compositor's | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | — the window manager's |
+| uwui's host's frame | margins, regions and alpha given | not run, the compositor's | not run, the compositor's | margins, regions and alpha given | — the window manager's |
+| uwui's host's shadow | seen | — Weston's screen alone is read | — Weston's screen alone is read | — Mutter's headless output keeps no image to read | — the window manager's |
 | uwui's host's period told | 4.167 ms | none, measured from the signals | 16.667 ms | 4.167 ms | none, measured from the signals |
 | uwui's host's keys | not run, no input | typed | typed | typed | typed |
 | uwui's host's cursor | not run, the pointer never entered | by shape | by shape | by shape | by shape |
@@ -89,10 +91,13 @@ The rows:
   too while `xdotool` clicks, scrolls and types Shift over the root window, far from its own
   ([ADR-0313](adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
 - **uwui's host's bar's parts**: where uwui draws the bar and the compositor takes input, the
-  same example's window moved by its caption, resized by its bottom right corner, maximized and
-  restored, then minimized, by its buttons, each by the request that the compositor took, seen
-  from the window's place under the pointer and the size of its buffers; then a second run closed
-  by its button, which ends it with status 0 (its test `rest`). Headless Weston takes no input: the
+  same example's window, its frame's shadow forced on lavapipe (`UWUI_FRAME_SHADOW=1`), moved by
+  its caption, resized by its bottom right corner from its margin, a click in its bottom margin
+  beyond the edges' reach passing through to what lies behind, maximized without margins, its
+  image opaque, and restored, then minimized, by its buttons, each by the request that the
+  compositor took, seen from the window's place under the pointer, its geometry and the size of
+  its buffers; then a second run closed by its button, which ends it with status 0 (its test
+  `rest`). Headless Weston takes no input: the
   row's run is in Weston again, on Xvfb through its X11 backend, whose window takes XTest's input;
   the same shell and the same requests, another output.
 - **uwui's host's period told**: the display's period that `wp_presentation` tells with the same
@@ -124,6 +129,17 @@ The rows:
   signal is asked once for both, which end with the run; then the only window closed ends the run
   with status 0
   ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
+- **uwui's host's frame**: where uwui draws the frame, the same example, its shadow forced on
+  lavapipe, gives the compositor its window's shape with its images, as its protocol tells: the
+  window within margins of its surface, wider below; its geometry, the window's size; an input
+  region of the window and the edges' reach into each margin, short of its end; an opaque region
+  of the window less its rounded corners; its image with alpha
+  ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
+- **uwui's host's shadow**: under headless Weston, run with its pixman renderer and `--debug`, so
+  that `weston-screenshooter` reads its screen: taken before the same window opens and once it
+  rests, what changed lies within the window's surface and past the window on each side, darker
+  nearer the window, unchanged beyond the surface. Mutter's headless output keeps no image to
+  read: GNOME's shadow is checked by hand.
 
 ## What differs
 

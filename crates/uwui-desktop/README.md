@@ -103,14 +103,22 @@ MIT OR Apache-2.0.
   (`trace`; its contract in `TRACE_ENV_VAR`'s rustdoc,
   [ADR-0307](../../docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)),
   which `scripts/host-cost.py` reads.
+- Gives each window's shape, which uwui's frame decides, to its platform layer before each image is
+  drawn (`Layer::set_shape`), and draws the image at the size that the layer answers, the frame's
+  margins included; the window's surface takes premultiplied alpha while the window shows what lies
+  behind it, in its margins or rounded corners, opaque otherwise, through a lost device and a
+  surface made again. It tells uwui that the frame is *solid*, without margins, shadow or rounded
+  corners: on an adapter that draws on the processor, unless `UWUI_FRAME_SHADOW=1` forces the
+  shadow, as the series does on lavapipe; where the surface offers no premultiplied alpha
+  ([ADR-0328](../../docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md),
+  [ADR-0332](../../docs/adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)).
 - Holds its frames on Windows while other windows cover all of its window, as its platform layer
   tells it; `UWUI_COVERED_DRAWS`, set neither empty nor `0`, keeps such a window drawing
   ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
 (M6d.7c3b); macOS (M6d.7d), where `run` says that
-it has no layer and ends; the frame's margins and shadow on Wayland, its frame solid until then
-(M6d.7e2b2), and uwui's bar on Windows (M6d.7e2c); the clipboard, input methods and screen readers (M6d.8).
+it has no layer and ends; uwui's bar on Windows (M6d.7e2c); the clipboard, input methods and screen readers (M6d.8).
 [`debt.md`](../../docs/debt.md) holds the rest.
 
 ## Entry points
