@@ -41,8 +41,8 @@
 //!   termination signal, half a second after the first, still ends it.
 //! - `spin` shows a bar of progress without a share in the bar, and in each other window, which
 //!   moves at each frame: `spinning`. Frames then run until each window holds them.
-//! - `slow` makes each step last [`SLOW`] from then on, longer than any display's refresh, as a
-//!   turn on a slow processor's GPU does: `slowing`.
+//! - `slow` makes each step last [`SLOW`] at least from then on, longer than a refresh at 20 Hz
+//!   and above, as a turn on a slow processor's GPU does: `slowing`.
 //! - On Windows, `cloak` hides its window as Windows hides one on another virtual desktop, and
 //!   `uncloak` shows it again (`DWMWA_CLOAK`): `cloaking`, `uncloaking`.
 //!
@@ -70,7 +70,7 @@ const ROW: f32 = 28.0;
 /// program to the front first, as the system refuses a window that the person did not last use.
 const ASK_AFTER: Duration = Duration::from_secs(5);
 
-/// How long each step lasts after `slow`: longer than a refresh of a display at 30 Hz.
+/// How long each step lasts at least after `slow`: longer than a refresh at 20 Hz and above.
 const SLOW: Duration = Duration::from_millis(50);
 
 /// The keys that ask of the system, as a table of shortcuts names them. Function keys, which the

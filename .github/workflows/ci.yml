@@ -168,8 +168,13 @@ jobs:
         if: matrix.part == 'host'
         run: |
           cargo build --locked -p uwui-desktop --example application --example blank
-          cargo test --locked -p uwui-desktop --test windows -- --nocapture --test-threads=1 --skip "$TOUCH"
-          cargo test --locked -p uwui-desktop --test windows -- --nocapture --exact "$TOUCH"
+          # The touch test runs whatever the others gave, and must be found: the step fails if
+          # either run failed, or if no test bears the touch test's name.
+          failed=0
+          cargo test --locked -p uwui-desktop --test windows -- --nocapture --test-threads=1 --skip "${TOUCH:?}" || failed=1
+          cargo test --locked -p uwui-desktop --test windows -- --nocapture --exact "$TOUCH" | tee "$RUNNER_TEMP/touch.out" || failed=1
+          grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/touch.out" || failed=1
+          exit "$failed"
         # Where the runner drags an outline rather than the window, the resize test turns the
         # window's content on for the session of this throwaway machine. The runner injects touch:
         # the touch test fails rather than passing untried.

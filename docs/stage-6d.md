@@ -3407,7 +3407,7 @@ The second part of M6d.7e2b ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwu
 
 Not a milestone of uwui's: track B's, before M6d.7e2b2, the owner's choice of 2026-12-14, as CI's
 `windows (host)` failed on `main` at most of its runs, a different test each time
-([`debt.md`](debt.md)).
+([`measurements.md`](measurements.md#w1-the-hosts-windows-job-made-reliable)).
 
 - **Goal.** `windows (host)` passes run after run, its tests as strict as before.
 - **Crates.** `uwui-desktop`'s Windows tests, `uwui-windowing`'s Windows layer, CI's workflow.
@@ -3429,10 +3429,13 @@ Not a milestone of uwui's: track B's, before M6d.7e2b2, the owner's choice of 20
     where only such workers ended is made again, three times at most, the owner's choice.
   - A fault of the layer: within a modal loop of a move, turns longer than a refresh kept Windows
     from reading the mouse, the refresh's posted message always read first; a turn asked by the
-    layer's own message now waits on a timer while input waits. The drag test makes each turn last
+    layer's own message now waits on a timer while input waits. The drag test makes each step last
     50 ms: it failed at three runs of six before, none of twelve after.
-  - Left for later ([`debt.md`](debt.md)): the cursor over a button found once not the arrow, and
-    a test of `slime-channel` failed once, causes not known.
+  - Done once `windows (host)` passed on `main` at the runs after the merge that
+    [`measurements.md`](measurements.md#w1-the-hosts-windows-job-made-reliable) names.
+  - Left for later ([`debt.md`](debt.md)): the cursor over a button found twice not the arrow, one
+    of them perhaps the drag's cause, in a resize. `slime-channel`'s test that failed once more
+    on `windows (tests)` confirmed its item's hypothesis, which track A follows.
 
 ### M6d.7e2c — Windows' bar in uwui's layout
 
