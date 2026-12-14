@@ -1680,13 +1680,17 @@ impl Ui {
             },
             None => match focus.and_then(|focus| self.root_of(focus)) {
                 Some(root) => vec![root],
-                // The window's frame is never reached by the keys.
-                None => self
-                    .roots_on(t)
-                    .into_iter()
-                    .rev()
-                    .filter(|&root| !self.window_frames.holds(root))
-                    .collect(),
+                // The window's frame is never reached by the keys; the person's roots, the mark,
+                // after the program's, so that Tab enters the program first.
+                None => {
+                    let (person, program): (Vec<ElementId>, Vec<ElementId>) = self
+                        .roots_on(t)
+                        .into_iter()
+                        .rev()
+                        .filter(|&root| !self.window_frames.holds(root))
+                        .partition(|&root| self.is_persons(root));
+                    program.into_iter().chain(person).collect()
+                }
             },
         };
         // An agent moves the focus among what it reaches: never into a person's root.
@@ -1965,6 +1969,8 @@ impl Ui {
         // At another scale, every length and primitive of theirs is made again.
         let rescaled = self.laid_out_size(from).scale() != self.laid_out_size(to).scale();
         for &root in group {
+            // A person's root counts its half second again from its first frame there.
+            self.person_root_unshown(root);
             // Its elements leave the old target's readers for waits, which no other mark tells.
             self.mark_below_on(root, from, Mark::Left);
             if let Some(settings) = self.node_mut(root).and_then(|node| node.root.as_mut()) {

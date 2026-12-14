@@ -124,7 +124,7 @@ fn a_check_box_toggles_by_the_pointer_the_keys_and_an_agent() {
     ui.act(Action {
         element: Some(check),
         kind: ActionKind::Press,
-        origin: Origin::Person,
+        origin: Origin::Agent(1),
     });
     assert_eq!(values(&mut ui), ["changed true", "committed true"]);
     // A press let go away from it toggles nothing.

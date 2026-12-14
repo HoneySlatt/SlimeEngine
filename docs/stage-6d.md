@@ -4351,10 +4351,11 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
     what the person typed commits as the person's.
   - The *person's root* (`RootSettings::person`) stands above the program's roots, a modal one of
     the program's opened meanwhile waiting below it; no agent lists, finds, waits on, captures,
-    styles or acts on it, takes the focus into it or out of it, and an agent's acts on a target
-    where a modal one stands are refused (`Ui::asks_person`). Its elements take no action in the
-    half second after its first frame, or after its window takes the focus, a press begun then
-    acting at no release; a modal one gives no button the focus.
+    styles or acts on it, takes the focus into it or out of it or acts through it, and an agent's
+    acts on a target where a modal one stands are refused (`Ui::asks_person`). Its elements take
+    no action in the half second after its first frame there, or after its window takes the focus,
+    a press begun then acting at no release; a modal one gives no button the focus, and the
+    person's Tab reaches the mark after the program's roots.
   - `uwui::agents::consent` holds the prompt (`Prompt`), a dialog to screen readers, and the mark
     (`Mark`), a status, each reading a person's press alone; names shown cut and cleaned of what
     controls lines and directions or shows nothing, an executable's path cut in its middle.
@@ -4372,8 +4373,10 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
     begun in it acting, a grant welcomed by a closed door, an agent's colour reaching the program
     as the person's, the scene example deaf to agents' sliders, the mark left on its old target,
     an agent taking the person's focus from the mark, paths cut at their end, the prompt silent to
-    screen readers, guards no test held, and documents behind. All fixed
-    (`.delegation/m6d9a3a2c1-review-1/`).
+    screen readers, guards no test held, and documents behind. All fixed; a check of the fixes
+    found agents shut out of a window by the person's Tab onto the mark, a prompt moved to another
+    target acting at once, invisible characters left in names, and guards still untested, fixed
+    in turn (`.delegation/m6d9a3a2c1-review-1/`, `.delegation/m6d9a3a2c1-review-1-check/`).
   - Nothing measured: without a person's root, each check is one test of an empty list.
   - Left for later ([`debt.md`](debt.md)): what a host captures or injects, a sign of the half
     second, and a wait's cost while the mark shows, with M6d.9a3a2c2.

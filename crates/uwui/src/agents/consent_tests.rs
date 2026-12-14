@@ -18,7 +18,7 @@ use crate::host::{Event, Input, Person, TargetId, TargetSize};
 use crate::style::Dimension;
 use crate::text::Fonts;
 use crate::time::{EventTime, FrameShown, Instant};
-use crate::tree::{Element, ElementId, PERSON_ROOT_DELAY, Role, RootSettings, Ui};
+use crate::tree::{Element, ElementId, Layer, PERSON_ROOT_DELAY, Place, Role, RootSettings, Ui};
 
 /// The number of the agent's session that the tests answer, as its carrier would give it.
 const AGENT: u64 = 7;
@@ -284,7 +284,7 @@ fn no_agent_answers_the_prompt() {
         kind: ActionKind::Press,
         origin: Origin::Agent(AGENT),
     });
-    assert_eq!(answers(&mut ui, &prompt), []);
+    assert_eq!(ui.take_actions(), [], "nothing queued of the agent's");
     ui.act(Action {
         element: None,
         kind: ActionKind::Intent(Intent::Next),
@@ -302,7 +302,7 @@ fn no_agent_answers_the_prompt() {
             origin: Origin::Agent(AGENT),
         });
     }
-    assert_eq!(answers(&mut ui, &prompt), []);
+    assert_eq!(ui.take_actions(), [], "nothing queued of the agent's");
     assert_eq!(ui.focus(), Some(once), "no agent moves the person's focus");
     ui.act(Action {
         element: None,
@@ -657,7 +657,7 @@ fn a_wait_held_across_the_prompt_appearing_is_not_met_by_it() {
 }
 
 /// An agent's Tab reaches the program's elements while the mark shows, never the mark's; an agent
-/// takes no focus that the mark holds, through an element or its value.
+/// takes no focus that the mark holds, nor acts through it.
 #[test]
 fn an_agent_s_focus_never_reaches_nor_leaves_the_mark() {
     let (mut ui, app) = interface();
@@ -679,18 +679,11 @@ fn an_agent_s_focus_never_reaches_nor_leaves_the_mark() {
         .element_by_path(&format!("agents-mark/panel/#{AGENT}/detach"))
         .expect("its button");
     ui.set_focus(Some(detach));
-    for action in [
-        AgentAction::Focus,
-        AgentAction::Press,
-        AgentAction::SetValue {
-            value: "x".to_owned(),
-        },
+    for (element, action) in [
+        ("main/app", AgentAction::Focus),
+        ("", AgentAction::Next),
+        ("", AgentAction::Accept),
     ] {
-        let element = if matches!(action, AgentAction::SetValue { .. }) {
-            "main/note"
-        } else {
-            "main/app"
-        };
         assert!(refused(agent_act(&mut ui, element, action)).contains("the person's focus"));
     }
     ui.as_origin(Origin::Agent(AGENT), |ui| ui.set_focus(Some(app)));
@@ -853,4 +846,131 @@ fn a_path_keeps_its_file_s_name() {
     assert!(shown.ends_with("claude-code-2.1.3/bin/claude"), "{shown}");
     assert_eq!(shown_path("/usr/bin/claude"), "/usr/bin/claude");
     assert_eq!(shown_name("cla\u{00AD}ude\u{2028}x\u{2029}"), "claudex");
+}
+
+/// The mark, the top root, comes after the program in the person's Tab order; with the person's
+/// focus on it, an agent still presses the program's buttons, but neither moves that focus nor
+/// gives it to the mark.
+#[test]
+fn the_person_s_focus_on_the_mark_leaves_agents_the_program() {
+    let (mut ui, app) = interface();
+    let mut mark = Mark::new();
+    mark.show(
+        &mut ui,
+        TargetId::MAIN,
+        &[Attached {
+            agent: agent("claude", AGENT),
+            granted: false,
+        }],
+    );
+    ui.frame(TargetId::MAIN);
+    ui.act(Action {
+        element: None,
+        kind: ActionKind::Intent(Intent::Next),
+        origin: Origin::Person,
+    });
+    assert_eq!(
+        ui.focus(),
+        Some(app),
+        "the person's Tab enters the program first"
+    );
+    let detach = ui
+        .element_by_path(&format!("agents-mark/panel/#{AGENT}/detach"))
+        .expect("its button");
+    ui.as_origin(Origin::Agent(AGENT), |ui| ui.set_focus(Some(detach)));
+    assert_eq!(ui.focus(), Some(app), "no agent gives the mark the focus");
+    ui.set_focus(Some(detach));
+    assert_eq!(
+        agent_act(&mut ui, "main/app", AgentAction::Press),
+        Ok(Reply::Done)
+    );
+    assert_eq!(
+        ui.take_actions(),
+        [Action {
+            element: Some(app),
+            kind: ActionKind::Press,
+            origin: Origin::Agent(AGENT),
+        }]
+    );
+    assert_eq!(ui.focus(), Some(detach));
+}
+
+/// A floating layer of the program's, raised by the person's press while the mark shows, stays
+/// below the mark.
+#[test]
+fn a_layer_raised_stays_below_the_mark() {
+    let (mut ui, app) = interface();
+    let layer = Layer {
+        place: Place::Floating {
+            over: app,
+            origin: [300.0, 300.0],
+            size: [200.0, 100.0],
+        },
+        modal: false,
+        dismiss: false,
+    };
+    let floating = ui.open_layer("floating", layer, |s| s);
+    ui.build(floating, 0, |children| {
+        let sized = Element::button("inside").style(|s| {
+            s.width(Dimension::Pixels(100.0))
+                .height(Dimension::Pixels(40.0))
+        });
+        children.add("inside", sized, |_| {});
+    });
+    let mut mark = Mark::new();
+    mark.show(
+        &mut ui,
+        TargetId::MAIN,
+        &[Attached {
+            agent: agent("claude", AGENT),
+            granted: false,
+        }],
+    );
+    ui.frame(TargetId::MAIN);
+    let inside = ui.element_by_path("floating/inside").expect("its button");
+    click(&mut ui, inside);
+    ui.frame(TargetId::MAIN);
+    assert_eq!(ui.roots().last().copied(), mark.root(), "the mark on top");
+}
+
+/// The prompt moved to another target counts its half second again from its first frame there.
+#[test]
+fn a_prompt_moved_counts_its_half_second_again() {
+    let (mut ui, _) = interface();
+    ui.set_target_size(
+        TargetId(2),
+        TargetSize::new([800, 600], 1.0).expect("a size"),
+    );
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, PERSON_ROOT_DELAY * 2);
+    let once = prompt_button(&ui, "allow-once");
+    ui.set_root(
+        prompt.root(),
+        RootSettings {
+            modal: true,
+            ..RootSettings::on(TargetId(2))
+        },
+    );
+    ui.set_frame_shown(
+        TargetId(2),
+        FrameShown::simulated(OPENED + PERSON_ROOT_DELAY * 2),
+    );
+    ui.frame(TargetId(2));
+    ui.act(Action {
+        element: Some(once),
+        kind: ActionKind::Press,
+        origin: Origin::Person,
+    });
+    assert_eq!(answers(&mut ui, &prompt), [], "too soon on its new target");
+    ui.set_frame_shown(
+        TargetId(2),
+        FrameShown::simulated(OPENED + PERSON_ROOT_DELAY * 3),
+    );
+    ui.act(Action {
+        element: Some(once),
+        kind: ActionKind::Press,
+        origin: Origin::Person,
+    });
+    assert_eq!(answers(&mut ui, &prompt), [Consent::Once]);
 }

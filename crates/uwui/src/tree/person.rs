@@ -137,6 +137,19 @@ impl Ui {
         }
     }
 
+    /// `root` moved to another target, which has not shown it yet: it takes no action until that
+    /// target's next frame, then for half a second.
+    pub(super) fn person_root_unshown(&mut self, root: ElementId) {
+        if let Some(entry) = self
+            .persons
+            .roots
+            .iter_mut()
+            .find(|(each, _)| *each == root)
+        {
+            entry.1 = None;
+        }
+    }
+
     /// `target`'s window took the focus: its person's roots take no action for half a second
     /// again, so that the click that brought the window forward answers nothing.
     pub(super) fn person_roots_focused(&mut self, target: TargetId) {

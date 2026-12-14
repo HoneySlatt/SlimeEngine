@@ -661,14 +661,17 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
                 .to_owned(),
         );
     }
-    // Nor while the person's focus is in a person's root there: an agent would take it away.
-    if ui
-        .focus_in(target)
-        .is_some_and(|focus| ui.is_persons(focus))
+    // Nor, while the person's focus is in a person's root there, through the focus or by moving
+    // it: an agent would act on what the person holds, or take it away.
+    let moves_focus = id.is_none() || matches!(action, AgentAction::Focus);
+    if moves_focus
+        && ui
+            .focus_in(target)
+            .is_some_and(|focus| ui.is_persons(focus))
     {
         return Err(
-            "the person's focus is on what is the person's alone: no agent acts on its window \
-             meanwhile"
+            "the person's focus is on what is the person's alone: no agent moves it or acts \
+             through it"
                 .to_owned(),
         );
     }

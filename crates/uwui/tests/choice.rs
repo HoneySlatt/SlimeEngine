@@ -247,7 +247,7 @@ fn an_agent_chooses_by_an_options_text_or_its_place() {
     choice.ui.act(Action {
         element: Some(choice.choice),
         kind: ActionKind::Press,
-        origin: Origin::Person,
+        origin: Origin::Agent(1),
     });
     choice.ui.frame(TargetId::MAIN);
     let (_, options) = choice.list().expect("open");

@@ -1082,7 +1082,7 @@ fn a_floating_panel_opens_no_larger_than_the_window_and_an_agent_places_it() {
                 origin: [20.0, 20.0],
                 size,
             },
-            origin: Origin::Person,
+            origin: Origin::Agent(1),
         });
     }
     frame(&mut ui, &mut dock, slot);
@@ -1097,7 +1097,7 @@ fn a_floating_panel_opens_no_larger_than_the_window_and_an_agent_places_it() {
             origin: [20.0, 30.0],
             size: [300.0, 200.0],
         },
-        origin: Origin::Person,
+        origin: Origin::Agent(1),
     });
     frame(&mut ui, &mut dock, slot);
     assert!(dock.take_changed());

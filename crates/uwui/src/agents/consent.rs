@@ -2,15 +2,19 @@
 //! the agents attached
 //! (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
 //!
-//! Both are roots of the person's alone ([`RootSettings::person`](crate::tree::RootSettings::person)): above the program's roots, out
-//! of every agent's reach, their elements taking no action in the half second after their first frame. The host
-//! shows them; the program reads its actions as it does its own, and gives each to
-//! [`Prompt::answer`] and [`Mark::answer`], which read a person's press alone. What an agent names
+//! Both are roots of the person's alone
+//! ([`RootSettings::person`](crate::tree::RootSettings::person)): above the program's roots, out
+//! of every agent's reach, their elements taking no action in the half second after their first
+//! frame or their window's focus. The host shows them; the program reads its actions as it does
+//! its own, and gives each to [`Prompt::answer`] and [`Mark::answer`], which read a person's press
+//! alone. What an agent names
 //! itself is shown as text cut and cleaned ([`shown_name`]): it may say anything.
 //!
 //! Their own styles lay them out; the host's look gives them their colours by their classes,
 //! `agents-prompt`, `agents-prompt-panel`, `agents-mark` and `agents-mark-panel`.
 
+use icu_properties::CodePointSetData;
+use icu_properties::props::DefaultIgnorableCodePoint;
 use uwui_agent::{Agent, Named};
 
 use crate::action::{Action, ActionKind, Origin};
@@ -38,7 +42,8 @@ pub enum Consent {
 /// The prompt that asks the person whether an agent may drive the program: a person's root,
 /// modal on its target, that names the agent and its client as they name themselves and the
 /// executable that the system names, with *Allow this time*, *Always allow this agent* and
-/// *Refuse*. No button holds the focus as it opens, and none acts in the half second after its first frame.
+/// *Refuse*. No button holds the focus as it opens, and none acts in the half second after its
+/// first frame, nor after its window takes the focus.
 #[derive(Debug)]
 pub struct Prompt {
     root: ElementId,
@@ -381,29 +386,20 @@ fn named_or_none(text: String) -> String {
     }
 }
 
-/// Whether `c` is one of Unicode's formats that show nothing or change what stands around them: the
-/// marks and controls of direction, the separators of lines and paragraphs, the soft hyphen, the
-/// characters that join or part others, and the tags; a name could hide behind them.
+/// Whether `c` shows nothing or changes what stands around it, which a name could hide behind:
+/// Unicode's characters that a renderer may ignore (`Default_Ignorable_Code_Point`: the marks and
+/// controls of direction, what joins or parts others, the soft hyphen, the selectors of variants,
+/// the tags), the separators of lines and paragraphs, and the formats that number or close what
+/// follows them.
 fn hidden(c: char) -> bool {
-    matches!(
-        c,
-        '\u{00AD}'
-            | '\u{034F}'
-            | '\u{061C}'
-            | '\u{0600}'..='\u{0605}'
-            | '\u{06DD}'
-            | '\u{070F}'
-            | '\u{115F}'..='\u{1160}'
-            | '\u{17B4}'..='\u{17B5}'
-            | '\u{180B}'..='\u{180F}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FE00}'..='\u{FE0F}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{FFF9}'..='\u{FFFB}'
-            | '\u{E0000}'..='\u{E0FFF}'
-    )
+    CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(c)
+        || matches!(
+            c,
+            '\u{2028}'
+                | '\u{2029}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{06DD}'
+                | '\u{070F}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
 }

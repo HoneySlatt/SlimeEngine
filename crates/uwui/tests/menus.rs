@@ -296,7 +296,7 @@ fn an_agents_press_on_an_item_closes_its_menu_too() {
     menu.ui.act(Action {
         element: Some(new),
         kind: ActionKind::Press,
-        origin: Origin::Person,
+        origin: Origin::Agent(1),
     });
     assert_eq!(
         menu.actions(),
