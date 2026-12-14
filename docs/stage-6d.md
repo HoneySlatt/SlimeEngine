@@ -3402,7 +3402,28 @@ The second part of M6d.7e2b ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwu
 - **Done when.** Under Weston and Mutter, the geometry and regions in the protocol, the window
   resized from its margins, a click beyond them passing through, none while maximized; the shadow's
   pixels seen under Weston; CI is green.
-- **By hand.** On GNOME, the shadow beside the system's windows, at scales of 1, 1.25 and 1.5.
+- **By hand.** On GNOME, the shadow and rounded corners beside the system's windows, at scales of
+  1, 1.25 and 1.5; the window resized from its margin, a click beyond the edges' reach passing
+  through; what the compositor spends to blend the margins, and the power.
+- **Result.** Done on 2026-12-14 ([ADR-0332](adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)):
+  - Two choices put to the owner: the host's switch a variable of the environment,
+    `UWUI_FRAME_SHADOW=1`; Weston's screen read by a test of `uwui-desktop`, `png` its
+    dev-dependency.
+  - `uwui`: the shape tells the edges' reach into each margin, `WindowShape::reach`.
+  - `uwui-windowing`: `Layer::set_shape`, which answers the image's size, the margins included,
+    rounded once at the scale; on Wayland, the geometry, one input rectangle, the window and the
+    reach, the opaque region, the window less its corners' squares, the buffer's scale and the
+    viewport sent just before the present, each where it changed.
+  - `uwui-desktop`: the shape given before each image; the surface premultiplied while the window
+    is translucent, kept through a lost device; the frame solid on a processor's adapter without
+    the switch, and where the surface offers no premultiplied alpha.
+  - Tested: the regions and the rounding (3 tests of the layer), the shape given to the layer (1),
+    the reach (in uwui's shape test); in the series, the geometry, regions and alpha read in the
+    protocol, the window resized from its margin, a click beyond the reach passing through, nothing
+    outside a maximized window, the shadow's pixels on Weston's screen. Yuna draws the bar itself:
+    `scripts/check.sh` runs these tests, which say so and do not run.
+  - Left for later ([`debt.md`](debt.md)): the compositor's cost of the margins and the power,
+    unmeasured without a real display.
 
 ### W1 — The host's Windows job made reliable
 

@@ -183,11 +183,13 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Which headless compositor's output tells a mode is not recorded: the series' row tells the presentation's period alone.
   The grid is anchored on every presentation, also those without the `vsync` flag, whose times the compositor takes in software.
   Followed by the series, whose row of the period told reads the host's own from M6d.7e2's work on Wayland.
-- **uwui's bar shows no shadow yet, and is uwui's on Linux alone** ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md), [ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
-  uwui's frame draws its margins, shadow and rounded corners since M6d.7e2b1, but the desktop host keeps it solid until the Wayland layer gives the window its margins, at M6d.7e2b2: its edges are a band of four logical pixels of the window's own, which the content's border loses to the resize.
+- **uwui's bar is uwui's on Linux alone, its shadow unmeasured on a compositor** ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md), [ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md), [ADR-0332](adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)).
+  The frame shows its margins, shadow and rounded corners on Wayland since M6d.7e2b2; a solid frame's edges are a band of four logical pixels of the window's own, which the content's border loses to the resize.
+  Yuna draws the windows' bars itself: `scripts/check.sh` never shows uwui's frame, which CI's series alone tests, under Weston and Mutter.
   A tiled side has no margin, so no edge: a tiled window is resized from its shared side by the compositor's own means alone, where libadwaita keeps a transparent margin there.
   A floating panel's place is kept in the target's pixels, its margins included: it moves by the margins against the content as the window is maximized or restored.
-  The minimal tier's machine keeps the shadow, unmeasured; what the compositor pays to blend the margins, and the power, are measured at M6d.7e2b2.
+  The minimal tier's machine keeps the shadow, unmeasured; what the compositor pays to blend the margins, and the power, are unmeasured: they need a compositor on a real display, the owner's machine, out of service since 2026-12-12, then GNOME's by hand ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
+  The opaque region spares the compositor the window's inside.
   Windows' bar is the system's until M6d.7e2c; macOS's comes with its layer at M6d.7d.
   The buttons are fixed, minimize, maximize and close: the desktop's own layout, GNOME's `button-layout` read through the portal, waits for a host that speaks D-Bus, M6d.8's.
   Weston gives no window's menu, which a secondary click on the bar then does not show, and no cursor's shape over the edges; the series moves windows under Weston on Xvfb, through its X11 backend, headless Weston taking no input.
