@@ -253,10 +253,12 @@ impl<F: Families> Listener<F> {
     ///
     /// # Errors
     ///
-    /// When the program cannot listen: on Linux, without `XDG_RUNTIME_DIR`, `NotFound`, or with a
-    /// folder `uwui-agents` there that is not the user's alone, `PermissionDenied`; on Windows,
-    /// when a pipe of its name is there already; elsewhere, `Unsupported`; and when the system
-    /// gives no thread to accept the connections.
+    /// When the program cannot listen: on Linux, without `XDG_RUNTIME_DIR`, `NotFound`, with a
+    /// folder `uwui-agents` there that is not the user's alone, `PermissionDenied`, with a runtime
+    /// folder whose path is not UTF-8, `InvalidData`, or one too long for a socket's 107 bytes;
+    /// on both, once the process listens at 64 names of this program's, numbered, or finds them
+    /// taken, `AddrInUse`; elsewhere, `Unsupported`; and when the system gives no thread to
+    /// accept the connections.
     pub fn open(
         token: Token,
         program: &str,

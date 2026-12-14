@@ -26,7 +26,7 @@ fn agent() -> Named {
 }
 
 fn client() -> Named {
-    Named::new("slime-channel's tests", "")
+    Named::new("uwui-channel's tests", "")
 }
 
 /// A hello with `token`, of this version of the core, speaking every family.
@@ -273,8 +273,9 @@ fn a_request_is_answered_in_well_under_the_delay_of_an_acknowledgement() {
         "a request answered in {median:?}, the median of {}",
         times.len()
     );
-    // A message written in pieces, on a socket that waits for the acknowledgement of the last
-    // piece before it sends the next, takes 40 ms or more.
+    // A message written in pieces, on a transport that waits for the acknowledgement of the last
+    // piece before it sends the next, as TCP did on the loopback before ADR-0321, takes 40 ms or
+    // more.
     assert!(median < Duration::from_millis(20), "{median:?}");
 }
 
@@ -1900,14 +1901,14 @@ fn an_event_reaches_its_tool_in_well_under_the_delay_of_an_acknowledgement() {
         times.len(),
         times[times.len() - 1]
     );
-    // As a request's answer: a message written in pieces, on a socket that waits for the
+    // As a request's answer: a message written in pieces, on a transport that waits for the
     // acknowledgement of the last piece, takes 40 ms or more.
     assert!(median < Duration::from_millis(20), "{median:?}");
 }
 
 /// The time from a publication to its event behind a 4K capture's answer, 3840 × 2160 pixels
 /// of four bytes, which the writer writes first: a measure, timed only at rest, in a release
-/// build (`cargo test --release -p slime-channel --lib an_event_behind -- --ignored
+/// build (`cargo test --release -p uwui-channel --lib an_event_behind -- --ignored
 /// --nocapture`).
 #[test]
 #[ignore = "a measure, run by hand at rest"]
@@ -1944,4 +1945,51 @@ fn a_peer_of_another_user_is_closed_before_its_hello() {
     );
     assert!(listener.next().is_none(), "no request reached the program");
     assert_eq!(listener.shared.welcomed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_tool_refuses_a_program_of_another_user_before_its_hello() {
+    let (listener, token) = opened();
+    let user = crate::sys::user().expect("this process's user");
+    let refused = Client::connect_for(
+        &user.other(),
+        listener.address(),
+        &token,
+        &agent(),
+        &client(),
+        Test::families(),
+        Box::new(|_| {}),
+    );
+    assert!(
+        matches!(&refused, Err(ChannelError::Io(error)) if error.kind() == io::ErrorKind::PermissionDenied),
+        "{:?}",
+        refused.err()
+    );
+    // The program never read a hello, which holds the token.
+    assert_eq!(listener.shared.welcomed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_process_s_listeners_of_one_name_each_listen_at_their_own() {
+    let token = Token::generate().expect("random bits");
+    let first = Listener::open(token.clone(), "twice", || {}).expect("bound");
+    let second = Listener::open(token.clone(), "twice", || {}).expect("bound");
+    assert_ne!(first.address(), second.address());
+    for listener in [&first, &second] {
+        let client =
+            Client::connect(listener.address(), &token, &agent(), &client()).expect("welcomed");
+        let pending = client.send(&Request::Pause).expect("sent");
+        taken(listener).answer(Reply::Done);
+        assert_eq!(pending.wait().expect("answered").0, Reply::Done);
+    }
+}
+
+#[test]
+fn a_listener_dropped_takes_no_more_connections() {
+    let (listener, token) = opened();
+    let address = listener.address().clone();
+    drop(listener);
+    eventually("the listener's name is gone", || {
+        Client::connect(&address, &token, &agent(), &client()).is_err()
+    });
 }

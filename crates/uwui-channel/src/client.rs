@@ -17,7 +17,7 @@ use crate::address::Address;
 use crate::error::ChannelError;
 use crate::families::Families;
 use crate::locked;
-use crate::sys::{self, Stream};
+use crate::sys::{self, Stream, User};
 use crate::token::Token;
 use crate::wire::{MAX_BYTES, MAX_LINE, receive, send, why};
 use crate::{ANNOUNCEMENT, TOKEN_ENV_VAR};
@@ -51,7 +51,7 @@ pub enum Notice<E> {
 /// What a client's reader calls with each notice.
 type Notify<E> = Box<dyn Fn(Notice<E>) + Send + Sync>;
 
-/// A connection to a program's development channel, open once the program welcomed its hello: it carries
+/// A connection to a program's channel for agents, open once the program welcomed its hello: it carries
 /// the tool's end of the session of uwui's core for agents (`uwui_agent::ToolSession`).
 ///
 /// Several threads may ask through one client at once: each request is in flight until its answer
@@ -170,11 +170,28 @@ impl<F: Families> Client<F> {
     /// Connects as [`Client::connect_with`] does, speaking `families` alone, each at its version,
     /// rather than every family of `F`: the client, and the program's welcome, with the families
     /// that it serves and those that it refuses.
-    ///
-    /// # Errors
-    ///
-    /// As [`Client::connect`].
-    pub fn connect_speaking(
+    pub(crate) fn connect_speaking(
+        address: &Address,
+        token: &Token,
+        agent: &Named,
+        client: &Named,
+        families: Vec<Family>,
+        notify: Notify<F::Event>,
+    ) -> Result<(Self, Welcome), ChannelError> {
+        Self::connect_for(
+            &sys::user()?,
+            address,
+            token,
+            agent,
+            client,
+            families,
+            notify,
+        )
+    }
+
+    /// Connects as [`Client::connect_speaking`] does, to a program of `user` alone.
+    pub(crate) fn connect_for(
+        user: &User,
         address: &Address,
         token: &Token,
         agent: &Named,
@@ -183,7 +200,7 @@ impl<F: Families> Client<F> {
         notify: Notify<F::Event>,
     ) -> Result<(Self, Welcome), ChannelError> {
         let mut stream = Stream::connect(address.as_str(), CONNECT_TIMEOUT)?;
-        if stream.peer()?.user != sys::user()? {
+        if stream.peer()?.user != *user {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!("the program at {address} runs as another user"),
@@ -252,7 +269,7 @@ impl<F: Families> Client<F> {
         ))
     }
 
-    /// The name of the program's program.
+    /// The program's name, as its welcome gave it.
     pub fn program(&self) -> &str {
         &self.program
     }
@@ -618,7 +635,7 @@ pub struct Launched {
 ///
 /// [`ChannelError::Randomness`] when no token can be drawn; [`ChannelError::Io`] when the program
 /// cannot be started; [`ChannelError::NotListening`] when it ends, or does not say where it listens,
-/// within `timeout`: a program built without the development channel never does. The program is
+/// within `timeout`: a program built without the channel for agents never does. The program is
 /// stopped then.
 pub fn launch(command: &mut Command, timeout: Duration) -> Result<Launched, ChannelError> {
     launch_unless(command, timeout, || false)

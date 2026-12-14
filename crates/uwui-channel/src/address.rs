@@ -35,11 +35,20 @@ impl FromStr for Address {
     type Err = ChannelError;
 
     /// The address that `text` writes: an absolute path on Unix, a pipe's name, `\\.\pipe\…`, on
-    /// Windows, on one line.
+    /// Windows, its name of ASCII letters, digits, `-`, `.` and `_`, on one line.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let well_formed = !text.contains(['\n', '\r', '\0'])
             && if cfg!(windows) {
-                text.starts_with(r"\\.\pipe\") && text.len() > r"\\.\pipe\".len()
+                // A pipe's name as the channel makes it, which no character leads out of the
+                // pipes' namespace: letters, digits, `-`, `.` and `_`.
+                text.strip_prefix(r"\\.\pipe\").is_some_and(|name| {
+                    !name.is_empty()
+                        && name != "."
+                        && name != ".."
+                        && name
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || b"-._".contains(&byte))
+                })
             } else {
                 text.starts_with('/')
             };
@@ -98,7 +107,14 @@ mod tests {
         };
         let address: Address = text.parse().expect("an address");
         assert_eq!(address.to_string(), text);
-        for wrong in ["", "game", "127.0.0.1:41234", &format!("{text}\n")] {
+        for wrong in [
+            "",
+            "game",
+            "127.0.0.1:41234",
+            &format!("{text}\n"),
+            r"\\.\pipe\..\x",
+            r"\\.\pipe\a/b",
+        ] {
             assert!(wrong.parse::<Address>().is_err(), "{wrong:?}");
         }
     }

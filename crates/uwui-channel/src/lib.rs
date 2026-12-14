@@ -26,7 +26,7 @@ pub use wire::why;
 pub const TOKEN_ENV_VAR: &str = "UWUI_AGENT_TOKEN";
 
 /// What a program writes on its standard output, followed by the address it listens at and the
-/// end of the line, once it listens: `uwui-agent-channel /run/user/1000/uwui-agents/game-4242`.
+/// end of the line, once it listens: `uwui-agent-channel /run/user/1000/uwui-agents/game-4242.sock`.
 pub const ANNOUNCEMENT: &str = "uwui-agent-channel ";
 
 /// Locks `mutex`, through a panic of another thread that held it: what it guards stays whole, each

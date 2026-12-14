@@ -34,9 +34,9 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, GetNamedPipeServerProcessId,
-    PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
-    PIPE_WAIT, WaitNamedPipeW,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
+    GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
+    PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
 };
 use windows_sys::Win32::System::Threading::{
     CreateEventW, GetCurrentProcess, INFINITE, OpenProcess, OpenProcessToken,
@@ -525,26 +525,40 @@ impl Socket {
             None => self.instance(false)?,
         };
         let handle = instance.as_raw_handle();
-        // SAFETY: an overlapped structure of zeros is one that starts no operation yet.
-        let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
-        overlapped.hEvent = self.connected.as_raw_handle();
-        // SAFETY: a live instance, and a structure that lives until the operation's end below.
-        if unsafe { ConnectNamedPipe(handle, &raw mut overlapped) } == 0 {
-            // SAFETY: reads the calling thread's last error.
-            match unsafe { GetLastError() } {
-                ERROR_PIPE_CONNECTED => {}
-                ERROR_IO_PENDING => {
-                    let mut moved = 0;
-                    // SAFETY: waits for the operation's end, so that the structure outlives it.
-                    let ended = unsafe {
-                        GetOverlappedResult(handle, &raw const overlapped, &raw mut moved, 1)
-                    };
-                    if ended == 0 {
-                        return Err(io::Error::last_os_error());
+        loop {
+            // SAFETY: an overlapped structure of zeros is one that starts no operation yet.
+            let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+            overlapped.hEvent = self.connected.as_raw_handle();
+            // SAFETY: a live instance, and a structure that lives until the operation's end below.
+            let error = if unsafe { ConnectNamedPipe(handle, &raw mut overlapped) } == 0 {
+                // SAFETY: reads the calling thread's last error.
+                match unsafe { GetLastError() } {
+                    ERROR_PIPE_CONNECTED => break,
+                    ERROR_IO_PENDING => {
+                        let mut moved = 0;
+                        // SAFETY: waits for the operation's end, so that the structure outlives
+                        // it.
+                        let ended = unsafe {
+                            GetOverlappedResult(handle, &raw const overlapped, &raw mut moved, 1)
+                        };
+                        if ended != 0 {
+                            break;
+                        }
+                        // SAFETY: reads the calling thread's last error.
+                        unsafe { GetLastError() }
                     }
+                    error => error,
                 }
-                error => return Err(io::Error::from_raw_os_error(error as i32)),
+            } else {
+                break;
+            };
+            // A client that connected and closed before it was taken: the instance is made free
+            // again and waits on, so that the pipe's name is never without an instance.
+            if error != ERROR_NO_DATA {
+                return Err(io::Error::from_raw_os_error(error as i32));
             }
+            // SAFETY: a live instance, whose client closed.
+            unsafe { DisconnectNamedPipe(handle) };
         }
         // The next client finds an instance while this one is served.
         *waiting = self.instance(false).ok();
