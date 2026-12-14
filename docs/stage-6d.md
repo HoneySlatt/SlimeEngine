@@ -234,7 +234,7 @@ in git.
   ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)): done,
   [M6d.7e2b1](#m6d7e2b1--uwuis-frame-with-margins-drawn-cheaply), on 2026-12-14; then
   [W1](#w1--the-hosts-windows-job-made-reliable), done on 2026-12-14; then
-  [M6d.7e2b2](#m6d7e2b2--wayland-gives-the-frame-its-margins); then
+  [M6d.7e2b2](#m6d7e2b2--wayland-gives-the-frame-its-margins), done on 2026-12-14; then
   [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
@@ -3417,7 +3417,7 @@ The second part of M6d.7e2b ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwu
   - `uwui-desktop`: the shape given before each image; the surface premultiplied while the window
     is translucent, kept through a lost device; the frame solid on a processor's adapter without
     the switch, and where the surface offers no premultiplied alpha.
-  - Tested: the regions and the rounding (3 tests of the layer), the shape given to the layer (1),
+  - Tested: the regions and the rounding (2 tests of the layer), the shape given to the layer (1),
     the reach (in uwui's shape test); in the series, the geometry, regions and alpha read in the
     protocol, the window resized from its margin, a click beyond the reach passing through, nothing
     outside a maximized window, the shadow's pixels on Weston's screen. Yuna draws the bar itself:

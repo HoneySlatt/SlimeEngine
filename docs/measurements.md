@@ -5602,8 +5602,8 @@ deviations around it, it would add 375 µs and 2.96 ms. The window alone is what
 program's content cost, two opaque fills over the image, the clear with the window's color in the
 same pass: the Deck's fill rate, not the frame's. On the CPU, `InterfaceRenderer::draw_canvas`
 takes 150 µs to 350 µs in all three, 22 items for the ring against 5 drawn whole and 2 alone.
-What the compositor pays to blend the margins on each frame, and the power, are not measured:
-they come with the margins on Wayland, M6d.7e2b2 ([`debt.md`](debt.md)).
+What the compositor pays to blend the margins on each frame, and the power, are not measured
+([`debt.md`](debt.md)).
 
 The look's tokens of the frame add 41 allocations to the reading of the look's documents, 3,579
 against 3,538 ([`benches/counters.txt`](../benches/counters.txt)).
