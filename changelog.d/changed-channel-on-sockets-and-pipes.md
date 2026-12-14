@@ -5,3 +5,6 @@
   `uwui-agent-channel <address>`. A game on Linux without `XDG_RUNTIME_DIR` does not listen, and
   none listens on macOS yet
   (ADR-0321).
+- A request to a program that stopped is refused with "the program has stopped", no longer "the
+  game has stopped", and the program logs each agent welcomed as "an agent connected to the channel
+  for agents", with its process (ADR-0321).

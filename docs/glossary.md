@@ -201,6 +201,12 @@ the tiles of one *shadow atlas* ([ADR-0064](adr/0064-cascaded-shadow-maps.md)), 
 with the finest cascade that holds it, which fades into the next across a band at its edge
 ([ADR-0065](adr/0065-reading-the-cascades.md)).
 
+**Channel for agents.** uwui's link between a running program and the tools that drive it,
+`uwui-channel`: the program's listener at a Unix socket or a named pipe of the user's own, and the
+tool's client, carrying the session of uwui's *core for agents*. The *development channel* is it,
+with the engine's *families*
+([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
 **Checkpoint (plan).** A check of a stage so far that the *owner* makes by hand between two of its
 *milestones*, whose findings adjust the plan: Stage 6c has two, the owner trying the editor after
 Play, then building a part of the game's zone again by hand as the stage's exit asks
