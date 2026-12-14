@@ -52,6 +52,15 @@ render.canvas	passes of the interface, the editor's screen at 3840 × 2160	1
 render.canvas	passes of the interface, the game's menu at 1280 × 800	1
 render.canvas	passes of the interface, the game's menu at 1920 × 1080	1
 render.canvas	passes of the interface, the game's menu at 3840 × 2160	1
+render.frame	items, the window alone, without margins, at 1280 × 800	2
+render.frame	items, the window alone, without margins, at 1920 × 1080	2
+render.frame	items, the window alone, without margins, at 3840 × 2160	2
+render.frame	items, the window and its shadows in its margins' ring, at 1280 × 800	22
+render.frame	items, the window and its shadows in its margins' ring, at 1920 × 1080	22
+render.frame	items, the window and its shadows in its margins' ring, at 3840 × 2160	22
+render.frame	items, the window over its shadows drawn whole, at 1280 × 800	5
+render.frame	items, the window over its shadows drawn whole, at 1920 × 1080	5
+render.frame	items, the window over its shadows drawn whole, at 3840 × 2160	5
 render.instances.100k	draw calls of the scene at 1280 × 800	8
 render.instances.100k	draw calls of the scene at 1920 × 1080	8
 render.instances.100k	draw calls of the scene at 3840 × 2160	8
