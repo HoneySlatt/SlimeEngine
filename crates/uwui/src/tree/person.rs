@@ -26,6 +26,9 @@ pub const PERSON_ROOT_DELAY: Duration = Duration::from_millis(500);
 #[derive(Debug, Default)]
 pub(super) struct PersonRoots {
     roots: Vec<(ElementId, Option<Instant>)>,
+    /// The person's actions on these roots, which the host takes ([`Ui::take_person_actions`]),
+    /// never the program.
+    actions: Vec<Action>,
 }
 
 impl Ui {
@@ -56,11 +59,24 @@ impl Ui {
         if element.is_some_and(|id| !self.takes_action(id, origin)) {
             return;
         }
-        self.interaction.actions.push(Action {
+        let action = Action {
             element,
             kind,
             origin,
-        });
+        };
+        if element.is_some_and(|id| self.is_persons(id)) {
+            self.persons.actions.push(action);
+        } else {
+            self.interaction.actions.push(action);
+        }
+    }
+
+    /// The person's actions on the person's roots, the prompt's answer and the mark's choices,
+    /// in the order they came, taken: the host's alone, which [`Ui::take_actions`] never gives
+    /// the program
+    /// (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`).
+    pub fn take_person_actions(&mut self) -> Vec<Action> {
+        std::mem::take(&mut self.persons.actions)
     }
 
     /// Does `act` as `origin` did it: every action that it queues carries that origin.
@@ -123,18 +139,68 @@ impl Ui {
 
     /// `target`'s frame begins: its person's roots that it shows for the first time take actions
     /// half a second after the time that it shows at, whatever time the interface last had, which
-    /// a host at rest left behind.
+    /// a host at rest left behind. A modal one, a prompt, shows it: its buttons are disabled until
+    /// then, drawn so and read so by screen readers, and [`Ui::next_frame_due`] asks for the
+    /// frame at which they take actions
+    /// (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`).
     pub(super) fn person_roots_framed(&mut self, target: TargetId) {
-        if self.persons.roots.iter().all(|(_, from)| from.is_some()) {
+        if self.persons.roots.is_empty() {
             return;
         }
         let shown = self.frame_time(target).max(self.now);
         for at in 0..self.persons.roots.len() {
-            let (root, from) = self.persons.roots[at];
-            if from.is_none() && self.root_target(root) == target {
-                self.persons.roots[at].1 = Some(shown + PERSON_ROOT_DELAY);
+            let root = self.persons.roots[at].0;
+            if self.root_target(root) != target {
+                continue;
+            }
+            let from = *self.persons.roots[at]
+                .1
+                .get_or_insert(shown + PERSON_ROOT_DELAY);
+            let modal = self
+                .node(root)
+                .and_then(|node| node.root)
+                .is_some_and(|settings| settings.modal);
+            if modal {
+                self.disable_buttons(root, shown < from);
             }
         }
+    }
+
+    /// Disables the buttons under `root`, or enables them again, as `disabled` says.
+    fn disable_buttons(&mut self, root: ElementId, disabled: bool) {
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            stack.extend_from_slice(self.children(id));
+            let Some(node) = self.node(id) else {
+                continue;
+            };
+            if matches!(node.element.kind, super::Kind::Button { .. })
+                && node.state.disabled != disabled
+            {
+                let state = super::ElementState {
+                    disabled,
+                    ..node.state
+                };
+                self.set_state(id, state);
+            }
+        }
+    }
+
+    /// How long until the next of `target`'s modal person's roots, its prompts, takes actions,
+    /// from the interface's time: none when each does already, or when none has shown yet.
+    pub(super) fn person_remaining(&self, target: TargetId) -> Option<Duration> {
+        self.persons
+            .roots
+            .iter()
+            .filter(|&&(root, _)| {
+                self.node(root)
+                    .and_then(|node| node.root)
+                    .is_some_and(|settings| settings.modal && settings.target == target)
+            })
+            .filter_map(|&(_, from)| from)
+            .filter(|&from| from > self.now)
+            .map(|from| from - self.now)
+            .min()
     }
 
     /// `root` moved to another target, which has not shown it yet: it takes no action until that

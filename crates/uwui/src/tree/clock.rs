@@ -178,14 +178,17 @@ impl Ui {
 
     /// The time on the host's clock of the next frame of `target` that the interface asks for,
     /// though nothing moves meanwhile: its pointer rests where a tooltip will show or a submenu
-    /// open, or a notification on it waits for its time to end. A program that
-    /// draws only when something changes asks for a frame then; none when nothing waits. What moves
-    /// asks for every frame instead ([`Ui::needs_frame`]).
+    /// open, a notification on it waits for its time to end, or a prompt of the person's takes
+    /// actions once its half second has passed ([`PERSON_ROOT_DELAY`](super::PERSON_ROOT_DELAY)).
+    /// A program that draws only when something changes asks for a frame then; none when nothing
+    /// waits. What moves asks for every frame instead ([`Ui::needs_frame`]).
     pub fn next_frame_due(&self, target: TargetId) -> Option<Instant> {
         let notices = self.notice_remaining(target);
+        let person = self.person_remaining(target);
         self.rest_remaining(target)
             .into_iter()
             .chain(notices)
+            .chain(person)
             .min()
             .map(|remaining| self.now + remaining)
     }
