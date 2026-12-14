@@ -587,8 +587,9 @@ impl WindowShape {
     }
 }
 
-/// The color that fills a window that uwui's frame draws, opaque: the image is cleared with it. A
-/// token of the frame's ([`WINDOW_TOKENS`]), a near black when the themes lack it.
+/// The color that fills a window that uwui's frame draws, opaque, its alpha taken as whole: the
+/// image is cleared with it. A token of the frame's ([`WINDOW_TOKENS`]), a near black when the themes
+/// lack it.
 pub const WINDOW_BACKGROUND: Token<Color> = Token::new(
     "window_background",
     Fallback::Value(LinearColor::rgba(0.008, 0.008, 0.01, 1.0)),

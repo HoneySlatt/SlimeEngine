@@ -25,4 +25,14 @@ impl Rect {
             height,
         }
     }
+
+    /// It in pixels of the screen at `scale` pixels a logical pixel, from logical pixels.
+    pub(crate) fn scaled(self, scale: f32) -> Self {
+        Self::new(
+            self.x * scale,
+            self.y * scale,
+            self.width * scale,
+            self.height * scale,
+        )
+    }
 }

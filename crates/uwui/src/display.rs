@@ -247,7 +247,8 @@ pub struct ShadowPrimitive {
 /// item of the list kept within it and its rounded corners.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowPrimitive {
-    /// The window, in whole pixels: the image less the margins.
+    /// The window: the image less the margins, which the canvas takes in the whole pixels that it
+    /// covers whole.
     pub rect: Rect,
     /// The radii of its corners, in pixels: top left, top right, bottom right, bottom left.
     pub radii: [f32; 4],

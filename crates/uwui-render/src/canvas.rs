@@ -3,9 +3,11 @@
 //!
 //! A [`Canvas`] is data alone: the items of a frame, in their order, each image named by its index
 //! ([`ImageId`]) in the list of images given when it is drawn. A [`CanvasRenderer`] draws it over a
-//! target, with one pipeline, its shader [`SHADER`], the items read by their index from a storage
-//! buffer, or from a texture where the device cannot read a storage buffer in both stages of a
-//! pipeline, as WebGL2
+//! target, or clears the target first where it draws a window ([`Canvas::draw_window`]), with its
+//! shader [`SHADER`] in two pipelines, one whose items lie over the target and one whose items
+//! replace what it holds, a window's margins (`docs/adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`), the items read by their index from a
+//! storage buffer, or from a texture where the device cannot read a storage buffer in both stages
+//! of a pipeline, as WebGL2
 //! (`docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md`). It
 //! draws with wgpu, recording into its host's encoder
 //! (`docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md`).
@@ -173,7 +175,7 @@ pub struct CanvasShadow {
 /// kept within it ([`Canvas::draw_window`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CanvasWindow<'a> {
-    /// The window, in whole pixels: the target less its margins.
+    /// The window: the target less its margins, taken in the whole pixels that it covers whole.
     pub rect: PixelRect,
     /// The radii of its corners.
     pub radii: Radii,
@@ -240,9 +242,10 @@ pub struct ImageQuad {
 
 /// What an interface draws in a frame: boxes, shadows, gradients and images, in the order they are
 /// added, each over what was added before it, each clipped to its rectangle
-/// ([`CanvasRenderer::draw`]). Coordinates are the target's pixels, from its top left corner, y
-/// down. It is data alone: its images are named by their index in the list given when it is drawn
-/// ([`ImageId`]).
+/// ([`CanvasRenderer::draw`]); a window first, if it draws one ([`Canvas::draw_window`]), the
+/// target cleared with its color, every item after it kept within it. Coordinates are the target's
+/// pixels, from its top left corner, y down. It is data alone: its images are named by their index
+/// in the list given when it is drawn ([`ImageId`]).
 #[derive(Debug, Default)]
 pub struct Canvas {
     items: Vec<Item>,
@@ -274,7 +277,8 @@ struct Item {
     clip: [f32; 4],
     widths: [f32; 4],
     /// What the item is, the index of its transform and that of its layer: the identity and the
-    /// root's until Stage 7 (`docs/adr/0132-the-engines-ui-framework.md`).
+    /// root's until Stage 7 (`docs/adr/0132-the-engines-ui-framework.md`); then [`MASKED`] for an
+    /// item kept within the canvas's window, 0 otherwise.
     kind: [u32; 4],
 }
 
@@ -366,9 +370,17 @@ impl Canvas {
             return;
         };
         let hole = inward(shadow.rect.edges());
-        if shadow.covered && hole[0] < hole[2] && hole[1] < hole[3] {
-            let corners = radii(shadow.radii, PixelRect::from_edges(hole));
-            for piece in around(item.quad, hole, corners) {
+        let [left, top, right, bottom] = item.quad;
+        // Around a hole that the shadow's quad holds whole; drawn whole where its offset or its
+        // spread takes the box out of it.
+        let held = hole[0] < hole[2]
+            && hole[1] < hole[3]
+            && hole[0] >= left
+            && hole[1] >= top
+            && hole[2] <= right
+            && hole[3] <= bottom;
+        if shadow.covered && held {
+            for piece in around(item.quad, hole, whole_radii(shadow.radii, hole)) {
                 self.push(
                     Item {
                         clip: intersect(item.clip, piece),
@@ -386,10 +398,12 @@ impl Canvas {
     /// shadows around it, the first one replacing the color there, so that its margins hold the
     /// shadows alone, transparent beyond them, then its rounded corners; and keeps every item
     /// added after it within it, its corners rounded. Its fill costs nothing beyond the clear: only
-    /// the margins and the squares of its corners are drawn.
+    /// the margins and the squares of its corners are drawn. Its rect is taken in whole pixels,
+    /// those that it covers whole, and its radii are rounded up to whole pixels, so that what its
+    /// margins replace and what its corners draw again meet on whole pixels.
     ///
-    /// A canvas that holds items already draws it over them, its color filling it whole and its
-    /// margins left as they are.
+    /// A canvas that holds items already draws it over them: its color fills it whole, and its
+    /// shadows lie over what its margins held.
     pub fn draw_window(&mut self, window: &CanvasWindow<'_>) {
         let rect = PixelRect::from_edges(inward(window.rect.edges()));
         if rect.is_empty() {
@@ -397,32 +411,37 @@ impl Canvas {
         }
         let first = self.items.is_empty();
         let edges = rect.edges();
-        let corners = radii(window.radii, rect);
+        let corners = whole_radii(window.radii, edges);
         let bounds = window.bounds.edges();
         let pieces = around(bounds, edges, corners);
         if first {
             self.clear = Some(window.background);
-            // The first shadow, or a transparent one, replaces the window's color in the margins.
-            let cast = window.shadows.first().map_or(
-                CanvasShadow {
-                    rect,
-                    radii: corners,
-                    color: TRANSPARENT,
-                    offset: [0.0; 2],
-                    blur: 0.0,
-                    spread: 0.0,
-                    covered: true,
-                    clip: None,
-                },
-                |shadow| CanvasShadow {
-                    rect,
-                    radii: corners,
-                    covered: true,
-                    clip: None,
-                    ..*shadow
-                },
-            );
-            if let Some(item) = shadow_item(&cast) {
+            // The first shadow replaces the window's color in the margins; a transparent one where
+            // it gives none or draws nothing.
+            let transparent = CanvasShadow {
+                rect,
+                radii: corners,
+                color: TRANSPARENT,
+                offset: [0.0; 2],
+                blur: 0.0,
+                spread: 0.0,
+                covered: true,
+                clip: None,
+            };
+            let cast = window
+                .shadows
+                .first()
+                .and_then(|shadow| {
+                    shadow_item(&CanvasShadow {
+                        rect,
+                        radii: corners,
+                        covered: true,
+                        clip: None,
+                        ..*shadow
+                    })
+                })
+                .or_else(|| shadow_item(&transparent));
+            if let Some(item) = cast {
                 for piece in pieces {
                     self.push(
                         Item {
@@ -471,98 +490,7 @@ impl Canvas {
         }
         self.window = Some((edges, corners));
     }
-}
 
-/// The item that draws `shadow` whole, over its box and three deviations around it; none for a
-/// shadow that draws nothing.
-fn shadow_item(shadow: &CanvasShadow) -> Option<Item> {
-    {
-        let spread = shadow.spread;
-        let rect = PixelRect::new(
-            shadow.rect.x + shadow.offset[0] - spread,
-            shadow.rect.y + shadow.offset[1] - spread,
-            shadow.rect.width + 2.0 * spread,
-            shadow.rect.height + 2.0 * spread,
-        );
-        if shadow.rect.is_empty() || rect.is_empty() || shadow.blur == f32::INFINITY {
-            return None;
-        }
-        let sigma = shadow.blur.max(0.0) / 2.0;
-        // Three deviations beyond the box, where the Gaussian leaves nothing to see.
-        let reach = 3.0 * sigma;
-        let edges = rect.edges();
-        let corners = radii(
-            shadow
-                .radii
-                .map(|radius| if radius > 0.0 { radius + spread } else { 0.0 }),
-            rect,
-        );
-        // Raph Levien's approximation, as `canvas.wgsl` reads it. Its deviation is the Gaussian's
-        // times √2, widened by a pixel's own, whose variance is 1/12, so that a blur thinner than a
-        // pixel is drawn smooth; none for a sharp shadow, whose box is then drawn as a box is.
-        let deviation = if sigma > 0.0 {
-            (2.0 * sigma * sigma + 1.0 / 6.0).sqrt()
-        } else {
-            0.0
-        };
-        let (width, height) = (rect.width, rect.height);
-        let shorter = width.min(height);
-        let largest = shorter / 2.0;
-        let mut radius = [0.0; 4];
-        let mut exponent = [2.0; 4];
-        for (corner, &corner_radius) in corners.iter().enumerate() {
-            let r0 = corner_radius.hypot(1.15 * deviation).min(largest);
-            radius[corner] = corner_radius.hypot(2.0 * deviation).min(largest);
-            if r0 > 0.0 {
-                exponent[corner] = 2.0 * radius[corner] / r0;
-            }
-        }
-        // The longer side pulled in, the box made less long, as a blur makes it look.
-        let (mut long_width, mut long_height) = (width, height);
-        let mut scale = 1.0;
-        if deviation > 0.0 {
-            let fade = |side: f32| (-(0.5 * side / deviation).powi(2)).exp();
-            let delta = 1.25 * deviation * (fade(width) - fade(height));
-            long_width += delta.min(0.0);
-            long_height -= delta.max(0.0);
-            let mean_radius = corners.iter().sum::<f32>() / 4.0;
-            scale = 0.5 * erf(0.5 * (long_width.max(long_height) - 0.5 * mean_radius) / deviation);
-        }
-        let center = [(edges[0] + edges[2]) / 2.0, (edges[1] + edges[3]) / 2.0];
-        Some(Item {
-            quad: outward([
-                edges[0] - reach,
-                edges[1] - reach,
-                edges[2] + reach,
-                edges[3] + reach,
-            ]),
-            shape: [
-                center[0] - long_width / 2.0,
-                center[1] - long_height / 2.0,
-                center[0] + long_width / 2.0,
-                center[1] + long_height / 2.0,
-            ],
-            radii: radius,
-            color: straight(shadow.color),
-            border: exponent,
-            uv: exponent.map(|exponent| 1.0 / exponent),
-            clip: clip(shadow.clip),
-            widths: [
-                shorter,
-                scale,
-                if deviation > 0.0 {
-                    1.0 / deviation
-                } else {
-                    0.0
-                },
-                0.0,
-            ],
-            kind: [SHADOW, 0, 0, 0],
-        })
-    }
-}
-
-impl Canvas {
     /// Draws a part of an image, the one that `quad.image` names in the list that the canvas is
     /// drawn with ([`CanvasRenderer::draw`]). A quad of no pixel draws nothing.
     pub fn draw_image(&mut self, quad: &ImageQuad) {
@@ -602,9 +530,9 @@ impl Canvas {
         self.items.len()
     }
 
-    /// Whether it draws nothing.
+    /// Whether it draws nothing: no item, and no window's clear.
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        self.items.is_empty() && self.clear.is_none()
     }
 
     /// Adds `item`, its quad cut down to the pixels that its clip holds in part: none, or a clip
@@ -707,6 +635,99 @@ fn outward(edges: [f32; 4]) -> [f32; 4] {
     ]
 }
 
+/// The item that draws `shadow` whole, over its box and three deviations around it; none for a
+/// shadow that draws nothing.
+fn shadow_item(shadow: &CanvasShadow) -> Option<Item> {
+    let spread = shadow.spread;
+    let rect = PixelRect::new(
+        shadow.rect.x + shadow.offset[0] - spread,
+        shadow.rect.y + shadow.offset[1] - spread,
+        shadow.rect.width + 2.0 * spread,
+        shadow.rect.height + 2.0 * spread,
+    );
+    if shadow.rect.is_empty() || rect.is_empty() || shadow.blur == f32::INFINITY {
+        return None;
+    }
+    let sigma = shadow.blur.max(0.0) / 2.0;
+    // Three deviations beyond the box, where the Gaussian leaves nothing to see.
+    let reach = 3.0 * sigma;
+    let edges = rect.edges();
+    let corners = radii(
+        shadow
+            .radii
+            .map(|radius| if radius > 0.0 { radius + spread } else { 0.0 }),
+        rect,
+    );
+    // Raph Levien's approximation, as `canvas.wgsl` reads it. Its deviation is the Gaussian's
+    // times √2, widened by a pixel's own, whose variance is 1/12, so that a blur thinner than a
+    // pixel is drawn smooth; none for a sharp shadow, whose box is then drawn as a box is.
+    let deviation = if sigma > 0.0 {
+        (2.0 * sigma * sigma + 1.0 / 6.0).sqrt()
+    } else {
+        0.0
+    };
+    let (width, height) = (rect.width, rect.height);
+    let shorter = width.min(height);
+    let largest = shorter / 2.0;
+    let mut radius = [0.0; 4];
+    let mut exponent = [2.0; 4];
+    for (corner, &corner_radius) in corners.iter().enumerate() {
+        let r0 = corner_radius.hypot(1.15 * deviation).min(largest);
+        radius[corner] = corner_radius.hypot(2.0 * deviation).min(largest);
+        if r0 > 0.0 {
+            exponent[corner] = 2.0 * radius[corner] / r0;
+        }
+    }
+    // The longer side pulled in, the box made less long, as a blur makes it look.
+    let (mut long_width, mut long_height) = (width, height);
+    let mut scale = 1.0;
+    if deviation > 0.0 {
+        let fade = |side: f32| (-(0.5 * side / deviation).powi(2)).exp();
+        let delta = 1.25 * deviation * (fade(width) - fade(height));
+        long_width += delta.min(0.0);
+        long_height -= delta.max(0.0);
+        let mean_radius = corners.iter().sum::<f32>() / 4.0;
+        scale = 0.5 * erf(0.5 * (long_width.max(long_height) - 0.5 * mean_radius) / deviation);
+    }
+    let center = [(edges[0] + edges[2]) / 2.0, (edges[1] + edges[3]) / 2.0];
+    Some(Item {
+        quad: outward([
+            edges[0] - reach,
+            edges[1] - reach,
+            edges[2] + reach,
+            edges[3] + reach,
+        ]),
+        shape: [
+            center[0] - long_width / 2.0,
+            center[1] - long_height / 2.0,
+            center[0] + long_width / 2.0,
+            center[1] + long_height / 2.0,
+        ],
+        radii: radius,
+        color: straight(shadow.color),
+        border: exponent,
+        uv: exponent.map(|exponent| 1.0 / exponent),
+        clip: clip(shadow.clip),
+        widths: [
+            shorter,
+            scale,
+            if deviation > 0.0 {
+                1.0 / deviation
+            } else {
+                0.0
+            },
+            0.0,
+        ],
+        kind: [SHADOW, 0, 0, 0],
+    })
+}
+
+/// The load of a pass that clears its target with `color`, encoded as the target mixes colors.
+fn clear_with(color: LinearColor, encode: bool) -> wgpu::LoadOp<wgpu::Color> {
+    let [r, g, b, a] = mixed(straight(color), encode).map(f64::from);
+    wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a })
+}
+
 /// `edges` shrunk to whole pixels: those that they cover whole.
 fn inward(edges: [f32; 4]) -> [f32; 4] {
     [
@@ -725,6 +746,15 @@ fn intersect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
         a[2].min(b[2]),
         a[3].min(b[3]),
     ]
+}
+
+/// The radii `corners` of the box of edges `edges`, made no larger than half its shorter side, then
+/// rounded up to whole pixels, within the whole pixels of that half: the squares of its corners lie
+/// on whole pixels, and hold its arcs.
+fn whole_radii(corners: Radii, edges: [f32; 4]) -> [f32; 4] {
+    let rect = PixelRect::from_edges(edges);
+    let half = (rect.width.min(rect.height) / 2.0).floor();
+    radii(corners, rect).map(|radius| radius.ceil().min(half))
 }
 
 /// The squares of the corners of the box of edges `edges` and radii `radii`, each its corner's
@@ -1008,7 +1038,9 @@ impl CanvasRenderer {
     }
 
     /// Records `canvas`, drawn over what `target` holds, into `context`'s encoder, in a pass of its
-    /// own: after a frame's views, the interface over them (`docs/adr/0137-the-canvas.md`).
+    /// own: after a frame's views, the interface over them (`docs/adr/0137-the-canvas.md`). A
+    /// canvas that draws a window clears the target first, what views drew there included: a host
+    /// draws no view into a window's image whose interface draws the window.
     /// `images` are the images that its quads name by their index ([`ImageId`]), each a view of a
     /// texture of the device: of one channel, `R8Unorm`, how much of each texel a shape covers,
     /// drawn in a color ([`ImageKind::Coverage`]); of colors, drawn as they are
@@ -1089,9 +1121,37 @@ impl CanvasRenderer {
             .map(|timer| timer.lock().unwrap_or_else(PoisonError::into_inner));
         let gpu_time = timer.as_mut().and_then(|timer| timer.latest());
         if count == 0 {
+            // A window's clear alone, which a program that draws nothing in it still shows.
+            let passes = match canvas.clear {
+                Some(color) => {
+                    let view = target.create_view(&wgpu::TextureViewDescriptor {
+                        label: Some("canvas target"),
+                        format: Some(self.format.remove_srgb_suffix()),
+                        ..wgpu::TextureViewDescriptor::default()
+                    });
+                    let _ = context
+                        .encoder
+                        .begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("canvas"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: &view,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations {
+                                    load: clear_with(color, encodes(self.format)),
+                                    store: wgpu::StoreOp::Store,
+                                },
+                            })],
+                            ..wgpu::RenderPassDescriptor::default()
+                        });
+                    1
+                }
+                None => 0,
+            };
             return Ok(CanvasStats {
                 left_out,
                 gpu_time,
+                passes,
                 ..CanvasStats::default()
             });
         }
@@ -1179,10 +1239,9 @@ impl CanvasRenderer {
                         depth_slice: None,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: canvas.clear.map_or(wgpu::LoadOp::Load, |color| {
-                                let [r, g, b, a] = mixed(straight(color), encode).map(f64::from);
-                                wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a })
-                            }),
+                            load: canvas
+                                .clear
+                                .map_or(wgpu::LoadOp::Load, |color| clear_with(color, encode)),
                             store: wgpu::StoreOp::Store,
                         },
                     })],
