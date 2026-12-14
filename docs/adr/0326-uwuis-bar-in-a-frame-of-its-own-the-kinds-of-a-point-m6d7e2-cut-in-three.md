@@ -11,7 +11,9 @@
   [0268](0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md)
   (what a root fills); superseded in part by
   [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)
-  (what M6d.7e2b delivers, the edges outside the window)
+  (what M6d.7e2b delivers, the edges outside the window) and by
+  [0334](0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)
+  (what M6d.7e2c delivers, Windows' layer doing nothing of the frame's requests)
 - Date: 2026-12-13
 
 ## Context

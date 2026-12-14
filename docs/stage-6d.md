@@ -235,7 +235,11 @@ in git.
   [M6d.7e2b1](#m6d7e2b1--uwuis-frame-with-margins-drawn-cheaply), on 2026-12-14; then
   [W1](#w1--the-hosts-windows-job-made-reliable), done on 2026-12-14; then
   [M6d.7e2b2](#m6d7e2b2--wayland-gives-the-frame-its-margins), done on 2026-12-14; then
-  [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout).
+  [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout), cut in two on 2026-12-14
+  ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)): done,
+  [M6d.7e2c1](#m6d7e2c1--windows-frame-around-uwuis-bar), on 2026-12-14; then
+  [M6d.7e2c2](#m6d7e2c2--windows-buttons-and-snap-layouts), once the Windows virtual machine is
+  back.
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
   ([ADR-0190](adr/0190-uwuis-requirements.md),
@@ -3464,12 +3468,45 @@ Not a milestone of uwui's: track B's, before M6d.7e2b2, the owner's choice of 20
 The third part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)). It follows the rules of
 [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
-- **Goal.** A Windows window's bar is uwui's, as Chromium's and Zed's are.
-- **Delivers.** A custom frame: the caption removed from the frame, its resize borders kept,
-  `WM_NCHITTEST` answered from the kinds of a point, Snap Layouts on the button of maximizing,
-  a maximized window's inset.
-- **Done when.** In CI on Windows, the window moves, maximizes and closes by uwui's bar; by hand in
-  the Windows virtual machine, Snap Layouts; CI is green.
+A Windows window's bar is uwui's, as Chromium's and Zed's are. **Cut in two** at its start, on
+2026-12-14 ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)), the owner's
+choices after a challenge of the design: DWM's frame kept around uwui's bar, its shadow, borders
+and Windows 11's corners; the caption Windows', which moves, snaps and maximizes the window; the
+host asked what a point of the bar is, synchronously.
+
+### M6d.7e2c1 — Windows' frame around uwui's bar
+
+The first part of M6d.7e2c ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)).
+It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** A Windows window shows uwui's bar within Windows' own frame, and moves, resizes,
+  maximizes, restores, minimizes and closes by it.
+- **Crates.** `uwui`, `uwui-windowing`, `uwui-desktop`, their tests.
+- **Delivers.** The caption taken out of Windows' frame, its borders and DWM's shadow kept;
+  `WM_NCHITTEST` answered on the bar from the kinds of a point, through `Handler::point`; the
+  caption and the top edge Windows', a press there told to uwui first; uwui's buttons in the client
+  area, the layer maximizing, restoring and minimizing; a maximized window's inset, an auto-hidden
+  taskbar left reachable, a scale changed while maximized; the bar's height in the window's sizes;
+  its activation; no title bar of Windows' for a screen reader; the blank window, without a bar of
+  uwui's, keeping Windows' caption.
+- **Done when.** In CI on Windows, the window moves, maximizes, restores, minimizes and closes by
+  uwui's bar, its hit test read; CI is green.
+- **By hand.** In the Windows virtual machine: the bar beside Windows' own windows on Windows 10
+  and 11, at scales of 1, 1.25 and 1.5; a finger and the pen on the caption and the buttons; an
+  auto-hidden taskbar under a maximized window; Narrator reading one bar.
+
+### M6d.7e2c2 — Windows' buttons and Snap Layouts
+
+The second part of M6d.7e2c ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)),
+once the Windows virtual machine is back. It follows the rules of
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** Windows 11 shows Snap Layouts on uwui's button of maximizing.
+- **Delivers.** The bar's buttons answered `HTMINBUTTON`, `HTMAXBUTTON` and `HTCLOSE`; their
+  non-client mouse messages, their leaving and double clicks, and touch's and the pen's non-client
+  pointer messages, translated into uwui's input and answered, the capture held from a press.
+- **Done when.** In CI on Windows, the buttons hover, press and act as before; by hand in the
+  Windows virtual machine, Snap Layouts, touch and the pen on the buttons; CI is green.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility
 
