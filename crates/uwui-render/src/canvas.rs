@@ -855,8 +855,12 @@ pub struct CanvasRenderer {
     image_layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
     pipeline: wgpu::RenderPipeline,
-    /// The same shader, its items replacing what lies under them: a window's margins.
-    replacing: wgpu::RenderPipeline,
+    /// The same shader, its items replacing what lies under them: a window's margins; made at the
+    /// first canvas that draws a window, so that a program that draws none pays nothing for it.
+    replacing: Option<wgpu::RenderPipeline>,
+    /// The WGSL of the shader that the pipelines are made from: [`SHADER`], or the one that
+    /// [`CanvasRenderer::set_shader`] gave.
+    source: String,
     format: wgpu::TextureFormat,
     frame: wgpu::Buffer,
     /// The items, then the transforms that they name.
@@ -920,8 +924,7 @@ impl CanvasRenderer {
             bind_group_layouts: &[Some(&frame_layout), Some(&image_layout)],
             immediate_size: 0,
         });
-        let (pipeline, replacing) =
-            pipelines(device, &pipeline_layout, format, item_store, SHADER)?;
+        let pipeline = pipeline(device, &pipeline_layout, format, item_store, SHADER, false)?;
         let (frame, blank, timer) = within_memory(device, "canvas", || {
             let frame = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("canvas"),
@@ -987,7 +990,8 @@ impl CanvasRenderer {
             image_layout,
             pipeline_layout,
             pipeline,
-            replacing,
+            replacing: None,
+            source: SHADER.to_owned(),
             format,
             frame,
             store,
@@ -1012,13 +1016,17 @@ impl CanvasRenderer {
     /// [`Error::Shader`] if the shader does not compile, labelled `canvas.wgsl`, with the line and
     /// column of the error; [`Error::Pipeline`] if its pipeline is refused.
     pub fn set_shader(&mut self, device: &wgpu::Device, source: &str) -> Result<(), Error> {
-        (self.pipeline, self.replacing) = pipelines(
+        self.pipeline = pipeline(
             device,
             &self.pipeline_layout,
             self.format,
             self.item_store(),
             source,
+            false,
         )?;
+        source.clone_into(&mut self.source);
+        // Made again from the new source at the next canvas that draws a window.
+        self.replacing = None;
         Ok(())
     }
 
@@ -1067,6 +1075,9 @@ impl CanvasRenderer {
     /// # Errors
     ///
     /// [`Error::OutOfMemory`] if the GPU cannot hold the canvas's items: nothing is recorded then.
+    /// [`Error::Shader`] or [`Error::Pipeline`] if the device refuses the pipeline whose items
+    /// replace what the target holds, made at the first canvas that draws a window: nothing is
+    /// recorded then either.
     ///
     /// # Panics
     ///
@@ -1156,6 +1167,16 @@ impl CanvasRenderer {
             });
         }
         let device = context.device;
+        if canvas.replacing > 0 && self.replacing.is_none() {
+            self.replacing = Some(pipeline(
+                device,
+                &self.pipeline_layout,
+                self.format,
+                self.item_store(),
+                &self.source,
+                true,
+            )?);
+        }
         let encode = encodes(self.format);
         let written = store_bytes(&canvas.items[..count], encode);
         if !self.store.write(context, &written)? {
@@ -1252,10 +1273,9 @@ impl CanvasRenderer {
                 });
             pass.set_bind_group(0, &frame_group, &[]);
             for ((range, _), group) in batches.iter().zip(&groups) {
-                pass.set_pipeline(if range.start < canvas.replacing {
-                    &self.replacing
-                } else {
-                    &self.pipeline
+                pass.set_pipeline(match &self.replacing {
+                    Some(replacing) if range.start < canvas.replacing => replacing,
+                    _ => &self.pipeline,
                 });
                 pass.set_bind_group(1, group, &[]);
                 let first = u32::try_from(range.start * 6).expect("within MAX_CANVAS_ITEMS");
@@ -1505,17 +1525,18 @@ fn buffer_entry(
     }
 }
 
-/// The canvas's pipelines, from the WGSL `source` and the reader of `store` appended to it, for
-/// targets of `format`, which they draw into without their sRGB encoding if they have one: the
-/// one whose items lie over the target, and the one whose items replace what it holds; the shader
-/// and the pipelines checked in scopes of their own.
-fn pipelines(
+/// A pipeline of the canvas, from the WGSL `source` and the reader of `store` appended to it, for
+/// targets of `format`, which it draws into without their sRGB encoding if they have one: its items
+/// lie over the target, or replace what it holds where `replacing`; the shader and the pipeline
+/// checked in scopes of their own.
+fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
     store: ItemStore,
     source: &str,
-) -> Result<(wgpu::RenderPipeline, wgpu::RenderPipeline), Error> {
+    replacing: bool,
+) -> Result<wgpu::RenderPipeline, Error> {
     let reader = match store {
         ItemStore::Buffer => READ_BUFFER,
         ItemStore::Texture => READ_TEXTURE,
@@ -1532,50 +1553,47 @@ fn pipelines(
             message: error.to_string().trim_end().to_owned(),
         });
     }
-    let made = |label, blend| {
-        within_checks(device, || {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[],
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: format.remove_srgb_suffix(),
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+    let (label, blend) = if replacing {
+        ("canvas replacing", None)
+    } else {
+        (
+            "canvas",
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        )
+    };
+    let (pipeline, error) = within_checks(device, || {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: format.remove_srgb_suffix(),
+                    blend,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
         })
-    };
-    let refused = |label: &str, error: wgpu::Error| Error::Pipeline {
-        label: label.to_owned(),
-        message: error.to_string().trim_end().to_owned(),
-    };
-    let (over, error) = made(
-        "canvas",
-        Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-    );
-    if let Some(error) = error {
-        return Err(refused("canvas", error));
-    }
-    let (replacing, error) = made("canvas replacing", None);
+    });
     match error {
-        None => Ok((over, replacing)),
-        Some(error) => Err(refused("canvas replacing", error)),
+        None => Ok(pipeline),
+        Some(error) => Err(Error::Pipeline {
+            label: label.to_owned(),
+            message: error.to_string().trim_end().to_owned(),
+        }),
     }
 }
 

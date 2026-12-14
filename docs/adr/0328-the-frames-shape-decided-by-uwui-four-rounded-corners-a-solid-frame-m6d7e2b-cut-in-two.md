@@ -143,7 +143,8 @@ Of the lead's:
 
 - `uwui`: `WindowFrame`'s shape read back by the host, the window's rect and content area,
   `Preferences::reduced_transparency`; the canvas's hole and window mask in `uwui-render`, and a
-  second pipeline, which a renderer makes, and a new shader makes again, beside the first.
+  second pipeline, which a renderer makes at its first canvas that draws a window, so that a
+  program that draws none, as on X11 and Windows, pays nothing for it.
 - `uwui-windowing` and `uwui-desktop`: the shape applied at the present, the surface's alpha, the
   solid frame's causes (M6d.7e2b2).
 - The series' bar test reads the window's geometry from the protocol.
