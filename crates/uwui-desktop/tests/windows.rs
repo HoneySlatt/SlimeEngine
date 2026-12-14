@@ -2140,6 +2140,9 @@ fn two_windows_draw_while_one_is_dragged_and_one_closed_within_its_drag_lets_the
     );
     let mut example = Example::start("drag", &["--commands"]);
     let (first, second) = example.two_windows_spinning();
+    // Each turn longer than a refresh, as WARP's are on a slow runner: the next refresh's message
+    // waits at the end of each, which Windows reads before the mouse's moves.
+    example.command("slow", "slowing");
     // The second on the right of the first, its title in reach, away from the screen's edges,
     // which would snap it.
     let [_, top, right, _] = bounds(first);
