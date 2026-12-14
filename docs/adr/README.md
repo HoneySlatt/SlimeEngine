@@ -220,7 +220,7 @@ the ADR linking to it.
 | [0134](0134-the-editors-core.md) | The editor's core | Accepted; amends 0089, 0092, 0109, 0110, 0121, 0122 and 0131; amended by 0135 and 0155 |
 | [0135](0135-the-editors-program.md) | The editor's program | Accepted; amends 0121, 0122 and 0134; amended by 0156 and 0161 |
 | [0136](0136-the-interfaces-text.md) | The interface's text | Accepted |
-| [0137](0137-the-canvas.md) | The canvas | Accepted; amends 0131 and 0132; amended by 0152, 0175, 0234, 0243 and 0245 |
+| [0137](0137-the-canvas.md) | The canvas | Accepted; superseded in part by 0327; amends 0131 and 0132; amended by 0152, 0175, 0234, 0243 and 0245 |
 | [0138](0138-the-high-tier-at-3840-2160.md) | The high tier at 3840 × 2160 | Accepted; amends 0114 and 0117; amended by 0175 |
 | [0139](0139-text-drawn-and-the-display-list.md) | Text drawn, and the display list | Accepted; amends 0133 |
 | [0140](0140-the-tree-of-elements.md) | The tree of elements | Accepted; amends 0131 and 0132; amended by 0141, 0143, 0146, 0175 and 0268 |
@@ -326,7 +326,7 @@ the ADR linking to it.
 | [0240](0240-the-series-input-its-table-and-its-jobs.md) | The series' input, its table and its jobs | Accepted; amends 0195 |
 | [0241](0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md) | Every document of uwui in KDL, read by a reader of its own | Accepted; amends 0080, 0085, 0141, 0142, 0174, 0181, 0220, 0225, 0229 and 0238 |
 | [0242](0242-the-canvas-moved-in-three-steps-tokens-read-when-drawn-later.md) | The canvas moved in three steps, its prototype on wgpu's GL backend; tokens read when drawn at uwui's first stage | Accepted; amends 0220 and 0238; amended by 0244 |
-| [0243](0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md) | The canvas reads its items by their index, from a storage buffer or a texture, and draws in passes | Accepted; amends 0137 and 0181; amended by 0245 and 0247 |
+| [0243](0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md) | The canvas reads its items by their index, from a storage buffer or a texture, and draws in passes | Accepted; superseded in part by 0327; amends 0137 and 0181; amended by 0245 and 0247 |
 | [0244](0244-the-engine-lends-its-device-through-a-guarded-door.md) | The engine lends its device to uwui through a guarded door, and draws uwui from `slime-app` | Accepted; amends 0016, 0031, 0181 and 0242 |
 | [0245](0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md) | The interface's GPU budget counts what it adds to the frame | Accepted; amends 0114, 0137 and 0243 |
 | [0246](0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md) | One core for agents cut in five: a session without input or output, in JSON-RPC, versioned by family | Accepted; amends 0110, 0122 and 0218; amended by 0248, 0269, 0275 and 0278 |
@@ -410,4 +410,4 @@ the ADR linking to it.
 | [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md) | Several windows: the run ends with the last, a signal asked once, targets removed; M6d.7e cut in three | Accepted; supersedes in part 0256, 0264 and 0270; superseded in part by 0326 |
 | [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) | Several windows on Windows: the run's state apart, a window of messages, a signal per display | Accepted; supersedes in part 0317, 0318, 0320 and 0322 |
 | [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) | uwui's bar in a frame of its own, the kinds of a point; M6d.7e2 cut in three | Accepted; supersedes in part 0249, 0255, 0256, 0264, 0268 and 0324; superseded in part by 0327 |
-| [0327](0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md) | The frame's shape decided by uwui, four rounded corners, a solid frame; M6d.7e2b cut in two | Accepted; supersedes in part 0237 and 0326 |
+| [0327](0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md) | The frame's shape decided by uwui, four rounded corners, a solid frame; M6d.7e2b cut in two | Accepted; supersedes in part 0137, 0237, 0243 and 0326 |

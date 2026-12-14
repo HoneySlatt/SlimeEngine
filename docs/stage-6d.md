@@ -3376,6 +3376,11 @@ The first part of M6d.7e2b ([ADR-0327](adr/0327-the-frames-shape-decided-by-uwui
   - Measured ([`measurements.md`](measurements.md#m6d7e2b1-uwuis-frame-drawn-cheaply)): on the
     Deck's GPU, the shadow in its ring adds 7 µs at 1280 × 800 and 40 µs at 3840 × 2160, drawn
     whole 2.96 ms.
+  - One closing review, three important findings: the widgets' test left unbuilt, see-through
+    lines inside the window's corners at fractional scales, and two ADRs of the canvas changed
+    without a record; all fixed, with a shadow drawn around a box that its offset takes out of it,
+    a box's translucent border, a window's clear alone, a first shadow that draws nothing, the
+    host's own clear dropped under a window, two tests that could not fail, and stale documents.
   - Left for later ([`debt.md`](debt.md)): the margins on Wayland (M6d.7e2b2), a tiled side
     without an edge, a floating panel's place moving by the margins.
 
