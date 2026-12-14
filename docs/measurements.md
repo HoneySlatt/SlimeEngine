@@ -5708,3 +5708,8 @@ at its first try.
 
 Every job stays within its limit of 20 minutes, `check (headless)` by 2 min 15 s and
 `windows (tests)` by 2 min 13 s.
+
+On `main` after the merge, `windows (host)` passed at four runs of four: CI's run 49240044772 of
+`5d92a63d`, W1's last commit, its job and two of its runs again (a third, cancelled by `main`'s
+next run, is not counted), and run 49244693777 of `d477ab02`, the next code merged. Their
+runners drew 8 or 9 frames in 2 s, none of them slow; the slow runners passed in the probes above.
