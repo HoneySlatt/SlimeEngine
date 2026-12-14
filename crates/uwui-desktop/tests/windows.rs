@@ -153,8 +153,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     IDC_APPSTARTING, IDC_HAND, IDC_NO, IDC_SIZEALL, IDC_SIZEWE, IDC_WAIT, WindowFromPoint,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GUI_SYSTEMMENUMODE, HTCAPTION, HTCLIENT, HTRIGHT, HTTOP, HTTOPLEFT, IsIconic, IsZoomed,
-    SW_RESTORE, WM_NCHITTEST,
+    GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, HTCAPTION, HTCLIENT, HTRIGHT, HTTOP,
+    HTTOPLEFT, IsIconic, IsZoomed, SW_RESTORE, WM_NCHITTEST,
 };
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
@@ -849,8 +849,9 @@ fn zoomed(window: HWND) -> bool {
     unsafe { IsZoomed(window) != 0 }
 }
 
-/// Whether the thread of `window` runs its system menu.
-fn in_system_menu(window: HWND) -> bool {
+/// The flags of the thread of `window` as `GetGUIThreadInfo` tells them: its menu's modes among
+/// them; none where they cannot be read.
+fn thread_flags(window: HWND) -> Option<u32> {
     // SAFETY: a window; no process id asked.
     let tid = unsafe { GetWindowThreadProcessId(window, std::ptr::null_mut()) };
     let mut info = GUITHREADINFO {
@@ -858,9 +859,15 @@ fn in_system_menu(window: HWND) -> bool {
         ..Default::default()
     };
     // SAFETY: a thread's id, and a live structure whose size its field says.
-    tid != 0
-        && unsafe { GetGUIThreadInfo(tid, &raw mut info) } != 0
-        && info.flags & GUI_SYSTEMMENUMODE != 0
+    (tid != 0 && unsafe { GetGUIThreadInfo(tid, &raw mut info) } != 0).then_some(info.flags)
+}
+
+/// Whether the thread of `window` runs a menu: the system menu that the layer shows with
+/// `TrackPopupMenu` is a popup menu's, which Windows marks `GUI_POPUPMENUMODE`, not its own system
+/// menu's mode.
+fn in_menu(window: HWND) -> bool {
+    thread_flags(window)
+        .is_some_and(|flags| flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE) != 0)
 }
 
 /// What a watch at rest found.
@@ -1515,15 +1522,18 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
     std::thread::sleep(Duration::from_millis(600));
     send_mouse(0, 0, MOUSEEVENTF_RIGHTDOWN);
     send_mouse(0, 0, MOUSEEVENTF_RIGHTUP);
-    let menu = within_two_seconds(|| in_system_menu(window));
+    let menu = within_two_seconds(|| in_menu(window));
+    let flags = thread_flags(window);
     let mut keys = Keys::default();
     keys.tap(SCAN_ESCAPE);
     assert!(
         menu,
-        "a secondary click on the caption opened no system menu"
+        "a secondary click on the caption at {caption:?} opened no menu: the thread's flags \
+         {flags:x?}, under the caption {}",
+        described(window_at(caption))
     );
     assert!(
-        within_two_seconds(|| !in_system_menu(window)),
+        within_two_seconds(|| !in_menu(window)),
         "Escape did not close the system menu"
     );
 
