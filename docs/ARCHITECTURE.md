@@ -2342,6 +2342,12 @@ returns: the first window's procedure to get it calls the host through the lent 
 then ends the process with the host's status, without `Handler::closing`; at an installer's end
 of the program, the run ends instead
 ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
+Where the host draws the bar, the window keeps Windows' frame without its caption; as the pointer
+moves over the bar, Windows asks its hit test, and the window's procedure asks the lent host a
+third way, `Handler::point`, which the host answers from `Ui::point_kind` on the interface's last
+layout, never while its own turn runs: Windows then moves, snaps, maximizes or resizes the window
+by the bar's caption and top edge itself
+([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)).
 
 The pacing follows [ADR-0271](adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md):
 nothing runs at rest; while frames run, each waits for the frame callback of the one before, then

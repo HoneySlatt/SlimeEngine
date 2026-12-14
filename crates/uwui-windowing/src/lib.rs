@@ -199,10 +199,17 @@ pub struct Configured {
     /// Whether it holds the system's focus, as the platform draws it.
     pub active: bool,
     /// Whether the host draws the window's bar, the platform drawing none: on Wayland, where the
-    /// compositor gives no xdg-decoration or leaves the window its own.
+    /// compositor gives no xdg-decoration or leaves the window its own; on Windows, where the
+    /// window opened with a bar ([`Opening::bar`]).
     pub host_bar: bool,
     /// What the platform does of the host's requests.
     pub allows: Allows,
+    /// Whether the platform keeps a frame of its own around the host's bar: its shadow, and its
+    /// borders, which resize the window on its sides and bottom; it moves the window by the bar's
+    /// caption and resizes it by its top edge itself, as the host answers where they lie
+    /// ([`Handler::point`]). Windows', where the host draws the bar
+    /// (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`).
+    pub platform_frame: bool,
 }
 
 impl Configured {
@@ -221,6 +228,7 @@ impl Configured {
             active: true,
             host_bar: false,
             allows: Allows::ALL,
+            platform_frame: false,
         }
     }
 }
@@ -287,6 +295,19 @@ pub enum Edge {
     BottomLeft,
     /// The bottom right corner.
     BottomRight,
+}
+
+/// What a point of a window's bar that the host draws is, for the platform, which acts on its
+/// caption and edges itself where it keeps a frame of its own ([`Handler::point`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Region {
+    /// The host's: the platform gives the pointer to the window's input.
+    Client,
+    /// The bar's caption: a drag moves the window.
+    Caption,
+    /// An edge, which resizes the window.
+    Edge(Edge),
 }
 
 /// How the window's images are drawn: their size in physical pixels, a frame's margins included
@@ -497,6 +518,17 @@ pub trait Handler {
     /// nor before the first wait: Windows then ends the process without it
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     fn session_ends(&mut self) -> i32;
+
+    /// What the point `at` of `window`, in its physical pixels from its image's top left, is: asked
+    /// on Windows alone, of each point within the height of the bar that the host draws, as the
+    /// pointer moves there (`WM_NCHITTEST`), from within the layer's wait, never while the host's
+    /// own turn runs, where the layer answers [`Region::Client`] itself. The host answers from what
+    /// it last laid out, at once, changing nothing. The default: [`Region::Client`]
+    /// (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`).
+    fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region {
+        let _ = (window, at);
+        Region::Client
+    }
 }
 
 /// The host stopped the run from [`Handler::opened`]; it keeps why.
@@ -599,7 +631,8 @@ impl Layer<'_> {
     /// Moves `window` with `pointer`, whose button or finger holds it on the host's bar, until it
     /// is let go: the platform takes the press, whose release the host then never sees; a finger
     /// leaves at once ([`Input::PointerLeft`]). Nothing where the pointer holds nothing on the
-    /// window, or where the platform draws the bar, X11 and Windows.
+    /// window, where the platform draws the bar, X11, or on Windows, which moves the window by the
+    /// host's bar's caption itself ([`Configured::platform_frame`]).
     pub fn start_move(&mut self, window: WindowId, pointer: Pointer) {
         if self.has(window) {
             self.platform.start_move(window, pointer);
@@ -614,21 +647,23 @@ impl Layer<'_> {
     }
 
     /// Shows the platform's menu of `window` at `at`, in its physical pixels, where `pointer`
-    /// pressed; nothing where the platform gives none ([`Allows::menu`]).
+    /// pressed; nothing where the platform gives none ([`Allows::menu`]), nor on Windows, which
+    /// shows it by the host's bar's caption itself.
     pub fn show_menu(&mut self, window: WindowId, pointer: Pointer, at: [f32; 2]) {
         if self.has(window) {
             self.platform.show_menu(window, pointer, at);
         }
     }
 
-    /// Maximizes `window`, or restores it.
+    /// Maximizes `window`, or restores it: on Windows, after the host's turn.
     pub fn set_maximized(&mut self, window: WindowId, maximized: bool) {
         if self.has(window) {
             self.platform.set_maximized(window, maximized);
         }
     }
 
-    /// Minimizes `window`; the platform may not tell when it shows again.
+    /// Minimizes `window`, on Windows after the host's turn; the platform may not tell when it
+    /// shows again.
     pub fn minimize(&mut self, window: WindowId) {
         if self.has(window) {
             self.platform.minimize(window);

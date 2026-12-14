@@ -18,6 +18,16 @@
 //! holds the foreground, makes the window cover its display without a frame; pressed again, it
 //! brings the window back, framed, at its place and size.
 //!
+//! Another reads uwui's bar in Windows' frame
+//! (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`):
+//! the client's top at the window's, Windows' caption taken out; the hit test answering Windows'
+//! border, the bar's top edge, its corner and its caption, and the content's; three buttons found
+//! along the bar. A double click on the caption maximizes the window, its client area its
+//! display's work area and its top no edge, and another restores it at its place; a secondary
+//! click opens the system's menu, which Escape closes; the bar's buttons maximize, restore and
+//! minimize it; a drag of the caption moves it; its button of closing asks the application, which
+//! ends. The blank window, without a bar of uwui's, keeps Windows' caption.
+//!
 //! Another shows the example's endless bar of progress, which draws as fast as the runner lets it, then
 //! tells its window that its session is locked, as Windows' `WM_WTSSESSION_CHANGE` does, then has
 //! the example cloak its own window, as Windows cloaks one on another virtual desktop: its frames
@@ -112,7 +122,7 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
     MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
+    MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, SendInput,
 };
 use windows_sys::Win32::UI::Input::Pointer::{
     InitializeTouchInjection, InjectTouchInput, POINTER_FLAG_DOWN, POINTER_FLAG_INCONTACT,
@@ -142,11 +152,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GUI_INMOVESIZE, GUITHREADINFO, GetAncestor, GetClassNameW, GetGUIThreadInfo,
     IDC_APPSTARTING, IDC_HAND, IDC_NO, IDC_SIZEALL, IDC_SIZEWE, IDC_WAIT, WindowFromPoint,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GUI_SYSTEMMENUMODE, HTCAPTION, HTCLIENT, HTRIGHT, HTTOP, HTTOPLEFT, IsIconic, IsZoomed,
+    SW_RESTORE, WM_NCHITTEST,
+};
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
 mod common;
 
 use common::{ADD, example, traced};
+use uwui::host::BAR_HEIGHT;
 
 /// How long the program is watched: the quality bar's window of rest.
 const REST: Duration = Duration::from_secs(10);
@@ -729,6 +744,102 @@ fn on_screen(window: HWND, at: [f64; 2]) -> [i32; 2] {
     ]
 }
 
+/// Where the point `at` of the example's content, in its logical pixels, lies on the screen: below
+/// the bar that uwui draws in the window.
+fn in_content(window: HWND, at: [f64; 2]) -> [i32; 2] {
+    on_screen(window, [at[0], at[1] + f64::from(BAR_HEIGHT)])
+}
+
+/// What the window answers Windows' hit test at the point `at` of the screen, waited for 10 s at
+/// most; none where it did not answer.
+fn hit_at(window: HWND, at: [i32; 2]) -> Option<u32> {
+    let lparam = ((at[1] as u16 as u32) << 16 | at[0] as u16 as u32) as i32 as isize;
+    let mut answer = 0;
+    // SAFETY: the example's window, given a message without pointers, and an answer to fill.
+    let sent = unsafe {
+        SendMessageTimeoutW(
+            window,
+            WM_NCHITTEST,
+            0,
+            lparam,
+            SMTO_ABORTIFHUNG,
+            10_000,
+            &raw mut answer,
+        )
+    };
+    (sent != 0).then_some(answer as u32)
+}
+
+/// The middles on the screen of the buttons of uwui's bar, from its start to its end, as the hit
+/// test finds them along the bar's middle: the client's runs between the caption's.
+fn bar_buttons(window: HWND) -> Vec<[i32; 2]> {
+    let [left, y] = on_screen(window, [0.0, f64::from(BAR_HEIGHT) / 2.0]);
+    let right = left + client_width(window);
+    let mut buttons = Vec::new();
+    let mut run: Option<i32> = None;
+    for x in left..right {
+        let client = hit_at(window, [x, y]) == Some(HTCLIENT);
+        match (client, run) {
+            (true, None) => run = Some(x),
+            (false, Some(start)) => {
+                buttons.push([(start + x - 1) / 2, y]);
+                run = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(start) = run {
+        buttons.push([(start + right - 1) / 2, y]);
+    }
+    buttons
+}
+
+/// The rectangle of the window's client area on the screen as left, top, right and bottom.
+fn client_bounds(window: HWND) -> [i32; 4] {
+    let mut rect = RECT::default();
+    // SAFETY: the live window, and a live rectangle that the call fills.
+    unsafe { GetClientRect(window, &raw mut rect) };
+    let [left, top] = on_screen(window, [0.0, 0.0]);
+    [left, top, left + rect.right, top + rect.bottom]
+}
+
+/// The work area of the display that holds most of the window, as `bounds` gives it.
+fn work_area(window: HWND) -> [i32; 4] {
+    let mut monitor = MONITORINFO {
+        cbSize: u32::try_from(size_of::<MONITORINFO>()).expect("a small structure"),
+        ..Default::default()
+    };
+    // SAFETY: the live window's monitor, and a live structure whose size its field says.
+    unsafe {
+        GetMonitorInfoW(
+            MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+            &raw mut monitor,
+        )
+    };
+    let area = monitor.rcWork;
+    [area.left, area.top, area.right, area.bottom]
+}
+
+/// Whether Windows shows the window maximized.
+fn zoomed(window: HWND) -> bool {
+    // SAFETY: a plain read of the window's state.
+    unsafe { IsZoomed(window) != 0 }
+}
+
+/// Whether the thread of `window` runs its system menu.
+fn in_system_menu(window: HWND) -> bool {
+    // SAFETY: a window; no process id asked.
+    let tid = unsafe { GetWindowThreadProcessId(window, std::ptr::null_mut()) };
+    let mut info = GUITHREADINFO {
+        cbSize: u32::try_from(size_of::<GUITHREADINFO>()).expect("a small structure"),
+        ..Default::default()
+    };
+    // SAFETY: a thread's id, and a live structure whose size its field says.
+    tid != 0
+        && unsafe { GetGUIThreadInfo(tid, &raw mut info) } != 0
+        && info.flags & GUI_SYSTEMMENUMODE != 0
+}
+
 /// What a watch at rest found.
 enum Watched {
     /// Nothing ran.
@@ -1138,7 +1249,7 @@ fn the_application_rests_wakes_for_the_mouse_and_closes_when_asked() {
     );
 
     let before = example.frames();
-    move_mouse(on_screen(window, ADD));
+    move_mouse(in_content(window, ADD));
     let hovered = example.drawn_after(before, "the mouse on the button");
     assert!(
         within_two_seconds(|| cursor_is(IDC_ARROW)),
@@ -1153,7 +1264,7 @@ fn the_application_rests_wakes_for_the_mouse_and_closes_when_asked() {
         traced(&example.read_trace(), "input to present") > 0,
         "the hover's frames are in no input to present of the trace"
     );
-    move_mouse(on_screen(window, FIELD));
+    move_mouse(in_content(window, FIELD));
     assert!(
         within_two_seconds(|| cursor_is(IDC_IBEAM)),
         "the cursor over the field is not the I-beam: {}",
@@ -1191,7 +1302,7 @@ fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
     // to the foreground window, so they are sent once it holds it. The click on *Add* moves the
     // focus away, which commits the field.
     let mut keys = Keys::default();
-    move_mouse(on_screen(window, FIELD));
+    move_mouse(in_content(window, FIELD));
     click();
     // SAFETY: a plain read of the system's foreground window.
     let foreground = within(FOREGROUND, || unsafe { GetForegroundWindow() } == window);
@@ -1202,7 +1313,7 @@ fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
     );
     keys.tap(SCAN_S);
     keys.tap(SCAN_A);
-    move_mouse(on_screen(window, ADD));
+    move_mouse(in_content(window, ADD));
     click();
     let added = example
         .lines
@@ -1235,7 +1346,7 @@ fn f11_fills_the_display_then_brings_the_window_back_at_its_place_and_size() {
 
     // F11 goes to the foreground window; the field that the click focuses takes no function key.
     let mut keys = Keys::default();
-    move_mouse(on_screen(window, FIELD));
+    move_mouse(in_content(window, FIELD));
     click();
     // SAFETY: a plain read of the system's foreground window.
     let foreground = within(FOREGROUND, || unsafe { GetForegroundWindow() } == window);
@@ -1273,6 +1384,177 @@ fn f11_fills_the_display_then_brings_the_window_back_at_its_place_and_size() {
     example.close();
     let (success, _) = example.ended();
     assert!(success, "the example did not end with success");
+}
+
+/// The scan code of Escape, which closes a menu.
+const SCAN_ESCAPE: u16 = 0x01;
+
+#[test]
+fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
+    let example = Example::start("bar", &[]);
+    let window = window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    // Windows' frame kept, its caption taken out: the client's top at the window's, but for DWM's
+    // visible border, a pixel or two.
+    // SAFETY: the example's live window.
+    let scale = f64::from(unsafe { GetDpiForWindow(window) }.max(1)) / 96.0;
+    let [_, top, right, _] = bounds(window);
+    let client = client_bounds(window);
+    assert!(
+        style(window) & WS_CAPTION == WS_CAPTION && client[1] - top <= (2.0 * scale).ceil() as i32,
+        "the window's client area starts {} pixels below its top, its style {:#x}",
+        client[1] - top,
+        style(window)
+    );
+    // The hit test: Windows' border, the bar's top edge and its caption, the content's.
+    let probes = [
+        (
+            "the right border",
+            [right - 3, (client[1] + client[3]) / 2],
+            HTRIGHT,
+        ),
+        ("the top edge", on_screen(window, [200.0, 1.0]), HTTOP),
+        (
+            "the top left corner",
+            on_screen(window, [2.0, 1.0]),
+            HTTOPLEFT,
+        ),
+        (
+            "the caption",
+            on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]),
+            HTCAPTION,
+        ),
+        ("the content", in_content(window, [200.0, 100.0]), HTCLIENT),
+    ];
+    for (what, at, code) in probes {
+        assert_eq!(hit_at(window, at), Some(code), "{what} at {at:?}");
+    }
+    let buttons = bar_buttons(window);
+    let [minimize, maximize, _] = buttons[..] else {
+        panic!(
+            "the bar holds {} buttons, not three: {buttons:?}",
+            buttons.len()
+        );
+    };
+    let placed = bounds(window);
+
+    // A double click on the caption maximizes the window, its client the display's work area;
+    // another restores it at its place.
+    let caption = on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]);
+    move_mouse(caption);
+    std::thread::sleep(Duration::from_millis(300));
+    click();
+    click();
+    assert!(
+        within_two_seconds(|| zoomed(window)),
+        "a double click on the caption at {caption:?} did not maximize the window"
+    );
+    assert!(
+        within_two_seconds(|| client_bounds(window) == work_area(window)),
+        "the maximized window's client area {:?} is not its display's work area {:?}",
+        client_bounds(window),
+        work_area(window)
+    );
+    let caption = on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]);
+    assert_eq!(
+        hit_at(window, on_screen(window, [200.0, 1.0])),
+        Some(HTCAPTION),
+        "a maximized window resizes by no top edge"
+    );
+    move_mouse(caption);
+    std::thread::sleep(Duration::from_millis(600));
+    click();
+    click();
+    assert!(
+        within_two_seconds(|| !zoomed(window) && bounds(window) == placed),
+        "a double click on the maximized caption did not restore the window at {placed:?}: {:?}",
+        bounds(window)
+    );
+    println!("bar: double click maximized and restored");
+
+    // A secondary click on the caption opens the system's menu, which Escape closes.
+    move_mouse(caption);
+    std::thread::sleep(Duration::from_millis(600));
+    send_mouse(0, 0, MOUSEEVENTF_RIGHTDOWN);
+    send_mouse(0, 0, MOUSEEVENTF_RIGHTUP);
+    let menu = within_two_seconds(|| in_system_menu(window));
+    let mut keys = Keys::default();
+    keys.tap(SCAN_ESCAPE);
+    assert!(
+        menu,
+        "a secondary click on the caption opened no system menu"
+    );
+    assert!(
+        within_two_seconds(|| !in_system_menu(window)),
+        "Escape did not close the system menu"
+    );
+
+    // The bar's buttons: maximize, restore, minimize.
+    move_mouse(maximize);
+    std::thread::sleep(Duration::from_millis(300));
+    click();
+    assert!(
+        within_two_seconds(|| zoomed(window)),
+        "the button at {maximize:?} did not maximize the window"
+    );
+    let restore = bar_buttons(window)[1];
+    move_mouse(restore);
+    std::thread::sleep(Duration::from_millis(300));
+    click();
+    assert!(
+        within_two_seconds(|| !zoomed(window) && bounds(window) == placed),
+        "the button at {restore:?} did not restore the window at {placed:?}: {:?}",
+        bounds(window)
+    );
+    move_mouse(minimize);
+    std::thread::sleep(Duration::from_millis(300));
+    click();
+    // SAFETY: a plain read of the window's state.
+    let minimized = within_two_seconds(|| unsafe { IsIconic(window) } != 0);
+    // SAFETY: the example's live window, shown again.
+    unsafe { ShowWindow(window, SW_RESTORE) };
+    assert!(
+        minimized,
+        "the button at {minimize:?} did not minimize the window"
+    );
+    println!("bar: buttons maximized, restored and minimized");
+
+    // The caption dragged moves the window.
+    assert!(
+        within_two_seconds(|| bounds(window) == placed),
+        "the window did not come back at {placed:?}: {:?}",
+        bounds(window)
+    );
+    let caption = on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]);
+    move_mouse(caption);
+    std::thread::sleep(Duration::from_millis(300));
+    left_button(true);
+    let held = Held { at: caption };
+    drag(held.at, 48);
+    let moved = within_two_seconds(|| bounds(window) != placed);
+    drop(held);
+    assert!(
+        moved,
+        "the drag of the caption from {caption:?} did not move the window"
+    );
+
+    // The button of closing asks the application, which ends.
+    let close = bar_buttons(window)[2];
+    move_mouse(close);
+    std::thread::sleep(Duration::from_millis(300));
+    click();
+    assert_eq!(
+        example.ended(),
+        (
+            true,
+            ["closing asked", "stopped", "dropped"]
+                .map(str::to_owned)
+                .to_vec()
+        ),
+        "the button at {close:?} did not ask the example to close"
+    );
 }
 
 /// A finger of the touch that the test injects: down from `press` until `lift`, or until this
@@ -1390,7 +1672,7 @@ fn a_tap_on_add_through_touch_makes_one_row_where_the_runner_injects_it() {
         touch_not_run(&format!("InitializeTouchInjection: {error}"));
         return;
     }
-    let mut finger = match Finger::press(on_screen(window, ADD)) {
+    let mut finger = match Finger::press(in_content(window, ADD)) {
         Ok(finger) => finger,
         Err(error) => {
             touch_not_run(&format!("InjectTouchInput: {error}"));
@@ -1567,7 +1849,7 @@ fn the_application_draws_while_the_person_resizes_its_window_down_to_its_smalles
     println!("resized: {} frames during the drag", during - before);
     // Off the border, where Windows showed its arrows of resizing, onto the window's content: the
     // window's own cursor again, which its procedure sets.
-    move_mouse(on_screen(window, ADD));
+    move_mouse(in_content(window, ADD));
     assert!(
         within_two_seconds(|| cursor_is(IDC_ARROW)),
         "the cursor stayed Windows' own after the border: {}",
@@ -1661,7 +1943,7 @@ fn the_application_draws_again_after_its_device_and_its_surface_are_lost() {
 #[test]
 fn the_blank_window_presents_its_first_image_and_ends_when_asked() {
     let example = Example::spawn("blank", "blank", &[]);
-    window_of(example.pid());
+    let window = window_of(example.pid());
     let deadline = Instant::now() + SETTLE;
     while example.frames() == 0 {
         assert!(
@@ -1670,6 +1952,13 @@ fn the_blank_window_presents_its_first_image_and_ends_when_asked() {
         );
         std::thread::sleep(Duration::from_millis(50));
     }
+    // Without a bar of uwui's, it keeps Windows' caption above its client area.
+    let caption = on_screen(window, [100.0, -8.0]);
+    assert_eq!(
+        hit_at(window, caption),
+        Some(HTCAPTION),
+        "the blank window has no caption of Windows' above its client area at {caption:?}"
+    );
     example.close();
     let (success, _) = example.ended();
     assert!(success, "the blank window did not end with status 0");
@@ -2174,9 +2463,8 @@ fn two_windows_draw_while_one_is_dragged_and_one_closed_within_its_drag_lets_the
             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
     }
-    // On its title, a little above its client area and well left of its buttons.
-    let client = on_screen(second, [0.0, 0.0]);
-    let title = [client[0] + 100, client[1] - 12];
+    // On the caption of uwui's bar, well left of its buttons.
+    let title = on_screen(second, [100.0, f64::from(BAR_HEIGHT) / 2.0]);
     move_mouse(title);
     std::thread::sleep(Duration::from_millis(300));
     let placed = bounds(second);

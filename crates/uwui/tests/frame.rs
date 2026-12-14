@@ -8,7 +8,11 @@
 //! (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`):
 //! the window's shape from the frame's tokens and its states; the program's roots, its layers, its
 //! notifications and a dialog's backdrop within the window; edges in the margins, points beyond
-//! them through, a modal root open too; and the window drawn first in the display list.
+//! them through, a modal root open too; and the window drawn first in the display list. Within a
+//! frame of the platform's own
+//! (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`):
+//! no margins, the top's edges alone, presses on the caption and edges asking nothing, a menu
+//! closed by one still.
 
 use slime_color::LinearColor;
 use slime_input::{
@@ -863,6 +867,82 @@ fn edges_lie_in_the_margins_and_beyond_their_reach_points_pass_through() {
         ui.point_kind(MAIN, left - 6.0, 300.0),
         PointKind::Edge(Edge::Left)
     );
+}
+
+#[test]
+fn a_platforms_frame_keeps_no_margins_resizes_by_the_top_alone_and_asks_nothing() {
+    let mut told = WindowFrame::new("t");
+    told.platform_frame = true;
+    let (mut ui, root) = framed(told.clone());
+    let shape = ui.window_shape(MAIN).expect("a frame");
+    assert!(!shape.translucent(), "{shape:?}");
+    assert_eq!(shape.reach, Margins::default());
+    // The top's band, with its corners; the platform's borders resize the other sides.
+    assert_eq!(ui.point_kind(MAIN, 300.0, 2.0), PointKind::Edge(Edge::Top));
+    assert_eq!(
+        ui.point_kind(MAIN, 5.0, 2.0),
+        PointKind::Edge(Edge::TopLeft)
+    );
+    assert_eq!(
+        ui.point_kind(MAIN, WIDTH - 5.0, 2.0),
+        PointKind::Edge(Edge::TopRight)
+    );
+    for side in [
+        [1.0, 10.0],
+        [1.0, 300.0],
+        [WIDTH - 1.0, 300.0],
+        [400.0, HEIGHT - 1.0],
+    ] {
+        assert!(
+            !matches!(ui.point_kind(MAIN, side[0], side[1]), PointKind::Edge(_)),
+            "{side:?}"
+        );
+    }
+    assert_eq!(ui.point_kind(MAIN, 300.0, 20.0), PointKind::Caption);
+    // A drag, a double click and a secondary click on the caption, and a press on the top edge,
+    // are the platform's: taken, they ask nothing.
+    move_to(&mut ui, 0, [300.0, 20.0]);
+    assert!(button(&mut ui, 0, MouseButton::Left, ButtonState::Pressed));
+    move_to(&mut ui, 5, [380.0, 20.0]);
+    assert!(button(
+        &mut ui,
+        10,
+        MouseButton::Left,
+        ButtonState::Released
+    ));
+    click(&mut ui, 100, MouseButton::Left, [300.0, 20.0]);
+    click(&mut ui, 200, MouseButton::Left, [300.0, 20.0]);
+    click(&mut ui, 300, MouseButton::Right, [300.0, 20.0]);
+    click(&mut ui, 400, MouseButton::Left, [300.0, 2.0]);
+    assert_eq!(requests(&mut ui), []);
+    // The buttons still ask what they show.
+    let maximize = middle(&ui, "window-frame/bar/maximize");
+    click(&mut ui, 500, MouseButton::Left, maximize);
+    assert_eq!(requests(&mut ui), [WindowRequest::Maximize]);
+    // A press on the caption closes a menu open elsewhere, as any press outside it does.
+    let layer = Layer {
+        place: Place::At {
+            over: root,
+            point: [100.0, 100.0],
+        },
+        modal: false,
+        dismiss: true,
+    };
+    let menu = ui.open_layer("menu", layer, |s| {
+        s.width(Dimension::Pixels(150.0))
+            .height(Dimension::Pixels(30.0))
+    });
+    ui.frame(MAIN);
+    assert!(ui.root_settings(menu).is_some());
+    click(&mut ui, 1000, MouseButton::Left, [300.0, 20.0]);
+    ui.frame(MAIN);
+    assert!(ui.root_settings(menu).is_none(), "the menu stays open");
+    assert_eq!(requests(&mut ui), []);
+    // Maximized: no edge.
+    told.maximized = true;
+    ui.set_window_frame(MAIN, Some(told));
+    ui.frame(MAIN);
+    assert_eq!(ui.point_kind(MAIN, 300.0, 2.0), PointKind::Caption);
 }
 
 #[test]

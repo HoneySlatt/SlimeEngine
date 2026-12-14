@@ -12,34 +12,44 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+use slime_input::{ButtonState, MouseButton, Pointer};
 use uwui_time::{EventTime, Instant};
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{E_NOINTERFACE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Graphics::Dwm::{
+    DWMWA_VISIBLE_FRAME_BORDER_THICKNESS, DwmGetWindowAttribute,
+};
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ScreenToClient,
-    ValidateRect,
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow,
+    ScreenToClient, ValidateRect,
 };
 use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
-use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
+use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     HKL, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows_sys::Win32::UI::Input::Pointer::{GetPointerInfo, GetPointerType, POINTER_INFO};
+use windows_sys::Win32::UI::Shell::{
+    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, APPBARDATA, SHAppBarMessage,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMessageExtraInfo, GetMessageTime, GetWindowLongPtrW,
-    GetWindowPlacement, HCURSOR, HTCLIENT, HWND_TOP, MINMAXINFO, PBT_APMRESUMEAUTOMATIC,
-    PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, PT_POINTER, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED,
-    SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
-    SWP_NOZORDER, SWP_SHOWWINDOW, SetCursor, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos,
-    WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE,
-    WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE,
-    WM_KILLFOCUS, WM_PAINT, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER,
-    WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POWERBROADCAST, WM_QUERYENDSESSION,
-    WM_SETCURSOR, WM_SETFOCUS, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE,
-    WM_XBUTTONDOWN, WM_XBUTTONUP, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WTS_SESSION_LOCK,
-    WTS_SESSION_UNLOCK,
+    DefWindowProcW, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMessageExtraInfo, GetMessageTime,
+    GetWindowLongPtrW, GetWindowPlacement, HCURSOR, HTCLIENT, HWND_TOP, IsZoomed, MINMAXINFO,
+    NCCALCSIZE_PARAMS, OBJID_TITLEBAR, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+    PBT_POWERSETTINGCHANGE, PT_POINTER, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SM_CXPADDEDBORDER,
+    SM_CXSIZEFRAME, SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetCursor, SetWindowLongPtrW,
+    SetWindowPlacement, SetWindowPos, WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE,
+    WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP,
+    WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
+    WM_GETOBJECT, WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST,
+    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_PAINT,
+    WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
+    WM_POINTERUPDATE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE,
+    WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WS_CAPTION, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
+use super::frame::{self, AUTOHIDDEN_TASKBAR};
 use super::life::{self, Hidden, Hiding, Notices};
 use super::pointer::{self, Held};
 use super::touch::{self, Point, Pointers};
@@ -50,7 +60,7 @@ use crate::win32_keys::{
     Keystroke, WM_CHAR, WM_DEADCHAR, WM_KEYDOWN, WM_KEYUP, WM_SYSCHAR, WM_SYSDEADCHAR,
     WM_SYSKEYDOWN, WM_SYSKEYUP, keeps_the_menu_closed,
 };
-use crate::{Configured, Drawn, Input, WindowHappened, WindowId};
+use crate::{Allows, Configured, Drawn, Input, Tiled, WindowHappened, WindowId};
 
 /// How far a deadline may lie for the cover's watch to go on across a wait without a signal asked:
 /// frames drawn just in time, again after a frame without an image, or on a timer of the
@@ -66,6 +76,22 @@ pub(super) fn logical_size(outer: [i32; 2], frame: [i32; 2], scale: f64) -> [f64
 /// `logical` pixels in physical ones, at `scale`, rounded.
 pub(super) fn pixels_at(logical: [f64; 2], scale: f64) -> [u32; 2] {
     logical.map(|side| (side * scale).round() as u32)
+}
+
+/// A content's `size`, in logical pixels, with the host's bar `bar` pixels high above it.
+pub(super) fn with_bar([width, height]: [u32; 2], bar: u32) -> [u32; 2] {
+    [width, height.saturating_add(bar)]
+}
+
+/// The point of the screen that a message of the mouse's, `WM_NCHITTEST`'s or a non-client
+/// button's, gives in `lparam`: its coordinates signed, as on a display left of or above the
+/// primary one.
+fn screen_point(lparam: LPARAM) -> POINT {
+    let word = |shift: u32| i32::from(((lparam as usize >> shift) & 0xFFFF) as u16 as i16);
+    POINT {
+        x: word(0),
+        y: word(16),
+    }
 }
 
 /// What came to the window since the host's last turn, which its procedure gathers.
@@ -102,8 +128,13 @@ pub(super) struct Window {
     pub(super) hiding: Cell<Hiding>,
     /// The window's registrations for the system's notices, undone before it goes.
     pub(super) notices: RefCell<Option<Notices>>,
-    /// The smallest size asked, in logical pixels.
+    /// The smallest size asked, in logical pixels, the host's bar included.
     pub(super) min_size: Cell<Option<[u32; 2]>>,
+    /// The height of the bar that the host draws, in logical pixels: 0 where it draws none, and
+    /// Windows its caption.
+    bar: u32,
+    /// Whether the window holds the system's focus, as `WM_NCACTIVATE` tells.
+    active: Cell<bool>,
     /// Set while the window fills its display.
     restore: Cell<Option<Restore>>,
     pub(super) cursor: Cell<HCURSOR>,
@@ -131,12 +162,14 @@ pub(super) struct Window {
 
 impl Window {
     /// The state of the window `id` of `run`, yet to be made, its smallest size asked `min_size`,
-    /// its cursor `cursor`; hidden as the run knows the session to be locked.
+    /// its cursor `cursor`, the host's bar `bar` logical pixels high, 0 for none; hidden as the run
+    /// knows the session to be locked.
     pub(super) fn new(
         run: Rc<Run>,
         id: WindowId,
         min_size: Option<[u32; 2]>,
         cursor: HCURSOR,
+        bar: u32,
     ) -> Self {
         let hiding = Hiding::default().with(Hidden::Locked, run.locked.get());
         Self {
@@ -152,7 +185,9 @@ impl Window {
             told: RefCell::default(),
             hiding: Cell::new(hiding),
             notices: RefCell::new(None),
-            min_size: Cell::new(min_size),
+            min_size: Cell::new(min_size.map(|size| with_bar(size, bar))),
+            bar,
+            active: Cell::new(false),
             restore: Cell::new(None),
             cursor: Cell::new(cursor),
             inside: Cell::new(false),
@@ -305,6 +340,200 @@ impl Window {
         image
     }
 
+    /// Whether the host draws the window's bar in its client area, Windows' caption taken out of
+    /// its frame: where the host draws one, while the window does not fill its display.
+    fn draws_bar(&self) -> bool {
+        self.bar > 0 && self.restore.get().is_none()
+    }
+
+    /// `size`, a content's in logical pixels, with the host's bar.
+    pub(super) fn with_bar(&self, size: [u32; 2]) -> [u32; 2] {
+        with_bar(size, self.bar)
+    }
+
+    /// The thickness of Windows' frame across and down at the window's scale: its border and
+    /// padding, which a maximized window overhangs its display by on each side.
+    fn frame_thickness(&self) -> [i32; 2] {
+        let dpi = self.dpi.get();
+        // SAFETY: calls without pointers.
+        unsafe {
+            let padding = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            [
+                GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + padding,
+                GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + padding,
+            ]
+        }
+    }
+
+    /// The top of the frame of a window that is not maximized, the host drawing its bar: DWM's
+    /// visible border, which Windows 11 draws above the window, in physical pixels; none where DWM
+    /// tells none, as on Windows 10, which draws none there.
+    fn restored_top(&self) -> i32 {
+        let mut thickness = 0_u32;
+        // SAFETY: the live window, and a live value whose size the call is told.
+        let read = unsafe {
+            DwmGetWindowAttribute(
+                self.hwnd(),
+                DWMWA_VISIBLE_FRAME_BORDER_THICKNESS as u32,
+                (&raw mut thickness).cast(),
+                u32::try_from(size_of::<u32>()).unwrap_or(4),
+            )
+        };
+        if read == 0 {
+            i32::try_from(thickness).unwrap_or(0)
+        } else {
+            0
+        }
+    }
+
+    /// Whether Windows tells the window maximized.
+    fn zoomed(&self) -> bool {
+        // SAFETY: the live window.
+        unsafe { IsZoomed(self.hwnd()) != 0 }
+    }
+
+    /// Takes Windows' caption out of the window's frame, as `WM_NCCALCSIZE` asks the client area
+    /// within the window's rectangles that `params` gives: Windows' own frame computed first, its
+    /// borders on the sides and bottom kept, then the client's top set to the window's, below DWM's
+    /// visible border, or, maximized, below the frame that overhangs the display, and clear of an
+    /// auto-hidden taskbar.
+    fn calculate_client(&self, wparam: WPARAM, params: *mut NCCALCSIZE_PARAMS) {
+        // SAFETY: Windows gives the window's rectangles, live during the message; read before
+        // Windows' own handling writes them.
+        let top = unsafe { (*params).rgrc[0].top };
+        // SAFETY: Windows' own handling of the live window's message, with its own parameters.
+        unsafe { DefWindowProcW(self.hwnd(), WM_NCCALCSIZE, wparam, params as LPARAM) };
+        let maximized = self.zoomed();
+        let inset = if maximized {
+            self.frame_thickness()[1]
+        } else {
+            self.restored_top()
+        };
+        // SAFETY: as above, written once Windows' own handling returned.
+        let client = unsafe { &mut (*params).rgrc[0] };
+        client.top = top + inset;
+        if maximized {
+            self.clear_autohidden_taskbars(client);
+        }
+    }
+
+    /// Leaves the maximized `client` short of each side of its display that holds a taskbar
+    /// hidden until the pointer reaches it.
+    fn clear_autohidden_taskbars(&self, client: &mut RECT) {
+        let mut monitor = MONITORINFO {
+            cbSize: u32::try_from(size_of::<MONITORINFO>()).unwrap_or(u32::MAX),
+            ..Default::default()
+        };
+        // SAFETY: the live window, and a live structure whose size its field says.
+        let read = unsafe {
+            GetMonitorInfoW(
+                MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST),
+                &raw mut monitor,
+            )
+        };
+        if read == 0 {
+            return;
+        }
+        for edge in [ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM] {
+            let mut bar = APPBARDATA {
+                cbSize: u32::try_from(size_of::<APPBARDATA>()).unwrap_or(u32::MAX),
+                uEdge: edge,
+                rc: monitor.rcMonitor,
+                ..Default::default()
+            };
+            // SAFETY: a live structure whose size its field says; the answer is a window or none.
+            if unsafe { SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &raw mut bar) } == 0 {
+                continue;
+            }
+            match edge {
+                ABE_LEFT => client.left += AUTOHIDDEN_TASKBAR,
+                ABE_TOP => client.top += AUTOHIDDEN_TASKBAR,
+                ABE_RIGHT => client.right -= AUTOHIDDEN_TASKBAR,
+                _ => client.bottom -= AUTOHIDDEN_TASKBAR,
+            }
+        }
+    }
+
+    /// Answers `WM_NCHITTEST` at the point of the screen in `lparam`: Windows' own answer on its
+    /// borders; on the bar's height from the client's top, what the host tells
+    /// ([`crate::Handler::point`]); below, the client's.
+    fn hit_test(&self, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        // SAFETY: Windows' own handling of the live window's message, with its own parameters.
+        let own = unsafe { DefWindowProcW(self.hwnd(), WM_NCHITTEST, wparam, lparam) };
+        if own != HTCLIENT as LRESULT {
+            return own;
+        }
+        let mut at = screen_point(lparam);
+        // SAFETY: the live window, and a live point that the call moves into its client area.
+        unsafe { ScreenToClient(self.hwnd(), &raw mut at) };
+        if f64::from(at.y) >= f64::from(self.bar) * self.scale() {
+            return own;
+        }
+        let region = self.run.point(self.id, [at.x as f32, at.y as f32]);
+        frame::hit_code(region) as LRESULT
+    }
+
+    /// A press of the non-client button `message` at the point of the screen in `lparam`, on the
+    /// host's bar, told to the host before Windows moves the window, resizes it or shows its menu:
+    /// the pointer there, its button pressed and released, then gone, so that the host's rules of
+    /// a press apply, closing a menu, and nothing waits for a release that Windows takes.
+    fn pressed_on_bar(&self, message: u32, lparam: LPARAM) {
+        let button = if matches!(message, WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK) {
+            MouseButton::Left
+        } else {
+            MouseButton::Right
+        };
+        let mut at = screen_point(lparam);
+        // SAFETY: the live window, and a live point that the call moves into its client area.
+        unsafe { ScreenToClient(self.hwnd(), &raw mut at) };
+        let pointer = Pointer::MOUSE;
+        let press = |state| Input::PointerButton {
+            pointer,
+            button,
+            state,
+        };
+        for input in [
+            Input::PointerMoved {
+                pointer,
+                x: at.x as f32,
+                y: at.y as f32,
+            },
+            press(ButtonState::Pressed),
+            press(ButtonState::Released),
+            Input::PointerLeft { pointer },
+        ] {
+            self.input(input);
+        }
+    }
+
+    /// The rectangle of a maximized window on the display that holds `suggested`, at the window's
+    /// scale: its work area, overhung by Windows' frame on each side; none where Windows tells no
+    /// display.
+    fn maximized_within(&self, suggested: &RECT) -> Option<RECT> {
+        let mut monitor = MONITORINFO {
+            cbSize: u32::try_from(size_of::<MONITORINFO>()).unwrap_or(u32::MAX),
+            ..Default::default()
+        };
+        // SAFETY: a live rectangle, and a live structure whose size its field says.
+        let read = unsafe {
+            GetMonitorInfoW(
+                MonitorFromRect(suggested, MONITOR_DEFAULTTONEAREST),
+                &raw mut monitor,
+            )
+        };
+        if read == 0 {
+            return None;
+        }
+        let [across, down] = self.frame_thickness();
+        let work = monitor.rcWork;
+        Some(RECT {
+            left: work.left - across,
+            top: work.top - down,
+            right: work.right + across,
+            bottom: work.bottom + down,
+        })
+    }
+
     /// The window's client area, in physical pixels.
     pub(super) fn client_pixels(&self) -> [u32; 2] {
         let mut rect = RECT::default();
@@ -328,6 +557,11 @@ impl Window {
             let style = GetWindowLongPtrW(self.hwnd(), GWL_STYLE) as u32;
             let extended = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE) as u32;
             AdjustWindowRectExForDpi(&raw mut rect, style, 0, extended, self.dpi.get());
+            // Windows' caption taken out: a frame of the window's style keeps its top alone, as
+            // the window is not maximized, so that a size kept for its place is that place's.
+            if self.bar > 0 && style & WS_CAPTION == WS_CAPTION {
+                rect.top = -self.restored_top();
+            }
         }
         [rect.right - rect.left, rect.bottom - rect.top]
     }
@@ -346,11 +580,24 @@ impl Window {
         let scale = self.scale();
         let size = pixels.map(|side| ((f64::from(side) / scale).round() as u32).max(1));
         let drawn = Drawn { pixels, scale };
+        let fullscreen = self.restore.get().is_some();
+        let configured = if self.bar > 0 {
+            Configured {
+                size,
+                fullscreen,
+                maximized: !fullscreen && self.zoomed(),
+                // Windows tells no window snapped beside another.
+                tiled: Tiled::default(),
+                active: self.active.get(),
+                host_bar: true,
+                allows: Allows::ALL,
+                platform_frame: true,
+            }
+        } else {
+            Configured::drawn_by_platform(size, fullscreen)
+        };
         let mut told = self.told.borrow_mut();
-        told.configured = Some(Configured::drawn_by_platform(
-            size,
-            self.restore.get().is_some(),
-        ));
+        told.configured = Some(configured);
         if self.drawn.get() != drawn {
             self.drawn.set(drawn);
             told.drawn = Some(drawn);
@@ -511,6 +758,29 @@ impl Window {
             return Some(answer);
         }
         match message {
+            // Windows' caption out of the frame where the host draws the bar.
+            WM_NCCALCSIZE if wparam != 0 && self.draws_bar() => {
+                self.calculate_client(wparam, lparam as *mut NCCALCSIZE_PARAMS);
+                Some(0)
+            }
+            WM_NCHITTEST if self.draws_bar() => Some(self.hit_test(wparam, lparam)),
+            // Windows moves the window, resizes it, maximizes it or shows its menu after.
+            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCRBUTTONDOWN | WM_NCRBUTTONDBLCLK
+                if self.draws_bar() && frame::on_bar(wparam as u32) =>
+            {
+                self.pressed_on_bar(message, lparam);
+                None
+            }
+            WM_NCACTIVATE => {
+                if self.bar > 0 && self.active.replace(wparam != 0) != (wparam != 0) {
+                    self.tell_size();
+                }
+                None
+            }
+            // No hidden bar of Windows' for a screen reader, beside the host's.
+            WM_GETOBJECT if self.bar > 0 && lparam as i32 == OBJID_TITLEBAR => {
+                Some(E_NOINTERFACE as LRESULT)
+            }
             WM_MOUSELEAVE => {
                 self.inside.set(false);
                 // Nor while the pen, which moves the same pointer, lies near the window.
@@ -576,7 +846,15 @@ impl Window {
                     return Some(0);
                 }
                 // SAFETY: Windows gives the rectangle that it suggests, live during the message.
-                let suggested = unsafe { *(lparam as *const RECT) };
+                let mut suggested = unsafe { *(lparam as *const RECT) };
+                // Maximized, Windows suggests the rectangle that the old scale's frame overhung
+                // the display by: the bar's top would be cut off, or a strip left along the sides.
+                if self.draws_bar()
+                    && self.zoomed()
+                    && let Some(within) = self.maximized_within(&suggested)
+                {
+                    suggested = within;
+                }
                 // SAFETY: the live window, which the call moves and sizes, sending its messages.
                 unsafe {
                     SetWindowPos(

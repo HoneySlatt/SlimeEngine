@@ -28,12 +28,15 @@ onto it.
   its requests on the `Layer`, window by window: the title, minimum size, fullscreen, activation,
   cursor; where the host draws the bar, a move, a resize, the window's menu, a maximize, a
   minimize, and the frame's shape before each image, which answers the image's size with its
-  margins, all of which X11's and Windows' layers leave, their system drawing the bar; and the
+  margins, all of which X11's layer leaves, its system drawing the bar, and Windows' but the
+  maximize and the minimize, Windows moving and resizing the window by the host's bar itself; and the
   platform's signal asked before each present, which numbers the window's image;
   `Happened` tells the inputs in their order, each naming its window, and for each window its size
-  and states as the platform configures it, who draws its bar and what the platform allows
-  (`Configured`), and when its images showed (`Presentation`), with the display's period, where
-  the platform says it.
+  and states as the platform configures it, who draws its bar, whether the platform keeps a frame
+  of its own around it and what the platform allows (`Configured`), and when its images showed
+  (`Presentation`), with the display's period, where the platform says it. On Windows, the layer
+  asks the host what a point of its bar is (`Handler::point`), from within its wait, as the
+  pointer moves there.
 - Gives a person's input as `Input`, in the window's physical pixels from its image's top left, a
   frame's margins included: each pointer named, the mouse
   pointer 0, each finger of a touch screen a pointer of its own, named anew at each touch, a pen
@@ -107,7 +110,16 @@ onto it.
   its display, taking the focus but during a move, a resize or a menu of the program's; its title,
   smallest size, filling its display without borders and coming back at its place, at the size in
   logical pixels that it had there, at the scale of the display that then holds it, brought to the
-  front or flashed; its closing told to the host, its state held by each call of its procedure, so
+  front or flashed; where the host draws the bar, Windows' caption taken out of the frame, its
+  borders on the sides and bottom, DWM's shadow, and Windows 11's rounded corners and thin border
+  kept, the client's top below DWM's visible border, or, maximized, below the frame that overhangs
+  the display and clear of an auto-hidden taskbar, the bar's height added to its sizes, its hit
+  test answered on the bar from the host's answer, its caption and top edge then Windows', which
+  move, snap, maximize by a double click, resize and show the system's menu, a press there told to
+  the host first, a maximize, a restore and a minimize posted as the system menu's commands, its
+  activation told, no title bar of Windows' given to a screen reader
+  ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md));
+  its closing told to the host, its state held by each call of its procedure, so
   that it is destroyed at once, from within its own drag too; the run's state apart from each
   window's; the loop on Win32's messages, where a wake, the deadline, a display's refresh and a
   window's cover each come as a message of the layer's own to a window of messages alone, which
@@ -165,7 +177,8 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' images' times (M6d.7c3b); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
+What waits for its milestone: Windows' images' times (M6d.7c3b); Windows' own codes for the
+host's bar's buttons, their non-client messages and Snap Layouts (M6d.7e2c2); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
 `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
 and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
 key's ([`debt.md`](../../docs/debt.md)).
@@ -173,7 +186,7 @@ key's ([`debt.md`](../../docs/debt.md)).
 ## Entry points
 
 `run`, `Handler`, `Layer`, `WindowId`, `Happened`, `WindowHappened`, `Configured`, `Input`,
-`Edge` and `Opening`: the crate's rustdoc.
+`Edge`, `Region` and `Opening`: the crate's rustdoc.
 
 ## Tests
 
@@ -199,7 +212,9 @@ throwaway runner, with `UWUI_TEST_SETS_CLOCK=1`; a real suspend is checked by ha
 compose dead keys read the tests' own compose file, `tests/compose/Compose`, never the
 developer's: each runs itself again in a process of its own whose `XCOMPOSEFILE` names it.
 
-On Windows, the same command runs the core's tests, the clock's, the mouse's messages translated
+On Windows, the same command runs the core's tests, the clock's, the host's regions of its bar
+as Windows' hit test codes, the host asked what a point of its bar is from within the wait alone,
+the mouse's messages translated
 and the capture they keep, a mouse message made of touch or the pen known by its signature, touch's
 and the pen's pointer states translated, each point's time, the size in logical pixels that a
 window comes back at as it leaves its display, the keyboard's translation's numbers checked
@@ -259,7 +274,8 @@ waits, each display's scale, the mouse, touch and the pen's pointer messages, th
 layouts, DWM's period, the display driver's vertical blank and the clock; the cloak's events and
 `DWMWA_CLOAKED`, the session's lock, the display's state and the suspend's and resume's notices,
 and the reason that the session's end shows; other programs' window events, the windows' order,
-rectangles, styles, regions and frames, which tell a window covered.
+rectangles, styles, regions and frames, which tell a window covered; the frame's metrics, DWM's
+visible border and the shell's auto-hidden taskbars, around the host's bar.
 
 ## Must not
 

@@ -33,14 +33,14 @@ use std::panic::{self, AssertUnwindSafe};
 use std::time::SystemTime;
 
 use uwui::host::{
-    BAR_HEIGHT, Edge, Event, Input, Margins, TargetId, TargetSize, Tiled, WindowFrame,
+    BAR_HEIGHT, Edge, Event, Input, Margins, PointKind, TargetId, TargetSize, Tiled, WindowFrame,
     WindowRequest, WindowShape,
 };
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
 use uwui_windowing::{
-    Configured, Control, Drawn, Handler, Happened, Layer, Opening, Shape, Stopped, WindowHappened,
-    WindowId,
+    Configured, Control, Drawn, Handler, Happened, Layer, Opening, Region, Shape, Stopped,
+    WindowHappened, WindowId,
 };
 
 use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
@@ -372,6 +372,20 @@ impl<A: App> Handler for Host<A> {
     fn session_ends(&mut self) -> i32 {
         tracing::info!("the session ends: the application stops");
         self.end_application(Ok(()), false)
+    }
+
+    fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region {
+        self.guarded(|host| {
+            let target = host
+                .windows
+                .iter()
+                .find(|shown| shown.window == window)?
+                .target;
+            let session = host.session.as_ref()?;
+            Some(region_of(session.ui.point_kind(target, at[0], at[1])))
+        })
+        .flatten()
+        .unwrap_or(Region::Client)
     }
 }
 
@@ -1228,6 +1242,7 @@ fn frame_of(configured: &Configured, solid: bool) -> WindowFrame {
     frame.maximize = configured.allows.maximize;
     frame.menu = configured.allows.menu;
     frame.solid = solid;
+    frame.platform_frame = configured.platform_frame;
     frame
 }
 
@@ -1268,6 +1283,17 @@ fn content_size(configured: &Configured) -> [u32; 2] {
         [width, height.saturating_sub(BAR_HEIGHT as u32).max(1)]
     } else {
         [width, height]
+    }
+}
+
+/// The layer's region of uwui's kind of a point: the caption and the edges, which the platform acts
+/// on itself where it keeps a frame of its own; anything else the window's input, the bar's buttons
+/// among it until Windows' own answer them (`docs/debt.md`).
+fn region_of(kind: PointKind) -> Region {
+    match kind {
+        PointKind::Caption => Region::Caption,
+        PointKind::Edge(edge) => Region::Edge(edge_of(edge)),
+        _ => Region::Client,
     }
 }
 
@@ -1421,6 +1447,7 @@ mod tests {
                         active: true,
                         host_bar: false,
                         allows: uwui_windowing::Allows::ALL,
+                        platform_frame: false,
                     }),
                     ..WindowHappened::default()
                 },
@@ -1627,6 +1654,25 @@ mod tests {
         assert_eq!(layer_shape(WindowShape::default()), Shape::default());
     }
 
+    /// The platform acts on the caption and the edges itself; the buttons, the interface's points
+    /// and those that it lets through are the window's input.
+    #[test]
+    fn the_caption_and_the_edges_are_the_platforms_regions_the_rest_the_client() {
+        use uwui::host::WindowButton;
+        assert_eq!(region_of(PointKind::Caption), Region::Caption);
+        assert_eq!(
+            region_of(PointKind::Edge(Edge::TopLeft)),
+            Region::Edge(uwui_windowing::Edge::TopLeft)
+        );
+        for kind in [
+            PointKind::Interface,
+            PointKind::Through,
+            PointKind::Button(WindowButton::Maximize),
+        ] {
+            assert_eq!(region_of(kind), Region::Client, "{kind:?}");
+        }
+    }
+
     /// The content's size is the window's less uwui's bar, where uwui draws one and the window
     /// does not fill its display; uwui's frame follows the window's states and what the platform
     /// allows.
@@ -1647,13 +1693,17 @@ mod tests {
                 maximize: true,
                 menu: false,
             },
+            platform_frame: false,
         };
         assert_eq!(content_size(&configured), [720, 516 - BAR_HEIGHT as u32]);
         let frame = frame_of(&configured, false);
         assert!(frame.maximized && !frame.active && frame.tiled.left && !frame.tiled.right);
         assert!(!frame.minimize && frame.maximize && !frame.menu);
-        assert!(!frame.solid);
+        assert!(!frame.solid && !frame.platform_frame);
         assert!(frame_of(&configured, true).solid);
+        configured.platform_frame = true;
+        assert!(frame_of(&configured, false).platform_frame);
+        configured.platform_frame = false;
         configured.fullscreen = true;
         assert_eq!(content_size(&configured), [720, 516]);
         configured.fullscreen = false;

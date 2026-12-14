@@ -81,7 +81,10 @@ MIT OR Apache-2.0.
   where the platform draws no bar, each window's frame told to the interface, which draws it, and
   what the frame asks served, a move, a resize, the window's menu, a maximize or a minimize on the
   layer, a close asked of the application as the platform's own would, the window's size the
-  application reads its content's, below the bar ([ADR-0326](../../docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)); a
+  application reads its content's, below the bar ([ADR-0326](../../docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md));
+  on Windows, whose frame stays around the bar, what a point of the bar is answered to the layer
+  from the interface's last layout (`Handler::point`), Windows moving and resizing the window by
+  the bar's caption and top edge itself ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)); a
   lost device replaced and a surface given up made again, its window holding its frames meanwhile;
   each window's frame drawn when its pacing says so, its work counted from its own draw, the
   platform's signal asked just before its present, and an image drawn in part not presented, the
@@ -118,7 +121,7 @@ MIT OR Apache-2.0.
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
 (M6d.7c3b); macOS (M6d.7d), where `run` says that
-it has no layer and ends; uwui's bar on Windows (M6d.7e2c); the clipboard, input methods and screen readers (M6d.8).
+it has no layer and ends; Windows' own buttons on uwui's bar and Snap Layouts (M6d.7e2c2); the clipboard, input methods and screen readers (M6d.8).
 [`debt.md`](../../docs/debt.md) holds the rest.
 
 ## Entry points
