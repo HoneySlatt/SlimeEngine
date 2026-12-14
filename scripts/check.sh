@@ -215,8 +215,6 @@ if runs lint; then
         echo "uwui-agent depends on the crates above"
         exit 1
     fi
-    # uwui's MCP library depends on no crate of the engine's: the engine's families are added by
-    # slime-mcp (ADR-0269).
     # uwui's channel for agents depends on none of the engine's crates, and on uwui's core for agents
     # alone of uwui's, so that a tool links it without uwui's text and layout (ADR-0321).
     uwui_channel_dependencies=$(cargo tree --locked -p uwui-channel -e normal --target all \
@@ -226,6 +224,8 @@ if runs lint; then
         echo "uwui-channel depends on the crates above"
         exit 1
     fi
+    # uwui's MCP library depends on no crate of the engine's: the engine's families are added by
+    # slime-mcp (ADR-0269).
     uwui_mcp_dependencies=$(cargo tree --locked -p uwui-mcp -e normal --target all --prefix none)
     if grep -E '^slime-' <<< "$uwui_mcp_dependencies"; then
         echo "uwui-mcp depends on the engine crates above"
@@ -415,7 +415,7 @@ if runs headless; then
     # level written back and opened again, a step not written recovered from the journal, and the
     # yard played in the `world` example without its window (ADR-0135, ADR-0156, ADR-0164).
     cargo build --locked --example editor --example world
-    env -u WAYLAND_DISPLAY -u DISPLAY \
+    env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$runtime" \
         timeout -k 10 300 cargo test --locked -p slime-mcp --test edit -- "$cooked/first"
 fi
 
@@ -600,7 +600,8 @@ if runs game; then
     # Built first, so that `timeout` bounds the runs alone, here and in the game's runs below.
     cargo test --locked --no-run -p slime-mcp --test edit_zone --test drive --test edit
     cargo build --locked -p hunnawood
-    env -u WAYLAND_DISPLAY -u DISPLAY timeout -k 10 300 cargo test --locked -p slime-mcp --test edit_zone
+    env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$runtime" \
+        timeout -k 10 300 cargo test --locked -p slime-mcp --test edit_zone
 
     step "The benchmarks' counters and ratios, on lavapipe (ADR-0186)"
     # Each scenario that gives counters runs once, its ratios of times in whole series, and its
