@@ -5568,3 +5568,27 @@ they come with the margins on Wayland, M6d.7e2b2 ([`debt.md`](debt.md)).
 
 The look's tokens of the frame add 41 allocations to the reading of the look's documents, 3,579
 against 3,538 ([`benches/counters.txt`](../benches/counters.txt)).
+
+How long CI's jobs took for M6d.7e2b1, on GitHub's hosted runners, on 2026-12-14, on `d91d25a8`,
+the milestone's last code: CI's run 49193069161, `windows (host)` and `windows (tests)` run again
+after failures that [`debt.md`](debt.md) records, and Compositors' run 49193069167.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 10 min 48 s |
+| `check (headless)` | 13 min 34 s |
+| `check (windowed)` | 10 min 43 s |
+| `check (game)` | 12 min 17 s |
+| `check (gles)` | 4 min 12 s |
+| `windows (tests)` | 16 min 46 s |
+| `windows (render)` | 5 min 23 s |
+| `windows (game)` | 7 min 52 s |
+| `windows (host)` | 8 min 17 s |
+| `windows-release` | 16 min 53 s |
+| `compositors (sway)` | 15 min 38 s |
+| `compositors (weston)` | 12 min 12 s |
+| `compositors (mutter)` | 13 min 30 s |
+| `compositors (kwin)` | 13 min 7 s |
+| `compositors (x11)` | 18 min 46 s |
+
+Every job stays within its limit of 20 minutes.
