@@ -629,8 +629,11 @@ fn a_framed_window_is_drawn_with_its_shadow_outside_it_and_its_content_within_it
                 p[1].clamp(top + radius, bottom - radius),
             ];
             if (p[0] - nearest[0]).hypot(p[1] - nearest[1]) <= radius - 1.0 {
+                // Opaque, within what a target of half floats holds on Mesa's OpenGL ES: a pixel
+                // left see-through lost a tenth or more.
                 let index = ((y * WIDTH + x) * 4) as usize;
-                assert_eq!(image.pixels[index + 3], 1.0, "({x}, {y}) at {scale}");
+                let alpha = image.pixels[index + 3];
+                assert!(alpha > 0.999, "({x}, {y}) at {scale}: {alpha}");
             }
         }
     }
