@@ -365,26 +365,29 @@ impl DevChannel {
 
     /// Shows the person the prompt and the mark on the presentation's interface, and gives the
     /// listener the person's answers, asking the system for the person's attention as a prompt
-    /// opens. A run without a window or an interface has no one to ask: its door asks no more, and
-    /// the hellos that waited are refused.
+    /// opens. A run without a window has no one to ask: its door asks no more, and the hellos that
+    /// waited are refused. A windowed run whose presentation gives no interface yet holds them
+    /// until it gives one.
     fn tend_person(
         &mut self,
         host: &mut Host,
         presentation: &mut dyn Presentation,
         windowed: bool,
     ) {
-        let ui = if windowed { presentation.ui() } else { None };
-        let Some(ui) = ui else {
+        if !windowed {
             if self.listener.asks() {
                 tracing::warn!(
-                    "the run has no window or no interface to ask the person on: it listens to no \
-                     one but the tool that started it"
+                    "the run has no window to ask the person on: it listens to no one but the \
+                     tool that started it"
                 );
                 self.listener.set_asks(false);
             }
             while let Some(agent) = self.listener.asked() {
                 self.listener.refuse(agent.session);
             }
+            return;
+        }
+        let Some(ui) = presentation.ui() else {
             return;
         };
         if self.person.tend(&self.listener, ui)
@@ -2586,10 +2589,10 @@ mod tests {
         }
     }
 
-    /// A run without an interface has no one to ask: its door stops asking, and the agent that
-    /// waited is refused.
+    /// A run without a window has no one to ask: its door stops asking, and the agent that waited
+    /// is refused.
     #[test]
-    fn a_run_without_an_interface_asks_no_one() {
+    fn a_run_without_a_window_asks_no_one() {
         let mut bench = Bench::new();
         bench.channel.set_listening(true);
         let address = bench.channel.listener.address().clone();
@@ -2602,9 +2605,15 @@ mod tests {
             assert!(Instant::now() < until, "no agent asked");
             std::thread::sleep(Duration::from_millis(1));
         }
-        struct Bare;
-        impl Presentation for Bare {}
-        bench.start(&mut Journal, &mut Bare);
+        let host = &mut bench.host;
+        bench.channel.answer(
+            host,
+            &mut Journal,
+            &mut Panel::new(),
+            0,
+            Duration::ZERO,
+            false,
+        );
         assert!(!bench.channel.listening());
         assert!(matches!(
             attaching.join().expect("joined"),

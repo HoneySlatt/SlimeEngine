@@ -169,6 +169,8 @@ struct Connection<F: Families> {
     place: Mutex<Option<Counted>>,
     /// A clone of its stream, which the program shuts to detach it ([`Listener::detach`]).
     stream: Stream,
+    /// Whether it was welcomed: it detaches as it closes.
+    attached: AtomicBool,
 }
 
 struct State<F: Families> {
@@ -533,6 +535,7 @@ impl<F: Families> Listener<F> {
             always,
             "the person allowed an agent on the channel for agents"
         );
+        connection.attached.store(true, Ordering::Relaxed);
         locked(&self.shared.connections).push(connection);
         self.shared.attachments.fetch_add(1, Ordering::Relaxed);
         true
@@ -999,10 +1002,12 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
         granted: Mutex::new(judged.granted),
         place: Mutex::new(Some(judged.place)),
         stream: shutting,
+        attached: AtomicBool::new(false),
     });
     match judged.welcome {
-        // Among the program's connections before the tool reads its welcome, which the writer
-        // writes first: a request that follows it finds its connection there.
+        // Among the program's connections, and the program woken to show its mark, before the
+        // tool reads its welcome, which the writer writes first: a request that follows it finds
+        // its connection there.
         Some(welcomed) => {
             drop(waits);
             attached(
@@ -1010,14 +1015,12 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
                 peer.process,
                 "an agent connected to the channel for agents",
             );
-            {
-                let mut state = locked(&connection.state);
-                post(&connection, shared, &mut state, Outgoing::Line(welcomed));
-            }
+            connection.attached.store(true, Ordering::Relaxed);
             locked(&shared.connections).push(Arc::clone(&connection));
             shared.attachments.fetch_add(1, Ordering::Relaxed);
-            // The program shows its mark again.
             (shared.wake)();
+            let mut state = locked(&connection.state);
+            post(&connection, shared, &mut state, Outgoing::Line(welcomed));
         }
         // The program asks the person at its next frame; the welcome or the refusal follows the
         // answer ([`Listener::allow`]).
@@ -1076,10 +1079,7 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
     }
     // A hello that waited for the person's answer leaves with its tool, and takes its prompt away.
     locked(&shared.asks).retain(|asked| !Arc::ptr_eq(&asked.connection, &connection));
-    if locked(&shared.connections)
-        .iter()
-        .any(|each| Arc::ptr_eq(each, &connection))
-    {
+    if connection.attached.load(Ordering::Relaxed) {
         tracing::info!(
             agent = ?connection.agent.agent.to_string(),
             session = number,

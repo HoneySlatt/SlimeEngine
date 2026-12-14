@@ -12,7 +12,8 @@ as data, commands applied at the start of a frame, the main loop, exit requests,
 startup, clean shutdown on Ctrl+C and other termination signals, profiling spans and diagnostics
 work; a windowed run that asks for it goes on with a new GPU device after a lost one; a run
 built with the `development` feature and started with a token answers the tools that drive it
-through the development channel; a run built with the `accessibility` feature gives its
+through the development channel, and one whose person turned listening on answers the agents that
+the person allows; a run built with the `accessibility` feature gives its
 presentation's interface to screen readers. What is
 missing is listed in `docs/debt.md`, the known debt.
 
@@ -356,8 +357,21 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   `play/time` how game time stands, when it changed in the frame or a subscription started, whose
   first value it is
   (`docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md`).
-  Without a token, it does not listen. The `slime-channel` crate holds the protocol and its limits;
-  `tests/channel.rs` drives a headless run through it.
+  Without a token, it listens only where the person turned it on
+  (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`):
+  as the program starts, by `UWUI_AGENTS=listen` (`slime_channel::AGENTS_ENV_VAR`), or while it
+  runs, by `Context::listen_for_agents`, which a command of the program calls, as the editor's
+  `file.listen_for_agents`. An agent without the token or the person's grant then waits while the
+  run asks the person, one at a time, on the presentation's interface
+  (`uwui::agents::consent::Prompt`), and the mark names each agent attached
+  (`uwui::agents::consent::Mark`), the tool that started the program driving it for the person
+  aside (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`);
+  the run gives the person's answers to the listener, asks the system for the person's attention
+  as a prompt opens, and keeps the grants in `<program>/agent-grants.kdl` of the user's state
+  directory. While the prompt shows, an agent's keys (`play/press`) and captures are refused. A
+  run without a window asks no one; a windowed one holds the agents that wait until its
+  presentation gives an interface. The `slime-channel` crate holds the protocol
+  and its limits; `tests/channel.rs` drives a headless run through it.
 - The `accessibility` feature: a windowed run gives screen readers its window's tree, whole when a
   screen reader asks for it and what changed after each frame from then on, and gives the
   interface what they ask of it. `uwui-accesskit` translates the interface's meaning on the
@@ -402,8 +416,9 @@ the name the graphics API gives it.
   the development channel reads and acts on; it needs no window nor GPU.
 - `uwui-render`: the canvas and the glyphs' atlas through which `InterfaceRenderer` draws uwui's
   display lists; every program built on `slime-app` compiles it.
-- `slime-channel` and `slime-serialize`, with the `development` feature only: the development
-  channel, and the documents through which it reads and writes values as text.
+- `slime-channel`, `slime-serialize` and `slime-files`, with the `development` feature only: the
+  development channel, the documents through which it reads and writes values as text, and the
+  user's state directory, where the person's grants to agents are kept.
 - `uwui-accesskit`, with the `accessibility` feature only: the interface's meaning translated into
   the tree that screen readers read, and `accesskit` re-exported, through which it makes the
   window's node; `slime-platform`'s feature of the same name holds AccessKit's adapter.

@@ -1208,15 +1208,20 @@ fn a_request_and_its_cancel_wake_the_program_and_an_answer_after_a_close_is_drop
     };
     let client =
         Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    assert_eq!(
+        wakes.load(Ordering::Relaxed),
+        1,
+        "the welcome woke the program, for its mark, before the tool read it"
+    );
     let pending = client.send(&Request::Pause).expect("sent");
     eventually("the request woke the program", || {
-        wakes.load(Ordering::Relaxed) == 1
+        wakes.load(Ordering::Relaxed) == 2
     });
     let held = taken(&listener);
     pending.cancel();
-    eventually("the cancel woke it", || wakes.load(Ordering::Relaxed) == 2);
+    eventually("the cancel woke it", || wakes.load(Ordering::Relaxed) == 3);
     drop(client);
-    eventually("the close woke it", || wakes.load(Ordering::Relaxed) == 3);
+    eventually("the close woke it", || wakes.load(Ordering::Relaxed) == 4);
     let connection = Arc::clone(&held.connection);
     held.answer(Reply::Done);
     assert!(
