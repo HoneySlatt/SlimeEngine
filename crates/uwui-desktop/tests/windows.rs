@@ -1517,7 +1517,9 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
     );
     println!("bar: double click maximized and restored");
 
-    // A secondary click on the caption opens the system's menu, which Escape closes.
+    // A secondary click on the caption opens the system's menu, which Escape closes; the caption
+    // where the restored window lies, not where the maximized one did.
+    let caption = on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]);
     move_mouse(caption);
     std::thread::sleep(Duration::from_millis(600));
     send_mouse(0, 0, MOUSEEVENTF_RIGHTDOWN);

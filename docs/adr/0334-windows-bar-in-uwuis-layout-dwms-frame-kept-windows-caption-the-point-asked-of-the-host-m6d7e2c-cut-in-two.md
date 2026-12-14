@@ -94,10 +94,11 @@ The lead's, within them:
   host as the pointer moving there, its button pressed and released, then gone, before
   `DefWindowProc` acts on it.
 - **The system menu**: `DefWindowProc` shows none on a caption that Windows does not draw, as
-  Windows Terminal's sources say and CI's runner showed: the layer shows it where the secondary
-  button went down and up on the caption (`WM_NCRBUTTONUP`), as Chromium does, its commands enabled as the window's state
-  allows, which `TrackPopupMenu` does not do itself, and posts the command chosen; from within the
-  window's procedure, in the layer's wait, never in the host's turn.
+  Windows Terminal's sources say; Windows Terminal and Zed show it themselves. The layer shows it
+  where the secondary button went down and up on the caption (`WM_NCRBUTTONUP`), as Chromium does,
+  its commands enabled as the window's state allows, which `TrackPopupMenu` does not do itself, and
+  posts the command chosen; from within the window's procedure, in the layer's wait, never in the
+  host's turn.
 - **The sizes**: the bar's height added to the opening size and the smallest size, as on Wayland;
   the frame's sides and bottom from `AdjustWindowRectExForDpi`, its top the restored top; the
   window maximized as Windows says (`IsZoomed`), active as `WM_NCACTIVATE` says, which then goes
