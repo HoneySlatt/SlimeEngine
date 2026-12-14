@@ -414,3 +414,4 @@ the ADR linking to it.
 | [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md) | The frame's shape decided by uwui, four rounded corners, a solid frame; M6d.7e2b cut in two | Accepted; supersedes in part 0137, 0237, 0243 and 0326 |
 | [0329](0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md) | The host's Windows job made reliable: a pool's release watched again, turns within a drag yield to input | Accepted; supersedes in part 0185 |
 | [0330](0330-reflections-materials-models-motion-vectors-and-haptics-written-into-the-roadmap.md) | Reflections, materials' models, motion vectors and haptics written into the roadmap | Accepted |
+| [0331](0331-local-play-2d-levels-cameras-video-and-what-a-shipped-game-needs-written-into-the-roadmap.md) | Local play, 2D levels, cameras, video and what a shipped game needs, written into the roadmap | Accepted |

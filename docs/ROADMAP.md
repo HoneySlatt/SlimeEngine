@@ -510,9 +510,10 @@ Before it: the scenes rebuilt alike in Unreal for physics, sound and animation; 
 - Visual profiler: CPU, jobs, memory, GPU, frames, from a trace stream
 - Physics behind an engine abstraction: bodies, colliders, constraints, queries (a ray or a segment against the world, ADR-0057), character controller; the backend chosen against vehicles (wheels and suspension, motorbikes, free flight), walking inside a moving vehicle, 2D, characters driven by physics, worlds in double precision and a simulation that runs the same way twice (ADR-0098)
 - Riding: a character attached to a mount or a seat, with its animations, input and camera (ADR-0098)
+- Cameras of play: a camera that follows and stays out of walls, locks on a target, and blends from one camera to another; riding's camera among them (ADR-0331)
 - Audio: sources, listener, spatialization, buses, mixing, streaming; the importer of audio files, moved from Stage 4 (ADR-0068); the backend chosen against sound placed precisely around the listener's head, reverberation per room and sounds muffled by walls (ADR-0098)
 - The core of skeletal animation: skeletons, skinning, clips, blending, moved from Stage 9b (ADR-0097); poses that are not entities, and bones that things are attached to (ADR-0108); clips imported from FBX and BVH beside glTF's (ADR-0209, ADR-0239)
-- Input action mapping, on the keys and buttons held that Stage 6a keeps (ADR-0107); vibrations and haptics sent back to gamepads (ADR-0330)
+- Input action mapping, on the keys and buttons held that Stage 6a keeps (ADR-0107); vibrations and haptics sent back to gamepads (ADR-0330); wheels with force feedback, flight sticks and gyroscopes; several players on one machine, each device given to a player, each player a view of a shared screen (ADR-0331)
 - UI of games: text, menus, HUD, on uwui, whose first stage gives it motion, transforms, masks, text styled by ranges and focus driven by gamepads (ADR-0170, ADR-0194); UI on surfaces in the world, screen readers, and UI documents, the games' screens as data (ADR-0098, ADR-0132); the engine's layer over uwui's core, drawn in the render graph with the game's materials, 3D within an interface, the game's time (ADR-0209); the foundations of section 4's menus: every input answered in the frame, transitions interrupted, screens preloaded, sound on the motion (ADR-0215)
 - Physics', sound's and animation's criteria (section 4), their figures set at the stage's start, measured against Unreal's on the scenes rebuilt alike (ADR-0215)
 - Games get the registry of operations that the editor has, and input actions that tester agents drive (ADR-0220)
@@ -521,7 +522,7 @@ Before it: the scenes rebuilt alike in Unreal for physics, sound and animation; 
 - Rewinding while a game is played in a development build: its last seconds kept, stepped frame by frame, each value read (ADR-0209)
 - Replays that drive recorded runs through the test games at each push, finding the commit that breaks or slows one (ADR-0208)
 
-The stage is split in three when it is planned: execution, determinism and replays, the profiler and the runners; physics, riding and animation's core; sound, input, games' interfaces and accessibility (ADR-0220).
+The stage is split in three when it is planned: execution, determinism and replays, the profiler and the runners; physics, riding, cameras and animation's core; sound, input, games' interfaces and accessibility (ADR-0220).
 
 **Exit.** The test games have an animated character in a physical level, with sound and a UI, and are profiled end to end; physics, sound and animation meet their criteria against Unreal's scenes; the tester agents play the test games end to end and find nothing that blocks, crashes or misses a budget (ADR-0220).
 
@@ -533,7 +534,7 @@ The stage is split in three when it is planned: execution, determinism and repla
 - Plugin architecture for runtime and editor
 - Scripting (language decided here), bound through reflection, with reload and debugging
 - The world updated in place when its scenes change while a game runs, keeping the handles that the game's code holds, moved from Stage 6 (ADR-0089, ADR-0155)
-- Mods for every game that enables them: data first; code only in the sandbox that scripts share, with declared rights, limits of memory and time, a failing mod stopped alone; manifests and plugins signed; the editor as the modders' tool (ADR-0208)
+- Mods for every game that enables them: data first; code only in the sandbox that scripts share, with declared rights, limits of memory and time, a failing mod stopped alone; manifests and plugins signed; the editor as the modders' tool (ADR-0208); mods found and installed from within a game, through a store's workshop (ADR-0331)
 - A game's Rust code reloaded hot, its state kept, within the budget of section 4 (ADR-0208, ADR-0215)
 
 The C ABI and the C++ SDK moved to Stage 11, derived from the API that the editor and the game will have proven (ADR-0097).
@@ -568,12 +569,13 @@ Light:
 - Many lights, by a method that keeps several ways of lighting possible in one frame: clustered forward is expected, chosen here by measurement (ADR-0098)
 - The learned denoiser; temporal anti-aliasing; the engine's own temporal upscaler, learned, and FSR, the upscaler run before the effects after the frame (ADR-0216)
 - The mode of performance at 120 frames a second (section 4)
-- Quality set per hardware tier (section 1, ADR-0098), each technique stating its tier and its fallback, measured against the tiers' budgets (ADR-0114)
+- Quality set per hardware tier (section 1, ADR-0098), each technique stating its tier and its fallback, measured against the tiers' budgets (ADR-0114); the tier detected at a game's first start, and a menu of settings that games show (ADR-0331)
 
 Looks and subjects:
 
 - The look of a game in its look file: the curve of tones, each effect after the frame, its color grading; the model of light that a game writes; passes of the game's own and the kinds of materials that it registers (ADR-0098, ADR-0111, ADR-0215)
 - Stylised tools, as section 4's bar lists them, and the pieces for 2D and stylized games that no earlier stage needed (section 1, ADR-0215)
+- A photo mode that a game turns on: the game paused, a free camera, the look file's effects changed (ADR-0331)
 - Materials' models beyond the base: clear coat, anisotropy, sheen, transmission and thin film (ADR-0330)
 - Realism, subject by subject (section 4): skin lit through subsurface scattering, eyes, hair; transparency, fog, ambient occlusion, decals; a day-night cycle; HDR output, and images of high range imported from OpenEXR (ADR-0098, ADR-0215, ADR-0239)
 - The stability of the image as a measured goal: no shimmering, no trails, no detail that pops in (ADR-0098)
@@ -593,9 +595,10 @@ The chain of production:
 - Cooked archives redesigned, with meshes cooked in clusters for virtual geometry (ADR-0216)
 - Scenes imported from OpenUSD and caches from Alembic; Blender linked live, a change in it seen in the editor and the running game within a second (ADR-0209, ADR-0239)
 - Large sources: sources of terabytes kept in versions, and a shared cache of cooked data, so that nobody cooks again what another has cooked (section 5, ADR-0239)
-- Build, cook and package: Development, Shipping, Server, Editor configurations, for Linux and Windows; packages for applications too (ADR-0173). Builds without a console (Windows games) write their log to a file.
+- Build, cook and package: Development, Shipping, Server, Editor configurations, for Linux and Windows; packages for applications too (ADR-0173). Builds without a console (Windows games) write their log to a file. Each package carries the notices of the licences of the code, fonts and assets it holds (ADR-0331).
 - Updates of shipped games: archives, patches that download only what changed, downloadable content and expansions as packages added to an installed game; from its first release, a save written by a shipped version of a game loads in all of its later versions, checked in CI with one save fixture per shipped version (ADR-0100); the same updates serve applications (ADR-0173)
-- A game built, sent to a paired device, started and driven from the editor in one action; Steam's integration as an optional crate, Steam Input and its glyphs, the keyboard on screen, saves in its cloud (ADR-0209)
+- A game built, sent to a paired device, started and driven from the editor in one action; Steam's integration as an optional crate, Steam Input and its glyphs, the keyboard on screen, saves in its cloud (ADR-0209), its achievements and statistics (ADR-0331)
+- Levels in 2D made in the editor: tile maps painted in layers, with their collisions, beside sprites placed freely, for the 2D test game (ADR-0331)
 - The first game sold on the engine, the 2D test game: its code public under MIT-0, its content, levels, art, music and identity, in a private repository (ADR-0207, ADR-0219)
 
 Characters, faces and AI:
@@ -614,7 +617,8 @@ Story, sequencer and effects:
 - Dialogue and quests, with the state of a story that they read and that scenes depend on; the rules of a particular game stay in the game (ADR-0098); layers of a level that exist while a condition on the story holds (ADR-0112)
 - Translation tables and voice (ADR-0098)
 - The tools of those who write and design: a writer's tool for trees of lines and the world's bible, its characters, places and facts; a level blocked out in simple shapes before its art; a camera held by hand for the sequencer (ADR-0239)
-- Sequencer: camera, animation, audio, event and VFX tracks; a timeline that animates menus without code, for designers and agents, a general need of uwui's (ADR-0215)
+- Sequencer: camera, animation, audio, event and VFX tracks; a timeline that animates menus without code, for designers and agents, a general need of uwui's (ADR-0215); a sequence rendered to a video file, above the game's quality, for trailers (ADR-0331)
+- Video played in games: cutscenes rendered beforehand, logos at the start, menus' backgrounds; its codecs decided here, a dependency put to the owner (ADR-0331)
 - VFX: CPU and GPU particles
 
 **Exit.** The 2D test game is sold, through the chain from the store to an update; the open-world test game grows into a short narrative vertical slice (animated character, cutscene, gameplay) that ships as a packaged build; faces and reactions judged blind, and the test of signature passed (ADR-0215, ADR-0220).
