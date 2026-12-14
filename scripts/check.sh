@@ -217,6 +217,15 @@ if runs lint; then
     fi
     # uwui's MCP library depends on no crate of the engine's: the engine's families are added by
     # slime-mcp (ADR-0269).
+    # uwui's channel for agents depends on none of the engine's crates, and on uwui's core for agents
+    # alone of uwui's, so that a tool links it without uwui's text and layout (ADR-0321).
+    uwui_channel_dependencies=$(cargo tree --locked -p uwui-channel -e normal --target all \
+        --prefix none)
+    if grep -E '^(uwui|slime)-' <<< "$uwui_channel_dependencies" |
+        grep -v -E '^uwui-(channel|agent) '; then
+        echo "uwui-channel depends on the crates above"
+        exit 1
+    fi
     uwui_mcp_dependencies=$(cargo tree --locked -p uwui-mcp -e normal --target all --prefix none)
     if grep -E '^slime-' <<< "$uwui_mcp_dependencies"; then
         echo "uwui-mcp depends on the engine crates above"
@@ -340,7 +349,10 @@ if runs headless; then
     cargo build --workspace --all-targets --locked
 
     step "Tests (GPU tests on lavapipe, the Vulkan driver that renders on the CPU, as in CI)"
-    VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" cargo test --workspace --locked
+    # The channel for agents listens in the user's runtime folder (ADR-0321): the tests' programs
+    # listen in the script's own, which CI's runners may lack, and which keeps their sockets apart
+    # from the developer's.
+    XDG_RUNTIME_DIR="$runtime" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" cargo test --workspace --locked
     # glam checks the preconditions of its functions only when its assertions are on, which a game
     # that turns them on also turns on in the engine (feature unification): the renderer and the
     # world must keep them.
@@ -646,7 +658,7 @@ if runs headless; then
     # otherwise leave a check that always passes. Each tree is read into a variable first, so that a
     # failure of cargo stops the check rather than passing it. The MCP server is a program that no
     # game links, so it has no such control.
-    shipped_crates=(slime-channel slime-devui uwui-agent)
+    shipped_crates=(slime-channel slime-devui uwui-agent uwui-channel)
     # uwui's features are read in its inverted tree, the one that shows a feature that another
     # feature turns on, as `slime-app`'s `development` turns on `agents`. The editor's look and its
     # fonts are the overlay's; the interface itself is slime-app's, in every build, and so is
@@ -655,7 +667,7 @@ if runs headless; then
     # The channel's variable and announcement, a method of the interface's family, and a refusal
     # that uwui's answers write. A text of code that no call reaches, which the linker drops, is not
     # found: the trees find its crate and its feature then.
-    shipped_strings=(SLIME_DEV_TOKEN slime-dev-channel interface/elements "is no offset: finite numbers are")
+    shipped_strings=(UWUI_AGENT_TOKEN uwui-agent-channel interface/elements "is no offset: finite numbers are")
     game_binary="${CARGO_TARGET_DIR:-target}/debug/hunnawood"
     # This part's build of the workspace above built the game with its default features, and more
     # that other crates turn on; the trees read the game's own.

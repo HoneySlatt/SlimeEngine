@@ -18,7 +18,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Each renderer has its own uploader: two renderers send twice the budget.
   The budget, and how many loads' tasks run at once, were measured on the owner's RX 6900 XT alone.
 - **The development channel's bounds of memory are its carrier's, estimated, and leave room** ([ADR-0252](adr/0252-the-channels-bounds-of-memory-kept-by-its-carrier-until-a-second-one.md)).
-  The bytes unwritten and the connections welcomed are kept by `slime-channel`'s listener, not by the core, until a second carrier; their figures are estimates.
+  The bytes unwritten and the connections welcomed are kept by `uwui-channel`'s listener, not by the core, until a second carrier; their figures are estimates.
   The game stops taking a connection's requests once its writer is behind, but what it took already is answered still: a connection's requests in flight may each bring an answer as large as a capture, which no bound counts until it is made.
   A reader blocked on its socket when the bound is passed holds the one request it read until it is not.
   A tool that sends a line that is not a message, then stays connected without reading, holds its place among those welcomed until it goes.
@@ -27,6 +27,10 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The values of events waiting to be written are not counted in the bytes unwritten: one of each event subscribed to, on each connection ([ADR-0254](adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)).
   An event waits behind the message being written on its connection, which may be an image of 1 GiB.
   Followed at uwui's first stage, whose carrier of `uwui dev` is the second to keep the bounds, and which moves them into the core.
+- **The channel for agents runs on Linux and Windows alone** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  Elsewhere, macOS included, `uwui-channel` neither listens nor connects, and says so: no machine builds or runs macOS's code yet.
+  macOS's would place its sockets in the user's own temporary folder, `$TMPDIR`, short enough for a socket's 104 bytes, and name the peer by `getpeereid` and `LOCAL_PEERPID`, which rustix does not give.
+  Followed at M6d.7d, with macOS's job of CI, the owner's choice of 2026-12-14.
 - **The measures still run in headless Weston and sway** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
   `scripts/start-times.sh` and `scripts/resources.sh` start Weston, `scripts/input-to-present.sh` and `scripts/host-cost.py` sway, and `slime-mcp`'s `answer` test is run by hand in a headless Weston; `scripts/check.sh`'s checks run in Yuna since M6d.9a3a2a.
   Each moves to Yuna at its next measure, against a new baseline: its figures are not comparable across compositors.
@@ -34,8 +38,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **`uwui-windowing`'s X11 test is linted by no one**.
   It is declared `test = false`, which `--all-targets` leaves out, and `scripts/check.sh` names the others of its kind but not this one: clippy finds 66 faults there, nearly all an `unwrap`, which the workspace's lints refuse.
   Found at M6d.7c3a; it compiles and runs in the series' column of X11. Followed by its own change: the faults fixed, then the test named in `scripts/check.sh`.
-- **A test of `slime-channel`'s subscriptions fails on Windows now and then** ([ADR-0254](adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)).
-  `a_subscription_cancelled_before_its_answer_is_answered_so_and_starts_nothing` failed twice in a row on `feeb792`, then passed on `e3ba654`, the same binary passing on `b1bd343`: the cancel of a subscription was not seen in ten seconds.
+- **A test of the channel's subscriptions fails on Windows now and then** ([ADR-0254](adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)).
+  `a_subscription_cancelled_before_its_answer_is_answered_so_and_starts_nothing`, `slime-channel`'s until M6d.9a3a2b and `uwui-channel`'s since, failed twice in a row on `feeb792`, then passed on `e3ba654`, the same binary passing on `b1bd343`: the cancel of a subscription was not seen in ten seconds.
   The test sees the cancel only while the connection's writer, blocked by an answer of 32 MiB that the tool does not read, has not taken the subscription; if the system lets the writer write it whole, the writer takes the subscription at once, and the cancel is gone before the test looks. Not confirmed.
   Its failure now says the bytes unwritten, the items to write and the cancels: 0 bytes unwritten confirms it, and the test then needs a writer held otherwise than by the system's buffers.
   It failed so on 2026-12-14, on M6d.7e2b1's run of `d91d25a8`: "0 bytes unwritten, 0 items to write, cancels {}, the connection open", which confirms it.

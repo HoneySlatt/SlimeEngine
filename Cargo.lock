@@ -3115,12 +3115,10 @@ dependencies = [
 name = "slime-channel"
 version = "0.6.0"
 dependencies = [
- "getrandom 0.4.3",
  "schemars",
  "serde",
- "thiserror 2.0.21",
- "tracing",
  "uwui-agent",
+ "uwui-channel",
 ]
 
 [[package]]
@@ -3841,6 +3839,19 @@ dependencies = [
  "pollster 1.0.1",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "uwui-channel"
+version = "0.6.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "rustix 1.1.6",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+ "uwui-agent",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

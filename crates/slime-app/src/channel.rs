@@ -1975,7 +1975,7 @@ mod tests {
     const PATIENCE: Duration = Duration::from_secs(30);
 
     /// What the listener answers a request that the game drops as it stops.
-    const STOPPED: &str = "the game has stopped";
+    const STOPPED: &str = "the program has stopped";
 
     impl Bench {
         fn new() -> Self {

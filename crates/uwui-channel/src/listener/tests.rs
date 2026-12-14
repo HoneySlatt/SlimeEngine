@@ -1,0 +1,1947 @@
+use std::collections::VecDeque;
+use std::io::Write;
+
+use uwui_agent::{CORE_VERSION, Family, FromProgram, Hello, Message, Named, ToolSession, encode};
+
+use uwui_agent::interface;
+
+use super::*;
+use crate::families::testing::{Edit, Event, Reply, Request, Test, Time};
+use crate::wire::{MAX_BYTES, MAX_LINE};
+
+type Listener = super::Listener<Test>;
+type Incoming = super::Incoming<Test>;
+type Connection = super::Connection<Test>;
+type Client = crate::Client<Test>;
+type Pending = crate::Pending<Test>;
+type Notice = crate::Notice<Event>;
+
+/// A connection to the program that listens at `address`.
+fn connect(address: &Address) -> Stream {
+    Stream::connect(address.as_str(), Duration::from_secs(5)).expect("listening")
+}
+
+fn agent() -> Named {
+    Named::new("a test", "1")
+}
+
+fn client() -> Named {
+    Named::new("slime-channel's tests", "")
+}
+
+/// A hello with `token`, of this version of the core, speaking every family.
+fn hello(token: &Token) -> Hello {
+    Hello {
+        core: CORE_VERSION,
+        agent: agent(),
+        client: client(),
+        secret: token.to_string(),
+        families: Test::families(),
+        limits: Limits {
+            line: MAX_LINE,
+            bytes: MAX_BYTES,
+        },
+    }
+}
+
+/// Reads the next message on `stream`, as a tool's session does.
+fn read(stream: &mut Stream, session: &mut ToolSession) -> FromProgram {
+    let mut reader = Reader::new(Limits {
+        line: MAX_LINE,
+        bytes: MAX_BYTES,
+    });
+    session
+        .receive(receive(stream, &mut reader).expect("a message"))
+        .expect("a message of the session")
+}
+
+/// Opens a connection to `address` and sends `line` as its first message: what answers.
+fn first(address: &Address, line: &[u8]) -> FromProgram {
+    let mut stream = connect(address);
+    stream.write_all(line).expect("sent");
+    let mut session = ToolSession::new();
+    // The session reads the answer to its own hello, numbered 0.
+    session
+        .hello(&hello(&Token::generate().expect("random bits")))
+        .expect("written");
+    read(&mut stream, &mut session)
+}
+
+#[test]
+fn a_connection_without_the_token_or_of_another_core_is_refused_with_a_reason() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let address = listener.address();
+    let refused = |answer: FromProgram, why: &str| match answer {
+        FromProgram::Refused(reason) => assert!(reason.contains(why), "{reason}"),
+        other => panic!("refused, not {other:?}"),
+    };
+    let other = Token::generate().expect("random bits");
+    let line = ToolSession::new().hello(&hello(&other)).expect("written");
+    refused(first(address, &line), "secret");
+    let later = Hello {
+        core: CORE_VERSION + 1,
+        ..hello(&token)
+    };
+    let line = ToolSession::new().hello(&later).expect("written");
+    refused(first(address, &line), "version");
+    let pause = encode(
+        &Message::Request {
+            id: 0,
+            method: "play/pause".to_owned(),
+            params: uwui_agent::Value::Null,
+        },
+        0,
+    )
+    .expect("written");
+    refused(first(address, &pause), "hello");
+    assert!(matches!(
+        Client::connect(address, &other, &agent(), &client()),
+        Err(ChannelError::Refused(_))
+    ));
+    assert!(listener.next().is_none(), "no request reached the program");
+}
+
+#[test]
+fn a_family_of_another_version_is_refused_alone_and_the_rest_served() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let mut families = Test::families();
+    for family in &mut families {
+        if family.name == "editing" {
+            family.version += 1;
+        }
+    }
+    let (client, welcome) = Client::connect_speaking(
+        listener.address(),
+        &token,
+        &agent(),
+        &client(),
+        families,
+        Box::new(|_| {}),
+    )
+    .expect("welcomed");
+    assert_eq!(welcome.refused.len(), 1, "{welcome:?}");
+    assert_eq!(welcome.refused[0].family.name, "editing");
+    assert_eq!(client.refused(), welcome.refused, "kept for the tool");
+    assert_eq!(welcome.served.len(), Test::FAMILIES.len() - 1);
+    let program = thread::spawn(move || {
+        loop {
+            if let Some(incoming) = listener.next() {
+                assert_eq!(incoming.request(), &Request::Pause);
+                incoming.answer(Reply::Done);
+                return listener;
+            }
+            thread::yield_now();
+        }
+    });
+    let edit = Request::Edit { edit: Edit::Undo };
+    assert!(
+        matches!(
+            client.request(&edit),
+            Err(ChannelError::Session(uwui_agent::AgentError::NotServed(family))) if family == "editing"
+        ),
+        "the tool's end sends nothing of a family not served"
+    );
+    let (reply, _) = client.request(&Request::Pause).expect("the rest is served");
+    assert_eq!(reply, Reply::Done);
+    let listener = program.join().expect("answered");
+    assert!(
+        listener.next().is_none(),
+        "the edit never reached the program"
+    );
+}
+
+#[test]
+fn the_program_answers_a_family_not_served_or_parameters_that_do_not_read_and_serves_on() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let mut stream = connect(listener.address());
+    let mut session = ToolSession::new();
+    let mut speaking = hello(&token);
+    speaking.families = vec![Family::new("play", 1)];
+    stream
+        .write_all(&session.hello(&speaking).expect("written"))
+        .expect("sent");
+    assert!(matches!(
+        read(&mut stream, &mut session),
+        FromProgram::Welcomed(_)
+    ));
+    let mut ask = |method: &str, params| {
+        let line = encode(
+            &Message::Request {
+                id: 41,
+                method: method.to_owned(),
+                params,
+            },
+            0,
+        )
+        .expect("written");
+        stream.write_all(&line).expect("sent");
+        let mut reader = Reader::new(Limits {
+            line: MAX_LINE,
+            bytes: 0,
+        });
+        match receive(&mut stream, &mut reader).expect("answered").message {
+            Message::Response {
+                id: Some(41),
+                outcome: Err(fault),
+            } => fault.code,
+            other => panic!("a failure, not {other:?}"),
+        }
+    };
+    assert_eq!(
+        ask("editing/undo", uwui_agent::Value::Null),
+        Fault::NOT_SERVED
+    );
+    assert_eq!(
+        ask("play/rewind", uwui_agent::Value::Null),
+        Fault::NO_METHOD
+    );
+    let steps = uwui_agent::write(&"three").expect("written");
+    assert_eq!(ask("play/step", steps), Fault::BAD_PARAMS);
+    assert!(listener.next().is_none(), "none reached the program");
+}
+
+#[test]
+fn connections_that_send_no_hello_are_bounded_in_number_and_in_time() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let silent: Vec<Stream> = (0..MAX_WAITING)
+        .map(|_| connect(listener.address()))
+        .collect();
+    // One more is closed unread, at once.
+    let mut one_more = connect(listener.address());
+    one_more
+        .set_read_timeout(Some(HELLO_TIMEOUT / 2))
+        .expect("a timeout");
+    let mut rest = Vec::new();
+    one_more.read_to_end(&mut rest).expect("closed");
+    assert!(rest.is_empty());
+    // The others are told why once their time has passed, which lets new connections in.
+    for mut stream in silent {
+        let mut reader = Reader::new(Limits::HELLO);
+        let frame = receive(&mut stream, &mut reader).expect("answered");
+        assert!(
+            matches!(&frame.message, Message::Response { id: None, outcome: Err(fault) } if fault.message.contains("hello")),
+            "{frame:?}"
+        );
+    }
+    let mut accepted = None;
+    for _ in 0..100 {
+        if let Ok(client) = Client::connect(listener.address(), &token, &agent(), &client()) {
+            accepted = Some(client);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(accepted.is_some(), "a tool with the token connects again");
+}
+
+#[test]
+fn a_request_is_answered_in_well_under_the_delay_of_an_acknowledgement() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let stop = Arc::new(AtomicBool::new(false));
+    // The program's side: answers each request at once, with a payload as a capture has.
+    let answering = {
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                match listener.next() {
+                    Some(incoming) => incoming.answer_with(Reply::Done, Arc::new(vec![7; 64])),
+                    None => thread::yield_now(),
+                }
+            }
+        })
+    };
+    let mut times: Vec<Duration> = (0..21)
+        .map(|_| {
+            let started = Instant::now();
+            let (reply, payload) = client.request(&Request::State).expect("answered");
+            assert_eq!((reply, payload.len()), (Reply::Done, 64));
+            started.elapsed()
+        })
+        .collect();
+    stop.store(true, Ordering::Relaxed);
+    answering.join().expect("answered");
+    times.sort();
+    let median = times[times.len() / 2];
+    println!(
+        "a request answered in {median:?}, the median of {}",
+        times.len()
+    );
+    // A message written in pieces, on a socket that waits for the acknowledgement of the last
+    // piece before it sends the next, takes 40 ms or more.
+    assert!(median < Duration::from_millis(20), "{median:?}");
+}
+
+/// A request of the interface's family crosses as the family's own, sent at the core's level,
+/// and its answer is read as the family's reply, where its JSON would read as one of the program's
+/// own: an image. The program's own requests refuse it.
+#[test]
+fn the_interface_s_requests_and_replies_cross_as_its_family_s() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let capture = Request::Interface {
+        request: interface::Request::CaptureElement {
+            element: "main/open".to_owned(),
+        },
+    };
+    let image = interface::Reply::Image {
+        width: 2,
+        height: 1,
+    };
+    let answering = {
+        let (capture, image) = (capture.clone(), image.clone());
+        thread::spawn(move || {
+            for _ in 0..2 {
+                let incoming = loop {
+                    match listener.next() {
+                        Some(incoming) => break incoming,
+                        None => thread::yield_now(),
+                    }
+                };
+                if *incoming.request() == capture {
+                    let reply = Reply::Interface {
+                        reply: image.clone(),
+                    };
+                    incoming.answer_with(reply, Arc::new(vec![9; 8]));
+                } else {
+                    incoming.answer(Reply::Image {
+                        width: 2,
+                        height: 1,
+                    });
+                }
+            }
+        })
+    };
+    let refused = client.send(&capture).err().expect("refused");
+    assert!(
+        matches!(refused, ChannelError::Session(_)) && crate::why(&refused).contains("send_call"),
+        "the interface is asked at the core's level, not as the program's own: {refused}"
+    );
+    let (method, params) = uwui_agent::call(&interface::Request::CaptureElement {
+        element: "main/open".to_owned(),
+    })
+    .expect("written");
+    let (outcome, pixels) = client
+        .send_call(&method, params)
+        .expect("sent")
+        .wait_outcome()
+        .expect("answered");
+    assert_eq!(
+        outcome.and_then(uwui_agent::read::<interface::Reply>),
+        Ok(image)
+    );
+    assert_eq!(pixels.len(), 8);
+    let (reply, _) = client
+        .request(&Request::Capture {
+            view: String::new(),
+        })
+        .expect("answered");
+    assert_eq!(
+        reply,
+        Reply::Image {
+            width: 2,
+            height: 1
+        },
+        "the program's own image"
+    );
+    answering.join().expect("answered");
+}
+
+/// A fault that the program gives crosses the channel with its code, which its tool reads.
+#[test]
+fn a_fault_crosses_with_its_code() {
+    let (listener, token) = opened();
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    for code in [
+        Fault::REFUSED,
+        Fault::BAD_PARAMS,
+        Fault::STALE,
+        Fault::NOT_SERVED,
+    ] {
+        let pending = client.send(&Request::State).expect("sent");
+        let failed = Reply::Failed {
+            code,
+            message: "why".to_owned(),
+        };
+        taken(&listener).answer(failed.clone());
+        let (reply, _) = pending.wait_for(Duration::from_secs(10)).expect("answered");
+        assert_eq!(reply, failed);
+    }
+}
+
+/// A page of a list is within the line that its tool reads, and bound to the process, the
+/// same on every connection.
+#[test]
+fn a_page_is_within_the_line_that_its_tool_reads() {
+    let (listener, token) = opened();
+    let mut stream = connect(listener.address());
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .expect("a timeout");
+    let mut session = ToolSession::new();
+    let line = 64 << 10;
+    let narrow = Hello {
+        limits: Limits { line, bytes: 0 },
+        ..hello(&token)
+    };
+    stream
+        .write_all(&session.hello(&narrow).expect("written"))
+        .expect("sent");
+    assert!(matches!(
+        read(&mut stream, &mut session),
+        FromProgram::Welcomed(_)
+    ));
+    stream.write_all(&state_line(1)).expect("sent");
+    let narrow = taken(&listener).page();
+    assert_eq!(narrow.bytes, line - uwui_agent::page::MARGIN);
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let _pending = client.send(&Request::State).expect("sent");
+    let wide = taken(&listener).page();
+    assert_eq!(
+        (wide.items, wide.bytes),
+        (uwui_agent::page::MAX_ITEMS, uwui_agent::page::MAX_BYTES)
+    );
+    assert_eq!(wide.program, narrow.program, "one number for the process");
+}
+
+#[test]
+fn a_request_to_a_program_that_stopped_is_answered_so() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    drop(listener);
+    let (reply, _) = client.request(&Request::State).expect("answered");
+    assert_eq!(reply, Reply::refused(STOPPED));
+}
+
+#[test]
+fn a_second_hello_is_no_request() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let mut stream = connect(listener.address());
+    let mut session = ToolSession::new();
+    stream
+        .write_all(&session.hello(&hello(&token)).expect("written"))
+        .expect("sent");
+    assert!(matches!(
+        read(&mut stream, &mut session),
+        FromProgram::Welcomed(_)
+    ));
+    let again = encode(
+        &Message::Request {
+            id: 1,
+            method: uwui_agent::HELLO.to_owned(),
+            params: uwui_agent::write(&hello(&token)).expect("written"),
+        },
+        0,
+    )
+    .expect("written");
+    stream.write_all(&again).expect("sent");
+    let mut reader = Reader::new(Limits {
+        line: MAX_LINE,
+        bytes: 0,
+    });
+    let frame = receive(&mut stream, &mut reader).expect("answered");
+    assert!(
+        matches!(&frame.message, Message::Response { id: Some(1), outcome: Err(fault) } if fault.code == Fault::INVALID),
+        "{frame:?}"
+    );
+    assert!(listener.next().is_none());
+}
+
+#[test]
+fn a_request_line_too_long_closes_the_connection_with_the_reason() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let mut stream = connect(listener.address());
+    let mut session = ToolSession::new();
+    stream
+        .write_all(&session.hello(&hello(&token)).expect("written"))
+        .expect("sent");
+    assert!(matches!(
+        read(&mut stream, &mut session),
+        FromProgram::Welcomed(_)
+    ));
+    // The program may close before it has read all of it: what is left unsent is no failure.
+    let _ = stream.write_all(&vec![b' '; MAX_REQUEST + 1]);
+    let mut reader = Reader::new(Limits {
+        line: MAX_LINE,
+        bytes: 0,
+    });
+    let frame = receive(&mut stream, &mut reader).expect("answered");
+    assert!(
+        matches!(
+            &frame.message,
+            Message::Response {
+                id: None,
+                outcome: Err(_)
+            }
+        ),
+        "{frame:?}"
+    );
+    let mut rest = Vec::new();
+    let _ = stream.read_to_end(&mut rest);
+    assert!(rest.is_empty(), "nothing follows the reason");
+    assert!(listener.next().is_none());
+}
+
+#[test]
+fn a_first_line_past_the_hello_s_limit_is_refused() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let mut stream = connect(listener.address());
+    // The hello's limit, 4 KiB, which the listener's documentation promises, and one more.
+    let _ = stream.write_all(&[b' '; 4 * 1024 + 1]);
+    let mut reader = Reader::new(Limits {
+        line: MAX_LINE,
+        bytes: 0,
+    });
+    let frame = receive(&mut stream, &mut reader).expect("answered");
+    assert!(
+        matches!(&frame.message, Message::Response { id: None, outcome: Err(fault) } if fault.message.contains("line")),
+        "{frame:?}"
+    );
+}
+
+#[test]
+fn a_request_past_the_hello_s_limit_and_a_long_answer_are_served() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let report = "r".repeat(256 * 1024);
+    let program = {
+        let report = report.clone();
+        thread::spawn(move || {
+            loop {
+                if let Some(incoming) = listener.next() {
+                    let Request::Apply { commands } = incoming.request() else {
+                        panic!("the commands");
+                    };
+                    assert_eq!(commands[0].len(), 64 * 1024);
+                    incoming.answer(Reply::Report { text: report });
+                    return;
+                }
+                thread::yield_now();
+            }
+        })
+    };
+    let request = Request::Apply {
+        commands: vec!["c".repeat(64 * 1024)],
+    };
+    let (reply, _) = client.request(&request).expect("answered");
+    assert_eq!(reply, Reply::Report { text: report });
+    program.join().expect("answered");
+}
+
+/// The next request that `listener` gives, waiting at most ten seconds for one.
+fn taken(listener: &Listener) -> Incoming {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(incoming) = listener.next() {
+            return incoming;
+        }
+        assert!(Instant::now() < until, "a request reached the program");
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Waits at most ten seconds for `holds` to hold.
+fn eventually(what: &str, holds: impl Fn() -> bool) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while !holds() {
+        assert!(Instant::now() < until, "{what}");
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn opened() -> (Listener, Token) {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    (listener, token)
+}
+
+#[test]
+fn two_requests_of_a_connection_are_answered_out_of_their_order() {
+    let (listener, token) = opened();
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let first = client.send(&Request::Pause).expect("sent");
+    let second = client.send(&Request::State).expect("sent");
+    let (held, asked) = (taken(&listener), taken(&listener));
+    assert_eq!(
+        (held.request(), asked.request()),
+        (&Request::Pause, &Request::State),
+        "taken in their order"
+    );
+    // The second answered while the first is held.
+    asked.answer(Reply::Done);
+    let (reply, _) = second
+        .wait_for(Duration::from_secs(10))
+        .expect("the second's answer, first");
+    assert_eq!(reply, Reply::Done);
+    held.answer(Reply::refused("held"));
+    let (reply, _) = first.wait_for(Duration::from_secs(10)).expect("answered");
+    assert!(matches!(reply, Reply::Failed { .. }));
+}
+
+#[test]
+fn a_request_cancelled_before_or_while_the_program_holds_it_is_answered_so() {
+    let (listener, token) = opened();
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    // Cancelled before the program took it: answered so, and never given to the program.
+    let pending = client.send(&Request::Pause).expect("sent");
+    let id = pending.id();
+    let connection = || Arc::clone(&locked(&listener.shared.connections)[0]);
+    eventually("the request reached its connection's queue", || {
+        locked(&connection().state).inbox.len() == 1
+    });
+    pending.cancel();
+    eventually("the cancel was read", || {
+        locked(&connection().state).cancelled.contains(&id)
+    });
+    assert!(listener.round().is_empty(), "the program never sees it");
+    assert!(matches!(
+        pending.wait_for(Duration::from_secs(10)),
+        Err(ChannelError::Cancelled)
+    ));
+    // Cancelled while the program holds it, as an edit that waits for a drag's end.
+    let pending = client.send(&Request::Pause).expect("sent");
+    let held = taken(&listener);
+    assert!(!held.cancelled());
+    pending.cancel();
+    eventually("the program sees it cancelled", || held.cancelled());
+    held.cancel();
+    assert!(matches!(
+        pending.wait_for(Duration::from_secs(10)),
+        Err(ChannelError::Cancelled)
+    ));
+    // The connection serves on.
+    let pending = client.send(&Request::State).expect("sent");
+    taken(&listener).answer(Reply::Done);
+    assert_eq!(
+        pending
+            .wait_for(Duration::from_secs(10))
+            .expect("answered")
+            .0,
+        Reply::Done
+    );
+}
+
+#[test]
+fn a_call_is_cancelled_from_another_thread_while_one_waits_for_its_outcome() {
+    let (listener, token) = opened();
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    // A call at the core's level, held by the program as an edit that waits for a drag's end,
+    // cancelled while another thread waits for it.
+    let pending = client.send_call("play/pause", Value::Null).expect("sent");
+    let canceller = pending.canceller();
+    let waiting = thread::spawn(move || pending.wait_outcome());
+    let held = taken(&listener);
+    assert_eq!(held.request(), &Request::Pause);
+    canceller.cancel();
+    eventually("the program sees it cancelled", || held.cancelled());
+    held.cancel();
+    let (outcome, bytes) = waiting
+        .join()
+        .expect("the thread waited")
+        .expect("answered");
+    assert_eq!(outcome.map_err(|fault| fault.code), Err(Fault::CANCELLED));
+    assert!(bytes.is_empty());
+    // A call answered gives its result as the core read it.
+    let pending = client.send_call("play/state", Value::Null).expect("sent");
+    taken(&listener).answer(Reply::Done);
+    let (outcome, _) = pending.wait_outcome().expect("answered");
+    assert_eq!(
+        outcome,
+        Ok(uwui_agent::write(&Reply::Done).expect("written"))
+    );
+}
+
+#[test]
+fn a_connection_that_closes_cancels_what_the_program_holds_of_it() {
+    let (listener, token) = opened();
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let _pending = client.send(&Request::Pause).expect("sent");
+    let held = taken(&listener);
+    assert!(!held.cancelled());
+    drop(client);
+    eventually("the program sees it cancelled", || held.cancelled());
+}
+
+/// Opens a connection by hand with `token`, welcomed, that reads nothing more.
+fn deaf(listener: &Listener, token: &Token) -> Stream {
+    let mut stream = connect(listener.address());
+    let mut session = ToolSession::new();
+    stream
+        .write_all(&session.hello(&hello(token)).expect("written"))
+        .expect("sent");
+    assert!(matches!(
+        read(&mut stream, &mut session),
+        FromProgram::Welcomed(_)
+    ));
+    stream
+}
+
+/// The line of the request `id` to `play/state`, written by hand.
+fn state_line(id: u64) -> Vec<u8> {
+    encode(
+        &Message::Request {
+            id,
+            method: "play/state".to_owned(),
+            params: uwui_agent::Value::Null,
+        },
+        0,
+    )
+    .expect("written")
+}
+
+#[test]
+fn eight_connections_are_welcomed_and_the_ninth_refused_with_the_reason() {
+    let (listener, token) = opened();
+    let connect = || Client::connect(listener.address(), &token, &agent(), &client());
+    let mut welcomed: Vec<Client> = (0..MAX_WELCOMED)
+        .map(|_| connect().expect("welcomed"))
+        .collect();
+    assert!(matches!(
+        connect(),
+        Err(ChannelError::Refused(reason)) if reason.contains("connections already")
+    ));
+    welcomed.pop();
+    let until = Instant::now() + Duration::from_secs(10);
+    while connect().is_err() {
+        assert!(Instant::now() < until, "a place freed once one closed");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn the_connections_take_turns_each_first_in_its_turn() {
+    let (listener, token) = opened();
+    let connect =
+        || Client::connect(listener.address(), &token, &agent(), &client()).expect("welcomed");
+    let (one, two) = (connect(), connect());
+    let mut pending = Vec::new();
+    for client in [&one, &two] {
+        pending.push(client.send(&Request::Pause).expect("sent"));
+        pending.push(client.send(&Request::Resume).expect("sent"));
+    }
+    eventually("all four reached their queues", || {
+        locked(&listener.shared.connections)
+            .iter()
+            .map(|connection| locked(&connection.state).inbox.len())
+            .sum::<usize>()
+            == 4
+    });
+    let first = listener.round();
+    let second = listener.round();
+    let requests = |round: &[Incoming]| {
+        round
+            .iter()
+            .map(|incoming| incoming.request().clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        requests(&first),
+        [Request::Pause, Request::Pause],
+        "one of each"
+    );
+    assert_eq!(requests(&second), [Request::Resume, Request::Resume]);
+    assert!(
+        !Arc::ptr_eq(&first[0].connection, &second[0].connection),
+        "the other connection comes first in the next round"
+    );
+    assert!(listener.round().is_empty() && !listener.waiting());
+}
+
+/// Reads the answers on `stream` as a tool's session does, until `count` came: each one's
+/// number and its fault's code, if it failed.
+fn answers(stream: &mut Stream, count: usize) -> Vec<(u64, Option<i64>)> {
+    let mut reader = Reader::new(Limits {
+        line: MAX_LINE,
+        bytes: MAX_BYTES,
+    });
+    (0..count)
+        .map(
+            |_| match receive(stream, &mut reader).expect("answered").message {
+                Message::Response {
+                    id: Some(id),
+                    outcome,
+                } => (id, outcome.err().map(|fault| fault.code)),
+                other => panic!("an answer, not {other:?}"),
+            },
+        )
+        .collect()
+}
+
+#[test]
+fn a_connection_has_sixteen_requests_in_flight_and_one_more_is_answered_busy() {
+    let (listener, token) = opened();
+    let mut stream = deaf(&listener, &token);
+    for id in 1..=17 {
+        stream.write_all(&state_line(id)).expect("sent");
+    }
+    // The program holds the sixteen it is given, and the seventeenth is refused.
+    let mut held: Vec<_> = (0..InFlight::DEFAULT.requests)
+        .map(|_| taken(&listener))
+        .collect();
+    assert_eq!(answers(&mut stream, 1), [(17, Some(Fault::BUSY))]);
+    assert!(listener.next().is_none(), "no more reached the program");
+    // An answer frees a place: the next one is taken.
+    held.remove(0).answer(Reply::Done);
+    assert_eq!(answers(&mut stream, 1), [(1, None)]);
+    stream.write_all(&state_line(18)).expect("sent");
+    taken(&listener).answer(Reply::Done);
+    assert_eq!(answers(&mut stream, 1), [(18, None)]);
+    drop(held);
+}
+
+#[test]
+fn a_tool_that_sends_as_soon_as_it_reads_an_answer_is_never_answered_busy() {
+    let (listener, token) = opened();
+    let client = Arc::new(
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted"),
+    );
+    let stop = Arc::new(AtomicBool::new(false));
+    let program = {
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                let round = listener.round();
+                if round.is_empty() {
+                    thread::yield_now();
+                }
+                for incoming in round {
+                    incoming.answer(Reply::Done);
+                }
+            }
+        })
+    };
+    // Four threads, each keeping five requests in flight: twenty asked for sixteen places.
+    let askers: Vec<_> = (0..4)
+        .map(|_| {
+            let client = Arc::clone(&client);
+            thread::spawn(move || {
+                let mut flying = VecDeque::new();
+                let mut busy = 0;
+                for _ in 0..500 {
+                    if flying.len() == 5 {
+                        let pending: Pending = flying.pop_front().expect("in flight");
+                        if let Reply::Failed { .. } = pending.wait().expect("answered").0 {
+                            busy += 1;
+                        }
+                    }
+                    flying.push_back(client.send(&Request::State).expect("sent"));
+                }
+                for pending in flying {
+                    if let Reply::Failed { .. } = pending.wait().expect("answered").0 {
+                        busy += 1;
+                    }
+                }
+                busy
+            })
+        })
+        .collect();
+    let busy: usize = askers
+        .into_iter()
+        .map(|asker| asker.join().expect("asked"))
+        .sum();
+    stop.store(true, Ordering::Relaxed);
+    program.join().expect("the program ends");
+    assert_eq!(busy, 0, "requests answered busy");
+}
+
+#[test]
+fn the_program_takes_and_reads_none_of_a_connection_whose_writer_is_behind() {
+    let (listener, token) = opened();
+    let mut stream = deaf(&listener, &token);
+    let other = Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    for id in 1..=7 {
+        stream.write_all(&state_line(id)).expect("sent");
+    }
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    eventually("the seven reached their connection's queue", || {
+        locked(&connection.state).inbox.len() == 7
+    });
+    // Six answers of 16 MiB, one image shared, pass the 64 MiB that a connection holds
+    // unwritten, even with one of them in the socket's buffers already.
+    let payload = Arc::new(vec![0_u8; 16 << 20]);
+    let held: Vec<_> = (0..6).map(|_| taken(&listener)).collect();
+    for incoming in held {
+        incoming.answer_with(Reply::Done, Arc::clone(&payload));
+    }
+    assert!(!listener.waiting(), "nothing that the program may take");
+    // The other connection is served meanwhile.
+    let pending = other.send(&Request::Pause).expect("sent");
+    let served = taken(&listener);
+    assert_eq!(served.request(), &Request::Pause);
+    served.answer(Reply::Done);
+    pending.wait_for(Duration::from_secs(10)).expect("answered");
+    // One more line, which the reader would queue at once if it read it, is not read.
+    stream.write_all(&state_line(8)).expect("sent");
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        locked(&connection.state).inbox.len(),
+        1,
+        "the eighth was not read"
+    );
+    // Once the tool reads, the seventh is taken.
+    let mut reading = stream.try_clone().expect("a clone");
+    let reading = thread::spawn(move || {
+        let mut rest = Vec::new();
+        let _ = reading.read_to_end(&mut rest);
+    });
+    assert_eq!(taken(&listener).request(), &Request::State);
+    stream.shutdown();
+    let _ = reading.join();
+}
+
+#[test]
+fn past_the_program_s_bound_only_connections_with_nothing_unwritten_are_served() {
+    let token = Token::generate().expect("random bits");
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let listener = {
+        let wakes = Arc::clone(&wakes);
+        Listener::open(token.clone(), "test", move || {
+            wakes.fetch_add(1, Ordering::Relaxed);
+        })
+        .expect("a port")
+    };
+    // Seven connections with fifteen answers of 4 MiB each, one image shared: 420 MiB, past
+    // the program's 256 even with one answer of each in the socket's buffers, each within its
+    // own 64. Taken before any is answered, so that each is taken.
+    let mut streams: Vec<_> = (0..7).map(|_| deaf(&listener, &token)).collect();
+    for stream in &mut streams {
+        for id in 1..=15 {
+            stream.write_all(&state_line(id)).expect("sent");
+        }
+    }
+    let held: Vec<_> = (0..7 * 15).map(|_| taken(&listener)).collect();
+    let payload = Arc::new(vec![0_u8; 4 << 20]);
+    for incoming in held {
+        incoming.answer_with(Reply::Done, Arc::clone(&payload));
+    }
+    // One more on each, none of which is given, while a connection that reads is served.
+    for stream in &mut streams {
+        stream.write_all(&state_line(16)).expect("sent");
+    }
+    eventually("the sixteenths reached their queues", || {
+        locked(&listener.shared.connections)
+            .iter()
+            .map(|connection| locked(&connection.state).inbox.len())
+            .sum::<usize>()
+            == 7
+    });
+    assert!(!listener.waiting());
+    let reader =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let pending = reader.send(&Request::Pause).expect("sent");
+    let served = taken(&listener);
+    assert_eq!(served.request(), &Request::Pause);
+    // Its answer, written, leaves it holding nothing again: the program is woken for what it
+    // may take now, though the program stays past its bound.
+    let before = wakes.load(Ordering::Relaxed);
+    served.answer_with(Reply::Done, Arc::clone(&payload));
+    pending.wait_for(Duration::from_secs(10)).expect("answered");
+    eventually("the program is woken once it caught up", || {
+        wakes.load(Ordering::Relaxed) > before
+    });
+    assert!(
+        listener.round().is_empty(),
+        "none of the sixteenths was given"
+    );
+}
+
+#[test]
+fn a_malformed_line_after_answers_waits_for_them_then_its_reason_and_frees_its_place() {
+    let (listener, token) = opened();
+    let mut stream = deaf(&listener, &token);
+    let payload = Arc::new(vec![0_u8; 8 << 20]);
+    for id in 1..=5 {
+        stream.write_all(&state_line(id)).expect("sent");
+    }
+    for _ in 0..4 {
+        taken(&listener).answer_with(Reply::Done, Arc::clone(&payload));
+    }
+    let held = taken(&listener);
+    // A line that is not a message, the tool reading nothing: the connection stays open, its
+    // writer blocked, and what the program holds of it changes nothing more.
+    stream.write_all(b"not json\n").expect("sent");
+    let connection = Arc::clone(&held.connection);
+    eventually("the reader finished", || {
+        locked(&connection.state).finishing
+    });
+    assert!(!locked(&connection.state).closed && held.cancelled());
+    drop(held);
+    // Then the tool goes before reading what it was sent.
+    drop(stream);
+    eventually("the connection's place is free", || {
+        listener.shared.welcomed.load(Ordering::Relaxed) == 0
+    });
+    // A tool that reads gets the answers, then the reason, then the end; what it asked and the
+    // program had not taken is never done.
+    let mut stream = deaf(&listener, &token);
+    stream.write_all(&state_line(1)).expect("sent");
+    taken(&listener).answer(Reply::Done);
+    stream.write_all(&state_line(3)).expect("sent");
+    let held = taken(&listener);
+    stream.write_all(&state_line(2)).expect("sent");
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    eventually("the second reached its connection's queue", || {
+        locked(&connection.state).inbox.len() == 1
+    });
+    stream.write_all(b"not json\n").expect("sent");
+    eventually("the reader finished", || {
+        locked(&connection.state).finishing
+    });
+    assert!(listener.round().is_empty(), "the second is not done");
+    assert!(
+        held.cancelled(),
+        "what the program holds changes nothing more"
+    );
+    drop(held);
+    let mut reader = Reader::new(Limits {
+        line: MAX_LINE,
+        bytes: MAX_BYTES,
+    });
+    let first = receive(&mut stream, &mut reader).expect("answered").message;
+    assert!(
+        matches!(first, Message::Response { id: Some(1), .. }),
+        "{first:?}"
+    );
+    let reason = receive(&mut stream, &mut reader)
+        .expect("the reason")
+        .message;
+    assert!(
+        matches!(
+            reason,
+            Message::Response {
+                id: None,
+                outcome: Err(_)
+            }
+        ),
+        "{reason:?}"
+    );
+    let mut rest = Vec::new();
+    stream.read_to_end(&mut rest).expect("closed");
+    assert!(rest.is_empty());
+}
+
+#[test]
+fn a_request_the_program_did_not_take_or_dropped_is_answered_that_it_stopped() {
+    let (listener, token) = opened();
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let held = client.send(&Request::Pause).expect("sent");
+    drop(taken(&listener));
+    assert_eq!(
+        held.wait_for(Duration::from_secs(10)).expect("answered").0,
+        Reply::refused(STOPPED)
+    );
+    let queued = client.send(&Request::Pause).expect("sent");
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    eventually("it reached its connection's queue", || {
+        locked(&connection.state).inbox.len() == 1
+    });
+    drop(listener);
+    assert_eq!(
+        queued
+            .wait_for(Duration::from_secs(10))
+            .expect("answered")
+            .0,
+        Reply::refused(STOPPED)
+    );
+}
+
+#[test]
+fn a_request_and_its_cancel_wake_the_program_and_an_answer_after_a_close_is_dropped() {
+    let token = Token::generate().expect("random bits");
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let listener = {
+        let wakes = Arc::clone(&wakes);
+        Listener::open(token.clone(), "test", move || {
+            wakes.fetch_add(1, Ordering::Relaxed);
+        })
+        .expect("a port")
+    };
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let pending = client.send(&Request::Pause).expect("sent");
+    eventually("the request woke the program", || {
+        wakes.load(Ordering::Relaxed) == 1
+    });
+    let held = taken(&listener);
+    pending.cancel();
+    eventually("the cancel woke it", || wakes.load(Ordering::Relaxed) == 2);
+    drop(client);
+    eventually("the close woke it", || wakes.load(Ordering::Relaxed) == 3);
+    let connection = Arc::clone(&held.connection);
+    held.answer(Reply::Done);
+    assert!(
+        locked(&connection.state).outbox.is_empty(),
+        "nothing left to write"
+    );
+    assert_eq!(connection.unwritten.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_number_used_again_once_answered_is_not_cancelled() {
+    let (listener, token) = opened();
+    let mut stream = deaf(&listener, &token);
+    stream.write_all(&state_line(7)).expect("sent");
+    let held = taken(&listener);
+    let cancel = encode(
+        &Message::Event {
+            method: uwui_agent::CANCEL.to_owned(),
+            params: uwui_agent::write(&std::collections::BTreeMap::from([("id", 7)]))
+                .expect("written"),
+        },
+        0,
+    )
+    .expect("written");
+    stream.write_all(&cancel).expect("sent");
+    eventually("the cancel was read", || held.cancelled());
+    held.answer(Reply::Done);
+    assert_eq!(answers(&mut stream, 1), [(7, None)]);
+    stream.write_all(&state_line(7)).expect("sent");
+    assert!(!taken(&listener).cancelled(), "the old cancel is gone");
+}
+
+#[test]
+fn a_request_that_waits_past_its_time_is_cancelled_and_fails_so() {
+    let (listener, token) = opened();
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let pending = client.send(&Request::Pause).expect("sent");
+    let held = taken(&listener);
+    assert!(matches!(
+        pending.wait_for(Duration::from_millis(50)),
+        Err(ChannelError::Io(error)) if error.kind() == io::ErrorKind::TimedOut
+    ));
+    eventually("the program sees it cancelled", || held.cancelled());
+    held.cancel();
+    // The connection serves on, the late answer dropped.
+    let pending = client.send(&Request::State).expect("sent");
+    taken(&listener).answer(Reply::Done);
+    assert_eq!(
+        pending
+            .wait_for(Duration::from_secs(10))
+            .expect("answered")
+            .0,
+        Reply::Done
+    );
+}
+
+#[test]
+fn answers_of_text_alone_count_against_the_bound_too() {
+    let (listener, token) = opened();
+    let mut stream = deaf(&listener, &token);
+    for id in 1..=8 {
+        stream.write_all(&state_line(id)).expect("sent");
+    }
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    eventually("the eight reached their connection's queue", || {
+        locked(&connection.state).inbox.len() == 8
+    });
+    // Seven reports of 12 MiB of text, and no bytes after them: past 64 MiB, even with one
+    // of them in the socket's buffers already.
+    let held: Vec<_> = (0..7).map(|_| taken(&listener)).collect();
+    for incoming in held {
+        incoming.answer(Reply::Report {
+            text: "r".repeat(12 << 20),
+        });
+    }
+    assert!(!listener.waiting(), "the eighth is held back");
+    stream.shutdown();
+}
+
+/// The interface's answers count against the bound as they are written, its family's own
+/// reply: seven lists of 12 MiB of names hold back the eighth request.
+#[test]
+fn the_interface_s_answers_count_against_the_bound_too() {
+    let (listener, token) = opened();
+    let mut stream = deaf(&listener, &token);
+    for id in 1..=8 {
+        stream.write_all(&state_line(id)).expect("sent");
+    }
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    eventually("the eight reached their connection's queue", || {
+        locked(&connection.state).inbox.len() == 8
+    });
+    let held: Vec<_> = (0..7).map(|_| taken(&listener)).collect();
+    for incoming in held {
+        let element = interface::ElementSummary {
+            path: "main/list/#0".to_owned(),
+            target: 0,
+            role: "ListItem".to_owned(),
+            name: "n".repeat(12 << 20),
+            value: None,
+            description: None,
+            placeholder: None,
+            states: Vec::new(),
+            actions: Vec::new(),
+            bounds: None,
+            cut: Vec::new(),
+        };
+        incoming.answer(Reply::Interface {
+            reply: interface::Reply::Elements {
+                elements: vec![element],
+                next: None,
+            },
+        });
+    }
+    assert!(!listener.waiting(), "the eighth is held back");
+    stream.shutdown();
+}
+
+/// A tool's end written by hand, welcomed, that reads only when told to.
+struct Subscriber {
+    stream: Stream,
+    session: ToolSession,
+    reader: Reader,
+}
+
+impl Subscriber {
+    fn open(listener: &Listener, token: &Token) -> Self {
+        let mut stream = connect(listener.address());
+        // A message that never comes fails the test rather than holds it.
+        stream
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .expect("a timeout");
+        let mut session = ToolSession::new();
+        stream
+            .write_all(&session.hello(&hello(token)).expect("written"))
+            .expect("sent");
+        let mut opened = Self {
+            stream,
+            session,
+            reader: Reader::new(Limits {
+                line: MAX_LINE,
+                bytes: MAX_BYTES,
+            }),
+        };
+        assert!(matches!(opened.next(), FromProgram::Welcomed(_)));
+        opened
+    }
+
+    /// The next message, as the tool's session reads it.
+    fn next(&mut self) -> FromProgram {
+        let frame = receive(&mut self.stream, &mut self.reader).expect("a message");
+        self.session
+            .receive(frame)
+            .expect("a message of the session")
+    }
+
+    /// Sends the request that `numbered` makes: its number.
+    fn send(
+        &mut self,
+        numbered: impl FnOnce(&mut ToolSession) -> Result<(u64, Vec<u8>), uwui_agent::AgentError>,
+    ) -> u64 {
+        let (id, line) = numbered(&mut self.session).expect("written");
+        self.stream.write_all(&line).expect("sent");
+        id
+    }
+
+    fn subscribe(&mut self) -> u64 {
+        self.send(|session| session.subscribe(&["play/time"]))
+    }
+
+    fn unsubscribe(&mut self) -> u64 {
+        self.send(|session| session.unsubscribe(&["play/time"]))
+    }
+
+    fn state(&mut self) -> u64 {
+        self.send(|session| session.request("play/state", Value::Null))
+    }
+
+    /// Sends a request that `listener` answers with `payload` after it, which blocks the
+    /// connection's writer while the tool reads nothing: its number.
+    fn block(&mut self, listener: &Listener, payload: &Arc<Vec<u8>>) -> u64 {
+        let id = self.state();
+        taken(listener).answer_with(Reply::Done, Arc::clone(payload));
+        id
+    }
+
+    /// Reads the answer to the request `id`, which must come next.
+    fn answer(&mut self, id: u64) -> Result<Value, Fault> {
+        match self.next() {
+            FromProgram::Response {
+                id: answered,
+                outcome,
+                ..
+            } if answered == id => outcome,
+            other => panic!("the answer to {id}, not {other:?}"),
+        }
+    }
+
+    /// Reads the event that must come next: the speed that it tells.
+    fn event(&mut self) -> f64 {
+        match self.next() {
+            FromProgram::Event { method, params, .. } => {
+                let Ok(Event::Time(time)) = Test::read_event(&method, params) else {
+                    panic!("{method} reads as play/time");
+                };
+                time.speed
+            }
+            other => panic!("an event, not {other:?}"),
+        }
+    }
+}
+
+/// The result of an answer [`Reply::Done`].
+fn done() -> Value {
+    uwui_agent::write(&Reply::Done).expect("written")
+}
+
+/// The result of a subscription's answer, `{}`.
+fn empty() -> Value {
+    Value::Object(Default::default())
+}
+
+/// Game time running at `speed`.
+fn at(speed: f64) -> Event {
+    Event::Time(Time {
+        paused: false,
+        speed,
+        held: false,
+    })
+}
+
+/// An answer's bytes large enough that a writer blocks on them while its tool reads nothing.
+fn blocking() -> Arc<Vec<u8>> {
+    Arc::new(vec![0_u8; 32 << 20])
+}
+
+/// Waits until `listener` counts a subscription started after `before`, then publishes
+/// `event`, as a program does at the end of its frame.
+fn publish_once_subscribed(listener: &Listener, before: u64, event: &Event) {
+    eventually("the subscription started", || {
+        listener.subscriptions() > before && listener.wants("play/time")
+    });
+    listener.publish(event);
+}
+
+#[test]
+fn a_subscription_s_first_value_follows_its_answer_then_each_change_once() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    assert!(!listener.wants("play/time"), "nobody subscribed");
+    // The writer blocked behind an answer, the subscription waits behind it: a value published
+    // meanwhile is the program's of before the subscription, and is not written.
+    let payload = blocking();
+    let blocked = tool.block(&listener, &payload);
+    let before = listener.subscriptions();
+    let subscribed = tool.subscribe();
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    eventually("the subscription waits for the writer", || {
+        locked(&connection.state)
+            .outbox
+            .iter()
+            .any(|outgoing| matches!(outgoing, Outgoing::Subscribe { .. }))
+    });
+    listener.publish(&at(0.25));
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    publish_once_subscribed(&listener, before, &at(1.0));
+    assert_eq!(tool.event(), 1.0, "the current value, first");
+    // An equal value is not written again; a change is.
+    listener.publish(&at(1.0));
+    listener.publish(&at(2.0));
+    assert_eq!(tool.event(), 2.0);
+}
+
+#[test]
+fn a_newer_value_replaces_one_not_written_and_one_equal_to_the_last_written_is_dropped() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    let before = listener.subscriptions();
+    let subscribed = tool.subscribe();
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    publish_once_subscribed(&listener, before, &at(1.0));
+    assert_eq!(tool.event(), 1.0);
+    // A tool that reads nothing holds one value of the event, the newest.
+    let payload = blocking();
+    let blocked = tool.block(&listener, &payload);
+    for step in 1..=1000 {
+        listener.publish(&at(f64::from(step)));
+    }
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    assert_eq!(tool.event(), 1000.0, "the newest alone");
+    // A change and its return before the writer takes either: nothing is written, the tool
+    // being at the value again.
+    let blocked = tool.block(&listener, &payload);
+    listener.publish(&at(3.0));
+    listener.publish(&at(1000.0));
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    let asked = tool.state();
+    taken(&listener).answer(Reply::Done);
+    assert_eq!(tool.answer(asked), Ok(done()), "no event between");
+}
+
+#[test]
+fn nothing_comes_after_the_answer_to_unsubscribe() {
+    let (listener, token) = opened();
+    let listener = Arc::new(listener);
+    let mut tool = Subscriber::open(&listener, &token);
+    let subscribed = tool.subscribe();
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    eventually("the subscription started", || listener.wants("play/time"));
+    let stop = Arc::new(AtomicBool::new(false));
+    let program = {
+        let (listener, stop) = (Arc::clone(&listener), Arc::clone(&stop));
+        thread::spawn(move || {
+            let mut speed = 1.0;
+            while !stop.load(Ordering::Relaxed) {
+                speed += 1.0;
+                listener.publish(&at(speed));
+                thread::yield_now();
+            }
+        })
+    };
+    let unsubscribed = tool.unsubscribe();
+    loop {
+        match tool.next() {
+            FromProgram::Event { .. } => {}
+            FromProgram::Response { id, outcome, .. } if id == unsubscribed => {
+                assert_eq!(outcome, Ok(empty()));
+                break;
+            }
+            other => panic!("an event or the answer, not {other:?}"),
+        }
+    }
+    thread::sleep(Duration::from_millis(50));
+    let asked = tool.state();
+    taken(&listener).answer(Reply::Done);
+    assert_eq!(tool.answer(asked), Ok(done()), "no event after");
+    stop.store(true, Ordering::Relaxed);
+    program.join().expect("the program ends");
+    assert!(!listener.wants("play/time"), "its count fell");
+}
+
+#[test]
+fn a_second_subscription_writes_the_current_value_again() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    for _ in 0..2 {
+        let before = listener.subscriptions();
+        let subscribed = tool.subscribe();
+        assert_eq!(tool.answer(subscribed), Ok(empty()));
+        publish_once_subscribed(&listener, before, &at(1.0));
+        assert_eq!(tool.event(), 1.0);
+    }
+}
+
+/// Waits at most ten seconds for `connection`'s reader to read the cancel of `id`, while its
+/// writer is blocked by an answer that the tool does not read ([`blocking`]); fails saying
+/// what the connection holds. The cancel stays readable only until the writer takes the
+/// request: a writer that the system let write the whole answer takes it at once, which the
+/// failure's bytes unwritten tell (0, where a blocked writer holds the answer's).
+fn cancel_read_while_blocked(connection: &Connection, id: u64) {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let state = locked(&connection.state);
+        if state.cancelled.contains(&id) {
+            return;
+        }
+        assert!(
+            Instant::now() < until,
+            "the cancel of {id} was not read: {} bytes unwritten, {} items to write, cancels \
+             {:?}, the connection {}",
+            connection.unwritten.load(Ordering::Relaxed),
+            state.outbox.len(),
+            state.cancelled,
+            if state.closed { "closed" } else { "open" },
+        );
+        drop(state);
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn a_subscription_cancelled_before_its_answer_is_answered_so_and_starts_nothing() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    let payload = blocking();
+    let blocked = tool.block(&listener, &payload);
+    let subscribed = tool.subscribe();
+    let cancel = tool
+        .session
+        .cancel(subscribed)
+        .expect("written")
+        .expect("in flight");
+    tool.stream.write_all(&cancel).expect("sent");
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    cancel_read_while_blocked(&connection, subscribed);
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    assert_eq!(
+        tool.answer(subscribed).map_err(|fault| fault.code),
+        Err(Fault::CANCELLED)
+    );
+    assert!(!listener.wants("play/time"), "nothing started");
+    // The same of an end of subscriptions: they go on.
+    let subscribed = tool.subscribe();
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    let blocked = tool.block(&listener, &payload);
+    let unsubscribed = tool.unsubscribe();
+    let cancel = tool
+        .session
+        .cancel(unsubscribed)
+        .expect("written")
+        .expect("in flight");
+    tool.stream.write_all(&cancel).expect("sent");
+    cancel_read_while_blocked(&connection, unsubscribed);
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    assert_eq!(
+        tool.answer(unsubscribed).map_err(|fault| fault.code),
+        Err(Fault::CANCELLED)
+    );
+    assert!(listener.wants("play/time"), "still subscribed");
+}
+
+#[test]
+fn a_connection_that_closes_or_finishes_ends_its_subscriptions() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    let subscribed = tool.subscribe();
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    eventually("the subscription started", || listener.wants("play/time"));
+    drop(tool);
+    eventually("its count fell as it closed", || {
+        !listener.wants("play/time")
+    });
+    // A line that is not a message, its writer blocked: the subscriptions end as the reader
+    // finishes, so that no value published meanwhile is written, and the reason is the last
+    // line.
+    let mut tool = Subscriber::open(&listener, &token);
+    let subscribed = tool.subscribe();
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    eventually("the subscription started", || listener.wants("play/time"));
+    let payload = blocking();
+    let blocked = tool.block(&listener, &payload);
+    tool.stream.write_all(b"not json\n").expect("sent");
+    // The last welcomed, the first one closed perhaps still listed.
+    let connection = Arc::clone(
+        locked(&listener.shared.connections)
+            .last()
+            .expect("a connection"),
+    );
+    eventually("the reader finished", || {
+        locked(&connection.state).finishing
+    });
+    assert!(
+        !listener.wants("play/time"),
+        "its count fell as its reader finished"
+    );
+    listener.publish(&at(5.0));
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    assert!(matches!(tool.next(), FromProgram::Unreadable(_)));
+    let mut rest = Vec::new();
+    let _ = tool.stream.read_to_end(&mut rest);
+    assert!(rest.is_empty(), "nothing after the reason");
+}
+
+#[test]
+fn events_that_change_as_fast_as_they_are_written_hold_up_no_answer() {
+    let (listener, token) = opened();
+    let listener = Arc::new(listener);
+    let mut tool = Subscriber::open(&listener, &token);
+    let subscribed = tool.subscribe();
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    eventually("the subscription started", || listener.wants("play/time"));
+    // Answers left for a writer blocked behind the first, while the program publishes without
+    // a pause.
+    let payload = blocking();
+    let blocked = tool.block(&listener, &payload);
+    let asked: Vec<u64> = (0..14).map(|_| tool.state()).collect();
+    for _ in &asked {
+        taken(&listener).answer(Reply::Done);
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let program = {
+        let (listener, stop) = (Arc::clone(&listener), Arc::clone(&stop));
+        thread::spawn(move || {
+            let mut speed = 1.0;
+            while !stop.load(Ordering::Relaxed) {
+                speed += 1.0;
+                listener.publish(&at(speed));
+            }
+        })
+    };
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    // Between two answers, one event at most: the one that waited as the writer took the
+    // next answer.
+    let mut events = 0;
+    let mut answered = Vec::new();
+    while answered.len() < asked.len() {
+        match tool.next() {
+            FromProgram::Event { .. } => {
+                events += 1;
+                assert!(events <= 1, "{events} events between two answers");
+            }
+            FromProgram::Response { id, .. } => {
+                answered.push(id);
+                events = 0;
+            }
+            other => panic!("an event or an answer, not {other:?}"),
+        }
+    }
+    assert_eq!(answered, asked);
+    stop.store(true, Ordering::Relaxed);
+    program.join().expect("the program ends");
+}
+
+#[test]
+fn a_subscription_to_a_program_that_stopped_is_answered_so() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    drop(listener);
+    let subscribed = tool.subscribe();
+    assert_eq!(
+        tool.answer(subscribed).map_err(|fault| fault.message),
+        Err(STOPPED.to_owned())
+    );
+}
+
+#[test]
+fn a_client_tells_its_owner_each_event_then_its_end_once() {
+    let (listener, token) = opened();
+    let (told, notices) = std::sync::mpsc::channel();
+    let told = Mutex::new(told);
+    let client = Client::connect_with(
+        listener.address(),
+        &token,
+        &agent(),
+        &client(),
+        move |notice| {
+            let _ = locked(&told).send(notice);
+        },
+    )
+    .expect("accepted");
+    assert_eq!(client.events(), ["play/time"]);
+    assert!(matches!(
+        client.subscribe(&["play/score"]),
+        Err(ChannelError::Session(uwui_agent::AgentError::NotDeclared(
+            _
+        )))
+    ));
+    let before = listener.subscriptions();
+    client.subscribe(&["play/time"]).expect("subscribed");
+    publish_once_subscribed(&listener, before, &at(0.5));
+    let wait = Duration::from_secs(10);
+    assert!(matches!(
+        notices.recv_timeout(wait).expect("told"),
+        Notice::Event(Event::Time(time)) if time.speed == 0.5
+    ));
+    client.unsubscribe(&["play/time"]).expect("unsubscribed");
+    drop(client);
+    assert!(matches!(
+        notices.recv_timeout(wait).expect("told"),
+        Notice::Closed(_)
+    ));
+    assert!(
+        notices.recv_timeout(Duration::from_millis(100)).is_err(),
+        "told once, and nothing after"
+    );
+}
+
+/// A subscription that the reader queued before a line that is not a message must not start
+/// once the reader finished (ADR-0254: "a connection that closes, or whose reader finished,
+/// drops its subscriptions with it"; listener.rs: "The reason is the last line written: no
+/// event follows it").
+#[test]
+fn a_subscription_queued_before_the_reader_finishes_starts_nothing() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    // Holds the writer while the reader reads the subscription, a request and the bad line.
+    let first = Arc::new(vec![0_u8; 8 << 20]);
+    let blocked = tool.block(&listener, &first);
+    let subscribed = tool.subscribe();
+    // Holds the writer again once it wrote the subscription's answer: larger than what the
+    // socket's buffers can grow to, and both together below the connection's bound.
+    let second = Arc::new(vec![0_u8; 48 << 20]);
+    let held = tool.block(&listener, &second);
+    tool.stream.write_all(b"not json\n").expect("sent");
+    let connection = Arc::clone(
+        locked(&listener.shared.connections)
+            .last()
+            .expect("a connection"),
+    );
+    eventually("the reader finished", || {
+        locked(&connection.state).finishing
+    });
+    assert!(
+        !listener.wants("play/time"),
+        "nothing subscribed as the reader finished"
+    );
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    // The writer is held by the second answer's bytes now.
+    let wanted = listener.wants("play/time");
+    listener.publish(&at(7.0));
+    assert_eq!(tool.answer(held), Ok(done()));
+    let next = tool.next();
+    assert!(
+        !wanted && matches!(next, FromProgram::Unreadable(_)),
+        "the reader had finished; the program was told the event is wanted: {wanted}; the next \
+         message: {next:?}"
+    );
+}
+
+/// Two subscriptions of one connection to an event count once: one unsubscribe ends it.
+#[test]
+fn two_subscriptions_of_a_connection_count_once() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    for _ in 0..2 {
+        let subscribed = tool.subscribe();
+        assert_eq!(tool.answer(subscribed), Ok(empty()));
+    }
+    let unsubscribed = tool.unsubscribe();
+    assert_eq!(tool.answer(unsubscribed), Ok(empty()));
+    assert!(!listener.wants("play/time"), "one unsubscribe ends both");
+}
+
+/// An unsubscribe of an event that its connection did not subscribe to changes no count.
+#[test]
+fn an_unsubscribe_of_what_is_not_subscribed_changes_no_count() {
+    let (listener, token) = opened();
+    let mut first = Subscriber::open(&listener, &token);
+    let mut second = Subscriber::open(&listener, &token);
+    let subscribed = first.subscribe();
+    assert_eq!(first.answer(subscribed), Ok(empty()));
+    let unsubscribed = second.unsubscribe();
+    assert_eq!(second.answer(unsubscribed), Ok(empty()));
+    assert!(listener.wants("play/time"), "the first is still subscribed");
+}
+
+/// A subscription read just before the program stopped, still queued for the writer, is answered
+/// as a request queued for the program is then: that the program has stopped, since no value will
+/// follow (ADR-0254: "After the program stopped, a `subscribe` is answered as any request is
+/// then").
+#[test]
+fn a_subscription_queued_as_the_program_stops_is_answered_so() {
+    let (listener, token) = opened();
+    let mut tool = Subscriber::open(&listener, &token);
+    let payload = blocking();
+    let blocked = tool.block(&listener, &payload);
+    let subscribed = tool.subscribe();
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    eventually("the subscription waits for the writer", || {
+        locked(&connection.state)
+            .outbox
+            .iter()
+            .any(|outgoing| matches!(outgoing, Outgoing::Subscribe { .. }))
+    });
+    drop(listener);
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    assert_eq!(
+        tool.answer(subscribed).map_err(|fault| fault.message),
+        Err(STOPPED.to_owned())
+    );
+}
+
+/// No event follows the reason, the last line written (listener.rs: "The reason is the last
+/// line written: no event follows it"), while a program publishes as the connection finishes.
+#[test]
+fn no_event_follows_the_reason() {
+    let (listener, token) = opened();
+    let listener = Arc::new(listener);
+    let mut tool = Subscriber::open(&listener, &token);
+    let first = Arc::new(vec![0_u8; 8 << 20]);
+    let blocked = tool.block(&listener, &first);
+    let subscribed = tool.subscribe();
+    tool.stream.write_all(b"not json\n").expect("sent");
+    let connection = Arc::clone(
+        locked(&listener.shared.connections)
+            .last()
+            .expect("a connection"),
+    );
+    eventually("the reader finished", || {
+        locked(&connection.state).finishing
+    });
+    let stop = Arc::new(AtomicBool::new(false));
+    let program = {
+        let (listener, stop) = (Arc::clone(&listener), Arc::clone(&stop));
+        thread::spawn(move || {
+            let mut speed = 1.0;
+            while !stop.load(Ordering::Relaxed) {
+                speed += 1.0;
+                listener.publish(&at(speed));
+                thread::yield_now();
+            }
+        })
+    };
+    assert_eq!(tool.answer(blocked), Ok(done()));
+    assert_eq!(tool.answer(subscribed), Ok(empty()));
+    loop {
+        match tool.next() {
+            FromProgram::Unreadable(_) => break,
+            FromProgram::Event { .. } => {}
+            other => panic!("an event or the reason, not {other:?}"),
+        }
+    }
+    tool.stream
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .expect("a timeout");
+    let mut after = 0;
+    while after < 3 && receive(&mut tool.stream, &mut tool.reader).is_ok() {
+        after += 1;
+    }
+    stop.store(true, Ordering::Relaxed);
+    program.join().expect("the program ends");
+    assert_eq!(after, 0, "messages after the reason");
+}
+
+#[test]
+fn a_client_s_notices_may_call_the_client_and_a_refused_subscription_says_why() {
+    let (listener, token) = opened();
+    let slot: Arc<std::sync::OnceLock<Arc<Client>>> = Arc::default();
+    let (told, notices) = std::sync::mpsc::channel();
+    let told = Mutex::new(told);
+    let client = {
+        let slot = Arc::clone(&slot);
+        Arc::new(
+            Client::connect_with(
+                listener.address(),
+                &token,
+                &agent(),
+                &client(),
+                move |notice| {
+                    // Called outside the client's lock: the client answers.
+                    let broken = slot.get().map(|client| client.is_broken());
+                    let _ = locked(&told).send((notice, broken));
+                },
+            )
+            .expect("accepted"),
+        )
+    };
+    let _ = slot.set(Arc::clone(&client));
+    let before = listener.subscriptions();
+    client.subscribe(&["play/time"]).expect("subscribed");
+    publish_once_subscribed(&listener, before, &at(2.0));
+    let (notice, broken) = notices
+        .recv_timeout(Duration::from_secs(10))
+        .expect("told, the client answering");
+    assert!(matches!(notice, Notice::Event(_)) && broken == Some(false));
+    drop(listener);
+    assert!(matches!(
+        client.subscribe(&["play/time"]),
+        Err(ChannelError::Refused(why)) if why == STOPPED
+    ));
+}
+
+/// The times from 21 publications of `play/time` to their events' arrival at a client's
+/// notices, each read on the client's thread, sorted; `capture` sends a request answered with
+/// that many bytes just before each publication, so that the event waits behind them.
+fn event_times(capture: usize) -> Vec<Duration> {
+    let (listener, token) = opened();
+    let (told, arrivals) = std::sync::mpsc::channel();
+    let told = Mutex::new(told);
+    let client = Client::connect_with(
+        listener.address(),
+        &token,
+        &agent(),
+        &client(),
+        move |notice| {
+            if let Notice::Event(_) = notice {
+                let _ = locked(&told).send(Instant::now());
+            }
+        },
+    )
+    .expect("accepted");
+    let before = listener.subscriptions();
+    client.subscribe(&[Event::TIME]).expect("subscribed");
+    publish_once_subscribed(&listener, before, &at(0.0));
+    let wait = Duration::from_secs(30);
+    arrivals.recv_timeout(wait).expect("the first value");
+    let payload = Arc::new(vec![0_u8; capture]);
+    let mut times: Vec<Duration> = (1..=21)
+        .map(|step| {
+            let pending = (capture > 0).then(|| {
+                let pending = client.send(&Request::State).expect("sent");
+                taken(&listener).answer_with(Reply::Done, Arc::clone(&payload));
+                pending
+            });
+            let published = Instant::now();
+            listener.publish(&at(f64::from(step)));
+            let arrived = arrivals.recv_timeout(wait).expect("the event");
+            if let Some(pending) = pending {
+                pending.wait_for(wait).expect("the capture's answer");
+            }
+            arrived.saturating_duration_since(published)
+        })
+        .collect();
+    times.sort();
+    times
+}
+
+#[test]
+fn an_event_reaches_its_tool_in_well_under_the_delay_of_an_acknowledgement() {
+    // Each just after a small answer, as on Play's connection: a writer that waited for the
+    // acknowledgement of the answer before it wrote the event would take 40 ms or more.
+    let times = event_times(64);
+    let median = times[times.len() / 2];
+    println!(
+        "an event told in {median:?}, the median of {}, the slowest {:?}",
+        times.len(),
+        times[times.len() - 1]
+    );
+    // As a request's answer: a message written in pieces, on a socket that waits for the
+    // acknowledgement of the last piece, takes 40 ms or more.
+    assert!(median < Duration::from_millis(20), "{median:?}");
+}
+
+/// The time from a publication to its event behind a 4K capture's answer, 3840 × 2160 pixels
+/// of four bytes, which the writer writes first: a measure, timed only at rest, in a release
+/// build (`cargo test --release -p slime-channel --lib an_event_behind -- --ignored
+/// --nocapture`).
+#[test]
+#[ignore = "a measure, run by hand at rest"]
+fn an_event_behind_a_capture() {
+    for (what, capture) in [("alone", 0), ("behind a 4K capture", 3840 * 2160 * 4)] {
+        let times = event_times(capture);
+        println!(
+            "an event {what}: {:?} the median of {}, {:?} the slowest",
+            times[times.len() / 2],
+            times.len(),
+            times[times.len() - 1]
+        );
+    }
+}
+
+#[test]
+fn a_peer_of_another_user_is_closed_before_its_hello() {
+    let token = Token::generate().expect("random bits");
+    let user = crate::sys::user().expect("this process's user");
+    let listener = Listener::open_for(user.other(), token.clone(), "test", || {}).expect("bound");
+    let mut stream = connect(listener.address());
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .expect("a timeout");
+    let hello = ToolSession::new().hello(&hello(&token)).expect("written");
+    // The program may close before the hello is written whole.
+    let _ = stream.write_all(&hello);
+    let mut answered = Vec::new();
+    let _ = stream.read_to_end(&mut answered);
+    assert!(answered.is_empty(), "nothing answers: {answered:?}");
+    assert!(
+        Client::connect(listener.address(), &token, &agent(), &client()).is_err(),
+        "a client is refused too"
+    );
+    assert!(listener.next().is_none(), "no request reached the program");
+    assert_eq!(listener.shared.welcomed.load(Ordering::Relaxed), 0);
+}

@@ -1,22 +1,19 @@
 #![doc = include_str!("../README.md")]
 
-mod client;
 #[cfg(test)]
 mod described_tests;
-mod error;
-mod listener;
 mod message;
-mod token;
-mod wire;
 
-pub use client::{Canceller, Client, Launched, Notice, Outcome, Pending, launch, launch_unless};
-pub use error::ChannelError;
-pub use listener::{Incoming, Listener, MAX_WAITS};
+use uwui_agent::{AgentError, Value};
+pub use uwui_channel::{
+    ANNOUNCEMENT, Address, Canceller, ChannelError, Families, Found, Launched, MAX_WAITS, Outcome,
+    TOKEN_ENV_VAR, Token, find, launch, launch_unless, why,
+};
+
 pub use message::{
     ComponentText, Edit, EditorHistory, EntitySummary, Event, GameState, GameTime, LogLine,
     OperationSummary, Reply, Request, ViewSummary,
 };
-pub use token::Token;
 /// Why a request failed, with its code: what [`Reply::Failed`] carries.
 pub use uwui_agent::Fault;
 pub use uwui_agent::Named;
@@ -31,24 +28,56 @@ pub use uwui_agent::page;
 /// A family that a tool spoke and the game does not serve, with the game's reason and the version
 /// that it serves, if any ([`Client::refused`]), and the family and version that it names.
 pub use uwui_agent::{Family, Refusal};
-pub use wire::why;
 
-/// Locks `mutex`, through a panic of another thread that held it: what it guards stays whole, each
-/// change being made under the lock in one step.
-pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
+/// The engine's families: [`FAMILIES`], their messages [`Request`], [`Reply`] and [`Event`], on
+/// uwui's channel for agents.
+pub struct Engine;
 
-/// Waits on `condition` with `guard`, as [`locked`] does through a panic of another thread.
-pub(crate) fn waited<'a, T>(
-    condition: &std::sync::Condvar,
-    guard: std::sync::MutexGuard<'a, T>,
-) -> std::sync::MutexGuard<'a, T> {
-    condition
-        .wait(guard)
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+/// A game's end of its development channel: uwui's listener, serving the engine's families.
+pub type Listener = uwui_channel::Listener<Engine>;
+/// A request that a connection made, which the game answers once.
+pub type Incoming = uwui_channel::Incoming<Engine>;
+/// A tool's connection to a game, speaking the engine's families.
+pub type Client = uwui_channel::Client<Engine>;
+/// A request in flight, whose answer comes later.
+pub type Pending = uwui_channel::Pending<Engine>;
+/// What a client tells its owner: an event of the engine's families, or the connection's end.
+pub type Notice = uwui_channel::Notice<Event>;
+
+impl Families for Engine {
+    type Request = Request;
+    type Reply = Reply;
+    type Event = Event;
+
+    const FAMILIES: &'static [(&'static str, u32, &'static [&'static str])] = &FAMILIES;
+
+    fn read_request(family: &str, method: &str, params: Value) -> Result<Request, Fault> {
+        Request::read(family, method, params)
+    }
+
+    fn write_request(request: &Request) -> Result<(String, Value), ChannelError> {
+        request.call()
+    }
+
+    fn write_reply(reply: &Reply) -> Result<Result<Value, Fault>, AgentError> {
+        reply.outcome()
+    }
+
+    fn reply_size(reply: &Reply) -> usize {
+        reply.json_size()
+    }
+
+    fn read_reply(outcome: Result<Value, Fault>) -> Result<Reply, ChannelError> {
+        Reply::read(outcome)
+    }
+
+    fn write_event(event: &Event) -> Result<(String, Value), AgentError> {
+        uwui_agent::call(event)
+    }
+
+    fn read_event(method: &str, params: Value) -> Result<Event, Fault> {
+        uwui_agent::read_call(method, params)
+    }
 }
 
 /// The family of the host's controls of a game, its keys, images, views, reports and log:
@@ -75,33 +104,6 @@ pub const FAMILIES: [(&str, u32, &[&str]); 4] = [
     ),
 ];
 
-/// [`FAMILIES`], as the core's session names them.
-pub(crate) fn families() -> Vec<uwui_agent::Family> {
-    FAMILIES
-        .iter()
-        .map(|&(name, version, _)| uwui_agent::Family::new(name, version))
-        .collect()
-}
-
-/// The events that [`FAMILIES`] declare, as the core's session names them: `play/time`.
-pub(crate) fn events() -> Vec<String> {
-    FAMILIES
-        .iter()
-        .flat_map(|&(family, _, events)| events.iter().map(move |name| format!("{family}/{name}")))
-        .collect()
-}
-
-/// The environment variable that gives a game its token: a game started without it does not
-/// listen. A game started with it ends once its standard input closes, but when that input is a
-/// terminal: the tool that started it holds a pipe there ([`launch`]), so that a tool that ends,
-/// crashed or not, leaves no game behind. Whoever starts a game with a token without `launch` holds
-/// such a pipe too: an input that is empty or missing, as `/dev/null`, ends the game at once.
-pub const TOKEN_ENV_VAR: &str = "SLIME_DEV_TOKEN";
-
-/// What a game writes on its standard output, followed by the address it listens on, once it
-/// listens: `slime-dev-channel 127.0.0.1:41234`.
-pub const ANNOUNCEMENT: &str = "slime-dev-channel ";
-
 /// The most lines of its log that a game keeps, the oldest dropped first.
 pub const MAX_LOG_LINES: usize = 1000;
 
@@ -117,19 +119,13 @@ mod threads {
 
     fn send_and_sync<T: Send + Sync>() {}
 
-    fn send<T: Send>() {}
-
     #[test]
     fn the_channel_s_types_cross_threads() {
-        send_and_sync::<Token>();
         send_and_sync::<Request>();
         send_and_sync::<Reply>();
         send_and_sync::<Event>();
-        send_and_sync::<ChannelError>();
         send_and_sync::<Listener>();
         send_and_sync::<Incoming>();
-        send::<crate::Pending>();
-        send_and_sync::<crate::Canceller>();
         send_and_sync::<Client>();
     }
 }

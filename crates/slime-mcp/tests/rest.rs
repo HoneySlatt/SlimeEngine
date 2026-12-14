@@ -66,7 +66,9 @@ fn a_program_that_spins_is_not_at_rest() {
 #[test]
 fn the_process_that_start_game_names_is_read() {
     let pid = std::process::id();
-    let said = format!("rest runs as process {pid}, its development channel at 127.0.0.1:1");
+    let said = format!(
+        "rest runs as process {pid}, its development channel at /run/user/1000/uwui-agents/rest-1.sock"
+    );
     let program = std::env::current_exe().expect("the test's program");
     assert_eq!(rest::pid(&said, &program), pid);
 }

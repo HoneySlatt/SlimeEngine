@@ -190,6 +190,7 @@ slime-world-render = { path = "crates/slime-world-render" }
 uwui = { path = "crates/uwui" }
 uwui-accesskit = { path = "crates/uwui-accesskit" }
 uwui-agent = { path = "crates/uwui-agent" }
+uwui-channel = { path = "crates/uwui-channel" }
 uwui-kdl = { path = "crates/uwui-kdl" }
 uwui-mcp = { path = "crates/uwui-mcp" }
 uwui-macros = { path = "crates/uwui-macros" }

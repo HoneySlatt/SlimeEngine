@@ -20,7 +20,6 @@ mod world;
 
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,7 +35,7 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 use slime_channel::{
-    ChannelError, Client, EDITING, Edit, Named, Refusal, Reply, Token, launch_unless, why,
+    Address, ChannelError, Client, EDITING, Edit, Named, Refusal, Reply, Token, launch_unless, why,
 };
 use uwui_mcp::{
     Answer, Carrier, Sent, Taken, Tools, Value, agent_of, failure, fault, interface_family, text,
@@ -136,7 +135,7 @@ struct Game {
     child: Child,
     client: Arc<Client>,
     /// Where it listens, and its token: a new connection replaces one that broke.
-    address: SocketAddr,
+    address: Address,
     token: Token,
     /// The agent that started it, as its MCP client names itself, which each connection names to
     /// the game.
@@ -333,7 +332,7 @@ fn start(
             .map_err(|error| format!("{}\n{}", why(&error), tail(&log)))
         })
         .and_then(|mut launched| {
-            match Client::connect(launched.address, &launched.token, &agent, &server()) {
+            match Client::connect(&launched.address, &launched.token, &agent, &server()) {
                 Ok(client) => Ok((launched, client)),
                 Err(error) => {
                     killed(&mut launched.child);
@@ -672,14 +671,14 @@ fn recovered(game: &Mutex<GameState>, route: &Route, error: &str) -> String {
         }
         running.reconnecting = true;
         (
-            running.address,
+            running.address.clone(),
             running.token.clone(),
             running.agent.clone(),
         )
     };
     // Off the lock: a game may take a while to welcome a connection. Only this request connects:
     // the state says so to the others until it is done.
-    let connected = Client::connect(address, &token, &agent, &server());
+    let connected = Client::connect(&address, &token, &agent, &server());
     // Declared after `connected`, the lock is let go before a connection not kept closes.
     let mut state = locked(game);
     let GameState::Running(running) = &mut *state else {
@@ -847,7 +846,7 @@ impl Server {
                 }) => return Ok(fault(refused)),
                 Err(why) => return Ok(failure(why)),
             };
-        let address: SocketAddr = match address.parse() {
+        let address: Address = match address.parse() {
             Ok(address) => address,
             Err(error) => return Ok(failure(format!("the editor gave no address: {error}"))),
         };
@@ -855,8 +854,9 @@ impl Server {
             Ok(token) => token,
             Err(error) => return Ok(failure(format!("the editor gave no token: {error}"))),
         };
+        let connecting = address.clone();
         let connected = tokio::task::spawn_blocking(move || {
-            Client::connect(address, &token, &agent, &server())
+            Client::connect(&connecting, &token, &agent, &server())
         })
         .await
         .map_err(|error| McpError::internal_error(error.to_string(), None))?;

@@ -156,14 +156,21 @@ fn a_tool_with_the_token_drives_a_headless_run() {
         Duration::from_secs(60),
     )
     .expect("the run listens");
-    assert!(launched.address.ip().is_loopback());
+    // It listens at a socket or a pipe of the user's own, named after its process.
+    let found = slime_channel::find().expect("the programs that listen");
+    assert!(
+        found
+            .iter()
+            .any(|found| found.address == launched.address && found.process == launched.child.id()),
+        "{found:?}"
+    );
     let other = Token::generate().expect("random bits");
     assert!(matches!(
-        Client::connect(launched.address, &other, &tester(), &tester()),
+        Client::connect(&launched.address, &other, &tester(), &tester()),
         Err(slime_channel::ChannelError::Refused(_))
     ));
-    let client =
-        Client::connect(launched.address, &launched.token, &tester(), &tester()).expect("accepted");
+    let client = Client::connect(&launched.address, &launched.token, &tester(), &tester())
+        .expect("accepted");
 
     assert_eq!(ask(&client, Request::Pause), Reply::Done);
     let Reply::State { state } = ask(&client, Request::State) else {
@@ -337,8 +344,8 @@ fn a_tool_with_the_token_drives_a_headless_run() {
         let reply = ask(&client, Request::Step { steps: u32::MAX });
         (client, reply)
     });
-    let other =
-        Client::connect(launched.address, &launched.token, &tester(), &tester()).expect("accepted");
+    let other = Client::connect(&launched.address, &launched.token, &tester(), &tester())
+        .expect("accepted");
     thread::sleep(Duration::from_millis(50));
     assert_eq!(ask(&other, Request::Resume), Reply::Done);
     let (client, dropped) = stepping.join().expect("answered");
@@ -426,7 +433,7 @@ fn a_tool_s_edits_wait_while_the_simulation_says_so() {
     )
     .expect("the run listens");
     let connect = || {
-        Client::connect(launched.address, &launched.token, &tester(), &tester()).expect("accepted")
+        Client::connect(&launched.address, &launched.token, &tester(), &tester()).expect("accepted")
     };
     let reader = connect();
     let step = |label: &str| Request::Edit {
@@ -529,7 +536,7 @@ fn a_read_passes_a_waiting_edit_and_a_cancelled_edit_is_never_applied() {
     )
     .expect("the run listens");
     let connect = || {
-        Client::connect(launched.address, &launched.token, &tester(), &tester()).expect("accepted")
+        Client::connect(&launched.address, &launched.token, &tester(), &tester()).expect("accepted")
     };
     let client = connect();
     let step = |label: &str| Request::Edit {
@@ -664,7 +671,7 @@ fn frames_with_agents_at_the_bounds() {
     let clients: Vec<Arc<Client>> = (0..8)
         .map(|_| {
             Arc::new(
-                Client::connect(launched.address, &launched.token, &tester(), &tester())
+                Client::connect(&launched.address, &launched.token, &tester(), &tester())
                     .expect("accepted"),
             )
         })
@@ -735,7 +742,7 @@ fn listening(launched: &slime_channel::Launched) -> (Client, std::sync::mpsc::Re
     let (told, events) = std::sync::mpsc::channel();
     let told = std::sync::Mutex::new(told);
     let client = Client::connect_with(
-        launched.address,
+        &launched.address,
         &launched.token,
         &tester(),
         &tester(),
@@ -751,6 +758,8 @@ fn listening(launched: &slime_channel::Launched) -> (Client, std::sync::mpsc::Re
 
 /// How many times each thread of the channel of the process `pid` left its wait, by its id, as
 /// Linux counts them (`/proc/<pid>/task/<tid>/status`); none elsewhere. Reading them wakes none.
+/// The channel's threads are uwui's, `uwui agent channel…`, and the run's watch of its input,
+/// `slime dev channel input`, each name cut to 15 bytes as Linux keeps it.
 fn channel_switches(pid: u32) -> Vec<(String, u64)> {
     let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
         return Vec::new();
@@ -758,8 +767,9 @@ fn channel_switches(pid: u32) -> Vec<(String, u64)> {
     let mut switches: Vec<(String, u64)> = tasks
         .flatten()
         .filter(|task| {
-            std::fs::read_to_string(task.path().join("comm"))
-                .is_ok_and(|name| name.starts_with("slime dev chann"))
+            std::fs::read_to_string(task.path().join("comm")).is_ok_and(|name| {
+                name.starts_with("uwui agent chan") || name.starts_with("slime dev chann")
+            })
         })
         .filter_map(|task| {
             let status = std::fs::read_to_string(task.path().join("status")).ok()?;
@@ -948,7 +958,7 @@ fn a_page_that_waits_holds_its_place_at_rest_until_the_step_after_it() {
     )
     .expect("the run listens");
     let connect = || {
-        Client::connect(launched.address, &launched.token, &tester(), &tester()).expect("accepted")
+        Client::connect(&launched.address, &launched.token, &tester(), &tester()).expect("accepted")
     };
     const { assert!(MAX_WAITS < 16, "fewer waits than a connection's places") };
     let (reader, waiter) = (connect(), connect());
@@ -1083,8 +1093,8 @@ fn a_list_goes_past_an_entity_larger_than_the_tool_s_line() {
         Duration::from_secs(60),
     )
     .expect("the run listens");
-    let client =
-        Client::connect(launched.address, &launched.token, &tester(), &tester()).expect("accepted");
+    let client = Client::connect(&launched.address, &launched.token, &tester(), &tester())
+        .expect("accepted");
     let (mut listed, mut cursor, mut pages) = (Vec::new(), None, 0);
     loop {
         let reply = ask(

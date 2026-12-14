@@ -612,7 +612,7 @@ fn main() {
     let started = std::time::Instant::now();
     loop {
         let (said, result) = session.try_tool("game_state", json!({}));
-        if result["isError"] == json!(true) && said[0] != "the game has stopped" {
+        if result["isError"] == json!(true) && said[0] != "the program has stopped" {
             assert!(said[0].contains("drive the editor again"), "{said:?}");
             break;
         }
