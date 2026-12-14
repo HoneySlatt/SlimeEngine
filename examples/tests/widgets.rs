@@ -39,7 +39,7 @@ use slime_app::InterfaceRenderer;
 use slime_color::LinearColor;
 use slime_gfx::{Gpu, RenderPassDescriptor, TextureFormat};
 use uwui::Rect;
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::host::{Person, TargetId};
 use uwui::look::{Colors, Density};
 use uwui::preferences::{Preferences, TextSize};
@@ -96,6 +96,7 @@ fn press(panel: &mut WidgetsPanel, path: &str) {
     panel.ui.act(Action {
         element,
         kind: ActionKind::Press,
+        origin: Origin::Person,
     });
     panel.handle_actions();
     panel.frame();
@@ -206,6 +207,7 @@ fn command(panel: &mut WidgetsPanel, command: &str) {
     panel.ui.act(Action {
         element: None,
         kind: ActionKind::Command(command.to_owned()),
+        origin: Origin::Person,
     });
     panel.handle_actions();
     panel.frame();

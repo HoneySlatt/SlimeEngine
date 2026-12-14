@@ -53,6 +53,7 @@ fn styled(sheet: &str) -> Result<(Ui, ElementId, ElementId), DocumentErrors> {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: uwui::host::TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let (mut boxed, mut second) = (None, None);

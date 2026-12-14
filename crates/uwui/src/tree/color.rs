@@ -9,7 +9,7 @@ use slime_input::{Key, KeyEvent, NamedKey};
 use super::control::Control;
 use super::{Along, ColorPart, Element, ElementId, Kind, Layer, Place, Side, Ui};
 use crate::Rect;
-use crate::action::{Action, ActionKind, FieldValue};
+use crate::action::{ActionKind, FieldValue};
 use crate::display::{BoxPrimitive, GradientPrimitive, Primitive};
 use crate::host::TargetId;
 use crate::style::{Dimension, FlexDirection};
@@ -343,16 +343,10 @@ impl Ui {
         *held = color;
         (*hue, *saturation) = (shown.h, shown.s);
         if changed {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Changed(FieldValue::Color(color)),
-            });
+            self.queue(Some(id), ActionKind::Changed(FieldValue::Color(color)));
         }
         if commit {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Committed(FieldValue::Color(color)),
-            });
+            self.queue(Some(id), ActionKind::Committed(FieldValue::Color(color)));
         }
         if changed || turned {
             self.mark_paint(id);
@@ -524,7 +518,10 @@ impl Ui {
                         let mut values = [color.r, color.g, color.b, color.a];
                         values[place] = number;
                         let [r, g, b, a] = values;
-                        self.commit_color(well, LinearColor::rgba(r, g, b, a));
+                        // The well's change is done by whoever changed the channel.
+                        self.as_origin(action.origin, |ui| {
+                            ui.commit_color(well, LinearColor::rgba(r, g, b, a));
+                        });
                     } else {
                         self.build_picker();
                     }
@@ -532,7 +529,7 @@ impl Ui {
                 (None, ActionKind::Committed(FieldValue::Text(text))) if element == code => {
                     match parse_hex(text) {
                         Some(color) => {
-                            self.commit_color(well, color);
+                            self.as_origin(action.origin, |ui| ui.commit_color(well, color));
                         }
                         None => self.build_picker(),
                     }

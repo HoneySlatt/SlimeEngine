@@ -65,6 +65,7 @@ fn interface(element: Element) -> (Ui, ElementId, ElementId, ElementId) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let (mut field, mut button) = (None, None);

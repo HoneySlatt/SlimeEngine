@@ -5,7 +5,7 @@
 //! another by a press; its meaning.
 
 use slime_input::{ButtonState, MouseButton};
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::host::Person;
 use uwui::host::TargetId;
 use uwui::host::TargetSize;
@@ -29,6 +29,7 @@ fn interface(direction: LayoutDirection) -> (Ui, ElementId) {
         direction,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     ui.frame(TargetId::MAIN);
@@ -105,7 +106,8 @@ fn a_panel_fills_its_layer_and_its_bar_moves_it_within_the_window() {
             kind: ActionKind::Placed {
                 origin: [80.0, 60.0],
                 size: [200.0, 150.0]
-            }
+            },
+            origin: Origin::Person,
         }]
     );
     // Far past the window's corner: within it.
@@ -122,6 +124,7 @@ fn a_panel_fills_its_layer_and_its_bar_moves_it_within_the_window() {
             origin: [10.0, 20.0],
             size: [220.0, 160.0],
         },
+        origin: Origin::Person,
     });
     ui.frame(TargetId::MAIN);
     assert_eq!(origin_and_size(&ui, layer), ([10.0, 20.0], [220.0, 160.0]));

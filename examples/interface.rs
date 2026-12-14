@@ -480,6 +480,7 @@ impl Interface {
             direction: self.direction,
             modal: true,
             target: uwui::host::TargetId::MAIN,
+            person: false,
         };
         let root = self.ui.add_root("dialog", settings, column);
         let mut close = None;

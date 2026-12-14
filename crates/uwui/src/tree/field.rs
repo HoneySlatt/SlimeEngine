@@ -16,7 +16,7 @@ use slime_input::{CursorShape, Ime, Key, KeyEvent, NamedKey};
 use super::meaning::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 use super::{ElementId, Kind, Ui};
 use crate::Rect;
-use crate::action::{Action, ActionKind, FieldValue};
+use crate::action::{ActionKind, FieldValue};
 use crate::host::{TargetId, TextUnit};
 use crate::shortcuts::{self, Platform};
 use crate::text::{Affinity, Alignment, TextBounds, TextLayout, TextPosition};
@@ -767,10 +767,7 @@ impl Ui {
             self.mark_meaning(id);
         }
         if let Some(value) = committed {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Committed(value),
-            });
+            self.queue(Some(id), ActionKind::Committed(value));
         }
     }
 
@@ -1158,10 +1155,7 @@ impl Ui {
             .as_ref()
             .and_then(|field| field.value(&node.element.kind));
         if let Some(value) = value {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Changed(value),
-            });
+            self.queue(Some(id), ActionKind::Changed(value));
         }
     }
 

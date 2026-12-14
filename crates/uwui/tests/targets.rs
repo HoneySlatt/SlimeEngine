@@ -11,7 +11,7 @@ use std::time::Duration;
 use slime_input::{
     ButtonState, CursorShape, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer,
 };
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::display::DisplayList;
 use uwui::host::{
     Answer, Event, Input, InputMethod, PointKind, TargetId, TargetSize, TextQuery, TextUnit,
@@ -149,6 +149,7 @@ fn press(element: ElementId) -> Action {
     Action {
         element: Some(element),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     }
 }
 

@@ -191,6 +191,7 @@ fn drawn(
             direction,
             modal: false,
             target: crate::host::TargetId::MAIN,
+            person: false,
         },
         |s| s,
     );
@@ -404,6 +405,7 @@ fn kinds_of_other_bases_share_no_style() {
                 direction: super::LayoutDirection::LeftToRight,
                 modal: false,
                 target: crate::host::TargetId::MAIN,
+                person: false,
             },
             |s| s,
         );

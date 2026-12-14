@@ -6,7 +6,7 @@
 use super::size::RootBox;
 use super::{Element, ElementId, Key, Kind, RootSettings, Ui};
 use crate::Rect;
-use crate::action::{Action, ActionKind};
+use crate::action::ActionKind;
 use crate::host::TargetId;
 use crate::style::StyleBuilder;
 
@@ -535,10 +535,7 @@ impl Ui {
         }
         match held.owner {
             Some(owner) => self.owned_layer_closed(owner),
-            None if dismissed => self.interaction.actions.push(Action {
-                element: Some(root),
-                kind: ActionKind::Dismissed,
-            }),
+            None if dismissed => self.queue(Some(root), ActionKind::Dismissed),
             None => {}
         }
     }

@@ -75,6 +75,7 @@ fn with_elements(ui: &mut Ui, elements: usize) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: uwui::host::TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {
@@ -98,6 +99,7 @@ fn with_the_gap(ui: &mut Ui) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: uwui::host::TargetId::MAIN,
+        person: false,
     };
     ui.add_root("main", settings, |s| s.padding(GAP));
     ui.frame(TargetId::MAIN);

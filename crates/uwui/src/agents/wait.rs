@@ -438,7 +438,7 @@ fn walk(ui: &Ui, target: TargetId, mut found: impl FnMut(ElementId, WaitView<'_>
         .iter()
         .rev()
         .copied()
-        .filter(|&root| ui.target_of(root) == Some(target))
+        .filter(|&root| ui.target_of(root) == Some(target) && !ui.is_persons(root))
         .collect();
     while let Some(id) = stack.pop() {
         let Some(node) = ui.node(id) else {

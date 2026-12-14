@@ -261,6 +261,7 @@ impl SceneExample {
                     kind:
                         ActionKind::Changed(FieldValue::Number(value))
                         | ActionKind::Committed(FieldValue::Number(value)),
+                    ..
                 } => {
                     let value = value as f32;
                     match self

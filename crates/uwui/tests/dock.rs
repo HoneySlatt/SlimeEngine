@@ -14,7 +14,7 @@
 mod damage;
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::dock::{self, Dock, Edge, LEAST, Layout, Node, Read, ReadError, Reading, Target};
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
@@ -237,6 +237,7 @@ fn docked_in(direction: LayoutDirection, layout: Layout) -> (Ui, Dock, ElementId
         direction,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let mut slot = None;
@@ -358,6 +359,7 @@ fn a_dock_s_borders_and_tabs_change_its_layout() {
     ui.act(Action {
         element: Some(console),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     });
     frame(&mut ui, &mut dock, slot);
     assert!(dock.slot("console").is_some() && dock.slot("history").is_none());
@@ -452,6 +454,7 @@ fn a_splitter_follows_the_pointer_from_right_to_left_and_up_and_down() {
         .map(|kind| Action {
             element: Some(splitter),
             kind,
+            origin: Origin::Person,
         })
         .collect();
     dock.act(&mut actions);
@@ -466,6 +469,7 @@ fn a_splitter_follows_the_pointer_from_right_to_left_and_up_and_down() {
         .map(|kind| Action {
             element: Some(splitter),
             kind,
+            origin: Origin::Person,
         })
         .collect();
     dock.act(&mut actions);
@@ -1078,6 +1082,7 @@ fn a_floating_panel_opens_no_larger_than_the_window_and_an_agent_places_it() {
                 origin: [20.0, 20.0],
                 size,
             },
+            origin: Origin::Agent(1),
         });
     }
     frame(&mut ui, &mut dock, slot);
@@ -1092,6 +1097,7 @@ fn a_floating_panel_opens_no_larger_than_the_window_and_an_agent_places_it() {
             origin: [20.0, 30.0],
             size: [300.0, 200.0],
         },
+        origin: Origin::Agent(1),
     });
     frame(&mut ui, &mut dock, slot);
     assert!(dock.take_changed());

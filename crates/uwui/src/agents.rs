@@ -5,7 +5,11 @@
 //!
 //! Compiled by the feature `agents`, it serves nothing by itself: a host carries the family's
 //! messages, `uwui_agent::interface`, and gives each request to [`answer`] with the [`Ui`] that
-//! answers it. A capture waits for its target's image: the host keeps it, then asks [`shown`] which
+//! answers it and the agent's session, whose number every action that it does carries
+//! ([`Origin::Agent`]). No agent reaches a root of the person's alone
+//! ([`RootSettings::person`](crate::tree::RootSettings::person)): its elements are listed, found,
+//! waited on, captured and acted on by none, and while one is modal on a target, a prompt that asks
+//! the person, an agent's acts there are refused; [`consent`] holds the prompt and the mark. A capture waits for its target's image: the host keeps it, then asks [`shown`] which
 //! pixels of that image to cut. A refusal is a [`Fault`] of the code `REFUSED`, saying why. A host
 //! keeps [`Waits`] beside its interface: waits on a target's elements, checked after each of its
 //! frames on the elements that changed
@@ -25,12 +29,15 @@ use uwui_agent::interface::{
 use uwui_agent::page::{Listing, Page, Pager, cut};
 
 use crate::Rect;
-use crate::action::{Action, ActionKind, Intent};
+use crate::action::{Action, ActionKind, Intent, Origin};
 use crate::host::TargetId;
 use crate::style::Display;
 use crate::theme::StateName;
 use crate::tree::{ElementAction, ElementId, ElementState, Meaning, Role, Ui};
 
+pub mod consent;
+#[cfg(test)]
+mod consent_tests;
 mod wait;
 #[cfg(test)]
 mod wait_tests;
@@ -68,8 +75,9 @@ pub struct Shown {
     pub height: u32,
 }
 
-/// The answer of `ui` to `request`, which an [`Action`] done changes as a person's input would, or
-/// why it refuses it. A list of elements is a page bounded by `page`, the most that the host
+/// The answer of `ui` to `request` of the agent of the session numbered `agent`, which an
+/// [`Action`] done changes as a person's input would, each action that it queues of
+/// [`Origin::Agent`], or why it refuses it. A list of elements is a page bounded by `page`, the most that the host
 /// gives, narrowed by what the request asks, and by `time_up`, which says whether the page's time
 /// has passed ([`Pager`]); an element's texts are cut to fit the page.
 ///
@@ -78,8 +86,10 @@ pub struct Shown {
 ///
 /// # Errors
 ///
-/// A [`Fault`] of the code `REFUSED` for a path that names no element, an element that does not
-/// show, an action that the element does not take now, as a disabled button's press, an action
+/// A [`Fault`] of the code `REFUSED` for a path that names no element, or an element of the
+/// person's alone, which no agent learns of, an element that does not show, an action on a target
+/// where the person is asked, or through a focus that the person's root holds, an action that the
+/// element does not take now, as a disabled button's press, an action
 /// that needs an element and names none, a navigation intent or a command that names one, an
 /// offset that is not finite, and a place in a target of drops outside 0 to 1; of the code
 /// `STALE` for a cursor of another process or interface, and `BAD_PARAMS` for one that does not
@@ -88,6 +98,7 @@ pub struct Shown {
 pub fn answer(
     ui: &mut Ui,
     request: &Request,
+    agent: u64,
     page: Page,
     time_up: impl FnMut() -> bool,
 ) -> Result<Answer, Fault> {
@@ -108,8 +119,13 @@ pub fn answer(
         )?,
         Request::ElementAt { x, y, target } => {
             let target = target.map_or_else(|| ui.active_target(), TargetId);
-            // The middle of the pixel, as the pointer would be there.
-            let found = ui.meaning_at(target, *x as f32 + 0.5, *y as f32 + 0.5);
+            // The middle of the pixel, as the pointer would be there; nothing of the person's,
+            // whose meaning lies in the same root as the element under the point.
+            let (x, y) = (*x as f32 + 0.5, *y as f32 + 0.5);
+            let found = ui
+                .element_at(target, x, y)
+                .filter(|&id| !ui.is_persons(id))
+                .and_then(|_| ui.meaning_at(target, x, y));
             Reply::Elements {
                 elements: found
                     .map(|meaning| summary(ui, meaning, page.text_bytes()))
@@ -119,7 +135,9 @@ pub fn answer(
             }
         }
         Request::Act { element, action } => {
-            act(ui, element, action).map_err(refused)?;
+            let origin = Origin::Agent(agent);
+            ui.as_origin(origin, |ui| act(ui, element, action, origin))
+                .map_err(refused)?;
             Reply::Done
         }
         Request::CaptureElement { element } => return shown(ui, element).map(Answer::Capture),
@@ -250,6 +268,7 @@ impl Walk {
         let mut roots: Vec<(u64, ElementId)> = ui
             .roots()
             .iter()
+            .filter(|&&root| !ui.is_persons(root))
             .filter_map(|&root| Some((ui.node(root)?.number, root)))
             .collect();
         roots.sort_unstable_by_key(|&(number, _)| number);
@@ -567,9 +586,11 @@ fn covering(target: TargetId, rect: Rect) -> Shown {
     }
 }
 
-/// The element at `path`, or why none is.
+/// The element at `path`, or why none is: an element of the person's alone is none, so that an
+/// agent learns nothing of it.
 fn element(ui: &Ui, path: &str) -> Result<ElementId, String> {
     ui.element_by_path(path)
+        .filter(|&id| !ui.is_persons(id))
         .ok_or_else(|| format!("no element of the interface at `{path}`"))
 }
 
@@ -625,12 +646,35 @@ fn refused(why: impl Into<String>) -> Fault {
 }
 
 /// Does `action` in `ui`, on the element at `path`, or on none for an empty path, as a person's
-/// input would; or says why it cannot.
-fn act(ui: &mut Ui, path: &str, action: &AgentAction) -> Result<(), String> {
+/// input would, for `origin`; or says why it cannot.
+fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<(), String> {
     let id = match path {
         "" => None,
         path => Some(element(ui, path)?),
     };
+    // While the person is asked on a target, the host takes nothing that an agent sends there.
+    let target = id.map_or_else(|| ui.active_target(), |id| ui.input_target(id));
+    if ui.asks_person(target) {
+        return Err(
+            "the program asks the person whether an agent may drive it: no agent acts on its \
+             window meanwhile"
+                .to_owned(),
+        );
+    }
+    // Nor, while the person's focus is in a person's root there, through the focus or by moving
+    // it: an agent would act on what the person holds, or take it away.
+    let moves_focus = id.is_none() || matches!(action, AgentAction::Focus);
+    if moves_focus
+        && ui
+            .focus_in(target)
+            .is_some_and(|focus| ui.is_persons(focus))
+    {
+        return Err(
+            "the person's focus is on what is the person's alone: no agent moves it or acts \
+             through it"
+                .to_owned(),
+        );
+    }
     // The element of an action that needs one, which it takes now.
     let taking = |ui: &Ui, wanted: ElementAction| {
         let id = id.ok_or_else(|| format!("`{}` needs an element", wanted.name()))?;
@@ -661,6 +705,7 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction) -> Result<(), String> {
             ui.act(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
+                origin,
             });
             return Ok(());
         }
@@ -729,7 +774,11 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction) -> Result<(), String> {
     }
     // As a key gives them, to the element that holds the active target's focus.
     let element = ui.focus();
-    ui.act(Action { element, kind });
+    ui.act(Action {
+        element,
+        kind,
+        origin,
+    });
     Ok(())
 }
 
@@ -804,13 +853,16 @@ mod tests {
     /// The number of the process, as a carrier would draw it.
     const PROGRAM: u64 = 0x5eed;
 
+    /// The number of the agent's session that the tests answer, as its carrier would give it.
+    const AGENT: u64 = 7;
+
     /// A page of the most that a tool of a long line reads.
     fn page() -> Page {
         Page::new(PROGRAM, usize::MAX)
     }
 
     fn reply(ui: &mut Ui, request: Request) -> Result<Reply, Fault> {
-        match answer(ui, &request, page(), || false)? {
+        match answer(ui, &request, AGENT, page(), || false)? {
             Answer::Reply(reply) => Ok(reply),
             Answer::Capture(shown) => panic!("a capture: {shown:?}"),
         }
@@ -873,7 +925,7 @@ mod tests {
             element: "side/help".to_owned(),
         };
         assert_eq!(
-            answer(&mut ui, &capture, page(), || false),
+            answer(&mut ui, &capture, AGENT, page(), || false),
             Ok(Answer::Capture(Shown {
                 target: TargetId(2),
                 x: 0,
@@ -1087,7 +1139,7 @@ mod tests {
             limit: None,
             bytes: None,
         };
-        match answer(ui, &request, page, time_up)? {
+        match answer(ui, &request, AGENT, page, time_up)? {
             Answer::Reply(Reply::Elements { elements, next }) => Ok((elements, next)),
             other => panic!("not elements: {other:?}"),
         }
@@ -1580,7 +1632,7 @@ mod tests {
         let mut times: Vec<std::time::Duration> = (0..21)
             .map(|_| {
                 let started = std::time::Instant::now();
-                let answered = answer(&mut ui, &request, page(), || false).expect("a page");
+                let answered = answer(&mut ui, &request, AGENT, page(), || false).expect("a page");
                 let took = started.elapsed();
                 let Answer::Reply(Reply::Elements { elements, .. }) = answered else {
                     panic!("elements");

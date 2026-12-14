@@ -44,6 +44,7 @@ mod motion;
 mod notify;
 mod palette;
 mod panel;
+mod person;
 mod questions;
 #[cfg(all(test, feature = "editor-look"))]
 mod reads_tests;
@@ -66,6 +67,7 @@ pub use meaning::{
 };
 pub use notify::{Notification, NotificationId, NotificationKind};
 pub use palette::PaletteCommand;
+pub use person::PERSON_ROOT_DELAY;
 
 /// An element of a [`Ui`]: the place it holds in the tree's arena, and the generation of that
 /// place, so that the id of an element removed names no other that takes its place.
@@ -1147,6 +1149,13 @@ pub struct RootSettings {
     /// root that it opens over, whatever this says
     /// (`docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md`).
     pub target: TargetId,
+    /// Whether it is the person's alone, as the root is added: the host's prompt that asks the
+    /// person, or its mark of the agents attached. It stands above the program's roots, no agent
+    /// reaches it ([`Origin::Agent`](crate::action::Origin::Agent)), and its elements take no
+    /// action in the half second after its first frame or its window's focus
+    /// ([`PERSON_ROOT_DELAY`])
+    /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    pub person: bool,
 }
 
 impl RootSettings {
@@ -1156,6 +1165,7 @@ impl RootSettings {
             direction: LayoutDirection::LeftToRight,
             modal: false,
             target,
+            person: false,
         }
     }
 }
@@ -1392,6 +1402,8 @@ pub struct Ui {
     /// The picker of colors that a color well opened, while one is open.
     picker: Option<color::Picker>,
     notices: notify::Notices,
+    /// The roots of the person's alone, above the program's (`tree/person.rs`).
+    persons: person::PersonRoots,
     /// The host's clock: the latest time that the host gave, of any target's frame or of an event,
     /// which never goes back ([`Ui::set_frame_shown`], [`Ui::event`]): what waits counts on it.
     now: Instant,
@@ -1451,6 +1463,7 @@ impl Ui {
             sheet: None,
             picker: None,
             notices: notify::Notices::default(),
+            persons: person::PersonRoots::default(),
             now: Instant::ZERO,
             window_frames: frame::Frames::default(),
             frames: Vec::new(),
@@ -1513,6 +1526,7 @@ impl Ui {
         node.root = Some(settings);
         let id = self.insert(node);
         self.roots.push(id);
+        self.person_root_added(id, settings);
         // A target's input is kept from its first root, so that what its host was told outlives it.
         self.interaction.of_mut(settings.target);
         self.restyled.push(id);
@@ -1644,6 +1658,7 @@ impl Ui {
             self.changed_on(drawn_on);
         }
         self.roots.retain(|&root| root != id);
+        self.person_root_removed(id);
         self.forget_clock(id);
         self.free_subtree(id);
         self.forget(id);
@@ -2082,6 +2097,8 @@ impl Ui {
         self.asked = asked;
         // The size that the host gave is the one this frame lays out at.
         self.settle_size(t);
+        // A person's root shown for the first time counts its half second from this frame.
+        self.person_roots_framed(t);
         // Transitions move on to the clock; then styles: a style that changed lays its element
         // out again. The input's states follow what they made, a focus hidden or disabled dropped,
         // and are styled in turn.
@@ -2312,10 +2329,7 @@ impl Ui {
         if let Some(field) = node.field.as_mut()
             && let (Some(value), _) = field.commit(&node.element.kind)
         {
-            self.interaction.actions.push(crate::action::Action {
-                element: Some(id),
-                kind: crate::action::ActionKind::Committed(value),
-            });
+            self.queue(Some(id), crate::action::ActionKind::Committed(value));
         }
         self.free.push(id.index);
         self.removed_for_waits(id, &node);

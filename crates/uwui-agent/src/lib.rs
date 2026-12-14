@@ -3,6 +3,7 @@
 // it is not marked (ADR-0282).
 #![warn(clippy::exhaustive_enums)]
 
+mod consent;
 pub mod description;
 mod error;
 pub mod interface;
@@ -11,6 +12,7 @@ pub mod page;
 mod session;
 mod typed;
 
+pub use consent::{Admission, Agent, Author, Door, Proof};
 pub use error::AgentError;
 pub use message::{Fault, Frame, Limits, MAX_EXACT_INTEGER, Message, Reader, encode};
 /// The JSON that a message holds, which a family reads into its own types.
@@ -45,5 +47,7 @@ mod threads {
         send_and_sync::<ProgramSession>();
         send_and_sync::<ToolSession>();
         send_and_sync::<AgentError>();
+        send_and_sync::<Door>();
+        send_and_sync::<Author>();
     }
 }

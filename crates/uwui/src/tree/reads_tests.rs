@@ -1314,6 +1314,7 @@ fn draw(
             direction,
             modal: false,
             target: crate::host::TargetId::MAIN,
+            person: false,
         },
         |s| s,
     );

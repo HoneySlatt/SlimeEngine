@@ -47,6 +47,7 @@ fn settings() -> RootSettings {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: uwui::host::TargetId::MAIN,
+        person: false,
     }
 }
 

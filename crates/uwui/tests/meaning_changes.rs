@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use slime_input::{ButtonState, MouseButton};
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::agents::{Answer, Condition, Presence, State, Waited, Waits, answer};
 use uwui::host::{Person, TargetId, TargetSize};
 use uwui::style::{Dimension, Display, FlexDirection, StyleBuilder};
@@ -17,6 +17,9 @@ use uwui::tree::{
 };
 use uwui_agent::interface::{Reply, Request};
 use uwui_agent::page::Page;
+
+/// The number of the agent's session that the tests answer, as its carrier would give it.
+const AGENT: u64 = 7;
 
 /// An interface and the reader of its main target's meaning, as a screen reader of its window.
 struct Reading {
@@ -916,6 +919,7 @@ fn widgets_used_change_what_they_mean_and_keep_the_tree_whole() {
             ui.act(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
+                origin: Origin::Person,
             });
         }
         ui.frame(TargetId::MAIN);
@@ -934,6 +938,7 @@ fn widgets_used_change_what_they_mean_and_keep_the_tree_whole() {
     ui.act(Action {
         element: Some(light),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     });
     build(&mut ui);
     step(&mut ui, &mut held);
@@ -1200,7 +1205,7 @@ fn whole_answer(ui: &mut Ui, target: TargetId, condition: &Condition) -> Option<
             bytes: None,
         };
         let Ok(Answer::Reply(Reply::Elements { elements, next })) =
-            answer(ui, &request, Page::new(1, usize::MAX), || false)
+            answer(ui, &request, AGENT, Page::new(1, usize::MAX), || false)
         else {
             panic!("no page of elements");
         };

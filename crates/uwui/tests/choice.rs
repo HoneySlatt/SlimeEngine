@@ -7,7 +7,7 @@
 //! help; their meaning.
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
-use uwui::action::{Action, ActionKind, FieldValue};
+use uwui::action::{Action, ActionKind, FieldValue, Origin};
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
 use uwui::style::{Align, Dimension, FlexDirection};
@@ -44,6 +44,7 @@ impl Choice {
             direction: LayoutDirection::LeftToRight,
             modal: false,
             target: uwui::host::TargetId::MAIN,
+            person: false,
         };
         let root = ui.add_root("main", settings, |s| {
             s.direction(FlexDirection::Column)
@@ -246,6 +247,7 @@ fn an_agent_chooses_by_an_options_text_or_its_place() {
     choice.ui.act(Action {
         element: Some(choice.choice),
         kind: ActionKind::Press,
+        origin: Origin::Agent(1),
     });
     choice.ui.frame(TargetId::MAIN);
     let (_, options) = choice.list().expect("open");

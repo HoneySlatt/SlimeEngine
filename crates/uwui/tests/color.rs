@@ -6,7 +6,7 @@
 
 use slime_color::LinearColor;
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
-use uwui::action::{ActionKind, FieldValue};
+use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
 use uwui::style::{Align, Dimension, FlexDirection, StyleBuilder};
@@ -37,6 +37,7 @@ impl Well {
             direction: LayoutDirection::LeftToRight,
             modal: false,
             target: uwui::host::TargetId::MAIN,
+            person: false,
         };
         let root = ui.add_root("main", settings, |s| {
             s.direction(FlexDirection::Column)
@@ -435,6 +436,7 @@ fn the_open_picker_shows_the_color_that_the_program_gives_and_one_picker_opens_a
     well.ui.act(uwui::action::Action {
         element: Some(second),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     });
     well.ui.frame(TargetId::MAIN);
     assert!(well.ui.state(second).expect("there").expanded);

@@ -573,6 +573,37 @@ fn opened() -> (Listener, Token) {
     (listener, token)
 }
 
+/// Each connection welcomed has a session number of its own, its requests all carrying it, among
+/// those of every listener of the process: two listeners never give one number twice.
+#[test]
+fn each_session_is_numbered_once_in_the_process() {
+    let (first, token) = opened();
+    let (second, other_token) = opened();
+    let one = Client::connect(first.address(), &token, &agent(), &client()).expect("accepted");
+    let two = Client::connect(first.address(), &token, &agent(), &client()).expect("accepted");
+    let three =
+        Client::connect(second.address(), &other_token, &agent(), &client()).expect("accepted");
+    let mut numbers = Vec::new();
+    for (client, listener) in [
+        (&one, &first),
+        (&one, &first),
+        (&two, &first),
+        (&three, &second),
+    ] {
+        let pending = client.send(&Request::State).expect("sent");
+        let incoming = taken(listener);
+        numbers.push(incoming.session());
+        incoming.answer(Reply::Done);
+        pending.wait_for(Duration::from_secs(10)).expect("answered");
+    }
+    assert_eq!(numbers[0], numbers[1], "one connection, one number");
+    assert!(numbers[0] >= 1);
+    let mut distinct = vec![numbers[0], numbers[2], numbers[3]];
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert_eq!(distinct.len(), 3, "{numbers:?}");
+}
+
 #[test]
 fn two_requests_of_a_connection_are_answered_out_of_their_order() {
     let (listener, token) = opened();

@@ -521,9 +521,13 @@ impl Ui {
     }
 
     /// What a wait on elements reads of `id`, whether drawn or not: none for an element that is
-    /// gone or means nothing. It allocates only a tab's name with its count.
+    /// gone, means nothing, or is the person's alone ([`Ui::is_persons`]). It allocates only a
+    /// tab's name with its count.
     #[cfg(feature = "agents")]
     pub(crate) fn wait_view(&self, id: ElementId) -> Option<WaitView<'_>> {
+        if self.is_persons(id) {
+            return None;
+        }
         let node = self.node(id)?;
         let role = self.role_of(node);
         (role != Role::GenericContainer).then(|| WaitView {

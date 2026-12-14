@@ -7,6 +7,9 @@ use crate::text::Fonts;
 use crate::tree::{Element, Layer, MEANING_READERS, Place, Role, RootSettings};
 use slime_input::{ButtonState, MouseButton};
 
+/// The number of the agent's session that the tests answer, as its carrier would give it.
+const AGENT: u64 = 7;
+
 /// A wait that reads the interface as it stands: no elements seen.
 trait Ask {
     fn ask(&mut self, ui: &mut Ui, target: TargetId, condition: Condition)
@@ -724,7 +727,7 @@ fn states_that_hold_a_popup_and_a_name_whatever_its_case_are_matched_as_elements
     };
     let page = Page::new(1, usize::MAX);
     let Ok(Answer::Reply(Reply::Elements { elements, .. })) =
-        answer(&mut ui, &request, page, || false)
+        answer(&mut ui, &request, AGENT, page, || false)
     else {
         panic!("no elements");
     };

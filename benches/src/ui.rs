@@ -612,6 +612,7 @@ const SCREEN: RootSettings = RootSettings {
     direction: LayoutDirection::LeftToRight,
     modal: false,
     target: TargetId::MAIN,
+    person: false,
 };
 
 /// Gives `ui`'s main target 1920 × 1080 pixels at scale 1, as its host would.

@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use slime_input::{ButtonState, CursorShape, MouseButton, Pointer, PointerId};
-use uwui::action::{Action, ActionKind};
+use uwui::action::{Action, ActionKind, Origin};
 use uwui::host::TargetSize;
 use uwui::host::{Answer, Event, Input, InputMethod, Outputs, Person, TargetId};
 use uwui::style::{Dimension, FlexDirection, StyleBuilder};
@@ -42,6 +42,7 @@ fn interface() -> (Ui, [ElementId; 5]) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s.direction(FlexDirection::Column));
     let mut ids = Vec::new();
@@ -88,6 +89,7 @@ fn a_resume_reaches_the_programs_queue_alone_and_from_its_host_alone() {
             kind: ActionKind::Resumed {
                 suspended: eight_hours
             },
+            origin: Origin::Person,
         }]
     );
     // The interface changes nothing: its focus stays, and it asks for no frame.
@@ -99,6 +101,7 @@ fn a_resume_reaches_the_programs_queue_alone_and_from_its_host_alone() {
         kind: ActionKind::Resumed {
             suspended: eight_hours,
         },
+        origin: Origin::Person,
     });
     assert_eq!(ui.take_actions(), []);
 }

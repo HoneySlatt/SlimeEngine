@@ -23,6 +23,7 @@ fn ui() -> (Ui, ElementId) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: uwui::host::TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     (ui, root)

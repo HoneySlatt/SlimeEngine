@@ -6,7 +6,7 @@ use slime_input::{Key, KeyEvent, NamedKey};
 
 use super::{ElementId, ElementState, ItemMark, Kind, LayoutDirection, Ui};
 use crate::Rect;
-use crate::action::{Action, ActionKind, FieldValue};
+use crate::action::{ActionKind, FieldValue};
 use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
 use crate::host::TargetId;
 use crate::style::{Dimension, Icons};
@@ -455,10 +455,7 @@ impl Ui {
         self.mark_chosen(bar);
         if segments {
             for kind in [ActionKind::Changed, ActionKind::Committed] {
-                self.interaction.actions.push(Action {
-                    element: Some(bar),
-                    kind: kind(FieldValue::Chosen(place)),
-                });
+                self.queue(Some(bar), kind(FieldValue::Chosen(place)));
             }
         } else if let Some(owner) = owner {
             self.ask_build(owner);
@@ -710,17 +707,11 @@ impl Ui {
         let value = FieldValue::Number(f64::from(share));
         if share != given {
             self.interaction.of_mut(t).splitting = Some(share);
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Changed(value.clone()),
-            });
+            self.queue(Some(id), ActionKind::Changed(value.clone()));
         }
         if commit {
             self.interaction.of_mut(t).splitting = None;
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Committed(value),
-            });
+            self.queue(Some(id), ActionKind::Committed(value));
         }
         true
     }
@@ -838,10 +829,7 @@ impl Ui {
         self.change_state(id, |state| state.checked = checked);
         self.mark_paint(id);
         for kind in [ActionKind::Changed, ActionKind::Committed] {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: kind(FieldValue::Checked(checked)),
-            });
+            self.queue(Some(id), kind(FieldValue::Checked(checked)));
         }
     }
 
@@ -864,16 +852,10 @@ impl Ui {
         if changed {
             self.mark_paint(id);
             self.mark_meaning(id);
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Changed(FieldValue::Number(value)),
-            });
+            self.queue(Some(id), ActionKind::Changed(FieldValue::Number(value)));
         }
         if commit {
-            self.interaction.actions.push(Action {
-                element: Some(id),
-                kind: ActionKind::Committed(FieldValue::Number(value)),
-            });
+            self.queue(Some(id), ActionKind::Committed(FieldValue::Number(value)));
         }
         true
     }

@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
-use uwui::action::{Action, ActionKind, FieldValue};
+use uwui::action::{Action, ActionKind, FieldValue, Origin};
 use uwui::display::Primitive;
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
@@ -50,6 +50,7 @@ fn interface() -> (Ui, ElementId) {
         direction: LayoutDirection::LeftToRight,
         modal: false,
         target: uwui::host::TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     (ui, root)
@@ -122,6 +123,7 @@ fn a_button_that_toggles_stays_pressed_and_tells_the_program() {
     ui.act(Action {
         element: Some(snap),
         kind: ActionKind::Press,
+        origin: Origin::Person,
     });
     assert_eq!(values(&mut ui), ["changed true", "committed true"]);
     // The program gives `false` again, as before: the user's state stays; `true`, then `false`,
@@ -392,6 +394,7 @@ fn from_right_to_left_a_fields_prefix_and_marks_stand_at_its_right_and_left() {
         direction: LayoutDirection::RightToLeft,
         modal: false,
         target: uwui::host::TargetId::MAIN,
+        person: false,
     };
     let root = ui.add_root("main", settings, |s| s);
     let mut ids = Vec::new();
@@ -581,6 +584,7 @@ fn a_sections_header_holds_its_box_at_its_end_whose_presses_do_not_fold_it() {
             direction,
             modal: false,
             target: uwui::host::TargetId::MAIN,
+            person: false,
         };
         let root = ui.add_root("main", settings, |s| s);
         let mut ids = (None, None);
@@ -693,6 +697,7 @@ fn a_sections_title_keeps_beside_its_mark_and_leaves_the_room_of_its_headers_box
             direction,
             modal: false,
             target: uwui::host::TargetId::MAIN,
+            person: false,
         };
         let root = ui.add_root("main", settings, |s| s);
         let build = |ui: &mut Ui, revision: u64, button: Option<f32>| {

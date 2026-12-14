@@ -13,7 +13,7 @@ use super::field::DRAG_THRESHOLD;
 use super::meaning::Mark;
 use super::{ElementId, ElementState, Kind, LayoutDirection, Node, Place, Ui};
 use crate::DocumentErrors;
-use crate::action::{Action, ActionKind, Intent, SurfaceInput};
+use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
 use crate::host::TargetId;
 use crate::shortcuts::{self, Binding, Platform, Shortcuts};
 use crate::style::Display;
@@ -51,6 +51,9 @@ pub(super) struct Interaction {
     removed: Vec<TargetId>,
     /// The actions that the program has not taken yet.
     pub(super) actions: Vec<Action>,
+    /// Who does what the interface does now: the person, but while an agent's action or answer
+    /// runs ([`Ui::as_origin`]).
+    pub(super) origin: Origin,
     /// The shortcuts, in the order of their tables.
     bindings: Vec<Binding>,
     /// The platform whose ways the keys follow.
@@ -276,10 +279,10 @@ impl Ui {
         if let Some((surface, _)) = self.interaction.of(t).surface {
             let at = self.on_surface(surface, [x, y]);
             self.interaction.of_mut(t).surface_at = at;
-            self.interaction.actions.push(Action {
-                element: Some(surface),
-                kind: ActionKind::Surface(SurfaceInput::Moved { at }),
-            });
+            self.queue(
+                Some(surface),
+                ActionKind::Surface(SurfaceInput::Moved { at }),
+            );
         }
         let hovered = self.interaction.of(t).hovered;
         if let Some(held) = self.interaction.of(t).bar {
@@ -433,12 +436,12 @@ impl Ui {
                 self.interaction.of_mut(t).held.push(button);
                 let element = self.element_at(t, x, y);
                 let scale = element.map_or(1.0, |id| self.scale_of(id));
-                self.interaction.actions.push(Action {
+                self.queue(
                     element,
-                    kind: ActionKind::ContextMenu {
+                    ActionKind::ContextMenu {
                         at: [x / scale, y / scale],
                     },
-                });
+                );
                 true
             }
             ButtonState::Pressed => {
@@ -477,6 +480,11 @@ impl Ui {
                     }
                     return taken;
                 };
+                // A press on a person's root that takes no action yet is taken, and acts at no
+                // release: it was meant for what stood there before.
+                if !self.takes_action(target, self.interaction.origin) {
+                    return true;
+                }
                 self.interaction.of_mut(t).captured = Some(target);
                 let [x, y] = self.interaction.of(t).pointer.unwrap_or_default();
                 // A floating panel's bar or corner, held, moves or sizes it.
@@ -539,13 +547,13 @@ impl Ui {
                 if let Some(dragging) = self.dragging_on(t) {
                     self.interaction.of_mut(t).drag = None;
                     if let Some(target) = dragging.target {
-                        self.interaction.actions.push(Action {
-                            element: Some(target),
-                            kind: ActionKind::Dropped {
+                        self.queue(
+                            Some(target),
+                            ActionKind::Dropped {
                                 source: dragging.source,
                                 at: dragging.at,
                             },
-                        });
+                        );
                     }
                     return true;
                 }
@@ -572,6 +580,7 @@ impl Ui {
                     self.perform(Action {
                         element: Some(captured),
                         kind: ActionKind::Press,
+                        origin: self.interaction.origin,
                     });
                 }
                 true
@@ -588,10 +597,10 @@ impl Ui {
         };
         if let (Some(surface), Some(pointer)) = (surface, self.interaction.of(t).pointer) {
             let at = self.on_surface(surface, pointer);
-            self.interaction.actions.push(Action {
-                element: Some(surface),
-                kind: ActionKind::Surface(SurfaceInput::Wheel { delta, at }),
-            });
+            self.queue(
+                Some(surface),
+                ActionKind::Surface(SurfaceInput::Wheel { delta, at }),
+            );
             return true;
         }
         let Some(target) =
@@ -672,13 +681,13 @@ impl Ui {
         if !draggable || !takes || !self.in_scope(source) || !self.in_scope(target) {
             return false;
         }
-        self.interaction.actions.push(Action {
-            element: Some(target),
-            kind: ActionKind::Dropped {
+        self.queue(
+            Some(target),
+            ActionKind::Dropped {
                 source,
                 at: at.clamp(0.0, 1.0),
             },
-        });
+        );
         true
     }
 
@@ -800,10 +809,7 @@ impl Ui {
                 (surface, SurfaceInput::Released { button, at })
             }
         };
-        self.interaction.actions.push(Action {
-            element: Some(input.0),
-            kind: ActionKind::Surface(input.1),
-        });
+        self.queue(Some(input.0), ActionKind::Surface(input.1));
         true
     }
 
@@ -839,12 +845,12 @@ impl Ui {
             let rtl = self.root_settings(focus).map(|root| root.direction)
                 == Some(super::LayoutDirection::RightToLeft);
             let x = if rtl { rect.x + rect.width } else { rect.x };
-            self.interaction.actions.push(Action {
-                element: Some(focus),
-                kind: ActionKind::ContextMenu {
+            self.queue(
+                Some(focus),
+                ActionKind::ContextMenu {
                     at: [x / scale, (rect.y + rect.height) / scale],
                 },
-            });
+            );
             return true;
         }
         // F10 reaches the bar of menus.
@@ -897,6 +903,7 @@ impl Ui {
             self.act(Action {
                 element,
                 kind: ActionKind::Command(command),
+                origin: self.interaction.origin,
             });
             return true;
         }
@@ -928,16 +935,14 @@ impl Ui {
                     _ => false,
                 };
                 if queued {
-                    self.interaction.actions.push(Action {
-                        element: None,
-                        kind: ActionKind::Intent(intent),
-                    });
+                    self.queue(None, ActionKind::Intent(intent));
                 }
                 return modal;
             }
             _ => self.act(Action {
                 element: focus,
                 kind: ActionKind::Intent(intent),
+                origin: self.interaction.origin,
             }),
         }
         focus.is_some() || self.interaction.of(t).focus.is_some() || modal
@@ -1081,11 +1086,15 @@ impl Ui {
     /// changes and commits reach the queue. A press of what is not such a button, or of what
     /// names nothing, is left out, as is a resume, which its host alone tells
     /// ([`Ui::resumed`]). An action acts on the target of its element, or on the active
-    /// target without one ([`Ui::active_target`]): an intent moves that target's focus.
+    /// target without one ([`Ui::active_target`]): an intent moves that target's focus. Every
+    /// action that it queues carries `action.origin`; an agent's ([`Origin::Agent`]) acts on no
+    /// element of a person's root, moves no focus into one nor takes one from it, and a person's
+    /// press there acts only once its half second has passed
+    /// ([`RootSettings::person`](super::RootSettings::person)).
     pub fn act(&mut self, action: Action) {
         let t = self.action_target(&action);
         self.interaction.of_mut(t).by_pointer = false;
-        self.perform(action);
+        self.as_origin(action.origin, |ui| ui.perform(action));
     }
 
     /// The target that `action` acts on: its element's, or the active one without one.
@@ -1102,10 +1111,10 @@ impl Ui {
         let t = self.action_target(&action);
         match action.kind {
             ActionKind::Press => {
-                let Some(id) = action
-                    .element
-                    .filter(|&id| self.pressable(id) && self.in_scope(id))
-                else {
+                let origin = self.interaction.origin;
+                let Some(id) = action.element.filter(|&id| {
+                    self.pressable(id) && self.in_scope(id) && self.takes_action(id, origin)
+                }) else {
                     return;
                 };
                 // A button of a window's frame asks the platform; one of a notification gives its
@@ -1126,7 +1135,7 @@ impl Ui {
                     Some(Kind::MenuItem { .. }) => self.press_menu_item(id),
                     Some(Kind::Choice { .. }) => self.press_choice(id),
                     Some(Kind::ColorWell { .. }) => self.press_well(id),
-                    _ => self.interaction.actions.push(action),
+                    _ => self.queue(action.element, action.kind),
                 }
             }
             ActionKind::Intent(Intent::Accept) => {
@@ -1139,11 +1148,9 @@ impl Ui {
                     Some(id) if self.pressable(id) => self.perform(Action {
                         element: focus,
                         kind: ActionKind::Press,
+                        origin: action.origin,
                     }),
-                    _ => self.interaction.actions.push(Action {
-                        element: focus,
-                        kind: ActionKind::Intent(Intent::Accept),
-                    }),
+                    _ => self.queue(focus, ActionKind::Intent(Intent::Accept)),
                 }
             }
             // Cancel closes the top layer that closes as the user leaves it, as Escape does.
@@ -1157,7 +1164,7 @@ impl Ui {
             | ActionKind::Dropped { .. }
             | ActionKind::Surface(_)
             | ActionKind::ClipboardText { .. } => {
-                self.interaction.actions.push(action);
+                self.queue(action.element, action.kind);
             }
             // An agent places a floating layer as the pointer would, at a place of finite numbers
             // and of a size above nothing.
@@ -1171,7 +1178,7 @@ impl Ui {
                     return;
                 };
                 self.set_layer_place(root, Place::Floating { over, origin, size });
-                self.interaction.actions.push(action);
+                self.queue(action.element, action.kind);
             }
             ActionKind::Intent(intent) => self.move_focus(t, intent),
             // The host's alone ([`Ui::resumed`]): nothing that a person or an agent does.
@@ -1232,7 +1239,19 @@ impl Ui {
     /// for an element of another target.
     pub(super) fn focus_on(&mut self, t: TargetId, id: Option<ElementId>) {
         if let Some(id) = id
-            && (!self.focusable(id) || !self.in_scope(id) || self.target_of(id) != Some(t))
+            && (!self.focusable(id)
+                || !self.in_scope(id)
+                || self.target_of(id) != Some(t)
+                || !self.agent_reaches(id))
+        {
+            return;
+        }
+        // An agent never takes the focus from a person's root.
+        if self
+            .interaction
+            .of(t)
+            .focus
+            .is_some_and(|focus| !self.agent_reaches(focus))
         {
             return;
         }
@@ -1240,7 +1259,8 @@ impl Ui {
             // A field that the focus leaves commits what the user typed; its caret goes, and its
             // input ends.
             if Some(before) != id && self.node(before).is_some_and(|node| node.field.is_some()) {
-                self.commit(before);
+                // What a field holds uncommitted the person typed: an agent's value commits at once.
+                self.as_origin(Origin::Person, |ui| ui.commit(before));
                 self.mark_paint(before);
                 self.interaction.of_mut(t).told.field_left();
                 self.drop_field_reads(t);
@@ -1660,18 +1680,27 @@ impl Ui {
             },
             None => match focus.and_then(|focus| self.root_of(focus)) {
                 Some(root) => vec![root],
-                // The window's frame is never reached by the keys.
-                None => self
-                    .roots_on(t)
-                    .into_iter()
-                    .rev()
-                    .filter(|&root| !self.window_frames.holds(root))
-                    .collect(),
+                // The window's frame is never reached by the keys; the person's roots, the mark,
+                // after the program's, so that Tab enters the program first.
+                None => {
+                    let (person, program): (Vec<ElementId>, Vec<ElementId>) = self
+                        .roots_on(t)
+                        .into_iter()
+                        .rev()
+                        .filter(|&root| !self.window_frames.holds(root))
+                        .partition(|&root| self.is_persons(root));
+                    program.into_iter().chain(person).collect()
+                }
             },
         };
+        // An agent moves the focus among what it reaches: never into a person's root.
         let Some(candidates) = scopes
             .into_iter()
-            .map(|root| self.focusables(root))
+            .map(|root| {
+                let mut found = self.focusables(root);
+                found.retain(|&id| self.agent_reaches(id));
+                found
+            })
             .find(|found| !found.is_empty())
         else {
             return;
@@ -1835,6 +1864,23 @@ impl Ui {
         let Some(t) = self.target_of(root) else {
             return;
         };
+        // A modal root of the program's, opened while the person is asked, waits below the
+        // person's: the person's keeps the focus, and gives none back as it closes.
+        if !self.is_persons(root) {
+            let persons = self
+                .interaction
+                .of(t)
+                .modals
+                .iter()
+                .position(|&(modal, _)| self.is_persons(modal));
+            if let Some(at) = persons {
+                let modals = &mut self.interaction.of_mut(t).modals;
+                let before = modals[at].1.take();
+                modals.insert(at, (root, before));
+                self.meaning_whole_on(t);
+                return;
+            }
+        }
         let before = self.interaction.of(t).focus;
         self.focus_on(t, None);
         self.interaction.of_mut(t).modals.push((root, before));
@@ -1923,6 +1969,8 @@ impl Ui {
         // At another scale, every length and primitive of theirs is made again.
         let rescaled = self.laid_out_size(from).scale() != self.laid_out_size(to).scale();
         for &root in group {
+            // A person's root counts its half second again from its first frame there.
+            self.person_root_unshown(root);
             // Its elements leave the old target's readers for waits, which no other mark tells.
             self.mark_below_on(root, from, Mark::Left);
             if let Some(settings) = self.node_mut(root).and_then(|node| node.root.as_mut()) {
@@ -1979,6 +2027,7 @@ impl Ui {
             .min()
             .unwrap_or(self.roots.len());
         self.roots.splice(at..at, group.iter().copied());
+        self.keep_person_roots_on_top();
         self.top_changed_on(to);
     }
 
@@ -2024,10 +2073,10 @@ impl Ui {
             let at = self.interaction.of(from).surface_at;
             self.interaction.of_mut(from).surface = None;
             for button in buttons {
-                self.interaction.actions.push(Action {
-                    element: Some(element),
-                    kind: ActionKind::Surface(SurfaceInput::Released { button, at }),
-                });
+                self.queue(
+                    Some(element),
+                    ActionKind::Surface(SurfaceInput::Released { button, at }),
+                );
             }
         }
         if let Some(hovered) = hovered.filter(|&id| inside(self, id)) {
@@ -2047,7 +2096,8 @@ impl Ui {
 
     /// Keeps `t`'s input's states true to the tree, as its frame begins and its styles are made:
     /// a focus that its element can no longer hold is dropped, the top modal root takes the focus
-    /// when nothing of its own holds it, and the hover follows what moved under the pointer.
+    /// when nothing of its own holds it, but a person's, and the hover follows what moved under
+    /// the pointer.
     pub(super) fn settle_input(&mut self, t: TargetId) {
         if !self.interaction.knows(t) {
             return;
@@ -2057,7 +2107,11 @@ impl Ui {
         {
             self.focus_on(t, None);
         }
-        if let Some(&(modal, _)) = self.interaction.of(t).modals.last() {
+        // A person's modal root, a prompt, gives none of its buttons the focus by itself: a key
+        // pressed as it shows answers nothing.
+        if let Some(&(modal, _)) = self.interaction.of(t).modals.last()
+            && !self.is_persons(modal)
+        {
             let inside = self
                 .interaction
                 .of(t)
