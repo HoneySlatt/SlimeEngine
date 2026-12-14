@@ -4471,6 +4471,38 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
   attached agent's `Accept` leaves the prompt as it is; a grant lets an agent in again in a new
   run; CI is green.
 - **Measured.** `interface/wait` with the mark shown, against without.
+- **Result.** Done on 2026-12-14 ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)):
+  - `uwui-channel`'s listener takes an optional token, a door and the person's grants: a hello
+    without the token or a grant waits, keeping its place among those that wait and those served,
+    while the program asks the person about the oldest (`Listener::asked`), one at a time; the
+    person allows it this time or always (`Listener::allow`), or refuses it for the run
+    (`Listener::refuse`); a hello whose tool leaves takes its question away. *Always* draws a grant,
+    which the program keeps hashed by BLAKE3 with the executable that the system named, in a KDL
+    document of its state (`Grants`), and the tool whole (`Keys`). `Listener::attached` names the
+    agents for the mark, but the tool that started the program driving it for the person;
+    `detach` and `forget` are the mark's. `Client::attach` attaches with a grant or none.
+  - The engine's host listens as `UWUI_AGENTS=listen` or `Context::listen_for_agents` asks, the
+    editor's `file.listen_for_agents` among them; it shows the prompt and the mark on the
+    presentation's interface, gives the listener the person's answers, which uwui keeps from the
+    program (`Ui::take_person_actions`), asks for the person's attention, and refuses an agent's
+    keys and captures while the prompt shows. A run without a window asks no one. The prompt's
+    buttons go *Refuse*, *Allow this time*, *Always allow this agent*, disabled during its half
+    second, `Ui::next_frame_due` asking for the frame that enables them.
+  - `slime-mcp`'s `list_programs` and `attach_program`; `stop_game` detaches; the server never
+    attaches again by itself, and keeps its agents' grants.
+  - Tested: the listener's asks, answers, grants, refusals for the run, one question at a time, a
+    tool that leaves, the bounds, the mark's list; the grants' documents, their hash, executable,
+    later version and bounds; the engine's prompt and mark answered through the host's events, an
+    agent's key and `Accept` refused meanwhile; the run without a window. The card, by
+    `slime-mcp`'s `attach` test in a headless Yuna: the person allows an agent, refuses a second
+    while the first one's `accept` leaves the prompt as it is, and grants the first always, which
+    lets it in again once the example runs again. The person answers there by the seat's keys,
+    not a click, which no test can place ([`debt.md`](debt.md)).
+  - Measured ([`measurements.md`](measurements.md#m6d9a3a2c2a-attaching-to-the-engines-programs)):
+    a wait's check costs the same with the mark shown, 0.7 µs.
+  - Left for later ([`debt.md`](debt.md)): the mark in a capture of the engine's whole window, and
+    uwui's desktop host, at M6d.9a3a2c2b; an agent may run the editor's operation that listens,
+    until M6d.9b; `uwui-channel`'s own writer and reader of versions.
 
 ### M6d.9a3a2c2b — uwui's desktop host serves agents
 

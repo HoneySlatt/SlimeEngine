@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 use slime_editor::{Hierarchy, InterfaceFrame, Offscreen};
 use slime_gfx::Gpu;
 use slime_world::{Name, World};
+use uwui::agents::consent::{Attached, Mark};
 use uwui::agents::{Condition, Presence, Waited, Waits};
 use uwui::host::{Person, TargetId, TargetSize};
 use uwui::look::{self, Colors, Density};
 use uwui::style::{Dimension, FlexDirection};
 use uwui::text::Fonts;
 use uwui::tree::{Role, RootSettings, Ui};
+use uwui_agent::{Agent, Named};
 
 use crate::allocations::counted;
 use crate::measure::{Context, Row, timed};
@@ -228,6 +230,52 @@ fn waits_read(
     checked(ui, world, "an entity renamed")?;
     ui.scroll_to(list, [0.0, 22.0]);
     checked(ui, world, "a frame scrolled by a row")?;
+    // The check after a pointer's move, timed without a person's root, then with the agents' mark
+    // shown, which makes each element that a wait reads walk up to its root (`Ui::is_persons`)
+    // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    let mut timed_checks = |ui: &mut Ui| -> Result<(Vec<Duration>, usize), String> {
+        let mut checks = Vec::with_capacity(RUNS);
+        let mut visited = 0;
+        for _ in 0..RUNS {
+            move_pointer(ui);
+            frame(ui, world);
+            let start = Instant::now();
+            let check = waits.check(ui, TargetId::MAIN);
+            checks.push(start.elapsed());
+            if !check.met.is_empty() {
+                return Err("a wait met after a pointer's move".to_owned());
+            }
+            visited = check.visited;
+        }
+        Ok((checks, visited))
+    };
+    let (without, _) = timed_checks(ui)?;
+    let mut mark = Mark::new();
+    let attached = Attached {
+        agent: Agent {
+            agent: Named::new("an agent", "1"),
+            client: Named::new("an MCP server", "1"),
+            executable: Some("/usr/bin/an-mcp-server".to_owned()),
+            session: 1,
+        },
+        granted: false,
+    };
+    mark.show(ui, TargetId::MAIN, &[attached]);
+    let (with, visited) = timed_checks(ui)?;
+    mark.show(ui, TargetId::MAIN, &[]);
+    rows.extend(Row::times(
+        "the waits' check after a pointer's move to another row",
+        &without,
+    ));
+    rows.extend(Row::times(
+        "the waits' check after a pointer's move to another row, the agents' mark shown",
+        &with,
+    ));
+    rows.push(Row::count(
+        "elements that the waits read after a pointer's move to another row, the agents' mark \
+         shown",
+        visited,
+    ));
     waits.clear(Some(ui));
     Ok(rows)
 }

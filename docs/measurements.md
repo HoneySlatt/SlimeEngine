@@ -5774,3 +5774,22 @@ Every job stays within its limit of 20 minutes, `check (headless)` and `composit
 closest, at 18 min 30 s and 18 min 34 s. In `windows (host)`, the bar's test took 6.1 s, each
 search for the bar's buttons sending the example one hit test for each pixel of the bar's width;
 the job's tests took 242 s.
+
+## M6d.9a3a2c2a, attaching to the engine's programs
+
+On 2026-12-14, on a Steam Deck (an AMD Custom APU 0932, 4 cores and 8 threads, 14 GiB), in a release
+build, `editor.hierarchy.100k`'s two waits held on the hierarchy of 100 000 entities, checked after a
+pointer's move to another row, 15 times without a person's root, then 15 times with the agents'
+mark shown, a person's root that makes each element that a wait reads walk up to its root
+(`Ui::is_persons`). **The run was disturbed**: a review ran on the machine meanwhile, the load
+average over one minute at 4.2 as it ended.
+
+| The waits' check after a pointer's move | Median | 90th percentile | Elements read |
+|---|---|---|---|
+| Without a person's root | 0.7 µs | 0.7 µs | 2 |
+| The agents' mark shown | 0.7 µs | 0.9 µs | 2 |
+
+The mark costs a wait nothing measurable: a check reads the elements that changed alone, two
+here, and each walks up a tree of a few levels. The counters, the elements read and the check's
+allocations, are checked by CI (`benches/counters.txt`).
+
