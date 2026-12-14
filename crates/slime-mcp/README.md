@@ -238,7 +238,13 @@ world the count that the press changed, captures the button and finds it at a pi
 the example's code wrote the button's and the bar's own styles, moves the
 focus, opens and closes the dialog, gives the bar's field of text a value, which the example reads
 as committed, and sees a field of numbers refuse a text that reads as no number; it needs what
-`tests/views.rs` needs, and runs beside it. `tests/widgets.rs` starts the `widgets` example and
+`tests/views.rs` needs, and runs beside it. `tests/attach.rs` starts the `interface` example
+listening for agents, as a person would, and attaches to it through `list_programs` and
+`attach_program`: the person, by the keys through a headless Yuna's seat
+(`SLIME_COMPOSITOR_INPUT`), allows one agent, refuses another while the first one's `accept`
+leaves the prompt as it is, then grants the first always, which lets it in again once the example
+runs again; once the example ends, the server attaches to nothing by itself; `scripts/check.sh`
+runs it. `tests/widgets.rs` starts the `widgets` example and
 uses each widget of a panel through its actions: it unchecks a check box and gives a slider a
 value, which the example tells in its bar, opens a folded section, moves the handle between two
 panels, scrolls the list of entities and chooses a tab, then uses the rich widgets, the menus, the

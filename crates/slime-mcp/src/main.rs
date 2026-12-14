@@ -891,10 +891,11 @@ impl Server {
     }
 
     #[tool(
-        description = "Lists the programs of the user's that listen for agents: those whose person \
-                       turned it on (`UWUI_AGENTS=listen`, or the editor's File > Listen for \
-                       agents), each its name, its process and where it listens, which \
-                       `attach_program` takes."
+        description = "Lists the programs of the user's that listen for agents, each its name, its \
+                       process and where it listens, which `attach_program` takes. A program \
+                       attaches an agent once its person turned listening on (`UWUI_AGENTS=listen`, \
+                       or the editor's File > Listen for agents); one that a tool started listens \
+                       to that tool alone, and refuses."
     )]
     async fn list_programs(&self) -> Result<CallToolResult, McpError> {
         tokio::task::spawn_blocking(programs)

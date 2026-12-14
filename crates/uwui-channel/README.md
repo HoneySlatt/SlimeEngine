@@ -45,16 +45,20 @@ tool connects to none (`docs/debt.md`).
   (`AGENTS_ENV_VAR`, `UWUI_AGENTS=listen`, or a command of the program), its door asking
   (`uwui_agent::Door::asking`). A hello without the token or a grant waits, and keeps its place
   among the 16 that wait and the 8 served, while the program asks the person about the oldest
-  (`Listener::asked`), one at a time; the person allows it this time or always
+  (`Listener::asked`), one at a time: hellos that wait take places of those served, so that
+  many of them refuse even the token's tool until the person answers. The person allows it this
+  time or always
   (`Listener::allow`), or refuses it (`Listener::refuse`), which refuses that agent and client for
-  the rest of the run. A hello whose tool leaves takes its question away. *Always* draws a grant
+  the rest of the run, its other hellos that wait included. A hello whose tool leaves takes its
+  question away. *Always* draws a grant
   of 128 bits, which the welcome gives the tool and the program keeps hashed by BLAKE3 with the
   executable that the system named (`Grants`): a later hello that gives it, from that executable,
   is welcomed without a question. The tool keeps the grant whole (`Keys`). Both are KDL documents,
   `version 1`, written whole, of mode 0600 on Unix; the host says where they lie.
 - **The mark.** `Listener::attached` gives the agents attached that the mark names, all but the
   tool that started the program driving it for the person, its agent and client of one name;
-  `Listener::attachments` changes as one attaches or detaches. The person detaches an agent
+  `Listener::attachments` changes as one attaches or detaches. While the program shows no mark
+  (`Listener::set_marked`), a grant lets no agent in: its hello waits for the person. The person detaches an agent
   (`Listener::detach`), or detaches it and forgets its grant (`Listener::forget`). Every attach,
   answer and detach is logged.
 - **The session.** JSON-RPC 2.0 a message a line, as `uwui-agent` writes it: the hello, then
@@ -99,7 +103,8 @@ tool connects to none (`docs/debt.md`).
   an event for those subscribed; `Incoming::session` numbers the session that a request came on,
   from 1, which names its agent (`uwui::action::Origin::Agent`).
 - `Listener::asked`, `Listener::allow`, `Listener::refuse`, `Listener::attached`,
-  `Listener::detach`, `Listener::forget`, `Listener::set_asks`: the person's consent.
+  `Listener::detach`, `Listener::forget`, `Listener::set_asks`, `Listener::set_marked`: the
+  person's consent.
 - `launch(&mut command, timeout)` starts a program with a new token and waits for it to say where
   it listens; `Client::connect(&address, &token, &agent, &client)` connects;
   `Client::attach(&address, grant, &agent, &client, notify)` attaches to a program that a tool did

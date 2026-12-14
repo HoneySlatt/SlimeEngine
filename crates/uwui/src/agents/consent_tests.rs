@@ -194,6 +194,15 @@ fn the_prompt_names_the_agent_its_client_and_the_executable() {
         text(&ui, "executable"),
         "Program that connected: unknown to the system"
     );
+    // A grant is bound to the executable: without one, *Always* is not offered.
+    assert!(
+        ui.element_by_path("agents-prompt/panel/buttons/allow-always")
+            .is_none()
+    );
+    assert!(
+        ui.element_by_path("agents-prompt/panel/buttons/allow-once")
+            .is_some()
+    );
 }
 
 /// No agent lists, finds, waits on, captures, styles or acts on the prompt, by an element, an

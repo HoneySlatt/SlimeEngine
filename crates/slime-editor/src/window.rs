@@ -74,7 +74,7 @@ pub(crate) const MENUS: &[(&str, &[Entry])] = &[
             Entry::Recent,
             Entry::Operation("file.save"),
             Entry::Separator,
-            Entry::Operation("file.listen_for_agents"),
+            Entry::Operation(operation::LISTEN_FOR_AGENTS),
             Entry::Separator,
             Entry::Operation("file.quit"),
         ],
@@ -729,6 +729,21 @@ impl Model {
                 _ => {}
             }
         }
+        // Listening for agents is the person's alone: an agent's command or press of it does
+        // nothing.
+        if action.origin.is_agent() {
+            let listens = match (&action.kind, action.element) {
+                (ActionKind::Command(name), _) => name == operation::LISTEN_FOR_AGENTS,
+                (ActionKind::Press, Some(id)) => self.items.iter().any(|(each, item)| {
+                    *each == id
+                        && matches!(item, Item::Run(name, _) if *name == operation::LISTEN_FOR_AGENTS)
+                }),
+                _ => false,
+            };
+            if listens {
+                return None;
+            }
+        }
         match (&action.kind, action.element) {
             (ActionKind::ClipboardText { text, .. }, None) => Some(self.paste(text.clone())),
             // A prefab chosen in the palette, by its asset ID.
@@ -838,7 +853,9 @@ impl Model {
                         let mark = match (name, shading(name)) {
                             ("view.wireframe", _) => ItemMark::Check(pane.wireframe),
                             ("view.split", _) => ItemMark::Check(self.panes.len() > 1),
-                            ("file.listen_for_agents", _) => ItemMark::Check(self.agents_listening),
+                            (operation::LISTEN_FOR_AGENTS, _) => {
+                                ItemMark::Check(self.agents_listening)
+                            }
                             ("view.keys_default", _) => ItemMark::Check(!self.blender),
                             ("edit.handles_move", _) => ItemMark::Check(self.tool == Tool::Move),
                             ("edit.handles_turn", _) => ItemMark::Check(self.tool == Tool::Turn),
@@ -1226,7 +1243,7 @@ impl Model {
                     pane.wireframe = !pane.wireframe;
                 }
                 "view.split" => self.split(),
-                "file.listen_for_agents" => {
+                operation::LISTEN_FOR_AGENTS => {
                     self.agents_wanted = Some(!self.agents_listening);
                 }
                 "view.move_panel" => {

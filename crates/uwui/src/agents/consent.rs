@@ -43,13 +43,15 @@ pub enum Consent {
 /// The prompt that asks the person whether an agent may drive the program: a person's root,
 /// modal on its target, that names the agent and its client as they name themselves and the
 /// executable that the system names, with *Refuse*, *Allow this time* and *Always allow this
-/// agent*, in that order. No button holds the focus as it opens, and none acts in the half second
+/// agent*, in that order, the last only where the system names the executable, which a grant is
+/// bound to. No button holds the focus as it opens, and none acts in the half second
 /// after its first frame, nor after its window takes the focus: each is disabled meanwhile.
 #[derive(Debug)]
 pub struct Prompt {
     root: ElementId,
     once: ElementId,
-    always: ElementId,
+    /// None where the system names no executable, which a grant is bound to.
+    always: Option<ElementId>,
     refuse: ElementId,
 }
 
@@ -84,7 +86,9 @@ impl Prompt {
             "The agent names itself: only the program that connected is the system's.".to_owned(),
         ];
         // Each button's id, once built: the root's until then.
-        let [mut once, mut always, mut refuse] = [root; 3];
+        let [mut once, mut refuse] = [root; 2];
+        let mut always = None;
+        let grantable = agent.executable.is_some();
         ui.build(root, 0, |children| {
             let panel = Element::container()
                 .class("agents-prompt-panel")
@@ -116,7 +120,8 @@ impl Prompt {
                     // (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`).
                     refuse = button("refuse", "Refuse");
                     once = button("allow-once", "Allow this time");
-                    always = button("allow-always", "Always allow this agent");
+                    // A grant is bound to the executable that the system names: none without it.
+                    always = grantable.then(|| button("allow-always", "Always allow this agent"));
                 });
             });
         });
@@ -141,12 +146,12 @@ impl Prompt {
         }
         let element = action.element?;
         [
-            (self.once, Consent::Once),
+            (Some(self.once), Consent::Once),
             (self.always, Consent::Always),
-            (self.refuse, Consent::Refused),
+            (Some(self.refuse), Consent::Refused),
         ]
         .into_iter()
-        .find_map(|(button, consent)| (button == element).then_some(consent))
+        .find_map(|(button, consent)| (button == Some(element)).then_some(consent))
     }
 
     /// Takes the prompt away, once answered, or once the agent that it asks about left.

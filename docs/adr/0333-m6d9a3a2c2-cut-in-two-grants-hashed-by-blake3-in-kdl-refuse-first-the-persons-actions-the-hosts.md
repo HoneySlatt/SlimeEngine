@@ -71,13 +71,21 @@ which they take them.
 **The program's own driver is not marked.** The mark names every agent welcomed, by a token or the
 person, but a session welcomed by the token whose agent and client give one name: a program that
 drives the program it started for the person, as the editor its played game. It still names the
-agent that `editing/played` let into that game, which names itself as an MCP client does.
+agent that `editing/played` let into that game, as long as that agent's client gives another name
+than the agent, as an MCP server's does.
 
-**A presentation without an interface asks no one,** as a program without a window: its door
-refuses every hello without its token.
+**No agent is let in unmarked.** The engine's host asks the person in a run with a window alone:
+a run without one refuses every hello without its token. A grant lets its agent in only once the
+presentation's interface shows the mark (`Listener::set_marked`); a hello that gives one before,
+as before the first frame, waits for the person as any other, and the prompt shows once the
+interface does.
 
-**Listening turned off** by the program's command stops the door asking; the agents attached stay
-until the person detaches them from the mark.
+**A grant is bound to an executable.** Where the system names none for an agent, the prompt does
+not offer *Always allow this agent*.
+
+**Listening is the person's to turn on or off.** The program's command stops or starts the door
+asking; the agents attached stay until the person detaches them from the mark. The editor's
+operation is refused to agents, by its name and through its interface.
 
 ## Alternatives considered
 
@@ -102,7 +110,9 @@ until the person detaches them from the mark.
 - `uwui-channel` depends on `blake3` and `uwui-kdl`; its rule of depending on no crate of uwui's but
   `uwui-agent` names `uwui-kdl` too.
 - A program welcomed by the token may name itself agent and client of one name to go unmarked:
-  only who holds the token can, which the tool that started the program gives.
+  only who holds the token can, which the tool that started the program gives. An MCP client that
+  gives the name of its server, as `slime-mcp`, goes unmarked in a played game; it is code that
+  runs as the person, which ADR-0321 does not guard against.
 - A capture of the engine's whole window shows the mark until M6d.9a3a2c2b
   ([`debt.md`](../debt.md)); while the prompt shows, the host refuses it.
 - `uwui-channel`'s file written whole is a third beside `slime-files`' and `uwui-desktop`'s, and

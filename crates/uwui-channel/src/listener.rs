@@ -119,6 +119,9 @@ struct Shared<F: Families> {
     asks: Mutex<VecDeque<Asked<F>>>,
     /// Raised each time an agent attaches or detaches ([`Listener::attachments`]).
     attachments: AtomicU64,
+    /// Whether the program shows its mark: a grant welcomes its agent only then
+    /// ([`Listener::set_marked`]).
+    marked: AtomicBool,
 }
 
 /// A hello that waits for the person's answer: its connection, made as the session asked, and its
@@ -145,7 +148,8 @@ static SESSIONS: AtomicU64 = AtomicU64::new(0);
 /// A connection welcomed: its session, the requests that wait for the program, the answers that wait
 /// for its writer.
 struct Connection<F: Families> {
-    /// Its session, which its reader and its writer lock, the program never.
+    /// Its session, which its reader and its writer lock, and the program as the person answers its
+    /// hello, never while it reads or writes the connection.
     session: Mutex<ProgramSession>,
     /// The number of its session among the process's, from 1.
     number: u64,
@@ -171,6 +175,9 @@ struct Connection<F: Families> {
     stream: Stream,
     /// Whether it was welcomed: it detaches as it closes.
     attached: AtomicBool,
+    /// The grant that its hello gave while the program showed no mark, which welcomes it once the
+    /// program does ([`Listener::set_marked`]).
+    waiting_grant: Mutex<Option<Granted>>,
 }
 
 struct State<F: Families> {
@@ -352,6 +359,7 @@ impl<F: Families> Listener<F> {
             grants: Mutex::new(grants),
             asks: Mutex::new(VecDeque::new()),
             attachments: AtomicU64::new(0),
+            marked: AtomicBool::new(true),
         });
         let program = program.to_owned();
         let waiting = Arc::new(AtomicUsize::new(0));
@@ -475,6 +483,32 @@ impl<F: Families> Listener<F> {
         tracing::info!(asks, "the channel for agents asks the person, or no one");
     }
 
+    /// Whether the program shows its mark, which names each agent attached: while it does not, as
+    /// before its interface shows, a grant lets no agent in, and a hello that gives one waits, so
+    /// that no agent is let in unmarked; once it does, the hellos that wait with a grant that holds
+    /// are welcomed, without asking the person. It does from the start.
+    pub fn set_marked(&self, marked: bool) {
+        if self.shared.marked.swap(marked, Ordering::Relaxed) || !marked {
+            return;
+        }
+        let granted: Vec<u64> = locked(&self.shared.asks)
+            .iter()
+            .filter(|asked| locked(&asked.connection.waiting_grant).is_some())
+            .map(|asked| asked.connection.number)
+            .collect();
+        for session in granted {
+            if let Some(connection) = self.take_ask(session) {
+                let grant = locked(&connection.waiting_grant).take();
+                self.welcome_asked(
+                    connection,
+                    None,
+                    grant,
+                    "an agent granted always connected to the channel for agents",
+                );
+            }
+        }
+    }
+
     /// The agent whose hello has waited longest for the person's answer, with its session's
     /// number, which [`Listener::allow`] and [`Listener::refuse`] take: the one the program asks
     /// about, one at a time. A hello that comes, or whose tool leaves, wakes the program.
@@ -517,23 +551,43 @@ impl<F: Families> Listener<F> {
                 Some((token, granted))
             })
             .flatten();
-        let secret = grant.as_ref().map(|(token, _)| token.to_string());
+        let (secret, granted) = match grant {
+            Some((token, granted)) => (Some(token.to_string()), granted),
+            None => (None, None),
+        };
+        let how = if always {
+            "the person allowed an agent always on the channel for agents"
+        } else {
+            "the person allowed an agent on the channel for agents"
+        };
+        self.welcome_asked(connection, secret, granted, how)
+    }
+
+    /// Welcomes the hello that waited on `connection`, taken from those that wait, giving the tool
+    /// `secret`, a new grant, if any, and keeping `granted`, the grant that let it in or was given
+    /// it; logs it as `how`. Whether it was welcomed.
+    fn welcome_asked(
+        &self,
+        connection: Arc<Connection<F>>,
+        secret: Option<String>,
+        granted: Option<Granted>,
+        how: &str,
+    ) -> bool {
         let welcomed = locked(&connection.session).allow(secret);
         let Ok(FromTool::Welcomed { reply, .. }) = welcomed else {
             connection.stream.shutdown();
             return false;
         };
-        *locked(&connection.granted) = grant.and_then(|(_, granted)| granted);
+        *locked(&connection.granted) = granted;
         {
             let mut state = locked(&connection.state);
             post(&connection, &self.shared, &mut state, Outgoing::Line(reply));
         }
         tracing::info!(
-            agent = ?agent.agent.to_string(),
-            client = ?agent.client.to_string(),
-            session,
-            always,
-            "the person allowed an agent on the channel for agents"
+            agent = ?connection.agent.agent.to_string(),
+            client = ?connection.agent.client.to_string(),
+            session = connection.number,
+            "{how}"
         );
         connection.attached.store(true, Ordering::Relaxed);
         locked(&self.shared.connections).push(connection);
@@ -542,16 +596,39 @@ impl<F: Families> Listener<F> {
     }
 
     /// The person refused the agent whose hello waits under `session`: it is told so, and its agent
-    /// and client are refused without asking for the rest of the run. Whether a hello still waited
-    /// there.
+    /// and client are refused without asking for the rest of the run, the other hellos of theirs
+    /// that wait included. Whether a hello still waited there.
     pub fn refuse(&self, session: u64) -> bool {
         let Some(connection) = self.take_ask(session) else {
             return false;
         };
+        self.refuse_connection(&connection);
+        let names = (&connection.agent.agent.name, &connection.agent.client.name);
+        let same: Vec<u64> = locked(&self.shared.asks)
+            .iter()
+            .filter(|asked| {
+                (
+                    &asked.connection.agent.agent.name,
+                    &asked.connection.agent.client.name,
+                ) == names
+            })
+            .map(|asked| asked.connection.number)
+            .collect();
+        for session in same {
+            if let Some(connection) = self.take_ask(session) {
+                self.refuse_connection(&connection);
+            }
+        }
+        true
+    }
+
+    /// Refuses the hello that waits on `connection`, taken from those that wait.
+    fn refuse_connection(&self, connection: &Arc<Connection<F>>) {
+        let session = connection.number;
         let refused = locked(&connection.session).refuse_asked(&mut locked(&self.shared.door));
         let Ok(FromTool::Refused { reply, .. }) = refused else {
             connection.stream.shutdown();
-            return false;
+            return;
         };
         tracing::info!(
             agent = ?connection.agent.agent.to_string(),
@@ -560,11 +637,10 @@ impl<F: Families> Listener<F> {
             "the person refused an agent on the channel for agents"
         );
         let mut state = locked(&connection.state);
-        post(&connection, &self.shared, &mut state, Outgoing::Line(reply));
+        post(connection, &self.shared, &mut state, Outgoing::Line(reply));
         // The writer writes the refusal last, then shuts the connection.
         state.finishing = true;
         connection.changed.notify_all();
-        true
     }
 
     /// Takes the hello that waits under `session` from those that wait.
@@ -616,6 +692,16 @@ impl<F: Families> Listener<F> {
             session,
             "the person detached an agent from the channel for agents"
         );
+        // Closed at once, under its lock, so that this frame takes none of its requests and those
+        // that the program holds read as cancelled; its threads end as the stream shuts.
+        let inbox = {
+            let mut state = locked(&connection.state);
+            state.closed = true;
+            self.shared.unsubscribe_all(&mut state);
+            connection.changed.notify_all();
+            std::mem::take(&mut state.inbox)
+        };
+        drop(inbox);
         connection.stream.shutdown();
         true
     }
@@ -1003,6 +1089,7 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
         place: Mutex::new(Some(judged.place)),
         stream: shutting,
         attached: AtomicBool::new(false),
+        waiting_grant: Mutex::new(judged.waiting_grant),
     });
     match judged.welcome {
         // Among the program's connections, and the program woken to show its mark, before the
@@ -1115,6 +1202,8 @@ struct Judged {
     by_token: bool,
     /// The grant that let it in.
     granted: Option<Granted>,
+    /// The grant that its hello gave while the program showed no mark.
+    waiting_grant: Option<Granted>,
     /// The welcome to send; none while the person is asked.
     welcome: Option<Vec<u8>>,
 }
@@ -1135,6 +1224,7 @@ fn judge<F: Families>(
     };
     let mut by_token = false;
     let mut granted = None;
+    let mut waiting_grant = None;
     let received = {
         let door = locked(&shared.door);
         session.receive(frame, &door, |secret| {
@@ -1146,7 +1236,12 @@ fn judge<F: Families>(
                 by_token = true;
                 return Proof::Token;
             }
-            granted = locked(&shared.grants).proves(secret, executable).cloned();
+            let proved = locked(&shared.grants).proves(secret, executable).cloned();
+            if shared.marked.load(Ordering::Relaxed) {
+                granted = proved;
+            } else {
+                waiting_grant = proved;
+            }
             if granted.is_some() {
                 Proof::Grant
             } else {
@@ -1184,8 +1279,6 @@ fn judge<F: Families>(
         }
         return None;
     }
-    // A grant proved only while the door asks; a door that asks no one welcomed the token alone.
-    let granted = granted.filter(|_| !by_token && welcome.is_some());
     Some(Judged {
         agent,
         client,
@@ -1193,6 +1286,7 @@ fn judge<F: Families>(
         place: Counted(Arc::clone(&shared.welcomed)),
         by_token,
         granted,
+        waiting_grant,
         welcome,
     })
 }

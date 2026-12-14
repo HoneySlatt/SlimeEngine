@@ -7,7 +7,7 @@
 //! agent's `attach_program` waits while the first, attached, sends `accept`, which leaves the
 //! prompt as it is, and is refused by the person, then refused at once for the run. *Always allow
 //! this agent* gives the first a grant, which lets it in without a prompt once the example runs
-//! again.
+//! again; once the example ends under it, the server never attaches again by itself.
 //!
 //! It needs a Wayland compositor that takes a person's keys, its input served on the socket that
 //! `SLIME_COMPOSITOR_INPUT` names (`scripts/compositor-input.py`), the example built
@@ -175,7 +175,22 @@ fn main() {
         json!(true),
         "the grant let it in again: {said:?}"
     );
-    first.tool("stop_game", json!({}));
+
+    // The program ends under the agent: the server tells it, and never attaches again by itself,
+    // even to the program running again.
+    stopped(running);
+    let (said, result) = first.try_tool("find_elements", json!({ "role": "Button" }));
+    assert_eq!(result["isError"], json!(true), "{said:?}");
+    assert!(said[0].contains("attach again"), "{said:?}");
+    let running = example(&workspace, &program, &assets, &state, &log);
+    listed(&mut first, &log);
+    let (said, result) = first.try_tool("find_elements", json!({ "role": "Button" }));
+    assert_eq!(
+        result["isError"],
+        json!(true),
+        "not attached again: {said:?}"
+    );
+    assert!(said[0].contains("no game runs"), "{said:?}");
 
     stopped(running);
     for server in [&mut first_server, &mut second_server] {

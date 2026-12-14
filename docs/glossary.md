@@ -1046,7 +1046,8 @@ and size, and the IDs it needs to load ([ADR-0069](adr/0069-the-asset-pipeline.m
 
 **Mark (agents).** What a program shows while an agent is attached: a *person's root* that names
 each agent, numbered where two give one name, with *Detach*, and *Forget this agent* for one
-*granted* (`uwui::agents::consent::Mark`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+*granted*; the tool that started the program driving it for the person, its agent and client of
+one name, is not named (`uwui::agents::consent::Mark`, `uwui_channel::Listener::attached`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Marquee (editor).** A rectangle that the user drags over the *viewport* with the left button, which
 selects what is drawn inside it, the outermost *placement* of each, as the GPU's *picking* finds it:

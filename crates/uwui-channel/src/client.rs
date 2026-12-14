@@ -765,3 +765,26 @@ pub fn launch_unless(
     };
     Err(ChannelError::NotListening(why))
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// A program that a tool starts listens to its tool alone: `launch` takes `UWUI_AGENTS` from
+    /// its environment, whatever the tool's or the command's said. The program here announces the
+    /// variable's value as its address, `/none` where it has none.
+    #[test]
+    fn launch_takes_listening_out_of_the_program_s_environment() {
+        let mut command = Command::new("sh");
+        command
+            .args([
+                "-c",
+                r#"printf 'uwui-agent-channel /%s\n' "${UWUI_AGENTS:-none}"; cat >/dev/null"#,
+            ])
+            .env(AGENTS_ENV_VAR, "listen");
+        let mut launched = launch(&mut command, Duration::from_secs(10)).expect("announced");
+        assert_eq!(launched.address.as_str(), "/none");
+        let _ = launched.child.kill();
+        let _ = launched.child.wait();
+    }
+}

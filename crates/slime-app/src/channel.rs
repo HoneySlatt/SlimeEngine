@@ -64,6 +64,12 @@ pub(crate) struct DevChannel {
     listener: Listener,
     /// The prompt and the mark that the run shows the person.
     person: Person,
+    /// Whether the person turned listening on: the door asks in a windowed run alone, and a grant
+    /// welcomes its agent only once the presentation's interface shows the mark
+    /// ([`DevChannel::tend_person`]).
+    wanted: bool,
+    /// Whether the run has a window, where the person is asked.
+    windowed: bool,
     /// The captures asked for, which the next frame drawn answers.
     captures: Vec<Incoming>,
     /// The pickings asked for, each with where the presentation gives its answer
@@ -142,8 +148,9 @@ impl DevChannel {
     /// listening on as the program starts (`UWUI_AGENTS=listen`, [`AGENTS_ENV_VAR`]); `None`
     /// otherwise, or when it cannot listen, which the log says. With a token, it writes where it
     /// listens on the standard output, and ends the run as that output's tool ends. Each request
-    /// that comes wakes the run through `waker`.
-    pub(crate) fn open(waker: crate::Waker) -> Option<Self> {
+    /// that comes wakes the run through `waker`. A run without a window, `windowed` false, asks
+    /// no one.
+    pub(crate) fn open(waker: crate::Waker, windowed: bool) -> Option<Self> {
         let token = match std::env::var(TOKEN_ENV_VAR)
             .ok()
             .map(|text| text.parse::<Token>())
@@ -159,25 +166,36 @@ impl DevChannel {
         if token.is_none() && !listen {
             return None;
         }
-        Self::listen(token, listen, waker)
+        Self::listen(token, listen, windowed, waker)
     }
 
     /// Listens for the agents that the person allows, as the program asks while it runs
-    /// ([`Context::listen_for_agents`](crate::Context::listen_for_agents)).
-    pub(crate) fn open_for_the_person(waker: crate::Waker) -> Option<Self> {
-        Self::listen(None, true, waker)
+    /// ([`Context::listen_for_agents`](crate::Context::listen_for_agents)), in a run with a
+    /// window where `windowed`.
+    pub(crate) fn open_for_the_person(waker: crate::Waker, windowed: bool) -> Option<Self> {
+        Self::listen(None, true, windowed, waker)
     }
 
     /// Listens for the tool that gave `token`, and for the agents that the person allows where
-    /// `asks`; its grants kept in the user's state directory, `<program>/agent-grants.kdl`.
-    fn listen(token: Option<Token>, asks: bool, waker: crate::Waker) -> Option<Self> {
+    /// `asks` in a run with a window, `windowed`; its grants kept in the user's state directory,
+    /// `<program>/agent-grants.kdl`, which welcome no agent before the interface shows the mark.
+    fn listen(
+        token: Option<Token>,
+        asks: bool,
+        windowed: bool,
+        waker: crate::Waker,
+    ) -> Option<Self> {
         let program = std::env::current_exe()
             .ok()
             .and_then(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
             .unwrap_or_default();
         let grants = grants_of(&program);
-        let door = if asks { Door::asking() } else { Door::closed() };
         let announce = token.is_some();
+        let door = if asks && windowed {
+            Door::asking()
+        } else {
+            Door::closed()
+        };
         let listener = match Listener::open(token, door, grants, &program, move || waker.wake()) {
             Ok(listener) => listener,
             Err(error) => {
@@ -193,27 +211,35 @@ impl DevChannel {
             watch_standard_input();
         }
         tracing::info!(%address, asks, "the development channel listens");
-        Some(Self::listening_with(listener, program))
+        let mut channel = Self::listening_with(listener, program);
+        channel.wanted = asks;
+        channel.windowed = windowed;
+        Some(channel)
     }
 
-    /// Asks the person about the agents that come from now on, or asks no one: the program turned
-    /// listening on or off. The agents attached stay.
-    pub(crate) fn set_listening(&self, listen: bool) {
-        self.listener.set_asks(listen);
+    /// Asks the person about the agents that come from now on, once the run can, or asks no one:
+    /// the program turned listening on or off. The agents attached stay.
+    pub(crate) fn set_listening(&mut self, listen: bool) {
+        self.wanted = listen;
+        self.listener.set_asks(listen && self.windowed);
     }
 
-    /// Whether the person is asked about the agents that come.
+    /// Whether the person turned listening on.
     pub(crate) fn listening(&self) -> bool {
-        self.listener.asks()
+        self.wanted
     }
 
     /// The channel of `listener`, of the program `program`, which holds nothing yet. Unlike
     /// [`DevChannel::open`], it neither writes where it listens nor watches the standard input,
     /// whose end stops every run of the process.
     fn listening_with(listener: Listener, program: String) -> Self {
+        // No mark shows before the presentation's interface does.
+        listener.set_marked(false);
         Self {
             listener,
             person: Person::new(program),
+            wanted: false,
+            windowed: true,
             captures: Vec::new(),
             edits: VecDeque::new(),
             waits: Vec::new(),
@@ -251,7 +277,7 @@ impl DevChannel {
         real: Duration,
         windowed: bool,
     ) {
-        self.tend_person(host, presentation, windowed);
+        self.tend_person(host, presentation);
         let views = presentation.views();
         self.frames.push_back(real);
         if self.frames.len() > FRAMES_MEASURED {
@@ -363,31 +389,18 @@ impl DevChannel {
         );
     }
 
-    /// Shows the person the prompt and the mark on the presentation's interface, and gives the
-    /// listener the person's answers, asking the system for the person's attention as a prompt
-    /// opens. A run without a window has no one to ask: its door asks no more, and the hellos that
-    /// waited are refused. A windowed run whose presentation gives no interface yet holds them
-    /// until it gives one.
-    fn tend_person(
-        &mut self,
-        host: &mut Host,
-        presentation: &mut dyn Presentation,
-        windowed: bool,
-    ) {
-        if !windowed {
-            if self.listener.asks() {
-                tracing::warn!(
-                    "the run has no window to ask the person on: it listens to no one but the \
-                     tool that started it"
-                );
-                self.listener.set_asks(false);
-            }
-            while let Some(agent) = self.listener.asked() {
-                self.listener.refuse(agent.session);
-            }
-            return;
-        }
-        let Some(ui) = presentation.ui() else {
+    /// Shows the prompt and the mark on the presentation's interface, gives the listener the
+    /// person's answers, and asks the system for the person's attention as a prompt opens. While
+    /// the interface does not show, as before its first frame, the hellos wait, and a grant lets
+    /// no agent in, which no mark would name.
+    fn tend_person(&mut self, host: &mut Host, presentation: &mut dyn Presentation) {
+        let ui = if self.windowed {
+            presentation.ui()
+        } else {
+            None
+        };
+        self.listener.set_marked(ui.is_some());
+        let Some(ui) = ui else {
             return;
         };
         if self.person.tend(&self.listener, ui)
@@ -438,7 +451,15 @@ impl DevChannel {
             return;
         }
         if is_capture(incoming.request()) && windowed {
-            self.captures.push(incoming);
+            // The image would show the prompt, which is the person's alone.
+            if presentation
+                .ui()
+                .is_some_and(|ui| ui.asks_person(TargetId::MAIN))
+            {
+                incoming.answer(failed(ASKS_PERSON));
+            } else {
+                self.captures.push(incoming);
+            }
             return;
         }
         if let Request::Pick { view, x, y } = incoming.request() {
@@ -2102,11 +2123,16 @@ mod tests {
 
     impl Bench {
         fn new() -> Self {
+            Self::granting(Grants::for_the_run())
+        }
+
+        /// A bench whose listener keeps `grants`.
+        fn granting(grants: Grants) -> Self {
             let token = Token::generate().expect("a token");
             let listener = Listener::open(
                 Some(token.clone()),
                 Door::closed(),
-                Grants::for_the_run(),
+                grants,
                 "slime-app's tests",
                 || {},
             )
@@ -2519,6 +2545,8 @@ mod tests {
         let mut bench = Bench::new();
         bench.channel.set_listening(true);
         let mut panel = Panel::new();
+        // The door opens at the frame that finds the interface.
+        bench.start(&mut Journal, &mut panel);
         let address = bench.channel.listener.address().clone();
         let attaching = std::thread::spawn(move || {
             let agent = slime_channel::Named::new("claude", "1");
@@ -2553,6 +2581,14 @@ mod tests {
             other => panic!("refused, not {other:?}"),
         }
         assert!(panel.ui.asks_person(TargetId::MAIN), "the prompt stays");
+        let capture = bench.tool.send(&Request::Capture {
+            view: String::new(),
+        });
+        bench.take(&mut Journal, &mut panel);
+        match capture.expect("sent").wait() {
+            Ok((Reply::Failed { message, .. }, _)) => assert!(message.contains("asks the person")),
+            other => panic!("refused, not {other:?}"),
+        }
         person_clicks(
             &mut panel.ui,
             "agents-prompt/panel/buttons/allow-once",
@@ -2589,35 +2625,77 @@ mod tests {
         }
     }
 
-    /// A run without a window has no one to ask: its door stops asking, and the agent that waited
-    /// is refused.
+    /// Attaches an agent named `claude`, carried by `an MCP server`, with `grant`, on a thread.
+    fn attaching(
+        bench: &Bench,
+        grant: Option<Token>,
+    ) -> std::thread::JoinHandle<
+        Result<(slime_channel::Client, Option<Token>), slime_channel::ChannelError>,
+    > {
+        let address = bench.channel.listener.address().clone();
+        std::thread::spawn(move || {
+            let agent = slime_channel::Named::new("claude", "1");
+            let server = slime_channel::Named::new("an MCP server", "1");
+            slime_channel::Client::attach(&address, grant.as_ref(), &agent, &server, |_| {})
+        })
+    }
+
+    /// A run without a window asks no one: an agent is refused, even one that the person granted
+    /// always.
     #[test]
     fn a_run_without_a_window_asks_no_one() {
-        let mut bench = Bench::new();
+        let (grant, grants) = granted();
+        let mut bench = Bench::granting(grants);
+        bench.channel.windowed = false;
         bench.channel.set_listening(true);
-        let address = bench.channel.listener.address().clone();
-        let attaching = std::thread::spawn(move || {
-            let agent = slime_channel::Named::new("claude", "1");
-            slime_channel::Client::attach(&address, None, &agent, &agent, |_| {})
-        });
-        let until = Instant::now() + PATIENCE;
-        while bench.channel.listener.asked().is_none() {
-            assert!(Instant::now() < until, "no agent asked");
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let host = &mut bench.host;
-        bench.channel.answer(
-            host,
-            &mut Journal,
-            &mut Panel::new(),
-            0,
-            Duration::ZERO,
-            false,
-        );
-        assert!(!bench.channel.listening());
         assert!(matches!(
-            attaching.join().expect("joined"),
+            attaching(&bench, Some(grant)).join().expect("joined"),
             Err(slime_channel::ChannelError::Refused(_))
         ));
+    }
+
+    /// A grant lets an agent in only once the interface shows the mark: an agent that gives one
+    /// before waits, even through a frame without an interface; the frame that shows the mark
+    /// lets it in, without a prompt, and the mark names it.
+    #[test]
+    fn a_grant_lets_an_agent_in_only_once_the_mark_shows() {
+        let (grant, grants) = granted();
+        let mut bench = Bench::granting(grants);
+        bench.channel.set_listening(true);
+        let early = attaching(&bench, Some(grant));
+        let until = Instant::now() + PATIENCE;
+        while bench.channel.listener.asked().is_none() {
+            assert!(Instant::now() < until, "the early agent waits");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        struct Bare;
+        impl Presentation for Bare {}
+        bench.start(&mut Journal, &mut Bare);
+        assert!(bench.channel.listener.asked().is_some(), "still waits");
+        let mut panel = Panel::new();
+        bench.start(&mut Journal, &mut panel);
+        let (client, _) = early
+            .join()
+            .expect("joined")
+            .expect("the grant welcomed it");
+        assert!(!panel.ui.asks_person(TargetId::MAIN), "no prompt");
+        bench.start(&mut Journal, &mut panel);
+        assert!(panel.ui.element_by_path("agents-mark").is_some(), "marked");
+        drop(client);
+    }
+
+    /// A grant of `claude`, carried by `an MCP server`, to the tests' executable, and the grants
+    /// that keep it.
+    fn granted() -> (Token, Grants) {
+        let grant = Token::generate().expect("a token");
+        let executable = std::env::current_exe()
+            .expect("the tests' executable")
+            .to_string_lossy()
+            .into_owned();
+        let mut grants = Grants::for_the_run();
+        grants
+            .grant(&grant, &executable, "claude", "an MCP server")
+            .expect("kept");
+        (grant, grants)
     }
 }

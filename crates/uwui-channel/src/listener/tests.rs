@@ -2382,3 +2382,83 @@ fn hellos_that_wait_for_the_person_count_among_those_served() {
         assert!(attach.join().expect("joined").is_err());
     }
 }
+
+/// A detach stops the agent at once: a request that it queued is taken no more, and one that the
+/// program holds reads as cancelled, before its connection's threads end.
+#[test]
+fn a_detach_stops_the_agent_s_requests_at_once() {
+    let listener = asking();
+    let attach = attaching(&listener, "an agent", None);
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, false));
+    let (client, _) = attach.join().expect("joined").expect("welcomed");
+    let held = client.send(&Request::State).expect("sent");
+    let held_incoming = taken(&listener);
+    let queued = client.send(&Request::Pause).expect("sent");
+    eventually("queued", || listener.waiting());
+    assert!(listener.detach(agent.session));
+    assert!(
+        listener.next().is_none(),
+        "nothing of its taken after the detach"
+    );
+    assert!(
+        held_incoming.cancelled(),
+        "what the program holds is cancelled"
+    );
+    held_incoming.cancel();
+    drop((held, queued));
+    eventually("detached", || client.is_broken());
+}
+
+/// The mark names an agent that the person allowed, whatever names it gives itself: the exception
+/// is the token's alone.
+#[test]
+fn the_mark_names_an_allowed_agent_whose_agent_and_client_give_one_name() {
+    let listener = asking();
+    let (address, named) = (listener.address().clone(), Named::new("one name", "1"));
+    let attach = thread::spawn(move || Client::attach(&address, None, &named, &named, |_| {}));
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, false));
+    let (client, _) = attach.join().expect("joined").expect("welcomed");
+    assert_eq!(listener.attached().len(), 1, "marked");
+    drop(client);
+}
+
+/// A listener dropped lets the hellos that wait for the person go: their tools see the end at
+/// once, rather than after their own bound.
+#[test]
+fn a_listener_dropped_lets_the_hellos_that_wait_go() {
+    let listener = asking();
+    let attach = attaching(&listener, "an agent", None);
+    let _ = asked(&listener);
+    let dropped = Instant::now();
+    drop(listener);
+    assert!(attach.join().expect("joined").is_err());
+    assert!(
+        dropped.elapsed() < Duration::from_secs(10),
+        "told at once, not at the tool's bound"
+    );
+}
+
+/// The person's refusal refuses the other hellos of that agent and client that wait too, without
+/// asking about them.
+#[test]
+fn a_refusal_refuses_the_same_agent_s_other_hellos_that_wait() {
+    let listener = asking();
+    let first = attaching(&listener, "twice", None);
+    let asked_first = asked(&listener);
+    let second = attaching(&listener, "twice", None);
+    let other = attaching(&listener, "another", None);
+    eventually("three wait", || locked(&listener.shared.asks).len() == 3);
+    assert!(listener.refuse(asked_first.session));
+    for refused in [first, second] {
+        assert!(matches!(
+            refused.join().expect("joined"),
+            Err(ChannelError::Refused(_))
+        ));
+    }
+    let left = asked(&listener);
+    assert_eq!(left.agent.name, "another", "asked next");
+    assert!(listener.refuse(left.session));
+    assert!(other.join().expect("joined").is_err());
+}

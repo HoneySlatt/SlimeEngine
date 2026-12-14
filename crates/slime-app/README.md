@@ -369,8 +369,9 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   the run gives the person's answers to the listener, asks the system for the person's attention
   as a prompt opens, and keeps the grants in `<program>/agent-grants.kdl` of the user's state
   directory. While the prompt shows, an agent's keys (`play/press`) and captures are refused. A
-  run without a window asks no one; a windowed one holds the agents that wait until its
-  presentation gives an interface. The `slime-channel` crate holds the protocol
+  run without a window asks no one; in a windowed one, a grant lets its agent in only once the
+  presentation's interface shows the mark, and a hello that comes before waits for the person.
+  An agent's key let go (`play/release`) is taken still, so that no key stays held. The `slime-channel` crate holds the protocol
   and its limits; `tests/channel.rs` drives a headless run through it.
 - The `accessibility` feature: a windowed run gives screen readers its window's tree, whole when a
   screen reader asks for it and what changed after each frame from then on, and gives the

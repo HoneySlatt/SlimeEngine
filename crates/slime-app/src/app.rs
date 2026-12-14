@@ -326,7 +326,7 @@ impl Frames {
             count: 0,
             limit: config.frame_limit,
             #[cfg(feature = "development")]
-            channel: crate::channel::DevChannel::open(ctx.waker()),
+            channel: crate::channel::DevChannel::open(ctx.waker(), config.window.is_some()),
             shown: crate::interface::Shown::default(),
             #[cfg(feature = "accessibility")]
             screen_readers: crate::accessibility::ScreenReaders::new(
@@ -348,10 +348,13 @@ impl Frames {
     #[cfg(feature = "development")]
     fn listen_as_asked(&mut self, ctx: &mut Context) {
         if let Some(listen) = ctx.take_agents_asked() {
-            match &self.channel {
+            match &mut self.channel {
                 Some(channel) => channel.set_listening(listen),
                 None if listen => {
-                    self.channel = crate::channel::DevChannel::open_for_the_person(ctx.waker());
+                    self.channel = crate::channel::DevChannel::open_for_the_person(
+                        ctx.waker(),
+                        ctx.window().is_some(),
+                    );
                 }
                 None => {}
             }
@@ -514,5 +517,33 @@ impl Frames {
         }
         self.count += 1;
         presented
+    }
+}
+
+#[cfg(all(test, feature = "development"))]
+mod tests {
+    use super::*;
+
+    /// A run that listens to no one opens its channel for the person once the program asks it to
+    /// listen for agents, and tells the program so; asked to stop, it says it no longer listens.
+    #[test]
+    fn the_program_turns_listening_on_and_off_while_it_runs() {
+        if cfg!(target_os = "linux") && std::env::var_os("XDG_RUNTIME_DIR").is_none() {
+            return;
+        }
+        let config = AppConfig::default();
+        let mut host = Host::new(&config);
+        let mut frames = Frames::new(&config, &host.context);
+        assert!(frames.channel.is_none(), "no token, no listening asked");
+        frames.listen_as_asked(&mut host.context);
+        assert!(!host.context.listens_for_agents());
+        host.context.listen_for_agents(true);
+        assert!(host.context.listens_for_agents(), "from the next frame");
+        frames.listen_as_asked(&mut host.context);
+        assert!(frames.channel.is_some(), "opened for the person");
+        assert!(host.context.listens_for_agents());
+        host.context.listen_for_agents(false);
+        frames.listen_as_asked(&mut host.context);
+        assert!(!host.context.listens_for_agents());
     }
 }

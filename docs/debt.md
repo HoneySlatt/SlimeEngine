@@ -36,16 +36,16 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The mark is drawn in the presentation's display list, before the image that `play/capture` reads: an agent that captures the whole window sees which agents are attached.
   `uwui-desktop` serves no agent, so shows neither prompt nor mark.
   Followed at [M6d.9a3a2c2b](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents), which draws the person's roots in a pass of their own in both hosts.
-- **The card's test answers the prompt by the keyboard** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  `slime-mcp`'s `attach` test, in a headless Yuna, answers through the seat's keys, Tab and Enter, which reach no agent: no agent reads where the prompt's buttons lie, and the test has no other way to find them.
+- **No test clicks the prompt through a compositor** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  `slime-mcp`'s `attach` test, in a headless Yuna, answers through the seat's keys, Tab and Enter, which reach no agent: the test cannot read where the prompt's buttons lie, as no agent can; the owner accepted the keys for M6d.9a3a2c2a's card on 2026-12-14.
   A person's click on *Allow this time* is tested through the host's events (`slime-app`'s `the_person_answers_the_prompt_and_detaches_from_the_mark`), not through a compositor.
-  Followed at [M6d.9a3a2c2b](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents), whose click is injected on Windows.
-- **An agent attached may turn the editor's listening on or off** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  `file.listen_for_agents` is an operation of the editor's, which agents run by name as a person does: turned on, it still asks the person about each agent that comes; turned off, it keeps others out.
-  An operation carries no permission that refuses agents yet.
-  Followed at [M6d.9b](stage-6d.md#m6d9b--actions-declared-once), whose actions declare their permission.
+  Followed at [M6d.9a3a2c2b](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents), whose click is injected on Windows, and by the owner's check by hand on Windows ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
+- **A cancelled `attach_program` leaves its prompt up** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  `slime-mcp` gives the call up at once, but the thread that attaches waits on until the person answers or the client's ten minutes pass, its hello still asking; an agent that tries again meanwhile is asked about behind it.
+  `uwui_channel::Client::attach` cannot be cancelled yet; followed at uwui's first stage, whose MCP library carries a cancel to its carrier.
 - **`uwui-channel` writes its files and reads their version itself** ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
   Its grants' documents are written whole by a writer of its own, the third beside `slime-files`' and `uwui-desktop`'s crash directory's, and their `version` node read by a reader of its own, the second beside `uwui`'s: it may depend on no crate of the engine's nor on `uwui`.
+  Its writer syncs the file and, on Unix, its folder, and locks the document while it reads it again and writes it; it keeps no backup, which `slime-files` does not either for such small state.
   Followed at uwui's first stage, which gives uwui one crate of files.
 - **The measures still run in headless Weston and sway** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
   `scripts/start-times.sh` and `scripts/resources.sh` start Weston, `scripts/input-to-present.sh` and `scripts/host-cost.py` sway, and `slime-mcp`'s `answer` test is run by hand in a headless Weston; `scripts/check.sh`'s checks run in Yuna since M6d.9a3a2a.

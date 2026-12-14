@@ -168,9 +168,53 @@ fn a_tool_keeps_its_grants_by_program_and_agent() {
         "the newest in place of the first"
     );
     assert!(read.grant("interface", "codex").is_none());
+    // Another run's tool keeps one too: neither writes back the other's old list.
+    let mut other = Keys::open(folder.file()).expect("read");
     let mut read = read;
-    read.forget("interface", "claude").expect("written");
+    other.keep("world", "codex", token()).expect("written");
+    read.keep("widgets", "claude", token()).expect("written");
     let read = Keys::open(folder.file()).expect("read back");
-    assert!(read.grant("interface", "claude").is_none());
-    assert!(read.grant("editor", "claude").is_some());
+    for (program, agent) in [
+        ("interface", "claude"),
+        ("editor", "claude"),
+        ("world", "codex"),
+        ("widgets", "claude"),
+    ] {
+        assert!(read.grant(program, agent).is_some(), "{program} {agent}");
+    }
+}
+
+/// Two runs of one program share its grants: a grant that the person forgot in one stays
+/// forgotten when the other writes its grants, and the other's new grant is kept.
+#[test]
+fn a_grant_forgotten_in_one_run_stays_forgotten_when_another_run_writes() {
+    let folder = Folder::new("runs");
+    let (forgotten, kept) = (token(), token());
+    Grants::open(folder.file())
+        .expect("no file yet")
+        .grant(&forgotten, EXECUTABLE, "claude", "slime-mcp")
+        .expect("written");
+    let mut first = Grants::open(folder.file()).expect("read");
+    let mut second = Grants::open(folder.file()).expect("read");
+    let granted = first
+        .proves(&forgotten.to_string(), Some(EXECUTABLE))
+        .cloned()
+        .expect("granted");
+    first.forget(&granted).expect("written");
+    second
+        .grant(&kept, EXECUTABLE, "codex", "slime-mcp")
+        .expect("written");
+    let read = Grants::open(folder.file()).expect("read back");
+    assert!(
+        read.proves(&forgotten.to_string(), Some(EXECUTABLE))
+            .is_none(),
+        "forgotten"
+    );
+    assert!(read.proves(&kept.to_string(), Some(EXECUTABLE)).is_some());
+    assert!(
+        second
+            .proves(&forgotten.to_string(), Some(EXECUTABLE))
+            .is_none(),
+        "the other run forgot it too as it wrote"
+    );
 }
