@@ -49,12 +49,14 @@ started=()
 # `kill` fails when a process has already exited; that must not skip the rest of the cleanup.
 trap 'kill "${started[@]}" 2>/dev/null || true; rm -rf "$runtime"' EXIT
 # Starts a headless Yuna on one output of the mode that the second argument gives, as
-# `yuna --help` writes it (WIDTHxHEIGHT@RATE,SCALE), waits until it accepts clients, and sets the
-# variable that the first argument names to its socket, which Yuna chooses and prints. Its log goes
-# to `$runtime/<name>.log`.
+# `yuna --help` writes it (WIDTHxHEIGHT@RATE,SCALE), with the options that follow, waits until it
+# accepts clients, and sets the variable that the first argument names to its socket, which Yuna
+# chooses and prints; `yuna msg` finds its command socket beside it. Its log goes to
+# `$runtime/<name>.log`.
 start_yuna() {
     local name=$1 mode=$2 socket=""
-    XDG_RUNTIME_DIR=$runtime yuna --headless --agent-seat --output "$mode" \
+    shift 2
+    XDG_RUNTIME_DIR=$runtime yuna --headless --agent-seat --output "$mode" "$@" \
         >"$runtime/$name.env" 2>"$runtime/$name.log" &
     started+=("$!")
     for _ in $(seq 100); do
@@ -538,15 +540,16 @@ if runs windowed; then
     env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_fast" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo test --locked -p slime-app --test windowed_lifecycle ||
         { cat "$runtime/yuna_fast.log"; exit 1; }
-    # Nothing resizes a window in that compositor once it exists. One at scale 2 reports its scale after
-    # the first frame, and the window then doubles in size: the lifecycle test's `resized` and `oversize`
-    # scenarios run there, alone (ADR-0024): the window resized, alone and while another thread submits
-    # work, and doubled past the largest image that the device accepts.
-    start_yuna yuna_scaled 1024x640@60,2
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_scaled" \
-        SLIME_APP_TEST_SCALED=1 VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    # Nothing resizes a window in that compositor once it exists. In one at scale 2 whose windows
+    # float at the size that they ask, the test doubles the window through `yuna msg`: the
+    # lifecycle test's `resized` and `oversize` scenarios run there, alone (ADR-0024, ADR-0321):
+    # the window resized, alone and while another thread submits work, and doubled past the
+    # largest image that the device accepts.
+    start_yuna yuna_floating 1024x640@60,2 --floating
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_floating" \
+        SLIME_APP_TEST_RESIZED=1 VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo test --locked -p slime-app --test windowed_lifecycle ||
-        { cat "$runtime/yuna_scaled.log"; exit 1; }
+        { cat "$runtime/yuna_floating.log"; exit 1; }
 fi
 
 if runs game; then

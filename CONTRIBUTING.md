@@ -531,7 +531,8 @@ copy of its save fixture, and one driven by an agent's session through the MCP s
 be at rest while paused, then minimized, its game time running
 ([ADR-0187](docs/adr/0187-a-hidden-window-at-rest.md)), their saves kept apart from the user's) and the windowed lifecycle test
 inside a headless Yuna compositor of its own, at 240 Hz (and that test's resize and oversize
-scenarios in a second one, at scale 2), the game built for
+scenarios in a second one, whose windows float, the window doubled through `yuna msg`), the game
+built for
 shipping, which must hold neither the development channel, the dev overlay nor uwui's answers to
 agents, each detector first finding what it looks for in the game's default build
 ([ADR-0152](docs/adr/0152-the-dev-overlay-on-the-engines-interface.md),
