@@ -1,7 +1,6 @@
 # 0332. The frame's shadow forced by a variable of the environment; its pixels read on Weston's screen
 
-- Status: Accepted; amends [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)
-  (the form of the host's switch, and how the series sees the shadow)
+- Status: Accepted
 - Date: 2026-12-14
 
 ## Context
@@ -27,8 +26,9 @@ The facts, read on 2026-12-14:
 
 The owner's choices, of 2026-12-14:
 
-- **The switch is a variable of the environment**, `UWUI_FRAME_SHADOW=1`, read by the desktop host
-  as it starts, as it reads `UWUI_TRACE`. The program has no say: ADR-0328 refused the program
+- **The switch is a variable of the environment**, `UWUI_FRAME_SHADOW`, set to a value neither
+  empty nor `0`, read by the desktop host as it starts and told in its log, as Windows' layer reads
+  `UWUI_COVERED_DRAWS`. The program has no say: ADR-0328 refused the program
   choosing its light effects. It serves the tests, and a person on a machine without a GPU who
   wants the shadow.
 - **The series reads Weston's screen in a test of `uwui-desktop`**, `png` its dev-dependency:

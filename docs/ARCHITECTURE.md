@@ -2263,7 +2263,7 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
             on the host's clock), the scale preferred, a token of activation used; the
             pointer's, each finger's and the keyboard's events with their times anchored on the
             host's clock (anchor), each key through libxkbcommon (xkb), its repeat due (repeat);
-            each window drawn at its scale: the viewport's destination or the buffer's scale asked;
+            each window's image sized at its scale, which the surface is asked before the present;
             the outputs and the seat that come or go followed
           ─▶ Handler::opened(each window sized since), the host: its surface on the device
           ─▶ Handler::turn(Happened), the host:
@@ -2274,9 +2274,11 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
               window, the last ending the run
             an event of the window, a wake of another thread (eventfd), a resume
               ─▶ Pacing::asked_from_outside
-            the images sized round(logical × scale); where the compositor draws no bar, each
-              configure's states ─▶ Ui::set_window_frame, uwui's frame (ADR-0326), solid until
-              the layer gives it margins (ADR-0328)
+            the images sized round((logical + margins) × scale); where the compositor draws no
+              bar, each configure's states ─▶ Ui::set_window_frame, uwui's frame (ADR-0326)
+            a lost device replaced, a surface made again; each frame told its title and whether
+              it is solid: on the processor's adapter without UWUI_FRAME_SHADOW, or a surface
+              without premultiplied alpha (ADR-0328, ADR-0332)
             Happened::resumed ─▶ Ui::resumed, an ActionKind::Resumed in the program's queue
             the person's input ─▶ Ui::event on its window's target, each window's pointers' last
               move held while its frame waits for its signal or its start just in time; the
@@ -2288,10 +2290,13 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
               Layer::close; then each window's requests (title, minimum size, fullscreen,
               activation)
             for each window, Pacing::next(now, changed or Ui::needs_frame, Ui::next_frame_due):
-              WaitUntil(the start just in time), once the signal came, or Frame ─▶ acquire the image,
+              WaitUntil(the start just in time), once the signal came, or Frame ─▶
+                       Ui::window_shape ─▶ Layer::set_shape (the image's size with the margins),
+                       the surface resized, premultiplied while translucent; acquire the image,
                        Ui::set_target_size, Ui::set_frame_shown(predicted), Ui::frame, uwui-render
-                       draws, Layer::ask_signal (wl_surface.frame and wp_presentation.feedback),
-                       present (the driver's commit carries both)
+                       draws, Layer::ask_signal (the buffer's scale, the viewport, the window's
+                       geometry, its input and opaque regions where they changed, wl_surface.frame
+                       and wp_presentation.feedback), present (the driver's commit carries them)
             ─▶ Control::Wait(the earliest window's deadline) or Control::Exit
           ─▶ Handler::closing(each window that the host closed): its surface dropped; the
             layer destroys the window

@@ -6,8 +6,7 @@
   [0237](0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md) (when less
   transparency joins `Preferences`), [0137](0137-the-canvas.md) and
   [0243](0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md) (the canvas's
-  pipelines, and what it draws over); amended by
-  [0332](0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)
+  pipelines, and what it draws over)
 - Date: 2026-12-14
 
 ## Context
