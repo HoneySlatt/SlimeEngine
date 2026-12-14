@@ -11,10 +11,10 @@
     # its seat taking a person's keys and pointer (ADR-0321). Built from its source on this
     # flake's nixpkgs, so that it draws with the shell's own Mesa and adds no second nixpkgs to
     # fetch, and with its own rust-overlay, so that it raises its toolchain apart from this
-    # project's; raised in a commit of its own. CI keeps the build, keyed on flake.lock
-    # (.github/actions/nix-shell).
+    # project's. Pinned by its revision, so that `nix flake update` leaves it; raised in a commit of
+    # its own. CI keeps the build (.github/actions/nix-shell, ADR-0327).
     yuna = {
-      url = "github:HoneySlatt/Yuna";
+      url = "github:HoneySlatt/Yuna/e5c3898087e0b8646451f687b7e7007ae58bebf2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
