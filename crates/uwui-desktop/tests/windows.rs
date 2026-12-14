@@ -74,9 +74,12 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use windows_sys::Wdk::System::Threading::{
+    NtQueryInformationThread, ThreadQuerySetWin32StartAddress,
+};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_NOT_READY, GetLastError, HWND, LPARAM, LRESULT, LocalFree, POINT, RECT,
-    WPARAM,
+    CloseHandle, ERROR_NOT_READY, GetLastError, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM,
+    LRESULT, LocalFree, POINT, RECT, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     COLOR_WINDOW, ClientToScreen, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO,
@@ -84,10 +87,14 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+    CreateToolhelp32Snapshot, MODULEENTRY32W, Module32FirstW, Module32NextW, TH32CS_SNAPMODULE,
+    TH32CS_SNAPMODULE32, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_NEW_PROCESS_GROUP, GetThreadDescription, OpenThread, THREAD_QUERY_LIMITED_INFORMATION,
+    CREATE_NEW_PROCESS_GROUP, GetCurrentThread, GetThreadDescription, OpenProcess, OpenThread,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PTP_CALLBACK_INSTANCE,
+    QueryFullProcessImageNameW, THREAD_QUERY_INFORMATION, THREAD_QUERY_LIMITED_INFORMATION,
+    TrySubmitThreadpoolCallback,
 };
 use windows_sys::Win32::System::WindowsProgramming::QueryThreadCycleTime;
 use windows_sys::Win32::UI::HiDpi::{
@@ -121,6 +128,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     ENDSESSION_CLOSEAPP, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, SMTO_ABORTIFHUNG,
     SendMessageTimeoutW, WM_ENDSESSION, WM_POWERBROADCAST, WM_QUERYENDSESSION,
     WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GA_ROOT, GUI_INMOVESIZE, GUITHREADINFO, GetAncestor, GetClassNameW, GetGUIThreadInfo,
+    IDC_APPSTARTING, IDC_HAND, IDC_NO, IDC_SIZEALL, IDC_SIZEWE, IDC_WAIT, WindowFromPoint,
 };
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
@@ -209,6 +220,242 @@ fn thread_name(tid: u32) -> String {
     } else {
         name
     }
+}
+
+/// The modules of a process, by their base address: each one's end and file name.
+type Modules = BTreeMap<usize, (usize, String)>;
+
+/// Reads the modules loaded in the process `pid`; none where Windows refused every snapshot.
+fn modules(pid: u32) -> Modules {
+    let mut modules = Modules::new();
+    // A snapshot taken while the process loads a module may fail: taken again, a few times.
+    for _ in 0..5 {
+        // SAFETY: a snapshot of the process's modules, closed below.
+        let snapshot =
+            unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) };
+        if snapshot == INVALID_HANDLE_VALUE {
+            continue;
+        }
+        let mut entry = MODULEENTRY32W {
+            dwSize: u32::try_from(size_of::<MODULEENTRY32W>()).expect("a small structure"),
+            ..Default::default()
+        };
+        // SAFETY: the live snapshot, and a live entry whose size its field says.
+        let mut more = unsafe { Module32FirstW(snapshot, &raw mut entry) } != 0;
+        while more {
+            let base = entry.modBaseAddr as usize;
+            let end = base + entry.modBaseSize as usize;
+            modules.insert(base, (end, wide_string(&entry.szModule)));
+            // SAFETY: as above.
+            more = unsafe { Module32NextW(snapshot, &raw mut entry) } != 0;
+        }
+        // SAFETY: the snapshot made above.
+        unsafe { CloseHandle(snapshot) };
+        break;
+    }
+    modules
+}
+
+/// The text of a buffer of UTF-16 ended by a null, or by its end.
+fn wide_string(buffer: &[u16]) -> String {
+    let length = buffer
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(buffer.len());
+    String::from_utf16_lossy(&buffer[..length])
+}
+
+/// Where the thread of `thread`, a handle that may query it, started; none where it cannot be read.
+fn start_address(thread: HANDLE) -> Option<usize> {
+    let mut start = 0_usize;
+    // SAFETY: a live thread's handle, and a live address of the size given, which the call writes.
+    let status = unsafe {
+        NtQueryInformationThread(
+            thread,
+            ThreadQuerySetWin32StartAddress,
+            (&raw mut start).cast(),
+            u32::try_from(size_of::<usize>()).expect("a small size"),
+            std::ptr::null_mut(),
+        )
+    };
+    (status >= 0).then_some(start)
+}
+
+/// Where Windows' thread pool starts its workers, read on a worker that runs a callback of the
+/// test's own: the same address in every process of the session, as `ntdll.dll` lies at one.
+fn pool_worker_start() -> Option<usize> {
+    unsafe extern "system" fn read(_: PTP_CALLBACK_INSTANCE, sender: *mut std::ffi::c_void) {
+        // SAFETY: the sender that `pool_worker_start` boxed for this one call.
+        let sender = unsafe { Box::from_raw(sender.cast::<mpsc::Sender<Option<usize>>>()) };
+        // SAFETY: the calling thread's own pseudo-handle, which may query it.
+        let _ = sender.send(start_address(unsafe { GetCurrentThread() }));
+    }
+    static START: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    *START.get_or_init(|| {
+        let (send, start) = mpsc::channel();
+        let sender = Box::into_raw(Box::new(send));
+        // SAFETY: a callback that takes the boxed sender once.
+        if unsafe { TrySubmitThreadpoolCallback(Some(read), sender.cast(), std::ptr::null()) } == 0
+        {
+            // SAFETY: the box made above, which no callback took.
+            drop(unsafe { Box::from_raw(sender) });
+            return None;
+        }
+        start.recv_timeout(Duration::from_secs(10)).ok().flatten()
+    })
+}
+
+/// Where the thread `tid` started, as the module of `modules` that holds its start and the
+/// offset there, `d3d10warp.dll+0x1a2b0`, or as a worker of Windows' thread pool; `?` where it
+/// cannot be read.
+fn thread_start(tid: u32, modules: &Modules) -> String {
+    // SAFETY: a thread's id; the handle, if any, is closed below.
+    let thread = unsafe { OpenThread(THREAD_QUERY_INFORMATION, 0, tid) };
+    if thread.is_null() {
+        return "?".to_owned();
+    }
+    let start = start_address(thread);
+    // SAFETY: the handle opened above.
+    unsafe { CloseHandle(thread) };
+    let Some(start) = start else {
+        return "?".to_owned();
+    };
+    if Some(start) == pool_worker_start() {
+        return "Windows' pool".to_owned();
+    }
+    match modules.range(..=start).next_back() {
+        Some((base, (end, name))) if start < *end => format!("{name}+{:#x}", start - base),
+        _ => format!("{start:#x}"),
+    }
+}
+
+/// The thread `tid` as a failure names it: its name and where it started.
+fn thread_named(tid: u32, modules: &Modules) -> String {
+    format!(
+        "{tid} {:?} from {}",
+        thread_name(tid),
+        thread_start(tid, modules)
+    )
+}
+
+/// The file name of the program of the process `pid`, `?` where it cannot be read.
+fn program(pid: u32) -> String {
+    // SAFETY: a process's id; the handle, if any, is closed below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return "?".to_owned();
+    }
+    let mut path = [0_u16; 1024];
+    let mut length = u32::try_from(path.len()).expect("a small buffer");
+    // SAFETY: the live process's handle, and a live buffer of the length given.
+    let read = unsafe {
+        QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            path.as_mut_ptr(),
+            &raw mut length,
+        )
+    };
+    // SAFETY: the handle opened above.
+    unsafe { CloseHandle(process) };
+    if read == 0 {
+        return "?".to_owned();
+    }
+    let path = String::from_utf16_lossy(&path[..length as usize]);
+    path.rsplit('\\').next().unwrap_or(&path).to_owned()
+}
+
+/// A window as a failure tells it: its class, its title, its program and process; `none` for none.
+fn described(window: HWND) -> String {
+    if window.is_null() {
+        return "none".to_owned();
+    }
+    let mut class = [0_u16; 256];
+    // SAFETY: a window, and a live buffer of the length given.
+    unsafe { GetClassNameW(window, class.as_mut_ptr(), 256) };
+    let mut pid = 0;
+    // SAFETY: a window, and a live id that the call writes.
+    unsafe { GetWindowThreadProcessId(window, &raw mut pid) };
+    format!(
+        "{} {:?} of {} {pid}",
+        wide_string(&class),
+        window_title(window),
+        program(pid)
+    )
+}
+
+/// The top-level window under the point `at` of the screen.
+fn window_at(at: [i32; 2]) -> HWND {
+    // SAFETY: a plain read of the windows on the screen; a null window has a null ancestor.
+    unsafe { GetAncestor(WindowFromPoint(POINT { x: at[0], y: at[1] }), GA_ROOT) }
+}
+
+/// The window in the foreground, as [`described`] tells it.
+fn foreground() -> String {
+    // SAFETY: a plain read of the session's state.
+    described(unsafe { GetForegroundWindow() })
+}
+
+/// The state of the thread of `window` as a failure tells it: whether it runs Windows' modal loop
+/// of a move or a resize, its active window and the window that holds the mouse's capture.
+fn gui_thread(window: HWND) -> String {
+    // SAFETY: a window; no process id asked.
+    let tid = unsafe { GetWindowThreadProcessId(window, std::ptr::null_mut()) };
+    let mut info = GUITHREADINFO {
+        cbSize: u32::try_from(size_of::<GUITHREADINFO>()).expect("a small structure"),
+        ..Default::default()
+    };
+    // SAFETY: a thread's id, and a live structure whose size its field says.
+    if unsafe { GetGUIThreadInfo(tid, &raw mut info) } == 0 {
+        return "unread".to_owned();
+    }
+    format!(
+        "{} a move or a resize, its active window {}, the capture {}",
+        if info.flags & GUI_INMOVESIZE != 0 {
+            "in"
+        } else {
+            "not in"
+        },
+        described(info.hwndActive),
+        described(info.hwndCapture)
+    )
+}
+
+/// The cursor that the screen shows, by the system's name where it is one of its own, where the
+/// pointer lies and the window under it: what a failure on the cursor tells.
+fn cursor_shown() -> String {
+    let mut info = CURSORINFO {
+        cbSize: u32::try_from(size_of::<CURSORINFO>()).expect("a small structure"),
+        ..Default::default()
+    };
+    // SAFETY: a live structure whose size its field says.
+    if unsafe { GetCursorInfo(&raw mut info) } == 0 {
+        return "unread".to_owned();
+    }
+    let names = [
+        (IDC_ARROW, "the arrow"),
+        (IDC_IBEAM, "the I-beam"),
+        (IDC_WAIT, "the wait"),
+        (IDC_APPSTARTING, "the start of a program"),
+        (IDC_HAND, "the hand"),
+        (IDC_SIZEWE, "the size west to east"),
+        (IDC_SIZEALL, "the move"),
+        (IDC_NO, "the no"),
+    ];
+    let name = names
+        .iter()
+        // SAFETY: the system's own cursors, shared.
+        .find(|(id, _)| info.hCursor == unsafe { LoadCursorW(std::ptr::null_mut(), *id) })
+        .map_or_else(
+            || format!("{:?}", info.hCursor),
+            |(_, name)| (*name).to_owned(),
+        );
+    let at = [info.ptScreenPos.x, info.ptScreenPos.y];
+    format!(
+        "{name}, flags {:#x}, at {at:?} over {}",
+        info.flags,
+        described(window_at(at))
+    )
 }
 
 /// The example's window: the first visible window of the process `pid`, waited for 60 s at most.
@@ -572,14 +819,27 @@ impl Example {
         let before = self.settled()?;
         println!("at rest: {} threads watched", before.len());
         // Read before the watch, so that a thread that ends during it is named.
-        let names: BTreeMap<u32, String> =
-            before.keys().map(|&tid| (tid, thread_name(tid))).collect();
+        let modules_before = modules(self.pid());
+        let names: BTreeMap<u32, String> = before
+            .keys()
+            .map(|&tid| (tid, thread_named(tid, &modules_before)))
+            .collect();
+        let foreground_before = foreground();
         let traced_before = self.read_trace().lines().count();
         std::thread::sleep(REST);
         let after = threads(self.pid());
         if after == before {
             return Ok(());
         }
+        // The modules loaded and unloaded meanwhile, the foreground before and after: what came
+        // from outside the program.
+        let modules_after = modules(self.pid());
+        let names_of = |modules: &Modules| modules.values().map(|(_, name)| name.clone()).collect();
+        let [was, is]: [std::collections::BTreeSet<String>; 2] =
+            [&modules_before, &modules_after].map(names_of);
+        let loaded: Vec<&String> = is.difference(&was).collect();
+        let unloaded: Vec<&String> = was.difference(&is).collect();
+        let foreground_after = foreground();
         // What the host traced meanwhile, frames and inputs, each by its name and arguments: what
         // woke it, where it drew.
         let traced: Vec<String> = self
@@ -606,17 +866,22 @@ impl Example {
             .filter(|(tid, cycles)| before.get(tid) != Some(cycles))
             .map(|(tid, cycles)| {
                 let was = before.get(tid).copied().unwrap_or_default();
-                let name = names.get(tid).map_or("new", String::as_str);
-                format!("{tid} {name:?}: {} cycles", cycles.saturating_sub(was))
+                let name = names.get(tid).map_or_else(
+                    || format!("new {}", thread_named(*tid, &modules_after)),
+                    Clone::clone,
+                );
+                format!("{name}: {} cycles", cycles.saturating_sub(was))
             })
             .collect();
-        let gone: Vec<String> = before
+        let gone: Vec<&String> = before
             .keys()
             .filter(|tid| !after.contains_key(tid))
-            .map(|tid| format!("{tid} {:?}", names[tid]))
+            .map(|tid| &names[tid])
             .collect();
         Err(format!(
-            "it woke in {REST:?}: {woke:?}, threads ended {gone:?}, traced meanwhile {traced:?}"
+            "it woke in {REST:?}: {woke:?}, threads ended {gone:?}, traced meanwhile {traced:?}, \
+             modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
+             {foreground_before} then {foreground_after}"
         ))
     }
 
@@ -785,7 +1050,8 @@ fn the_application_rests_wakes_for_the_mouse_and_closes_when_asked() {
     let hovered = example.drawn_after(before, "the mouse on the button");
     assert!(
         within_two_seconds(|| cursor_is(IDC_ARROW)),
-        "the cursor over the button is not the arrow"
+        "the cursor over the button is not the arrow: {}",
+        cursor_shown()
     );
     println!("hover: drawn in {} ms", hovered.as_millis());
     if let Err(error) = example.at_rest() {
@@ -798,7 +1064,8 @@ fn the_application_rests_wakes_for_the_mouse_and_closes_when_asked() {
     move_mouse(on_screen(window, FIELD));
     assert!(
         within_two_seconds(|| cursor_is(IDC_IBEAM)),
-        "the cursor over the field is not the I-beam"
+        "the cursor over the field is not the I-beam: {}",
+        cursor_shown()
     );
     if let Err(error) = example.at_rest() {
         panic!("the example is not at rest with the mouse over its field: {error}");
@@ -1211,7 +1478,8 @@ fn the_application_draws_while_the_person_resizes_its_window_down_to_its_smalles
     move_mouse(on_screen(window, ADD));
     assert!(
         within_two_seconds(|| cursor_is(IDC_ARROW)),
-        "the cursor stayed Windows' own after the border"
+        "the cursor stayed Windows' own after the border: {}",
+        cursor_shown()
     );
     if let Err(error) = example.at_rest() {
         panic!("the example is not at rest after its resize: {error}");
@@ -1822,10 +2090,25 @@ fn two_windows_draw_while_one_is_dragged_and_one_closed_within_its_drag_lets_the
     // Past Windows' threshold at once, in one direction, which no shake of the window reads.
     let at = drag(held.at, 48);
     let moved = within_two_seconds(|| bounds(second) != placed);
-    assert!(
-        moved,
-        "the drag of the title from {title:?} to {at:?} did not move the second window"
-    );
+    if !moved {
+        // What lay around, then whether it moved later, and how the windows drew meanwhile.
+        let around = format!(
+            "under the title {}, the foreground {}, the second window's thread {}, {}",
+            described(window_at(title)),
+            foreground(),
+            gui_thread(second),
+            cursor_shown()
+        );
+        let frames = [0, 1].map(|target| example.frames_of(Some(target)));
+        let start = Instant::now();
+        let later =
+            within(Duration::from_secs(10), || bounds(second) != placed).then(|| start.elapsed());
+        let drawn = [0, 1].map(|target| example.frames_of(Some(target)) - frames[target as usize]);
+        panic!(
+            "the drag of the title from {title:?} to {at:?} did not move the second window within \
+             2 s: {around}; moved {later:?} later, the windows drawing {drawn:?} frames meanwhile"
+        );
+    }
     // Held still: no message comes to the dragged window, only the layer's own turn the host.
     std::thread::sleep(Duration::from_millis(300));
     let before = [0, 1].map(|target| example.frames_of(Some(target)));
