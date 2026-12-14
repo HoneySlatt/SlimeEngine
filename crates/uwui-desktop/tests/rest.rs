@@ -54,8 +54,8 @@
 //! read for the images it presented and their size, the scale preferred, the pointer's events and
 //! where its window lies, then written on the test's standard error, where
 //! `scripts/compositors.sh` reads who draws its bar; and its trace (`UWUI_TRACE`) beside it, which
-//! the first test reads for its frames, an image shown, and, where the series gives input, an input
-//! to present.
+//! the first test reads for its frames, an image shown, and, where the compositor takes input, an
+//! input to present.
 //!
 //! The examples are built first, `cargo build -p uwui-desktop --example application --example
 //! blank`;
@@ -1288,7 +1288,7 @@ fn requested(example: &Example, request: &str, before: usize) -> bool {
 /// Where the top left of the example's window lies on the output, in logical pixels at the
 /// series' scale of 1: the pointer put on points of the output in turn, the middle first, until
 /// one lies in the window, found where the compositor says that it lies in the window. Weston
-/// places a window at a place of its own choosing.
+/// places a window at a place of its own choosing, Yuna a first one in a column at the left.
 fn window_origin(example: &Example) -> [f64; 2] {
     let points = [
         [960, 540],

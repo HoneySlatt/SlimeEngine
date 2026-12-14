@@ -216,8 +216,8 @@ fn main() {
     assert!(!said[0].contains("nothing met"), "{said:?}");
     assert!(said[0].ends_with("no element matches"), "{said:?}");
     // Hidden, its game time running, the game is at rest too: its window waits for the
-    // compositor's signal, which Weston gives no minimized window, and wakes on no schedule of its
-    // own (`docs/adr/0187-a-hidden-window-at-rest.md`). In the series of compositors, with
+    // compositor's signal, which neither Yuna nor Weston gives a minimized window, and wakes on no
+    // schedule of its own (`docs/adr/0187-a-hidden-window-at-rest.md`). In the series of compositors, with
     // `SLIME_SERIES` set, the test tells what it found, which scripts/compositors.sh compares with
     // docs/compositors.md, and watches from 5 s after the minimizing, past a new state that a
     // compositor may give a minimized window seconds later, as that table says of Mutter.

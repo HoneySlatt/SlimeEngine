@@ -14,10 +14,11 @@
 //! `scripts/check.sh` runs it in a headless Yuna with lavapipe whose output refreshes at 240 Hz,
 //! since on Wayland the redraws that the presentation asks for wait for the compositor's signal,
 //! which then comes every 4.2 ms, and the burst of redraws must run frames ahead of their schedule
-//! (`docs/adr/0187-a-hidden-window-at-rest.md`); then it runs it again in a second one, at scale
-//! 2, whose windows float at the size that they ask, for the resizes and the window larger than
-//! the GPU can draw into: there the test doubles the window through Yuna's command interface,
-//! `yuna msg`, which makes it wider than the largest window (ADR-0024, ADR-0321). It is not
+//! (`docs/adr/0187-a-hidden-window-at-rest.md`); then it runs it again in a second one, whose
+//! windows float at the size that they ask, for the resizes and the window larger than the GPU can
+//! draw into: there the test turns the output's scale from 1 to 2 through Yuna's command
+//! interface, `yuna msg`, once the window has opened, which doubles the window in pixels, past the
+//! largest window (ADR-0024, ADR-0321). It is not
 //! in the default run of `cargo test` (`test = false` in Cargo.toml), since it needs a compositor,
 //! and it has no harness, since the windowing library needs the main thread.
 //!
@@ -75,17 +76,17 @@ mod linux {
         "surface-lost-again",
         "surface-lost-at-exit",
     ];
-    /// When this variable is set, the program runs `RESIZED_SCENARIOS` instead of `SCENARIOS`, as
+    /// When this variable is set, the program runs `RESCALED_SCENARIOS` instead of `SCENARIOS`, as
     /// `scripts/check.sh` does in a `yuna --headless --agent-seat --floating`, whose windows keep
-    /// the size that they ask: once the child's window opens, the test doubles it through
-    /// `yuna msg`, which the environment's `YUNA_SOCKET` or `WAYLAND_DISPLAY` leads to. Elsewhere,
+    /// the size that they ask: once the child's window opens, the test turns the output's scale
+    /// from 1 to 2 through `yuna msg`, whose socket lies beside `WAYLAND_DISPLAY`'s. Elsewhere,
     /// nothing resizes a window once it exists.
-    const RESIZED_ENV: &str = "SLIME_APP_TEST_RESIZED";
-    const RESIZED_SCENARIOS: [&str; 3] = ["resized", "resized-while-submitting", "oversize"];
-    /// Frames drawn at the window's new size before a resized scenario's child ends its run.
-    const RESIZED_FRAMES: u32 = 10;
-    /// The most frames a resized scenario's child draws: past them, the resize never came.
-    const RESIZED_FRAME_LIMIT: u64 = 1_200;
+    const RESCALED_ENV: &str = "SLIME_APP_TEST_RESCALED";
+    const RESCALED_SCENARIOS: [&str; 3] = ["resized", "resized-while-submitting", "oversize"];
+    /// Frames drawn at the window's new size before a rescaled scenario's child ends its run.
+    const RESCALED_FRAMES: u32 = 10;
+    /// The most frames a rescaled scenario's child draws: past them, the new scale never came.
+    const RESCALED_FRAME_LIMIT: u64 = 1_200;
     /// The frame in whose `render` the `device-lost`, `device-restored`, `lost-in-gpu-restored` and
     /// `loss-returned-by-render` scenarios lose the GPU device and the `lost-unrecorded` scenario
     /// makes it invalid, from which the `lost-again` scenario loses it at every frame and the
@@ -181,7 +182,7 @@ mod linux {
         /// In the scenarios whose sizes `render` prints, an interface without roots, whose
         /// target's size the run gives.
         ui: Option<uwui::tree::Ui>,
-        /// In the resized scenarios, the window's size at the first frame, and the frames drawn
+        /// In the rescaled scenarios, the window's size at the first frame, and the frames drawn
         /// since it changed.
         first_size: Option<[u32; 2]>,
         frames_resized: u32,
@@ -343,12 +344,12 @@ mod linux {
                     let [width, height] = size.pixels();
                     println!("target {width} {height} scale {}", size.scale());
                 }
-                // Once the test has resized the window, a few frames at its new size, then the
-                // end of the run.
+                // Once the new scale has resized the window, a few frames at its new size, then
+                // the end of the run.
                 let size = [window.width, window.height];
                 if *self.first_size.get_or_insert(size) != size {
                     self.frames_resized += 1;
-                    if self.frames_resized == RESIZED_FRAMES {
+                    if self.frames_resized == RESCALED_FRAMES {
                         ctx.request_exit();
                     }
                 }
@@ -444,18 +445,18 @@ mod linux {
                 config.frame_limit = Some(STOP_FRAME + 10);
             }
             "resized" | "resized-while-submitting" => {
-                config.frame_limit = Some(RESIZED_FRAME_LIMIT);
+                config.frame_limit = Some(RESCALED_FRAME_LIMIT);
             }
             "oversize" => {
                 // More than half as wide as the largest image the device accepts (LARGEST_IMAGE),
-                // which the test then doubles past it, no window being as wide; low, so that its
-                // images stay small for lavapipe.
+                // which the output's scale of 2 then doubles past it, no window being as wide;
+                // low, so that its images stay small for lavapipe.
                 config.window = Some(WindowConfig {
                     title: "windowed lifecycle".to_owned(),
                     width: LARGEST_IMAGE / 2 + 500,
                     height: 64,
                 });
-                config.frame_limit = Some(RESIZED_FRAME_LIMIT);
+                config.frame_limit = Some(RESCALED_FRAME_LIMIT);
             }
             _ => {}
         }
@@ -478,14 +479,14 @@ mod linux {
             let scenario = scenario.to_str().expect("scenario name");
             let scenario = SCENARIOS
                 .into_iter()
-                .chain(RESIZED_SCENARIOS)
+                .chain(RESCALED_SCENARIOS)
                 .find(|name| *name == scenario)
                 .expect("known scenario");
             return child(scenario);
         }
 
-        let scenarios = if std::env::var_os(RESIZED_ENV).is_some() {
-            &RESIZED_SCENARIOS[..]
+        let scenarios = if std::env::var_os(RESCALED_ENV).is_some() {
+            &RESCALED_SCENARIOS[..]
         } else {
             &SCENARIOS[..]
         };
@@ -503,8 +504,8 @@ mod linux {
                 // A graphics API this build does not have: no adapter at all, whatever the drivers.
                 command.env("WGPU_BACKEND", "gl");
             }
-            let output = if RESIZED_SCENARIOS.contains(&scenario) {
-                run_doubled(&mut command, scenario)
+            let output = if RESCALED_SCENARIOS.contains(&scenario) {
+                run_rescaled(&mut command, scenario)
             } else {
                 command.output().expect("child test process runs")
             };
@@ -558,50 +559,96 @@ mod linux {
         println!("test windowed_lifecycle ... ok");
     }
 
-    /// Runs a resized scenario's child, as a person resizing its window would: once its window
-    /// opens, `yuna msg` asks Yuna to make it twice as wide and as high as its configuration asks,
-    /// in logical pixels, a floating window keeping that size; the child ends its run a few
-    /// frames after. The child is ended if Yuna refuses, so that the test fails on its message.
-    fn run_doubled(command: &mut Command, scenario: &str) -> Output {
-        let mut child = command
+    /// Runs a rescaled scenario's child as Weston did: the output at scale 1 when the child starts,
+    /// then, once its window opens, at scale 2, through `yuna msg`; the window, which keeps its
+    /// logical size, doubles in pixels, and the child ends its run a few frames after. The child
+    /// is ended, and its output kept for the failure's message, if `yuna msg` fails.
+    fn run_rescaled(command: &mut Command, scenario: &str) -> Output {
+        set_scale(1.0);
+        let child = command
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .expect("child test process runs");
-        let yuna_msg = |arguments: &[&str]| {
-            let output = Command::new("yuna")
-                .arg("msg")
-                .args(arguments)
-                .output()
-                .expect("`yuna msg` runs: the test needs Yuna on the PATH");
-            (
-                output.status.success(),
-                String::from_utf8_lossy(&output.stdout).trim().to_owned(),
-                String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            )
-        };
         let pid = child.id().to_string();
-        let (found, window, error) = yuna_msg(&["wait-window", "--pid", &pid, "--timeout", "30"]);
-        let window_config = config(scenario).window.expect("a windowed run");
-        let request = format!(
-            r#"{{"kind":"set_floating_size","window":{window},"width":{},"height":{}}}"#,
-            2 * window_config.width,
-            2 * window_config.height
-        );
-        let (applied, reply, refusal) = if found {
-            yuna_msg(&["request", &request])
-        } else {
-            (false, String::new(), error)
-        };
-        if !applied {
+        let mut child = KillOnDrop(Some(child));
+        let opened = yuna_msg(&["wait-window", "--pid", &pid, "--timeout", "30"]);
+        let rescaled = opened.and_then(|_| {
+            yuna_msg(&[
+                "request",
+                &format!(
+                    r#"{{"kind":"configure_output","output":{},"scale":2}}"#,
+                    first_output()?
+                ),
+            ])
+        });
+        let mut child = child.0.take().expect("the child is held");
+        if rescaled.is_err() {
             let _ = child.kill();
         }
         let output = child.wait_with_output().expect("the child ends");
-        assert!(
-            applied,
-            "scenario {scenario}: Yuna did not resize the window {window:?}: {reply} {refusal}"
-        );
+        if let Err(error) = rescaled {
+            panic!(
+                "scenario {scenario}: Yuna did not change the output's scale: {error}\nthe child: {}\n{}\n{}",
+                output.status,
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
         output
+    }
+
+    /// The child, ended if the test panics before it waits for it.
+    struct KillOnDrop(Option<std::process::Child>);
+
+    impl Drop for KillOnDrop {
+        fn drop(&mut self) {
+            if let Some(child) = &mut self.0 {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+
+    /// Runs `yuna msg` with `arguments`, its socket found beside the environment's
+    /// `WAYLAND_DISPLAY`: what it printed, or why it failed.
+    fn yuna_msg(arguments: &[&str]) -> Result<String, String> {
+        let output = Command::new("yuna")
+            .arg("msg")
+            .args(arguments)
+            .env_remove("YUNA_SOCKET")
+            .output()
+            .map_err(|error| format!("`yuna msg` does not run, Yuna not on the PATH? {error}"))?;
+        let printed = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if output.status.success() {
+            Ok(printed)
+        } else {
+            Err(format!(
+                "`yuna msg {}` ended with {}: {printed} {}",
+                arguments.join(" "),
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ))
+        }
+    }
+
+    /// The id of Yuna's first output, from its first line, `output <id> <name>: ...`.
+    fn first_output() -> Result<String, String> {
+        let outputs = yuna_msg(&["outputs"])?;
+        outputs
+            .split_whitespace()
+            .nth(1)
+            .map(str::to_owned)
+            .ok_or_else(|| format!("Yuna lists no output: {outputs:?}"))
+    }
+
+    /// Sets Yuna's first output to `scale`; panics if Yuna refuses.
+    fn set_scale(scale: f64) {
+        let output = first_output().unwrap_or_else(|error| panic!("{error}"));
+        let request = format!(r#"{{"kind":"configure_output","output":{output},"scale":{scale}}}"#);
+        if let Err(error) = yuna_msg(&["request", &request]) {
+            panic!("Yuna did not set the output's scale to {scale}: {error}");
+        }
     }
 
     /// Runs one scenario and prints its result; for `calls`, also tries a second windowed run.
@@ -616,7 +663,7 @@ mod linux {
             submitter: None,
             first_size: None,
             frames_resized: 0,
-            ui: RESIZED_SCENARIOS
+            ui: RESCALED_SCENARIOS
                 .contains(&scenario)
                 .then(|| uwui::tree::Ui::new(uwui::text::Fonts::new())),
         };
@@ -1040,6 +1087,11 @@ mod linux {
                 "the target is the image: {images:?} {targets:?}"
             );
         }
+        assert_eq!(
+            targets.first().map(|&(_, scale)| scale),
+            Some(1.0),
+            "the first frame is drawn at the scale of 1 that the output starts at: {targets:?}"
+        );
         assert!(
             targets.iter().any(|&(_, scale)| scale == 2.0),
             "the compositor's scale reaches the interface: {targets:?}"
@@ -1056,9 +1108,13 @@ mod linux {
         let sizes = image_sizes(lines);
         assert!(!sizes.is_empty(), "frames are drawn: {lines:?}");
         assert!(
+            sizes[0][2] <= LARGEST_IMAGE,
+            "the window starts narrower than the device's largest image: {sizes:?}"
+        );
+        assert!(
             sizes.iter().any(|size| size[2] > LARGEST_IMAGE),
-            "the window grows wider than the device's largest image (did `yuna msg` double it?): \
-             {sizes:?}"
+            "the window grows wider than the device's largest image (did the output's scale turn \
+             to 2?): {sizes:?}"
         );
         for size in sizes {
             let [width, height, window_width, window_height] = size;
@@ -1303,8 +1359,8 @@ mod linux {
         );
     }
 
-    /// The window is first drawn at the size it asked for, then doubles once the compositor has
-    /// resized it, and every image follows it: the driver resizes the surface when the window
+    /// The window is first drawn at the size it asked for, then doubles once the output's scale
+    /// has turned to 2, and every image follows it: the driver resizes the surface when the window
     /// reports its new size. Without that, the images would keep the first size.
     fn check_resized(lines: &[&str]) {
         assert!(lines.contains(&"result Ok"), "the run succeeds: {lines:?}");
@@ -1314,8 +1370,8 @@ mod linux {
             sizes
                 .iter()
                 .any(|size| size[2..] == [2 * width, 2 * height]),
-            "the window doubles in size after the first frame (did `yuna msg` double it?): \
-             {sizes:?}"
+            "the window doubles in size after the first frame (did the output's scale turn to \
+             2?): {sizes:?}"
         );
         for size in &sizes {
             assert_eq!(

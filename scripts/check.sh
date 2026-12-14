@@ -54,15 +54,19 @@ trap 'kill "${started[@]}" 2>/dev/null || true; rm -rf "$runtime"' EXIT
 # chooses and prints; `yuna msg` finds its command socket beside it. Its log goes to
 # `$runtime/<name>.log`.
 start_yuna() {
-    local name=$1 mode=$2 socket=""
+    local name=$1 mode=$2 socket="" pid
     shift 2
+    # Made before Yuna starts, so that the wait below never reads a file not made yet.
+    : >"$runtime/$name.env"
     XDG_RUNTIME_DIR=$runtime yuna --headless --agent-seat --output "$mode" "$@" \
         >"$runtime/$name.env" 2>"$runtime/$name.log" &
-    started+=("$!")
+    pid=$!
+    started+=("$pid")
     for _ in $(seq 100); do
         socket=$(sed -n 's/^WAYLAND_DISPLAY=//p' "$runtime/$name.env")
         [ -n "$socket" ] && [ -S "$runtime/$socket" ] && break
         socket=""
+        kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
     done
     [ -n "$socket" ] || {
@@ -76,13 +80,19 @@ start_yuna() {
 # virtual keyboard and pointer, on the socket that the second argument names, which
 # `SLIME_COMPOSITOR_INPUT` gives the tests (scripts/compositor-input.py).
 serve_input() {
-    XDG_RUNTIME_DIR=$runtime WAYLAND_DISPLAY=$1 scripts/compositor-input.py serve yuna "$2" &
-    started+=("$!")
-    for _ in $(seq 100); do
+    local pid
+    XDG_RUNTIME_DIR=$runtime WAYLAND_DISPLAY=$1 scripts/compositor-input.py serve yuna "$2" \
+        >"$runtime/input.log" 2>&1 &
+    pid=$!
+    started+=("$pid")
+    # Longer than the server waits for its devices, 10 s, as scripts/compositors.sh waits.
+    for _ in $(seq 200); do
         [ -S "$2" ] && return
+        kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
     done
-    echo "the input's server did not start"
+    echo "the input's server did not start:"
+    cat "$runtime/input.log"
     exit 1
 }
 
@@ -411,9 +421,11 @@ if runs windowed; then
     cargo test --locked --no-run -p slime-mcp --test interface --test widgets --test edit_window --test views
     cargo test --locked --no-run -p slime-app --test windowed_lifecycle
     cargo test --locked --no-run -p uwui-desktop --test rest
-    # At 1920 by 1080 and a scale of 1, the output that scripts/compositor-input.py counts in.
-    start_yuna yuna_check 1920x1080@60,1
-    serve_input "$yuna_check" "$runtime/input"
+    # A Yuna of its own for the application on uwui alone, given a person's keys and pointer, so
+    # that the pointer it leaves lies over none of the windows that the runs after it open; at
+    # 1920 by 1080 and a scale of 1, the output that scripts/compositor-input.py counts in.
+    start_yuna yuna_input 1920x1080@60,1
+    serve_input "$yuna_input" "$runtime/input"
     # An application on uwui alone, on its own Wayland layer: at rest after its start, none of its
     # threads waking in 10 s; hovered, clicked and typed into through the seat's virtual pointer
     # and keyboard as a person would, its *Add* clicked, at rest again; then ended by SIGTERM
@@ -423,9 +435,11 @@ if runs windowed; then
     # the blank window that the host is measured above, ended by SIGTERM (ADR-0307). One test at a
     # time: each test of rest watches a window alone in its compositor. The test fails unless the
     # keys typed reached the row added.
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         SLIME_COMPOSITOR_INPUT="$runtime/input" timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --test-threads=1 ||
-        { cat "$runtime/yuna_check.log"; exit 1; }
+        { cat "$runtime/yuna_input.log"; exit 1; }
+    # The runs below, in a Yuna that takes no input, as Weston took none.
+    start_yuna yuna_check 1920x1080@60,1
     # Each run takes a few seconds; `timeout` ends a stalled one, with SIGTERM, which stops the engine
     # cleanly, then SIGKILL if that is not enough, and the failure then prints Yuna's log.
     env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_check" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
@@ -540,14 +554,16 @@ if runs windowed; then
     env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_fast" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo test --locked -p slime-app --test windowed_lifecycle ||
         { cat "$runtime/yuna_fast.log"; exit 1; }
-    # Nothing resizes a window in that compositor once it exists. In one at scale 2 whose windows
-    # float at the size that they ask, the test doubles the window through `yuna msg`: the
-    # lifecycle test's `resized` and `oversize` scenarios run there, alone (ADR-0024, ADR-0321):
-    # the window resized, alone and while another thread submits work, and doubled past the
-    # largest image that the device accepts.
-    start_yuna yuna_floating 1024x640@60,2 --floating
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_floating" \
-        SLIME_APP_TEST_RESIZED=1 VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+    # Nothing resizes a window in that compositor once it exists. In one whose windows float at the
+    # size that they ask, the test turns the output's scale from 1 to 2 through `yuna msg` once
+    # the window has opened, as Weston at scale 2 told its scale after the first frame, and the
+    # window doubles in pixels: the lifecycle test's `resized` and `oversize` scenarios run there,
+    # alone (ADR-0024, ADR-0321): the window resized, alone and while another thread submits work,
+    # and doubled past the largest image that the device accepts. `yuna msg` is sent to this Yuna
+    # alone, whatever command socket the caller's environment names.
+    start_yuna yuna_floating 1024x640@60,1 --floating
+    env -u DISPLAY -u YUNA_SOCKET XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_floating" \
+        SLIME_APP_TEST_RESCALED=1 VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         timeout -k 10 120 cargo test --locked -p slime-app --test windowed_lifecycle ||
         { cat "$runtime/yuna_floating.log"; exit 1; }
 fi
