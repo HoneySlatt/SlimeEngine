@@ -1,20 +1,18 @@
 # Enters the Nix development shell once, so that the steps after it find it built, with Yuna's
-# build kept between runs (docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md).
-# Yuna has no public binary cache: each job would build it from its source
-# (docs/adr/0228-ci-split-again-each-job-within-20-minutes.md). Its store path alone is kept, as
-# `nix-store --export` writes it, with the paths it refers to, in GitHub's cache, keyed on
-# flake.lock, which pins Yuna and the nixpkgs and rust-overlay that build it. A run that finds it
-# fetches those paths from nixpkgs' cache, then imports Yuna, unsigned, as the runner's user, whom
-# the Nix installer trusts: a run reads only the caches of its own branch and of the default
-# branch, so that one a pull request wrote reaches no other. A file binary cache would refuse a
-# path whose references it does not hold, and those are hundreds of megabytes. Actions are pinned
-# to commit SHAs, their release in a comment.
+# build kept between runs: the one cache of CI's but the sample game's zone
+# (docs/adr/0327-yunas-build-kept-in-cis-cache-an-exception-to-adr-0228.md). Yuna has no public
+# binary cache: each Linux job would build it from its source, about 2 minutes. Its store path
+# alone is kept, as `nix-store --export` writes it, with the paths it refers to, in GitHub's cache,
+# keyed on flake.nix and flake.lock, which say how Yuna is built and pin it with the nixpkgs and
+# rust-overlay that build it, and on the format of what is kept, `v1`. A run that finds it fetches
+# those paths from nixpkgs' cache, then imports Yuna, unsigned, as the runner's user, whom the Nix
+# installer trusts. A run reads the caches of its own branch, of the branch that a pull request
+# targets and of the default branch, and writes its own branch's alone: a pull request's entry
+# reaches no other branch. A file binary cache would refuse a path whose references it does not
+# hold, and those are hundreds of megabytes. Actions are pinned to commit SHAs, their release in a
+# comment.
 name: Nix development shell
 description: Builds the development shell, Yuna imported from GitHub's cache or built and kept there.
-inputs:
-  shell:
-    description: The flake's shell, as `nix develop` takes it.
-    default: .#default
 runs:
   using: composite
   steps:
@@ -22,7 +20,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/yuna-cache
-        key: yuna-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}
+        key: yuna-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
     - name: Import Yuna's kept build
       if: steps.restore.outputs.cache-hit == 'true'
       shell: bash
@@ -31,13 +29,13 @@ runs:
         nix-store --import < "$RUNNER_TEMP/yuna-cache/yuna.export"
     - name: The development shell
       shell: bash
-      run: nix develop --no-update-lock-file '${{ inputs.shell }}' --command true
+      run: nix develop --no-update-lock-file --command true
     # Saved whatever the checks then give, so that a red run still keeps the build.
     - name: Keep Yuna's build
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        yuna=$(nix develop --no-update-lock-file '${{ inputs.shell }}' --command \
+        yuna=$(nix develop --no-update-lock-file --command \
           bash -c 'dirname "$(dirname "$(command -v yuna)")"')
         mkdir -p "$RUNNER_TEMP/yuna-cache"
         nix-store --query --references "$yuna" | grep -vxF "$yuna" > "$RUNNER_TEMP/yuna-cache/references"

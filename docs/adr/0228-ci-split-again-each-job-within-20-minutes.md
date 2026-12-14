@@ -2,7 +2,9 @@
 
 - Status: Accepted; amends [0104](0104-the-build-ci-and-measurements.md) (the Windows tests in
   three jobs), [0123](0123-the-linux-checks-in-two-jobs.md) and
-  [0155](0155-the-editors-design.md) (the Linux checks in four jobs)
+  [0155](0155-the-editors-design.md) (the Linux checks in four jobs); amended by
+  [0327](0327-yunas-build-kept-in-cis-cache-an-exception-to-adr-0228.md) (Yuna's build, a second
+  cache)
 - Date: 2026-11-10
 
 ## Context

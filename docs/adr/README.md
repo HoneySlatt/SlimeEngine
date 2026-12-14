@@ -268,9 +268,9 @@ the ADR linking to it.
 | [0182](0182-the-engine-under-mit-or-apache-2-0.md) | The engine under MIT OR Apache-2.0 | Superseded by 0214 for the engine; amends 0006 and 0181 |
 | [0183](0183-uwuis-logo.md) | uwui's logo | Accepted |
 | [0184](0184-the-engines-logo.md) | The engine's logo | Accepted |
-| [0185](0185-rest-checked-in-ci.md) | Rest, checked in CI | Accepted; amends 0021, 0156 and 0175; amended by 0195 |
+| [0185](0185-rest-checked-in-ci.md) | Rest, checked in CI | Accepted; superseded in part by 0321; amends 0021, 0156 and 0175; amended by 0195 |
 | [0186](0186-counters-and-ratios-in-ci.md) | Counters and ratios in CI | Accepted; amends 0005, 0104 and 0175; amended by 0189 |
-| [0187](0187-a-hidden-window-at-rest.md) | A hidden window at rest | Accepted; amends 0021; amended by 0227, 0264 and 0271 |
+| [0187](0187-a-hidden-window-at-rest.md) | A hidden window at rest | Accepted; superseded in part by 0321; amends 0021; amended by 0227, 0264 and 0271 |
 | [0188](0188-a-light-check-for-documentation.md) | A light check for documentation | Accepted; amends 0007 |
 | [0189](0189-first-measures-of-time.md) | First measures of time | Accepted; superseded in part by 0309; amends 0104, 0175 and 0186; amended by 0191 and 0215 |
 | [0190](0190-uwuis-requirements.md) | uwui's requirements | Accepted; amends 0170, 0171, 0173, 0175 and 0181; amended by 0194, 0197, 0199, 0202, 0203, 0205, 0209, 0211, 0212, 0213, 0218, 0220, 0222, 0225, 0226, 0227, 0234 and 0235 |
@@ -311,7 +311,7 @@ the ADR linking to it.
 | [0225](0225-layouts-written-in-kdl-reached-from-code-by-their-names.md) | Layouts written in KDL, reached from code by their names | Accepted; amends 0080, 0132, 0141, 0181, 0190, 0210, 0220 and 0222; amended by 0226 and 0241 |
 | [0226](0226-an-application-started-in-one-call-each-root-given-its-look.md) | An application started in one call, each root given its look | Accepted; amends 0149, 0181, 0190, 0213, 0215, 0220, 0222, 0223 and 0225; amended by 0231, 0237 and 0248 |
 | [0227](0227-the-time-that-motion-reads.md) | The time that motion reads | Accepted; amends 0009, 0107, 0149, 0171, 0181, 0187, 0190, 0205 and 0211; amended by 0248, 0251, 0270 and 0271 |
-| [0228](0228-ci-split-again-each-job-within-20-minutes.md) | CI split again, each job within 20 minutes | Accepted; amends 0104, 0123 and 0155 |
+| [0228](0228-ci-split-again-each-job-within-20-minutes.md) | CI split again, each job within 20 minutes | Accepted; amends 0104, 0123 and 0155; amended by 0327 |
 | [0229](0229-styles-typed-as-declarations.md) | Styles typed as declarations, a rule's kind checked | Accepted; amends 0141, 0220 and 0222; amended by 0230, 0231, 0232, 0238 and 0241 |
 | [0230](0230-the-cores-roles-and-each-kinds-defaults.md) | The core's roles, and each kind's defaults from its look | Accepted; amends 0141, 0223 and 0229; amended by 0238 |
 | [0231](0231-an-elements-own-style-written-in-code.md) | An element's own style written in code, by declarations with states | Accepted; amends 0141, 0223, 0226 and 0229; amended by 0232, 0237 and 0238 |
@@ -404,9 +404,10 @@ the ADR linking to it.
 | [0318](0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md) | Windows' keys from their messages, AltGr neither Control nor Alt, touch and the pen through pointer messages | Accepted; superseded in part by 0325 |
 | [0319](0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md) | M6d.9a3a cut in two; a secret field drawn masked and read by no one, typing kept as the interface changes | Accepted |
 | [0320](0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md) | M6d.7c3 cut in three; a Windows window held while hidden, its resume told at once, its session's end never held back | Accepted; supersedes in part 0315 and 0317; superseded in part by 0325 |
-| [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) | M6d.9a3a2 cut in five; agents attach through sockets and pipes, asked each time or granted, marked and named; the windowed checks in Yuna | Accepted; supersedes in part 0013, 0024, 0122, 0123 and 0214 |
+| [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md) | M6d.9a3a2 cut in five; agents attach through sockets and pipes, asked each time or granted, marked and named; the windowed checks in Yuna | Accepted; supersedes in part 0013, 0024, 0122, 0123, 0185, 0187 and 0214 |
 | [0322](0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md) | A Windows window covered by others: Chromium's rule, borderless displays, a net while held | Accepted; superseded in part by 0325 |
 | [0323](0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md) | A radar of what is new, read at each stage's audit and at most two months apart | Accepted |
 | [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md) | Several windows: the run ends with the last, a signal asked once, targets removed; M6d.7e cut in three | Accepted; supersedes in part 0256, 0264 and 0270; superseded in part by 0326 |
 | [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) | Several windows on Windows: the run's state apart, a window of messages, a signal per display | Accepted; supersedes in part 0317, 0318, 0320 and 0322 |
 | [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) | uwui's bar in a frame of its own, the kinds of a point; M6d.7e2 cut in three | Accepted; supersedes in part 0249, 0255, 0256, 0264, 0268 and 0324 |
+| [0327](0327-yunas-build-kept-in-cis-cache-an-exception-to-adr-0228.md) | Yuna's build kept in CI's cache, an exception to ADR-0228 | Accepted; amends 0228 |

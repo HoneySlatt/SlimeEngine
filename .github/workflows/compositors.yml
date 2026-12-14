@@ -37,6 +37,7 @@ on:
       - "examples/window.rs"
       - "docs/compositors.md"
       - ".github/workflows/compositors.yml"
+      - ".github/actions/nix-shell/**"
   pull_request:
     paths: *paths
   # Every Wednesday at 06:41 UTC, apart from CI's weekly run: a regression of one compositor in a

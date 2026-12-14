@@ -43,6 +43,10 @@ it), Yuna (a Wayland compositor without screen whose seat takes virtual input, i
 run the windowed samples and the games) and Weston (a compositor of the series). It also puts the
 windowing libraries that the engine loads at run time on the loader path.
 [`flake.lock`](flake.lock) pins every input, so every contributor and CI get the same versions.
+Yuna has no binary cache: the first `nix develop`, and the first after Yuna or nixpkgs is raised,
+builds it from its source with a Rust toolchain of its own, about 2 minutes on the owner's Steam
+Deck; CI keeps its build
+([ADR-0327](docs/adr/0327-yunas-build-kept-in-cis-cache-an-exception-to-adr-0228.md)).
 To run a single command in that environment without opening a shell, use
 `nix develop -c <command>`.
 
@@ -531,7 +535,8 @@ copy of its save fixture, and one driven by an agent's session through the MCP s
 be at rest while paused, then minimized, its game time running
 ([ADR-0187](docs/adr/0187-a-hidden-window-at-rest.md)), their saves kept apart from the user's) and the windowed lifecycle test
 inside a headless Yuna compositor of its own, at 240 Hz (and that test's resize and oversize
-scenarios in a second one, whose windows float, the window doubled through `yuna msg`), the game
+scenarios in a second one, whose windows float, its output turned from scale 1 to 2 through
+`yuna msg`), the game
 built for
 shipping, which must hold neither the development channel, the dev overlay nor uwui's answers to
 agents, each detector first finding what it looks for in the game's default build
