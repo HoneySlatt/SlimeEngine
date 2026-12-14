@@ -175,8 +175,12 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   roots, no agent's action acts on it or moves the focus into it or out of it, the person's Tab
   reaches it after the program's roots, a modal one gives none of its buttons the focus as it
   opens, and its elements take no action in the half second after its first frame or its window's
-  focus (`PERSON_ROOT_DELAY`); `Ui::asks_person` says whether a modal one stands on a target
-  ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)). An element's
+  focus (`PERSON_ROOT_DELAY`), a modal one's buttons disabled meanwhile, `Ui::next_frame_due`
+  asking for the frame that enables them; `Ui::asks_person` says whether a modal one stands on a
+  target. The person's actions on it are its host's (`Ui::take_person_actions`), never in the
+  program's queue
+  ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+  [ADR-0333](../../docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)). An element's
   description, its tooltip, and whether a press opens a layer beside it, are part of what it means.
 - `shortcuts::Shortcuts` is a table of shortcuts, a document of KDL: chords of the keys' meaning
   that name commands, in scopes, the classes of the elements around the focus; `Ui::set_shortcuts`
@@ -376,10 +380,10 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
   the *prompt* (`Prompt`), modal, which asks the person whether an agent may drive the program,
   naming it and its client as they name themselves and the executable as the system does, with
-  *Allow this time*, *Always allow this agent* and *Refuse*; and the *mark* (`Mark`), which names
+  *Refuse*, *Allow this time* and *Always allow this agent*, in that order; and the *mark* (`Mark`), which names
   each agent attached while one is, numbered where two give one name, with *Detach*, and *Forget
-  this agent* for one granted always. Each reads a person's press of its buttons alone
-  (`Prompt::answer`, `Mark::answer`); names are shown cut and cleaned of what controls lines and
+  this agent* for one granted always. Each reads a person's press of its buttons alone, which the
+  host takes (`Prompt::answer`, `Mark::answer`); names are shown cut and cleaned of what controls lines and
   directions (`consent::shown_name`). Their own styles lay them out, the host's look colours them
   by their classes.
   A build for shipping leaves the feature out.
