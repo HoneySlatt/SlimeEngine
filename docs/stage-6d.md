@@ -3402,6 +3402,20 @@ The second part of M6d.7e2b ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwu
   pixels seen under Weston; CI is green.
 - **By hand.** On GNOME, the shadow beside the system's windows, at scales of 1, 1.25 and 1.5.
 
+### W1 — The host's Windows job made reliable
+
+Not a milestone of uwui's: track B's, before M6d.7e2b2, the owner's choice of 2026-12-14, as CI's
+`windows (host)` failed on `main` at most of its runs, a different test each time
+([`debt.md`](debt.md)).
+
+- **Goal.** `windows (host)` passes run after run, its tests as strict as before.
+- **Crates.** `uwui-desktop`'s Windows tests, `uwui-windowing`'s Windows layer, CI's workflow.
+- **Delivers.** Each cause found and fixed where it lies: what wakes the example at rest, what
+  keeps a drag of a title from moving its window, what shows a cursor not the window's; failures
+  that tell what lay around them.
+- **Done when.** No test skipped, no budget raised, no assertion loosened without the owner's go;
+  `windows (host)` green on `main` at several runs in a row; CI is green.
+
 ### M6d.7e2c — Windows' bar in uwui's layout
 
 The third part of M6d.7e2 ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)). It follows the rules of
