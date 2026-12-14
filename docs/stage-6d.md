@@ -4136,32 +4136,29 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
 - **Done when.** Every check that ran in Weston passes in Yuna, a test clicks the example's *Add*
   as a person; CI is green, its jobs within their time.
 - **Measured.** CI's jobs' times, before and after.
-- **Where it stands** (2026-12-12, branch `m6d9a3a2a-yuna`, pull request 18, a draft).
-  - Done: Yuna pinned in `flake.nix` on the shell's nixpkgs; `.github/actions/nix-shell` keeps
-    its build in GitHub's cache, keyed on `flake.lock`; `scripts/check.sh` starts Yuna where it
-    started Weston; `rest` clicks *Add* and types through Yuna's virtual pointer and keyboard;
-    the documents that named Weston for these checks.
-  - Passing in Yuna: every check of the windowed and game parts but two.
-  - Waiting for Yuna, the owner's choice of 2026-12-12: `drive`'s game minimized, which Yuna does
-    not hide; `windowed_lifecycle`'s `resized`, `resized-while-submitting` and `oversize`, which
-    need a window that keeps its own size and grows during its run, where Yuna tiles it and gives
-    its scale at once. Yuna is asked to minimise and to open a headless seat's windows floating
-    (`--floating`); the two `resized` scenarios are then written again for a resize that Yuna
-    can give.
-  - Yuna's answer, designed by its ADR-0180 to ADR-0184 for its M2.6c, its command interface:
-    `yuna --headless --agent-seat --floating` prints `YUNA_SOCKET=<path>` after
-    `WAYLAND_DISPLAY=`; `yuna msg request` sizes a floating window (`set_floating_size`, in
-    logical pixels), minimises one, moves it to another output, and adds, removes or configures
-    an output; `yuna msg windows` and `outputs` list them; the fields' names are set by Yuna's
-    contract file. Yuna says when M2.6c reaches its `main`.
-  - Next, once it has: raise Yuna's pin in `flake.lock`; write `resized` and
-    `resized-while-submitting` again, the window sized by `yuna msg` rather than by an output at
-    scale 2; run `drive` and the three scenarios again; measure CI's times; the closing review.
-  - CI's times before, on `main` on 2026-12-12: `windowed` 10.7 to 13.8 min, `game` 8.8 to
-    13.4, `headless` 13.6 to 15.6, `lint` 8.2 to 11.0, `gles` 3.4 to 3.8. On the branch, Yuna's
-    build kept: `windowed` 12.7 and `game` 13.5, each stopped by its last check, the one that
-    waits; `lint` 8.3, `gles` 4.5. The shell's step: 1 min 56 s with Yuna built from its source,
-    46 s with its build imported.
+- **Result.** Done on 2026-12-14, CI green on `37ad0637`.
+  - `flake.nix` pins Yuna, built from its source on the shell's nixpkgs with its own rust-overlay,
+    so that it raises its toolchain apart; Weston stays in the shell for the series and the
+    measures.
+  - `.github/actions/nix-shell` keeps Yuna's store path in GitHub's cache, keyed on `flake.lock`,
+    as `nix-store --export` writes it, its references fetched from nixpkgs' cache: a file binary
+    cache would refuse a path whose references it does not hold. Every Linux job of CI and of the
+    series enters the shell through it.
+  - `scripts/check.sh` starts `yuna --headless --agent-seat` where it started Weston, in the
+    windowed and game parts. `rest` hovers, clicks the field, types `s` and `a` and clicks *Add*
+    through the seat's virtual pointer and keyboard, served by `scripts/compositor-input.py`,
+    which speaks Yuna's protocols as sway's; its window's origin is found by the bar's tests'
+    probe, Yuna laying a first window in a column at the left.
+  - The lifecycle test's `resized`, `resized-while-submitting` and `oversize` run in a Yuna at
+    scale 2 whose windows float (`--floating`): the test doubles the child's window through
+    `yuna msg`, where Weston doubled it by giving its scale after the first frame. `drive`'s game
+    minimized rests in Yuna, which minimises a window that its client asks to hide. Both waited
+    for Yuna to learn them, the owner's choice of 2026-12-12.
+  - Measured ([`measurements.md`](measurements.md#m6d9a3a2a-the-windowed-checks-in-yuna)): CI's
+    jobs before and after, each within its 20 minutes; Yuna built from its source costs a job
+    about 2 minutes once, when `flake.lock` changes, its build imported about 5 seconds.
+  - Left for later ([`debt.md`](debt.md)): the measures' scripts still start Weston and sway, to
+    move at their next measure; Yuna is not yet a compositor of the series.
 
 ### M6d.9a3a2b — The channel's transport in uwui
 

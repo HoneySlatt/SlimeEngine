@@ -65,7 +65,7 @@ the command is `cargo run`: its default features build it with the development c
 (`--no-default-features` leaves it out, and such a build never answers).
 
 The game opens its window on the display that the server's environment names. To keep it off the
-desktop, start the server with the environment of a headless Weston, and lavapipe to draw it
+desktop, start the server with the environment of a headless Yuna, and lavapipe to draw it
 ([`CONTRIBUTING.md`](../../CONTRIBUTING.md#driving-a-running-game)).
 
 An agent keeps its runs apart from the user's files:

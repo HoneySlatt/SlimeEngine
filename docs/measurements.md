@@ -5542,3 +5542,38 @@ On the Deck, its 8 threads shared with other sessions, `uwui-desktop`'s `rest` t
 headless Weston, the two of several windows among them, under the bound of 120 s that
 `scripts/check.sh windowed` sets; the two under Xvfb take 45 s, with the test of the losses. The
 memory and the wakes of several windows that move are not measured ([`debt.md`](debt.md)).
+
+## M6d.9a3a2a, the windowed checks in Yuna
+
+How long CI's jobs took, on GitHub's hosted runners, on 2026-12-14, on `37ad0637`, the milestone's
+last code: CI's run 49186712552 and Compositors' run 49186712528, both green. The windowed checks
+and the game's runs moved from a headless Weston to a headless Yuna
+([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)). The run found no Yuna kept in
+GitHub's cache, `flake.lock` having changed: each Linux job built Yuna from its source in its
+shell's step, 2 min 13 s to 2 min 40 s against about 46 s when the build is imported.
+
+| Job | Before, on `main`, 2026-12-12 | After |
+|---|---|---|
+| `check (lint)` | 8 min 12 s to 11 min 0 s | 9 min 39 s |
+| `check (headless)` | 13 min 36 s to 15 min 36 s | 16 min 53 s |
+| `check (windowed)` | 10 min 42 s to 13 min 48 s | 13 min 7 s |
+| `check (game)` | 8 min 48 s to 13 min 24 s | 14 min 33 s |
+| `check (gles)` | 3 min 24 s to 3 min 48 s | 4 min 48 s |
+| `windows (tests)` | | 16 min 29 s |
+| `windows (render)` | | 6 min 0 s |
+| `windows (game)` | | 5 min 51 s |
+| `windows (host)` | | 8 min 25 s |
+| `windows-release` | | 14 min 55 s |
+| `compositors (sway)` | | 15 min 43 s |
+| `compositors (weston)` | | 18 min 16 s |
+| `compositors (mutter)` | | 14 min 16 s |
+| `compositors (kwin)` | | 14 min 46 s |
+| `compositors (x11)` | | 17 min 9 s |
+
+Every job stays within its limit of 20 minutes. The times before are the four runs of CI on `main`
+from 2026-12-12 at 08:31 to 21:19 UTC, each job's least and most. Once a run has kept Yuna's
+build, each Linux job's shell step takes about 46 s, some 1.5 to 2 minutes less than in the run
+above. The series' jobs enter the shell with Yuna too, through the same step.
+
+On the Deck, Yuna's build from its source took about 2 min 15 s of `nix develop`, with 4 cores;
+the lifecycle test's three resized scenarios take a few seconds in Yuna.

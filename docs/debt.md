@@ -27,6 +27,10 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The values of events waiting to be written are not counted in the bytes unwritten: one of each event subscribed to, on each connection ([ADR-0254](adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)).
   An event waits behind the message being written on its connection, which may be an image of 1 GiB.
   Followed at uwui's first stage, whose carrier of `uwui dev` is the second to keep the bounds, and which moves them into the core.
+- **The measures still run in headless Weston and sway** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  `scripts/start-times.sh` and `scripts/resources.sh` start Weston, `scripts/input-to-present.sh` and `scripts/host-cost.py` sway; `scripts/check.sh`'s checks run in Yuna since M6d.9a3a2a.
+  Each moves to Yuna at its next measure, against a new baseline: its figures are not comparable across compositors.
+  Yuna is not a compositor of the series yet ([`compositors.md`](compositors.md)): followed once it gives a seat's clipboard and input methods to tests, which M6d.8 needs.
 - **`uwui-windowing`'s X11 test is linted by no one**.
   It is declared `test = false`, which `--all-targets` leaves out, and `scripts/check.sh` names the others of its kind but not this one: clippy finds 66 faults there, nearly all an `unwrap`, which the workspace's lints refuse.
   Found at M6d.7c3a; it compiles and runs in the series' column of X11. Followed by its own change: the faults fixed, then the test named in `scripts/check.sh`.
