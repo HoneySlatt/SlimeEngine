@@ -1,7 +1,8 @@
 //! Style sheets and themes: rules that select elements by kind, classes, key, states and ancestor,
 //! applied in their order, the element's own style over them, their values named by a theme or
 //! given in sRGB; the elements styled again only where something changed; errors that name the
-//! document and keep the style that the interface had.
+//! document and keep the style that the interface had; a box's shadow marked covered by it where its
+//! fill and its border hide what lies under them.
 
 use slime_color::LinearColor;
 use uwui::host::TargetId;
@@ -501,4 +502,47 @@ fn a_theme_that_names_itself_a_missing_value_or_calls_wrongly_is_refused_by_its_
         assert!(error.contains("bad.theme"), "{error}");
         assert!(error.contains(expected), "{colors}: {error}");
     }
+}
+
+#[test]
+fn a_shadow_is_covered_by_its_box_where_its_fill_and_its_border_are_opaque() {
+    use uwui::display::Primitive;
+    use uwui::style::Shadow;
+    let covered = |fill: LinearColor, border: LinearColor| {
+        let mut ui = Ui::new(Fonts::new());
+        ui.set_target_size(
+            TargetId::MAIN,
+            TargetSize::new([200, 100], 1.0).expect("a size"),
+        );
+        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+        ui.build(root, 0, |children| {
+            let panel = Element::container().style(|s| {
+                s.width(Dimension::Pixels(80.0))
+                    .height(Dimension::Pixels(40.0))
+                    .background(fill)
+                    .border_width(1.0)
+                    .border_color(border)
+                    .shadow(Some(Shadow {
+                        color: LinearColor::rgba(0.0, 0.0, 0.0, 0.5),
+                        blur: 8.0,
+                        ..Shadow::default()
+                    }))
+            });
+            children.add("panel", panel, |_| {});
+        });
+        let (list, _) = ui.frame(TargetId::MAIN);
+        list.items()
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::Shadow(shadow) => Some(shadow.covered),
+                _ => None,
+            })
+            .expect("the panel's shadow")
+    };
+    let opaque = LinearColor::rgb(0.2, 0.2, 0.2);
+    let faint = LinearColor::rgba(1.0, 1.0, 1.0, 0.1);
+    assert!(covered(opaque, opaque));
+    // A translucent border, or fill, lets the shadow show under it.
+    assert!(!covered(opaque, faint));
+    assert!(!covered(faint, opaque));
 }

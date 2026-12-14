@@ -54,7 +54,8 @@ const CLIP: u32 = 6u;
 // inverse of its deviation, 0 for a sharp shadow.
 const WIDTHS: u32 = 7u;
 // What the item is (BOX, SHADOW, COVERAGE, IMAGE or GRADIENT), then the index of its transform
-// and that of its layer, as unsigned integers.
+// and that of its layer, then MASKED for an item kept within the window's rounded corners, 0
+// otherwise, as unsigned integers.
 const KIND: u32 = 8u;
 const ITEM_WORDS: u32 = 9u;
 

@@ -1036,47 +1036,199 @@ fn a_store_holds_as_many_items_as_its_device_allows() {
 #[test]
 fn a_shadow_under_an_opaque_box_is_drawn_around_it_alone_as_it_showed_whole() {
     let mut setup = Setup::new();
-    let shadow = |covered, rect: PixelRect| CanvasShadow {
-        rect,
-        radii: [6.0, 10.0, 3.0, 0.0],
-        color: LinearColor::rgba(0.0, 0.0, 0.0, 0.8),
-        offset: [2.0, 3.0],
-        blur: 10.0,
-        spread: 1.0,
-        covered,
-        clip: None,
-    };
-    // A box on fractions of pixels, which the ring's hole rounds inwards.
-    let drawn = |setup: &mut Setup, covered| {
-        let rect = PixelRect::new(16.3, 14.6, 30.2, 28.7);
-        let mut canvas = Canvas::new();
-        canvas.draw_box(&CanvasBox {
-            radii: [6.0, 10.0, 3.0, 0.0],
-            fill: GREY,
-            ..shape(PixelRect::new(0.0, 0.0, 64.0, 64.0))
-        });
-        canvas.draw_shadow(&shadow(covered, rect));
-        canvas.draw_box(&CanvasBox {
-            radii: [6.0, 10.0, 3.0, 0.0],
-            ..shape(rect)
-        });
-        (setup.draw(&canvas, &[]), canvas.len())
-    };
-    let (whole, items) = drawn(&mut setup, false);
-    let (ring, ring_items) = drawn(&mut setup, true);
-    // The same image, pixel for pixel, its ring in up to eight items.
-    for (index, (a, b)) in whole.pixels.iter().zip(&ring.pixels).enumerate() {
-        assert!(
-            (a - b).abs() < 1e-3,
-            "pixel {} channel {}: {a} whole, {b} in its ring",
-            index / 4,
-            index % 4
-        );
+    // A box on fractions of pixels, which the ring's hole rounds inwards; a small box whose
+    // shadow's offset takes it out of its own quad, drawn whole then; a pill of fractional radii.
+    let cases = [
+        (
+            PixelRect::new(16.3, 14.6, 30.2, 28.7),
+            [6.0, 10.0, 3.0, 0.0],
+            [2.0, 3.0],
+            10.0,
+            1.0,
+        ),
+        (
+            PixelRect::new(20.0, 10.0, 8.0, 8.0),
+            [3.0; 4],
+            [0.0, 20.0],
+            0.0,
+            0.0,
+        ),
+        (
+            PixelRect::new(10.0, 20.0, 40.0, 12.0),
+            [5.7; 4],
+            [0.0, 8.0],
+            2.0,
+            0.0,
+        ),
+    ];
+    for (rect, radii, offset, blur, spread) in cases {
+        let drawn = |setup: &mut Setup, covered| {
+            let mut canvas = Canvas::new();
+            canvas.draw_box(&CanvasBox {
+                fill: GREY,
+                ..shape(PixelRect::new(0.0, 0.0, 64.0, 64.0))
+            });
+            canvas.draw_shadow(&CanvasShadow {
+                rect,
+                radii,
+                color: LinearColor::rgba(0.0, 0.0, 0.0, 0.8),
+                offset,
+                blur,
+                spread,
+                covered,
+                clip: None,
+            });
+            canvas.draw_box(&CanvasBox {
+                radii,
+                ..shape(rect)
+            });
+            (setup.draw(&canvas, &[]), canvas.len())
+        };
+        let (whole, items) = drawn(&mut setup, false);
+        let (ring, ring_items) = drawn(&mut setup, true);
+        // The same image, pixel for pixel, its ring in up to eight items.
+        for (index, (a, b)) in whole.pixels.iter().zip(&ring.pixels).enumerate() {
+            assert!(
+                (a - b).abs() < 1e-3,
+                "{rect:?}, pixel {} channel {}: {a} whole, {b} in its ring",
+                index / 4,
+                index % 4
+            );
+        }
+        assert!(ring_items <= items + 7, "{items} {ring_items}");
     }
-    assert!(
-        ring_items > items && ring_items <= items + 7,
-        "{items} {ring_items}"
-    );
+}
+
+/// A target of `SIZE` × `SIZE` pixels holding red, then `canvas` drawn over it, read back with the
+/// canvas's statistics.
+fn over_red(setup: &mut Setup, canvas: &Canvas) -> (FloatImage, CanvasStats) {
+    let target = setup.target("over red");
+    let mut red = Canvas::new();
+    red.draw_box(&CanvasBox {
+        fill: RED,
+        ..shape(PixelRect::new(0.0, 0.0, 64.0, 64.0))
+    });
+    setup.draw_into(&red, &[], &target).expect("drawn");
+    let stats = setup.draw_into(canvas, &[], &target).expect("drawn");
+    (setup.gpu.read_floats(&target), stats)
+}
+
+#[test]
+fn a_window_of_fractional_corners_is_opaque_but_beyond_their_arcs() {
+    let mut setup = Setup::new();
+    // A radius whose fraction is above half a pixel, as 12 at a scale of 1.15 gives.
+    let radius = 7.6;
+    let mut canvas = Canvas::new();
+    canvas.draw_window(&CanvasWindow {
+        rect: PixelRect::new(12.0, 10.0, 40.0, 42.0),
+        radii: [radius; 4],
+        background: GREY,
+        shadows: &[CanvasShadow {
+            rect: PixelRect::default(),
+            radii: [0.0; 4],
+            color: LinearColor::rgba(0.0, 0.0, 0.0, 0.5),
+            offset: [0.0, 1.0],
+            blur: 6.0,
+            spread: 0.0,
+            covered: true,
+            clip: None,
+        }],
+        bounds: PixelRect::new(0.0, 0.0, 64.0, 64.0),
+    });
+    let (image, _) = over_red(&mut setup, &canvas);
+    // Every pixel whose middle lies a pixel within the rounded window is its grey, opaque.
+    let (left, top, right, bottom) = (12.0_f32, 10.0_f32, 52.0_f32, 52.0_f32);
+    let r = radius.ceil();
+    for y in 10..52 {
+        for x in 12..52 {
+            let p = [x as f32 + 0.5, y as f32 + 0.5];
+            let cx = p[0].clamp(left + r, right - r);
+            let cy = p[1].clamp(top + r, bottom - r);
+            let inside = (p[0] - cx).hypot(p[1] - cy) <= r - 1.0;
+            if inside {
+                let [red, g, b, a] = pixel(&image, (x, y));
+                assert!(
+                    close(red, 0.5) && close(g, 0.5) && close(b, 0.5) && close(a, 1.0),
+                    "({x}, {y}): {red} {g} {b} {a}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_window_without_a_shadow_to_draw_leaves_its_margins_transparent() {
+    let mut setup = Setup::new();
+    let mut canvas = Canvas::new();
+    canvas.draw_window(&CanvasWindow {
+        rect: PixelRect::new(12.0, 10.0, 40.0, 42.0),
+        radii: [8.0; 4],
+        background: GREY,
+        // A shadow blurred infinitely draws nothing.
+        shadows: &[CanvasShadow {
+            rect: PixelRect::default(),
+            radii: [0.0; 4],
+            color: LinearColor::rgba(0.0, 0.0, 0.0, 0.5),
+            offset: [0.0; 2],
+            blur: f32::INFINITY,
+            spread: 0.0,
+            covered: true,
+            clip: None,
+        }],
+        bounds: PixelRect::new(0.0, 0.0, 64.0, 64.0),
+    });
+    let (image, _) = over_red(&mut setup, &canvas);
+    for at in [(2, 2), (8, 30), (12, 10)] {
+        assert_eq!(pixel(&image, at), [0.0; 4], "{at:?}");
+    }
+    assert_eq!(pixel(&image, (30, 30)), [0.5, 0.5, 0.5, 1.0]);
+}
+
+#[test]
+fn a_window_alone_clears_its_target_and_one_over_items_leaves_its_margins_as_they_were() {
+    let mut setup = Setup::new();
+    let whole = PixelRect::new(0.0, 0.0, 64.0, 64.0);
+    // A window that fills its target, its program drawing nothing: a clear alone.
+    let mut alone = Canvas::new();
+    alone.draw_window(&CanvasWindow {
+        rect: whole,
+        radii: [0.0; 4],
+        background: GREY,
+        shadows: &[],
+        bounds: whole,
+    });
+    assert_eq!((alone.len(), alone.is_empty()), (0, false));
+    let (image, stats) = over_red(&mut setup, &alone);
+    assert_eq!(stats.passes, 1);
+    assert_eq!(pixel(&image, (0, 0)), [0.5, 0.5, 0.5, 1.0]);
+    assert_eq!(pixel(&image, (63, 63)), [0.5, 0.5, 0.5, 1.0]);
+    // Drawn after an item: its color fills it, its shadow lies over what the margins held.
+    let mut after = Canvas::new();
+    after.draw_box(&CanvasBox {
+        fill: BLUE,
+        ..shape(whole)
+    });
+    after.draw_window(&CanvasWindow {
+        rect: PixelRect::new(12.0, 10.0, 40.0, 42.0),
+        radii: [8.0; 4],
+        background: GREY,
+        shadows: &[CanvasShadow {
+            rect: PixelRect::default(),
+            radii: [0.0; 4],
+            color: LinearColor::rgba(0.0, 0.0, 0.0, 0.5),
+            offset: [0.0; 2],
+            blur: 6.0,
+            spread: 0.0,
+            covered: true,
+            clip: None,
+        }],
+        bounds: whole,
+    });
+    let (image, _) = over_red(&mut setup, &after);
+    assert_eq!(pixel(&image, (0, 0))[..3], [0.0, 0.0, 1.0]);
+    let [_, _, b, _] = pixel(&image, (10, 30));
+    assert!(b > 0.4 && b < 0.95, "the blue darkened by the shadow: {b}");
+    assert_eq!(pixel(&image, (30, 30)), [0.5, 0.5, 0.5, 1.0]);
 }
 
 #[test]
