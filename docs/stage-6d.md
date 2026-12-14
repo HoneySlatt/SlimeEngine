@@ -3496,6 +3496,36 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
   the bar and DWM's border as the window gains and loses the focus; a finger and the pen on the
   caption and the buttons; an auto-hidden taskbar under a maximized window; Narrator reading one
   bar. Windows 10 stays debt.
+- **Result.** Done on 2026-12-14 ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)):
+  - Designed first: the field surveyed (Microsoft's documents, Windows Terminal, Chromium, Zed's
+    gpui, tao, winit); the design challenged, which found the blank window losing its caption,
+    Win32's modal loops run within the host's turn, a press on the caption that never reached
+    uwui's rules, touch on non-client buttons, the top's inset differing between Windows 10 and 11,
+    a screen reader's second bar, and a scale changed while maximized; four decisions put to the
+    owner.
+  - `uwui`: `WindowFrame::platform_frame`, a frame without margins that resizes by its top edge
+    alone and asks nothing of a press on its caption or edges.
+  - `uwui-windowing`: `Handler::point`, `Region`, `Configured::platform_frame`; Windows' caption
+    out of the frame, its borders and DWM's shadow kept; the hit test on the bar asked of the host;
+    a press on the caption told to uwui first; the system menu shown by the layer; a maximize, a
+    restore and a minimize posted as the system menu's commands; a maximized window's inset, an
+    auto-hidden taskbar, a scale changed while maximized; no title bar of Windows' for a screen
+    reader.
+  - `uwui-desktop`: each point of the bar answered from `Ui::point_kind`.
+  - Tested: uwui's frame within a platform's (1 test), the host's regions (1), the layer's codes
+    (1) and the host asked from within the wait alone (1); on CI's Windows runner, the client's top,
+    the hit test at the border, the top edge, its corner, the caption and the content, a double
+    click maximizing over the work area and restoring, the system menu, the buttons, a drag and the
+    close, and the blank window keeping Windows' caption.
+  - One closing review, two important findings: the system menu that Windows' own handling never
+    shows, and the test reading the buttons of a layout not drawn yet; both fixed, with the drag
+    of full windows asked, the shell asked of an auto-hidden taskbar only where one hides, the
+    host asked of windows told opened alone, and stale documents.
+  - Measured ([`measurements.md`](measurements.md#m6d7e2c1-windows-frame-around-uwuis-bar)):
+    every CI job within its 20 minutes; the bar's test in `windows (host)`, 6.1 s.
+  - Left for later ([`debt.md`](debt.md)): Windows' button codes and Snap Layouts (M6d.7e2c2),
+    Windows 10's top, a maximized window's buttons short of the display's corner, and the checks
+    by hand.
 
 ### M6d.7e2c2 — Windows' buttons and Snap Layouts
 
