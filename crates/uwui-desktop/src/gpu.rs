@@ -417,7 +417,8 @@ impl Device {
         self.lose_at_draw = true;
     }
 
-    /// Draws `list`, laid out with `fonts`, into `image` over a clear one, and submits it.
+    /// Draws `list`, laid out with `fonts`, into `image` over a clear one, and submits it: cleared
+    /// black, or with its window's color by the canvas where the list draws a window.
     ///
     /// # Errors
     ///
@@ -435,7 +436,8 @@ impl Device {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("uwui-desktop frame"),
             });
-        {
+        // The canvas clears it itself with the window's color: no pass of its own then.
+        if list.window().is_none() {
             let view = image
                 .texture
                 .create_view(&wgpu::TextureViewDescriptor::default());

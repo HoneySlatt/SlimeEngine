@@ -111,9 +111,9 @@ impl Frames {
 impl Ui {
     /// Gives the window that `target` shows a frame of uwui's, as `frame` tells it, or takes it
     /// away, for none: a host gives one where the platform draws no bar, and again whenever what
-    /// it tells changes. The frame draws the bar at the target's top, the window's title in it and
-    /// the buttons that the platform allows, and resizes the window by its edges; the program's
-    /// roots lie below the bar. A window that fills its display has neither bar nor edges; a
+    /// it tells changes. The frame draws the bar at the top of the window's rect, the window's title
+    /// in it and the buttons that the platform allows, and resizes the window by its edges; the
+    /// program's roots lie below the bar ([`Ui::window_shape`]). A window that fills its display has neither bar nor edges; a
     /// maximized one no edges, a tiled one none on its tiled sides. A press on the frame asks the
     /// platform through the target's outputs ([`crate::host::Outputs::window`]): a drag on the
     /// caption moves the window, a double click maximizes or restores it, a secondary click shows
@@ -283,13 +283,7 @@ impl Ui {
         let size = self.laid_out_size(t);
         let scale = size.scale();
         let [width, height] = size.pixels().map(|side| side as f32);
-        let window = self.window_rect(t);
-        let rect = Rect::new(
-            window.x * scale,
-            window.y * scale,
-            window.width * scale,
-            window.height * scale,
-        );
+        let rect = self.window_rect(t).scaled(scale);
         let tokens = &self.tokens;
         let mut shadow = tokens.color(&WINDOW_SHADOW);
         if !frame.told.active {
@@ -305,10 +299,13 @@ impl Ui {
             spread,
             covered: true,
         };
+        // Opaque whatever the themes give: the window's color fills what its margins do not.
+        let mut background = tokens.color(&WINDOW_BACKGROUND);
+        background.a = 1.0;
         Some(WindowPrimitive {
             rect,
             radii,
-            background: tokens.color(&WINDOW_BACKGROUND),
+            background,
             shadow: cast(
                 shadow,
                 [0.0, tokens.length(&WINDOW_SHADOW_Y) * scale],
@@ -422,13 +419,8 @@ impl Ui {
             return None;
         }
         let scale = self.laid_out_size(t).scale();
-        let rect = self.window_rect(t);
-        let window = [
-            rect.x * scale,
-            rect.y * scale,
-            (rect.x + rect.width) * scale,
-            (rect.y + rect.height) * scale,
-        ];
+        let rect = self.window_rect(t).scaled(scale);
+        let window = [rect.x, rect.y, rect.x + rect.width, rect.y + rect.height];
         if let Some(edge) = edge_at(&frame.told, frame.shape.margins, [x, y], window, scale) {
             return Some(PointKind::Edge(edge));
         }

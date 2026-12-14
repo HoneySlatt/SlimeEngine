@@ -366,7 +366,8 @@ impl Ui {
     }
 
     /// Places the layer `root`, whose content was laid out: its origin, in logical pixels, as its
-    /// place asks, within the surface of the root that it stands over; the box to place it in.
+    /// place asks, within the window's rect of the target that it stands over; the box to place it
+    /// in.
     /// None for a root that is no layer.
     pub(crate) fn place_layer(&mut self, root: ElementId) -> Option<RootBox> {
         let settings = self.root_box(root)?;
@@ -378,16 +379,8 @@ impl Ui {
         let anchor = self.node(place.anchor())?.rect;
         // Within the window's rect, which every layer lies within, a submenu too; one at a point,
         // or floating, within the content area, below the bar of the window's frame.
-        let scaled = |rect: Rect| {
-            Rect::new(
-                rect.x * scale,
-                rect.y * scale,
-                rect.width * scale,
-                rect.height * scale,
-            )
-        };
-        let bounds = scaled(self.window_rect(node.drawn_on));
-        let content = scaled(self.content_rect(node.drawn_on));
+        let bounds = self.window_rect(node.drawn_on).scaled(scale);
+        let content = self.content_rect(node.drawn_on).scaled(scale);
         let rtl = settings.direction == super::LayoutDirection::RightToLeft;
         let gap = GAP * scale;
         let origin = match place {

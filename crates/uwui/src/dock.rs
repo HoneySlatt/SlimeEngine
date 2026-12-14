@@ -747,9 +747,9 @@ impl Dock {
         self.build_floating(ui, slot, title);
     }
 
-    /// Places each floating panel yet to be placed, in logical pixels of `slot`'s window: where the
+    /// Places each floating panel yet to be placed, in logical pixels of `slot`'s target: where the
     /// stack that it floated from stood as the last frame laid it out, or in the middle of the
-    /// window, a third of its width and half its height.
+    /// window's content area, a third of its width and half its height.
     fn place_floating(&mut self, ui: &Ui, slot: ElementId) {
         let Some(settings) = ui.root_settings(slot) else {
             return;
@@ -757,7 +757,7 @@ impl Dock {
         // The stack's box, read at the scale it was laid out at; the window's middle, at the size
         // that its next frame lays out.
         let scale = ui.laid_out_size(settings.target).scale();
-        let size = ui.coming_size(settings.target);
+        let content = ui.content_rect_at(settings.target, ui.coming_size(settings.target));
         for floating in &mut self.layout.floating {
             if floating.size != [0.0; 2] {
                 continue;
@@ -774,9 +774,14 @@ impl Dock {
                     [rect.width / scale, rect.height / scale],
                 ),
                 None => {
-                    let [width, height] = size.logical();
-                    let size = [width / 3.0, height / 2.0];
-                    ([(width - size[0]) / 2.0, (height - size[1]) / 2.0], size)
+                    let size = [content.width / 3.0, content.height / 2.0];
+                    (
+                        [
+                            content.x + (content.width - size[0]) / 2.0,
+                            content.y + (content.height - size[1]) / 2.0,
+                        ],
+                        size,
+                    )
                 }
             };
             floating.size = floating.size.map(|side| side.max(LEAST));

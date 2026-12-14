@@ -5,18 +5,19 @@
 use super::{ElementId, LayoutDirection, Ui};
 use crate::host::{TargetId, TargetSize};
 
-/// The box that a root lays out in and its elements are placed by: its target's size and scale as
-/// its roots were last laid out, its direction, and its place on the target, a layer's or none.
+/// The box that a root lays out in and its elements are placed by: its size and its target's scale
+/// as its roots were last laid out, its direction, and its place on the target.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RootBox {
-    /// Its target's width and height, in logical pixels.
+    /// Its width and height, in logical pixels: the whole target's for a window's frame, the
+    /// window's rect's for a layer, the content area's for the program's other roots.
     pub(crate) size: [f32; 2],
     /// Its target's physical pixels per logical pixel.
     pub(crate) scale: f32,
     /// The direction of its lines.
     pub(crate) direction: LayoutDirection,
-    /// Where its top left corner lies on its target, in logical pixels: a layer's place, else the
-    /// corner.
+    /// Where its top left corner lies on its target, in logical pixels: a layer's place, the
+    /// content area's corner for the program's other roots, the target's for a frame.
     pub(crate) origin: [f32; 2],
 }
 

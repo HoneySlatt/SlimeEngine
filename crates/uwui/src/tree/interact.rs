@@ -1388,7 +1388,8 @@ impl Ui {
     /// target: the deepest drawn there, its clip holding it too, of the top root of that target
     /// that takes the point, a tooltip letting it through; none below a modal root of that target.
     /// The window's frame takes its bar and edges first, where no layer's box lies over them,
-    /// whatever modal root is open ([`Ui::set_window_frame`]). A layer takes the point wherever
+    /// whatever modal root is open, and the points of its margins beyond the edges' reach, its
+    /// root then the element reached ([`Ui::set_window_frame`]). A layer takes the point wherever
     /// its box holds it, and a modal root everywhere else. A root that is neither fills its
     /// target's content area, and takes the point where it acts: where it would take a press,
     /// where it draws, its scroll bars included, or where an element under the point takes the

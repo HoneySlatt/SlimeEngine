@@ -756,6 +756,7 @@ fn the_programs_roots_layers_and_notifications_lie_within_the_window() {
     let menu = ui.open_layer("menu", layer, |s| {
         s.width(Dimension::Pixels(200.0))
             .height(Dimension::Pixels(100.0))
+            .backdrop(LinearColor::rgba(0.0, 0.0, 0.0, 0.5))
     });
     ui.notify(Notification {
         kind: NotificationKind::Information,
@@ -781,13 +782,17 @@ fn the_programs_roots_layers_and_notifications_lie_within_the_window() {
     let (list, _) = ui.frame(MAIN);
     let drawn = list.window().expect("the window drawn first");
     assert_eq!(drawn.rect, window);
-    for item in list.items() {
-        if let Primitive::Box(shape) = &item.primitive
-            && shape.rect.width >= window.width
-        {
-            assert!(within(shape.rect), "{:?}", shape.rect);
-        }
-    }
+    let backdrops: Vec<Rect> = list
+        .items()
+        .iter()
+        .filter_map(|item| match &item.primitive {
+            Primitive::Box(shape) if shape.fill == LinearColor::rgba(0.0, 0.0, 0.0, 0.5) => {
+                Some(shape.rect)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(backdrops, [window]);
 }
 
 #[test]
@@ -874,5 +879,6 @@ fn the_window_is_drawn_first_its_shadow_lighter_while_inactive() {
     let drawn = list.window().expect("drawn");
     assert_eq!(drawn.rect, Rect::new(0.0, 0.0, WIDTH, HEIGHT));
     assert_eq!(drawn.radii, [0.0; 4]);
-    let _: LinearColor = drawn.background;
+    // The frame's color at its token's fallback, opaque.
+    assert_eq!(drawn.background, LinearColor::rgba(0.008, 0.008, 0.01, 1.0));
 }

@@ -1544,6 +1544,8 @@ mod tests {
         let frame = frame_of(&configured);
         assert!(frame.maximized && !frame.active && frame.tiled.left && !frame.tiled.right);
         assert!(!frame.minimize && frame.maximize && !frame.menu);
+        // Solid until the layer gives the window its margins.
+        assert!(frame.solid);
         configured.fullscreen = true;
         assert_eq!(content_size(&configured), [720, 516]);
         configured.fullscreen = false;

@@ -604,6 +604,40 @@ fn a_framed_window_is_drawn_with_its_shadow_outside_it_and_its_content_within_it
     let [r, _, _, a] = pixel(left, bottom - 1);
     assert!(r == 0.0 && a < 1.0, "{r} {a}");
     assert_eq!(pixel(right - 1, bottom - 13), [1.0, 0.0, 0.0, 1.0]);
+    // At a fractional scale whose corners' radii end on fractions of pixels, 13.8 at 1.15: no pixel
+    // inside the window, but by its corners, lets what lies behind it show.
+    let scale = 1.15;
+    ui.set_target_size(
+        TargetId::MAIN,
+        TargetSize::new([WIDTH, HEIGHT], scale).expect("a size"),
+    );
+    let (list, _) = ui.frame(TargetId::MAIN);
+    let (image, _) = setup.draw(ui.fonts(), &list);
+    let window = list.window().expect("the window drawn first").rect;
+    let (left, top) = (window.x.ceil(), window.y.ceil());
+    let (right, bottom) = (
+        (window.x + window.width).floor(),
+        (window.y + window.height).floor(),
+    );
+    // Every pixel whose middle lies a pixel within the window's rounded corners.
+    let radius = (12.0 * scale).ceil();
+    for y in top as u32..bottom as u32 {
+        for x in left as u32..right as u32 {
+            let p = [x as f32 + 0.5, y as f32 + 0.5];
+            let nearest = [
+                p[0].clamp(left + radius, right - radius),
+                p[1].clamp(top + radius, bottom - radius),
+            ];
+            if (p[0] - nearest[0]).hypot(p[1] - nearest[1]) <= radius - 1.0 {
+                let index = ((y * WIDTH + x) * 4) as usize;
+                assert_eq!(image.pixels[index + 3], 1.0, "({x}, {y}) at {scale}");
+            }
+        }
+    }
+    ui.set_target_size(
+        TargetId::MAIN,
+        TargetSize::new([WIDTH, HEIGHT], 1.0).expect("a size"),
+    );
     // Maximized: no margins, the red to the image's edges.
     let mut maximized = uwui::host::WindowFrame::new("t");
     maximized.maximized = true;

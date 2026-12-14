@@ -227,7 +227,9 @@ fn box_primitives(
             offset: [along * scale, shadow.offset[1] * scale],
             blur: shadow.blur * scale,
             spread: shadow.spread * scale,
-            covered: paint.background.a >= 1.0,
+            // Under a box that hides it: its fill and its border opaque.
+            covered: paint.background.a >= 1.0
+                && (paint.border_width <= 0.0 || paint.border.a >= 1.0),
         }));
     }
     let border = paint.border_width > 0.0 && paint.border.a > 0.0;
@@ -258,14 +260,8 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
         && node.style.paint.backdrop.a > 0.0
     {
         let scale = ui.laid_out_size(node.drawn_on).scale();
-        let window = ui.window_rect(node.drawn_on);
         let backdrop = Primitive::Box(BoxPrimitive {
-            rect: Rect::new(
-                window.x * scale,
-                window.y * scale,
-                window.width * scale,
-                window.height * scale,
-            ),
+            rect: ui.window_rect(node.drawn_on).scaled(scale),
             radii: [0.0; 4],
             fill: node.style.paint.backdrop,
             border_width: 0.0,

@@ -95,7 +95,8 @@ impl UiRenderer {
         })
     }
 
-    /// Records `list`, drawn over what `target` holds, into `context`'s encoder, through its
+    /// Records `list`, drawn over what `target` holds, or over its window's color where it draws a
+    /// window ([`DisplayList::window`]), into `context`'s encoder, through its
     /// canvas ([`CanvasRenderer::draw`]): its texts' glyphs from the atlas, rasterized with `fonts`,
     /// the fonts that laid them out, and written through the queue, and its images as `images`
     /// gives them for their keys, views of textures of the device. A text's origin is rounded to a
