@@ -179,7 +179,8 @@ impl Ui {
     }
 
     /// The shape of the window that `target` shows, which its frame decides and its host gives the
-    /// platform: its margins and its corners' radii, from the look's tokens of the frame
+    /// platform: its margins, how far its edges reach into them, and its corners' radii, from the
+    /// look's tokens of the frame
     /// ([`WINDOW_TOKENS`](crate::host::WINDOW_TOKENS)) and the states that the host told. The
     /// margins hold the window's shadow, as far as it reaches active or not, and the edges' reach,
     /// 12 logical pixels, at least; none while the window is maximized or fills its display, none
@@ -211,10 +212,18 @@ impl Ui {
             left: margin(told.tiled.left, reach),
             right: margin(told.tiled.right, reach),
         };
+        let edges = |margin: u32| margin.min(REACH as u32);
+        let reach = Margins {
+            top: edges(margins.top),
+            bottom: edges(margins.bottom),
+            left: edges(margins.left),
+            right: edges(margins.right),
+        };
         let radius = tokens.length(&WINDOW_RADIUS).max(0.0);
         let rounded = |a: u32, b: u32| if a > 0 && b > 0 { radius } else { 0.0 };
         WindowShape {
             margins,
+            reach,
             radii: [
                 rounded(margins.top, margins.left),
                 rounded(margins.top, margins.right),

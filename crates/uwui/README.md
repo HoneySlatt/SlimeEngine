@@ -132,7 +132,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   The frame decides the window's shape (`Ui::window_shape`), which the host gives the platform:
   margins around the window within the target's image, from the frame's tokens
   (`host::WINDOW_TOKENS`, which a host declares), holding its shadow and the edges that resize it,
-  points beyond their reach let through; its four corners rounded; none of either while it is
+  points beyond their reach let through, the reach told with the margins (`WindowShape::reach`),
+  which a host gives the platform as the window's input region; its four corners rounded; none of either while it is
   maximized or fills its display, none on a tiled side, none in a *solid frame*, which the host
   asks (`WindowFrame::solid`) or the user's less transparency
   (`Preferences::reduced_transparency`), resized then by a band of the window's own pixels. The
