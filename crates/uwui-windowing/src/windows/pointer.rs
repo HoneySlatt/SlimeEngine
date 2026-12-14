@@ -20,12 +20,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::Input;
 
 /// The low word of `value`, signed, as a point's coordinate or a wheel's turn.
-fn signed_low(value: usize) -> i16 {
+pub(super) fn signed_low(value: usize) -> i16 {
     (value & 0xFFFF) as u16 as i16
 }
 
 /// The high word of `value`, signed.
-fn signed_high(value: usize) -> i16 {
+pub(super) fn signed_high(value: usize) -> i16 {
     ((value >> 16) & 0xFFFF) as u16 as i16
 }
 

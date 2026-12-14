@@ -115,8 +115,8 @@ onto it.
   kept, the client's top below DWM's visible border, or, maximized, below the frame that overhangs
   the display and clear of an auto-hidden taskbar, the bar's height added to its sizes, its hit
   test answered on the bar from the host's answer, its caption and top edge then Windows', which
-  move, snap, maximize by a double click, resize and show the system's menu, a press there told to
-  the host first, a maximize, a restore and a minimize posted as the system menu's commands, its
+  move, snap, maximize by a double click and resize, a press there told to the host first, the
+  system's menu shown by the layer at a secondary click on the caption, a maximize, a restore and a minimize posted as the system menu's commands, its
   activation told, no title bar of Windows' given to a screen reader
   ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md));
   its closing told to the host, its state held by each call of its procedure, so

@@ -64,7 +64,7 @@ uwui's frame resizes it by its top edge, a band of the window's own pixels.
 
 **Windows' caption**, the owner's choice: `WM_NCHITTEST` answers `HTCAPTION` on the caption, so that
 Windows moves the window, snaps it by a drag, maximizes it by a double click at the system's
-double-click time, opens its system menu by a secondary click, and moves it by touch and the pen.
+double-click time, and moves it by touch and the pen; a secondary click shows its system menu.
 The press still reaches uwui, which applies its rules of a press outside an open menu and asks
 nothing.
 
@@ -82,19 +82,27 @@ The lead's, within them:
 - **`WM_NCCALCSIZE`**: `DefWindowProc` first, then the client's top set to the window's, plus the
   visible border's thickness where DWM tells one (Windows 11), or, maximized, the frame's thickness
   at the window's scale, which overhangs its display; less two pixels on a side whose display holds
-  an auto-hidden taskbar, while maximized. Filling its display without borders, Windows' own.
+  an auto-hidden taskbar, while maximized, which the shell is asked within the message, as Windows
+  Terminal does, its edges only where its state tells a taskbar hidden. Filling its display without
+  borders, Windows' own.
   The frame changed once the window is made (`SWP_FRAMECHANGED`).
 - **`WM_NCHITTEST`**: `DefWindowProc` first, which answers the borders kept; a point that it gives
   the client is the host's within the bar's height from the client's top, the client's below. The
   host's answer: `Region::Caption` is `HTCAPTION`, `Region::Edge` the edge's code; anything else,
   and any point while the host's turn runs or no wait lends it, the client's.
 - **A press on the caption or the top edge** (`WM_NCLBUTTONDOWN`, `WM_NCRBUTTONDOWN`) is told to the
-  host as the pointer moving there, its button pressed and released, before `DefWindowProc` acts
-  on it.
+  host as the pointer moving there, its button pressed and released, then gone, before
+  `DefWindowProc` acts on it.
+- **The system menu**: `DefWindowProc` shows none on a caption that Windows does not draw, as
+  Windows Terminal's sources say and CI's runner showed: the layer shows it where the secondary
+  button went down and up on the caption (`WM_NCRBUTTONUP`), as Chromium does, its commands enabled as the window's state
+  allows, which `TrackPopupMenu` does not do itself, and posts the command chosen; from within the
+  window's procedure, in the layer's wait, never in the host's turn.
 - **The sizes**: the bar's height added to the opening size and the smallest size, as on Wayland;
   the frame's sides and bottom from `AdjustWindowRectExForDpi`, its top the restored top; the
-  window maximized as Windows says (`IsZoomed`), active as `WM_NCACTIVATE` says, every request
-  allowed.
+  window maximized as Windows says (`IsZoomed`), active as `WM_NCACTIVATE` says, which then goes
+  on to `DefWindowProc`, as in Windows Terminal, so that DWM's border follows the activation;
+  every request allowed.
 - **A scale changed while maximized**: the window is placed over its display's work area, overhung
   by the frame's thickness at the new scale, Windows suggesting the old frame's.
 - **The requests**: a maximize, a restore and a minimize posted as the system menu's commands

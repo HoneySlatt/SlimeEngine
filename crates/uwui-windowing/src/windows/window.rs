@@ -29,24 +29,29 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::Input::Pointer::{GetPointerInfo, GetPointerType, POINTER_INFO};
 use windows_sys::Win32::UI::Shell::{
-    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, APPBARDATA, SHAppBarMessage,
+    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, ABM_GETSTATE, ABS_AUTOHIDE,
+    APPBARDATA, SHAppBarMessage,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMessageExtraInfo, GetMessageTime,
-    GetWindowLongPtrW, GetWindowPlacement, HCURSOR, HTCLIENT, HWND_TOP, IsZoomed, MINMAXINFO,
+    DefWindowProcW, EnableMenuItem, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMessageExtraInfo,
+    GetMessageTime, GetSystemMenu, GetWindowLongPtrW, GetWindowPlacement, HCURSOR, HTCAPTION,
+    HTCLIENT, HWND_TOP, IsZoomed, MF_BYCOMMAND, MF_DISABLED, MF_ENABLED, MF_GRAYED, MINMAXINFO,
     NCCALCSIZE_PARAMS, OBJID_TITLEBAR, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
-    PBT_POWERSETTINGCHANGE, PT_POINTER, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SM_CXPADDEDBORDER,
-    SM_CXSIZEFRAME, SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetCursor, SetWindowLongPtrW,
-    SetWindowPlacement, SetWindowPos, WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE,
-    WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP,
-    WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
-    WM_GETOBJECT, WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST,
-    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_PAINT,
-    WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
-    WM_POINTERUPDATE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE,
-    WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN, WM_XBUTTONUP,
-    WS_CAPTION, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    PBT_POWERSETTINGCHANGE, PT_POINTER, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE,
+    SC_RESTORE, SC_SIZE, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SM_CXPADDEDBORDER, SM_CXSIZEFRAME,
+    SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetCursor, SetMenuDefaultItem,
+    SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TrackPopupMenu, WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE, WM_CAPTURECHANGED,
+    WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE,
+    WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_GETOBJECT,
+    WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST,
+    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP,
+    WM_PAINT, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE,
+    WM_POINTERUP, WM_POINTERUPDATE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETCURSOR,
+    WM_SETFOCUS, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN,
+    WM_XBUTTONUP, WS_CAPTION, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WTS_SESSION_LOCK,
+    WTS_SESSION_UNLOCK,
 };
 
 use super::frame::{self, AUTOHIDDEN_TASKBAR};
@@ -87,10 +92,9 @@ pub(super) fn with_bar([width, height]: [u32; 2], bar: u32) -> [u32; 2] {
 /// button's, gives in `lparam`: its coordinates signed, as on a display left of or above the
 /// primary one.
 fn screen_point(lparam: LPARAM) -> POINT {
-    let word = |shift: u32| i32::from(((lparam as usize >> shift) & 0xFFFF) as u16 as i16);
     POINT {
-        x: word(0),
-        y: word(16),
+        x: i32::from(pointer::signed_low(lparam as usize)),
+        y: i32::from(pointer::signed_high(lparam as usize)),
     }
 }
 
@@ -135,6 +139,9 @@ pub(super) struct Window {
     bar: u32,
     /// Whether the window holds the system's focus, as `WM_NCACTIVATE` tells.
     active: Cell<bool>,
+    /// Whether the secondary button went down on the host's bar's caption, whose release there
+    /// shows the system menu.
+    menu_pressed: Cell<bool>,
     /// Set while the window fills its display.
     restore: Cell<Option<Restore>>,
     pub(super) cursor: Cell<HCURSOR>,
@@ -188,6 +195,7 @@ impl Window {
             min_size: Cell::new(min_size.map(|size| with_bar(size, bar))),
             bar,
             active: Cell::new(false),
+            menu_pressed: Cell::new(false),
             restore: Cell::new(None),
             cursor: Cell::new(cursor),
             inside: Cell::new(false),
@@ -434,6 +442,15 @@ impl Window {
         if read == 0 {
             return;
         }
+        let mut state = APPBARDATA {
+            cbSize: u32::try_from(size_of::<APPBARDATA>()).unwrap_or(u32::MAX),
+            ..Default::default()
+        };
+        // SAFETY: a live structure whose size its field says. One question of the shell's at most
+        // where no taskbar hides, as at most sessions: the edges are asked only where one does.
+        if unsafe { SHAppBarMessage(ABM_GETSTATE, &raw mut state) } as u32 & ABS_AUTOHIDE == 0 {
+            return;
+        }
         for edge in [ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM] {
             let mut bar = APPBARDATA {
                 cbSize: u32::try_from(size_of::<APPBARDATA>()).unwrap_or(u32::MAX),
@@ -503,6 +520,54 @@ impl Window {
             Input::PointerLeft { pointer },
         ] {
             self.input(input);
+        }
+    }
+
+    /// Shows the window's system menu at the point of the screen in `lparam`, its commands enabled
+    /// as the window's state allows, which `TrackPopupMenu` does not do as Alt+Space does, and
+    /// posts the command chosen, which Windows then acts on. Within the window's procedure, from
+    /// the layer's wait: the menu's modal loop turns the host as a move's does.
+    fn show_system_menu(&self, lparam: LPARAM) {
+        let hwnd = self.hwnd();
+        // SAFETY: the live window; its own menu, which Windows keeps.
+        let menu = unsafe { GetSystemMenu(hwnd, 0) };
+        if menu.is_null() {
+            return;
+        }
+        let maximized = self.zoomed();
+        for (command, enabled) in [
+            (SC_RESTORE, maximized),
+            (SC_MOVE, !maximized),
+            (SC_SIZE, !maximized),
+            (SC_MINIMIZE, true),
+            (SC_MAXIMIZE, !maximized),
+        ] {
+            let state = if enabled {
+                MF_ENABLED
+            } else {
+                MF_GRAYED | MF_DISABLED
+            };
+            // SAFETY: the window's menu, live; a command of its own.
+            unsafe { EnableMenuItem(menu, command, MF_BYCOMMAND | state) };
+        }
+        let at = screen_point(lparam);
+        // SAFETY: the window's menu and the live window; no rectangle.
+        let command = unsafe {
+            SetMenuDefaultItem(menu, SC_CLOSE, 0);
+            TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                at.x,
+                at.y,
+                0,
+                hwnd,
+                std::ptr::null(),
+            )
+        };
+        // The host may have closed the window meanwhile, from within the menu's loop.
+        if command > 0 && self.run.window(self.id).is_some() {
+            // SAFETY: the live window, of this thread; a message without pointers.
+            unsafe { PostMessageW(hwnd, WM_SYSCOMMAND, command as WPARAM, 0) };
         }
     }
 
@@ -768,8 +833,19 @@ impl Window {
             WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCRBUTTONDOWN | WM_NCRBUTTONDBLCLK
                 if self.draws_bar() && frame::on_bar(wparam as u32) =>
             {
+                let caption = wparam as u32 == HTCAPTION;
+                self.menu_pressed
+                    .set(caption && matches!(message, WM_NCRBUTTONDOWN | WM_NCRBUTTONDBLCLK));
                 self.pressed_on_bar(message, lparam);
                 None
+            }
+            // Windows' own handling shows no system menu on a caption that it does not draw: shown
+            // where the secondary button went down and up on the caption, as Chromium does.
+            WM_NCRBUTTONUP if self.draws_bar() && self.menu_pressed.take() => {
+                if wparam as u32 == HTCAPTION {
+                    self.show_system_menu(lparam);
+                }
+                Some(0)
             }
             WM_NCACTIVATE => {
                 if self.bar > 0 && self.active.replace(wparam != 0) != (wparam != 0) {
