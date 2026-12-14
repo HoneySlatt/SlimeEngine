@@ -123,9 +123,10 @@ start_compositor() {
     local log=$report/compositor-$scale.log socket=slime-series
     case "$name" in
         weston)
-            # Integer scales alone.
-            weston --backend=headless --socket=$socket --idle-time=0 --width=1920 --height=1080 \
-                --refresh-rate=240000 --scale="${scale%.5}" >"$log" 2>&1 &
+            # Integer scales alone. Its renderer keeps an image, which its debug protocol lets
+            # weston-screenshooter read, where uwui's frame's shadow is seen.
+            weston --backend=headless --renderer=pixman --debug --socket=$socket --idle-time=0 \
+                --width=1920 --height=1080 --refresh-rate=240000 --scale="${scale%.5}" >"$log" 2>&1 &
             ;;
         sway)
             # No Xwayland, which would write into the system's /tmp/.X11-unix.
@@ -318,6 +319,19 @@ run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocap
     the_last_window_closed_ends_the_run 2>"$report/application-windows.log" ||
     { cat "$report/application-windows.log"; exit 1; }
 observe "uwui's host's windows" "two at rest, closed one by one"
+if [ "$name" != x11 ]; then
+    # uwui's frame, its shadow forced on lavapipe (ADR-0328): its margins, geometry, input and
+    # opaque regions and its image's alpha, read in its protocol; under Weston, the shadow's
+    # pixels on the screen, taken before and after the window opens.
+    run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture \
+        --test-threads=1 --exact the_frame_gives_the_compositor_its_margins_regions_and_alpha \
+        the_frames_shadow_shows_behind_the_window_under_weston 2>"$report/application-frame.log" |
+        tee "$work/application-frame.txt" ||
+        { cat "$report/application-frame.log"; exit 1; }
+    observe "uwui's host's frame" "$(sed -n 's/^frame: //p' "$work/application-frame.txt")"
+    [ "$name" = weston ] &&
+        observe "uwui's host's shadow" "$(sed -n 's/^shadow: //p' "$work/application-frame.txt")"
+fi
 if [ "$name" = x11 ]; then
     # X11's layer as another client sees it: its fullscreen hint not taken for a window manager's
     # where none runs, believed where one does, its pings answered, its start told ended, its

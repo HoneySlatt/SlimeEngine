@@ -28,6 +28,8 @@ uwui-windowing.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
+# Reads the series' screenshots of Weston, where the frame's shadow is seen (ADR-0328).
+png.workspace = true
 # The pointers that the host's tests give.
 slime-input.workspace = true
 # The example draws in the editor's look, the only look that uwui has yet.

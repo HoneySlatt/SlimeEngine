@@ -12,7 +12,11 @@
 //! (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
 //! A lost device is replaced by a new one, every surface made again on it ([`Device::restore`]),
 //! and a lost surface made again ([`Surface::make_again`]); the host decides when, within its
-//! budget (`crate::recovery`). Nothing of the interface lives on the device but what `uwui-render`
+//! budget (`crate::recovery`). A surface's alpha is part of its configuration: premultiplied while
+//! its window shows what lies behind it, in a frame's margins or rounded corners, where the surface
+//! offers it; opaque otherwise; kept as the surface or the device is made again
+//! (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
+//! Nothing of the interface lives on the device but what `uwui-render`
 //! makes again at its first frame: the atlas of glyphs and the canvas's buffers. The program gives
 //! no image yet; once it does, the host makes them again from their source
 //! (`docs/adr/0305-uwuis-desktop-host-makes-its-device-and-surface-again-a-programs-images-made-again-from-their-source.md`).
@@ -122,6 +126,18 @@ pub(crate) struct Surface {
     /// again, outdated, suboptimal, or an image not presented. wgpu refuses to configure a surface
     /// while one of its images is held, so it waits for the next image.
     unconfigured: bool,
+    /// The alpha that the surface takes while its window is opaque.
+    opaque: wgpu::CompositeAlphaMode,
+    /// Whether the surface offers premultiplied alpha, which a translucent window takes.
+    premultiplied: bool,
+}
+
+/// What a window's surface is made again with on a device that replaces a lost one: the window's
+/// raw handles, its images' size, and whether they are translucent.
+pub(crate) struct Remade {
+    handles: (RawDisplayHandle, RawWindowHandle),
+    size: [u32; 2],
+    translucent: bool,
 }
 
 /// A frame's image, drawn, to be presented once the platform's signal is asked for
@@ -148,7 +164,8 @@ impl Device {
     }
 
     /// Replaces this device, lost, with a new one that draws into the windows of `windows`, each
-    /// its raw handles and its size: the adapter that `new` would choose for the first, the lost
+    /// as its surface was ([`Surface::remade_with`]), its alpha kept where the new surface offers
+    /// it: the adapter that `new` would choose for the first, the lost
     /// device's again after a reset of the driver; each window's surface made again on it, in
     /// their order. Every object of the lost device goes first, its renderer with it, its windows'
     /// surfaces dropped by the caller before: Direct3D 12 opens no device on an adapter while a
@@ -165,7 +182,7 @@ impl Device {
     #[expect(unsafe_code, reason = "its caller keeps the raw handles live")]
     pub(crate) unsafe fn restore(
         self,
-        windows: &[((RawDisplayHandle, RawWindowHandle), [u32; 2])],
+        windows: &[Remade],
     ) -> Result<(Self, Vec<Surface>), GpuError> {
         let Self {
             renderer,
@@ -180,17 +197,21 @@ impl Device {
         drop(queue);
         drop(device);
         drop(adapter);
-        let Some(((handles, size), rest)) = windows.split_first() else {
+        let Some((first, rest)) = windows.split_first() else {
             return Err(GpuError("no window to draw into".to_owned()));
         };
         #[expect(unsafe_code, reason = "the device draws on the windows' raw handles")]
         // SAFETY: the caller keeps the handles live while the surfaces returned live.
-        let (device, first) = unsafe { Self::open(instance, *handles, *size, Some(software)) }?;
-        let mut surfaces = vec![first];
-        for (handles, size) in rest {
+        let (device, mut surface) =
+            unsafe { Self::open(instance, first.handles, first.size, Some(software)) }?;
+        surface.set_translucent(first.translucent);
+        let mut surfaces = vec![surface];
+        for each in rest {
             #[expect(unsafe_code, reason = "the device draws on the windows' raw handles")]
             // SAFETY: as above.
-            surfaces.push(unsafe { device.surface(*handles, *size) }?);
+            let mut surface = unsafe { device.surface(each.handles, each.size) }?;
+            surface.set_translucent(each.translucent);
+            surfaces.push(surface);
         }
         Ok((device, surfaces))
     }
@@ -363,7 +384,7 @@ impl Device {
         } else {
             wgpu::PresentMode::Fifo
         };
-        let alpha_mode = if capabilities
+        let opaque = if capabilities
             .alpha_modes
             .contains(&wgpu::CompositeAlphaMode::Opaque)
         {
@@ -371,6 +392,10 @@ impl Device {
         } else {
             wgpu::CompositeAlphaMode::Auto
         };
+        // wgpu's `Auto` never chooses it: asked by name.
+        let premultiplied = capabilities
+            .alpha_modes
+            .contains(&wgpu::CompositeAlphaMode::PreMultiplied);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: self.format,
@@ -379,7 +404,7 @@ impl Device {
             present_mode,
             color_space: wgpu::SurfaceColorSpace::Auto,
             desired_maximum_frame_latency: 2,
-            alpha_mode,
+            alpha_mode: opaque,
             view_formats: vec![self.format.remove_srgb_suffix()],
         };
         let ((), refused) =
@@ -397,12 +422,20 @@ impl Device {
             given_up: None,
             losses_in_a_row: 0,
             unconfigured: false,
+            opaque,
+            premultiplied,
         })
     }
 
     /// The adapter, its driver and its API, as a crash report tells them.
     pub(crate) fn described(&self) -> &str {
         &self.described
+    }
+
+    /// Whether the adapter draws on the processor: the lowest tier, whose windows' frames are solid
+    /// unless the host forces their shadow.
+    pub(crate) fn software(&self) -> bool {
+        self.software
     }
 
     /// Whether the device is lost, and must be replaced ([`Device::restore`]).
@@ -485,10 +518,38 @@ impl Surface {
         self.given_up.is_some()
     }
 
-    /// The window's raw handles and its images' size, which a device that replaces a lost one
-    /// makes the surface again with ([`Device::restore`]).
-    pub(crate) fn remade_with(&self) -> ((RawDisplayHandle, RawWindowHandle), [u32; 2]) {
-        (self.handles, [self.config.width, self.config.height])
+    /// What a device that replaces a lost one makes the surface again with ([`Device::restore`]).
+    pub(crate) fn remade_with(&self) -> Remade {
+        Remade {
+            handles: self.handles,
+            size: [self.config.width, self.config.height],
+            translucent: self.translucent(),
+        }
+    }
+
+    /// Whether the surface offers premultiplied alpha, through which its window may show what lies
+    /// behind it.
+    pub(crate) fn offers_translucency(&self) -> bool {
+        self.premultiplied
+    }
+
+    /// Whether the window's images show what lies behind it: premultiplied.
+    fn translucent(&self) -> bool {
+        self.config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied
+    }
+
+    /// Makes the window's images premultiplied from the next frame, where `translucent` and the
+    /// surface offers it; opaque otherwise.
+    pub(crate) fn set_translucent(&mut self, translucent: bool) {
+        let alpha_mode = if translucent && self.premultiplied {
+            wgpu::CompositeAlphaMode::PreMultiplied
+        } else {
+            self.opaque
+        };
+        if alpha_mode != self.config.alpha_mode {
+            self.config.alpha_mode = alpha_mode;
+            self.unconfigured = true;
+        }
     }
 
     /// Gives the surface up, for `reason`: it shows no image until it is made again.

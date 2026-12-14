@@ -16,9 +16,9 @@
 //! ends the run with status 1, the application stopped.
 //!
 //! A third test, run in a compositor at another scale, finds the window drawn at the scale that
-//! the compositor prefers, and the start's token of activation passed to the compositor where it
-//! gives `xdg_activation_v1`, then ends it, and writes that scale, `scale: 1.5`, on its standard
-//! output.
+//! the compositor prefers, its surface the window's geometry and its frame's margins, and the
+//! start's token of activation passed to the compositor where it gives `xdg_activation_v1`, then
+//! ends it, and writes that scale, `scale: 1.5`, on its standard output.
 //!
 //! Three more, each in a state directory of its own. The first makes the example panic in its
 //! step: the run ends with status 101, the application neither stopped nor dropped, its crash
@@ -29,12 +29,22 @@
 //! window open when asked to close: a second termination signal ends it with status 130.
 //!
 //! Where the compositor draws no bar and takes a person's input, one more moves the example's
-//! window by uwui's bar, resizes it by its corner, maximizes, restores and minimizes it by its
-//! buttons, each by the request that the compositor takes, seen from where the window lies under
-//! the pointer and the size of its buffers; a second run's window is closed by its button, which
-//! ends the run with status 0. It writes `bar: moved, resized, maximized, restored, minimized,
-//! closed`, or why it did not run. Where uwui draws the bar, the pointer's places in the window's
-//! content lie below it.
+//! window by uwui's bar, resizes it by its corner from its frame's margin, clicks in the margin
+//! beyond the edges' reach, which passes through, maximizes it, without margins, restores and
+//! minimizes it by its buttons, each by the request that the compositor takes, seen from where the
+//! window lies under the pointer, its geometry and the size of its buffers; a second run's window
+//! is closed by its button, which ends the run with status 0. It writes `bar: moved, resized by its
+//! margin, passed through beyond it, maximized, restored, minimized, closed`, or why it did not
+//! run. Where uwui draws the bar, the pointer's places in the window's content lie below it.
+//!
+//! Where uwui draws the frame, another reads in the protocol the shape that the window gives the
+//! compositor with its images: the window within its surface's margins, its geometry, its input
+//! and opaque regions and its image's alpha; it writes `frame: margins, regions and alpha given`.
+//! Under Weston alone, whose screen `weston-screenshooter` reads where Weston runs with `--debug`, a
+//! last one sees the shadow's pixels behind the window, the screen taken before and after the
+//! window opens; it writes `shadow: seen`. The bar's, the frame's, the shadow's and the scale's
+//! tests force the frame's shadow on lavapipe (`UWUI_FRAME_SHADOW=1`). Yuna draws the bar itself:
+//! there the first three do not run.
 //!
 //! A last test runs the blank window, `examples/blank.rs`, which `scripts/host-cost.py` measures
 //! the host above: it presents its first image, writes it in its trace, and ends on SIGTERM with
@@ -460,13 +470,34 @@ impl Example {
     /// Starts the example as [`start_with`](Self::start_with) does, in the state directory
     /// `state`, where it keeps its crash reports, never the user's own.
     fn start_in(log: &str, token: &str, commands: bool, state: &std::path::Path) -> Self {
-        let example = Self::spawn(log, token, commands, state, &[]);
-        let started = example
+        Self::spawn(log, token, commands, state, &[]).started()
+    }
+
+    /// Starts the example as [`start`](Self::start) does, its frame's shadow forced on the
+    /// processor's adapter, lavapipe (`UWUI_FRAME_SHADOW`): its window has margins where uwui
+    /// draws its frame.
+    fn start_framed(log: &str, token: &str) -> Self {
+        let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("state-{log}"));
+        let _ = std::fs::remove_dir_all(&state);
+        Self::spawn_with(
+            log,
+            token,
+            false,
+            &state,
+            &[],
+            &[("UWUI_FRAME_SHADOW", "1")],
+        )
+        .started()
+    }
+
+    /// Waits for its first line, `started`.
+    fn started(self) -> Self {
+        let started = self
             .lines
             .recv_timeout(SETTLE)
             .expect("the example writes its first line");
         assert_eq!(started, "started", "the example did not start");
-        example
+        self
     }
 
     /// Starts the example as [`start_in`](Self::start_in) does, with `arguments` more, without
@@ -478,11 +509,23 @@ impl Example {
         state: &std::path::Path,
         arguments: &[&str],
     ) -> Self {
+        Self::spawn_with(log, token, commands, state, arguments, &[])
+    }
+
+    /// Starts the example as [`spawn`](Self::spawn) does, with the variables of `environment`.
+    fn spawn_with(
+        log: &str,
+        token: &str,
+        commands: bool,
+        state: &std::path::Path,
+        arguments: &[&str],
+        environment: &[(&str, &str)],
+    ) -> Self {
         let display = display();
         let log = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(log);
         let log_file = std::fs::File::create(&log).expect("the example's log");
         let mut command = Command::new(example("application"));
-        command.args(arguments);
+        command.args(arguments).envs(environment.iter().copied());
         if commands {
             command.arg("--commands").stdin(Stdio::piped());
         }
@@ -1120,7 +1163,7 @@ const TOKEN: &str = "uwui-desktop-test-token";
 
 #[test]
 fn the_window_draws_at_the_scale_that_the_compositor_prefers() {
-    let example = Example::start("scale-application.log", TOKEN);
+    let example = Example::start_framed("scale-application.log", TOKEN);
     // Settled, the window has its last scale: the compositor tells it once the window shows.
     if let Err(error) = settled(&example) {
         panic!("the example never settled: {error}");
@@ -1129,12 +1172,19 @@ fn the_window_draws_at_the_scale_that_the_compositor_prefers() {
     let preferred = preferred_scale(&log);
     let drawn = Drawn::read(&log)
         .unwrap_or_else(|| panic!("the example made no image: {}", example.log.display()));
-    // The surface shows the image at the window's size: the scale reached the compositor.
+    // The window's geometry is its size, and the surface shows the image at the window's size
+    // and its margins, as wide on each side: the scale reached the compositor.
+    let [left, _, width, _] = geometry(&log).unwrap_or([0.0, 0.0, drawn.shown, 0.0]);
     assert!(
-        (drawn.shown - drawn.logical).abs() < 1.0,
-        "the surface shows its image {} wide, the window being {}: {}",
-        drawn.shown,
+        (width - drawn.logical).abs() < 1.0,
+        "the window's geometry is {width} wide, the window being {}: {}",
         drawn.logical,
+        example.log.display()
+    );
+    assert!(
+        (drawn.shown - width - 2.0 * left).abs() < 1.0,
+        "the surface shows its image {} wide, the window being {width} in margins of {left}: {}",
+        drawn.shown,
         example.log.display()
     );
     let scale = drawn.scale();
@@ -1255,11 +1305,108 @@ fn buffer_size(log: &str) -> Option<[f64; 2]> {
     Some([*numbers.get(at)?, *numbers.get(at + 1)?])
 }
 
-/// Waits up to 5 s for the window's buffers to have a size that `good` takes: that size.
+/// The numbers among the arguments of `call` in `line`.
+fn numbers_of(line: &str, call: &str) -> Vec<f64> {
+    line.split_once(call)
+        .and_then(|(_, arguments)| arguments.split(')').next())
+        .map(|arguments| {
+            arguments
+                .split(',')
+                .filter_map(|number| number.trim().parse().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A rectangle of four numbers, `[x, y, width, height]`, from the first four of `numbers`.
+fn rectangle(numbers: &[f64]) -> Option<[f64; 4]> {
+    Some([
+        *numbers.first()?,
+        *numbers.get(1)?,
+        *numbers.get(2)?,
+        *numbers.get(3)?,
+    ])
+}
+
+/// The window's geometry within its surface, the last that it asked in the log: its left, its
+/// top, its width and its height, in the surface's logical pixels; none before the first, or where
+/// uwui draws no frame.
+fn geometry(log: &str) -> Option<[f64; 4]> {
+    let line = log
+        .lines()
+        .rev()
+        .find(|line| line.contains(".set_window_geometry("))?;
+    rectangle(&numbers_of(line, ".set_window_geometry("))
+}
+
+/// The rectangles of the last region that the window gave by `request`, `.set_input_region(` or
+/// `.set_opaque_region(`, in the log: those added to it since it was made.
+fn region(log: &str, request: &str) -> Option<Vec<[f64; 4]>> {
+    let lines: Vec<&str> = log.lines().collect();
+    let at = lines.iter().rposition(|line| line.contains(request))?;
+    let name = lines[at].split_once(request)?.1.split(')').next()?.trim();
+    let made = format!("new id {name})");
+    let from = lines[..at].iter().rposition(|line| line.contains(&made))?;
+    let add = format!("{name}.add(");
+    Some(
+        lines[from..at]
+            .iter()
+            .filter(|line| line.contains(&add))
+            .filter_map(|line| rectangle(&numbers_of(line, &add)))
+            .collect(),
+    )
+}
+
+/// The surface's size in its logical pixels, in the log: its viewport's destination, else its last
+/// buffer's size over its buffer's scale.
+fn surface_size(log: &str) -> Option<[f64; 2]> {
+    let destination = log
+        .lines()
+        .rev()
+        .find(|line| line.contains(".set_destination("))
+        .map(|line| numbers_of(line, ".set_destination("))
+        .filter(|numbers| numbers.first().is_some_and(|&width| width > 0.0));
+    if let Some(numbers) = destination {
+        return Some([*numbers.first()?, *numbers.get(1)?]);
+    }
+    let scale = log
+        .lines()
+        .rev()
+        .find(|line| line.contains(".set_buffer_scale("))
+        .and_then(|line| numbers_of(line, ".set_buffer_scale(").first().copied())
+        .unwrap_or(1.0);
+    buffer_size(log).map(|size| size.map(|side| side / scale))
+}
+
+/// Whether the window's last buffer in the log has alpha: wl_shm's ARGB8888, 0, or a format whose
+/// code of four characters starts with `A`, as dmabuf's `AR24`.
+fn image_has_alpha(log: &str) -> Option<bool> {
+    let line = log
+        .lines()
+        .rev()
+        .find(|line| line.contains(".create_buffer(") || line.contains(".create_immed("))?;
+    // wl_shm's format is its last argument; dmabuf's, after its width and height.
+    let format = if line.contains(".create_buffer(") {
+        *numbers_of(line, ".create_buffer(").last()?
+    } else {
+        *numbers_of(line, ".create_immed(").get(2)?
+    } as u32;
+    Some(format == 0 || (format > 1 && format.to_le_bytes()[0] == b'A'))
+}
+
+/// The window's size, its geometry's where uwui draws its frame, else its last buffer's, in the
+/// log, in logical pixels at the series' scale of 1.
+fn window_size(log: &str) -> Option<[f64; 2]> {
+    geometry(log)
+        .map(|[_, _, width, height]| [width, height])
+        .or_else(|| buffer_size(log))
+}
+
+/// Waits up to 5 s for the window to have a size that `good` takes ([`window_size`]): that size.
 fn drawn_at(example: &Example, what: &str, good: impl Fn([f64; 2]) -> bool) -> [f64; 2] {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        let size = buffer_size(&example.read_log());
+        let size = window_size(&example.read_log());
         if let Some(size) = size.filter(|&size| good(size)) {
             return size;
         }
@@ -1287,8 +1434,9 @@ fn requested(example: &Example, request: &str, before: usize) -> bool {
 
 /// Where the top left of the example's window lies on the output, in logical pixels at the
 /// series' scale of 1: the pointer put on points of the output in turn, the middle first, until
-/// one lies in the window, found where the compositor says that it lies in the window. Weston
-/// places a window at a place of its own choosing, Yuna a first one in a column at the left.
+/// one lies in the window, found where the compositor says that it lies in its surface, whose
+/// margins the window's geometry tells. Weston places a window at a place of its own choosing,
+/// Yuna a first one in a column at the left.
 fn window_origin(example: &Example) -> [f64; 2] {
     let points = [
         [960, 540],
@@ -1313,7 +1461,8 @@ fn window_origin(example: &Example) -> [f64; 2] {
                 && last.is_some_and(|line| !line.contains(".leave("))
                 && let Some([x, y]) = pointer_in_window(&log)
             {
-                return [f64::from(at[0]) - x, f64::from(at[1]) - y];
+                let [left, top, _, _] = geometry(&log).unwrap_or_default();
+                return [f64::from(at[0]) - x + left, f64::from(at[1]) - y + top];
             }
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -1383,7 +1532,7 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
         println!("bar: not run, the window manager's");
         return;
     }
-    let example = Example::start("bar.log", "");
+    let example = Example::start_framed("bar.log", "");
     if let Err(error) = settled(&example) {
         panic!("the example did not settle: {error}");
     }
@@ -1414,9 +1563,24 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
         "the window moved from {origin:?} to {moved:?}: {shown}"
     );
     done.push("moved");
-    // Resized by its bottom right corner.
+    // Resized by its bottom right corner: from its margin, where its image has alpha to show what
+    // lies behind it, within the edges' reach; else from its own pixels, a solid frame.
     let [width, height] = drawn_at(&example, "drawn", |_| true);
-    let corner = [moved[0] + width - 2.0, moved[1] + height - 2.0];
+    let log = example.read_log();
+    let margins = image_has_alpha(&log).unwrap_or(false);
+    let outside = if margins {
+        let [left, top, _, _] = geometry(&log).unwrap_or_default();
+        let surface = surface_size(&log).unwrap_or([width, height]);
+        let (right, bottom) = (surface[0] - left - width, surface[1] - top - height);
+        assert!(
+            left > 0.0 && top > 0.0 && right > 0.0 && bottom > 0.0,
+            "a framed window whose image has alpha has no margins on each side: {shown}"
+        );
+        6.0
+    } else {
+        -2.0
+    };
+    let corner = [moved[0] + width + outside, moved[1] + height + outside];
     drag(
         &example,
         ".resize(",
@@ -1426,7 +1590,49 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
     let resized = drawn_at(&example, "resized", |size| {
         size[0] > width + 40.0 && size[1] > height + 30.0
     });
-    done.push("resized");
+    done.push(if margins {
+        "resized by its margin"
+    } else {
+        "resized"
+    });
+    // A click in its margin beyond the edges' reach passes through to what lies behind: the
+    // pointer leaves the window, and no button reaches it.
+    if margins {
+        let log = example.read_log();
+        let [_, top, _, height] = geometry(&log).unwrap_or_default();
+        let surface = surface_size(&log).unwrap_or_default();
+        let input = region(&log, ".set_input_region(")
+            .and_then(|rectangles| rectangles.first().copied())
+            .unwrap_or_else(|| panic!("the window gave no input region: {shown}"));
+        let reach = input[1] + input[3] - top - height;
+        let margin = surface[1] - top - height;
+        assert!(
+            reach > 0.0 && reach + 2.0 < margin,
+            "the edges reach {reach} into the bottom margin of {margin}: {shown}"
+        );
+        let origin = window_origin(&example);
+        let middle = origin[0] + resized[0] / 2.0;
+        let log = example.read_log();
+        let count = |log: &str, event: &str| {
+            log.lines()
+                .filter(|line| line.contains("wl_pointer#") && line.contains(event))
+                .count()
+        };
+        let (left_before, buttons_before) = (count(&log, ".leave("), count(&log, ".button("));
+        click_at([middle, origin[1] + height + (reach + margin) / 2.0]);
+        std::thread::sleep(Duration::from_millis(500));
+        let log = example.read_log();
+        assert!(
+            count(&log, ".leave(") > left_before,
+            "the pointer did not leave the window beyond its edges' reach: {shown}"
+        );
+        assert_eq!(
+            count(&log, ".button("),
+            buttons_before,
+            "a click beyond the edges' reach reached the window: {shown}"
+        );
+        done.push("passed through beyond it");
+    }
     // Maximized by its button: the compositor configures it to the output's width.
     let origin = window_origin(&example);
     let before = example.read_log().matches(".set_maximized(").count();
@@ -1435,7 +1641,19 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
         requested(&example, ".set_maximized(", before),
         "the button of maximizing asked nothing: {shown}"
     );
-    drawn_at(&example, "maximized", |size| size[0] >= 1920.0);
+    let maximized = drawn_at(&example, "maximized", |size| size[0] >= 1920.0);
+    // Nothing outside a maximized window: no margins, its image opaque.
+    let log = example.read_log();
+    assert_eq!(
+        surface_size(&log),
+        Some(maximized),
+        "a maximized window's surface holds more than the window: {shown}"
+    );
+    assert_eq!(
+        image_has_alpha(&log),
+        Some(false),
+        "a maximized window's image has alpha: {shown}"
+    );
     done.push("maximized");
     // Restored by the same button, which now restores it.
     std::thread::sleep(Duration::from_millis(500));
@@ -1475,7 +1693,7 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
     done.push("minimized");
     let _ = example.end_on_sigterm();
     // Closed by its button: the last window, which ends the run with success.
-    let mut example = Example::start("bar-close.log", "");
+    let mut example = Example::start_framed("bar-close.log", "");
     if let Err(error) = settled(&example) {
         panic!("the example did not settle: {error}");
     }
@@ -1486,6 +1704,281 @@ fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
     assert!(status.success(), "the example ended with {status}");
     done.push("closed");
     println!("bar: {}", done.join(", "));
+}
+
+/// Where uwui draws the frame, its shadow forced on lavapipe, the window gives the compositor its
+/// shape with its images: the window lies within margins of its surface, wider below where the
+/// shadow lies, its geometry the window's size; the input region holds the window and the edges'
+/// reach into each margin, short of the margin's end; the opaque region the window less its
+/// rounded corners; and its image has alpha. Where the surface offers no alpha, the frame is solid,
+/// the window its whole surface. It writes `frame: margins, regions and alpha given`, or what it
+/// found instead.
+#[test]
+fn the_frame_gives_the_compositor_its_margins_regions_and_alpha() {
+    if display() == Display::X11 {
+        println!("frame: not run, the window manager's");
+        return;
+    }
+    let example = Example::start_framed("frame.log", "");
+    if let Err(error) = settled(&example) {
+        panic!("the example did not settle: {error}");
+    }
+    let log = example.read_log();
+    let shown = example.log.display().to_string();
+    if host_bar(&log) == 0.0 {
+        println!("frame: not run, the compositor's");
+        let _ = example.end_on_sigterm();
+        return;
+    }
+    let window = geometry(&log).unwrap_or_else(|| panic!("the window gave no geometry: {shown}"));
+    let [x, y, width, height] = window;
+    let surface = surface_size(&log).unwrap_or_else(|| panic!("no image: {shown}"));
+    let logical = Drawn::read(&log).map_or(WIDTH, |drawn| drawn.logical);
+    assert!(
+        (width - logical).abs() < 1.0,
+        "the window's geometry is {width} wide, the window being {logical}: {shown}"
+    );
+    if image_has_alpha(&log) != Some(true) {
+        assert_eq!(
+            window,
+            [0.0, 0.0, surface[0], surface[1]],
+            "a window whose image has no alpha has margins: {shown}"
+        );
+        println!("frame: solid, the surface without alpha");
+        let _ = example.end_on_sigterm();
+        return;
+    }
+    let margins = [y, surface[1] - y - height, x, surface[0] - x - width];
+    assert!(
+        margins.iter().all(|&margin| margin > 0.0),
+        "the window lies in no margins on each side, {margins:?}: {shown}"
+    );
+    assert_eq!(
+        margins[2], margins[3],
+        "the left and right margins differ: {shown}"
+    );
+    assert!(
+        margins[1] > margins[0],
+        "the margin below, where the shadow lies, is not the wider: {margins:?}: {shown}"
+    );
+    let input = region(&log, ".set_input_region(")
+        .unwrap_or_else(|| panic!("the window gave no input region: {shown}"));
+    let [[ix, iy, iw, ih]] = input[..] else {
+        panic!("the input region is not one rectangle, {input:?}: {shown}");
+    };
+    let reach = [y - iy, iy + ih - y - height, x - ix, ix + iw - x - width];
+    for (side, (reach, margin)) in ["top", "bottom", "left", "right"]
+        .into_iter()
+        .zip(reach.into_iter().zip(margins))
+    {
+        assert!(
+            reach > 0.0 && reach < margin,
+            "the {side} edge reaches {reach} into its margin of {margin}: {shown}"
+        );
+    }
+    let opaque = region(&log, ".set_opaque_region(")
+        .unwrap_or_else(|| panic!("the window gave no opaque region: {shown}"));
+    let bounds = opaque.iter().fold(
+        [f64::MAX, f64::MAX, f64::MIN, f64::MIN],
+        |[left, top, right, bottom], &[ox, oy, ow, oh]| {
+            [
+                left.min(ox),
+                top.min(oy),
+                right.max(ox + ow),
+                bottom.max(oy + oh),
+            ]
+        },
+    );
+    assert_eq!(
+        bounds,
+        [x, y, x + width, y + height],
+        "the opaque region, {opaque:?}, does not fill the window: {shown}"
+    );
+    let holds = |[px, py]: [f64; 2]| {
+        opaque
+            .iter()
+            .any(|&[ox, oy, ow, oh]| px >= ox && px < ox + ow && py >= oy && py < oy + oh)
+    };
+    assert!(
+        !holds([x, y]) && !holds([x + width - 1.0, y + height - 1.0]),
+        "the window's rounded corners are opaque, {opaque:?}: {shown}"
+    );
+    assert!(
+        holds([x + width / 2.0, y + height / 2.0]),
+        "the window's middle is not opaque, {opaque:?}: {shown}"
+    );
+    println!("frame: margins, regions and alpha given");
+    let _ = example.end_on_sigterm();
+}
+
+/// The screen of the compositor that the environment names, through `weston-screenshooter`, which
+/// writes it into `directory`: its width, its height and its pixels, red, green and blue, each a
+/// byte. Weston gives it where it runs with `--debug`, its renderer keeping an image.
+fn screenshot(directory: &std::path::Path) -> (usize, usize, Vec<[u8; 3]>) {
+    let _ = std::fs::remove_dir_all(directory);
+    std::fs::create_dir_all(directory).expect("the screenshot's directory");
+    let status = Command::new("timeout")
+        .args(["20", "weston-screenshooter"])
+        .current_dir(directory)
+        .status()
+        .expect("weston-screenshooter runs");
+    assert!(status.success(), "weston-screenshooter ended with {status}");
+    let file = std::fs::read_dir(directory)
+        .expect("the screenshot's directory reads")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|extension| extension == "png"))
+        .expect("weston-screenshooter wrote an image");
+    let mut decoder = png::Decoder::new(BufReader::new(
+        std::fs::File::open(&file).expect("the screenshot opens"),
+    ));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().expect("a PNG image");
+    let mut bytes = vec![0; reader.output_buffer_size().expect("a size")];
+    let frame = reader.next_frame(&mut bytes).expect("its pixels");
+    let channels = frame.color_type.samples();
+    assert!(
+        channels >= 3,
+        "the screenshot is not in color: {}",
+        file.display()
+    );
+    let pixels = bytes[..frame.buffer_size()]
+        .chunks_exact(channels)
+        .map(|pixel| [pixel[0], pixel[1], pixel[2]])
+        .collect();
+    (frame.width as usize, frame.height as usize, pixels)
+}
+
+/// Under Weston, the series' only compositor whose screen a test reads, the frame's shadow shows
+/// behind the window: the screen taken before the window opens and once it rests, what changed
+/// lies within the window's surface and reaches past the window on each side; beside each side's
+/// middle, the screen is darker than it was, the more so the nearer the window, and beyond the
+/// surface it is as it was. It writes `shadow: seen`, or why it did not run.
+#[test]
+fn the_frames_shadow_shows_behind_the_window_under_weston() {
+    if display() == Display::X11 || std::env::var("SLIME_SERIES").as_deref() != Ok("weston") {
+        println!("shadow: not run, Weston's screen alone is read");
+        return;
+    }
+    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("shadow");
+    let (width, height, before) = screenshot(&directory.join("before"));
+    let example = Example::start_framed("shadow.log", "");
+    if let Err(error) = settled(&example) {
+        panic!("the example did not settle: {error}");
+    }
+    let log = example.read_log();
+    let shown = example.log.display().to_string();
+    let (_, _, after) = screenshot(&directory.join("after"));
+    let [x, y, window_width, window_height] =
+        geometry(&log).unwrap_or_else(|| panic!("the window gave no geometry: {shown}"));
+    let surface = surface_size(&log).unwrap_or_else(|| panic!("no image: {shown}"));
+    let margins = [
+        y,
+        surface[1] - y - window_height,
+        x,
+        surface[0] - x - window_width,
+    ];
+    // Weston's panel, whose clock may change between the two, lies along the screen's top.
+    const PANEL: usize = 40;
+    let at = |pixels: &[[u8; 3]], [px, py]: [usize; 2]| pixels[py * width + px];
+    let changed = |point: [usize; 2]| {
+        let ([r, g, b], [r2, g2, b2]) = (at(&before, point), at(&after, point));
+        r.abs_diff(r2) > 2 || g.abs_diff(g2) > 2 || b.abs_diff(b2) > 2
+    };
+    let mut bounds = [usize::MAX, usize::MAX, 0, 0];
+    for py in PANEL..height {
+        for px in 0..width {
+            if changed([px, py]) {
+                bounds = [
+                    bounds[0].min(px),
+                    bounds[1].min(py),
+                    bounds[2].max(px + 1),
+                    bounds[3].max(py + 1),
+                ];
+            }
+        }
+    }
+    assert!(
+        bounds[0] < bounds[2],
+        "the window changed nothing on the screen: {shown}"
+    );
+    let [left, top, right, bottom] = bounds.map(|side| side as f64);
+    // What changed lies within the surface, and past the window on each side.
+    assert!(
+        right - left > window_width + 4.0 && right - left <= surface[0],
+        "what changed is {} wide, the window {window_width} and its surface {}: {shown}",
+        right - left,
+        surface[0]
+    );
+    assert!(
+        bottom - top > window_height + 4.0 && bottom - top <= surface[1],
+        "what changed is {} high, the window {window_height} and its surface {}: {shown}",
+        bottom - top,
+        surface[1]
+    );
+    // The window lies in the middle across, its shadow as wide on each side; down, the shadow lies
+    // lower by as much as the margin below exceeds the one above.
+    let window_left = (left + right - window_width) / 2.0;
+    let window_top = (top + bottom - window_height - (margins[1] - margins[0])) / 2.0;
+    let brightness = |pixels: &[[u8; 3]], point: [f64; 2]| {
+        let [r, g, b] = at(pixels, point.map(|side| side.round() as usize));
+        u32::from(r) + u32::from(g) + u32::from(b)
+    };
+    let middle = [
+        window_left + window_width / 2.0,
+        window_top + window_height / 2.0,
+    ];
+    // Each side: a step away from the window, and the margin there.
+    let sides = [
+        ("top", [0.0, -1.0], [middle[0], window_top], margins[0]),
+        (
+            "bottom",
+            [0.0, 1.0],
+            [middle[0], window_top + window_height - 1.0],
+            margins[1],
+        ),
+        ("left", [-1.0, 0.0], [window_left, middle[1]], margins[2]),
+        (
+            "right",
+            [1.0, 0.0],
+            [window_left + window_width - 1.0, middle[1]],
+            margins[3],
+        ),
+    ];
+    for (side, step, edge, margin) in sides {
+        let point = |distance: f64| [edge[0] + step[0] * distance, edge[1] + step[1] * distance];
+        let darkened = |distance: f64| {
+            let point = point(distance);
+            f64::from(brightness(&before, point)) - f64::from(brightness(&after, point))
+        };
+        let near = darkened(4.0);
+        let far = darkened(margin * 0.6);
+        assert!(
+            near > 6.0,
+            "beside the window's {side} side, the screen is darkened by {near}, no shadow: {shown}"
+        );
+        assert!(
+            near > far,
+            "the shadow beside the {side} side is no darker near the window, {near}, than \
+             farther, {far}: {shown}"
+        );
+        // Beyond the surface, where it lies on the screen below the panel.
+        let beyond = point(margin + 3.0);
+        if beyond[0] < 0.0
+            || beyond[0] >= width as f64
+            || beyond[1] < PANEL as f64
+            || beyond[1] >= height as f64
+        {
+            continue;
+        }
+        assert_eq!(
+            brightness(&before, beyond),
+            brightness(&after, beyond),
+            "beyond the {side} margin, the screen changed: {shown}"
+        );
+    }
+    println!("shadow: seen");
+    let _ = example.end_on_sigterm();
 }
 
 /// On X11, the example at rest, the pointer far from its window: a click, the wheel and Shift

@@ -31,12 +31,13 @@ use std::panic::{self, AssertUnwindSafe};
 use std::time::SystemTime;
 
 use uwui::host::{
-    BAR_HEIGHT, Edge, Event, Input, TargetId, TargetSize, Tiled, WindowFrame, WindowRequest,
+    BAR_HEIGHT, Edge, Event, Input, Margins, TargetId, TargetSize, Tiled, WindowFrame,
+    WindowRequest, WindowShape,
 };
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
 use uwui_windowing::{
-    Configured, Control, Drawn, Handler, Happened, Layer, Opening, Stopped, WindowHappened,
+    Configured, Control, Drawn, Handler, Happened, Layer, Opening, Shape, Stopped, WindowHappened,
     WindowId,
 };
 
@@ -48,6 +49,12 @@ use crate::recovery::{Budget, MAX_RECOVERIES, Remake, WINDOW};
 use crate::session::{Session, StartError, Unwound};
 use crate::trace::Trace;
 use crate::{EXIT_HOST_FAILED, EXIT_PANICKED, EXIT_START_FAILED};
+
+/// The variable of the environment that forces the shadow of uwui's frame, at `1`, on an adapter
+/// that draws on the processor, where the frame is solid otherwise: the series of compositors draws
+/// it on lavapipe so
+/// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
+pub(crate) const FRAME_SHADOW: &str = "UWUI_FRAME_SHADOW";
 
 /// Why the host stopped.
 #[derive(Debug)]
@@ -113,6 +120,7 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
         trace: None,
         failure: None,
         ended: None,
+        shadow_forced: std::env::var_os(FRAME_SHADOW).is_some_and(|value| value == "1"),
     };
     let (mut host, ran) = uwui_windowing::run(opening, host);
     host.end_application(ran, true)
@@ -301,6 +309,9 @@ struct Host<A> {
     failure: Option<Failure>,
     /// The process's exit status, once the application ended.
     ended: Option<i32>,
+    /// Whether the frame's shadow is drawn on an adapter that draws on the processor too
+    /// ([`FRAME_SHADOW`]).
+    shadow_forced: bool,
 }
 
 impl<A: App> Handler for Host<A> {
@@ -554,10 +565,11 @@ impl<A: App> Host<A> {
                 shown.pacing.host_changed();
             }
             if let Some(configured) = configured {
+                let solid = solid_frame(self.device.as_ref(), shown, self.shadow_forced);
                 if let Some(window) = session.windows.get_mut(shown.target) {
                     window.configured(content_size(&configured), configured.fullscreen);
                     shown.frame = configured.host_bar.then(|| {
-                        let mut frame = frame_of(&configured);
+                        let mut frame = frame_of(&configured, solid);
                         window.title().clone_into(&mut frame.title);
                         frame
                     });
@@ -643,12 +655,15 @@ impl<A: App> Host<A> {
             {
                 shown.pacing.host_changed();
             }
-            // The frame that uwui draws shows the window's title.
+            // The frame that uwui draws shows the window's title, and is solid where the device
+            // or the surface asks it, a device replaced or a surface made again included.
+            let solid = solid_frame(Some(device), shown, self.shadow_forced);
             if let (Some(frame), Some(window)) =
                 (&mut shown.frame, session.windows.get(shown.target))
-                && frame.title != window.title()
+                && (frame.title != window.title() || frame.solid != solid)
             {
                 window.title().clone_into(&mut frame.title);
+                frame.solid = solid;
                 let frame = frame.clone();
                 session.ui.set_window_frame(shown.target, Some(frame));
             }
@@ -921,6 +936,17 @@ impl<A: App> Host<A> {
         let Some(surface) = &mut shown.surface else {
             return Ok(());
         };
+        // The window's shape, which its frame decides, reaches the layer before its image is
+        // taken: the image holds the frame's margins, translucent where it shows what lies behind.
+        let shape = session.ui.window_shape(shown.target);
+        if let Some(drawn) =
+            layer.set_shape(shown.window, shape.map_or(Shape::default(), layer_shape))
+            && drawn != shown.drawn
+        {
+            shown.drawn = drawn;
+            surface.resize(drawn.pixels);
+        }
+        surface.set_translucent(shape.is_some_and(|shape| shape.translucent()));
         let image = match surface.acquire(device) {
             Ok(image) => image,
             // Replaced or made again before the next frame, which the interface's changes wait for.
@@ -1163,9 +1189,9 @@ fn serve_outputs(
     close
 }
 
-/// The frame that uwui draws for a window as the platform `configured` it, untitled: the host
-/// gives it the window's title.
-fn frame_of(configured: &Configured) -> WindowFrame {
+/// The frame that uwui draws for a window as the platform `configured` it, untitled, `solid` or
+/// not: the host gives it the window's title.
+fn frame_of(configured: &Configured, solid: bool) -> WindowFrame {
     let mut frame = WindowFrame::new("");
     frame.maximized = configured.maximized;
     frame.fullscreen = configured.fullscreen;
@@ -1179,10 +1205,37 @@ fn frame_of(configured: &Configured) -> WindowFrame {
     frame.minimize = configured.allows.minimize;
     frame.maximize = configured.allows.maximize;
     frame.menu = configured.allows.menu;
-    // Solid until the layer gives the window the frame's margins (M6d.7e2b2): the image is the
-    // window's geometry, opaque.
-    frame.solid = true;
+    frame.solid = solid;
     frame
+}
+
+/// Whether the frame that uwui draws for `shown` is solid, without margins, shadow or rounded
+/// corners: on an adapter that draws on the processor, the lowest tier, unless `shadow_forced`;
+/// where the window's surface offers no premultiplied alpha, or has none yet; without a device.
+fn solid_frame(device: Option<&Device>, shown: &Shown, shadow_forced: bool) -> bool {
+    let Some(device) = device else {
+        return true;
+    };
+    (device.software() && !shadow_forced)
+        || !shown
+            .surface
+            .as_ref()
+            .is_some_and(Surface::offers_translucency)
+}
+
+/// The layer's shape of uwui's `shape`, its radii rounded up to whole logical pixels.
+fn layer_shape(shape: WindowShape) -> Shape {
+    let margins = |margins: Margins| uwui_windowing::Margins {
+        top: margins.top,
+        bottom: margins.bottom,
+        left: margins.left,
+        right: margins.right,
+    };
+    Shape {
+        margins: margins(shape.margins),
+        reach: margins(shape.reach),
+        radii: shape.radii.map(|radius| radius.max(0.0).ceil() as u32),
+    }
 }
 
 /// The size of a window's content as the platform `configured` it, which the application reads:
@@ -1275,6 +1328,7 @@ mod tests {
             trace: None,
             failure: None,
             ended: None,
+            shadow_forced: false,
         }
     }
 
@@ -1519,6 +1573,38 @@ mod tests {
         );
     }
 
+    /// uwui's shape of a window reaches the layer as it is, its radii rounded up.
+    #[test]
+    fn the_layer_takes_uwuis_shape_its_radii_in_whole_pixels() {
+        let mut shape = WindowShape::default();
+        shape.margins = Margins {
+            top: 22,
+            bottom: 26,
+            left: 24,
+            right: 24,
+        };
+        shape.reach = Margins {
+            top: 12,
+            bottom: 12,
+            left: 12,
+            right: 12,
+        };
+        shape.radii = [12.0, 11.2, 0.0, -1.0];
+        let given = layer_shape(shape);
+        assert_eq!(
+            given.margins,
+            uwui_windowing::Margins {
+                top: 22,
+                bottom: 26,
+                left: 24,
+                right: 24,
+            }
+        );
+        assert_eq!(given.reach.bottom, 12);
+        assert_eq!(given.radii, [12, 12, 0, 0]);
+        assert_eq!(layer_shape(WindowShape::default()), Shape::default());
+    }
+
     /// The content's size is the window's less uwui's bar, where uwui draws one and the window
     /// does not fill its display; uwui's frame follows the window's states and what the platform
     /// allows.
@@ -1541,11 +1627,11 @@ mod tests {
             },
         };
         assert_eq!(content_size(&configured), [720, 516 - BAR_HEIGHT as u32]);
-        let frame = frame_of(&configured);
+        let frame = frame_of(&configured, false);
         assert!(frame.maximized && !frame.active && frame.tiled.left && !frame.tiled.right);
         assert!(!frame.minimize && frame.maximize && !frame.menu);
-        // Solid until the layer gives the window its margins.
-        assert!(frame.solid);
+        assert!(!frame.solid);
+        assert!(frame_of(&configured, true).solid);
         configured.fullscreen = true;
         assert_eq!(content_size(&configured), [720, 516]);
         configured.fullscreen = false;
