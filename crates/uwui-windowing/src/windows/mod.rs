@@ -37,7 +37,9 @@
 //! - *The loop*: Win32's messages, waited for with `MsgWaitForMultipleObjectsEx`. From Win32's own
 //!   modal loop, while the person moves or resizes a window, or opens its menu, the layer turns the
 //!   host itself, through the core's [`Turn`], at any message of any of its windows: every window
-//!   draws during a drag of one. A panic in a procedure is held, the modal loops ended, and the
+//!   draws during a drag of one. A turn that a message of the layer's own threads asks waits, on a
+//!   timer, while input waits: Windows reads posted messages first, and turns longer than a
+//!   refresh would keep the modal loop from reading the mouse. A panic in a procedure is held, the modal loops ended, and the
 //!   panic resumed once the layer's wait has it back; while it is held, no modal loop turns the
 //!   host. A window that the host closes is destroyed at once, from within its own modal loop too,
 //!   that loop ended first: each procedure holds its window's state for the call.
@@ -110,14 +112,15 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
     DispatchMessageW, ENDSESSION_CLOSEAPP, EndMenu, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO,
-    FlashWindowEx, GWLP_USERDATA, GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE, IDC_ARROW,
-    IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, LoadCursorW, MSG,
-    MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW,
-    QS_ALLINPUT, RegisterClassExW, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME, SW_SHOWDEFAULT,
-    SW_SHOWNA, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor,
-    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
-    TranslateMessage, UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY,
-    WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    FlashWindowEx, GWLP_USERDATA, GetQueueStatus, GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE,
+    IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, KillTimer,
+    LoadCursorW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE,
+    PeekMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER, QS_TOUCH, RegisterClassExW, SM_CXPADDEDBORDER,
+    SM_CYCAPTION, SM_CYSIZEFRAME, SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
+    USER_TIMER_MINIMUM, UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY,
+    WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 use self::cover::Cover;
@@ -141,6 +144,8 @@ const WAKE: u32 = WM_APP;
 const SIGNAL: u32 = WM_APP + 1;
 const DEADLINE: u32 = WM_APP + 2;
 const COVERED: u32 = WM_APP + 3;
+/// The timer of the window of messages that a turn put off for input waits for.
+const PUT_OFF: usize = 1;
 
 /// The mouse left the window, as `TrackMouseEvent` asked: `windows-sys` declares it among the
 /// common controls, a feature the layer needs nothing else of.
@@ -649,6 +654,27 @@ impl Run {
         }
     }
 
+    /// Turns the host from within Win32's modal loop, after a message of the window of messages,
+    /// `hwnd`, unless input waits in the thread's queue. Windows reads posted messages before
+    /// input: a turn longer than a display's refresh, which finds the next refresh's message
+    /// posted as it ends, would keep a modal loop from ever reading the mouse, a window dragged by
+    /// its title never moving. The turn is then put off to a timer, whose message Windows makes
+    /// only once the queue holds no input; the modal loop's moves of a window, which Windows sends
+    /// as it reads the input, turn the host meanwhile.
+    fn turn_within_after_input(self: &Rc<Self>, hwnd: HWND, message: u32, wparam: WPARAM) {
+        if message == WM_TIMER && wparam == PUT_OFF {
+            // SAFETY: the timer that this function set on the live window of messages.
+            unsafe { KillTimer(hwnd, PUT_OFF) };
+        }
+        if self.in_modal() && (self.pending.get() || self.due()) && input_waits() {
+            // SAFETY: the live window of messages, of this thread; a timer of the same id set
+            // again replaces it.
+            unsafe { SetTimer(hwnd, PUT_OFF, USER_TIMER_MINIMUM, None) };
+            return;
+        }
+        self.turn_within();
+    }
+
     /// Opens a window as `opening` says, the run's `first` where Windows places it, a later one
     /// beside the window in use: its name. A panic held as it is made is resumed for the first,
     /// which no host's turn runs around; for a later one, it waits for the layer's wait, which
@@ -967,8 +993,15 @@ unsafe extern "system" fn procedure(
     }
 }
 
+/// Whether input waits in the thread's queue: the mouse's, the keyboard's, a touch's or a pen's.
+fn input_waits() -> bool {
+    // SAFETY: a plain read of this thread's queue; its high word, what the queue holds now.
+    let status = unsafe { GetQueueStatus(QS_INPUT | QS_POINTER | QS_TOUCH) };
+    status >> 16 != 0
+}
+
 /// The window of messages' procedure: the layer's own messages handled by the run, held for the
-/// call, the host turned from within a modal loop.
+/// call, the host turned from within a modal loop, after the input that waits.
 unsafe extern "system" fn messages_procedure(
     hwnd: HWND,
     message: u32,
@@ -987,7 +1020,7 @@ unsafe extern "system" fn messages_procedure(
     };
     let handled = catch_unwind(AssertUnwindSafe(|| {
         let answer = run.message(message, wparam, lparam);
-        run.turn_within();
+        run.turn_within_after_input(hwnd, message, wparam);
         answer
     }));
     if message == WM_NCDESTROY {
