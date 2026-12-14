@@ -5581,3 +5581,29 @@ On the Deck, its 8 threads shared with other sessions, Yuna's build from its sou
 among them, took 78.5 s in a headless Yuna, under the bound of 120 s that `scripts/check.sh
 windowed` sets, against 70 s in Weston without input at M6d.7e1a; in CI, 77.9 s. The lifecycle
 test's three rescaled scenarios take a few seconds.
+
+## M6d.7e2b1, uwui's frame drawn cheaply
+
+`render.frame` on the Steam Deck's GPU (AMD Van Gogh, `1002:1435`), RADV of Mesa 26.2.0, in a
+release build, on 2026-12-14, on the milestone's code: the GPU idle before and after the run, the
+system's load 2.5, other sessions' editors and agents at rest beside it. Each figure is the median
+of the 30 frames that the canvas's timestamps reported
+([`benches/README.md`](../benches/README.md)).
+
+| Size | The window alone, without margins | Its shadows in its margins' ring | Its shadows drawn whole under it |
+|---|---|---|---|
+| 1280 × 800 | 197.6 µs | 204.8 µs | 572.4 µs |
+| 1920 × 1080 | 397.6 µs | 409.4 µs | 1.15 ms |
+| 3840 × 2160 | 1.55 ms | 1.59 ms | 4.51 ms |
+
+The frame's shadow, drawn in its margins' ring, adds 7 µs to the window at 1280 × 800, the
+Deck's own screen, and 40 µs at 3840 × 2160; drawn whole, a quad over the window and three
+deviations around it, it would add 375 µs and 2.96 ms. The window alone is what the bar and the
+program's content cost, two opaque fills over the image, the clear with the window's color in the
+same pass: the Deck's fill rate, not the frame's. On the CPU, `InterfaceRenderer::draw_canvas`
+takes 150 µs to 350 µs in all three, 22 items for the ring against 5 drawn whole and 2 alone.
+What the compositor pays to blend the margins on each frame, and the power, are not measured:
+they come with the margins on Wayland, M6d.7e2b2 ([`debt.md`](debt.md)).
+
+The look's tokens of the frame add 41 allocations to the reading of the look's documents, 3,579
+against 3,538 ([`benches/counters.txt`](../benches/counters.txt)).

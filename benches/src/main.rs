@@ -81,6 +81,13 @@ const BENCHMARKS: &[Benchmark] = &[
         run: render::canvas,
     },
     Benchmark {
+        name: "render.frame",
+        about: "a window's frame that uwui draws, its shadow in its margins: drawn as a ring around the window, as a shadow under it, and the window alone",
+        counts: true,
+        on_request: false,
+        run: render::frame,
+    },
+    Benchmark {
         name: "world.frame.100k",
         about: "a frame built from 100 000 entities that place a mesh each, under 1 000 parents",
         counts: true,
