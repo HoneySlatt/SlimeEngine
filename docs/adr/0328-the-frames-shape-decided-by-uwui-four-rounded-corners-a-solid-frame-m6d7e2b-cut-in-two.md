@@ -2,9 +2,11 @@
 
 - Status: Accepted; supersedes in part
   [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)
-  (what M6d.7e2b delivers, the edges outside the window) and
+  (what M6d.7e2b delivers, the edges outside the window),
   [0237](0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md) (when less
-  transparency joins `Preferences`)
+  transparency joins `Preferences`), [0137](0137-the-canvas.md) and
+  [0243](0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md) (the canvas's
+  pipelines, and what it draws over)
 - Date: 2026-12-14
 
 ## Context
@@ -19,7 +21,9 @@ The facts, read on 2026-12-14 in the repository:
 - uwui's frame is the lowest root of its target, which fills the window's whole image. The modal
   dimming, every layer's box and the menus' shadows (27 pixels of blur and 6 of offset in the base
   theme) reach the image's edge.
-- The canvas draws a shadow as one quad over its box and three deviations around it.
+- The canvas draws a shadow as one quad over its box and three deviations around it, with one
+  pipeline, over what its target holds
+  ([ADR-0137](0137-the-canvas.md), [ADR-0243](0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
 - The desktop host configures every surface `Opaque` and clears it black.
 - uwui knows no tier at run time; the host knows whether its adapter renders on the processor.
   `Preferences` holds the size of text and less motion alone: ADR-0237 left less transparency to
@@ -92,8 +96,15 @@ The lead's, within them:
 - **The shadow in the ring**: a shadow under an opaque box is drawn outside the box alone, as four
   strips and four corner squares that never overlap, its hole taken from the box as it is drawn.
   The frame's outline is a sharp shadow of its own.
-- **The window's colour**: the image is cleared with it where it is opaque; the window's fill under
-  the margins' ring is measured against it.
+- **The window's colour**: the image is cleared with it; a host clears nothing itself where the
+  interface draws the window.
+- **The canvas** draws a display list's window first: the target cleared with its colour, the
+  first shadow written into the margins by a second pipeline of the same shader, whose items
+  replace what the target holds, and every later item kept within the window's rounded corners;
+  one draw for each run of one image, a run of replacing items its own. Elsewhere it draws over
+  what its target holds, with the first pipeline, as before. A host that draws views into a
+  window's image before the canvas gives that window no frame of uwui's: the clear would erase
+  them.
 - **At the present**: the geometry, always set, the viewport, and the input and opaque regions go
   with the commit that carries the image drawn for them, sent before the present as the frame's
   signal is; the configure is still acknowledged as it comes.
@@ -131,7 +142,8 @@ Of the lead's:
 ## Consequences
 
 - `uwui`: `WindowFrame`'s shape read back by the host, the window's rect and content area,
-  `Preferences::reduced_transparency`; the canvas's hole and window mask in `uwui-render`.
+  `Preferences::reduced_transparency`; the canvas's hole and window mask in `uwui-render`, and a
+  second pipeline, which a renderer makes, and a new shader makes again, beside the first.
 - `uwui-windowing` and `uwui-desktop`: the shape applied at the present, the surface's alpha, the
   solid frame's causes (M6d.7e2b2).
 - The series' bar test reads the window's geometry from the protocol.

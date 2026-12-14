@@ -7,7 +7,9 @@
   [0245](0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md) (its glass's figures
   counted the game's view under the menu) and
   [0247](0247-the-canvas-tested-on-opengl-es-through-uwui-renders-feature.md) (the store chosen
-  from the device's limits and a layout it accepts)
+  from the device's limits and a layout it accepts); superseded in part by
+  [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)
+  (one pipeline)
 - Date: 2026-11-12
 
 ## Context
