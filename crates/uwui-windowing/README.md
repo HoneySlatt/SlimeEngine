@@ -187,7 +187,8 @@ keys that Windows tells by their release alone, text without a press, Alt+Space 
 focus, the modifiers, and the keys found up at a turn. On Linux, it runs the
 keyboard's, on layouts that libxkbcommon compiles from its rules, and the translation of the
 compositor's pointer, touch and keyboard events, without a compositor, each given to its window,
-a configure's states and the compositor's capabilities read, the serial of the press that a move
+a configure's states and the compositor's capabilities read, a frame's regions and its image
+rounded once with its margins, the serial of the press that a move
 or a resize names, a finger leaving as the compositor takes it,
 the pointer, the keyboard's focus and each finger following theirs, a window closed forgotten;
 X11's pointer, its wheel, keys, focus window by window, touch, scale, cursor's theme, its frames' signal and the display's period, without

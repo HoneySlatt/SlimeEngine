@@ -108,8 +108,8 @@ MIT OR Apache-2.0.
   margins included; the window's surface takes premultiplied alpha while the window shows what lies
   behind it, in its margins or rounded corners, opaque otherwise, through a lost device and a
   surface made again. It tells uwui that the frame is *solid*, without margins, shadow or rounded
-  corners: on an adapter that draws on the processor, unless `UWUI_FRAME_SHADOW=1` forces the
-  shadow, as the series does on lavapipe; where the surface offers no premultiplied alpha
+  corners: on an adapter that draws on the processor, unless `UWUI_FRAME_SHADOW`, set neither empty
+  nor `0`, forces the shadow, as the series does on lavapipe; where the surface offers no premultiplied alpha
   ([ADR-0328](../../docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md),
   [ADR-0332](../../docs/adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)).
 - Holds its frames on Windows while other windows cover all of its window, as its platform layer
@@ -168,14 +168,18 @@ windows: a second window, both drawing their first image and at rest; the first 
 second goes on and settles; a third opened; a termination signal asked once for both, the run
 ending; and the only window closed by the application, the run ending with status 0. One more,
 where uwui draws the bar and the compositor takes input: the window moved by its caption, resized
-by its corner, maximized, restored and minimized by its buttons, then a second run closed by its
-button, ending with status 0; where uwui draws the bar, the first test's points lie below it. The
-last:
+by its corner from its frame's margin, a click beyond the edges' reach passing through, maximized
+without margins, restored and minimized by its buttons, then a second run closed by its button,
+ending with status 0; where uwui draws the bar, the first test's points lie below it. Two more
+where uwui draws the frame: the window's geometry, input and opaque regions and alpha read in its
+protocol; under Weston alone, the shadow's pixels on its screen, taken before and after the
+window opens. These, the bar's and the scale's force the frame's shadow on lavapipe
+(`UWUI_FRAME_SHADOW=1`). The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
 Yuna, whose seat's virtual pointer and keyboard click and type as a person, and `scripts/compositors.sh` the first three and the two of several windows in Weston,
 sway, KWin and Mutter, the bar's under Mutter and in Weston on Xvfb, which takes XTest's input
-(ADR-0326), the third on an output at 1.5, at 2 in Weston, and the first two and the
+(ADR-0326), the frame's in all four, which run where uwui draws it, the shadow's in Weston, the third on an output at 1.5, at 2 in Weston, and the first two and the
 two of several windows under Xvfb, where the window's images' presentations are not told
 ([`compositors.md`](../../docs/compositors.md)). `scripts/check.sh lint` checks that its tree
 holds no engine crate but `slime-color` and `slime-input`, that no other crate of the workspace

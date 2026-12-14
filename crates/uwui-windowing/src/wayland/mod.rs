@@ -301,6 +301,16 @@ impl Drop for Objects {
     }
 }
 
+/// What a window's surface was last asked.
+struct Sent {
+    /// Its buffer's scale.
+    buffer_scale: i32,
+    /// Its viewport's destination, none unset.
+    destination: Option<[u32; 2]>,
+    /// The window's size and shape that its geometry and regions were made of, none before.
+    shaped: Option<([u32; 2], Shape)>,
+}
+
 /// A window of the layer.
 struct Window {
     id: WindowId,
@@ -327,9 +337,8 @@ struct Window {
     scaled: Scaled,
     /// The shape of the frame that the host draws, once it gives one ([`crate::Layer::set_shape`]).
     shape: Option<Shape>,
-    /// What the surface was last asked, which a commit applied or the next applies: the buffer's
-    /// scale, the viewport's destination, and the window's geometry and regions.
-    sent: (i32, Option<[u32; 2]>, Option<Regions>),
+    /// What the surface was last asked, which a commit applied or the next applies.
+    sent: Sent,
     /// The number of the next image presented.
     next_image: u64,
 }
@@ -509,7 +518,11 @@ impl Platform {
             id,
             scaled: scale.drawn(logical, objects.fractional.is_some()),
             shape: None,
-            sent: (1, None, None),
+            sent: Sent {
+                buffer_scale: 1,
+                destination: None,
+                shaped: None,
+            },
             objects,
             surface: pointer,
             app_id: opening.app_id,
@@ -666,16 +679,16 @@ impl Window {
     /// buffer's scale, the viewport's destination, and the window's geometry and regions, which
     /// `compositor` makes.
     fn send(&mut self, compositor: &wl_compositor::WlCompositor, handle: &QueueHandle<Told>) {
-        let (buffer_scale, destination, regions) = &mut self.sent;
-        if self.scaled.buffer_scale != *buffer_scale {
-            *buffer_scale = self.scaled.buffer_scale;
-            self.objects.surface.set_buffer_scale(*buffer_scale);
+        let sent = &mut self.sent;
+        if self.scaled.buffer_scale != sent.buffer_scale {
+            sent.buffer_scale = self.scaled.buffer_scale;
+            self.objects.surface.set_buffer_scale(sent.buffer_scale);
         }
         if let Some((_, viewport)) = &self.objects.fractional
-            && self.scaled.destination != *destination
+            && self.scaled.destination != sent.destination
         {
-            *destination = self.scaled.destination;
-            match *destination {
+            sent.destination = self.scaled.destination;
+            match sent.destination {
                 Some([width, height]) => viewport.set_destination(side(width), side(height)),
                 // Unset: the surface's size is its image's, divided by its buffer scale.
                 None => viewport.set_destination(-1, -1),
@@ -684,10 +697,10 @@ impl Window {
         let Some(shape) = self.shape else {
             return;
         };
-        let wanted = Regions::of(self.logical, shape);
-        if regions.as_ref() == Some(&wanted) {
+        if sent.shaped == Some((self.logical, shape)) {
             return;
         }
+        let wanted = Regions::of(self.logical, shape);
         let [x, y, width, height] = wanted.geometry;
         self.objects
             .xdg_surface
@@ -705,14 +718,14 @@ impl Window {
         let opaque = region(&wanted.opaque);
         self.objects.surface.set_opaque_region(Some(&opaque));
         opaque.destroy();
-        *regions = Some(wanted);
+        sent.shaped = Some((self.logical, shape));
     }
 }
 
 impl running::Platform for Platform {
     /// Reads what the compositor sent and what other threads asked since the last turn: each
-    /// window's configure acknowledged, its scale applied to its surface, which the next present's
-    /// commit carries.
+    /// window's configure acknowledged, and how it draws at its size and scale, which the surface
+    /// is asked just before the next present ([`Window::send`]).
     fn happened(&mut self) -> Result<Happened, Error> {
         // Before the events are timed: their anchor is made again after a suspend.
         let resumed = self.suspends.resumed();

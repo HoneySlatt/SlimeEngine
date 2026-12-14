@@ -1522,10 +1522,11 @@ fn bar_button(origin: [f64; 2], width: f64, place: f64) -> [f64; 2] {
 }
 
 /// Where the compositor draws no bar but takes a person's input, uwui's bar moves the window by
-/// its caption, resizes it by its corner, maximizes and restores it, and minimizes it, each by
-/// the request that the compositor takes; a second run closes it by its button, which ends the
-/// run. It writes `bar: moved, resized, maximized, restored, minimized, closed`, else why it did
-/// not run.
+/// its caption, resizes it by its corner from its frame's margin, lets a click beyond the edges'
+/// reach pass through, maximizes it, without margins, restores it, and minimizes it, each by the
+/// request that the compositor takes; a second run closes it by its button, which ends the run.
+/// It writes `bar: moved, resized by its margin, passed through beyond it, maximized, restored,
+/// minimized, closed`, else why it did not run.
 #[test]
 fn the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar() {
     if display() == Display::X11 {

@@ -328,9 +328,13 @@ if [ "$name" != x11 ]; then
         the_frames_shadow_shows_behind_the_window_under_weston 2>"$report/application-frame.log" |
         tee "$work/application-frame.txt" ||
         { cat "$report/application-frame.log"; exit 1; }
-    observe "uwui's host's frame" "$(sed -n 's/^frame: //p' "$work/application-frame.txt")"
-    [ "$name" = weston ] &&
-        observe "uwui's host's shadow" "$(sed -n 's/^shadow: //p' "$work/application-frame.txt")"
+    # One thread: libtest writes each test's name on the line that its own output ends.
+    observe "uwui's host's frame" \
+        "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}frame: //p' "$work/application-frame.txt")"
+    if [ "$name" = weston ]; then
+        observe "uwui's host's shadow" \
+            "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}shadow: //p' "$work/application-frame.txt")"
+    fi
 fi
 if [ "$name" = x11 ]; then
     # X11's layer as another client sees it: its fullscreen hint not taken for a window manager's
