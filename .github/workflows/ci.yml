@@ -161,18 +161,22 @@ jobs:
           cargo run --locked --example widgets -- --output target/widgets.png
       # The host's examples on the runner's desktop, a console session that DWM composes, presented
       # by WARP: at rest, hovered by the mouse through SendInput, resized by a border, closed, their
-      # device and surface lost (crates/uwui-desktop/tests/windows.rs).
+      # device and surface lost (crates/uwui-desktop/tests/windows.rs). The touch test runs last,
+      # alone: Windows starts its touch keyboard a second after the first touch, which then asks
+      # the window in the foreground through UI Automation, a wake of the test's next example.
       - name: uwui's desktop host on the runner's desktop
         if: matrix.part == 'host'
         run: |
           cargo build --locked -p uwui-desktop --example application --example blank
-          cargo test --locked -p uwui-desktop --test windows -- --nocapture --test-threads=1
+          cargo test --locked -p uwui-desktop --test windows -- --nocapture --test-threads=1 --skip "$TOUCH"
+          cargo test --locked -p uwui-desktop --test windows -- --nocapture --exact "$TOUCH"
         # Where the runner drags an outline rather than the window, the resize test turns the
         # window's content on for the session of this throwaway machine. The runner injects touch:
         # the touch test fails rather than passing untried.
         env:
           UWUI_TEST_SETS_DRAG_FULL_WINDOWS: "1"
           UWUI_TEST_EXPECTS_TOUCH: "1"
+          TOUCH: a_tap_on_add_through_touch_makes_one_row_where_the_runner_injects_it
       # The sample game's zone, fetched from its mirror and kept between runs while its list is
       # unchanged, then cooked for the tests that read it
       # (docs/adr/0070-the-sample-games-source-assets.md).

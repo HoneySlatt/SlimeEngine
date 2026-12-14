@@ -11,7 +11,10 @@
 //! finds the row `sa` that *Add* then makes, which the example writes. A tap on *Add* through
 //! Windows' touch injection finds one row alone; where the runner refuses injection, the test
 //! writes `touch: not run, <the error>` and passes, but fails where `UWUI_TEST_EXPECTS_TOUCH=1`
-//! asks for touch, as CI does. F11, pressed by its scan code once the window holds the foreground,
+//! asks for touch, as CI does. It runs last, alone, as CI runs it: Windows starts its touch
+//! keyboard, `TabTip.exe`, a second after a first touch, which then asks the window in the
+//! foreground through UI Automation, loading Windows' modules of accessibility into the example,
+//! a wake of the next test's example at its rest. F11, pressed by its scan code once the window holds the foreground,
 //! makes the window cover its display without a frame; pressed again, it brings the window back,
 //! framed, at its place and size.
 //!
