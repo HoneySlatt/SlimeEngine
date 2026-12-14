@@ -20,7 +20,7 @@ use crate::locked;
 use crate::sys::{self, Stream, User};
 use crate::token::Token;
 use crate::wire::{MAX_BYTES, MAX_LINE, receive, send, why};
-use crate::{ANNOUNCEMENT, TOKEN_ENV_VAR};
+use crate::{AGENTS_ENV_VAR, ANNOUNCEMENT, TOKEN_ENV_VAR};
 
 /// How long a request waits for a place in flight, then for the program's answer, before it gives up
 /// and cancels it: a program answers at its next frame, which takes seconds on a CPU's renderer, and
@@ -181,7 +181,7 @@ impl<F: Families> Client<F> {
         Self::connect_for(
             &sys::user()?,
             address,
-            token,
+            &token.to_string(),
             agent,
             client,
             families,
@@ -189,11 +189,50 @@ impl<F: Families> Client<F> {
         )
     }
 
-    /// Connects as [`Client::connect_speaking`] does, to a program of `user` alone.
+    /// Attaches to a program that listens at `address`, which no token of this tool's opens: with
+    /// `grant`, one that the person gave this agent on that program, it is welcomed at once where
+    /// the grant holds; otherwise, or where it holds no more, the program asks the person, and the
+    /// call waits for the answer, ten minutes at most. Gives the client and, where the person
+    /// allowed the agent always, the new grant, which the tool keeps for the next time
+    /// ([`Keys`](crate::Keys)). It speaks every family of `F`, and tells `notify` what
+    /// [`Client::connect_with`] does.
+    ///
+    /// A tool never attaches again by itself once the connection is lost: the person consented to
+    /// this session alone
+    /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::connect`]: [`ChannelError::Refused`] when the person refuses, refused this
+    /// agent before in the program's run, or the program asks no one; [`ChannelError::Io`] of the
+    /// kind `TimedOut` when the person did not answer in time.
+    pub fn attach(
+        address: &Address,
+        grant: Option<&Token>,
+        agent: &Named,
+        client: &Named,
+        notify: impl Fn(Notice<F::Event>) + Send + Sync + 'static,
+    ) -> Result<(Self, Option<Token>), ChannelError> {
+        let secret = grant.map(Token::to_string).unwrap_or_default();
+        let (connection, welcome) = Self::connect_for(
+            &sys::user()?,
+            address,
+            &secret,
+            agent,
+            client,
+            F::families(),
+            Box::new(notify),
+        )?;
+        let grant = welcome.grant.and_then(|grant| grant.parse().ok());
+        Ok((connection, grant))
+    }
+
+    /// Connects as [`Client::connect_speaking`] does, to a program of `user` alone, giving `secret`,
+    /// a token, a grant or nothing.
     pub(crate) fn connect_for(
         user: &User,
         address: &Address,
-        token: &Token,
+        secret: &str,
         agent: &Named,
         client: &Named,
         families: Vec<Family>,
@@ -218,7 +257,7 @@ impl<F: Families> Client<F> {
             core: CORE_VERSION,
             agent: agent.clone(),
             client: client.clone(),
-            secret: token.to_string(),
+            secret: secret.to_owned(),
             families,
             limits,
         })?;
@@ -627,7 +666,8 @@ pub struct Launched {
 /// Starts the program that `command` runs, with a new token in its environment
 /// ([`TOKEN_ENV_VAR`]), and waits, at most `timeout`, for it to say on its standard output where it
 /// listens ([`ANNOUNCEMENT`]). The token is in the program's environment only, never on its command
-/// line, which other users of the machine can read. Its standard input is a pipe that the tool
+/// line, which other users of the machine can read; and without [`AGENTS_ENV_VAR`], so that it listens
+/// to its tool alone, whatever the person turned on for the tool. Its standard input is a pipe that the tool
 /// holds, whatever `command` set: a program started with a token ends once it closes, so that a tool
 /// that ends leaves no program behind ([`Launched::child`]).
 ///
@@ -658,6 +698,7 @@ pub fn launch_unless(
     let token = Token::generate()?;
     let mut child = command
         .env(TOKEN_ENV_VAR, token.to_string())
+        .env_remove(AGENTS_ENV_VAR)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;

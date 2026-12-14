@@ -10,13 +10,12 @@ Its name is provisional: the names of uwui's crates are settled at M6d.10a
 
 ## Status
 
-M6d.9a3a2b: the transport, moved from `slime-channel` and relicensed under MIT OR Apache-2.0,
-on Unix sockets and Windows' named pipes, its TCP gone; generic over the families that a host
-serves (`Families`). A program listens only when a tool that started it gave it a token, its door
-closed (`uwui_agent::Door::closed`): asking the person, which `uwui-agent` judges since
-M6d.9a3a2c1, and listening for a tool that did not start the program, come at M6d.9a3a2c2. Linux and
-Windows alone: elsewhere, macOS included, a program does not listen and a tool connects to none
-(`docs/debt.md`).
+M6d.9a3a2c2a: the transport, on Unix sockets and Windows' named pipes, generic over the families
+that a host serves (`Families`); the person's consent: a door that asks, one hello at a time, the
+person's grants kept hashed, the agents attached for the mark, a tool that attaches with a grant
+or none. `slime-app` asks the person since M6d.9a3a2c2a; `uwui-desktop` serves no agent until
+M6d.9a3a2c2b. Linux and Windows alone: elsewhere, macOS included, a program does not listen and a
+tool connects to none (`docs/debt.md`).
 
 ## Role
 
@@ -39,8 +38,25 @@ Windows alone: elsewhere, macOS included, a program does not listen and a tool c
   logged with each agent welcomed.
 - **The token.** A tool that starts a program draws a token of 128 bits (`Token`) and gives it in
   the program's environment alone (`TOKEN_ENV_VAR`), never on its command line nor in a file; the
-  program says where it listens on its standard output (`ANNOUNCEMENT`), and welcomes only a hello
-  that gives the token.
+  program says where it listens on its standard output (`ANNOUNCEMENT`), and welcomes a hello
+  that gives the token. `launch` removes `AGENTS_ENV_VAR` from the program's environment, so that
+  it listens to its tool alone.
+- **The person's consent.** A host listens without a token where the person turned it on
+  (`AGENTS_ENV_VAR`, `UWUI_AGENTS=listen`, or a command of the program), its door asking
+  (`uwui_agent::Door::asking`). A hello without the token or a grant waits, and keeps its place
+  among the 16 that wait and the 8 served, while the program asks the person about the oldest
+  (`Listener::asked`), one at a time; the person allows it this time or always
+  (`Listener::allow`), or refuses it (`Listener::refuse`), which refuses that agent and client for
+  the rest of the run. A hello whose tool leaves takes its question away. *Always* draws a grant
+  of 128 bits, which the welcome gives the tool and the program keeps hashed by BLAKE3 with the
+  executable that the system named (`Grants`): a later hello that gives it, from that executable,
+  is welcomed without a question. The tool keeps the grant whole (`Keys`). Both are KDL documents,
+  `version 1`, written whole, of mode 0600 on Unix; the host says where they lie.
+- **The mark.** `Listener::attached` gives the agents attached that the mark names, all but the
+  tool that started the program driving it for the person, its agent and client of one name;
+  `Listener::attachments` changes as one attaches or detaches. The person detaches an agent
+  (`Listener::detach`), or detaches it and forgets its grant (`Listener::forget`). Every attach,
+  answer and detach is logged.
 - **The session.** JSON-RPC 2.0 a message a line, as `uwui-agent` writes it: the hello, then
   requests named by their method, `family/name`. `Families` says which families a host serves, at
   which versions, and how their messages read into the host's own types; a family of another
@@ -78,12 +94,16 @@ Windows alone: elsewhere, macOS included, a program does not listen and a tool c
 ## Entry points
 
 - `Families`: a host's families, at their versions, and their messages read and written.
-- `Listener::open(token, program, wake)`: the program's end; `Listener::round` and
+- `Listener::open(token, door, grants, program, wake)`: the program's end; `Listener::round` and
   `Listener::next` take the requests, `Incoming::answer` answers one, `Listener::publish` leaves
   an event for those subscribed; `Incoming::session` numbers the session that a request came on,
   from 1, which names its agent (`uwui::action::Origin::Agent`).
+- `Listener::asked`, `Listener::allow`, `Listener::refuse`, `Listener::attached`,
+  `Listener::detach`, `Listener::forget`, `Listener::set_asks`: the person's consent.
 - `launch(&mut command, timeout)` starts a program with a new token and waits for it to say where
-  it listens; `Client::connect(&address, &token, &agent, &client)` connects, `Client::request`
+  it listens; `Client::connect(&address, &token, &agent, &client)` connects;
+  `Client::attach(&address, grant, &agent, &client, notify)` attaches to a program that a tool did
+  not start, as the person consents; `Client::request`
   asks, `Client::send` and `Pending::wait` ask without waiting at once, `Client::send_call` asks at
   the core's level.
 - `find()`: the programs that listen.
@@ -93,6 +113,8 @@ The rustdoc holds the contracts: each item's behaviour, the limits, the errors.
 ## Dependencies
 
 - `uwui-agent`: the session that the channel carries.
+- `uwui-kdl`: the grants' documents, KDL as every document of uwui's.
+- `blake3`: the hash of each grant that a program keeps.
 - `getrandom`: the token's random bits, and the number that binds a list's cursors to its
   program, which the standard library does not give.
 - `rustix`, on Linux: the peer's user and process, and the program's own user, which the standard
@@ -106,8 +128,9 @@ Its Windows code calls Win32 through `unsafe` blocks, each saying why it is soun
 
 ## Must not
 
-- Depend on a crate of the engine's, or on uwui's crates but `uwui-agent`: a tool links it, and
-  needs none of them (`scripts/check.sh` checks it).
+- Depend on a crate of the engine's, or on uwui's crates but `uwui-agent` and `uwui-kdl`: a tool
+  links it, and needs none of them (`scripts/check.sh` checks it).
 - Listen anywhere but in a place of the user's own, or serve another user's process.
-- Write a token into a log, a file, a message other than the hello, or a command line.
+- Write a token into a log, a file, a message other than the hello, or a command line; keep a
+  program's grant but hashed.
 - Be linked by a build for shipping: a host turns it on with its own feature for development.

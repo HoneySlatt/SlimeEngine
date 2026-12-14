@@ -215,12 +215,13 @@ if runs lint; then
         echo "uwui-agent depends on the crates above"
         exit 1
     fi
-    # uwui's channel for agents depends on none of the engine's crates, and on uwui's core for agents
-    # alone of uwui's, so that a tool links it without uwui's text and layout (ADR-0321).
+    # uwui's channel for agents depends on none of the engine's crates, and of uwui's on its core
+    # for agents and its reader of KDL alone, so that a tool links it without uwui's text and layout
+    # (ADR-0321, ADR-0333).
     uwui_channel_dependencies=$(cargo tree --locked -p uwui-channel -e normal --target all \
         --prefix none)
     if grep -E '^(uwui|slime)-' <<< "$uwui_channel_dependencies" |
-        grep -v -E '^uwui-(channel|agent) '; then
+        grep -v -E '^uwui-(channel|agent|kdl) '; then
         echo "uwui-channel depends on the crates above"
         exit 1
     fi

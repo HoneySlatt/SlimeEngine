@@ -39,8 +39,9 @@ use windows_sys::Win32::System::Pipes::{
     PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, INFINITE, OpenProcess, OpenProcessToken,
-    PROCESS_QUERY_LIMITED_INFORMATION, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
+    CreateEventW, GetCurrentProcess, INFINITE, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, SetEvent,
+    WaitForMultipleObjects, WaitForSingleObject,
 };
 
 use super::{Listening, MOST_LISTENERS, Peer, read_stem, stem};
@@ -160,6 +161,27 @@ fn process_user(process: u32) -> io::Result<User> {
         return Err(io::Error::last_os_error());
     }
     token_user(&owned(token)?)
+}
+
+/// The path of the executable that runs as the process `process`, as the system names it; none
+/// where the system does not, as for a process that ended.
+pub(crate) fn executable(process: u32) -> Option<String> {
+    // SAFETY: the call returns a new handle, or null.
+    let opened =
+        owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process) }).ok()?;
+    let mut path = vec![0u16; 32_768];
+    let mut length = path.len() as u32;
+    // SAFETY: a live handle of the process, which allows a query; the call writes at most
+    // `length` units of the path into `path`, and their count into `length`.
+    let named = unsafe {
+        QueryFullProcessImageNameW(
+            opened.as_raw_handle(),
+            PROCESS_NAME_WIN32,
+            path.as_mut_ptr(),
+            &raw mut length,
+        )
+    };
+    (named != 0).then(|| String::from_utf16_lossy(&path[..length as usize]))
 }
 
 /// The text that names `user`, `S-1-5-21-…`.

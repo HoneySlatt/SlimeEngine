@@ -16,6 +16,8 @@ ctrlc.workspace = true
 # protocol, and the documents through which it reads and writes the world's values as text.
 slime-channel = { workspace = true, optional = true }
 slime-serialize = { workspace = true, optional = true }
+# Where the development channel keeps the grants that the person gave agents (ADR-0333).
+slime-files = { workspace = true, optional = true }
 # The settings of a presentation's views, described to the development channel (ADR-0127); the
 # world depends on it in every build.
 slime-reflect.workspace = true
@@ -44,6 +46,7 @@ tracing-subscriber = { workspace = true, features = ["tracing-log"] }
 # (`--no-default-features`).
 development = [
     "dep:slime-channel",
+    "dep:slime-files",
     "dep:slime-serialize",
     "slime-world/development",
     "uwui/agents",

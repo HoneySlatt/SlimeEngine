@@ -8,22 +8,23 @@
 //!   `set_read_timeout` and `peer`.
 //! - `Socket`, where a program listens: `bind` makes it and the `Place` that keeps its name while
 //!   the program listens, `accept` gives the next connection.
-//! - `user`, the program's own user, and `find`, the programs of the user's that listen.
+//! - `user`, the program's own user, `executable`, the path of a process's executable, and
+//!   `find`, the programs of the user's that listen.
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{Place, Socket, Stream, User, find, user};
+pub(crate) use linux::{Place, Socket, Stream, User, executable, find, user};
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub(crate) use windows::{Place, Socket, Stream, User, find, user};
+pub(crate) use windows::{Place, Socket, Stream, User, executable, find, user};
 
 #[cfg(not(any(target_os = "linux", windows)))]
 mod unsupported;
 #[cfg(not(any(target_os = "linux", windows)))]
-pub(crate) use unsupported::{Place, Socket, Stream, User, find, user};
+pub(crate) use unsupported::{Place, Socket, Stream, User, executable, find, user};
 
 /// The other end of a connection, as the system names it: its user, and its process.
 #[derive(Clone, Debug, PartialEq, Eq)]

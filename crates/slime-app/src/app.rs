@@ -343,6 +343,26 @@ impl Frames {
         self.count
     }
 
+    /// Listens for agents, or stops, as the program asked of `ctx` since the last frame, opening
+    /// the channel for the person if the run has none; then tells `ctx` whether it listens.
+    #[cfg(feature = "development")]
+    fn listen_as_asked(&mut self, ctx: &mut Context) {
+        if let Some(listen) = ctx.take_agents_asked() {
+            match &self.channel {
+                Some(channel) => channel.set_listening(listen),
+                None if listen => {
+                    self.channel = crate::channel::DevChannel::open_for_the_person(ctx.waker());
+                }
+                None => {}
+            }
+        }
+        let listening = self
+            .channel
+            .as_ref()
+            .is_some_and(crate::channel::DevChannel::listening);
+        ctx.set_agents_listening(listening);
+    }
+
     /// Whether work of the run waits for the next frame: what the development channel was asked,
     /// a capture, steps, a picking or an edit.
     pub(crate) fn waiting(&self) -> bool {
@@ -416,6 +436,8 @@ impl Frames {
         // The host's clock numbers its frames as this count does: one each.
         let index = self.count;
         let _frame_span = tracing::trace_span!("frame", index).entered();
+        #[cfg(feature = "development")]
+        self.listen_as_asked(&mut host.context);
         #[cfg(feature = "development")]
         if let Some(channel) = &mut self.channel {
             channel.answer(

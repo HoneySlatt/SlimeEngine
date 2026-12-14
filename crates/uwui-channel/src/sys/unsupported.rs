@@ -24,6 +24,10 @@ impl User {
     }
 }
 
+pub(crate) fn executable(_process: u32) -> Option<String> {
+    None
+}
+
 pub(crate) fn user() -> io::Result<User> {
     Err(unsupported())
 }
