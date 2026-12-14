@@ -67,6 +67,10 @@ impl Person {
         if self.prompt.is_none()
             && let Some(agent) = asked
         {
+            tracing::info!(
+                session = agent.session,
+                "the program asks the person whether an agent may drive it"
+            );
             let prompt = Prompt::open(ui, TargetId::MAIN, &self.program, &agent);
             self.prompt = Some((agent.session, prompt));
             opened = true;

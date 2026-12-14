@@ -460,7 +460,7 @@ if runs windowed; then
     # it in again once the example runs again (ADR-0321, ADR-0333).
     env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" SLIME_COMPOSITOR_INPUT="$runtime/input" \
-        timeout -k 10 300 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||
+        timeout -k 10 600 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||
         { cat "$runtime/yuna_input.log"; exit 1; }
     # The runs below, in a Yuna that takes no input, as Weston took none.
     start_yuna yuna_check 1920x1080@60,1

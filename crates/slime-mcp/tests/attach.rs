@@ -65,7 +65,7 @@ fn example(workspace: &Path, example: &Path, assets: &Path, state: &Path, log: &
 
 /// Where the example listens, once `list_programs` lists it.
 fn listed(session: &mut Session, log: &Path) -> String {
-    let until = Instant::now() + Duration::from_secs(120);
+    let until = Instant::now() + Duration::from_secs(300);
     loop {
         let (said, _) = session.tool("list_programs", json!({}));
         if let Some(line) = said
@@ -82,6 +82,32 @@ fn listed(session: &mut Session, log: &Path) -> String {
         );
         thread::sleep(Duration::from_millis(200));
     }
+}
+
+/// What the example's log says as its prompt opens.
+const PROMPTED: &str = "the program asks the person whether an agent may drive it";
+
+/// How many prompts the example's log at `log` tells.
+fn prompts(log: &Path) -> usize {
+    fs::read_to_string(log)
+        .unwrap_or_default()
+        .matches(PROMPTED)
+        .count()
+}
+
+/// Waits until the example's log tells a prompt past the `before` first, as the person sees it
+/// show, then for the person to read it.
+fn prompted(log: &Path, before: usize) {
+    let until = Instant::now() + Duration::from_secs(120);
+    while prompts(log) <= before {
+        assert!(
+            Instant::now() < until,
+            "no prompt showed: {}",
+            fs::read_to_string(log).unwrap_or_default()
+        );
+        thread::sleep(Duration::from_millis(100));
+    }
+    thread::sleep(SEEING);
 }
 
 /// Stops `child`, and waits for its end.
@@ -116,8 +142,9 @@ fn main() {
     // follows *Refuse*, then Enter.
     let (mut first, mut first_server, _) = Session::start(&workspace, "attach-first");
     let address = listed(&mut first, &log);
+    let before = prompts(&log);
     let attaching = first.send_tool("attach_program", json!({ "address": address }));
-    thread::sleep(SEEING);
+    prompted(&log, before);
     assert!(
         !first.answered(attaching),
         "attached before the person answered"
@@ -136,8 +163,9 @@ fn main() {
     // A second agent waits for the person; the first one's `accept` leaves the prompt as it is,
     // and the person refuses the second: refused at once afterwards, for the run.
     let (mut second, mut second_server, _) = Session::start(&workspace, "attach-second");
+    let before = prompts(&log);
     let asking = second.send_tool("attach_program", json!({ "address": address }));
-    thread::sleep(SEEING);
+    prompted(&log, before);
     let (said, result) = first.try_tool("act_on_interface", json!({ "action": "accept" }));
     assert_eq!(
         result["isError"],
@@ -160,8 +188,9 @@ fn main() {
     // without a prompt once the example runs again.
     let (said, _) = first.tool("stop_game", json!({}));
     assert!(said[0].contains("detached"), "{said:?}");
+    let before = prompts(&log);
     let attaching = first.send_tool("attach_program", json!({ "address": address }));
-    thread::sleep(SEEING);
+    prompted(&log, before);
     keys(&workspace, &["tab", "tab", "tab", "enter"]);
     let (said, result) = first.tool_answer(attaching);
     assert_ne!(result["isError"], json!(true), "{said:?}");

@@ -171,8 +171,10 @@ struct Connection<F: Families> {
     granted: Mutex<Option<Granted>>,
     /// Its place among the connections served, which it holds until it closes.
     place: Mutex<Option<Counted>>,
-    /// A clone of its stream, which the program shuts to detach it ([`Listener::detach`]).
-    stream: Stream,
+    /// A clone of its stream, which the program shuts to detach it ([`Listener::detach`]); taken
+    /// as the connection ends, so that no clone keeps it open: a Windows pipe ends for its tool
+    /// only once its last handle closes.
+    stream: Mutex<Option<Stream>>,
     /// Whether it was welcomed: it detaches as it closes.
     attached: AtomicBool,
     /// The grant that its hello gave while the program showed no mark, which welcomes it once the
@@ -586,7 +588,7 @@ impl<F: Families> Listener<F> {
     ) -> bool {
         let welcomed = locked(&connection.session).allow(secret);
         let Ok(FromTool::Welcomed { reply, .. }) = welcomed else {
-            connection.stream.shutdown();
+            connection.shutdown();
             return false;
         };
         *locked(&connection.granted) = granted;
@@ -638,7 +640,7 @@ impl<F: Families> Listener<F> {
         let session = connection.number;
         let refused = locked(&connection.session).refuse_asked(&mut locked(&self.shared.door));
         let Ok(FromTool::Refused { reply, .. }) = refused else {
-            connection.stream.shutdown();
+            connection.shutdown();
             return;
         };
         tracing::info!(
@@ -713,7 +715,7 @@ impl<F: Families> Listener<F> {
             std::mem::take(&mut state.inbox)
         };
         drop(inbox);
-        connection.stream.shutdown();
+        connection.shutdown();
         true
     }
 
@@ -853,7 +855,7 @@ impl<F: Families> Drop for Listener<F> {
         self.place = None;
         // The hellos that wait for the person are told no more: their tools see the end.
         for asked in locked(&self.shared.asks).drain(..) {
-            asked.connection.stream.shutdown();
+            asked.connection.shutdown();
         }
         for connection in locked(&self.shared.connections).iter() {
             let mut state = locked(&connection.state);
@@ -1098,7 +1100,7 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
         by_token: judged.by_token,
         granted: Mutex::new(judged.granted),
         place: Mutex::new(Some(judged.place)),
-        stream: shutting,
+        stream: Mutex::new(Some(shutting)),
         attached: AtomicBool::new(false),
         waiting_grant: Mutex::new(judged.waiting_grant),
     });
@@ -1175,6 +1177,7 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
     if let Some(writer) = writer {
         let _ = writer.join();
     }
+    drop(locked(&connection.stream).take());
     // A hello that waited for the person's answer leaves with its tool, and takes its prompt away.
     locked(&shared.asks).retain(|asked| !Arc::ptr_eq(&asked.connection, &connection));
     if connection.attached.load(Ordering::Relaxed) {
@@ -1413,6 +1416,15 @@ fn wait_for_room<F: Families>(connection: &Connection<F>) -> bool {
         state = waited(&connection.changed, state);
     }
     !state.closed
+}
+
+impl<F: Families> Connection<F> {
+    /// Shuts its stream, which ends its threads' reads and writes, if it has not ended yet.
+    fn shutdown(&self) {
+        if let Some(stream) = locked(&self.stream).as_ref() {
+            stream.shutdown();
+        }
+    }
 }
 
 /// What a connection's writer writes next.
