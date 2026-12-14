@@ -46,11 +46,11 @@
 //! (`docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md`):
 //! both rest, the pointer away from them; the first closed, the second rests, a command still
 //! reaches the program through its waker, which opens a third, and Ctrl+Break asks it once to
-//! close. Both spinning, the second is dragged by its title: while the button is held still, both
-//! draw; closed from within its own drag, the first draws on. Both spinning, a window of the test's
-//! own over both holds both, the process running one cover's thread and one signal's thread; the
-//! second moved over the first holds the first alone, moved away lets it draw; the second minimized
-//! draws nothing while the first does.
+//! close. Both spinning, each turn longer than a refresh, the second is dragged by its title, which
+//! moves it: while the button is held still, both draw; closed from within its own drag, the first
+//! draws on. Both spinning, a window of the test's own over both holds both, the process running
+//! one cover's thread and one signal's thread; the second moved over the first holds the first
+//! alone, moved away lets it draw; the second minimized draws nothing while the first does.
 //!
 //! The last two run the blank window,
 //! `examples/blank.rs`, which presents its first image, writes it in its trace, and ends with
@@ -2140,6 +2140,9 @@ fn two_windows_draw_while_one_is_dragged_and_one_closed_within_its_drag_lets_the
     );
     let mut example = Example::start("drag", &["--commands"]);
     let (first, second) = example.two_windows_spinning();
+    // Each turn longer than a refresh, as WARP's are on a slow runner: the next refresh's message
+    // waits at the end of each, which Windows reads before the mouse's moves.
+    example.command("slow", "slowing");
     // The second on the right of the first, its title in reach, away from the screen's edges,
     // which would snap it.
     let [_, top, right, _] = bounds(first);

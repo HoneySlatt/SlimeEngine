@@ -2309,7 +2309,10 @@ in its own modal loop, which dispatches those messages too: a procedure then tur
 through the host that the core lent the layer's wait (`running::Turn`), every window drawing, and a
 turn that ends the run ends the modal loop
 ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md),
-[ADR-0325](adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)).
+[ADR-0325](adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md));
+a turn that a message of the layer's own asks there waits on a timer while input waits, which
+Windows reads after posted messages
+([ADR-0329](adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md)).
 Its keys come from their messages: the window's procedure reads Windows' state of the modifier
 keys and the queue's next message of the keyboard, gives them with the message to `win32_keys`, a
 translation that knows Win32 by its numbers alone and that every platform tests, gathers what it

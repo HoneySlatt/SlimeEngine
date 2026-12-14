@@ -128,7 +128,8 @@ it has no layer and ends; the frame's margins and shadow on Wayland, its frame s
   it, `F8` and `F9` ask for the front and for attention five seconds later, so that another
   program can be brought forward first, each written as the window asks, with the window's size
   and state once `F11` was pressed; with `--commands`, the losses, a panic, a window kept open, an
-  endless bar of progress (`spin`), another window opened (`window`) and a window closed
+  endless bar of progress (`spin`), each step made longer than a refresh (`slow`), another window
+  opened (`window`) and a window closed
   (`close <n>`), and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
   input.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its

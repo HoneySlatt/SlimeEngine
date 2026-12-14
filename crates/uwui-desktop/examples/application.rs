@@ -41,6 +41,8 @@
 //!   termination signal, half a second after the first, still ends it.
 //! - `spin` shows a bar of progress without a share in the bar, and in each other window, which
 //!   moves at each frame: `spinning`. Frames then run until each window holds them.
+//! - `slow` makes each step last [`SLOW`] from then on, longer than any display's refresh, as a
+//!   turn on a slow processor's GPU does: `slowing`.
 //! - On Windows, `cloak` hides its window as Windows hides one on another virtual desktop, and
 //!   `uncloak` shows it again (`DWMWA_CLOAK`): `cloaking`, `uncloaking`.
 //!
@@ -67,6 +69,9 @@ const ROW: f32 = 28.0;
 /// How long after its key the window asks for the front or for attention: time to bring another
 /// program to the front first, as the system refuses a window that the person did not last use.
 const ASK_AFTER: Duration = Duration::from_secs(5);
+
+/// How long each step lasts after `slow`: longer than a refresh of a display at 30 Hz.
+const SLOW: Duration = Duration::from_millis(50);
 
 /// The keys that ask of the system, as a table of shortcuts names them. Function keys, which the
 /// focused field does not take as text; not F6, F10 nor Escape, which uwui keeps.
@@ -124,6 +129,8 @@ struct Application {
     filling_asked: bool,
     /// Whether the bar of progress without a share shows, with `spin`.
     spinning: bool,
+    /// Whether each step lasts [`SLOW`], with `slow`.
+    slow: bool,
     /// The other windows that it opened, each its target, its root and its button *Close*.
     others: Vec<(TargetId, ElementId, ElementId)>,
 }
@@ -175,6 +182,9 @@ impl App for Application {
     }
 
     fn step(&mut self, ui: &mut Ui, windows: &mut Windows) {
+        if self.slow {
+            std::thread::sleep(SLOW);
+        }
         let lines: Vec<String> = match &self.commands {
             Commands::Reading(lines) => lines.try_iter().collect(),
             _ => Vec::new(),
@@ -219,6 +229,10 @@ impl App for Application {
                     println!("spinning");
                     self.spinning = true;
                     self.revision += 1;
+                }
+                "slow" => {
+                    println!("slowing");
+                    self.slow = true;
                 }
                 #[cfg(windows)]
                 command @ ("cloak" | "uncloak") => {

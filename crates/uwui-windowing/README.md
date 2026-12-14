@@ -106,6 +106,9 @@ onto it.
   lives for the run, so that Win32's modal loop of a move, a resize or a menu turns the host too,
   every window drawing during a drag of one, and a wake reaches the program whatever window closed
   ([ADR-0325](../../docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md));
+  within a modal loop, a turn that such a message asks waits on a timer while input waits, which
+  Windows reads after posted messages
+  ([ADR-0329](../../docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md));
   frames on the vertical blank of the display that holds each window, waited for through the
   display driver's `D3DKMTWaitForVerticalBlankEvent` on one thread for each display in use, only
   while a window asks, a timer at the display's period where the wait fails or returns at once, as
