@@ -263,9 +263,10 @@ an entity holds at most one component of each type, and the *world* stores compo
 ([ADR-0085](adr/0085-reflection.md)), and clones
 ([ADR-0108](adr/0108-what-the-world-knows-of-its-changes.md)).
 
-**Content area (interface).** The part of a target that the program's roots fill: the whole
-target, less the bar of the *window's frame* where uwui draws one (`uwui::tree::Ui::set_window_frame`,
-[ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
+**Content area (interface).** The part of a target that the program's roots fill: the *window's
+rect*, less the bar of the *window's frame* where uwui draws one (`uwui::tree::Ui::set_window_frame`,
+[ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md),
+[ADR-0327](adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
 
 **Cooked data.** Files in the engine's own formats that a game loads without parsing or converting
 anything, made from *source assets* by *cooking*. They are never committed: the cooker keeps them
@@ -1750,6 +1751,11 @@ built yet. Not a *slot (element)*.
 they are when its parent is built again (`Children::add_slot`): a panel
 ([ADR-0140](adr/0140-the-tree-of-elements.md)).
 
+**Solid frame (interface).** A *window's frame* without margins, shadow or rounded corners, resized
+by a band of four logical pixels of the window's own: under the user's less transparency, on the
+lowest tier, and where the platform cannot show what lies behind the window
+(`uwui::host::WindowFrame::solid`, [ADR-0327](adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
+
 **Snapping (editor).** The editor's *handles* moving what they drag by steps: the *pivot* onto the
 world's grid of a quarter of a metre in the world's axes, by quarters of a metre in the selection's,
 turns by fifteen degrees, scales by tenths, while *Edit* > *Snap* is ticked; the user's, never the level's, and never undone
@@ -2131,6 +2137,13 @@ value replaces only when it changes, with its own input, meaning and actions
 **Window's frame (interface).** The bar, its title and buttons, and the edges that resize a window,
 which uwui draws where the platform draws none, as a root of its own below the program's, which no
 modal root stops (`uwui::tree::Ui::set_window_frame`, [ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
+It decides the window's shape: its *margins*, the whole logical pixels around the window within
+the target's image that hold its shadow and the edges that resize it, and its rounded corners; a
+*solid frame* has neither (`uwui::tree::Ui::window_shape`, [ADR-0327](adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
+
+**Window's rect (interface).** The part of a target that the window covers: the whole target, less
+the *margins* of its *window's frame*. Every root but the frame's lies within it, and everything but
+the frame's shadow is drawn within it and its rounded corners ([ADR-0327](adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
 
 **World panel.** The panel of the dev *overlay* that lists a *world*'s *entities* by name and
 edits the *components* of the one selected through *reflection*, returning each change as a

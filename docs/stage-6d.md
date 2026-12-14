@@ -229,8 +229,9 @@ in git.
   that day ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)): done,
   [M6d.7e2a](#m6d7e2a--uwuis-bar-under-weston-and-mutter), on 2026-12-13; then
   [M6d.7e2b](#m6d7e2b--the-frames-shadow), cut in two on 2026-12-14
-  ({adr}): [M6d.7e2b1](#m6d7e2b1--uwuis-frame-with-margins-drawn-cheaply) in
-  progress, then [M6d.7e2b2](#m6d7e2b2--wayland-gives-the-frame-its-margins); then
+  ([ADR-0327](adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)): done,
+  [M6d.7e2b1](#m6d7e2b1--uwuis-frame-with-margins-drawn-cheaply), on 2026-12-14; then
+  [M6d.7e2b2](#m6d7e2b2--wayland-gives-the-frame-its-margins); then
   [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
@@ -3351,6 +3352,32 @@ The first part of M6d.7e2b ([ADR-0327](adr/0327-the-frames-shape-decided-by-uwui
   `Preferences::reduced_transparency`.
 - **Done when.** Offscreen, a framed window drawn with its shadow outside it and nothing else
   there, its corners rounded, none maximized; the cost at 4K and on the Deck measured; CI is green.
+- **Result.** Done on 2026-12-14 ([ADR-0327](adr/0327-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)):
+  - Designed first: the field surveyed (xdg-shell, Weston, Mutter, fractional-scale-v1, Mesa's
+    Vulkan driver, wgpu, GTK 4, libadwaita, libdecor, winit's frame, Zed, Chromium); the design
+    challenged, which found menus' shadows and the modal dimming painted on the desktop, the
+    margin and its shadow decided in two places, a window that jumps on Weston, the shape sent
+    before its image, a surface's alpha lost to a lost device, tests that the margins break, a
+    window's fill under the program's own, and a shadow that Mutter's headless output cannot
+    show; four decisions put to the owner.
+  - `uwui`: `Ui::window_shape`, margins from the frame's tokens (`host::WINDOW_TOKENS`) and the
+    window's states, four rounded corners; the window's rect and content area in place of the
+    bar's top, every root, layer, notification, palette and the modal dimming within them; edges
+    in the margins, points beyond their reach `Through`, under a modal root too; the window drawn
+    first in the display list (`DisplayList::window`); `Preferences::reduced_transparency` and
+    `WindowFrame::solid`, a solid frame.
+  - `uwui-render`: `Canvas::draw_window`, the target cleared with the window's color, its first
+    shadow written into the margins by a second pipeline, every later item kept within its rounded
+    corners by the shader; a shadow under an opaque box drawn around it in up to eight items.
+  - `uwui-desktop`: the frame's tokens declared, the frame solid until M6d.7e2b2.
+  - Tested: the frame's shape, rect, edges and display list (4 tests beside the 19 kept, made
+    solid); the ring the same image as the shadow drawn whole, pixel for pixel; a window drawn
+    first; a framed window offscreen, its shadow outside it, its corners rounded, none maximized.
+  - Measured ([`measurements.md`](measurements.md#m6d7e2b1-uwuis-frame-drawn-cheaply)): on the
+    Deck's GPU, the shadow in its ring adds 7 µs at 1280 × 800 and 40 µs at 3840 × 2160, drawn
+    whole 2.96 ms.
+  - Left for later ([`debt.md`](debt.md)): the margins on Wayland (M6d.7e2b2), a tiled side
+    without an edge, a floating panel's place moving by the margins.
 
 ### M6d.7e2b2 — Wayland gives the frame its margins
 

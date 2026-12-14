@@ -109,8 +109,8 @@ MIT OR Apache-2.0.
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
 (M6d.7c3b); macOS (M6d.7d), where `run` says that
-it has no layer and ends; the shadow of uwui's bar's frame (M6d.7e2b), and uwui's bar on Windows
-(M6d.7e2c); the clipboard, input methods and screen readers (M6d.8).
+it has no layer and ends; the frame's margins and shadow on Wayland, its frame solid until then
+(M6d.7e2b2), and uwui's bar on Windows (M6d.7e2c); the clipboard, input methods and screen readers (M6d.8).
 [`debt.md`](../../docs/debt.md) holds the rest.
 
 ## Entry points
