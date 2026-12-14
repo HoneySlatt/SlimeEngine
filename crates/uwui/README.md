@@ -125,13 +125,22 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   is for the platform, the interface's, a part of the window's frame or neither (`Ui::point_kind`),
   which Windows' hit test reads. Where the platform draws no bar, the host gives a window's target
   a frame (`Ui::set_window_frame`): uwui draws its bar, the window's title and the buttons that the
-  platform allows, and resizes it by its edges, a band of the window's own pixels, none while it is
-  maximized or fills its display, none on a tiled side; a root of its own, the lowest of its target,
-  which no modal root stops, never the window's root, out of F6's and Tab's way; a drag on its
-  caption, a double click, a secondary click, an edge and each button ask the platform through the
-  outputs, the press given up to it. The program's roots lie below the bar, in the target's content
-  area; its layers over the bar too, a floating panel and the notifications in the content area
-  (`docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md`). Each root
+  platform allows; a root of its own, the lowest of its target, which no modal root stops, never the
+  window's root, out of F6's and Tab's way; a drag on its caption, a double click, a secondary
+  click, an edge and each button ask the platform through the outputs, the press given up to it
+  (`docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md`).
+  The frame decides the window's shape (`Ui::window_shape`), which the host gives the platform:
+  margins around the window within the target's image, from the frame's tokens
+  (`host::WINDOW_TOKENS`, which a host declares), holding its shadow and the edges that resize it,
+  points beyond their reach let through; its four corners rounded; none of either while it is
+  maximized or fills its display, none on a tiled side, none in a *solid frame*, which the host
+  asks (`WindowFrame::solid`) or the user's less transparency
+  (`Preferences::reduced_transparency`), resized then by a band of the window's own pixels. The
+  program's roots lie in the content area, the window's rect less the bar; its layers within the
+  window's rect, a floating panel and the notifications in the content area; a frame's display list
+  draws the window first (`DisplayList::window`), its shadow in the margins alone, everything else
+  kept within it
+  (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`). Each root
   draws on its target (`RootSettings::target`), a layer on its root's; each target keeps its own
   input and outputs; what names no element follows the active target, that of the last key or
   button or of the window's focus (`Ui::active_target`)

@@ -24,9 +24,9 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.9a3a2a; next,
     [M6d.9a3a2b](stage-6d.md#m6d9a3a2b--the-channels-transport-in-uwui), of five;
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
-  - Track B, in a worktree: done to M6d.7e2a; next,
-    [M6d.7e2b](stage-6d.md#m6d7e2b--the-frames-shadow), M6d.7e2c; M6d.7c3b once the Windows
-    virtual machine is back, then M6d.7d.
+  - Track B, in a worktree: done to M6d.7e2b1; next,
+    [M6d.7e2b2](stage-6d.md#m6d7e2b2--wayland-gives-the-frame-its-margins), M6d.7e2c; M6d.7c3b
+    once the Windows virtual machine is back, then M6d.7d.
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures, and edits of shared files, one session at a time.
@@ -42,7 +42,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 |---|---|
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
-| [M6d.7a1 to M6d.7e2a — The host: core, Wayland, X11, Windows, several windows, uwui's bar](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
+| [M6d.7a1 to M6d.7e2b1 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
 | [M6d.7c3b to M6d.7e2c — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3a2a — The wire, the library, the engine, families, waits, secrets, Yuna](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |

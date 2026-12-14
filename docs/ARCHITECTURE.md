@@ -2264,7 +2264,8 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
             an event of the window, a wake of another thread (eventfd), a resume
               ─▶ Pacing::asked_from_outside
             the images sized round(logical × scale); where the compositor draws no bar, each
-              configure's states ─▶ Ui::set_window_frame, uwui's frame (ADR-0326)
+              configure's states ─▶ Ui::set_window_frame, uwui's frame (ADR-0326), solid until
+              the layer gives it margins (ADR-0328)
             Happened::resumed ─▶ Ui::resumed, an ActionKind::Resumed in the program's queue
             the person's input ─▶ Ui::event on its window's target, each window's pointers' last
               move held while its frame waits for its signal or its start just in time; the
