@@ -392,6 +392,7 @@ fn at_twice_the_size_of_text_no_text_is_cut() {
             panel.ui.set_preferences(Preferences {
                 text_size: TextSize::factor(factor).expect("within its range"),
                 reduced_motion: true,
+                ..Preferences::default()
             });
             panel.frame();
             press(&mut panel, &format!("main/window/tabs/{tab}"));
