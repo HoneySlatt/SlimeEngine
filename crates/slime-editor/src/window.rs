@@ -74,6 +74,8 @@ pub(crate) const MENUS: &[(&str, &[Entry])] = &[
             Entry::Recent,
             Entry::Operation("file.save"),
             Entry::Separator,
+            Entry::Operation("file.listen_for_agents"),
+            Entry::Separator,
             Entry::Operation("file.quit"),
         ],
     ),
@@ -273,6 +275,11 @@ pub(crate) struct Model {
     pub(crate) snap: bool,
     /// Whether the keys are Blender's way, laid over the editor's (`view.keys_blender`).
     blender: bool,
+    /// Whether the run listens for agents that the person allows, as its host last said
+    /// (`file.listen_for_agents`).
+    agents_listening: bool,
+    /// Whether the person asked to listen for agents, or to stop, since the host last looked.
+    agents_wanted: Option<bool>,
     /// How many copies the core made when the window last put one on the system's clipboard.
     copies: u64,
     /// The history panel's box of rows, while it shows, and its rows, each with the count of steps
@@ -361,6 +368,8 @@ impl Model {
             space: Space::default(),
             snap: false,
             blender,
+            agents_listening: false,
+            agents_wanted: None,
             copies: 0,
             history_slot: None,
             hierarchy: Hierarchy::default(),
@@ -829,6 +838,7 @@ impl Model {
                         let mark = match (name, shading(name)) {
                             ("view.wireframe", _) => ItemMark::Check(pane.wireframe),
                             ("view.split", _) => ItemMark::Check(self.panes.len() > 1),
+                            ("file.listen_for_agents", _) => ItemMark::Check(self.agents_listening),
                             ("view.keys_default", _) => ItemMark::Check(!self.blender),
                             ("edit.handles_move", _) => ItemMark::Check(self.tool == Tool::Move),
                             ("edit.handles_turn", _) => ItemMark::Check(self.tool == Tool::Turn),
@@ -1216,6 +1226,9 @@ impl Model {
                     pane.wireframe = !pane.wireframe;
                 }
                 "view.split" => self.split(),
+                "file.listen_for_agents" => {
+                    self.agents_wanted = Some(!self.agents_listening);
+                }
                 "view.move_panel" => {
                     // The core checked the names: it is refused only into its own stack, into a
                     // floating panel, or afloat again.
@@ -2689,6 +2702,14 @@ impl Presentation for Window {
             if let Some(choice) = model.dialog_wanted() {
                 model.dialog_opened(window.choose_file(choice), Instant::now());
             }
+        }
+        // Listening for agents, as the person asked, and the menu's tick as the host says.
+        if let Some(listen) = model.agents_wanted.take() {
+            ctx.listen_for_agents(listen);
+        }
+        if model.agents_listening != ctx.listens_for_agents() {
+            model.agents_listening = ctx.listens_for_agents();
+            model.shared.borrow_mut().revision += 1;
         }
         // The layout written once it stood still, with a level open or not.
         if let Some(due) = model.layout_waits() {
