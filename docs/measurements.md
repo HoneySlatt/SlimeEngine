@@ -5657,3 +5657,54 @@ The probes, on draft pull requests whose job ran alone, several times at once:
 | 6 | the drag's steps at 50 ms, the turn that yields to input, the pool's release watched again | 12 | none, three runners slow |
 
 The job's time stays within 7 and 9 minutes, its tests within 232 s and 250 s.
+
+## M6d.9a3a2b, the channel's transport in uwui
+
+On 2026-12-14, on a Steam Deck (an AMD Custom APU 0932, 4 cores and 8 threads, 14 GiB), in release
+builds, `slime-mcp`'s measure `answer` with `--at-once`, a program of the tests' own on the
+channel's listener that answers at once, each a median and the slowest of 201 after 21
+(`crates/slime-mcp/tests/answer.rs`). Before is `f80d88d3`, the channel on TCP, built whole in a
+worktree of its own, server and program, as this build's programs no longer speak the old
+transport; after is the milestone's code, on a Unix socket. Five passes each, alternated.
+**Every pass was disturbed**: other sessions built and tested Yuna on the machine throughout, the
+load average over one minute between 4 and 20; no pass waited for the machine at rest.
+
+| Call | Before: median of the passes' medians; the calmest pass | After: the same |
+|---|---|---|
+| `read_report`, 68 bytes of text | 0.615 ms; 0.195 ms at a load of 4.1 | 0.534 ms; 0.163 ms at 4.1 |
+| `list_entities`, a page of 2.7 kB of text | 0.898 ms; 0.431 ms at 4.1 | 0.794 ms; 0.419 ms at 4.1 |
+
+The channel's own answer, the test `a_request_is_answered_in_well_under_the_delay_of_an_acknowledgement`
+in release, a request answered at once with 64 bytes after it, the median of 21, three runs each at
+a load of 4 to 6: before, in `slime-channel` on TCP, 55.9, 57.4 and 58.6 µs; after, in
+`uwui-channel` on a Unix socket, 36.3 and 35.9 µs, the first run of the three building the test.
+
+The socket answers some 20 µs sooner than the loopback's TCP; through the MCP server, the load
+hides any difference: what each call costs is the server's and the session's, as before. The
+engine's answer against the `editor` example's window, which waits for its next frame, about
+16.7 ms, was not measured again: the transport changes nothing a frame waits for.
+
+How long CI's jobs took for M6d.9a3a2b, on GitHub's hosted runners, on 2026-12-14, on `a0c4b8e6`,
+the milestone's last code: CI's run 49233152355 and Compositors' run 49233152462, every job green
+at its first try.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 16 s |
+| `check (headless)` | 17 min 45 s |
+| `check (windowed)` | 11 min 5 s |
+| `check (game)` | 9 min 36 s |
+| `check (gles)` | 4 min 31 s |
+| `windows (tests)` | 17 min 47 s |
+| `windows (render)` | 7 min 3 s |
+| `windows (game)` | 7 min 51 s |
+| `windows (host)` | 8 min 37 s |
+| `windows-release` | 12 min 32 s |
+| `compositors (sway)` | 14 min 22 s |
+| `compositors (weston)` | 14 min 58 s |
+| `compositors (mutter)` | 13 min 36 s |
+| `compositors (kwin)` | 17 min 42 s |
+| `compositors (x11)` | 15 min 56 s |
+
+Every job stays within its limit of 20 minutes, `check (headless)` by 2 min 15 s and
+`windows (tests)` by 2 min 13 s.

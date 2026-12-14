@@ -4290,6 +4290,19 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
     `uwui-agent-channel `, uwui's names, which `SLIME_DEV_TOKEN` and `slime-dev-channel` were.
   - macOS waits for M6d.7d and its job of CI, the owner's choice of 2026-12-14: the channel
     neither listens nor connects there ([`debt.md`](debt.md)).
+  - Tested: every session test of the listener and the client, moved, on both systems; another
+    user's process closed before its hello, and another user's program refused by its tool, each
+    through a user given in place of the system's; a socket left behind found and removed, a lock
+    that its path no longer names, the folder's refusals, several listeners of one process, the
+    listener's drop; `slime-app`'s, `slime-mcp`'s and the editor's tests through the new transport.
+    The closing review's findings are answered (`.delegation/m6d9a3a2b-review-1/`).
+  - Measured ([`measurements.md`](measurements.md#m6d9a3a2b-the-channels-transport-in-uwui)):
+    `slime-mcp`'s answer before and after, on the Steam Deck under the load of other work, every
+    pass marked so; the channel's own answer, some 20 µs sooner on a socket than on TCP.
+  - CI green on `a0c4b8e6`, every job within its 20 minutes.
+  - Left for later: a socket whose program was killed stays until a tool's `find` removes it;
+    `uwui-channel`'s listener keeps the bounds until a second carrier, as `slime-channel`'s did
+    ([`debt.md`](debt.md)).
 
 ### M6d.9a3a2c1 — Consent in the core
 
