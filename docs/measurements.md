@@ -5746,3 +5746,31 @@ On `main` after the merge, `windows (host)` passed at four runs of four: CI's ru
 `5d92a63d`, W1's last commit, its job and two of its runs again (a third, cancelled by `main`'s
 next run, is not counted), and run 49244693777 of `d477ab02`, the next code merged. Their
 runners drew 8 or 9 frames in 2 s, none of them slow; the slow runners passed in the probes above.
+
+## M6d.7e2c1, Windows' frame around uwui's bar
+
+How long CI's jobs took for M6d.7e2c1, on GitHub's hosted runners, on 2026-12-14, on `40a770ba`,
+the milestone's last code: CI's runs 49378643096 and 49378642974, the series'.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 9 min 43 s |
+| `check (headless)` | 18 min 30 s |
+| `check (windowed)` | 11 min 47 s |
+| `check (game)` | 9 min 30 s |
+| `check (gles)` | 3 min 28 s |
+| `windows (tests)` | 17 min 48 s |
+| `windows (render)` | 7 min 19 s |
+| `windows (game)` | 7 min 43 s |
+| `windows (host)` | 7 min 32 s |
+| `windows-release` | 12 min 33 s |
+| `compositors (sway)` | 18 min 34 s |
+| `compositors (weston)` | 13 min 23 s |
+| `compositors (mutter)` | 13 min 17 s |
+| `compositors (kwin)` | 12 min 48 s |
+| `compositors (x11)` | 16 min 7 s |
+
+Every job stays within its limit of 20 minutes, `check (headless)` and `compositors (sway)` the
+closest, at 18 min 30 s and 18 min 34 s. In `windows (host)`, the bar's test took 6.1 s, each
+search for the bar's buttons sending the example one hit test for each pixel of the bar's width;
+the job's tests took 242 s.

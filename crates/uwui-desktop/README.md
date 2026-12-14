@@ -220,7 +220,13 @@ its frames stopped while the window covers all of it, drawn while a strip of it 
 window is translucent, hidden or closed, stopped again as it is shown; a suspend and a resume posted a second and a half apart, `resumed after
 1 s` written; the session's end, `WM_QUERYENDSESSION` answered yes and `WM_ENDSESSION`, `stopped`
 alone written and the process ended with status 0; the same end as an installer's Restart Manager
-tells it, `stopped` then `dropped`, with status 0. After the resize, the mouse moved off the border onto the
+tells it, `stopped` then `dropped`, with status 0; uwui's bar within Windows' frame, the client's
+top at the window's, Windows' hit test read at its border, the bar's top edge, corner and caption
+and the content, three buttons found along the bar, a double click on the caption maximizing the
+window over its display's work area and restoring it, a secondary click showing the system menu,
+the buttons maximizing, restoring and minimizing it, a drag of the caption moving it and its
+button of closing ending the example; the blank window keeping Windows' caption
+([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)). After the resize, the mouse moved off the border onto the
 content finds the window's own arrow again. The resize needs Windows to show a window's content
 while it is dragged: the test turns that setting on for the session where
 `UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1` asks, as on CI's throwaway runner, and fails elsewhere where it
