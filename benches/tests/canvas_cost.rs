@@ -79,6 +79,7 @@ fn first_canvas() -> Canvas {
         offset: [0.0, 6.0],
         blur: 18.0,
         spread: 0.0,
+        covered: false,
         clip: None,
     });
     canvas.draw_gradient(&CanvasGradient {

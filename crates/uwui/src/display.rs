@@ -38,6 +38,7 @@ use crate::text::TextLayout;
 #[derive(Clone, Debug, Default)]
 pub struct DisplayList {
     items: Vec<DisplayItem>,
+    window: Option<WindowPrimitive>,
 }
 
 impl DisplayList {
@@ -55,6 +56,17 @@ impl DisplayList {
             transform: TransformId::IDENTITY,
             layer: LayerId::ROOT,
         });
+    }
+
+    /// Makes the list draw `window` before its items, which then lie within it; none for a list
+    /// drawn over what its target holds.
+    pub fn set_window(&mut self, window: Option<WindowPrimitive>) {
+        self.window = window;
+    }
+
+    /// The window that it draws first, if it draws one.
+    pub fn window(&self) -> Option<&WindowPrimitive> {
+        self.window.as_ref()
     }
 
     /// Its items, in the order they are drawn.
@@ -136,7 +148,11 @@ impl Primitive {
                 primitive.fill.a *= opacity;
                 primitive.border.a *= opacity;
             }
-            Self::Shadow(primitive) => primitive.color.a *= opacity,
+            Self::Shadow(primitive) => {
+                primitive.color.a *= opacity;
+                // Its box, faded as much, no longer hides what lies under it.
+                primitive.covered = false;
+            }
             Self::Gradient(primitive) => {
                 for corner in &mut primitive.corners {
                     corner.a *= opacity;
@@ -220,6 +236,29 @@ pub struct ShadowPrimitive {
     pub blur: f32,
     /// How much larger than the box the shadow is on each side, in pixels, before the blur.
     pub spread: f32,
+    /// Whether the box that casts it is opaque and drawn over it next: the shadow is then drawn
+    /// around the box alone, where it shows.
+    pub covered: bool,
+}
+
+/// A window that an interface draws itself, which its frame's margins surround
+/// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`):
+/// drawn first, the image cleared with its color, its shadows drawn in the margins alone, and every
+/// item of the list kept within it and its rounded corners.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowPrimitive {
+    /// The window, in whole pixels: the image less the margins.
+    pub rect: Rect,
+    /// The radii of its corners, in pixels: top left, top right, bottom right, bottom left.
+    pub radii: [f32; 4],
+    /// Its color, opaque, which the image is cleared with.
+    pub background: LinearColor,
+    /// The shadow that it casts into the margins; its box and radii are the window's own.
+    pub shadow: ShadowPrimitive,
+    /// Its outline, a shadow drawn over the first, sharp where its blur is 0.
+    pub outline: ShadowPrimitive,
+    /// The whole image, its margins included.
+    pub bounds: Rect,
 }
 
 /// A text laid out, drawn in one color.

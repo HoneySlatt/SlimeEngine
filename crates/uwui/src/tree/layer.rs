@@ -266,12 +266,6 @@ impl Ui {
         self.mark_layout(root);
     }
 
-    /// The size of `target`'s surface, in logical pixels, which every root on it fills and every
-    /// layer over them lies within: its size as its roots were last laid out.
-    pub(crate) fn surface_size(&self, target: TargetId) -> [f32; 2] {
-        self.laid_out_size(target).logical()
-    }
-
     /// Where the layer `root` stands now; none for a root that is no layer.
     pub fn layer_place(&self, root: ElementId) -> Option<Place> {
         Some(self.node(root)?.layer.as_ref()?.layer.place)
@@ -382,11 +376,18 @@ impl Ui {
         let size = [node.layout.size.width, node.layout.size.height];
         let place = held.layer.place;
         let anchor = self.node(place.anchor())?.rect;
-        // Within the target's surface, which every layer lies within, a submenu too; one at a point,
+        // Within the window's rect, which every layer lies within, a submenu too; one at a point,
         // or floating, within the content area, below the bar of the window's frame.
-        let bounds = Rect::new(0.0, 0.0, settings.size[0] * scale, settings.size[1] * scale);
-        let top = (self.content_top(node.drawn_on) * scale).min(bounds.height);
-        let content = Rect::new(bounds.x, top, bounds.width, bounds.height - top);
+        let scaled = |rect: Rect| {
+            Rect::new(
+                rect.x * scale,
+                rect.y * scale,
+                rect.width * scale,
+                rect.height * scale,
+            )
+        };
+        let bounds = scaled(self.window_rect(node.drawn_on));
+        let content = scaled(self.content_rect(node.drawn_on));
         let rtl = settings.direction == super::LayoutDirection::RightToLeft;
         let gap = GAP * scale;
         let origin = match place {

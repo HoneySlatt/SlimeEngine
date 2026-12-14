@@ -109,12 +109,17 @@ impl Ui {
         let size = self.laid_out_size(node.drawn_on);
         let [width, height] = size.logical();
         let (size_box, origin) = match &node.layer {
-            Some(held) => ([width, height], held.origin),
-            // A frame fills its target; the program's roots fill what lies below its bar.
+            // A layer lies within the window's rect.
+            Some(held) => {
+                let window = self.window_rect(node.drawn_on);
+                ([window.width, window.height], held.origin)
+            }
+            // A frame fills its target; the program's roots fill the content area, within the
+            // window's rect, below its bar.
             None if self.window_frames.holds(root) => ([width, height], [0.0; 2]),
             None => {
-                let top = self.content_top(node.drawn_on).min(height);
-                ([width, height - top], [0.0, top])
+                let content = self.content_rect(node.drawn_on);
+                ([content.width, content.height], [content.x, content.y])
             }
         };
         Some(RootBox {

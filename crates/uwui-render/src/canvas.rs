@@ -43,6 +43,9 @@ const WORD_SIZE: u64 = 16;
 
 /// The bytes of an item as the shader reads it: nine words.
 const ITEM_SIZE: u64 = 9 * WORD_SIZE;
+/// The bytes of the frame's values that the shader reads (`canvas.wgsl`'s `Frame`): the target's
+/// size, whether colors are encoded, where the transforms start, and the window's edges and radii.
+const FRAME_SIZE: u64 = 48;
 
 /// The transforms of the plane that items name, after the items in the store, two words each:
 /// the identity alone until uwui's first stage (`docs/debt.md`).
@@ -84,6 +87,11 @@ impl PixelRect {
             width,
             height,
         }
+    }
+
+    /// The rectangle of edges `edges`: left, top, right, bottom.
+    fn from_edges([left, top, right, bottom]: [f32; 4]) -> Self {
+        Self::new(left, top, right - left, bottom - top)
     }
 
     /// Its edges: left, top, right, bottom.
@@ -153,8 +161,29 @@ pub struct CanvasShadow {
     /// smaller where it is negative. Its corners' radii grow by as much, a square corner staying
     /// square, as CSS's `box-shadow` grows them.
     pub spread: f32,
+    /// Whether the box that casts it is opaque and drawn over it next: the shadow is then drawn
+    /// around the box alone, never under it, where nothing of it would show.
+    pub covered: bool,
     /// The rectangle outside which it is not drawn; none for the whole target.
     pub clip: Option<PixelRect>,
+}
+
+/// A window that an interface draws itself, its frame's margins around it: its rounded rectangle,
+/// filled with its color, the shadows that it casts into the margins, and what is drawn after it
+/// kept within it ([`Canvas::draw_window`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CanvasWindow<'a> {
+    /// The window, in whole pixels: the target less its margins.
+    pub rect: PixelRect,
+    /// The radii of its corners.
+    pub radii: Radii,
+    /// Its color, opaque, which fills it.
+    pub background: LinearColor,
+    /// The shadows that it casts, drawn in order, each over the one before: their boxes, radii and
+    /// clips are the window's own and are not read.
+    pub shadows: &'a [CanvasShadow],
+    /// The whole target, its margins included, which is cleared.
+    pub bounds: PixelRect,
 }
 
 /// The image that an [`ImageQuad`] draws: its index in the list of images that
@@ -219,6 +248,15 @@ pub struct Canvas {
     items: Vec<Item>,
     /// The image of each item, if it has one, beside it.
     item_images: Vec<Option<ImageId>>,
+    /// The color that the target is cleared with before the items, straight; none where they are
+    /// drawn over what it holds.
+    clear: Option<LinearColor>,
+    /// How many of the first items replace what lies under them rather than lie over it: the
+    /// margins of a window drawn first ([`Canvas::draw_window`]).
+    replacing: usize,
+    /// The window that the items added since [`Canvas::draw_window`] lie within: its edges and its
+    /// corners' radii.
+    window: Option<([f32; 4], [f32; 4])>,
 }
 
 /// An item as the shader reads it.
@@ -246,6 +284,11 @@ const COVERAGE: u32 = 2;
 const IMAGE: u32 = 3;
 /// A gradient keeps its corners' colors in `color`, `border`, `uv` and `widths` (`canvas.wgsl`).
 const GRADIENT: u32 = 4;
+/// The flag of an item kept within the canvas's window and its rounded corners (`canvas.wgsl`).
+const MASKED: u32 = 1;
+
+/// No color.
+const TRANSPARENT: LinearColor = LinearColor::rgba(0.0, 0.0, 0.0, 0.0);
 
 /// A clip that holds every pixel.
 const NO_CLIP: [f32; 4] = [-f32::MAX, -f32::MAX, f32::MAX, f32::MAX];
@@ -314,7 +357,126 @@ impl Canvas {
     /// that the canvas's tests found, a blur nearing the radius. The blur also counts a pixel's
     /// own width, so that one of less than a pixel is drawn smooth; a blur of 0, or one that is not
     /// a number, draws a sharp edge, as a box's, and an infinite one nothing.
+    ///
+    /// A shadow [`covered`](CanvasShadow::covered) by its box is drawn as up to eight items around
+    /// it, which never overlap: four strips outside the box and the squares of its corners, so that
+    /// its pixels are the ring's alone, not the box's.
     pub fn draw_shadow(&mut self, shadow: &CanvasShadow) {
+        let Some(item) = shadow_item(shadow) else {
+            return;
+        };
+        let hole = inward(shadow.rect.edges());
+        if shadow.covered && hole[0] < hole[2] && hole[1] < hole[3] {
+            let corners = radii(shadow.radii, PixelRect::from_edges(hole));
+            for piece in around(item.quad, hole, corners) {
+                self.push(
+                    Item {
+                        clip: intersect(item.clip, piece),
+                        ..item
+                    },
+                    None,
+                );
+            }
+        } else {
+            self.push(item, None);
+        }
+    }
+
+    /// Draws `window` first, before every other item: clears the target with its color, draws its
+    /// shadows around it, the first one replacing the color there, so that its margins hold the
+    /// shadows alone, transparent beyond them, then its rounded corners; and keeps every item
+    /// added after it within it, its corners rounded. Its fill costs nothing beyond the clear: only
+    /// the margins and the squares of its corners are drawn.
+    ///
+    /// A canvas that holds items already draws it over them, its color filling it whole and its
+    /// margins left as they are.
+    pub fn draw_window(&mut self, window: &CanvasWindow<'_>) {
+        let rect = PixelRect::from_edges(inward(window.rect.edges()));
+        if rect.is_empty() {
+            return;
+        }
+        let first = self.items.is_empty();
+        let edges = rect.edges();
+        let corners = radii(window.radii, rect);
+        let bounds = window.bounds.edges();
+        let pieces = around(bounds, edges, corners);
+        if first {
+            self.clear = Some(window.background);
+            // The first shadow, or a transparent one, replaces the window's color in the margins.
+            let cast = window.shadows.first().map_or(
+                CanvasShadow {
+                    rect,
+                    radii: corners,
+                    color: TRANSPARENT,
+                    offset: [0.0; 2],
+                    blur: 0.0,
+                    spread: 0.0,
+                    covered: true,
+                    clip: None,
+                },
+                |shadow| CanvasShadow {
+                    rect,
+                    radii: corners,
+                    covered: true,
+                    clip: None,
+                    ..*shadow
+                },
+            );
+            if let Some(item) = shadow_item(&cast) {
+                for piece in pieces {
+                    self.push(
+                        Item {
+                            quad: piece,
+                            clip: piece,
+                            ..item
+                        },
+                        None,
+                    );
+                }
+            }
+            self.replacing = self.items.len();
+        }
+        let rest = if first {
+            window.shadows.get(1..).unwrap_or_default()
+        } else {
+            window.shadows
+        };
+        for shadow in rest {
+            self.draw_shadow(&CanvasShadow {
+                rect,
+                radii: corners,
+                covered: true,
+                clip: Some(window.bounds),
+                ..*shadow
+            });
+        }
+        let fill = CanvasBox {
+            rect,
+            radii: corners,
+            fill: window.background,
+            border_width: 0.0,
+            border: TRANSPARENT,
+            clip: None,
+        };
+        if first {
+            // Its corners alone: the clear filled the rest.
+            for corner in corner_squares(edges, corners) {
+                self.draw_box(&CanvasBox {
+                    clip: Some(PixelRect::from_edges(corner)),
+                    ..fill
+                });
+            }
+        } else {
+            self.draw_box(&fill);
+        }
+        self.window = Some((edges, corners));
+    }
+}
+
+/// The item that draws `shadow` whole, over its box and three deviations around it; none for a
+/// shadow that draws nothing.
+fn shadow_item(shadow: &CanvasShadow) -> Option<Item> {
+    {
         let spread = shadow.spread;
         let rect = PixelRect::new(
             shadow.rect.x + shadow.offset[0] - spread,
@@ -323,7 +485,7 @@ impl Canvas {
             shadow.rect.height + 2.0 * spread,
         );
         if shadow.rect.is_empty() || rect.is_empty() || shadow.blur == f32::INFINITY {
-            return;
+            return None;
         }
         let sigma = shadow.blur.max(0.0) / 2.0;
         // Three deviations beyond the box, where the Gaussian leaves nothing to see.
@@ -367,41 +529,40 @@ impl Canvas {
             scale = 0.5 * erf(0.5 * (long_width.max(long_height) - 0.5 * mean_radius) / deviation);
         }
         let center = [(edges[0] + edges[2]) / 2.0, (edges[1] + edges[3]) / 2.0];
-        self.push(
-            Item {
-                quad: outward([
-                    edges[0] - reach,
-                    edges[1] - reach,
-                    edges[2] + reach,
-                    edges[3] + reach,
-                ]),
-                shape: [
-                    center[0] - long_width / 2.0,
-                    center[1] - long_height / 2.0,
-                    center[0] + long_width / 2.0,
-                    center[1] + long_height / 2.0,
-                ],
-                radii: radius,
-                color: straight(shadow.color),
-                border: exponent,
-                uv: exponent.map(|exponent| 1.0 / exponent),
-                clip: clip(shadow.clip),
-                widths: [
-                    shorter,
-                    scale,
-                    if deviation > 0.0 {
-                        1.0 / deviation
-                    } else {
-                        0.0
-                    },
-                    0.0,
-                ],
-                kind: [SHADOW, 0, 0, 0],
-            },
-            None,
-        );
+        Some(Item {
+            quad: outward([
+                edges[0] - reach,
+                edges[1] - reach,
+                edges[2] + reach,
+                edges[3] + reach,
+            ]),
+            shape: [
+                center[0] - long_width / 2.0,
+                center[1] - long_height / 2.0,
+                center[0] + long_width / 2.0,
+                center[1] + long_height / 2.0,
+            ],
+            radii: radius,
+            color: straight(shadow.color),
+            border: exponent,
+            uv: exponent.map(|exponent| 1.0 / exponent),
+            clip: clip(shadow.clip),
+            widths: [
+                shorter,
+                scale,
+                if deviation > 0.0 {
+                    1.0 / deviation
+                } else {
+                    0.0
+                },
+                0.0,
+            ],
+            kind: [SHADOW, 0, 0, 0],
+        })
     }
+}
 
+impl Canvas {
     /// Draws a part of an image, the one that `quad.image` names in the list that the canvas is
     /// drawn with ([`CanvasRenderer::draw`]). A quad of no pixel draws nothing.
     pub fn draw_image(&mut self, quad: &ImageQuad) {
@@ -449,6 +610,10 @@ impl Canvas {
     /// Adds `item`, its quad cut down to the pixels that its clip holds in part: none, or a clip
     /// that is empty, and it is left out. An image's coordinates follow its quad's edges.
     fn push(&mut self, mut item: Item, image: Option<ImageId>) {
+        if let Some((window, _)) = self.window {
+            item.clip = intersect(item.clip, window);
+            item.kind[3] = MASKED;
+        }
         let [left, top, right, bottom] = item.quad;
         if !(item.clip[0] < item.clip[2] && item.clip[1] < item.clip[3]) {
             return;
@@ -474,12 +639,16 @@ impl Canvas {
         self.item_images.push(image);
     }
 
-    /// The runs of items that one draw takes: those that read one image, or none, in a row.
+    /// The runs of items that one draw takes: those that read one image, or none, in a row, the
+    /// items that replace what lies under them in runs of their own.
     fn batches(&self, count: usize) -> Vec<(std::ops::Range<usize>, Option<ImageId>)> {
         let mut batches: Vec<(std::ops::Range<usize>, Option<ImageId>)> = Vec::new();
         for (index, &image) in self.item_images[..count].iter().enumerate() {
             match batches.last_mut() {
-                Some((range, batch)) if image.is_none() || *batch == image || batch.is_none() => {
+                Some((range, batch))
+                    if index != self.replacing
+                        && (image.is_none() || *batch == image || batch.is_none()) =>
+                {
                     range.end = index + 1;
                     if batch.is_none() {
                         *batch = image;
@@ -535,6 +704,59 @@ fn outward(edges: [f32; 4]) -> [f32; 4] {
         edges[1].floor(),
         edges[2].ceil(),
         edges[3].ceil(),
+    ]
+}
+
+/// `edges` shrunk to whole pixels: those that they cover whole.
+fn inward(edges: [f32; 4]) -> [f32; 4] {
+    [
+        edges[0].ceil(),
+        edges[1].ceil(),
+        edges[2].floor(),
+        edges[3].floor(),
+    ]
+}
+
+/// The edges that both `a` and `b` hold.
+fn intersect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [
+        a[0].max(b[0]),
+        a[1].max(b[1]),
+        a[2].min(b[2]),
+        a[3].min(b[3]),
+    ]
+}
+
+/// The squares of the corners of the box of edges `edges` and radii `radii`, each its corner's
+/// radius wide: top left, top right, bottom right, bottom left.
+fn corner_squares(edges: [f32; 4], radii: [f32; 4]) -> [[f32; 4]; 4] {
+    let [left, top, right, bottom] = edges;
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    [
+        [left, top, left + top_left, top + top_left],
+        [right - top_right, top, right, top + top_right],
+        [right - bottom_right, bottom - bottom_right, right, bottom],
+        [left, bottom - bottom_left, left + bottom_left, bottom],
+    ]
+}
+
+/// What of `bounds` lies outside the box of edges `hole` and radii `radii` or in its corners'
+/// squares, as eight pieces that never overlap: the strips above and below it across `bounds`, those
+/// beside it, and the squares of its corners. A piece that holds nothing is empty, its right or
+/// bottom edge not beyond its left or top.
+fn around(bounds: [f32; 4], hole: [f32; 4], radii: [f32; 4]) -> [[f32; 4]; 8] {
+    let [left, top, right, bottom] = bounds;
+    let [hole_left, hole_top, hole_right, hole_bottom] = intersect(hole, bounds);
+    let [tl, tr, br, bl] = corner_squares([hole_left, hole_top, hole_right, hole_bottom], radii);
+    [
+        [left, top, right, hole_top],
+        [left, hole_bottom, right, bottom],
+        [left, hole_top, hole_left, hole_bottom],
+        [hole_right, hole_top, right, hole_bottom],
+        tl,
+        tr,
+        br,
+        bl,
     ]
 }
 
@@ -603,6 +825,8 @@ pub struct CanvasRenderer {
     image_layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
     pipeline: wgpu::RenderPipeline,
+    /// The same shader, its items replacing what lies under them: a window's margins.
+    replacing: wgpu::RenderPipeline,
     format: wgpu::TextureFormat,
     frame: wgpu::Buffer,
     /// The items, then the transforms that they name.
@@ -666,11 +890,12 @@ impl CanvasRenderer {
             bind_group_layouts: &[Some(&frame_layout), Some(&image_layout)],
             immediate_size: 0,
         });
-        let pipeline = pipeline(device, &pipeline_layout, format, item_store, SHADER)?;
+        let (pipeline, replacing) =
+            pipelines(device, &pipeline_layout, format, item_store, SHADER)?;
         let (frame, blank, timer) = within_memory(device, "canvas", || {
             let frame = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("canvas"),
-                size: 16,
+                size: FRAME_SIZE,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
@@ -732,6 +957,7 @@ impl CanvasRenderer {
             image_layout,
             pipeline_layout,
             pipeline,
+            replacing,
             format,
             frame,
             store,
@@ -756,7 +982,7 @@ impl CanvasRenderer {
     /// [`Error::Shader`] if the shader does not compile, labelled `canvas.wgsl`, with the line and
     /// column of the error; [`Error::Pipeline`] if its pipeline is refused.
     pub fn set_shader(&mut self, device: &wgpu::Device, source: &str) -> Result<(), Error> {
-        self.pipeline = pipeline(
+        (self.pipeline, self.replacing) = pipelines(
             device,
             &self.pipeline_layout,
             self.format,
@@ -891,6 +1117,9 @@ impl CanvasRenderer {
         let transforms =
             u32::try_from(count as u64 * ITEM_SIZE / WORD_SIZE).expect("within MAX_CANVAS_ITEMS");
         frame.extend_from_slice(&transforms.to_le_bytes());
+        let (window, window_radii) = canvas.window.unwrap_or(([0.0; 4], [0.0; 4]));
+        push_f32s(&mut frame, &window);
+        push_f32s(&mut frame, &window_radii);
         context.queue.write_buffer(&self.frame, 0, &frame);
         let frame_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("canvas"),
@@ -950,7 +1179,10 @@ impl CanvasRenderer {
                         depth_slice: None,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
+                            load: canvas.clear.map_or(wgpu::LoadOp::Load, |color| {
+                                let [r, g, b, a] = mixed(straight(color), encode).map(f64::from);
+                                wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a })
+                            }),
                             store: wgpu::StoreOp::Store,
                         },
                     })],
@@ -959,9 +1191,13 @@ impl CanvasRenderer {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-            pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &frame_group, &[]);
             for ((range, _), group) in batches.iter().zip(&groups) {
+                pass.set_pipeline(if range.start < canvas.replacing {
+                    &self.replacing
+                } else {
+                    &self.pipeline
+                });
                 pass.set_bind_group(1, group, &[]);
                 let first = u32::try_from(range.start * 6).expect("within MAX_CANVAS_ITEMS");
                 let last = u32::try_from(range.end * 6).expect("within MAX_CANVAS_ITEMS");
@@ -1161,7 +1397,10 @@ fn frame_layout(device: &wgpu::Device) -> (wgpu::BindGroupLayout, ItemStore) {
     let layout = |store: wgpu::BindGroupLayoutEntry| {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("canvas"),
-            entries: &[buffer_entry(0, wgpu::BufferBindingType::Uniform, 16), store],
+            entries: &[
+                buffer_entry(0, wgpu::BufferBindingType::Uniform, FRAME_SIZE),
+                store,
+            ],
         })
     };
     if device.limits().max_storage_buffers_per_shader_stage >= 1 {
@@ -1207,16 +1446,17 @@ fn buffer_entry(
     }
 }
 
-/// The canvas's pipeline, from the WGSL `source` and the reader of `store` appended to it, for
-/// targets of `format`, which it draws into without their sRGB encoding if they have one; the
-/// shader and the pipeline checked in scopes of their own.
-fn pipeline(
+/// The canvas's pipelines, from the WGSL `source` and the reader of `store` appended to it, for
+/// targets of `format`, which they draw into without their sRGB encoding if they have one: the
+/// one whose items lie over the target, and the one whose items replace what it holds; the shader
+/// and the pipelines checked in scopes of their own.
+fn pipelines(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
     store: ItemStore,
     source: &str,
-) -> Result<wgpu::RenderPipeline, Error> {
+) -> Result<(wgpu::RenderPipeline, wgpu::RenderPipeline), Error> {
     let reader = match store {
         ItemStore::Buffer => READ_BUFFER,
         ItemStore::Texture => READ_TEXTURE,
@@ -1233,39 +1473,50 @@ fn pipeline(
             message: error.to_string().trim_end().to_owned(),
         });
     }
-    let (pipeline, error) = within_checks(device, || {
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("canvas"),
-            layout: Some(layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: format.remove_srgb_suffix(),
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
+    let made = |label, blend| {
+        within_checks(device, || {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs_main"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs_main"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: format.remove_srgb_suffix(),
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
         })
-    });
+    };
+    let refused = |label: &str, error: wgpu::Error| Error::Pipeline {
+        label: label.to_owned(),
+        message: error.to_string().trim_end().to_owned(),
+    };
+    let (over, error) = made(
+        "canvas",
+        Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+    );
+    if let Some(error) = error {
+        return Err(refused("canvas", error));
+    }
+    let (replacing, error) = made("canvas replacing", None);
     match error {
-        None => Ok(pipeline),
-        Some(error) => Err(Error::Pipeline {
-            label: "canvas".to_owned(),
-            message: error.to_string().trim_end().to_owned(),
-        }),
+        None => Ok((over, replacing)),
+        Some(error) => Err(refused("canvas replacing", error)),
     }
 }
 

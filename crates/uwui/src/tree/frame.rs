@@ -8,6 +8,12 @@
 //! reach it, and a press on it takes no focus. The program's roots lie in the target's content
 //! area, below the bar; its layers lie over the bar too, a menu or a dialog, and take the points
 //! that their boxes hold there, but a tooltip, which lets them through.
+//!
+//! The frame decides the window's shape
+//! (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`):
+//! margins around the window within the target's image, which hold the window's shadow and the
+//! edges that resize it, and its rounded corners. The *window's rect* is the target less the
+//! margins; everything but the frame's shadow lies within it, and is drawn within its corners.
 
 use std::time::Duration;
 
@@ -16,18 +22,32 @@ use slime_input::{ButtonState, CursorShape, MouseButton, Pointer};
 
 use super::field::DRAG_THRESHOLD;
 use super::{Element, ElementId, Key, Kind, LayoutDirection, RootSettings, Ui};
+use crate::Rect;
+use crate::display::{ShadowPrimitive, WindowPrimitive};
 use crate::host::{
-    BAR_HEIGHT, Edge, PointKind, TargetId, WindowButton, WindowFrame, WindowRequest,
+    BAR_HEIGHT, Edge, Margins, PointKind, TargetId, TargetSize, WINDOW_BACKGROUND, WINDOW_OUTLINE,
+    WINDOW_RADIUS, WINDOW_SHADOW, WINDOW_SHADOW_BLUR, WINDOW_SHADOW_Y, WindowButton, WindowFrame,
+    WindowRequest, WindowShape,
 };
 use crate::style::{Align, Dimension, FlexDirection, Justify};
+use crate::theme::TokenValues;
 
 /// A button's width and height, in logical pixels.
 const BUTTON: f32 = 28.0;
-/// The width of the band along each side that resizes the window, in logical pixels: over the
-/// window's own pixels, until the frame draws margins outside them (M6d.7e2b).
+/// The width of the band along each side without a margin that resizes a solid frame's window, in
+/// logical pixels, over the window's own pixels.
 const EDGE: f32 = 4.0;
-/// How far a corner reaches along each of its sides, in logical pixels.
+/// How far a solid frame's corner reaches along each of its sides, in logical pixels.
 const CORNER: f32 = 16.0;
+/// How far the edges reach into a margin from the window, in logical pixels, GTK's figure: the
+/// margin beyond lets the pointer through to what lies behind.
+const REACH: f32 = 12.0;
+/// How far a corner reaches along each of its sides from the window's corner, in logical pixels,
+/// where the sides have margins.
+const CORNER_OUTSIDE: f32 = 24.0;
+/// How dark the window's shadow is while it does not hold the focus, against its own: lighter, its
+/// margins the same, so that the window never moves as the focus comes and goes.
+const INACTIVE_SHADOW: f32 = 0.5;
 /// The longest time between two clicks on the caption that make a double click, GTK's default.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// The buttons of the bar, in their order from the line's start to its end, as the desktop's
@@ -48,6 +68,8 @@ struct Frame {
     target: TargetId,
     /// What the host told of the window.
     told: WindowFrame,
+    /// The window's shape, as the frame was last built.
+    shape: WindowShape,
     /// The frame's root, the lowest of its target.
     root: ElementId,
     /// The press held on the caption, by its pointer, from where.
@@ -115,7 +137,7 @@ impl Ui {
             self.content_changed(target);
             return;
         };
-        let top_before = self.content_top(target);
+        let before = self.content_rect(target);
         match self.window_frames.of_mut(target) {
             Some(held) if held.told == told => return,
             Some(held) => held.told = told,
@@ -141,6 +163,7 @@ impl Ui {
                 self.window_frames.list.push(Frame {
                     target,
                     told,
+                    shape: WindowShape::default(),
                     root,
                     pressed: None,
                     clicked: None,
@@ -150,18 +173,151 @@ impl Ui {
             }
         }
         self.build_frame(target);
-        if self.content_top(target) != top_before {
+        if self.content_rect(target) != before {
             self.content_changed(target);
         }
     }
 
-    /// The top of `t`'s content area, in logical pixels: the bar's height where the frame shows
-    /// its bar, else 0.
-    pub(crate) fn content_top(&self, t: TargetId) -> f32 {
-        match self.window_frames.of(t) {
-            Some(frame) if !frame.told.fullscreen => BAR_HEIGHT,
-            _ => 0.0,
+    /// The shape of the window that `target` shows, which its frame decides and its host gives the
+    /// platform: its margins and its corners' radii, from the look's tokens of the frame
+    /// ([`WINDOW_TOKENS`](crate::host::WINDOW_TOKENS)) and the states that the host told. The
+    /// margins hold the window's shadow, as far as it reaches active or not, and the edges' reach,
+    /// 12 logical pixels, at least; none while the window is maximized or fills its display, none
+    /// on a tiled side, and none, nor rounded corners, in a solid frame, which the host's
+    /// [`WindowFrame::solid`] or the user's less transparency
+    /// ([`Preferences::reduced_transparency`](crate::preferences::Preferences::reduced_transparency))
+    /// asks. A corner is rounded where both its sides have margins. None for a target without a
+    /// frame.
+    pub fn window_shape(&self, target: TargetId) -> Option<WindowShape> {
+        self.window_frames.of(target).map(|frame| frame.shape)
+    }
+
+    /// The shape that `told` gives a window, by the frame's tokens in `tokens`.
+    fn shape_of(&self, told: &WindowFrame) -> WindowShape {
+        let solid = told.solid || self.preferences.reduced_transparency;
+        if solid || told.maximized || told.fullscreen {
+            return WindowShape::default();
         }
+        let tokens: &TokenValues = &self.tokens;
+        // The canvas draws a shadow three deviations past its box: one and a half times its blur.
+        let reach = 1.5 * tokens.length(&WINDOW_SHADOW_BLUR).max(0.0);
+        let down = tokens.length(&WINDOW_SHADOW_Y);
+        // The outline lies a pixel outside the window.
+        let side = |extent: f32| extent.max(1.0).max(REACH).ceil() as u32;
+        let margin = |tiled: bool, extent: f32| if tiled { 0 } else { side(extent) };
+        let margins = Margins {
+            top: margin(told.tiled.top, reach - down),
+            bottom: margin(told.tiled.bottom, reach + down),
+            left: margin(told.tiled.left, reach),
+            right: margin(told.tiled.right, reach),
+        };
+        let radius = tokens.length(&WINDOW_RADIUS).max(0.0);
+        let rounded = |a: u32, b: u32| if a > 0 && b > 0 { radius } else { 0.0 };
+        WindowShape {
+            margins,
+            radii: [
+                rounded(margins.top, margins.left),
+                rounded(margins.top, margins.right),
+                rounded(margins.bottom, margins.right),
+                rounded(margins.bottom, margins.left),
+            ],
+        }
+    }
+
+    /// The window's rect of `t` at `size`, in logical pixels: the target less its frame's margins;
+    /// the whole target without a frame.
+    pub(crate) fn window_rect_at(&self, t: TargetId, size: TargetSize) -> Rect {
+        let [width, height] = size.logical();
+        let margins = self
+            .window_frames
+            .of(t)
+            .map_or(Margins::default(), |frame| frame.shape.margins);
+        let (left, top) = (margins.left as f32, margins.top as f32);
+        Rect::new(
+            left.min(width),
+            top.min(height),
+            (width - left - margins.right as f32).max(0.0),
+            (height - top - margins.bottom as f32).max(0.0),
+        )
+    }
+
+    /// The window's rect of `t`, in logical pixels, as its roots were last laid out.
+    pub(crate) fn window_rect(&self, t: TargetId) -> Rect {
+        self.window_rect_at(t, self.laid_out_size(t))
+    }
+
+    /// The content area of `t` at `size`, in logical pixels: its window's rect less the frame's
+    /// bar, which no window filling its display shows.
+    pub(crate) fn content_rect_at(&self, t: TargetId, size: TargetSize) -> Rect {
+        let window = self.window_rect_at(t, size);
+        let bar = match self.window_frames.of(t) {
+            Some(frame) if !frame.told.fullscreen => BAR_HEIGHT.min(window.height),
+            _ => 0.0,
+        };
+        Rect::new(window.x, window.y + bar, window.width, window.height - bar)
+    }
+
+    /// The content area of `t`, in logical pixels, as its roots were last laid out.
+    pub(crate) fn content_rect(&self, t: TargetId) -> Rect {
+        self.content_rect_at(t, self.laid_out_size(t))
+    }
+
+    /// Makes every frame again from what the host told, after the look's tokens or the user's
+    /// preferences changed: their shapes may have.
+    pub(super) fn reshape_frames(&mut self) {
+        let targets: Vec<TargetId> = self.window_frames.list.iter().map(|f| f.target).collect();
+        for t in targets {
+            let before = self.content_rect(t);
+            self.build_frame(t);
+            if self.content_rect(t) != before {
+                self.content_changed(t);
+            }
+        }
+    }
+
+    /// What `t`'s frame draws before every item of its target, the window's rect and its shadows
+    /// in the target's physical pixels, at the scale that its roots were laid out at; none for a
+    /// target without a frame.
+    pub(crate) fn window_primitive(&self, t: TargetId) -> Option<WindowPrimitive> {
+        let frame = self.window_frames.of(t)?;
+        let size = self.laid_out_size(t);
+        let scale = size.scale();
+        let [width, height] = size.pixels().map(|side| side as f32);
+        let window = self.window_rect(t);
+        let rect = Rect::new(
+            window.x * scale,
+            window.y * scale,
+            window.width * scale,
+            window.height * scale,
+        );
+        let tokens = &self.tokens;
+        let mut shadow = tokens.color(&WINDOW_SHADOW);
+        if !frame.told.active {
+            shadow.a *= INACTIVE_SHADOW;
+        }
+        let radii = frame.shape.radii.map(|radius| radius * scale);
+        let cast = |color, offset, blur, spread| ShadowPrimitive {
+            rect,
+            radii,
+            color,
+            offset,
+            blur,
+            spread,
+            covered: true,
+        };
+        Some(WindowPrimitive {
+            rect,
+            radii,
+            background: tokens.color(&WINDOW_BACKGROUND),
+            shadow: cast(
+                shadow,
+                [0.0, tokens.length(&WINDOW_SHADOW_Y) * scale],
+                tokens.length(&WINDOW_SHADOW_BLUR).max(0.0) * scale,
+                0.0,
+            ),
+            outline: cast(tokens.color(&WINDOW_OUTLINE), [0.0; 2], 0.0, scale),
+            bounds: Rect::new(0.0, 0.0, width, height),
+        })
     }
 
     /// Lays out again the program's roots on `t`, whose content area changed.
@@ -183,6 +339,19 @@ impl Ui {
         };
         let told = frame.told.clone();
         let root = frame.root;
+        let shape = self.shape_of(&told);
+        if let Some(frame) = self.window_frames.of_mut(t) {
+            frame.shape = shape;
+        }
+        let rtl = self
+            .root_settings(root)
+            .is_some_and(|settings| settings.direction == LayoutDirection::RightToLeft);
+        let margins = shape.margins;
+        let (start, end) = if rtl {
+            (margins.right, margins.left)
+        } else {
+            (margins.left, margins.right)
+        };
         self.window_frames.revision += 1;
         let revision = self.window_frames.revision;
         self.build(root, revision, |children| {
@@ -194,6 +363,9 @@ impl Ui {
                 .style(|s| {
                     s.height(Dimension::Pixels(BAR_HEIGHT))
                         .align_items(Align::Center)
+                        .margin_top(margins.top as f32)
+                        .margin_start(start as f32)
+                        .margin_end(end as f32)
                 })
                 .named(told.title.as_str());
             if !told.active {
@@ -242,20 +414,28 @@ impl Ui {
     }
 
     /// What the point `x` and `y` of `t`, in its physical pixels, is of the frame: an edge, a
-    /// button or the caption; none where the frame does not reach, the content area, or a target
-    /// without a frame. The edges come first, the bar below them.
+    /// button or the caption; `Through` in the margins beyond the edges' reach; none in the content
+    /// area, or for a target without a frame. The edges come first, the bar below them.
     pub(super) fn frame_point(&self, t: TargetId, x: f32, y: f32) -> Option<PointKind> {
         let frame = self.window_frames.of(t)?;
         if frame.told.fullscreen {
             return None;
         }
-        let size = self.laid_out_size(t);
-        let scale = size.scale();
-        let [width, height] = size.logical().map(|side| side * scale);
-        if let Some(edge) = edge_at(&frame.told, [x, y], [width, height], scale) {
+        let scale = self.laid_out_size(t).scale();
+        let rect = self.window_rect(t);
+        let window = [
+            rect.x * scale,
+            rect.y * scale,
+            (rect.x + rect.width) * scale,
+            (rect.y + rect.height) * scale,
+        ];
+        if let Some(edge) = edge_at(&frame.told, frame.shape.margins, [x, y], window, scale) {
             return Some(PointKind::Edge(edge));
         }
-        if y < 0.0 || y >= BAR_HEIGHT * scale || x < 0.0 || x >= width {
+        if x < window[0] || y < window[1] || x >= window[2] || y >= window[3] {
+            return Some(PointKind::Through);
+        }
+        if y >= window[1] + BAR_HEIGHT * scale {
             return None;
         }
         let mut at = self.hit(frame.root, x, y);
@@ -514,49 +694,74 @@ impl Ui {
     }
 }
 
-/// The edge of a window of `size`, in physical pixels at `scale`, that `at` lies on, as `told`
-/// leaves its edges: none while it is maximized or fills its display, none on a tiled side.
+/// The edge of the window whose edges are `window`, left, top, right and bottom, in physical pixels
+/// at `scale`, that `at` lies on, as `told` and the frame's `margins` leave them: none while it is
+/// maximized or fills its display, none on a tiled side. A side with a margin is resized from it,
+/// as far as the edges reach into it; a side without, from a band of the window's own pixels, but
+/// a tiled one. A corner reaches along each of its sides.
 fn edge_at(
     told: &WindowFrame,
+    margins: Margins,
     [x, y]: [f32; 2],
-    [width, height]: [f32; 2],
+    window: [f32; 4],
     scale: f32,
 ) -> Option<Edge> {
     if told.maximized || told.fullscreen {
         return None;
     }
-    if x < 0.0 || y < 0.0 || x >= width || y >= height {
+    let [left, top, right, bottom] = window;
+    // Each side's band, outside the window and inside it, and how far its corners reach along it.
+    let band = |margin: u32, tiled: bool| {
+        if margin > 0 {
+            (
+                (margin as f32).min(REACH) * scale,
+                0.0,
+                CORNER_OUTSIDE * scale,
+            )
+        } else if tiled {
+            (0.0, 0.0, 0.0)
+        } else {
+            (0.0, EDGE * scale, CORNER * scale)
+        }
+    };
+    let (top_out, top_in, top_corner) = band(margins.top, told.tiled.top);
+    let (bottom_out, bottom_in, bottom_corner) = band(margins.bottom, told.tiled.bottom);
+    let (left_out, left_in, left_corner) = band(margins.left, told.tiled.left);
+    let (right_out, right_in, right_corner) = band(margins.right, told.tiled.right);
+    if x < left - left_out
+        || x >= right + right_out
+        || y < top - top_out
+        || y >= bottom + bottom_out
+    {
         return None;
     }
-    let (band, corner) = (EDGE * scale, CORNER * scale);
-    let left = !told.tiled.left && x < band;
-    let right = !told.tiled.right && x >= width - band;
-    let top = !told.tiled.top && y < band;
-    let bottom = !told.tiled.bottom && y >= height - band;
-    // A corner reaches along each of its sides.
-    let near_left = !told.tiled.left && x < corner;
-    let near_right = !told.tiled.right && x >= width - corner;
-    let near_top = !told.tiled.top && y < corner;
-    let near_bottom = !told.tiled.bottom && y >= height - corner;
-    if (top && near_left) || (left && near_top) {
+    let on_left = (left_out > 0.0 && x < left) || x < left + left_in;
+    let on_right = (right_out > 0.0 && x >= right) || x >= right - right_in;
+    let on_top = (top_out > 0.0 && y < top) || y < top + top_in;
+    let on_bottom = (bottom_out > 0.0 && y >= bottom) || y >= bottom - bottom_in;
+    let near_left = left_corner > 0.0 && x < left + left_corner;
+    let near_right = right_corner > 0.0 && x >= right - right_corner;
+    let near_top = top_corner > 0.0 && y < top + top_corner;
+    let near_bottom = bottom_corner > 0.0 && y >= bottom - bottom_corner;
+    if (on_top && near_left) || (on_left && near_top) {
         return Some(Edge::TopLeft);
     }
-    if (top && near_right) || (right && near_top) {
+    if (on_top && near_right) || (on_right && near_top) {
         return Some(Edge::TopRight);
     }
-    if (bottom && near_left) || (left && near_bottom) {
+    if (on_bottom && near_left) || (on_left && near_bottom) {
         return Some(Edge::BottomLeft);
     }
-    if (bottom && near_right) || (right && near_bottom) {
+    if (on_bottom && near_right) || (on_right && near_bottom) {
         return Some(Edge::BottomRight);
     }
-    if top {
+    if on_top {
         Some(Edge::Top)
-    } else if bottom {
+    } else if on_bottom {
         Some(Edge::Bottom)
-    } else if left {
+    } else if on_left {
         Some(Edge::Left)
-    } else if right {
+    } else if on_right {
         Some(Edge::Right)
     } else {
         None

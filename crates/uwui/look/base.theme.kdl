@@ -40,6 +40,12 @@ length {
     shadow_y 6
     shadow_blur 18
 
+    // The window that uwui's frame draws: its shadow in the frame's margins, how far its edge
+    // fades and how far down; its corners (docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md).
+    window_shadow_blur 16
+    window_shadow_y 2
+    window_radius 12
+
     // The least width of a menu, the most of a tooltip, the width of a notification.
     menu_width 180
     tooltip_width 280

@@ -605,6 +605,7 @@ fn editor_screen<'a>(
             offset: [0.0, 4.0 * scale],
             blur: 16.0 * scale,
             spread: 0.0,
+            covered: false,
             clip: None,
         });
     }
@@ -759,6 +760,7 @@ fn game_screen<'a>(
             offset: [0.0, 8.0 * scale],
             blur: 24.0 * scale,
             spread: 0.0,
+            covered: false,
             clip: None,
         });
         canvas.draw_box(&CanvasBox {

@@ -2,8 +2,9 @@
 //! same glyphs rasterized and laid over black by the CPU: the text of each writing system of
 //! uwui's tests, at scales 1 and 2; an atlas within its budget, its glyphs that no draw asked
 //! for the longest leaving first; images as the program gives them; a lost device, on which a list
-//! draws nothing without a panic, after which a new renderer draws the text again; and a tree of
-//! elements drawn where its layout places it. Runs on a bare wgpu device of whatever adapter the
+//! draws nothing without a panic, after which a new renderer draws the text again; a tree of
+//! elements drawn where its layout places it; and a window's frame drawn with its shadow outside
+//! it, its corners rounded, the program's content within it, none of it once maximized. Runs on a bare wgpu device of whatever adapter the
 //! machine offers (`common/mod.rs`), as a host that is not the engine opens one.
 
 use std::path::{Path, PathBuf};
@@ -564,4 +565,51 @@ fn a_tree_of_elements_is_drawn_where_its_layout_places_it_and_mirrored_from_righ
             assert_eq!(pixel(rect.x + 1.0, rect.y + rect.height + 1.0), [0.0; 3]);
         }
     }
+}
+
+#[test]
+fn a_framed_window_is_drawn_with_its_shadow_outside_it_and_its_content_within_it() {
+    let mut setup = Setup::new(uwui_render::GLYPH_ATLAS_BUDGET);
+    let mut ui = Ui::new(fonts());
+    ui.set_target_size(
+        TargetId::MAIN,
+        TargetSize::new([WIDTH, HEIGHT], 1.0).expect("a size"),
+    );
+    // The program fills its content area with red.
+    let _ = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| {
+        s.background(LinearColor::rgb(1.0, 0.0, 0.0))
+    });
+    ui.set_window_frame(TargetId::MAIN, Some(uwui::host::WindowFrame::new("t")));
+    let (list, _) = ui.frame(TargetId::MAIN);
+    let (image, _) = setup.draw(ui.fonts(), &list);
+    let pixel = |x: u32, y: u32| {
+        let index = ((y * WIDTH + x) * 4) as usize;
+        [0, 1, 2, 3].map(|channel| image.pixels[index + channel])
+    };
+    let shape = ui.window_shape(TargetId::MAIN).expect("a frame");
+    let (left, top) = (shape.margins.left, shape.margins.top);
+    let (right, bottom) = (WIDTH - shape.margins.right, HEIGHT - shape.margins.bottom);
+    // The margins' far corner is transparent; beside the window, its shadow: black, partly
+    // transparent.
+    assert!(pixel(0, 0)[3] < 0.01, "{:?}", pixel(0, 0));
+    let [r, g, b, a] = pixel(left - 3, HEIGHT / 2);
+    assert!(
+        [r, g, b] == [0.0; 3] && a > 0.05 && a < 0.5,
+        "{r} {g} {b} {a}"
+    );
+    // The program's red within the window, opaque, the bar's own above it.
+    assert_eq!(pixel(WIDTH / 2, bottom - 20), [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(pixel(WIDTH / 2, top + 4)[3], 1.0);
+    // The bottom left corner, rounded: beyond its arc, no red, the shadow.
+    let [r, _, _, a] = pixel(left, bottom - 1);
+    assert!(r == 0.0 && a < 1.0, "{r} {a}");
+    assert_eq!(pixel(right - 1, bottom - 13), [1.0, 0.0, 0.0, 1.0]);
+    // Maximized: no margins, the red to the image's edges.
+    let mut maximized = uwui::host::WindowFrame::new("t");
+    maximized.maximized = true;
+    ui.set_window_frame(TargetId::MAIN, Some(maximized));
+    let (list, _) = ui.frame(TargetId::MAIN);
+    let (image, _) = setup.draw(ui.fonts(), &list);
+    let index = (((HEIGHT - 1) * WIDTH) * 4) as usize;
+    assert_eq!(&image.pixels[index..index + 4], &[1.0, 0.0, 0.0, 1.0]);
 }
