@@ -56,7 +56,9 @@ use slime_input::{
 };
 
 use crate::Rect;
+use crate::theme::{Color, Fallback, Length, Token, Tokens};
 use crate::time::EventTime;
+use slime_color::LinearColor;
 
 /// A target of roots, named by the host: a window, a region of its image, a texture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -521,6 +523,11 @@ pub struct WindowFrame {
     /// Whether the platform shows a menu of the window's at a point; else a secondary click on the
     /// bar does nothing.
     pub menu: bool,
+    /// Whether the frame is solid: no margins, no shadow, no rounded corners, its edges a band of
+    /// the window's own pixels. A host makes it solid where the platform cannot show what lies
+    /// behind the window, or on the lowest tier; the user's less transparency makes it solid too
+    /// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
+    pub solid: bool,
 }
 
 impl WindowFrame {
@@ -537,9 +544,95 @@ impl WindowFrame {
             minimize: true,
             maximize: true,
             menu: true,
+            solid: false,
         }
     }
 }
+
+/// The whole logical pixels on each side of a window between its edge and its image's: the
+/// frame's margins, which hold its shadow and the edges that resize it ([`WindowShape`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_structs, reason = "a window has four sides")]
+pub struct Margins {
+    /// Above the window.
+    pub top: u32,
+    /// Below it.
+    pub bottom: u32,
+    /// On its left.
+    pub left: u32,
+    /// On its right.
+    pub right: u32,
+}
+
+/// The shape of a window that uwui's frame draws, which a host gives the platform: the margins
+/// around the window within its image, and the radii of its corners
+/// ([`Ui::window_shape`](crate::tree::Ui::window_shape)). The window's geometry is the image less
+/// the margins; the image is opaque within the window but at its rounded corners.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct WindowShape {
+    /// The margins, none on a side of a maximized or fullscreen window, a tiled side, or a solid
+    /// frame's.
+    pub margins: Margins,
+    /// The radii of the window's corners, in logical pixels: top left, top right, bottom right,
+    /// bottom left; 0 on a corner beside a side without a margin.
+    pub radii: [f32; 4],
+}
+
+impl WindowShape {
+    /// Whether the window's image shows what lies behind it somewhere: in its margins or at its
+    /// rounded corners. A host draws it into a surface with alpha then.
+    pub fn translucent(&self) -> bool {
+        self.margins != Margins::default() || self.radii.iter().any(|&radius| radius > 0.0)
+    }
+}
+
+/// The color that fills a window that uwui's frame draws, opaque: the image is cleared with it. A
+/// token of the frame's ([`WINDOW_TOKENS`]), a near black when the themes lack it.
+pub const WINDOW_BACKGROUND: Token<Color> = Token::new(
+    "window_background",
+    Fallback::Value(LinearColor::rgba(0.008, 0.008, 0.01, 1.0)),
+);
+
+/// The shadow that a window casts into its frame's margins, while it holds the focus; half as dark
+/// while it does not. A token of the frame's, black at a third when the themes lack it.
+pub const WINDOW_SHADOW: Token<Color> = Token::new(
+    "window_shadow",
+    Fallback::Value(LinearColor::rgba(0.0, 0.0, 0.0, 0.33)),
+);
+
+/// How far the window's shadow fades, in logical pixels, as a [`Shadow`](crate::style::Shadow)'s
+/// blur: the margins hold one and a half times as much. A token of the frame's, 16 when the themes
+/// lack it.
+pub const WINDOW_SHADOW_BLUR: Token<Length> =
+    Token::new("window_shadow_blur", Fallback::Value(16.0));
+
+/// How far down the window's shadow lies, in logical pixels. A token of the frame's, 2 when the
+/// themes lack it.
+pub const WINDOW_SHADOW_Y: Token<Length> = Token::new("window_shadow_y", Fallback::Value(2.0));
+
+/// The line of one logical pixel around a window, drawn over its shadow. A token of the frame's,
+/// black at a fifth when the themes lack it.
+pub const WINDOW_OUTLINE: Token<Color> = Token::new(
+    "window_outline",
+    Fallback::Value(LinearColor::rgba(0.0, 0.0, 0.0, 0.2)),
+);
+
+/// The radius of a window's rounded corners, in logical pixels. A token of the frame's, 12 when the
+/// themes lack it.
+pub const WINDOW_RADIUS: Token<Length> = Token::new("window_radius", Fallback::Value(12.0));
+
+/// The tokens of the window's frame, which a host that gives frames declares
+/// ([`Ui::declare_tokens`](crate::tree::Ui::declare_tokens)), so that the themes give them; an
+/// interface that does not declare them draws its frames with their fallbacks.
+pub const WINDOW_TOKENS: Tokens = Tokens::new(&[
+    &WINDOW_BACKGROUND,
+    &WINDOW_SHADOW,
+    &WINDOW_SHADOW_BLUR,
+    &WINDOW_SHADOW_Y,
+    &WINDOW_OUTLINE,
+    &WINDOW_RADIUS,
+]);
 
 /// The sides of a window that touch another window or its display's side, by a tiling of the
 /// compositor's.

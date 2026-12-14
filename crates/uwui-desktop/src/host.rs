@@ -1179,6 +1179,9 @@ fn frame_of(configured: &Configured) -> WindowFrame {
     frame.minimize = configured.allows.minimize;
     frame.maximize = configured.allows.maximize;
     frame.menu = configured.allows.menu;
+    // Solid until the layer gives the window the frame's margins (M6d.7e2b2): the image is the
+    // window's geometry, opaque.
+    frame.solid = true;
     frame
 }
 

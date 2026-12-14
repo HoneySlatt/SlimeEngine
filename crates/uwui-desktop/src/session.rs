@@ -117,6 +117,9 @@ impl<A: App> Session<A> {
             themes,
         } = look;
         let mut ui = Ui::new(fonts);
+        // The frame that uwui draws where the platform draws no bar reads its tokens from the look.
+        ui.declare_tokens(&uwui::host::WINDOW_TOKENS)
+            .expect("the frame's tokens are named apart from the core's roles");
         ui.set_style(&sheets, &themes).map_err(StartError::Look)?;
         ui.set_waker(waker);
         // What the application adds as it starts, a notification, waits from the host's time,

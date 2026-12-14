@@ -28,6 +28,9 @@ color {
     field "#000000"
     shadow "#00000000"
     scrim "#000000CC"
+    window_background $background
+    window_shadow "#00000000"
+    window_outline "#FFFFFF"
 
     text $ink
     muted $ink_muted

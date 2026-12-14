@@ -398,6 +398,14 @@ impl TokenValues {
         }
     }
 
+    /// The value of the length `token`, its fallback's where it was not declared.
+    pub(crate) fn length(&self, token: &Token<Length>) -> f32 {
+        match self.value(&token.erased()) {
+            Resolved::Length(length) => length,
+            _ => unreachable!("a length token's value is a length"),
+        }
+    }
+
     /// The value of `token`, its fallback's where it was not declared.
     pub(crate) fn value(&self, token: &Erased) -> Resolved {
         self.get(token.name, token.kind)

@@ -15,6 +15,10 @@ struct Frame {
     encode: f32,
     // Where the transforms start in the store, in words: past the items.
     transforms: u32,
+    // The window that the items flagged MASKED lie within: its edges, left, top, right, bottom,
+    // and its corners' radii, top left, top right, bottom right, bottom left.
+    window: vec4<f32>,
+    window_radii: vec4<f32>,
 }
 
 // The store: what `Canvas` in `canvas.rs` writes, as words of four 32-bit values, floats as their
@@ -62,6 +66,9 @@ const COVERAGE: u32 = 2u;
 const IMAGE: u32 = 3u;
 // A box filled with its corners' colors, mixed across it by each point's place.
 const GRADIENT: u32 = 4u;
+// The flag, in the kind's last component, of an item kept within the window's rounded corners;
+// `canvas.rs` keeps it within the window's edges by its clip.
+const MASKED: u32 = 1u;
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(1) @binding(0) var image: texture_2d<f32>;
@@ -165,9 +172,20 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         vec2<f32>(0.0),
         vec2<f32>(1.0),
     );
-    let clipped = clip.x * clip.y;
+    var clipped = clip.x * clip.y;
+    let kind = word(index * ITEM_WORDS + KIND);
+    if kind.w == MASKED {
+        // Within the window's rounded corners: the distance to them is worked out in the squares
+        // of its corners alone.
+        let w = frame.window;
+        let r = frame.window_radii;
+        let reach = max(max(r.x, r.y), max(r.z, r.w));
+        if (p.x < w.x + reach || p.x > w.z - reach) && (p.y < w.y + reach || p.y > w.w - reach) {
+            clipped *= coverage(rounded_box(p, w, r));
+        }
+    }
     var color = vec4<f32>(0.0);
-    switch word(index * ITEM_WORDS + KIND).x {
+    switch kind.x {
         case BOX: {
             let shape = field(index, SHAPE);
             let radii = field(index, RADII);

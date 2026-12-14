@@ -1774,6 +1774,8 @@ impl Ui {
         for root in self.roots.clone() {
             self.mark_style_subtree(root);
         }
+        // The frame's tokens give the windows' shapes.
+        self.reshape_frames();
         Ok(())
     }
 
@@ -1826,9 +1828,16 @@ impl Ui {
     ///   what it changed.
     /// - Less motion ends every transition at once, those under way included, as
     ///   `prefers-reduced-motion` asks of a web page.
+    /// - Less transparency makes every window's frame solid, without margins, shadow or rounded
+    ///   corners ([`Ui::window_shape`]), as `prefers-reduced-transparency` asks of a web page.
     pub fn set_preferences(&mut self, preferences: Preferences) {
         let text_changed = preferences.text_size != self.preferences.text_size;
+        let transparency_changed =
+            preferences.reduced_transparency != self.preferences.reduced_transparency;
         self.preferences = preferences;
+        if transparency_changed {
+            self.reshape_frames();
+        }
         if self.preferences.reduced_motion {
             for id in std::mem::take(&mut self.moving) {
                 self.finish_motion(id);
@@ -2155,6 +2164,7 @@ impl Ui {
             }
         }
         let mut list = DisplayList::new();
+        list.set_window(self.window_primitive(t));
         stats.visited += self.gather(t, &mut list);
         self.drew(t);
         stats.animating = self.animating(t) || self.next_frame_due(t).is_some();

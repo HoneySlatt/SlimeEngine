@@ -4,7 +4,9 @@
 //! it; an image is drawn in a color or as it is, and so is a view's target; items are drawn in
 //! their order, few draws for many items; an item that reads an image not given is refused; shapes
 //! drawn at twice the scale keep their place; the canvas's shader is replaced, and a broken one
-//! refused; on a lost device it draws nothing without a panic, and a new renderer draws it again.
+//! refused; on a lost device it draws nothing without a panic, and a new renderer draws it again;
+//! a shadow under an opaque box drawn around it alone, as it showed whole; a window drawn first,
+//! its margins its shadows alone, its corners rounded, what follows kept within it.
 //! Runs on a bare wgpu device of whatever adapter the machine offers (`common/mod.rs`), as a host
 //! that is not the engine opens one.
 
@@ -14,8 +16,8 @@ use common::{Bare, FloatImage, Limits, platform, view};
 use slime_color::LinearColor;
 use uwui_render::Error;
 use uwui_render::canvas::{
-    Canvas, CanvasBox, CanvasGradient, CanvasRenderer, CanvasShadow, CanvasStats, ImageId,
-    ImageKind, ImagePart, ImageQuad, ItemStore, MAX_CANVAS_ITEMS, PixelRect, SHADER,
+    Canvas, CanvasBox, CanvasGradient, CanvasRenderer, CanvasShadow, CanvasStats, CanvasWindow,
+    ImageId, ImageKind, ImagePart, ImageQuad, ItemStore, MAX_CANVAS_ITEMS, PixelRect, SHADER,
 };
 
 const SIZE: u32 = 64;
@@ -129,6 +131,7 @@ fn a_shadow_fades_from_under_its_box_where_its_offset_puts_it() {
         offset: [4.0, 4.0],
         blur: 8.0,
         spread: 0.0,
+        covered: false,
         clip: None,
     });
     let image = setup.draw(&canvas, &[]);
@@ -159,6 +162,7 @@ fn a_shadow_fades_from_under_its_box_where_its_offset_puts_it() {
         offset: [0.0, 0.0],
         blur: 0.0,
         spread: 2.0,
+        covered: false,
         clip: None,
     });
     let image = setup.draw(&sharp, &[]);
@@ -198,6 +202,7 @@ fn a_shadow_is_its_box_blurred_by_a_gaussian_within_a_few_hundredths() {
             offset: [0.0, 0.0],
             blur,
             spread: 0.0,
+            covered: false,
             clip: None,
         });
         let image = setup.draw(&canvas, &[]);
@@ -347,6 +352,7 @@ fn into_an_srgb_target_a_border_s_color_is_encoded_and_a_shadow_keeps_its_shape(
         offset: [0.0, 0.0],
         blur: 0.0,
         spread: 0.0,
+        covered: false,
         clip: None,
     });
     let mut renderer = CanvasRenderer::new(&gpu.device, &gpu.queue, gpu.encoded())
@@ -490,6 +496,7 @@ fn a_clip_cuts_what_lies_outside_it() {
         offset: [0.0, 0.0],
         blur: 0.0,
         spread: 0.0,
+        covered: false,
         clip: Some(PixelRect::new(16.0, 0.0, 16.0, 64.0)),
     });
     let image = setup.draw(&canvas, &[]);
@@ -843,6 +850,7 @@ fn every_kind(count: usize, images: [ImageId; 2]) -> Canvas {
         offset: [3.0, 4.0],
         blur: 8.0,
         spread: 1.0,
+        covered: false,
         color: LinearColor::rgba(0.0, 0.0, 0.0, 0.6),
         clip: None,
     });
@@ -852,6 +860,7 @@ fn every_kind(count: usize, images: [ImageId; 2]) -> Canvas {
         offset: [1.5, 1.5],
         blur: 0.0,
         spread: 0.0,
+        covered: false,
         color: LinearColor::rgba(0.2, 0.0, 0.4, 0.8),
         clip: Some(PixelRect::new(0.0, 0.0, 48.5, 64.0)),
     });
@@ -1022,4 +1031,116 @@ fn a_store_holds_as_many_items_as_its_device_allows() {
     let texture = Bare::on(platform(), Limits::WebGl2);
     let made = CanvasRenderer::new(&texture.device, &texture.queue, FORMAT).expect("made");
     assert_eq!(made.max_items(), 466_033);
+}
+
+#[test]
+fn a_shadow_under_an_opaque_box_is_drawn_around_it_alone_as_it_showed_whole() {
+    let mut setup = Setup::new();
+    let shadow = |covered, rect: PixelRect| CanvasShadow {
+        rect,
+        radii: [6.0, 10.0, 3.0, 0.0],
+        color: LinearColor::rgba(0.0, 0.0, 0.0, 0.8),
+        offset: [2.0, 3.0],
+        blur: 10.0,
+        spread: 1.0,
+        covered,
+        clip: None,
+    };
+    // A box on fractions of pixels, which the ring's hole rounds inwards.
+    let drawn = |setup: &mut Setup, covered| {
+        let rect = PixelRect::new(16.3, 14.6, 30.2, 28.7);
+        let mut canvas = Canvas::new();
+        canvas.draw_box(&CanvasBox {
+            radii: [6.0, 10.0, 3.0, 0.0],
+            fill: GREY,
+            ..shape(PixelRect::new(0.0, 0.0, 64.0, 64.0))
+        });
+        canvas.draw_shadow(&shadow(covered, rect));
+        canvas.draw_box(&CanvasBox {
+            radii: [6.0, 10.0, 3.0, 0.0],
+            ..shape(rect)
+        });
+        (setup.draw(&canvas, &[]), canvas.len())
+    };
+    let (whole, items) = drawn(&mut setup, false);
+    let (ring, ring_items) = drawn(&mut setup, true);
+    // The same image, pixel for pixel, its ring in up to eight items.
+    for (index, (a, b)) in whole.pixels.iter().zip(&ring.pixels).enumerate() {
+        assert!(
+            (a - b).abs() < 1e-3,
+            "pixel {} channel {}: {a} whole, {b} in its ring",
+            index / 4,
+            index % 4
+        );
+    }
+    assert!(
+        ring_items > items && ring_items <= items + 7,
+        "{items} {ring_items}"
+    );
+}
+
+#[test]
+fn a_window_drawn_first_leaves_its_shadows_in_its_margins_and_what_follows_within_it() {
+    let mut setup = Setup::new();
+    let window = PixelRect::new(12.0, 10.0, 40.0, 42.0);
+    let mut canvas = Canvas::new();
+    let cast = CanvasShadow {
+        rect: window,
+        radii: [0.0; 4],
+        color: LinearColor::rgba(0.0, 0.0, 0.0, 0.5),
+        offset: [0.0, 1.0],
+        blur: 6.0,
+        spread: 0.0,
+        covered: true,
+        clip: None,
+    };
+    canvas.draw_window(&CanvasWindow {
+        rect: window,
+        radii: [8.0; 4],
+        background: GREY,
+        shadows: &[cast],
+        bounds: PixelRect::new(0.0, 0.0, 64.0, 64.0),
+    });
+    // A box over the whole target, drawn after the window: within it alone.
+    canvas.draw_box(&CanvasBox {
+        fill: LinearColor::rgba(0.0, 0.0, 1.0, 0.5),
+        ..shape(PixelRect::new(0.0, 0.0, 64.0, 64.0))
+    });
+    // Drawn over a target that holds red: the window's clear replaces it.
+    let target = setup.target("window");
+    let mut red = Canvas::new();
+    red.draw_box(&CanvasBox {
+        fill: RED,
+        ..shape(PixelRect::new(0.0, 0.0, 64.0, 64.0))
+    });
+    setup.draw_into(&red, &[], &target).expect("drawn");
+    let stats = setup.draw_into(&canvas, &[], &target).expect("drawn");
+    let image = setup.gpu.read_floats(&target);
+    // Far in the margins, nothing: transparent, the red cleared, the shadow's tail below a level.
+    for at in [(0, 0), (63, 63), (0, 32), (63, 32)] {
+        let [r, g, b, a] = pixel(&image, at);
+        assert!([r, g, b] == [0.0; 3] && a < 1e-3, "{at:?}: {r} {g} {b} {a}");
+    }
+    // Beside the window, its shadow alone, black and partly transparent, darker below it.
+    let [r, g, b, beside] = pixel(&image, (10, 30));
+    assert!(
+        [r, g, b] == [0.0; 3] && beside > 0.05 && beside < 0.5,
+        "{beside}"
+    );
+    let below = pixel(&image, (30, 53))[3];
+    let above = pixel(&image, (30, 8))[3];
+    assert!(below > above && above > 0.0, "{above} {below}");
+    // Within it, its color under the box drawn after it: half grey, half blue, opaque.
+    let [r, g, b, a] = pixel(&image, (30, 30));
+    let expected = 0.5 * 0.5;
+    assert!(close(r, expected) && close(g, expected) && close(b, expected + 0.5) && close(a, 1.0));
+    // In its top left corner beyond the arc, the shadow, not the window: the box drawn after it
+    // is kept within the corner too.
+    let [r, g, b, corner] = pixel(&image, (12, 10));
+    assert!(
+        [r, g, b] == [0.0; 3] && corner > 0.05 && corner < 0.6,
+        "{corner}"
+    );
+    // One draw replaces, the rest lie over it.
+    assert_eq!(stats.draws, 2, "{stats:?}");
 }
