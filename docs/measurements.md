@@ -5632,6 +5632,39 @@ after failures that [`debt.md`](debt.md) records, and Compositors' run 491930691
 
 Every job stays within its limit of 20 minutes.
 
+## M6d.7e2b2, Wayland gives the frame its margins
+
+How long CI's jobs took for M6d.7e2b2, on GitHub's hosted runners, on 2026-12-14, on `9e2fb9f9`,
+the milestone's last code: CI's runs 49274759048 and 49274759001, the series'.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 21 s |
+| `check (headless)` | 13 min 44 s |
+| `check (windowed)` | 10 min 50 s |
+| `check (game)` | 10 min 28 s |
+| `check (gles)` | 3 min 25 s |
+| `windows (tests)` | 16 min 4 s |
+| `windows (render)` | 6 min 6 s |
+| `windows (game)` | 7 min 52 s |
+| `windows (host)` | 8 min 23 s |
+| `windows-release` | 13 min 27 s |
+| `compositors (sway)` | 15 min 51 s |
+| `compositors (weston)` | 18 min 10 s |
+| `compositors (mutter)` | 15 min 6 s |
+| `compositors (kwin)` | 13 min 34 s |
+| `compositors (x11)` | 18 min 40 s |
+
+Every job stays within its limit of 20 minutes. In `compositors (weston)`, the build took 13 min
+46 s of the 18 min 10 s, against about 7 min at M6d.7e2b1's run, which found more of it in the
+cache; the frame's and the shadow's tests took 4.9 s, two screens taken among them, and the bar's
+12.3 s. Headless Weston now draws with pixman's renderer, which the series' other steps under
+Weston did not slow: the window example's 600 frames took 3.4 s.
+
+What the compositor pays to blend the margins, and the power, are not measured: they need a
+compositor on a real display ([`debt.md`](debt.md)). With its margins, 48 logical pixels across
+and 48 down, the example's image of 720 × 516 holds 17 % more pixels.
+
 ## W1, the host's Windows job made reliable
 
 CI's `windows (host)` on GitHub's hosted runners (image `windows-2025-vs2026` 20261207.335.1 at
