@@ -3887,24 +3887,10 @@ mod tests {
     /// The programs that listen for agents, as the channel finds them, or why none: what a Play
     /// that never started says of its game.
     fn listening() -> String {
-        let found = match slime_channel::find() {
+        match slime_channel::find() {
             Ok(found) => format!("{found:?}"),
             Err(error) => slime_channel::why(&error),
-        };
-        // Whether this process listens where the game would, under the game's name.
-        let program = std::env::current_exe()
-            .ok()
-            .and_then(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
-            .unwrap_or_default();
-        let token = slime_channel::Token::generate().expect("random bits");
-        let here = match slime_channel::Listener::open(token, &program, || {}) {
-            Ok(listener) => format!("this process listens at {}", listener.address()),
-            Err(error) => format!("this process cannot listen: {error:?}"),
-        };
-        format!(
-            "{found}; {here}; XDG_RUNTIME_DIR {:?}",
-            std::env::var_os("XDG_RUNTIME_DIR")
-        )
+        }
     }
 
     /// Frames of `yard` until `done` holds, at most for half a minute.

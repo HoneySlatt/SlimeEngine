@@ -20,7 +20,7 @@ Windows alone: elsewhere, macOS included, a program does not listen and a tool c
 ## Role
 
 - **Where a program listens.** On Linux, a Unix socket named after the program and its process,
-  `my-game-4242.sock`, of mode 0600, in the folder `$XDG_RUNTIME_DIR/uwui-agents`, of mode 0700,
+  `my-game-4242.sock`, the program's name cut to what the folder leaves of a socket's 107 bytes, of mode 0600, in the folder `$XDG_RUNTIME_DIR/uwui-agents`, of mode 0700,
   which the channel makes and uses only while it is the user's alone. A program without
   `XDG_RUNTIME_DIR` does not listen. Beside the socket, its lock, `my-game-4242.lock`, which the
   program holds while it listens and the system lets go as it ends, however it ends: a socket whose

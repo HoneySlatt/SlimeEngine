@@ -13,6 +13,9 @@ use super::{Listening, MOST_LISTENERS, Peer, read_stem, stem};
 /// The folder of the channel's sockets, in the user's runtime folder.
 const FOLDER: &str = "uwui-agents";
 
+/// The most bytes of a Unix socket's path on Linux: `sun_path`'s 108, its last a zero.
+const MOST_PATH: usize = 107;
+
 /// A user, by the number that the system gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct User(u32);
@@ -165,10 +168,24 @@ impl Socket {
     /// a name whose lock another listener of this process holds is passed for the next. A socket
     /// of the same name, left behind by an earlier process of the same number, is removed.
     pub(crate) fn bind(program: &str) -> io::Result<(Self, Place, String)> {
-        let folder = folder()?;
+        Self::bind_in(&folder()?, program)
+    }
+
+    /// Listens as [`Socket::bind`] does, in `folder`, the folder of the channel's sockets.
+    fn bind_in(folder: &Path, program: &str) -> io::Result<(Self, Place, String)> {
+        // The socket's path, `<folder>/<stem>.sock`, within the most that a socket takes.
+        let room = MOST_PATH.saturating_sub(folder.as_os_str().len() + "/.sock".len());
         let (stem, lock) = (0..MOST_LISTENERS)
             .find_map(|instance| {
-                let stem = stem(program, std::process::id(), instance);
+                let Some(stem) = stem(program, std::process::id(), instance, room) else {
+                    return Some(Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!(
+                            "{} is too long for a socket's path, of at most {MOST_PATH} bytes",
+                            folder.display()
+                        ),
+                    )));
+                };
                 take_lock(&folder.join(format!("{stem}.lock")))
                     .transpose()
                     .map(|taken| taken.map(|lock| (stem, lock)))
@@ -379,5 +396,41 @@ mod tests {
             names(&path, &second),
             "a lock taken is on the file that its path names"
         );
+    }
+
+    #[test]
+    fn a_name_is_cut_to_the_room_that_a_long_runtime_folder_leaves() {
+        let runtime = Runtime::new("long");
+        let long = runtime
+            .0
+            .join("a".repeat(78 - runtime.0.as_os_str().len() - 1));
+        DirBuilder::new()
+            .mode(0o700)
+            .create(&long)
+            .expect("a runtime folder");
+        let folder = folder_in(&long).expect("made");
+        let (socket, place, address) =
+            Socket::bind_in(&folder, "a program whose name is long").expect("bound, its name cut");
+        assert!(address.len() <= MOST_PATH, "{address}");
+        let process = std::process::id().to_string();
+        let name = Path::new(&address)
+            .file_name()
+            .expect("a name")
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            name.starts_with('a') && name.ends_with(&format!("-{process}.sock")),
+            "{name}"
+        );
+        drop((socket, place));
+        // A folder that leaves no room for a name refuses, saying why.
+        let deeper = long.join("b".repeat(20));
+        DirBuilder::new()
+            .mode(0o700)
+            .create(&deeper)
+            .expect("a runtime folder");
+        let folder = folder_in(&deeper).expect("made");
+        let refused = Socket::bind_in(&folder, "game").err().expect("no room");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidInput, "{refused}");
     }
 }

@@ -39,18 +39,25 @@ pub(crate) struct Listening {
     pub(crate) process: u32,
 }
 
-/// The most bytes of a program's name in its socket's or its pipe's name: a Unix socket's path
-/// holds at most 107 bytes on Linux, of which the user's runtime folder takes 20 or so.
+/// The most bytes of a program's name in its socket's or its pipe's name, fewer where a Unix
+/// socket's path, at most 107 bytes on Linux, leaves less room after the user's runtime folder.
 const MOST_NAME: usize = 40;
 
 /// How many listeners a process may open at once, each at a name of its own.
 pub(crate) const MOST_LISTENERS: u32 = 64;
 
-/// The name of the socket or the pipe of `program`, of the process `process`: the program's name,
-/// each character but an ASCII letter, a digit, `.` or `_` written `-`, cut to 40 bytes, then
-/// `-` and the process's number: `my-game-4242`; then, for the process's listener after its
-/// first, numbered `instance` from 1, `.` and that number: `my-game-4242.1`.
-pub(crate) fn stem(program: &str, process: u32, instance: u32) -> String {
+/// The name of the socket or the pipe of `program`, of the process `process`, of at most `room`
+/// bytes: the program's name, each character but an ASCII letter, a digit, `.` or `_` written
+/// `-`, cut to 40 bytes or to what `room` leaves, then `-` and the process's number:
+/// `my-game-4242`; then, for the process's listener after its first, numbered `instance` from 1,
+/// `.` and that number: `my-game-4242.1`. None when `room` leaves no byte for the name.
+pub(crate) fn stem(program: &str, process: u32, instance: u32, room: usize) -> Option<String> {
+    let tail = if instance == 0 {
+        format!("-{process}")
+    } else {
+        format!("-{process}.{instance}")
+    };
+    let most = room.checked_sub(tail.len()).filter(|&most| most > 0)?;
     let mut name: String = program
         .chars()
         .map(|c| {
@@ -60,16 +67,12 @@ pub(crate) fn stem(program: &str, process: u32, instance: u32) -> String {
                 '-'
             }
         })
-        .take(MOST_NAME)
+        .take(MOST_NAME.min(most))
         .collect();
     if name.is_empty() {
-        name.push_str("program");
+        name.push_str(&"program"[..most.min(7)]);
     }
-    if instance == 0 {
-        format!("{name}-{process}")
-    } else {
-        format!("{name}-{process}.{instance}")
-    }
+    Some(name + &tail)
 }
 
 /// The program's name and its process's number that `stem` wrote, if it reads so.
@@ -87,11 +90,23 @@ mod tests {
 
     #[test]
     fn a_name_is_the_program_s_written_plainly_then_its_process() {
-        assert_eq!(stem("my game", 4242, 0), "my-game-4242");
-        assert_eq!(stem("my game", 4242, 3), "my-game-4242.3");
-        assert_eq!(stem("the tests' game/2", 7, 0), "the-tests--game-2-7");
-        assert_eq!(stem("", 1, 0), "program-1");
-        assert_eq!(stem(&"é".repeat(60), 1, 0).len(), MOST_NAME + 2);
+        let any = usize::MAX;
+        assert_eq!(stem("my game", 4242, 0, any).unwrap(), "my-game-4242");
+        assert_eq!(stem("my game", 4242, 3, any).unwrap(), "my-game-4242.3");
+        assert_eq!(
+            stem("the tests' game/2", 7, 0, any).unwrap(),
+            "the-tests--game-2-7"
+        );
+        assert_eq!(stem("", 1, 0, any).unwrap(), "program-1");
+        assert_eq!(
+            stem(&"é".repeat(60), 1, 0, any).unwrap().len(),
+            MOST_NAME + 2
+        );
+        // Cut to the room that a socket's path leaves.
+        assert_eq!(stem("my game", 4242, 0, 7).unwrap(), "my-4242");
+        assert_eq!(stem("my game", 4242, 1, 8).unwrap(), "m-4242.1");
+        assert_eq!(stem("", 4242, 0, 6).unwrap(), "p-4242");
+        assert_eq!(stem("my game", 4242, 0, 5), None);
         assert_eq!(
             read_stem("my-game-4242"),
             Some(("my-game".to_owned(), 4242))

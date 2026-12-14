@@ -488,7 +488,10 @@ impl Socket {
         let mut descriptor = Descriptor::for_user(&user)?;
         let mut connected = event()?;
         for instance in 0..MOST_LISTENERS {
-            let address = format!("{prefix}{}", stem(program, std::process::id(), instance));
+            let Some(stem) = stem(program, std::process::id(), instance, usize::MAX) else {
+                break;
+            };
+            let address = format!("{prefix}{stem}");
             let socket = Self {
                 name: wide(&address),
                 descriptor,
