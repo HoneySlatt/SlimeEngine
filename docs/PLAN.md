@@ -1,6 +1,6 @@
 # Plan
 
-This file holds the current stage's status, the milestone in progress and how it is checked, and
+This file holds the current stage's status, the milestone in progress, and
 the checks by hand that wait for the owner; [`glossary.md`](glossary.md) defines a *stage* and a
 *milestone*.
 
@@ -21,8 +21,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 - Two tracks at most, the owner's choice of 2026-11-11, each milestone in its own session:
   - Track A, uwui's core, in the main checkout: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
-    done to M6d.9a3a2c1; next,
-    [M6d.9a3a2c2](stage-6d.md#m6d9a3a2c2--attaching-end-to-end);
+    done to M6d.9a3a2c2a; next,
+    [M6d.9a3a2c2b](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, in a worktree: done to
     [M6d.7e2c1](stage-6d.md#m6d7e2c1--windows-frame-around-uwuis-bar); next, once the Windows
@@ -46,8 +46,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.7a1 to M6d.7e2c1 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
 | [M6d.7c3b to M6d.7e2c2 — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
-| [M6d.9a1a to M6d.9a3a2c1 — The wire, library, engine, families, waits, secrets, Yuna, transport, consent](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
-| [M6d.9a3a2c2 to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a2c2--attaching-end-to-end) | Planned |
+| [M6d.9a1a to M6d.9a3a2c2a — The wire, library, engine, families, waits, secrets, Yuna, transport, attaching](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
+| [M6d.9a3a2c2b to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents) | Planned |
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
 | [E1 — The element's contract](stage-6d.md#e1--the-elements-contract) | Planned |
@@ -131,13 +131,12 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   floated, moved and sized by its bar and its corner, closed and opened again where it was, on
   Linux and in the Windows virtual machine.
 - **A hidden game at rest** (M6c.Q2c): *Hunna Wood* minimized in the Windows virtual machine,
-  drawing nothing and waking not at all, and drawing again once shown.
+  drawing nothing, never waking, drawing again once shown.
 - **G20, in the Windows virtual machine.** A source asset whose `.meta` differs from its own name
   by case only, cooked twice: whether its ID changes, and whether `slime-cook watch`
   cooks it again without end (see [Left by the audit of 0.4](debt.md#left-by-the-audit-of-04)).
 - **The build for shipping on Windows** (C1): `cargo build --profile shipping -p hunnawood
-  --no-default-features` in the Windows virtual machine, then the game run with `--new --save
-  <a file of its own>`.
+  --no-default-features` in the Windows virtual machine, then the game run.
 - **Shortcuts on macOS** (M6d.3c1): the editor's menus and sheet of shortcuts in the macOS virtual
   machine, `⇧⌘Z` and Apple's symbols; ⌘C, ⌘V and ⌘Z, Option and the arrows, and Option typing a
   character, in a field; Blender's `Alt+A`, whose logical key Option changes; Option alone, which
@@ -185,6 +184,8 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   [M6d.7c1 to M6d.7c4](stage-6d.md#m6d7c1--windows-window-frames-and-pointer)'s, in their cards;
   [M6d.7e1b](stage-6d.md#m6d7e1b--several-windows-on-windows)'s and
   [M6d.7e2c1](stage-6d.md#m6d7e2c1--windows-frame-around-uwuis-bar)'s, in their cards.
+- **Attaching** (M6d.9a3a2c2a): the `interface` example, `UWUI_AGENTS=listen`, in the Windows
+  virtual machine: `attach_program`, the prompt clicked, *Detach*.
 - **A secret field heard** (M6d.9a3a1): the `interface` example's, by Orca and by Narrator in the
   Windows virtual machine: a password, nothing spelled.
 - **The interface's waits** (M6d.9a2c4b): in the Windows virtual machine, `wait_for_elements`
@@ -195,4 +196,4 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 
 ## Known debt
 
-The open known debt, 241 items, is in [`debt.md`](debt.md).
+The open known debt, 242 items, is in [`debt.md`](debt.md).

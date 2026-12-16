@@ -18,7 +18,8 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use slime_channel::{
-    ANNOUNCEMENT, Edit, EntitySummary, Incoming, Listener, Reply, Request, TOKEN_ENV_VAR, Token,
+    ANNOUNCEMENT, Door, Edit, EntitySummary, Grants, Incoming, Listener, Reply, Request,
+    TOKEN_ENV_VAR, Token,
 };
 
 /// How many entities a page of `world/entities` gives.
@@ -111,9 +112,15 @@ pub fn stay_silent_if_started() -> bool {
 fn play() -> Reply {
     let token = Token::generate().expect("a token");
     let (wake, woken) = mpsc::channel();
-    let listener = Listener::open(token.clone(), "the tests' played game", move || {
-        let _ = wake.send(());
-    })
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "the tests' played game",
+        move || {
+            let _ = wake.send(());
+        },
+    )
     .expect("it listens");
     let played = Reply::Played {
         address: listener.address().to_string(),
@@ -153,9 +160,15 @@ pub fn run_if_started() -> bool {
     };
     let token: Token = token.parse().expect("a token");
     let (wake, woken) = mpsc::channel();
-    let listener = Listener::open(token, "the tests' program", move || {
-        let _ = wake.send(());
-    })
+    let listener = Listener::open(
+        Some(token),
+        Door::closed(),
+        Grants::for_the_run(),
+        "the tests' program",
+        move || {
+            let _ = wake.send(());
+        },
+    )
     .expect("it listens");
     println!("{ANNOUNCEMENT}{}", listener.address());
     // The server holds the program's input: it ends once the server does.

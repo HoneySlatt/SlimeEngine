@@ -174,8 +174,11 @@ in git.
   in five on the same day
   ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
   done, [M6d.9a3a2a](#m6d9a3a2a--the-windowed-checks-in-yuna) and
-  [M6d.9a3a2b](#m6d9a3a2b--the-channels-transport-in-uwui), on 2026-12-14; next,
-  [M6d.9a3a2c1](#m6d9a3a2c1--consent-in-the-core) to
+  [M6d.9a3a2b](#m6d9a3a2b--the-channels-transport-in-uwui), on 2026-12-14, then
+  [M6d.9a3a2c1](#m6d9a3a2c1--consent-in-the-core) and, cut in two on the same day
+  ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)),
+  [M6d.9a3a2c2a](#m6d9a3a2c2a--attaching-to-the-engines-programs); next,
+  [M6d.9a3a2c2b](#m6d9a3a2c2b--uwuis-desktop-host-serves-agents) and
   [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then
   [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
@@ -4453,18 +4456,87 @@ M6d.9a3a2, "Attaching, and the person's consent", is cut in five, its questions 
   - Left for later ([`debt.md`](debt.md)): what a host captures or injects, a sign of the half
     second, and a wait's cost while the mark shows, with M6d.9a3a2c2.
 
-### M6d.9a3a2c2 — Attaching, end to end
+### M6d.9a3a2c2a — Attaching to the engine's programs
 
-- **Goal.** An agent attaches to a program already running, as the person consents.
-- **Crates.** `uwui-channel`, `uwui-desktop`, `slime-app`, `slime-editor`, `slime-mcp`.
-- **Delivers.** Listening turned on by `UWUI_AGENTS=listen` or the program's command; grants kept;
-  `uwui-desktop` serving the interface's family, its waits kept, captures refused; the prompt and
-  the mark in both hosts, the played game's mark; `slime-mcp` listing programs and attaching,
-  reconnecting by itself only to what it started.
-- **Done when.** A named agent attaches to the example already running in a headless Yuna, after a
-  click on *Allow this time*, and drives it; one without consent is refused; an attached agent's
-  `Accept` leaves the prompt as it is; a grant lets an agent in again in a new run; a click
-  injected on Windows' CI answers too; CI is green.
+M6d.9a3a2c2, "Attaching, end to end", is cut in two
+([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
+
+- **Goal.** An agent attaches to an engine's program already running, as the person consents.
+- **Crates.** `uwui`, `uwui-agent`, `uwui-channel`, `slime-channel`, `slime-app`, `slime-editor`,
+  `slime-mcp`.
+- **Delivers.** Listening turned on by `UWUI_AGENTS=listen` or the program's command; the door
+  that asks, one prompt at a time within the listener's bounds; grants kept, hashed; the prompt
+  and the mark in the engine's host, the person's actions the host's, the half second shown; an
+  agent's keys and captures refused while the prompt shows; the played game's mark; the editor's
+  operation; `slime-mcp` listing programs and attaching, reconnecting by itself only to what it
+  started.
+- **Done when.** A named agent attaches to the `interface` example already running in a headless
+  Yuna, after the person's *Allow this time*, by the keys through Yuna's seat (the owner's choice
+  of 2026-12-14: no test can place the prompt's buttons, which no agent reads), and drives it; one without consent is refused; an
+  attached agent's `Accept` leaves the prompt as it is; a grant lets an agent in again in a new
+  run; CI is green.
+- **Measured.** `interface/wait` with the mark shown, against without.
+- **Result.** Done on 2026-12-14, once CI is green ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)):
+  - `uwui-channel`'s listener takes an optional token, a door and the person's grants: a hello
+    without the token or a grant waits, keeping its place among those that wait and those served,
+    while the program asks the person about the oldest (`Listener::asked`), one at a time; the
+    person allows it this time or always (`Listener::allow`), or refuses it for the run
+    (`Listener::refuse`), its other hellos that wait with it; a hello whose tool leaves takes its
+    question away; a detach stops the agent's requests at once. *Always* draws a grant,
+    which the program keeps hashed by BLAKE3 with the executable that the system named, in a KDL
+    document of its state (`Grants`), and the tool whole (`Keys`). `Listener::attached` names the
+    agents for the mark, but the tool that started the program driving it for the person;
+    `detach` and `forget` are the mark's. A grant lets no agent in while the program shows no
+    mark (`Listener::set_marked`): its hello waits, and is welcomed once the mark shows. Each
+    change of the grants reads their document again under its lock, so that two runs never undo
+    each other's. `Client::attach` attaches with a grant or none.
+  - The engine's host listens as `UWUI_AGENTS=listen` or `Context::listen_for_agents` asks, the
+    editor's `file.listen_for_agents` among them; it shows the prompt and the mark on the
+    presentation's interface, gives the listener the person's answers, which uwui keeps from the
+    program (`Ui::take_person_actions`), asks for the person's attention, and refuses an agent's
+    keys and captures while the prompt shows. A run without a window asks no one. The prompt's
+    buttons go *Refuse*, *Allow this time*, *Always allow this agent*, disabled during its half
+    second, `Ui::next_frame_due` asking for the frame that enables them; *Always* is offered only
+    where the system names the executable. No agent runs the editor's operation that listens.
+  - `slime-mcp`'s `list_programs` and `attach_program`; `stop_game` detaches; the server never
+    attaches again by itself, and keeps its agents' grants.
+  - Tested: the listener's asks, answers, grants, refusals for the run, one question at a time, a
+    tool that leaves, the bounds, the mark's list; the grants' documents, their hash, executable,
+    later version and bounds, two runs sharing them; the engine's prompt and mark answered through
+    the host's events, an agent's key, capture and `Accept` refused meanwhile; the run without a
+    window, and a grant held until the mark shows; listening turned on while the program runs;
+    `launch` keeping listening from the program it starts; the editor's operation refused to
+    agents. The card, by
+    `slime-mcp`'s `attach` test in a headless Yuna: the person allows an agent, refuses a second
+    while the first one's `accept` leaves the prompt as it is, and grants the first always, which
+    lets it in again once the example runs again; once the example ends, the server attaches to
+    nothing by itself. The person answers there by the seat's keys ([`debt.md`](debt.md)).
+  - The closing review found the ADRs' index without ADR-0333, a detach that let the agent's
+    queued requests run, a forgotten grant written back by another run, a granted agent let in
+    unmarked before the first frame or without an interface, the editor's listening open to
+    agents, and tests missing for six protections. All fixed; a check of the fixes found a
+    listener that welcomed grants before its host said that its mark showed, a waiting grant let
+    in after listening was turned off, and tests that failed only by hanging, fixed in turn
+    (`.delegation/m6d9a3a2c2a-review-1/`, `.delegation/m6d9a3a2c2a-review-1-check/`).
+  - Measured ([`measurements.md`](measurements.md#m6d9a3a2c2a-attaching-to-the-engines-programs)):
+    a wait's check after a scroll, 16 elements read, costs 3.1 µs with the mark shown, 2.9 µs
+    without; after a pointer's move, the same.
+  - Left for later ([`debt.md`](debt.md)): the mark in a capture of the engine's whole window,
+    uwui's desktop host and a click through a compositor, at M6d.9a3a2c2b; a cancelled
+    `attach_program` whose prompt stays up, and `uwui-channel`'s own writer and reader of
+    versions, at uwui's first stage.
+
+### M6d.9a3a2c2b — uwui's desktop host serves agents
+
+- **Goal.** A program on uwui alone serves agents, as the person consents.
+- **Crates.** `uwui`, `uwui-desktop`, `slime-app`.
+- **Delivers.** `uwui-desktop` serving the interface's family through `uwui-channel`, behind its
+  feature `agents`, its waits kept, captures refused; the prompt and the mark in its look; the
+  `application` example's button that turns listening on; the person's roots drawn in a pass of
+  their own in both hosts, after the image that an agent captures.
+- **Done when.** An agent attaches to the `application` example after a person's click, in a
+  headless Yuna, and a click injected on Windows' CI answers too; a capture of the engine's window
+  leaves the mark out; CI is green.
 
 ### M6d.9a3a2d — The author kept
 

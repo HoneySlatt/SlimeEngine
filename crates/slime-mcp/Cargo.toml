@@ -14,6 +14,8 @@ workspace = true
 rmcp.workspace = true
 serde.workspace = true
 slime-channel.workspace = true
+# Where the server keeps the grants that people gave its agents (ADR-0333).
+slime-files.workspace = true
 tokio.workspace = true
 # uwui's MCP library, on which the server stands: the interface's tools, a page of a list, a
 # program's faults as tools' errors (ADR-0269).
@@ -44,6 +46,13 @@ harness = false
 # cooked assets: `scripts/check.sh` runs it in a headless Yuna too (ADR-0143).
 [[test]]
 name = "interface"
+test = false
+harness = false
+
+# Agents attach to the `interface` example already running, as its person consents by the keys
+# through a headless Yuna's seat: `scripts/check.sh windowed` runs it.
+[[test]]
+name = "attach"
 test = false
 harness = false
 

@@ -70,7 +70,14 @@ fn first(address: &Address, line: &[u8]) -> FromProgram {
 #[test]
 fn a_connection_without_the_token_or_of_another_core_is_refused_with_a_reason() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let address = listener.address();
     let refused = |answer: FromProgram, why: &str| match answer {
         FromProgram::Refused(reason) => assert!(reason.contains(why), "{reason}"),
@@ -105,7 +112,14 @@ fn a_connection_without_the_token_or_of_another_core_is_refused_with_a_reason() 
 #[test]
 fn a_family_of_another_version_is_refused_alone_and_the_rest_served() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let mut families = Test::families();
     for family in &mut families {
         if family.name == "editing" {
@@ -155,7 +169,14 @@ fn a_family_of_another_version_is_refused_alone_and_the_rest_served() {
 #[test]
 fn the_program_answers_a_family_not_served_or_parameters_that_do_not_read_and_serves_on() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let mut stream = connect(listener.address());
     let mut session = ToolSession::new();
     let mut speaking = hello(&token);
@@ -206,7 +227,14 @@ fn the_program_answers_a_family_not_served_or_parameters_that_do_not_read_and_se
 #[test]
 fn connections_that_send_no_hello_are_bounded_in_number_and_in_time() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let silent: Vec<Stream> = (0..MAX_WAITING)
         .map(|_| connect(listener.address()))
         .collect();
@@ -241,7 +269,14 @@ fn connections_that_send_no_hello_are_bounded_in_number_and_in_time() {
 #[test]
 fn a_request_is_answered_in_well_under_the_delay_of_an_acknowledgement() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let client =
         Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
     let stop = Arc::new(AtomicBool::new(false));
@@ -285,7 +320,14 @@ fn a_request_is_answered_in_well_under_the_delay_of_an_acknowledgement() {
 #[test]
 fn the_interface_s_requests_and_replies_cross_as_its_family_s() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let client =
         Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
     let capture = Request::Interface {
@@ -418,7 +460,14 @@ fn a_page_is_within_the_line_that_its_tool_reads() {
 #[test]
 fn a_request_to_a_program_that_stopped_is_answered_so() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let client =
         Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
     drop(listener);
@@ -429,7 +478,14 @@ fn a_request_to_a_program_that_stopped_is_answered_so() {
 #[test]
 fn a_second_hello_is_no_request() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let mut stream = connect(listener.address());
     let mut session = ToolSession::new();
     stream
@@ -464,7 +520,14 @@ fn a_second_hello_is_no_request() {
 #[test]
 fn a_request_line_too_long_closes_the_connection_with_the_reason() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let mut stream = connect(listener.address());
     let mut session = ToolSession::new();
     stream
@@ -500,7 +563,14 @@ fn a_request_line_too_long_closes_the_connection_with_the_reason() {
 #[test]
 fn a_first_line_past_the_hello_s_limit_is_refused() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let mut stream = connect(listener.address());
     // The hello's limit, 4 KiB, which the listener's documentation promises, and one more.
     let _ = stream.write_all(&[b' '; 4 * 1024 + 1]);
@@ -518,7 +588,14 @@ fn a_first_line_past_the_hello_s_limit_is_refused() {
 #[test]
 fn a_request_past_the_hello_s_limit_and_a_long_answer_are_served() {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     let client =
         Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
     let report = "r".repeat(256 * 1024);
@@ -569,7 +646,14 @@ fn eventually(what: &str, holds: impl Fn() -> bool) {
 
 fn opened() -> (Listener, Token) {
     let token = Token::generate().expect("random bits");
-    let listener = Listener::open(token.clone(), "test", || {}).expect("a port");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
     (listener, token)
 }
 
@@ -948,9 +1032,15 @@ fn past_the_program_s_bound_only_connections_with_nothing_unwritten_are_served()
     let wakes = Arc::new(AtomicUsize::new(0));
     let listener = {
         let wakes = Arc::clone(&wakes);
-        Listener::open(token.clone(), "test", move || {
-            wakes.fetch_add(1, Ordering::Relaxed);
-        })
+        Listener::open(
+            Some(token.clone()),
+            Door::closed(),
+            Grants::for_the_run(),
+            "test",
+            move || {
+                wakes.fetch_add(1, Ordering::Relaxed);
+            },
+        )
         .expect("a port")
     };
     // Seven connections with fifteen answers of 4 MiB each, one image shared: 420 MiB, past
@@ -1105,22 +1195,33 @@ fn a_request_and_its_cancel_wake_the_program_and_an_answer_after_a_close_is_drop
     let wakes = Arc::new(AtomicUsize::new(0));
     let listener = {
         let wakes = Arc::clone(&wakes);
-        Listener::open(token.clone(), "test", move || {
-            wakes.fetch_add(1, Ordering::Relaxed);
-        })
+        Listener::open(
+            Some(token.clone()),
+            Door::closed(),
+            Grants::for_the_run(),
+            "test",
+            move || {
+                wakes.fetch_add(1, Ordering::Relaxed);
+            },
+        )
         .expect("a port")
     };
     let client =
         Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    assert_eq!(
+        wakes.load(Ordering::Relaxed),
+        1,
+        "the welcome woke the program, for its mark, before the tool read it"
+    );
     let pending = client.send(&Request::Pause).expect("sent");
     eventually("the request woke the program", || {
-        wakes.load(Ordering::Relaxed) == 1
+        wakes.load(Ordering::Relaxed) == 2
     });
     let held = taken(&listener);
     pending.cancel();
-    eventually("the cancel woke it", || wakes.load(Ordering::Relaxed) == 2);
+    eventually("the cancel woke it", || wakes.load(Ordering::Relaxed) == 3);
     drop(client);
-    eventually("the close woke it", || wakes.load(Ordering::Relaxed) == 3);
+    eventually("the close woke it", || wakes.load(Ordering::Relaxed) == 4);
     let connection = Arc::clone(&held.connection);
     held.answer(Reply::Done);
     assert!(
@@ -1959,7 +2060,15 @@ fn an_event_behind_a_capture() {
 fn a_peer_of_another_user_is_closed_before_its_hello() {
     let token = Token::generate().expect("random bits");
     let user = crate::sys::user().expect("this process's user");
-    let listener = Listener::open_for(user.other(), token.clone(), "test", || {}).expect("bound");
+    let listener = Listener::open_for(
+        user.other(),
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("bound");
     let mut stream = connect(listener.address());
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
@@ -1985,7 +2094,7 @@ fn a_tool_refuses_a_program_of_another_user_before_its_hello() {
     let refused = Client::connect_for(
         &user.other(),
         listener.address(),
-        &token,
+        &token.to_string(),
         &agent(),
         &client(),
         Test::families(),
@@ -2003,8 +2112,22 @@ fn a_tool_refuses_a_program_of_another_user_before_its_hello() {
 #[test]
 fn a_process_s_listeners_of_one_name_each_listen_at_their_own() {
     let token = Token::generate().expect("random bits");
-    let first = Listener::open(token.clone(), "twice", || {}).expect("bound");
-    let second = Listener::open(token.clone(), "twice", || {}).expect("bound");
+    let first = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "twice",
+        || {},
+    )
+    .expect("bound");
+    let second = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "twice",
+        || {},
+    )
+    .expect("bound");
     assert_ne!(first.address(), second.address());
     for listener in [&first, &second] {
         let client =
@@ -2023,4 +2146,375 @@ fn a_listener_dropped_takes_no_more_connections() {
     eventually("the listener's name is gone", || {
         Client::connect(&address, &token, &agent(), &client()).is_err()
     });
+}
+
+/// A listener whose door asks the person, started by no tool, its grants kept for the run.
+fn asking() -> Listener {
+    let listener =
+        Listener::open(None, Door::asking(), Grants::for_the_run(), "test", || {}).expect("a port");
+    // As a host whose interface shows the mark.
+    listener.set_marked(true);
+    listener
+}
+
+/// The end of `attach`, within ten seconds: a test whose protection is gone fails at once rather
+/// than at the tool's ten minutes.
+fn ended<T>(attach: thread::JoinHandle<T>) -> T {
+    eventually("the attach ended", || attach.is_finished());
+    attach.join().expect("joined")
+}
+
+/// Attaches `agent` to `listener` on a thread of its own, with `grant`: the person's answer comes
+/// meanwhile.
+fn attaching(
+    listener: &Listener,
+    agent: &str,
+    grant: Option<Token>,
+) -> thread::JoinHandle<Result<(Client, Option<Token>), ChannelError>> {
+    let (address, agent) = (listener.address().clone(), Named::new(agent, "1"));
+    thread::spawn(move || Client::attach(&address, grant.as_ref(), &agent, &client(), |_| {}))
+}
+
+/// The agent that the listener asks about, once one asks.
+fn asked(listener: &Listener) -> Agent {
+    eventually("a hello asks the person", || listener.asked().is_some());
+    listener.asked().expect("asked")
+}
+
+/// A hello without a token waits while the person is asked, named as it names itself and its
+/// executable as the system does; allowed this time, it is welcomed without a grant, served, marked
+/// and detached by the person.
+#[test]
+fn a_hello_without_a_token_waits_for_the_person_s_answer() {
+    let listener = asking();
+    let attach = attaching(&listener, "an agent", None);
+    let agent = asked(&listener);
+    assert_eq!(agent.agent.name, "an agent");
+    assert_eq!(agent.client, client());
+    let own = std::env::current_exe()
+        .expect("the tests' executable")
+        .to_string_lossy()
+        .into_owned();
+    if cfg!(any(target_os = "linux", windows)) {
+        assert_eq!(agent.executable.as_deref(), Some(own.as_str()));
+    }
+    assert!(listener.attached().is_empty(), "not attached while asked");
+    let before = listener.attachments();
+    assert!(listener.allow(agent.session, false));
+    assert!(!listener.allow(agent.session, false), "answered once");
+    let (connection, grant) = attach.join().expect("joined").expect("welcomed");
+    assert!(grant.is_none(), "allowed this time");
+    assert!(listener.asked().is_none());
+    assert_ne!(listener.attachments(), before);
+    assert_eq!(
+        listener.attached(),
+        [Attachment {
+            agent: agent.clone(),
+            granted: false
+        }]
+    );
+    let pending = connection.send(&Request::State).expect("sent");
+    let incoming = taken(&listener);
+    assert_eq!(incoming.session(), agent.session);
+    incoming.answer(Reply::Done);
+    assert!(matches!(pending.wait(), Ok((Reply::Done, _))));
+    assert!(listener.detach(agent.session));
+    eventually("detached", || connection.is_broken());
+    eventually("no longer marked", || listener.attached().is_empty());
+}
+
+/// *Always* gives the tool a grant that lets the agent in again without a prompt, from its
+/// executable; forgotten from the mark, the grant lets it in no more, and the person is asked.
+#[test]
+fn a_grant_lets_an_agent_in_again_until_the_person_forgets_it() {
+    let listener = asking();
+    let attach = attaching(&listener, "an agent", None);
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, true));
+    let (first, grant) = attach.join().expect("joined").expect("welcomed");
+    let grant = grant.expect("a grant");
+    drop(first);
+    eventually("detached", || listener.attached().is_empty());
+    let (again, none) = attaching(&listener, "an agent", Some(grant.clone()))
+        .join()
+        .expect("joined")
+        .expect("welcomed by the grant");
+    assert!(none.is_none(), "no new grant");
+    assert!(listener.asked().is_none(), "nothing asked");
+    let marked = listener.attached();
+    assert_eq!(marked.len(), 1);
+    assert!(marked[0].granted, "the mark offers to forget it");
+    assert!(listener.forget(marked[0].agent.session));
+    eventually("detached", || again.is_broken());
+    let attach = attaching(&listener, "an agent", Some(grant));
+    let agent = asked(&listener);
+    assert!(listener.refuse(agent.session));
+    assert!(matches!(
+        attach.join().expect("joined"),
+        Err(ChannelError::Refused(_))
+    ));
+}
+
+/// A refusal refuses that agent and client for the run without asking again; another agent is
+/// asked; the person is asked about one hello at a time, the oldest first, and a hello whose tool
+/// leaves takes its question away.
+#[test]
+fn refusals_are_kept_for_the_run_and_hellos_asked_one_at_a_time() {
+    let listener = asking();
+    let first = attaching(&listener, "first", None);
+    let asked_first = asked(&listener);
+    let second = attaching(&listener, "second", None);
+    eventually("both wait", || locked(&listener.shared.asks).len() == 2);
+    assert_eq!(
+        listener.asked(),
+        Some(asked_first.clone()),
+        "the oldest first"
+    );
+    assert!(listener.refuse(asked_first.session));
+    let refused = first.join().expect("joined");
+    assert!(
+        matches!(&refused, Err(ChannelError::Refused(reason)) if reason.contains("refused")),
+        "{:?}",
+        refused.err()
+    );
+    let asked_second = asked(&listener);
+    assert_eq!(asked_second.agent.name, "second");
+    let again = attaching(&listener, "first", None).join().expect("joined");
+    assert!(
+        matches!(&again, Err(ChannelError::Refused(reason)) if reason.contains("rest of the program's run")),
+        "{:?}",
+        again.err()
+    );
+    // A raw hello that leaves while asked takes its question away.
+    let mut leaving = connect(listener.address());
+    let line = ToolSession::new()
+        .hello(&Hello {
+            agent: Named::new("leaving", "1"),
+            secret: String::new(),
+            ..hello(&Token::generate().expect("random bits"))
+        })
+        .expect("written");
+    leaving.write_all(&line).expect("sent");
+    eventually("two wait", || locked(&listener.shared.asks).len() == 2);
+    leaving.shutdown();
+    drop(leaving);
+    eventually("the one that left is asked no more", || {
+        locked(&listener.shared.asks).len() == 1
+    });
+    assert!(listener.allow(asked_second.session, false));
+    assert!(second.join().expect("joined").is_ok());
+}
+
+/// A door that asks no one refuses a hello without the token, and welcomes the token; one that
+/// asks welcomes the token too; turned off, it refuses the hellos that come, and the agents
+/// attached stay.
+#[test]
+fn the_door_asks_only_where_the_person_turned_listening_on() {
+    let (listener, token) = opened();
+    let refused = attaching(&listener, "an agent", None)
+        .join()
+        .expect("joined");
+    assert!(
+        matches!(&refused, Err(ChannelError::Refused(reason)) if reason.contains("listens to no one")),
+        "{:?}",
+        refused.err()
+    );
+    assert!(!listener.asks());
+    listener.set_asks(true);
+    let attach = attaching(&listener, "an agent", None);
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, false));
+    let (attached, _) = attach.join().expect("joined").expect("welcomed");
+    let by_token = Client::connect(
+        listener.address(),
+        &token,
+        &agent_named("a tool"),
+        &client(),
+    )
+    .expect("the token welcomed");
+    listener.set_asks(false);
+    let refused = attaching(&listener, "another", None)
+        .join()
+        .expect("joined");
+    assert!(matches!(refused, Err(ChannelError::Refused(_))));
+    assert_eq!(listener.attached().len(), 2, "the agents attached stay");
+    drop((attached, by_token));
+}
+
+fn agent_named(name: &str) -> Named {
+    Named::new(name, "1")
+}
+
+/// The mark leaves out the tool that started the program when it drives it for the person, its
+/// agent and client of one name, and names every other agent that the token let in.
+#[test]
+fn the_mark_leaves_out_the_tool_that_drives_the_program_for_the_person() {
+    let (listener, token) = opened();
+    let editor = Named::new("an editor", "1");
+    let own = Client::connect(listener.address(), &token, &editor, &editor).expect("welcomed");
+    let mcp = Client::connect(
+        listener.address(),
+        &token,
+        &agent_named("claude"),
+        &client(),
+    )
+    .expect("welcomed");
+    eventually("both attached", || {
+        locked(&listener.shared.connections).len() == 2
+    });
+    let marked = listener.attached();
+    assert_eq!(marked.len(), 1, "{marked:?}");
+    assert_eq!(marked[0].agent.agent.name, "claude");
+    assert!(!marked[0].granted);
+    drop((own, mcp));
+}
+
+/// The hellos that wait for the person count among those served and those that wait: past them,
+/// a hello is refused.
+#[test]
+fn hellos_that_wait_for_the_person_count_among_those_served() {
+    let listener = asking();
+    let waiting: Vec<_> = (0..MAX_WELCOMED)
+        .map(|at| attaching(&listener, &format!("agent {at}"), None))
+        .collect();
+    eventually("every one asks", || {
+        locked(&listener.shared.asks).len() == MAX_WELCOMED
+    });
+    let past = attaching(&listener, "past", None).join().expect("joined");
+    assert!(
+        matches!(&past, Err(ChannelError::Refused(reason)) if reason.contains("serves")),
+        "{:?}",
+        past.err()
+    );
+    while let Some(agent) = listener.asked() {
+        assert!(listener.refuse(agent.session));
+    }
+    for attach in waiting {
+        assert!(attach.join().expect("joined").is_err());
+    }
+}
+
+/// A detach stops the agent at once: a request that it queued is taken no more, and one that the
+/// program holds reads as cancelled, before its connection's threads end.
+#[test]
+fn a_detach_stops_the_agent_s_requests_at_once() {
+    let listener = asking();
+    let attach = attaching(&listener, "an agent", None);
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, false));
+    let (client, _) = attach.join().expect("joined").expect("welcomed");
+    let held = client.send(&Request::State).expect("sent");
+    let held_incoming = taken(&listener);
+    let queued = client.send(&Request::Pause).expect("sent");
+    eventually("queued", || listener.waiting());
+    assert!(listener.detach(agent.session));
+    assert!(
+        listener.next().is_none(),
+        "nothing of its taken after the detach"
+    );
+    assert!(
+        held_incoming.cancelled(),
+        "what the program holds is cancelled"
+    );
+    held_incoming.cancel();
+    drop((held, queued));
+    eventually("detached", || client.is_broken());
+}
+
+/// The mark names an agent that the person allowed, whatever names it gives itself: the exception
+/// is the token's alone.
+#[test]
+fn the_mark_names_an_allowed_agent_whose_agent_and_client_give_one_name() {
+    let listener = asking();
+    let (address, named) = (listener.address().clone(), Named::new("one name", "1"));
+    let attach = thread::spawn(move || Client::attach(&address, None, &named, &named, |_| {}));
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, false));
+    let (client, _) = attach.join().expect("joined").expect("welcomed");
+    assert_eq!(listener.attached().len(), 1, "marked");
+    drop(client);
+}
+
+/// A listener dropped lets the hellos that wait for the person go: their tools see the end at
+/// once, rather than after their own bound.
+#[test]
+fn a_listener_dropped_lets_the_hellos_that_wait_go() {
+    let listener = asking();
+    let attach = attaching(&listener, "an agent", None);
+    let _ = asked(&listener);
+    let dropped = Instant::now();
+    drop(listener);
+    assert!(ended(attach).is_err());
+    assert!(
+        dropped.elapsed() < Duration::from_secs(10),
+        "told at once, not at the tool's bound"
+    );
+}
+
+/// The person's refusal refuses the other hellos of that agent and client that wait too, without
+/// asking about them.
+#[test]
+fn a_refusal_refuses_the_same_agent_s_other_hellos_that_wait() {
+    let listener = asking();
+    let first = attaching(&listener, "twice", None);
+    let asked_first = asked(&listener);
+    let second = attaching(&listener, "twice", None);
+    let other = attaching(&listener, "another", None);
+    eventually("three wait", || locked(&listener.shared.asks).len() == 3);
+    assert!(listener.refuse(asked_first.session));
+    let left = asked(&listener);
+    assert_eq!(left.agent.name, "another", "asked next");
+    for refused in [first, second] {
+        assert!(matches!(ended(refused), Err(ChannelError::Refused(_))));
+    }
+    assert!(listener.refuse(left.session));
+    assert!(other.join().expect("joined").is_err());
+}
+
+/// A listener shows no mark until its host says so: a granted hello waits until then, and is
+/// welcomed without a question once the mark shows, while the door still asks and the grant still
+/// holds; one whose listening was turned off meanwhile waits on.
+#[test]
+fn a_grant_waits_for_the_mark_while_the_door_asks() {
+    let listener =
+        Listener::open(None, Door::asking(), Grants::for_the_run(), "test", || {}).expect("a port");
+    listener.set_marked(true);
+    let attach = attaching(&listener, "granted", None);
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, true));
+    let (first, grant) = ended(attach).expect("welcomed");
+    let grant = grant.expect("a grant");
+    drop(first);
+    eventually("detached", || listener.attached().is_empty());
+    // Unmarked, as a new run before its interface shows: the grant waits.
+    listener.set_marked(false);
+    let attach = attaching(&listener, "granted", Some(grant.clone()));
+    let _ = asked(&listener);
+    listener.set_asks(false);
+    listener.set_marked(true);
+    assert!(listener.asked().is_some(), "listening off: it waits on");
+    listener.set_asks(true);
+    listener.set_marked(true);
+    let (client, none) = ended(attach).expect("welcomed by its grant");
+    assert!(none.is_none());
+    assert!(listener.attached()[0].granted);
+    drop(client);
+}
+
+/// A door that asks no one tells a grant's hello so, not that its secret is wrong.
+#[test]
+fn a_closed_door_refuses_a_grant_as_listening_to_no_one() {
+    let listener = asking();
+    let attach = attaching(&listener, "granted", None);
+    let agent = asked(&listener);
+    assert!(listener.allow(agent.session, true));
+    let (first, grant) = ended(attach).expect("welcomed");
+    drop(first);
+    listener.set_asks(false);
+    let refused = ended(attaching(&listener, "granted", grant));
+    assert!(
+        matches!(&refused, Err(ChannelError::Refused(reason)) if reason.contains("listens to no one")),
+        "{:?}",
+        refused.err()
+    );
 }

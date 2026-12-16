@@ -74,6 +74,8 @@ pub(crate) const MENUS: &[(&str, &[Entry])] = &[
             Entry::Recent,
             Entry::Operation("file.save"),
             Entry::Separator,
+            Entry::Operation(operation::LISTEN_FOR_AGENTS),
+            Entry::Separator,
             Entry::Operation("file.quit"),
         ],
     ),
@@ -273,6 +275,11 @@ pub(crate) struct Model {
     pub(crate) snap: bool,
     /// Whether the keys are Blender's way, laid over the editor's (`view.keys_blender`).
     blender: bool,
+    /// Whether the run listens for agents that the person allows, as its host last said
+    /// (`file.listen_for_agents`).
+    agents_listening: bool,
+    /// Whether the person asked to listen for agents, or to stop, since the host last looked.
+    agents_wanted: Option<bool>,
     /// How many copies the core made when the window last put one on the system's clipboard.
     copies: u64,
     /// The history panel's box of rows, while it shows, and its rows, each with the count of steps
@@ -361,6 +368,8 @@ impl Model {
             space: Space::default(),
             snap: false,
             blender,
+            agents_listening: false,
+            agents_wanted: None,
             copies: 0,
             history_slot: None,
             hierarchy: Hierarchy::default(),
@@ -720,6 +729,21 @@ impl Model {
                 _ => {}
             }
         }
+        // Listening for agents is the person's alone: an agent's command or press of it does
+        // nothing.
+        if action.origin.is_agent() {
+            let listens = match (&action.kind, action.element) {
+                (ActionKind::Command(name), _) => name == operation::LISTEN_FOR_AGENTS,
+                (ActionKind::Press, Some(id)) => self.items.iter().any(|(each, item)| {
+                    *each == id
+                        && matches!(item, Item::Run(name, _) if *name == operation::LISTEN_FOR_AGENTS)
+                }),
+                _ => false,
+            };
+            if listens {
+                return None;
+            }
+        }
         match (&action.kind, action.element) {
             (ActionKind::ClipboardText { text, .. }, None) => Some(self.paste(text.clone())),
             // A prefab chosen in the palette, by its asset ID.
@@ -829,6 +853,9 @@ impl Model {
                         let mark = match (name, shading(name)) {
                             ("view.wireframe", _) => ItemMark::Check(pane.wireframe),
                             ("view.split", _) => ItemMark::Check(self.panes.len() > 1),
+                            (operation::LISTEN_FOR_AGENTS, _) => {
+                                ItemMark::Check(self.agents_listening)
+                            }
                             ("view.keys_default", _) => ItemMark::Check(!self.blender),
                             ("edit.handles_move", _) => ItemMark::Check(self.tool == Tool::Move),
                             ("edit.handles_turn", _) => ItemMark::Check(self.tool == Tool::Turn),
@@ -1216,6 +1243,9 @@ impl Model {
                     pane.wireframe = !pane.wireframe;
                 }
                 "view.split" => self.split(),
+                operation::LISTEN_FOR_AGENTS => {
+                    self.agents_wanted = Some(!self.agents_listening);
+                }
                 "view.move_panel" => {
                     // The core checked the names: it is refused only into its own stack, into a
                     // floating panel, or afloat again.
@@ -2690,6 +2720,14 @@ impl Presentation for Window {
                 model.dialog_opened(window.choose_file(choice), Instant::now());
             }
         }
+        // Listening for agents, as the person asked, and the menu's tick as the host says.
+        if let Some(listen) = model.agents_wanted.take() {
+            ctx.listen_for_agents(listen);
+        }
+        if model.agents_listening != ctx.listens_for_agents() {
+            model.agents_listening = ctx.listens_for_agents();
+            model.shared.borrow_mut().revision += 1;
+        }
         // The layout written once it stood still, with a level open or not.
         if let Some(due) = model.layout_waits() {
             ctx.request_frame_at(due);
@@ -3731,6 +3769,23 @@ mod tests {
             yard.model.request_of(&chosen),
             Some(Request::Run { name, arguments })
                 if name == "edit.place" && arguments == [lamp.to_string()]
+        ));
+    }
+
+    /// No agent turns the editor's listening for agents on or off through its interface: its
+    /// command or its press of the menu's item does nothing, the person's does.
+    #[test]
+    fn no_agent_listens_for_agents_through_the_interface() {
+        let mut yard = Yard::new("listen-for-agents");
+        let command = |origin| Action {
+            element: None,
+            kind: ActionKind::Command(operation::LISTEN_FOR_AGENTS.to_owned()),
+            origin,
+        };
+        assert!(yard.model.request_of(&command(Origin::Agent(1))).is_none());
+        assert!(matches!(
+            yard.model.request_of(&command(Origin::Person)),
+            Some(Request::Run { name, .. }) if name == operation::LISTEN_FOR_AGENTS
         ));
     }
 

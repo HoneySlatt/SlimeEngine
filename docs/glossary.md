@@ -695,7 +695,10 @@ bloom's passes summed) with the CPU time of its part of the call (`slime_render:
 
 **Grant (agents).** The credential of 128 bits that the person gives an agent by *Always allow
 this agent* on the *prompt*: the welcome gives it the tool, which gives it as its hello's secret in
-a later run to be welcomed without a prompt ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+a later run to be welcomed without a prompt, from the executable that it was given to; the program
+keeps its hash by BLAKE3 (`uwui_channel::Grants`), the tool the grant itself (`uwui_channel::Keys`)
+([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+[ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
 
 **Graphics API.** The interface between programs and GPU drivers: Vulkan (the engine's choice on
 Linux) and Direct3D 12 (on Windows). wgpu translates the engine's calls into one of them.
@@ -1043,7 +1046,8 @@ and size, and the IDs it needs to load ([ADR-0069](adr/0069-the-asset-pipeline.m
 
 **Mark (agents).** What a program shows while an agent is attached: a *person's root* that names
 each agent, numbered where two give one name, with *Detach*, and *Forget this agent* for one
-*granted* (`uwui::agents::consent::Mark`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+*granted*; the tool that started the program driving it for the person, its agent and client of
+one name, is not named (`uwui::agents::consent::Mark`, `uwui_channel::Listener::attached`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Marquee (editor).** A rectangle that the user drags over the *viewport* with the left button, which
 selects what is drawn inside it, the outermost *placement* of each, as the GPU's *picking* finds it:
@@ -1345,7 +1349,8 @@ editor is decided, not built yet ([ADR-0109](adr/0109-stable-references-and-undo
 **Person's root.** A root of an interface that is the person's alone (`RootSettings::person`): it
 stands above the program's roots, no agent lists, finds, waits on, captures or acts on it, by an
 element or through the focus, and its elements take no action in the half second after its first
-frame or its window's focus. The
+frame or its window's focus, a modal one's buttons disabled meanwhile. The person's actions on it
+are its host's (`Ui::take_person_actions`), never the program's. The
 *prompt* and the *mark* are person's roots ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Peter-panning.** A shadow that starts a little away from the object that casts it, because the
@@ -1463,8 +1468,9 @@ the GPU go class by class, then in the order the loads started
 
 **Prompt (agents).** The *person's root*, modal on its target, by which a program asks the person
 whether an agent may drive it, naming the agent and its client as they name themselves and the
-executable as the system does: *Allow this time*, *Always allow this agent*, which gives a *grant*,
-or *Refuse*, which refuses that agent for the rest of the run (`uwui::agents::consent::Prompt`,
+executable as the system does: *Refuse*, which refuses that agent for the rest of the run, *Allow
+this time*, or *Always allow this agent*, which gives a *grant*, in that order
+(`uwui::agents::consent::Prompt`,
 [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Property path.** Where a part of a reflected *value* is, as fields joined by `.` and indices in

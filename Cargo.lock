@@ -3067,6 +3067,7 @@ dependencies = [
  "rustix 1.1.6",
  "slime-channel",
  "slime-color",
+ "slime-files",
  "slime-gfx",
  "slime-platform",
  "slime-reflect",
@@ -3107,6 +3108,7 @@ dependencies = [
  "slime-world",
  "slime-world-render",
  "uwui",
+ "uwui-agent",
  "uwui-kdl",
  "uwui-render",
 ]
@@ -3240,6 +3242,7 @@ dependencies = [
  "serde",
  "serde_json",
  "slime-channel",
+ "slime-files",
  "tokio",
  "uwui-mcp",
 ]
@@ -3845,12 +3848,14 @@ dependencies = [
 name = "uwui-channel"
 version = "0.6.0"
 dependencies = [
+ "blake3",
  "getrandom 0.4.3",
  "rustix 1.1.6",
  "serde",
  "thiserror 2.0.21",
  "tracing",
  "uwui-agent",
+ "uwui-kdl",
  "windows-sys 0.61.2",
 ]
 

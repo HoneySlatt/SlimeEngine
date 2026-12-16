@@ -242,6 +242,12 @@ pub struct Context {
     on_demand: bool,
     /// Whether the program asked the window's surface given up at the end of this frame.
     lose_surface: bool,
+    /// Whether the program asked to listen for agents, or to stop, since the run last looked.
+    #[cfg(feature = "development")]
+    agents_asked: Option<bool>,
+    /// Whether the run's channel asks the person about the agents that come.
+    #[cfg(feature = "development")]
+    agents_listening: bool,
 }
 
 impl Context {
@@ -260,6 +266,10 @@ impl Context {
             frame_due: None,
             on_demand,
             lose_surface: false,
+            #[cfg(feature = "development")]
+            agents_asked: None,
+            #[cfg(feature = "development")]
+            agents_listening: false,
         }
     }
 
@@ -311,6 +321,39 @@ impl Context {
     /// The run's [`Waker`], with which another thread asks it for a frame: a load that ended.
     pub fn waker(&self) -> Waker {
         self.waker.clone()
+    }
+
+    /// Listens for agents from the next frame, as the person asks through the program's own
+    /// command, an operation of an editor; or stops listening. Listening, the run opens its channel
+    /// for agents if it has none, and asks the person about each agent that comes, on its
+    /// presentation's interface: an agent without a token or the person's grant attaches only once
+    /// the person allows it. Stopped, the run asks no one; the agents attached stay until the
+    /// person detaches them from the mark
+    /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    /// The person turns it on as the program starts with `UWUI_AGENTS=listen`.
+    #[cfg(feature = "development")]
+    pub fn listen_for_agents(&mut self, listen: bool) {
+        self.agents_asked = Some(listen);
+        self.frame_requested = true;
+    }
+
+    /// Whether the run listens for agents that the person allows, or will from the next frame
+    /// ([`Context::listen_for_agents`]).
+    #[cfg(feature = "development")]
+    pub fn listens_for_agents(&self) -> bool {
+        self.agents_asked.unwrap_or(self.agents_listening)
+    }
+
+    /// What the program asked of listening since the run last looked, taken.
+    #[cfg(feature = "development")]
+    pub(crate) fn take_agents_asked(&mut self) -> Option<bool> {
+        self.agents_asked.take()
+    }
+
+    /// Whether the run's channel listens for agents that the person allows, as the run found it.
+    #[cfg(feature = "development")]
+    pub(crate) fn set_agents_listening(&mut self, listening: bool) {
+        self.agents_listening = listening;
     }
 
     /// Gives the window's surface up at the end of this frame, as a loss that comes again each

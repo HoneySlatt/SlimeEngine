@@ -117,9 +117,9 @@ fn refused(outcome: Result<Reply, Fault>) -> String {
     fault.message
 }
 
-/// The answers that the prompt reads from the actions queued.
+/// The answers that the prompt reads from the person's actions, which the host takes.
 fn answers(ui: &mut Ui, prompt: &Prompt) -> Vec<Consent> {
-    ui.take_actions()
+    ui.take_person_actions()
         .iter()
         .filter_map(|action| prompt.answer(action))
         .collect()
@@ -152,7 +152,12 @@ fn a_person_s_pointer_answers_the_prompt_after_its_first_half_second() {
         "the program's button lies below the prompt"
     );
     click(&mut ui, always);
-    let actions = ui.take_actions();
+    assert_eq!(
+        ui.take_actions(),
+        [],
+        "the program never sees the person's answer"
+    );
+    let actions = ui.take_person_actions();
     assert_eq!(
         actions
             .iter()
@@ -189,6 +194,15 @@ fn the_prompt_names_the_agent_its_client_and_the_executable() {
         text(&ui, "executable"),
         "Program that connected: unknown to the system"
     );
+    // A grant is bound to the executable: without one, *Always* is not offered.
+    assert!(
+        ui.element_by_path("agents-prompt/panel/buttons/allow-always")
+            .is_none()
+    );
+    assert!(
+        ui.element_by_path("agents-prompt/panel/buttons/allow-once")
+            .is_some()
+    );
 }
 
 /// No agent lists, finds, waits on, captures, styles or acts on the prompt, by an element, an
@@ -204,6 +218,7 @@ fn no_agent_answers_the_prompt() {
         .element_by_path("agents-prompt/panel/buttons/allow-once")
         .expect("its button");
     let once_path = path(&ui, once);
+    let refuse = prompt_button(&ui, "refuse");
     let paths = listed(&mut ui);
     assert!(paths.contains(&"main/app".to_owned()), "{paths:?}");
     assert!(
@@ -292,8 +307,8 @@ fn no_agent_answers_the_prompt() {
     });
     assert_eq!(
         ui.focus(),
-        Some(once),
-        "the person's Tab reaches the prompt"
+        Some(refuse),
+        "the person's Tab reaches the prompt, its Refuse first"
     );
     for intent in [Intent::Accept, Intent::Next] {
         ui.act(Action {
@@ -303,13 +318,17 @@ fn no_agent_answers_the_prompt() {
         });
     }
     assert_eq!(ui.take_actions(), [], "nothing queued of the agent's");
-    assert_eq!(ui.focus(), Some(once), "no agent moves the person's focus");
+    assert_eq!(
+        ui.focus(),
+        Some(refuse),
+        "no agent moves the person's focus"
+    );
     ui.act(Action {
         element: None,
         kind: ActionKind::Intent(Intent::Accept),
         origin: Origin::Person,
     });
-    assert_eq!(answers(&mut ui, &prompt), [Consent::Once]);
+    assert_eq!(answers(&mut ui, &prompt), [Consent::Refused]);
 }
 
 /// The program's roots, a modal one among them, opened while the prompt shows, stand below it:
@@ -426,7 +445,7 @@ fn the_mark_names_each_agent_and_answers_the_person_alone() {
     ui.set_focus(Some(detach));
     assert!(refused(agent_act(&mut ui, "", AgentAction::Accept)).contains("the person's"));
     click(&mut ui, detach);
-    let actions = ui.take_actions();
+    let actions = ui.take_person_actions();
     let choices: Vec<_> = actions
         .iter()
         .filter_map(|action| mark.answer(action))
@@ -436,7 +455,7 @@ fn the_mark_names_each_agent_and_answers_the_person_alone() {
         .element_by_path("agents-mark/panel/#3/forget")
         .expect("its button");
     click(&mut ui, forget);
-    let actions = ui.take_actions();
+    let actions = ui.take_person_actions();
     let choices: Vec<_> = actions
         .iter()
         .filter_map(|action| mark.answer(action))
@@ -536,7 +555,7 @@ fn the_half_second_counts_from_the_prompt_s_first_frame() {
         });
     }
     assert_eq!(answers(&mut ui, &prompt), [], "too soon after it showed");
-    at(&mut ui, Duration::from_secs(10) + PERSON_ROOT_DELAY);
+    later(&mut ui, Duration::from_secs(10) + PERSON_ROOT_DELAY);
     click(&mut ui, always);
     assert_eq!(answers(&mut ui, &prompt), [Consent::Always]);
 }
@@ -552,7 +571,7 @@ fn a_press_begun_in_the_half_second_acts_at_no_release() {
     at(&mut ui, PERSON_ROOT_DELAY - Duration::from_millis(50));
     ui.pointer_moved(rect.x + 1.0, rect.y + 1.0);
     ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
-    at(&mut ui, PERSON_ROOT_DELAY + Duration::from_millis(50));
+    later(&mut ui, PERSON_ROOT_DELAY + Duration::from_millis(50));
     ui.pointer_button(MouseButton::Left, ButtonState::Released);
     assert_eq!(answers(&mut ui, &prompt), [], "pressed too soon");
     click(&mut ui, once);
@@ -579,7 +598,7 @@ fn the_window_s_focus_starts_the_half_second_again() {
         [],
         "the click that focused the window"
     );
-    at(&mut ui, Duration::from_secs(2) + PERSON_ROOT_DELAY);
+    later(&mut ui, Duration::from_secs(2) + PERSON_ROOT_DELAY);
     click(&mut ui, refuse);
     assert_eq!(answers(&mut ui, &prompt), [Consent::Refused]);
 }
@@ -693,7 +712,7 @@ fn an_agent_s_focus_never_reaches_nor_leaves_the_mark() {
         kind: ActionKind::Intent(Intent::Accept),
         origin: Origin::Person,
     });
-    let actions = ui.take_actions();
+    let actions = ui.take_person_actions();
     assert_eq!(
         actions
             .iter()
@@ -967,10 +986,60 @@ fn a_prompt_moved_counts_its_half_second_again() {
         TargetId(2),
         FrameShown::simulated(OPENED + PERSON_ROOT_DELAY * 3),
     );
+    ui.frame(TargetId(2));
     ui.act(Action {
         element: Some(once),
         kind: ActionKind::Press,
         origin: Origin::Person,
     });
     assert_eq!(answers(&mut ui, &prompt), [Consent::Once]);
+}
+
+/// The prompt shows its half second without actions: its buttons are disabled until it passes,
+/// the interface asks for the frame at which it does, and a Tab finds them in the order
+/// *Refuse*, *Allow this time*, *Always allow this agent*.
+#[test]
+fn the_prompt_s_buttons_are_disabled_for_its_half_second_refuse_first() {
+    let (mut ui, _) = interface();
+    let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
+    let buttons = ["refuse", "allow-once", "allow-always"].map(|key| {
+        ui.element_by_path(&format!("agents-prompt/panel/buttons/{key}"))
+            .expect("its button")
+    });
+    let disabled = |ui: &Ui| buttons.map(|id| ui.state(id).expect("a state").disabled);
+    assert_eq!(disabled(&ui), [true; 3], "disabled as it shows");
+    assert_eq!(
+        ui.next_frame_due(TargetId::MAIN),
+        Some(OPENED + PERSON_ROOT_DELAY),
+        "a frame asked for as they take actions"
+    );
+    later(&mut ui, PERSON_ROOT_DELAY - Duration::from_millis(1));
+    assert_eq!(disabled(&ui), [true; 3]);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    assert_eq!(disabled(&ui), [false; 3], "enabled once it passed");
+    assert_eq!(ui.next_frame_due(TargetId::MAIN), None);
+    let mut reached = Vec::new();
+    for _ in 0..3 {
+        ui.act(Action {
+            element: None,
+            kind: ActionKind::Intent(Intent::Next),
+            origin: Origin::Person,
+        });
+        reached.push(ui.focus().expect("a focus"));
+    }
+    assert_eq!(reached, buttons, "Tab's order");
+    // Its window taking the focus again disables them for another half second.
+    let focused = Event::new(
+        TargetId::MAIN,
+        EventTime::simulated(OPENED + PERSON_ROOT_DELAY),
+        Input::Focus(true),
+    );
+    let _ = ui.event(focused);
+    later(&mut ui, PERSON_ROOT_DELAY + Duration::from_millis(1));
+    assert_eq!(
+        disabled(&ui),
+        [true; 3],
+        "disabled after the window's focus"
+    );
 }

@@ -27,8 +27,16 @@ in scripted input yet: an interface is used through its elements' actions.
   the system's temporary directory, which `start_game` names and which stays there once the game
   ended. A game still running when the agent goes is stopped. An agent's calls go side by side,
   each a request in flight on the one connection (`docs/adr/0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md`).
-  Once the connection to the program is lost, the server opens a new one; once the one to the
-  game that an editor plays is, it drops it, and the game's tools drive the editor again.
+  Once the connection to a program that it started is lost, the server opens a new one; once the
+  one to the game that an editor plays is, it drops it, and the game's tools drive the editor
+  again.
+- Lists the programs of the user's that listen for agents, which their person turned on, and
+  attaches to one as the person consents
+  (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`):
+  the program asks its person, and the server keeps the grant that *Always allow this agent* gives,
+  in `slime-mcp/agent-grants.kdl` of the user's state directory, for the next time. It never
+  attaches again by itself to a program that it attached to: the person consented to that session
+  alone.
 - Stands on uwui's MCP library, `uwui-mcp`
   (`docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md`,
   `docs/adr/0274-the-engines-families-typed-on-the-cores-way-a-family-not-served-refused-as-it-is-sent-m6d9a2b-cut-in-two.md`):
@@ -102,6 +110,11 @@ The tools, each described to the agent by the server itself, with its parameters
   its description gives: a game that a wrapper runs behind a terminal of its own reads no end of
   its input there, and is killed. A game that ended on its own is told at the next tool that asks
   it, and forgotten.
+- `list_programs` and `attach_program`: the programs of the user's that listen for agents, each its
+  name, its process and its address; `attach_program` takes the address, waits while the program
+  asks its person, ten minutes at most, and makes the program the server's game; a grant that the
+  person gave this agent lets it in at once. `stop_game` detaches from it, and it runs on. One
+  program at a time, started or attached to.
 - `game_state`, `pause`, `resume`, `step` and `set_speed`: the host's controls of game time, and the
   views that the game's last frame drew, with their settings; a step answers once its steps have
   run.
@@ -225,7 +238,13 @@ world the count that the press changed, captures the button and finds it at a pi
 the example's code wrote the button's and the bar's own styles, moves the
 focus, opens and closes the dialog, gives the bar's field of text a value, which the example reads
 as committed, and sees a field of numbers refuse a text that reads as no number; it needs what
-`tests/views.rs` needs, and runs beside it. `tests/widgets.rs` starts the `widgets` example and
+`tests/views.rs` needs, and runs beside it. `tests/attach.rs` starts the `interface` example
+listening for agents, as a person would, and attaches to it through `list_programs` and
+`attach_program`: the person, by the keys through a headless Yuna's seat
+(`SLIME_COMPOSITOR_INPUT`), allows one agent, refuses another while the first one's `accept`
+leaves the prompt as it is, then grants the first always, which lets it in again once the example
+runs again; once the example ends, the server attaches to nothing by itself; `scripts/check.sh`
+runs it. `tests/widgets.rs` starts the `widgets` example and
 uses each widget of a panel through its actions: it unchecks a check box and gives a slider a
 value, which the example tells in its bar, opens a folded section, moves the handle between two
 panels, scrolls the list of entities and chooses a tab, then uses the rich widgets, the menus, the
@@ -271,7 +290,9 @@ does (`docs/adr/0193-first-measures-of-resources.md`).
 - `uwui-mcp`: uwui's MCP library: its families of tools, the interface's among them, a request
   of a family's type, a list's pages, a program's faults as tools' errors, and the captures written
   as PNG images.
-- `slime-channel`: starts a game with a token and speaks its development channel.
+- `slime-channel`: starts a game with a token, finds the programs that listen, and speaks their
+  development channel.
+- `slime-files`: the user's state directory, where the server keeps its agents' grants.
 - For its tests: `serde_json`, which speaks MCP to the server, `base64` and `png`, which read the
   captures that it returns.
 

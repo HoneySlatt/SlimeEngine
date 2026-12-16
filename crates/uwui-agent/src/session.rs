@@ -291,6 +291,9 @@ pub enum FromTool {
         agent: Named,
         /// The program that carries it, as it names itself.
         client: Named,
+        /// How large an answer's line, and the bytes after it, the tool reads, as
+        /// [`FromTool::Welcomed`]'s, once the person allows it.
+        reads: Limits,
     },
     /// The first message refused, as not a hello, of another core, without the carrier's secret
     /// where the door asks no one, of an agent refused in this run, or by the person: the answer
@@ -771,6 +774,7 @@ impl ProgramSession {
             let ask = FromTool::Ask {
                 agent: asking.agent.clone(),
                 client: asking.client.clone(),
+                reads: asking.reads,
             };
             self.asking = Some(asking);
             return Ok(ask);
@@ -1901,7 +1905,7 @@ mod tests {
             asking.secret = String::new();
             let sent = tool.hello(&asking).expect("written");
             let mut program = program();
-            let FromTool::Ask { agent, client } = program
+            let FromTool::Ask { agent, client, .. } = program
                 .receive(frame(&sent), &door, the_secret)
                 .expect("read")
             else {

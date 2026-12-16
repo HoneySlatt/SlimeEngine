@@ -18,8 +18,8 @@ publish = false
 # The asset pipeline's cooker only: computes the tangents of a mesh that has none with MikkTSpace,
 # as glTF asks and as normal textures are baked against (ADR-0069).
 bevy_mikktspace = "1.0.0"
-# The asset pipeline's cooker only: hashes what made a cooked file and derives the IDs of the assets
-# inside a source file (ADR-0069). Built without its SIMD code in C and assembly (`pure`), so that
+# The asset pipeline's cooker: hashes what made a cooked file and derives the IDs of the assets
+# inside a source file (ADR-0069); uwui's channel for agents: the hash of each grant (ADR-0333). Built without its SIMD code in C and assembly (`pure`), so that
 # no C compiler is needed.
 blake3 = { version = "1.8.7", features = ["pure"] }
 # Compresses textures in BC7 and BC5 on the CPU, a port of Intel's encoders to Rust (ADR-0069): the

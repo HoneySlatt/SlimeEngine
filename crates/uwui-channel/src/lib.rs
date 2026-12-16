@@ -4,6 +4,7 @@ mod address;
 mod client;
 mod error;
 mod families;
+mod grants;
 mod listener;
 mod sys;
 mod token;
@@ -13,7 +14,8 @@ pub use address::{Address, Found, find};
 pub use client::{Canceller, Client, Launched, Notice, Outcome, Pending, launch, launch_unless};
 pub use error::ChannelError;
 pub use families::Families;
-pub use listener::{Incoming, Listener, MAX_WAITS};
+pub use grants::{GRANTS_VERSION, Granted, Grants, Keys, MAX_GRANTS};
+pub use listener::{Attachment, Incoming, Listener, MAX_WAITS};
 pub use token::Token;
 pub use wire::why;
 
@@ -24,6 +26,16 @@ pub use wire::why;
 /// token without `launch` holds such a pipe too: an input that is empty or missing, as `/dev/null`,
 /// ends the program at once. The host, not this crate, reads it and keeps that rule.
 pub const TOKEN_ENV_VAR: &str = "UWUI_AGENT_TOKEN";
+
+/// The environment variable by which the person turns a program's listening on as it starts:
+/// [`AGENTS_LISTEN`], `UWUI_AGENTS=listen`, opens its door to agents that the person allows. A
+/// program removes it from the environment of the programs that it starts, as [`launch`] does,
+/// so that each listens only where the person turned it on. The host, not this crate, reads it
+/// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+pub const AGENTS_ENV_VAR: &str = "UWUI_AGENTS";
+
+/// The value of [`AGENTS_ENV_VAR`] that turns listening on.
+pub const AGENTS_LISTEN: &str = "listen";
 
 /// What a program writes on its standard output, followed by the address it listens at and the
 /// end of the line, once it listens: `uwui-agent-channel /run/user/1000/uwui-agents/game-4242.sock`.

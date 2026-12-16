@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 use slime_editor::{Hierarchy, InterfaceFrame, Offscreen};
 use slime_gfx::Gpu;
 use slime_world::{Name, World};
+use uwui::agents::consent::{Attached, Mark};
 use uwui::agents::{Condition, Presence, Waited, Waits};
 use uwui::host::{Person, TargetId, TargetSize};
 use uwui::look::{self, Colors, Density};
 use uwui::style::{Dimension, FlexDirection};
 use uwui::text::Fonts;
 use uwui::tree::{Role, RootSettings, Ui};
+use uwui_agent::{Agent, Named};
 
 use crate::allocations::counted;
 use crate::measure::{Context, Row, timed};
@@ -228,6 +230,67 @@ fn waits_read(
     checked(ui, world, "an entity renamed")?;
     ui.scroll_to(list, [0.0, 22.0]);
     checked(ui, world, "a frame scrolled by a row")?;
+    // The checks after a pointer's move and after a scroll by a row, each timed without a
+    // person's root, then with the agents' mark shown, which makes each element that a wait reads
+    // walk up to its root (`Ui::is_persons`)
+    // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    let mut scrolled_by = 0.0;
+    let mut timed_checks = |ui: &mut Ui, scroll: bool| -> Result<(Vec<Duration>, usize), String> {
+        let mut checks = Vec::with_capacity(4 * RUNS);
+        let mut visited = 0;
+        for _ in 0..4 * RUNS {
+            if scroll {
+                scrolled_by = 22.0 - scrolled_by;
+                ui.scroll_to(list, [0.0, scrolled_by]);
+            } else {
+                move_pointer(ui);
+            }
+            frame(ui, world);
+            let start = Instant::now();
+            let check = waits.check(ui, TargetId::MAIN);
+            checks.push(start.elapsed());
+            if !check.met.is_empty() {
+                return Err("a wait met".to_owned());
+            }
+            visited = check.visited;
+        }
+        Ok((checks, visited))
+    };
+    let moved = timed_checks(ui, false)?;
+    let scrolled = timed_checks(ui, true)?;
+    let mut mark = Mark::new();
+    let attached = Attached {
+        agent: Agent {
+            agent: Named::new("an agent", "1"),
+            client: Named::new("an MCP server", "1"),
+            executable: Some("/usr/bin/an-mcp-server".to_owned()),
+            session: 1,
+        },
+        granted: false,
+    };
+    mark.show(ui, TargetId::MAIN, &[attached]);
+    let moved_marked = timed_checks(ui, false)?;
+    let scrolled_marked = timed_checks(ui, true)?;
+    mark.show(ui, TargetId::MAIN, &[]);
+    for (what, (times, _)) in [
+        ("after a pointer's move to another row", &moved),
+        ("after a frame scrolled by a row", &scrolled),
+    ] {
+        rows.extend(Row::times(&format!("the waits' check {what}"), times));
+    }
+    for (what, (times, visited)) in [
+        ("after a pointer's move to another row", &moved_marked),
+        ("after a frame scrolled by a row", &scrolled_marked),
+    ] {
+        rows.extend(Row::times(
+            &format!("the waits' check {what}, the agents' mark shown"),
+            times,
+        ));
+        rows.push(Row::count(
+            format!("elements that the waits read {what}, the agents' mark shown"),
+            *visited,
+        ));
+    }
     waits.clear(Some(ui));
     Ok(rows)
 }

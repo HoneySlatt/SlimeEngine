@@ -54,6 +54,10 @@ pub struct Operation {
     pub changes: Changes,
 }
 
+/// The operation that turns the editor's listening for agents on or off: the person's alone, which
+/// no agent runs, by its name nor through the interface.
+pub(crate) const LISTEN_FOR_AGENTS: &str = "file.listen_for_agents";
+
 /// Every operation of the editor, in the order in which agents read them. Their shortcuts are the
 /// editor's table of shortcuts' ([`SHORTCUTS`]), the one place that binds keys.
 pub const OPERATIONS: &[Operation] = &[
@@ -74,6 +78,14 @@ pub const OPERATIONS: &[Operation] = &[
         label: "Save",
         parameters: &[],
         changes: Changes::File,
+    },
+    // The person's door to agents that the editor did not start: each that comes is asked about
+    // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    Operation {
+        name: LISTEN_FOR_AGENTS,
+        label: "Listen for agents",
+        parameters: &[],
+        changes: Changes::Window,
     },
     Operation {
         name: "file.quit",

@@ -1,5 +1,7 @@
 //! The game's end of the development channel: a run started with a token answers the tools that
-//! drive it, at the start of each frame (`docs/adr/0122-the-development-channel.md`).
+//! drive it, at the start of each frame (`docs/adr/0122-the-development-channel.md`); one where the
+//! person turned listening on answers the agents that the person allows
+//! (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
 
 use std::collections::VecDeque;
 use std::io::{IsTerminal as _, Write as _};
@@ -9,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use slime_channel::page::{Listing, Page, Pager, cut};
 use slime_channel::{
-    ANNOUNCEMENT, ComponentText, Edit, EntitySummary, Event, Fault, GameState, GameTime, Incoming,
-    Listener, MAX_WAITS, Reply, Request, TOKEN_ENV_VAR, Token, ViewSummary, interface,
+    AGENTS_ENV_VAR, AGENTS_LISTEN, ANNOUNCEMENT, ComponentText, Door, Edit, EntitySummary, Event,
+    Fault, GameState, GameTime, Grants, Incoming, Listener, MAX_WAITS, Reply, Request,
+    TOKEN_ENV_VAR, Token, ViewSummary, interface,
 };
 use slime_gfx::{Gpu, Image, RenderTarget};
 use slime_platform::KeyCode;
@@ -21,6 +24,7 @@ use uwui::agents::{Answer, WaitId, Waiting, Waits};
 use uwui::host::TargetId;
 use uwui::tree::Ui;
 
+use crate::consent::Person;
 use crate::game::{PickAnswer, PickSlot, Presentation, Reflected, ShownView, Simulation};
 use crate::host::{Context, Host};
 use crate::log_lines;
@@ -50,9 +54,22 @@ pub(crate) fn tool_ended() -> bool {
     TOOL_ENDED.load(Ordering::Relaxed)
 }
 
-/// A run's development channel, open when the environment gave a token.
+/// What an agent's key or capture is refused with while the prompt asks the person.
+const ASKS_PERSON: &str = "the program asks the person whether an agent may drive it: no agent's \
+                           key nor capture is taken until the person answered";
+
+/// A run's development channel, open when the environment gave a token or the person turned
+/// listening on.
 pub(crate) struct DevChannel {
     listener: Listener,
+    /// The prompt and the mark that the run shows the person.
+    person: Person,
+    /// Whether the person turned listening on: the door asks in a windowed run alone, and a grant
+    /// welcomes its agent only once the presentation's interface shows the mark
+    /// ([`DevChannel::tend_person`]).
+    wanted: bool,
+    /// Whether the run has a window, where the person is asked.
+    windowed: bool,
     /// The captures asked for, which the next frame drawn answers.
     captures: Vec<Incoming>,
     /// The pickings asked for, each with where the presentation gives its answer
@@ -88,6 +105,21 @@ pub(crate) struct DevChannel {
     subscriptions: u64,
 }
 
+/// The grants that the person gave agents on `program`, kept in the user's state directory,
+/// `<program>/agent-grants.kdl`; for the run alone where it has none, or where they cannot be read,
+/// which the log says.
+fn grants_of(program: &str) -> Grants {
+    let Some(directory) = slime_files::state_directory() else {
+        tracing::warn!("no state directory: the grants of agents last this run");
+        return Grants::for_the_run();
+    };
+    let path = directory.join(program).join("agent-grants.kdl");
+    Grants::open(path).unwrap_or_else(|error| {
+        tracing::warn!(%error, "the grants of agents are not read, and last this run");
+        Grants::for_the_run()
+    })
+}
+
 /// Ends the run once the game's standard input closes: the tool that started it with a token holds a
 /// pipe there (`slime_channel::launch`), which closes as the tool ends, crashed or not, so that no
 /// game outlives it. A terminal is left alone, which a person ends the game from, and from which a
@@ -112,23 +144,59 @@ fn watch_standard_input() {
 }
 
 impl DevChannel {
-    /// Listens when the environment gives a token ([`TOKEN_ENV_VAR`]), and writes where it listens
-    /// on the standard output; `None` without a token, or when it cannot listen, which the log says.
-    /// Each request that comes wakes the run through `waker`.
-    pub(crate) fn open(waker: crate::Waker) -> Option<Self> {
-        let text = std::env::var(TOKEN_ENV_VAR).ok()?;
-        let token = match text.parse::<Token>() {
-            Ok(token) => token,
-            Err(error) => {
+    /// Listens when the environment gives a token ([`TOKEN_ENV_VAR`]), or when the person turned
+    /// listening on as the program starts (`UWUI_AGENTS=listen`, [`AGENTS_ENV_VAR`]); `None`
+    /// otherwise, or when it cannot listen, which the log says. With a token, it writes where it
+    /// listens on the standard output, and ends the run as that output's tool ends. Each request
+    /// that comes wakes the run through `waker`. A run without a window, `windowed` false, asks
+    /// no one.
+    pub(crate) fn open(waker: crate::Waker, windowed: bool) -> Option<Self> {
+        let token = match std::env::var(TOKEN_ENV_VAR)
+            .ok()
+            .map(|text| text.parse::<Token>())
+        {
+            None => None,
+            Some(Ok(token)) => Some(token),
+            Some(Err(error)) => {
                 tracing::error!("the development channel does not listen: {error}");
                 return None;
             }
         };
+        let listen = std::env::var(AGENTS_ENV_VAR).is_ok_and(|value| value == AGENTS_LISTEN);
+        if token.is_none() && !listen {
+            return None;
+        }
+        Self::listen(token, listen, windowed, waker)
+    }
+
+    /// Listens for the agents that the person allows, as the program asks while it runs
+    /// ([`Context::listen_for_agents`](crate::Context::listen_for_agents)), in a run with a
+    /// window where `windowed`.
+    pub(crate) fn open_for_the_person(waker: crate::Waker, windowed: bool) -> Option<Self> {
+        Self::listen(None, true, windowed, waker)
+    }
+
+    /// Listens for the tool that gave `token`, and for the agents that the person allows where
+    /// `asks` in a run with a window, `windowed`; its grants kept in the user's state directory,
+    /// `<program>/agent-grants.kdl`, which welcome no agent before the interface shows the mark.
+    fn listen(
+        token: Option<Token>,
+        asks: bool,
+        windowed: bool,
+        waker: crate::Waker,
+    ) -> Option<Self> {
         let program = std::env::current_exe()
             .ok()
             .and_then(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
             .unwrap_or_default();
-        let listener = match Listener::open(token, &program, move || waker.wake()) {
+        let grants = grants_of(&program);
+        let announce = token.is_some();
+        let door = if asks && windowed {
+            Door::asking()
+        } else {
+            Door::closed()
+        };
+        let listener = match Listener::open(token, door, grants, &program, move || waker.wake()) {
             Ok(listener) => listener,
             Err(error) => {
                 tracing::error!(%error, "the development channel cannot listen");
@@ -136,20 +204,46 @@ impl DevChannel {
             }
         };
         let address = listener.address();
-        let mut stdout = std::io::stdout().lock();
-        // Whoever started the game reads it there; a closed output only leaves it unread.
-        let _ = writeln!(stdout, "{ANNOUNCEMENT}{address}").and_then(|()| stdout.flush());
-        tracing::info!(%address, "the development channel listens");
-        watch_standard_input();
-        Some(Self::listening(listener))
+        if announce {
+            let mut stdout = std::io::stdout().lock();
+            // Whoever started the game reads it there; a closed output only leaves it unread.
+            let _ = writeln!(stdout, "{ANNOUNCEMENT}{address}").and_then(|()| stdout.flush());
+            watch_standard_input();
+        }
+        if asks && !windowed {
+            tracing::warn!(
+                "the run has no window to ask the person on: it listens to no agent but the tool \
+                 that started it"
+            );
+        }
+        tracing::info!(%address, asks = asks && windowed, "the development channel listens");
+        let mut channel = Self::listening_with(listener, program);
+        channel.wanted = asks;
+        channel.windowed = windowed;
+        Some(channel)
     }
 
-    /// The channel of `listener`, which holds nothing yet. Unlike [`DevChannel::open`], it neither
-    /// writes where it listens nor watches the standard input, whose end stops every run of the
-    /// process.
-    fn listening(listener: Listener) -> Self {
+    /// Asks the person about the agents that come from now on, once the run can, or asks no one:
+    /// the program turned listening on or off. The agents attached stay.
+    pub(crate) fn set_listening(&mut self, listen: bool) {
+        self.wanted = listen;
+        self.listener.set_asks(listen && self.windowed);
+    }
+
+    /// Whether the person turned listening on, in a run with a window, where the person is asked.
+    pub(crate) fn listening(&self) -> bool {
+        self.wanted && self.windowed
+    }
+
+    /// The channel of `listener`, of the program `program`, which holds nothing yet. Unlike
+    /// [`DevChannel::open`], it neither writes where it listens nor watches the standard input,
+    /// whose end stops every run of the process.
+    fn listening_with(listener: Listener, program: String) -> Self {
         Self {
             listener,
+            person: Person::new(program),
+            wanted: false,
+            windowed: true,
             captures: Vec::new(),
             edits: VecDeque::new(),
             waits: Vec::new(),
@@ -187,6 +281,7 @@ impl DevChannel {
         real: Duration,
         windowed: bool,
     ) {
+        self.tend_person(host, presentation);
         let views = presentation.views();
         self.frames.push_back(real);
         if self.frames.len() > FRAMES_MEASURED {
@@ -298,6 +393,27 @@ impl DevChannel {
         );
     }
 
+    /// Shows the prompt and the mark on the presentation's interface, gives the listener the
+    /// person's answers, and asks the system for the person's attention as a prompt opens. While
+    /// the interface does not show, as before its first frame, the hellos wait, and a grant lets
+    /// no agent in, which no mark would name.
+    fn tend_person(&mut self, host: &mut Host, presentation: &mut dyn Presentation) {
+        let ui = if self.windowed {
+            presentation.ui()
+        } else {
+            None
+        };
+        self.listener.set_marked(ui.is_some());
+        let Some(ui) = ui else {
+            return;
+        };
+        if self.person.tend(&self.listener, ui)
+            && let Some(window) = host.context().window()
+        {
+            window.request_attention();
+        }
+    }
+
     /// Takes `incoming`, a request that a tool made: answers it, or keeps it until what it waits
     /// for comes, as [`DevChannel::answer`] says. A page of a list takes at most `share` of time,
     /// past its floor of visits.
@@ -339,7 +455,15 @@ impl DevChannel {
             return;
         }
         if is_capture(incoming.request()) && windowed {
-            self.captures.push(incoming);
+            // The image would show the prompt, which is the person's alone.
+            if presentation
+                .ui()
+                .is_some_and(|ui| ui.asks_person(TargetId::MAIN))
+            {
+                incoming.answer(failed(ASKS_PERSON));
+            } else {
+                self.captures.push(incoming);
+            }
             return;
         }
         if let Request::Pick { view, x, y } = incoming.request() {
@@ -586,7 +710,8 @@ impl DevChannel {
     }
 
     /// Answers the captures that wait with `target`, the frame's image, drawn and not yet shown, or
-    /// with the part of it that one of `views` draws, or that an element of `ui` shows in.
+    /// with the part of it that one of `views` draws, or that an element of `ui` shows in; refuses
+    /// them while the prompt asks the person, which the image shows.
     pub(crate) fn capture(
         &mut self,
         gpu: &Gpu,
@@ -594,6 +719,12 @@ impl DevChannel {
         views: &[ShownView],
         ui: Option<&Ui>,
     ) {
+        if ui.is_some_and(|ui| ui.asks_person(TargetId::MAIN)) {
+            for incoming in self.captures.drain(..) {
+                incoming.answer(failed(ASKS_PERSON));
+            }
+            return;
+        }
         let image = gpu.read_render_target(target);
         // The whole image, shared by every capture of it.
         let mut whole: Option<Arc<Vec<u8>>> = None;
@@ -727,6 +858,13 @@ impl DevChannel {
                 value,
             } => set_property(simulation, host.world_mut(), entity, component, path, value)
                 .map_or_else(failed, |()| Reply::Done),
+            Request::Press { .. }
+                if presentation
+                    .ui()
+                    .is_some_and(|ui| ui.asks_person(TargetId::MAIN)) =>
+            {
+                failed(ASKS_PERSON)
+            }
             Request::Press { key } | Request::Release { key } => {
                 let Some(code) = KeyCode::from_name(key) else {
                     return failed(format!(
@@ -1989,14 +2127,25 @@ mod tests {
 
     impl Bench {
         fn new() -> Self {
+            Self::granting(Grants::for_the_run())
+        }
+
+        /// A bench whose listener keeps `grants`.
+        fn granting(grants: Grants) -> Self {
             let token = Token::generate().expect("a token");
-            let listener =
-                Listener::open(token.clone(), "slime-app's tests", || {}).expect("it listens");
+            let listener = Listener::open(
+                Some(token.clone()),
+                Door::closed(),
+                grants,
+                "slime-app's tests",
+                || {},
+            )
+            .expect("it listens");
             let named = slime_channel::Named::new("slime-app's tests", "");
             let tool = slime_channel::Client::connect(listener.address(), &token, &named, &named)
                 .expect("connected");
             Self {
-                channel: DevChannel::listening(listener),
+                channel: DevChannel::listening_with(listener, "slime-app's tests".to_owned()),
                 tool,
                 host: Host::new(&crate::AppConfig::default()),
             }
@@ -2349,5 +2498,208 @@ mod tests {
             assert!(fault.message.contains(STOPPED), "{}", fault.message);
         }
         assert!(readers_free(&mut panel.ui), "a reader left");
+    }
+
+    /// A person's click on the element at `path` of `ui`, through the host's events, a second
+    /// after a frame at `at` past the interface's start.
+    fn person_clicks(ui: &mut Ui, path: &str, at: Duration) {
+        use slime_platform::{ButtonState, MouseButton, Pointer};
+        use uwui::host::{Event, Input};
+
+        use uwui::time::{EventTime, FrameShown, Instant as UiInstant};
+
+        // A frame that shows what was added, then one past its half second.
+        let mut when = UiInstant::ZERO;
+        for at in [at, at + Duration::from_secs(1)] {
+            when = UiInstant::from_nanos(u64::try_from(at.as_nanos()).expect("a time"));
+            ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(when));
+            ui.frame(TargetId::MAIN);
+        }
+        let element = ui.element_by_path(path).expect("the element");
+        let rect = ui.rect(element).expect("laid out");
+        let time = EventTime::simulated(when);
+        let inputs = [
+            Input::PointerMoved {
+                pointer: Pointer::MOUSE,
+                x: rect.x + rect.width / 2.0,
+                y: rect.y + rect.height / 2.0,
+            },
+            Input::PointerButton {
+                pointer: Pointer::MOUSE,
+                button: MouseButton::Left,
+                state: ButtonState::Pressed,
+            },
+            Input::PointerButton {
+                pointer: Pointer::MOUSE,
+                button: MouseButton::Left,
+                state: ButtonState::Released,
+            },
+        ];
+        for input in inputs {
+            let _ = ui.event(Event::new(TargetId::MAIN, time, input));
+        }
+    }
+
+    /// An agent without a token waits for the person: the prompt opens on the interface at a
+    /// frame's start; meanwhile an agent's keys are refused, and its `Accept` leaves the prompt as
+    /// it is; the person's click on *Allow this time* welcomes it, and the mark names it until the
+    /// person detaches it from there.
+    #[test]
+    fn the_person_answers_the_prompt_and_detaches_from_the_mark() {
+        let mut bench = Bench::new();
+        bench.channel.set_listening(true);
+        let mut panel = Panel::new();
+        // The door opens at the frame that finds the interface.
+        bench.start(&mut Journal, &mut panel);
+        let address = bench.channel.listener.address().clone();
+        let attaching = std::thread::spawn(move || {
+            let agent = slime_channel::Named::new("claude", "1");
+            let server = slime_channel::Named::new("an MCP server", "1");
+            slime_channel::Client::attach(&address, None, &agent, &server, |_| {})
+        });
+        let until = Instant::now() + PATIENCE;
+        while bench.channel.listener.asked().is_none() {
+            assert!(Instant::now() < until, "no agent asked");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        bench.start(&mut Journal, &mut panel);
+        assert!(panel.ui.asks_person(TargetId::MAIN), "the prompt shows");
+        // The tool that started the program, driving it, is refused its keys meanwhile, and its
+        // `Accept` answers nothing.
+        let press = bench.tool.send(&Request::Press {
+            key: "KeyW".to_owned(),
+        });
+
+        bench.take(&mut Journal, &mut panel);
+        match press.expect("sent").wait() {
+            Ok((Reply::Failed { message, .. }, _)) => assert!(message.contains("asks the person")),
+            other => panic!("refused, not {other:?}"),
+        }
+        let params = r#"{ "element": "", "action": { "kind": "accept" } }"#
+            .parse()
+            .expect("JSON");
+        let accepted = bench.tool.send_call("interface/act", params).expect("sent");
+        bench.take(&mut Journal, &mut panel);
+        match outcome(accepted) {
+            Ok((Err(fault), _)) => assert!(fault.message.contains("person"), "{fault:?}"),
+            other => panic!("refused, not {other:?}"),
+        }
+        assert!(panel.ui.asks_person(TargetId::MAIN), "the prompt stays");
+        let capture = bench.tool.send(&Request::Capture {
+            view: String::new(),
+        });
+        bench.take(&mut Journal, &mut panel);
+        match capture.expect("sent").wait() {
+            Ok((Reply::Failed { message, .. }, _)) => assert!(message.contains("asks the person")),
+            other => panic!("refused, not {other:?}"),
+        }
+        person_clicks(
+            &mut panel.ui,
+            "agents-prompt/panel/buttons/allow-once",
+            Duration::from_secs(5),
+        );
+        bench.start(&mut Journal, &mut panel);
+        assert!(!panel.ui.asks_person(TargetId::MAIN), "answered");
+        let (client, grant) = attaching
+            .join()
+            .expect("joined")
+            .expect("welcomed by the person");
+        assert!(grant.is_none());
+        assert!(
+            panel.ui.element_by_path("agents-mark").is_some(),
+            "the mark names the agent"
+        );
+        let session = bench.channel.listener.attached()[0].agent.session;
+        person_clicks(
+            &mut panel.ui,
+            &format!("agents-mark/panel/#{session}/detach"),
+            Duration::from_secs(10),
+        );
+        bench.start(&mut Journal, &mut panel);
+        let until = Instant::now() + PATIENCE;
+        while !client.is_broken() {
+            assert!(Instant::now() < until, "detached");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let until = Instant::now() + PATIENCE;
+        while panel.ui.element_by_path("agents-mark").is_some() {
+            assert!(Instant::now() < until, "the mark goes");
+            bench.start(&mut Journal, &mut panel);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Attaches an agent named `claude`, carried by `an MCP server`, with `grant`, on a thread.
+    fn attaching(
+        bench: &Bench,
+        grant: Option<Token>,
+    ) -> std::thread::JoinHandle<
+        Result<(slime_channel::Client, Option<Token>), slime_channel::ChannelError>,
+    > {
+        let address = bench.channel.listener.address().clone();
+        std::thread::spawn(move || {
+            let agent = slime_channel::Named::new("claude", "1");
+            let server = slime_channel::Named::new("an MCP server", "1");
+            slime_channel::Client::attach(&address, grant.as_ref(), &agent, &server, |_| {})
+        })
+    }
+
+    /// A run without a window asks no one: an agent is refused, even one that the person granted
+    /// always.
+    #[test]
+    fn a_run_without_a_window_asks_no_one() {
+        let (grant, grants) = granted();
+        let mut bench = Bench::granting(grants);
+        bench.channel.windowed = false;
+        bench.channel.set_listening(true);
+        assert!(matches!(
+            attaching(&bench, Some(grant)).join().expect("joined"),
+            Err(slime_channel::ChannelError::Refused(_))
+        ));
+    }
+
+    /// A grant lets an agent in only once the interface shows the mark: an agent that gives one
+    /// before waits, even through a frame without an interface; the frame that shows the mark
+    /// lets it in, without a prompt, and the mark names it.
+    #[test]
+    fn a_grant_lets_an_agent_in_only_once_the_mark_shows() {
+        let (grant, grants) = granted();
+        let mut bench = Bench::granting(grants);
+        bench.channel.set_listening(true);
+        let early = attaching(&bench, Some(grant));
+        let until = Instant::now() + PATIENCE;
+        while bench.channel.listener.asked().is_none() {
+            assert!(Instant::now() < until, "the early agent waits");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        struct Bare;
+        impl Presentation for Bare {}
+        bench.start(&mut Journal, &mut Bare);
+        assert!(bench.channel.listener.asked().is_some(), "still waits");
+        let mut panel = Panel::new();
+        bench.start(&mut Journal, &mut panel);
+        let (client, _) = early
+            .join()
+            .expect("joined")
+            .expect("the grant welcomed it");
+        assert!(!panel.ui.asks_person(TargetId::MAIN), "no prompt");
+        bench.start(&mut Journal, &mut panel);
+        assert!(panel.ui.element_by_path("agents-mark").is_some(), "marked");
+        drop(client);
+    }
+
+    /// A grant of `claude`, carried by `an MCP server`, to the tests' executable, and the grants
+    /// that keep it.
+    fn granted() -> (Token, Grants) {
+        let grant = Token::generate().expect("a token");
+        let executable = std::env::current_exe()
+            .expect("the tests' executable")
+            .to_string_lossy()
+            .into_owned();
+        let mut grants = Grants::for_the_run();
+        grants
+            .grant(&grant, &executable, "claude", "an MCP server")
+            .expect("kept");
+        (grant, grants)
     }
 }

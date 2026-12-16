@@ -6,8 +6,9 @@ mod message;
 
 use uwui_agent::{AgentError, Value};
 pub use uwui_channel::{
-    ANNOUNCEMENT, Address, Canceller, ChannelError, Families, Found, Launched, MAX_WAITS, Outcome,
-    TOKEN_ENV_VAR, Token, find, launch, launch_unless, why,
+    AGENTS_ENV_VAR, AGENTS_LISTEN, ANNOUNCEMENT, Address, Attachment, Canceller, ChannelError,
+    Families, Found, Grants, Keys, Launched, MAX_WAITS, Outcome, TOKEN_ENV_VAR, Token, find,
+    launch, launch_unless, why,
 };
 
 pub use message::{
@@ -16,7 +17,6 @@ pub use message::{
 };
 /// Why a request failed, with its code: what [`Reply::Failed`] carries.
 pub use uwui_agent::Fault;
-pub use uwui_agent::Named;
 /// The interface's family, whose requests and replies [`Request::Interface`] and
 /// [`Reply::Interface`] carry: uwui's own, which `uwui` answers with its feature `agents`.
 pub use uwui_agent::interface;
@@ -25,6 +25,7 @@ pub use uwui_agent::json_size;
 /// A long list read by pages: what bounds a page, its cursor, texts cut to fit
 /// ([`Incoming::page`]).
 pub use uwui_agent::page;
+pub use uwui_agent::{Agent, Door, Named};
 /// A family that a tool spoke and the game does not serve, with the game's reason and the version
 /// that it serves, if any ([`Client::refused`]), and the family and version that it names.
 pub use uwui_agent::{Family, Refusal};

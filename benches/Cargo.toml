@@ -33,6 +33,8 @@ hunnawood-editor.workspace = true
 # person's input, which a pointer's move is measured by (ADR-0253); the waits on elements, whose
 # reads `editor.hierarchy.100k` counts (ADR-0312).
 uwui = { workspace = true, features = ["editor-look", "test-input", "agents"] }
+# The agent that the mark names, as `editor.hierarchy.100k` shows it over the waits (ADR-0321).
+uwui-agent.workspace = true
 # uwui's reader of KDL, the notation of its documents (ADR-0241).
 uwui-kdl.workspace = true
 # The canvas that `render.canvas` fills, and the canvas's renderer, whose cost against the renderer's

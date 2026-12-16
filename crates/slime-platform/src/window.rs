@@ -190,6 +190,14 @@ impl Window {
         self.inner.set_minimized(true);
     }
 
+    /// Asks the windowing system for the person's attention, as a prompt that waits for an answer
+    /// does: the compositor may mark the window or flash its task, as its own rules say; nothing
+    /// where it gives no such thing.
+    pub fn request_attention(&self) {
+        self.inner
+            .request_user_attention(Some(winit::window::UserAttentionType::Informational));
+    }
+
     /// Changes the title that the compositor shows, as [`WindowConfig::title`] says.
     ///
     /// # Panics

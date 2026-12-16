@@ -31,16 +31,22 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Elsewhere, macOS included, `uwui-channel` neither listens nor connects, and says so: no machine builds or runs macOS's code yet.
   macOS's would place its sockets in the user's own temporary folder, `$TMPDIR`, short enough for a socket's 104 bytes, and name the peer by `getpeereid` and `LOCAL_PEERPID`, which rustix does not give.
   Followed at M6d.7d, with macOS's job of CI, the owner's choice of 2026-12-14.
-- **The person's roots are kept from agents' requests, not yet from what a host captures or injects** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  Since M6d.9a3a2c1, uwui lists, finds, waits on, captures and acts on none of their elements for an agent, and refuses an agent's acts on a target where the prompt shows (`Ui::asks_person`).
-  A host's capture of a whole window, the engine's `play/capture`, would show them, and the engine's scripted keys, `play/press`, reach the game's input whatever shows: no host shows a person's root yet.
-  Followed at [M6d.9a3a2c2](stage-6d.md#m6d9a3a2c2--attaching-end-to-end), which shows the prompt and the mark in both hosts.
-- **A person's root takes no press for half a second, and shows nothing of it** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  A click on the prompt in the half second after its first frame, or after its window takes the focus, does nothing, with no sign.
-  Followed at [M6d.9a3a2c2](stage-6d.md#m6d9a3a2c2--attaching-end-to-end), which draws the prompt in the hosts' looks.
-- **A wait walks up to its root for each element it reads while a person's root stands** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  `Ui::is_persons` costs nothing without a person's root; with one, the mark of every agent attached from M6d.9a3a2c2 on, each element that a wait reads is followed up to its root: not measured.
-  Followed at [M6d.9a3a2c2](stage-6d.md#m6d9a3a2c2--attaching-end-to-end), which measures `interface/wait` with the mark shown.
+- **The agents' mark shows in a capture of the engine's whole window, and uwui's desktop host asks no one** ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
+  Since M6d.9a3a2c2a, the engine's host refuses an agent's captures and keys (`play/capture`, `play/press`) while the prompt shows, and uwui keeps the person's roots from agents' requests.
+  The mark is drawn in the presentation's display list, before the image that `play/capture` reads: an agent that captures the whole window sees which agents are attached.
+  `uwui-desktop` serves no agent, so shows neither prompt nor mark.
+  Followed at [M6d.9a3a2c2b](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents), which draws the person's roots in a pass of their own in both hosts.
+- **No test clicks the prompt through a compositor** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  `slime-mcp`'s `attach` test, in a headless Yuna, answers through the seat's keys, Tab and Enter, which reach no agent: the test cannot read where the prompt's buttons lie, as no agent can; the owner accepted the keys for M6d.9a3a2c2a's card on 2026-12-14.
+  A person's click on *Allow this time* is tested through the host's events (`slime-app`'s `the_person_answers_the_prompt_and_detaches_from_the_mark`), not through a compositor.
+  Followed at [M6d.9a3a2c2b](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents), whose click is injected on Windows, and by the owner's check by hand on Windows ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
+- **A cancelled `attach_program` leaves its prompt up** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  `slime-mcp` gives the call up at once, but the thread that attaches waits on until the person answers or the client's ten minutes pass, its hello still asking; an agent that tries again meanwhile is asked about behind it.
+  `uwui_channel::Client::attach` cannot be cancelled yet; followed at uwui's first stage, whose MCP library carries a cancel to its carrier.
+- **`uwui-channel` writes its files and reads their version itself** ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
+  Its grants' documents are written whole by a writer of its own, the third beside `slime-files`' and `uwui-desktop`'s crash directory's, and their `version` node read by a reader of its own, the second beside `uwui`'s: it may depend on no crate of the engine's nor on `uwui`.
+  Its writer syncs the file and, on Unix, its folder, and locks the document while it reads it again and writes it; it keeps no backup, which `slime-files` does not either for such small state.
+  Followed at uwui's first stage, which gives uwui one crate of files.
 - **The measures still run in headless Weston and sway** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
   `scripts/start-times.sh` and `scripts/resources.sh` start Weston, `scripts/input-to-present.sh` and `scripts/host-cost.py` sway, and `slime-mcp`'s `answer` test is run by hand in a headless Weston; `scripts/check.sh`'s checks run in Yuna since M6d.9a3a2a.
   Each moves to Yuna at its next measure, against a new baseline: its figures are not comparable across compositors.

@@ -35,6 +35,13 @@ pub(crate) fn user() -> io::Result<User> {
     Ok(User(rustix::process::geteuid().as_raw()))
 }
 
+/// The path of the executable that runs as the process `process`, as the system names it
+/// (`/proc/<process>/exe`); none where the system does not, as for a process that ended.
+pub(crate) fn executable(process: u32) -> Option<String> {
+    let path = std::fs::read_link(format!("/proc/{process}/exe")).ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
 /// The folder of the channel's sockets, `$XDG_RUNTIME_DIR/uwui-agents`, made if it is not, and
 /// checked to be a folder of the user's alone, mode 0700: one that is not is never used, so that
 /// no other user can place a socket where a tool looks, nor reach one placed there.

@@ -1363,6 +1363,17 @@ fn request_of(edit: &Edit) -> Result<Request, AppError> {
         Edit::Write => Request::Write,
         Edit::Operations => Request::Operations,
         Edit::Played => Request::Played,
+        // Listening is the person's to turn on or off: an agent that did would open the door to
+        // every agent that the person once granted always
+        // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+        Edit::Run { name, .. } if name == operation::LISTEN_FOR_AGENTS => {
+            return Err(format!(
+                "`{}` is the person's alone: an agent does not turn the editor's \
+                 listening on or off",
+                operation::LISTEN_FOR_AGENTS
+            )
+            .into());
+        }
         Edit::Run { name, arguments } => Request::Run {
             name: name.clone(),
             arguments: arguments.clone(),
@@ -1598,6 +1609,28 @@ mod tests {
     use slime_app::{AppConfig, Host};
 
     use super::*;
+
+    /// No agent turns the editor's listening for agents on or off by the operation's name: the
+    /// person alone does, from the menu.
+    #[test]
+    fn no_agent_runs_the_operation_that_listens_for_agents() {
+        let refused = request_of(&Edit::Run {
+            name: operation::LISTEN_FOR_AGENTS.to_owned(),
+            arguments: Vec::new(),
+        })
+        .expect_err("refused");
+        assert!(
+            refused.to_string().contains("the person's alone"),
+            "{refused}"
+        );
+        assert!(
+            request_of(&Edit::Run {
+                name: "file.save".to_owned(),
+                arguments: Vec::new(),
+            })
+            .is_ok()
+        );
+    }
 
     /// The prefabs that a level can place: the scenes and the scene files of the cooked data but the
     /// level, by their sources, in their order; the scenes of one file named by the file and each

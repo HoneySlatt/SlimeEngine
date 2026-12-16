@@ -8,6 +8,6 @@
 - uwui's person's roots (`RootSettings::person`): above the program's roots, out of every agent's
   reach, their elements taking no action in the half second after their first frame or their
   window's focus; with the feature `agents`, the
-  prompt that asks the person whether an agent may drive the program, *Allow this time*, *Always
-  allow this agent* or *Refuse*, and the mark that names the agents attached, with *Detach* and
+  prompt that asks the person whether an agent may drive the program, *Refuse*, *Allow this time* or
+  *Always allow this agent*, and the mark that names the agents attached, with *Detach* and
   *Forget this agent* (`uwui::agents::consent`) (ADR-0321).

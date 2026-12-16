@@ -85,7 +85,7 @@ tells how game time stands to a connection that subscribed to it. Only programs 
 
 ```rust
 use std::thread;
-use slime_channel::{Client, Listener, Named, Reply, Request, Token};
+use slime_channel::{Client, Door, Grants, Listener, Named, Reply, Request, Token};
 
 # // The channel listens in the user's runtime folder, on Linux and Windows alone.
 # if cfg!(not(any(target_os = "linux", windows)))
@@ -94,7 +94,9 @@ use slime_channel::{Client, Listener, Named, Reply, Request, Token};
 #     return;
 # }
 let token = Token::generate().expect("random bits");
-let listener = Listener::open(token.clone(), "my game", || {}).expect("a socket");
+// The token's tool alone, its door asking no one, no grant kept.
+let listener = Listener::open(Some(token.clone()), Door::closed(), Grants::for_the_run(), "my game", || {})
+    .expect("a socket");
 let address = listener.address().clone();
 // A game answers at the start of its frames; here, a thread answers one request.
 let game = thread::spawn(move || loop {
@@ -116,8 +118,9 @@ game.join().expect("the game answered");
 ```
 
 - `Engine`: the engine's families, `FAMILIES`, for `uwui_channel::Families`.
-- `Listener::open(token, program, wake)`: the game's end, which `slime-app`'s `run` opens when the
-  environment gives a token, and which calls `wake` as each request comes or is cancelled, so that
+- `Listener::open(token, door, grants, program, wake)`: the game's end, which `slime-app`'s `run`
+  opens when the environment gives a token or the person turned listening on, its door asking the
+  person then (`Listener::asked`, `allow`, `refuse`, `attached`, `detach`, `forget`), and which calls `wake` as each request comes or is cancelled, so that
   a game that waits runs a frame; `Listener::round` gives a request of each connection that has
   one, `Listener::next` one alone, which the game answers with `Incoming::answer`, or with
   `Incoming::answer_with` when the reply carries an image's pixels, shared; `Incoming::cancelled`

@@ -352,6 +352,14 @@ its window as a game does, in the server's environment; `--headless` runs it wit
 Play runs the game, `drive_played_game` points the server's game tools at that game, the editor's
 tools still reaching the editor ([ADR-0165](docs/adr/0165-editing-while-playing.md)).
 
+A program that you start yourself listens for agents once you turn it on: `UWUI_AGENTS=listen` as
+it starts, or, in the editor, File > Listen for agents. The server's `list_programs` finds it, and
+`attach_program` attaches, once you answer the program's prompt; *Always allow this agent* lets
+that agent in again later without asking
+([ADR-0321](docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+The program keeps the grants in its folder of your state directory, the server in its own: give a
+program run by hand its own `XDG_STATE_HOME`, as for the editor.
+
 A build for shipping leaves the channel and the dev overlay out: name the game alone, without its
 default features, in the profile for shipping,
 `cargo build --profile shipping -p hunnawood --no-default-features`. A build of the whole

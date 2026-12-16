@@ -5,6 +5,8 @@ mod accessibility;
 mod app;
 #[cfg(feature = "development")]
 mod channel;
+#[cfg(feature = "development")]
+mod consent;
 mod diagnostics;
 mod drawing;
 mod error;

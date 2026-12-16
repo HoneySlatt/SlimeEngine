@@ -1186,7 +1186,8 @@ impl Ui {
         }
     }
 
-    /// The actions that the program has not taken yet, in the order they came, taken.
+    /// The actions that the program has not taken yet, in the order they came, taken. Those on a
+    /// person's root are the host's ([`Ui::take_person_actions`]), never given here.
     pub fn take_actions(&mut self) -> Vec<Action> {
         self.drop_palette_actions();
         self.settle_picker_actions();
