@@ -4476,7 +4476,7 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
   attached agent's `Accept` leaves the prompt as it is; a grant lets an agent in again in a new
   run; CI is green.
 - **Measured.** `interface/wait` with the mark shown, against without.
-- **Result.** Done on 2026-12-14, once CI is green ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)):
+- **Result.** Done on 2026-12-14, CI green on `ccbb998c` ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)):
   - `uwui-channel`'s listener takes an optional token, a door and the person's grants: a hello
     without the token or a grant waits, keeping its place among those that wait and those served,
     while the program asks the person about the oldest (`Listener::asked`), one at a time; the
@@ -4521,6 +4521,10 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
   - Measured ([`measurements.md`](measurements.md#m6d9a3a2c2a-attaching-to-the-engines-programs)):
     a wait's check after a scroll, 16 elements read, costs 3.1 µs with the mark shown, 2.9 µs
     without; after a pointer's move, the same.
+  - CI green on `ccbb998c`, every job within its 20 minutes, the longest `check (headless)`'s
+    15.3; on the branch, `windows (tests)` held a pipe open after a detach and `check (windowed)`
+    typed before the prompt showed, both fixed
+    ([`measurements.md`](measurements.md#m6d9a3a2c2a-attaching-to-the-engines-programs)).
   - Left for later ([`debt.md`](debt.md)): the mark in a capture of the engine's whole window,
     uwui's desktop host and a click through a compositor, at M6d.9a3a2c2b; a cancelled
     `attach_program` whose prompt stays up, and `uwui-channel`'s own writer and reader of

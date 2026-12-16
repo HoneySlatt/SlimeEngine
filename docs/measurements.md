@@ -5794,3 +5794,20 @@ was 2.4 as the run started and 3.0 as it ended, the closing review's builds done
 The mark costs a check that reads 16 elements some 0.2 µs, each element walking up a tree of a
 few levels to its root; a check reads the elements that changed alone. The counters, the elements
 read and the check's allocations, are checked by CI (`benches/counters.txt`).
+
+How long CI's jobs took for M6d.9a3a2c2a, on GitHub's hosted runners, on 2026-12-14, on `ccbb998c`,
+the milestone's last code rebased on `main`: CI's run 49401955584, every job green at its first
+try.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 9 min 18 s |
+| `check (headless)` | 15 min 16 s |
+| `check (windowed)` | 13 min 19 s |
+| `check (game)` | 9 min 24 s |
+| `check (gles)` | 3 min 30 s |
+| `windows (tests)` | 13 min 2 s |
+| `windows (render)` | 7 min 33 s |
+| `windows (game)` | 4 min 47 s |
+| `windows (host)` | 7 min 6 s |
+| `windows-release` | 17 min 43 s |
