@@ -197,7 +197,7 @@ the ADR linking to it.
 | [0111](0111-the-frame-contract.md) | The frame contract | Accepted; amends 0027, 0035, 0041 and 0084; amended by 0115, 0120, 0126, 0127 and 0129 |
 | [0112](0112-levels-saves-and-worlds-for-open-worlds.md) | Levels, saves and worlds for open worlds | Accepted; amends 0079, 0087, 0088, 0089, 0091, 0093, 0097 and 0101; amended by 0125, 0155 and 0217 |
 | [0113](0113-asset-requests-residency-and-priorities.md) | Asset requests, residency and priorities | Accepted; amends 0073 and 0084; amended by 0120 and 0128 |
-| [0114](0114-hardware-tiers-and-the-gpus-limits.md) | Hardware tiers and the GPU's limits | Accepted; amends 0016, 0097, 0098 and 0104; amended by 0120, 0138, 0175, 0208, 0215, 0216 and 0245 |
+| [0114](0114-hardware-tiers-and-the-gpus-limits.md) | Hardware tiers and the GPU's limits | Accepted; superseded in part by 0335; amends 0016, 0097, 0098 and 0104; amended by 0120, 0138, 0175, 0208, 0215, 0216 and 0245 |
 | [0115](0115-what-the-gpu-layer-gives-the-editor.md) | What the GPU layer gives the editor | Accepted; amends 0026, 0041, 0059 and 0111; amended by 0117, 0129, 0130, 0132, 0159 and 0216 |
 | [0116](0116-stage-6-in-two-halves.md) | Stage 6 in two halves | Accepted; amends 0090, 0097, 0098, 0109 and 0110; amended by 0124, 0126 and 0131 |
 | [0117](0117-frustum-culling-and-instancing.md) | Frustum culling and instancing | Accepted; amends 0026, 0027, 0106 and 0115; amended by 0128 and 0138 |
@@ -418,3 +418,4 @@ the ADR linking to it.
 | [0332](0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md) | The frame's shadow forced by a variable of the environment; its pixels read on Weston's screen | Accepted |
 | [0333](0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md) | M6d.9a3a2c2 cut in two; grants hashed by BLAKE3, kept in KDL; *Refuse* first; the person's actions the host's | Accepted; amends 0321 |
 | [0334](0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md) | Windows' bar in uwui's layout: DWM's frame kept, Windows' caption, the point asked of the host; M6d.7e2c cut in two | Accepted; supersedes in part 0326 and 0328 |
+| [0335](0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md) | Budgets kept on the RX 6900 XT, checked on the measuring machine through ratios measured on the engine's own benchmarks | Accepted; supersedes in part 0114 |

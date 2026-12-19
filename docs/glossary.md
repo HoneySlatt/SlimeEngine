@@ -165,6 +165,11 @@ across the game's crates ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
 ([ADR-0122](adr/0122-the-development-channel.md),
 [ADR-0152](adr/0152-the-dev-overlay-on-the-engines-interface.md)).
 
+**Calibration ratio.** A benchmark's median on the *reference pair* over its median on the
+*measuring machine*, the same commit, build and settings, for the GPU's time, the CPU's time or a
+compiling step apart. A figure taken on the measuring machine is checked against its budget once
+multiplied by it, never by less than 1 ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
+
 **Camera-relative rendering.** Drawing in world space moved so that the camera's eye is at the
 origin: the renderer subtracts the eye from every position, all `f64`s, on the CPU, so that the
 GPU's 32-bit floats hold small numbers near the camera, as precise 10 000 km from the world's
@@ -1093,6 +1098,9 @@ for its meaning but those whose bounds or path alone changed, no modal root's wh
 every element removed or moved away
 ([ADR-0312](adr/0312-waits-on-elements-kept-by-uwui-a-reader-for-waits-reads-what-a-condition-reads.md)).
 
+**Measuring machine.** The machine whose figures check the budgets, the owner's desktop, an RX
+9070 XT and a Ryzen 7 7800X3D since 2026-12-18, through its *calibration ratios* ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
+
 **Menu bar.** The row of an interface's menus, *File*, *View*, whose items open them below; the
 keys move along it and between its menus, and F10 or Alt alone reaches it (`Element::menu_bar`,
 [ADR-0150](adr/0150-layers.md)).
@@ -1528,6 +1536,9 @@ tolerance of the *image tests*: lavapipe, recognized by its adapter name
 with. The references are rendered with lavapipe and rendered again only on purpose: after a
 deliberate change of what the test draws, or after an update of lavapipe that changes them
 ([ADR-0030](adr/0030-image-tests-strict-on-the-reference-driver.md)).
+
+**Reference pair.** The RX 6900 XT and the Ryzen 7 5800X, which the budgets are stated against
+and the *calibration ratios* are measured from ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
 
 **Reflection.** What lets the engine describe the values of a type that it did not know when it was
 compiled: list their properties, read and change them by name, write them to files. A type gets it

@@ -102,8 +102,8 @@ Three tiers, each with a reference machine (ADR-0114, ADR-0138); a game picks th
 - Realistic games offer a mode of performance at 120 frames a second, 8.3 ms, beside the mode of quality above: on the high tier at 3840 × 2160, and on the modest tier at 1920 × 1080 (ADR-0208, ADR-0215).
 - The editor aims at the high tier at 240 frames a second: 4.17 ms a frame. It stays comfortable on the modest tier, its 3D views lightened, its interface never (ADR-0209).
 - Before Stage 7, runners of CI at the owner's, on the Steam Deck and on a desktop GPU, measure what is measured by hand today (ADR-0207, ADR-0220).
-- Measured: the owner's machine alone, an RX 6900 XT and a Ryzen 7 5800X, and CI's lavapipe and WARP, drivers that render on the CPU. No tier's reference machine is measured; the GPUs' ratios come from public benchmarks.
-- A budget of the GPU is checked on the RX 6900 XT, times its tier's ratio.
+- Measured: the owner's machine alone, and CI's lavapipe and WARP, drivers that render on the CPU. The owner's machine was an RX 6900 XT and a Ryzen 7 5800X until 2026-12-14; it is an RX 9070 XT and a Ryzen 7 7800X3D since 2026-12-18. No tier's reference machine is measured; the tiers' ratios to the RX 6900 XT come from public benchmarks.
+- A budget stays stated against the RX 6900 XT and the Ryzen 7 5800X, times its tier's ratio for the GPU. The owner's machine checks it through its own ratio to that pair, measured on the engine's benchmarks and never below 1 (ADR-0335).
 - The handheld tier's proxy: CPU benchmarks also run pinned to 4 cores (`taskset`); its GPU stays unmeasured. The owner has a Steam Deck, which measures the handheld tier once its measures are taken (ADR-0190).
 - Applications on uwui have machines and budgets of their own, in [uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#2-quality-bar) (ADR-0197).
 

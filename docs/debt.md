@@ -514,13 +514,17 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The importer leaves out glTF's `KHR_materials_transmission` and `KHR_materials_volume`, with a warning.
   The renderer neither lets light through a surface nor blends one (Khronos's FlightHelmet and ABeautifulGame, M3b.9).
   Transparency is left to Stage 9a (ADR-0052).
-- **One GPU, an AMD, and two CPU drivers have run the engine.**
-  The image tests' tolerances (ADR-0030), the measurements and the samples' looks come from an RX 6900 XT (RADV on Linux, AMD's driver on Windows), lavapipe and WARP.
+- **Two AMD GPUs and two CPU drivers have run the engine.**
+  The image tests' tolerances (ADR-0030), the measurements up to 2026-12-14 and the samples' looks come from an RX 6900 XT (RADV on Linux, AMD's driver on Windows), lavapipe and WARP; the owner's machine is an RX 9070 XT since 2026-12-18.
   NVIDIA's and Intel's GPUs are untried, and stay so for now, the owner having no other machine (ADR-0097).
   A GPU rented in the cloud, a Steam Deck, or contributors would end it.
   The ratios that scale the hardware tiers' budgets to the RX 6900 XT are estimates from public benchmarks until the tiers' machines are measured ([ADR-0114](adr/0114-hardware-tiers-and-the-gpus-limits.md)).
   The handheld's ratio, a tenth, may be generous for the interface's canvas, whose cost lies more in writing pixels than in computing them: the Steam Deck writes them about twenty times slower than the RX 6900 XT ([ADR-0137](adr/0137-the-canvas.md)).
-  The RX 6900 XT also draws the owner's desktop, whose work moves its figures ([`benches/README.md`](../benches/README.md#reading-the-figures)).
+  The owner's GPU also draws the owner's desktop, whose work moves its figures ([`benches/README.md`](../benches/README.md#reading-the-figures)).
+- **The measuring machine is not calibrated yet** ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
+  Since 2026-12-18 the owner's machine is an RX 9070 XT and a Ryzen 7 7800X3D, faster than the RX 6900 XT and the Ryzen 7 5800X that the budgets are stated against.
+  Until a calibration measures its ratio to them on the engine's benchmarks, its figures are recorded as uncalibrated and check no budget.
+  The calibration waits for a session of the machine at rest, on the owner's go ([`PLAN.md`](PLAN.md#current)).
 - **The environment is computed on the CPU, in every process that draws a sky** (ADR-0039).
   It takes 23 ms in a release build on the owner's 16 threads, 162 ms on one core, and the BRDF table once (15 ms).
   It takes about eight times longer in a debug build, which every test that draws a sky with a gradient or a sun pays.
@@ -889,6 +893,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Cold starts need root: a person measures them ([ADR-0192](adr/0192-the-budget-of-a-cold-start.md)).
   Memory, video memory and power are measured on the owner's machine alone, by hand, the GPU's power by amdgpu's sensor; no other tier's machine, nor another GPU's driver, is measured ([ADR-0193](adr/0193-first-measures-of-resources.md)).
   The editor's interface passes its budget on the owner's machine once other programs fill the memory that its GPU, without resizable BAR, lets the CPU map: the canvas's draw then meets [ADR-0041](adr/0041-render-graph.md)'s stall, whose fix is out of Stage 6c ([`measurements.md`](measurements.md#m6cq2b-ryzen-7-5800x-and-rx-6900-xt)).
+  That was the RX 6900 XT; the RX 9070 XT lets the CPU map all of its memory, so the stall does not show there, and stays to check with resizable BAR off ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
   A frame of the interface standing still allocates, which `benches/counters.txt` counts without a budget, with its bytes.
   The editor's window does too, and its bytes follow the length of the repository's path: a text that holds a path is made again at each frame, not found yet; `editor.window` counts its allocations alone.
   The benchmarks' allocator does not run under Miri ([ADR-0186](adr/0186-counters-and-ratios-in-ci.md)); nor do `slime-app`'s three calls that read Windows' clocks, of which Miri gives the performance counter and its frequency, not the unbiased interrupt time ([ADR-0251](adr/0251-the-engines-host-clock-and-its-times.md)): no job of CI runs Miri.

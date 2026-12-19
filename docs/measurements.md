@@ -4,6 +4,8 @@ What the engine's builds and benchmarks measured, one section per milestone or m
 ([ADR-0104](adr/0104-the-build-ci-and-measurements.md)). Each section names its commit, its date and
 its machine, which a figure compares with only: the same benchmark on the same machine, driver and
 build. A change that claims a gain shows the section before it and the section after it.
+A figure taken on the measuring machine checks a budget only through its calibration ratio to the
+RX 6900 XT and the Ryzen 7 5800X, which a calibration's section gives ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
 
 [`scripts/measure.sh`](../scripts/measure.sh) writes a section:
 

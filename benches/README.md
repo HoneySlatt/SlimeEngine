@@ -111,7 +111,8 @@ after.
   ([`GpuTimer`](../crates/slime-gfx/src/timer.rs)).
 - `render.canvas`'s and `ui.draw.menu`'s GPU times compare with the interface's budget on each tier,
   scaled to the RX 6900 XT by ADR-0114's ratios, which [ADR-0137](../docs/adr/0137-the-canvas.md)
-  sets. Their target is 8-bit sRGB, as a window's image is, so that the colors mix as sRGB values.
+  sets. On another GPU, a figure compares with a budget once multiplied by that GPU's calibration
+  ratio ([ADR-0335](../docs/adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)). Their target is 8-bit sRGB, as a window's image is, so that the colors mix as sRGB values.
   The budget counts what the interface adds to a frame over a view
   ([ADR-0245](../docs/adr/0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md)):
   frames with the interface and without it, in blocks of three interleaved, the order of each pair
