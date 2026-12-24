@@ -99,7 +99,7 @@ the ADR linking to it.
 | [0013](0013-windowed-smoke-test-in-weston.md) | Windowed smoke test in a headless Weston compositor | Accepted; superseded in part by 0321; amended by 0020 and 0024 |
 | [0014](0014-amend-roadmap-for-stage-2-and-windows.md) | Amend the roadmap for Stage 2 and for Windows | Accepted; amends 0002 and 0004 |
 | [0015](0015-platforms-and-ci.md) | Platforms and CI on Linux and Windows | Accepted; amends 0007; amended by 0173 |
-| [0016](0016-gpu-layer-with-wgpu.md) | The GPU layer: wgpu behind `slime-gfx` | Accepted; amended by 0022, 0025, 0031, 0036, 0044, 0098, 0114, 0244 and 0247 |
+| [0016](0016-gpu-layer-with-wgpu.md) | The GPU layer: wgpu behind `slime-gfx` | Accepted; superseded in part by 0338; amended by 0022, 0025, 0031, 0036, 0044, 0098, 0114, 0244 and 0247 |
 | [0017](0017-gpu-resource-types.md) | GPU resource types | Accepted; amended by 0026, 0033 and 0044 |
 | [0018](0018-reference-image-tests.md) | Reference image tests | Accepted; amended by 0028 and 0030 |
 | [0019](0019-default-log-filter.md) | Default log filter | Superseded by 0282; amends 0008 |
@@ -421,4 +421,5 @@ the ADR linking to it.
 | [0335](0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md) | Budgets kept on the RX 6900 XT, checked on the measuring machine through ratios measured on the engine's own benchmarks | Accepted; supersedes in part 0114 |
 | [0336](0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md) | M6d.9a3a2c2b: the person's roots drawn apart, one consent for both hosts, in the look's colors | Accepted |
 | [0337](0337-yuna-in-westons-place.md) | Yuna in Weston's place: a compositor of the series, and the one that starts and resources are measured in | Accepted; supersedes in part 0189, 0193, 0195, 0321, 0326, 0328 and 0332 |
+| [0338](0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md) | M6d.7d cut in four; uwui's crates tested on a hosted Mac and compiled for macOS from Linux; the channel's sockets in the user's folder of caches | Accepted; supersedes in part 0016 |
 | [0339](0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md) | Windows' buttons' codes on uwui's bar, their messages told as the window's input; Snap Layouts checked on the hosted machine | Accepted; supersedes in part 0318 and 0334 |

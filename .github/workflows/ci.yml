@@ -1,7 +1,8 @@
 # Runs the automated checks of the definition of done on each push to main, on each pull request,
-# and once a week on main, on Linux and on Windows (docs/adr/0015-platforms-and-ci.md), but for a
-# change of documentation alone, which docs.yml checks. Actions are
-# pinned to commit SHAs, with the release they correspond to in a comment.
+# and once a week on main, on Linux and on Windows (docs/adr/0015-platforms-and-ci.md), and uwui's
+# tests on macOS (docs/adr/0173-the-platforms-of-applications.md), but for a change of documentation
+# alone, which docs.yml checks. Actions are pinned to commit SHAs, with the release they correspond
+# to in a comment.
 name: CI
 
 # A new push to the same branch supersedes the run in progress, the weekly run included.
@@ -226,6 +227,22 @@ jobs:
           path: target/tmp/*.actual.png
           if-no-files-found: ignore
           retention-days: 14
+
+  # uwui on macOS, which it is built for and not yet supported on
+  # (docs/adr/0173-the-platforms-of-applications.md,
+  # docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md):
+  # the tests of its crates, its desktop host with its channel for agents among them, and of the
+  # two of the engine's that leave with it. Its renderer draws through Metal, on the machine's
+  # paravirtual device. Clippy for macOS runs in the Linux `lint` job.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the toolchain pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Tests
+        run: cargo test -p 'uwui*' -p slime-input -p slime-color --features uwui-desktop/agents --locked --no-fail-fast
 
   # Clippy on Windows, and the programs that CI publishes, built in release and run.
   windows-release:

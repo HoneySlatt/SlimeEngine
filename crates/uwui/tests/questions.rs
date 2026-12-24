@@ -11,6 +11,7 @@ use slime_input::{ButtonState, Ime, Key, KeyCode, KeyEvent, NamedKey, Pointer};
 use uwui::Rect;
 use uwui::host::{Answer, Event, Input, RangeBox, TargetId, TextAround, TextQuery, TextUnit};
 use uwui::host::{PointKind, TargetSize};
+use uwui::shortcuts::Platform;
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::EventTime;
@@ -18,7 +19,8 @@ use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
 
 const MAIN: TargetId = TargetId::MAIN;
 
-/// An interface whose fonts are the tests' Noto Sans and Noto Sans Hebrew.
+/// An interface whose fonts are the tests' Noto Sans and Noto Sans Hebrew, its keys Linux's on every
+/// platform.
 fn ui() -> Ui {
     let mut fonts = Fonts::new();
     for file in ["NotoSans.ttf", "NotoSansHebrew.ttf"] {
@@ -27,7 +29,9 @@ fn ui() -> Ui {
             .register(std::fs::read(path).expect("the test font"))
             .expect("a font");
     }
-    Ui::new(fonts)
+    let mut ui = Ui::new(fonts);
+    ui.set_platform(Platform::Linux);
+    ui
 }
 
 /// Writes `width` by 30 logical pixels, of the tests' fonts.

@@ -122,6 +122,12 @@ if runs lint; then
     cargo clippy --locked -p uwui-desktop --features agents --test windows --target x86_64-pc-windows-msvc -- -D warnings
     CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p hunnawood --no-default-features --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 
+    step "Clippy for macOS (compiles uwui's code for macOS without a Mac)"
+    # uwui's crates and the two of the engine's that leave with it, which CI's macOS job tests
+    # (ADR-0338).
+    CARGO_BUILD_WARNINGS=deny cargo clippy -p 'uwui*' -p slime-input -p slime-color --all-targets \
+        --features uwui-desktop/agents --locked --target aarch64-apple-darwin -- -D warnings
+
     step "Rustdoc"
     # With uwui's desktop host's channel for agents, whose items it documents (ADR-0336).
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --features uwui-desktop/agents --no-deps --locked
