@@ -6091,3 +6091,26 @@ to 0.01 % whatever else runs.
 With nothing to cook, the new cooker first took 476.3 million, 3 % more, all of it in reading the
 meshes, whose reader the compiler no longer inlined. Its errors are now made out of line
 (`Reader::malformed`). A game loads its meshes through the same reader; no game was measured.
+
+### CI's jobs
+
+On GitHub's hosted runners, on 2026-12-24, on `96a5f864`, the code of this milestone: CI's run
+51637535640.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 11 min 39 s |
+| `check (headless)` | 12 min 34 s |
+| `check (windowed)` | 12 min 28 s |
+| `check (game)` | 14 min 41 s |
+| `check (gles)` | 3 min 26 s |
+| `windows (tests)` | 17 min 11 s |
+| `windows (render)` | 6 min 38 s |
+| `windows (game)` | 5 min 52 s |
+| `windows (host)` | 10 min 8 s |
+| `windows (times)` | 4 min 50 s |
+| `windows-release` | 15 min 15 s |
+| `macos` | 5 min 25 s |
+
+Every job stays within its limit of 20 minutes. Compositors did not run: the milestone changes none of
+the files that start it.
