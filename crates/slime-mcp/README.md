@@ -213,10 +213,11 @@ The tools, each described to the agent by the server itself, with its parameters
   at that game, `played: true`, connecting to it with the address and the pass that the editor
   gives, which the agent never sees and which lets it do in the game what it may do in the editor,
   or back at the editor, `played: false`; the editor's tools reach the editor all along, and a
-  played game that no longer answers points the game's tools back at the editor. The last call wins: one still under way when a later one came changes
-  nothing. A step that the editor makes reaches the game a moment after the editor
-  answers. `stop_game` stops the editor, which ends the game that it plays, and `play.stop` that
-  game alone (`docs/adr/0164-play.md`, `docs/adr/0165-editing-while-playing.md`).
+  played game that no longer answers points the game's tools back at the editor. The last call wins:
+  one still under way when a later one came changes nothing. A step that the editor makes reaches
+  the game a moment after the editor answers. `stop_game` stops the editor, which ends the game that
+  it plays, and `play.stop` that game alone (`docs/adr/0164-play.md`,
+  `docs/adr/0165-editing-while-playing.md`).
 - `cook`: cooks a directory of source assets, which a game started with `--watch` loads again.
 - `run_tests`: runs `cargo test` with the arguments given.
 

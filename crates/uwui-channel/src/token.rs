@@ -30,13 +30,23 @@ pub(crate) enum Holder {
     Agent(Level),
 }
 
-/// Every pass drawn from a token, whose name is hashed with it.
-const PASSES: [(&str, Holder); 4] = [
-    ("uwui agents: the person's tool", Holder::Person),
-    ("uwui agents: look", Holder::Agent(Level::Look)),
-    ("uwui agents: act", Holder::Agent(Level::Act)),
-    ("uwui agents: everything", Holder::Agent(Level::Everything)),
+/// Everyone that a pass lets in: one left out here has a pass that lets no one in.
+const HOLDERS: [Holder; 4] = [
+    Holder::Person,
+    Holder::Agent(Level::Look),
+    Holder::Agent(Level::Act),
+    Holder::Agent(Level::Everything),
 ];
+
+impl Holder {
+    /// The level at which its session starts.
+    pub(crate) fn level(self) -> Level {
+        match self {
+            Self::Person => Level::Everything,
+            Self::Agent(level) => level,
+        }
+    }
+}
 
 impl Token {
     /// A token of 128 bits drawn from the system's randomness.
@@ -67,10 +77,10 @@ impl Token {
 
     /// The pass of `holder`: its name's hash, keyed by the token.
     fn pass(&self, holder: Holder) -> Self {
-        let (name, _) = PASSES
-            .iter()
-            .find(|(_, each)| *each == holder)
-            .expect("every holder has its pass");
+        let name = match holder {
+            Holder::Person => "uwui agents: the person's tool".to_owned(),
+            Holder::Agent(level) => format!("uwui agents: {level}"),
+        };
         let mut key = [0; blake3::KEY_LEN];
         key[..self.0.len()].copy_from_slice(&self.0);
         let hash = blake3::keyed_hash(&key, name.as_bytes());
@@ -85,7 +95,7 @@ impl Token {
         let mut proved = self
             .matches(text)
             .then_some(Holder::Agent(Level::Everything));
-        for (_, holder) in PASSES {
+        for holder in HOLDERS {
             if self.pass(holder).matches(text) {
                 proved = Some(holder);
             }
@@ -173,12 +183,12 @@ mod tests {
             token.proves(&token.to_string()),
             Some(Holder::Agent(Level::Everything))
         );
-        for (_, holder) in PASSES {
+        for holder in HOLDERS {
             let pass = token.pass(holder);
             assert_eq!(token.proves(&pass.to_string()), Some(holder));
             assert!(!token.matches(&pass.to_string()), "not the token itself");
             assert_eq!(other.proves(&pass.to_string()), None);
-            for (_, wider) in PASSES {
+            for wider in HOLDERS {
                 assert_eq!(token.proves(&pass.pass(wider).to_string()), None);
             }
         }

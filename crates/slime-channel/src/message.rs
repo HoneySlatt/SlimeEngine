@@ -91,7 +91,8 @@ pub enum Request {
         /// The new value, as text in the engine's notation.
         value: String,
     },
-    /// Puts a key down, as the player would, from the next frame on.
+    /// Puts a key down, as the player would, from the next frame on, until [`Request::Release`], or
+    /// the session ends or may no longer act.
     #[serde(rename = "play/press")]
     Press {
         /// The key, by its position.
@@ -310,8 +311,8 @@ pub enum Edit {
 impl Request {
     /// The level that it asks of its session
     /// (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`):
-    /// what the person could do in the game's window is [`Level::Act`]; a file at any path, and what
-    /// would hide the mark that names the agent, [`Level::Everything`].
+    /// what the person could do in the game's window is [`Level::Act`]; a run saved or loaded at any
+    /// path, and what would hide the mark that names the agent, [`Level::Everything`].
     pub fn asks(&self) -> Level {
         match self {
             Self::State

@@ -248,7 +248,7 @@ the ADR linking to it.
 | [0162](0162-creating-copying-and-arranging.md) | Creating, copying and arranging | Accepted; amends 0155 |
 | [0163](0163-placing-prefabs-and-the-history-panel.md) | Placing prefabs and the history panel | Accepted |
 | [0164](0164-play.md) | Play | Accepted; amended by 0254 |
-| [0165](0165-editing-while-playing.md) | Editing while playing | Accepted |
+| [0165](0165-editing-while-playing.md) | Editing while playing | Accepted; superseded in part by 0343 |
 | [0166](0166-building-the-game-again.md) | Building the game again | Accepted |
 | [0167](0167-the-hierarchy.md) | The hierarchy | Accepted; amends 0108 |
 | [0168](0168-rearranging-the-hierarchy.md) | Rearranging the hierarchy | Accepted |
@@ -425,4 +425,4 @@ the ADR linking to it.
 | [0339](0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md) | Windows' buttons' codes on uwui's bar, their messages told as the window's input; Snap Layouts checked on the hosted machine | Accepted; supersedes in part 0318 and 0334 |
 | [0340](0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md) | The authors of an editor's steps, kept: the time a number, agents alone named in the panel, the log without values | Accepted; superseded in part by 0343 |
 | [0341](0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md) | Windows' images' times from DXGI's statistics, borrowed from wgpu; frames just in time there asked for until measured on a graphics card | Accepted; supersedes in part 0309, 0317 and 0320 |
-| [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md) | M6d.9a3b cut in three; an agent looks or acts, the rest is the starting tool's; passes drawn from its token | Accepted; supersedes in part 0209, 0333 and 0340 |
+| [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md) | M6d.9a3b cut in three; an agent looks or acts, the rest is the starting tool's; passes drawn from its token | Accepted; supersedes in part 0165, 0209, 0333 and 0340 |

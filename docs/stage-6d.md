@@ -4838,8 +4838,11 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
   a button that changes it at once, *Let it act* or *Only look*, and *asked to act* beside an agent
   refused for its level, no dialog opening; the level kept with the grant by *Always*, the grants'
   document at version 2, one of version 1 read; the tool told its level as it attaches.
+  Lowering an agent in an editor lowers it in the game that the editor plays, and a pass into that
+  game holds for the names of the agent that asked for it alone ([`debt.md`](debt.md)).
 - **To settle at its start.** What a grant of version 1 allows; a level that a later version wrote,
-  read as *Look*; an agent that the person detached and that comes back by the program's token.
+  read as *Look*; an agent that the person detached and that comes back by the program's token; the
+  pause or the speed that an agent set, which stays as it is lowered.
 - **Collides with.** M6d.7d2: `crates/uwui-desktop/tests/macos.rs` clicks the prompt's *Allow this
   time* by its place in the tree.
 - **Done when.** An agent let in to look changes nothing until the person lets it act from the mark,

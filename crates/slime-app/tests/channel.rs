@@ -449,6 +449,56 @@ fn an_agent_s_changes_to_the_world_are_logged_by_its_name_without_their_values()
     assert!(status.success(), "{status}");
 }
 
+/// A run that two agents drive goes on as one of them leaves, whatever both asked of game
+/// time. The second sends three requests one after the other, as an MCP client that makes its calls
+/// side by side: now and then the run takes the three in one frame.
+#[test]
+fn a_run_goes_on_as_an_agent_leaves() {
+    if std::env::var_os(CHILD_ENV).is_some() {
+        return child();
+    }
+    let mut launched = launch(
+        command("a_run_goes_on_as_an_agent_leaves").stderr(Stdio::inherit()),
+        Duration::from_secs(60),
+    )
+    .expect("the run listens");
+    let connect = |name: &str| {
+        let server = Named::new("slime-mcp", "0.6.0");
+        Client::connect(
+            &launched.address,
+            &launched.token,
+            &Named::new(name, "1"),
+            &server,
+        )
+    };
+    let one = connect("one").expect("accepted");
+    for attempt in 1..=50 {
+        one.request(&Request::Pause).expect("answered");
+        let waits = one.send(&Request::Step { steps: 36_000 }).expect("sent");
+        let two = connect("two").expect("accepted");
+        let asked = [
+            Request::Resume,
+            Request::Pause,
+            Request::Step { steps: 1_000 },
+        ];
+        let sent: Vec<Pending> = asked
+            .iter()
+            .map(|request| two.send(request).expect("sent"))
+            .collect();
+        thread::sleep(Duration::from_millis(10));
+        drop((sent, two));
+        thread::sleep(Duration::from_millis(10));
+        if let Err(error) = one.request(&Request::Resume) {
+            let status = launched.child.wait().expect("the run ends");
+            panic!("the run ended as the second agent left, try {attempt}: {status}; {error}");
+        }
+        drop(waits);
+    }
+    assert_eq!(ask(&one, Request::Stop), Reply::Done);
+    let status = launched.child.wait().expect("the run ends");
+    assert!(status.success(), "{status}");
+}
+
 /// An editor whose gesture is under way while W is held, and whose steps, named by a digit, are
 /// written after the lantern's x: 0, then 1, then 12 for the steps `1` and `2`; its journal holds
 /// the steps' digits, `12`, read once the page's clock says that its share of the frame passed.

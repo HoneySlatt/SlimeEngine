@@ -1,6 +1,7 @@
 # 0343. M6d.9a3b cut in three; an agent looks or acts, the rest is the starting tool's; passes drawn from its token
 
 - Status: Accepted; supersedes in part
+  [0165](0165-editing-while-playing.md) (what lets an agent into the game that an editor plays),
   [0209](0209-platforms-the-editor-and-agents.md) (what an agent's rights are),
   [0333](0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)
   (whom the mark leaves out) and
@@ -24,9 +25,12 @@ An agent that a program let in could ask anything of it. ADR-0209 promised right
 - The tool that drives a program for the person, as the editor its played game, was told by an
   agent and a client of one name, which any program can give itself.
 
-A survey of the field on the same day found that people accept nearly every request to approve that
-an agent makes, so that a question asked at each act protects little; few choices, clear and taken
-back at any time, serve better.
+The field, read on the same day in current sources (survey kept outside the repository): people
+accept [93 %](https://www.anthropic.com/research/claude-code-auto-mode) to
+[97 %](https://claude.com/resources/articles/auto-mode-default-in-claude-code) of the approvals that
+an agent asks, by its maker's figures, and 13.6 % of 1,053 testers caught a dangerous command slipped
+among them. A question asked at each act protects little; few choices, clear and taken back at any
+time, serve better.
 
 ## Decision
 
@@ -36,7 +40,7 @@ back at any time, serve better.
 |---|---|---|
 | *Look* | Every request that changes nothing; from M6d.9a3b3, proposing a change | An agent, as the person chooses |
 | *Act* | What a person could do in the program's window: its interface, its world, its time, its keys | An agent, as the person chooses |
-| *Everything* | What no window offers: a command by any name, a run saved or loaded at any path, the window minimized | The tool that started the program, by its token; never offered to the person |
+| *Everything* | What the person lends to no agent: a command by any name and a run saved or loaded at any path, which no window offers, and the window minimized, which hides the mark | The tool that started the program, by its token; never offered to the person |
 
 **Each request says the level it asks** (`Families::asks`), by a `match` without a wildcard: a
 request added without a level does not compile. A test tries each request of the engine's families
@@ -50,8 +54,9 @@ edits that wait, drops the steps not run and lets the keys go.
 
 **The person changes an agent's level at any time** (`Decision::LookOnly`, `Decision::LetAct`).
 Lowering holds for every session of that agent and client, now and for the rest of the run,
-whatever lets them in, the token included; raising is for one session. The door keeps it by the
-names that the agent gives, as it keeps a refusal.
+whatever lets them in, the token included. Raising is for one session, which then acts even if a
+pass let it in to look; those that come later act once none of the agent's sessions looks alone as
+the person raises one. The door keeps it by the names that the agent gives, as it keeps a refusal.
 
 **The token draws passes** (`Token::for_agent`, `Token::for_the_person`), each a hash of a purpose
 keyed by the token, with BLAKE3: who holds a pass finds neither the token nor another pass. The
@@ -89,19 +94,24 @@ token itself lets an agent in at *Everything*.
 ## Consequences
 
 - An agent attached to a program loses commands by name, `save_game`, `load_game` and
-  `minimize_game`. One that starts the program itself keeps them.
+  `minimize_game`. One that starts the program itself keeps them, but an application on uwui alone,
+  which listens to no tool that started it, takes no command by its name from any agent.
 - `Families` asks one more function of each host. A family's version does not change: a request
   refused is an answer that tools read already.
 - The mark now names an MCP client that calls itself as its server does.
 - The level binds the program, not the machine: `slime-mcp`'s own tools, `start_game`, `cook` and
   `run_tests`, stay the agent's client's to allow.
-- *Look* reads everything: the paths of the code's files that `interface/style` gives, the
-  names of the level's files.
-- An agent lowered in the editor keeps in the played game the level it had when it entered
+- *Look* reads everything: the paths of the code's files that `interface/style` gives, which
+  [ADR-0259](0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md)
+  expected a right to withhold, and the names of the level's files.
+- A pass names neither an agent nor a session, and holds as long as the played game runs. An agent
+  that asked for one keeps its level there though the person lowers it in the editor meanwhile, and
+  a lowering in the game holds by the agent's names, which it may change. `slime-mcp` hides the pass
+  and asks the editor for it each time; another client may keep it. M6d.9a3b2 ends both
   ([`debt.md`](../debt.md)).
-- An agent that gives itself another name is another agent: the token's holder can so pass a
-  lowering, as it can a refusal. It is code that the person runs, which ADR-0321 does not guard
-  against.
+- The holder of the token passes a lowering by another name too, as it can a refusal: it is code
+  that the person runs, which ADR-0321 does not guard against.
+- An agent's keys come up and its steps not run are dropped as its session ends, by itself too.
 - Until M6d.9a3b2, a person changes no level: no interface gives those decisions.
 
 ## Validation and reconsideration

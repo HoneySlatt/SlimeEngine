@@ -995,8 +995,8 @@ would take.
 
 **Level (agents).** What an agent's session may ask of a program, each level holding those before
 it: *look*, every request that changes nothing; *act*, what a person could do in the program's
-window; *everything*, what no window offers, as a command by any name, which only the tool that
-started the program has. The program refuses a request past it (`uwui_agent::Level`,
+window; *everything*, which only the tool that started the program has, as a command by any
+name. The program refuses a request past it (`uwui_agent::Level`,
 [ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
 
 **Levels of life (characters).** How fully a game's characters live, each level lighter than the
@@ -2059,10 +2059,9 @@ device asks for it only when the adapter offers it (`Gpu::can_time`,
 [ADR-0031](adr/0031-dev-overlay-with-egui.md)).
 
 **Token (development channel).** The secret, 128 random bits, that whoever starts a game gives it in
-its environment, never on its command line, and without which no connection to its *development
-channel* is accepted (`slime_channel::Token`,
-[ADR-0122](adr/0122-the-development-channel.md)). It gives the widest *level*, and *passes* are drawn
-from it.
+its environment, never on its command line, and which lets a connection to its *development
+channel* in without asking the person, at the widest *level (agents)* (`slime_channel::Token`,
+[ADR-0122](adr/0122-the-development-channel.md)). *Passes (agents)* are drawn from it.
 
 **Token (theme).** A name of a theme's value in uwui's code, of one of four kinds, a colour, a
 length, a duration or a number, `Token<Color>`, with a fallback, which an element's own style gives

@@ -1276,8 +1276,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Followed at uwui's first stage ([`uwui-needs.md`](uwui-needs.md)).
 - **An agent's levels have limits** ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
   The person has no way to choose or change an agent's level yet: one let in acts. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).
-  An agent lowered in an editor keeps, in the game that the editor plays, the level that it had when it entered it: the person lowers it there too, by that game's mark.
-  A lowering holds by the names that an agent gives, as a refusal does: one that comes back under another name, by the token, has the token's level.
+  The pass into the game that an editor plays names no agent, and holds as long as that game runs. An agent that got one keeps the pass's level in the game, entered later or not, though the person lowers it in the editor; lowered in the game, it comes back under another name at the pass's level. `slime-mcp` keeps the pass from its agent, another client may not. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).
+  A lowering holds by the names that an agent gives, as a refusal does: the token's holder comes back under another name at the token's level.
+  An agent's key let go comes up even if the person holds the same key.
   *Look* reads everything, the paths of the code's files that `interface/style` gives included.
   The levels bind a program, not `slime-mcp`'s own tools (`start_game`, `cook`, `run_tests`), which the agent's client allows or not.
 - **A command by its name is any text.**

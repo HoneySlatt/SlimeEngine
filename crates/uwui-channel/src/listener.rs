@@ -158,8 +158,8 @@ struct Connection<F: Families> {
     agent: Agent,
     /// Whom its hello's secret let in.
     holder: Holder,
-    /// Whether the person lets it look alone ([`Decision::LookOnly`]).
-    looks_only: AtomicBool,
+    /// The level of its session now: the one that let it in, until the person changes it.
+    level: Mutex<Level>,
     /// Whether it asked for more than its level, which the log says once.
     asked_more: AtomicBool,
     /// The grant that let it in, or that the person gave it.
@@ -281,7 +281,8 @@ pub struct Incoming<F: Families> {
 impl<F: Families> Listener<F> {
     /// Listens at a socket or a pipe named after `program` and its process, in a place of the
     /// user's own ([`Address`]), for connections whose hello speaks `uwui_agent::CORE_VERSION`
-    /// and gives `token`, the token of the tool that started the program, or a grant that
+    /// and gives `token`, the token of the tool that started the program, or a pass drawn from it, or
+    /// a grant that
     /// `grants` keeps, given by the executable that it was granted to; `door` decides of the
     /// others: one that asks no one refuses them, one that asks holds each until the person answers
     /// ([`Listener::asked`]). `program` names the program to those welcomed. A connection of
@@ -694,32 +695,45 @@ impl<F: Families> Listener<F> {
             .map(|connection| connection.level())
     }
 
-    /// Lets the agent of `session` look alone, with every session of that agent and client, or act
-    /// again, that session alone. Whether it was attached, and is not the person's own tool.
+    /// Lets the agent of `session` look alone, with every session of that agent and client, or act,
+    /// that session alone, at the level that let it in if that one is wider. Whether it was
+    /// attached, and is not the person's own tool.
     fn set_looks_only(&self, session: u64, looks: bool) -> bool {
         let mut door = locked(&self.shared.door);
         let connections = locked(&self.shared.connections);
-        let Some(agent) = connections
-            .iter()
-            .find(|connection| connection.number == session && connection.holder != Holder::Person)
-            .map(|connection| &connection.agent)
+        // One that closed is none of the agent's sessions any more, though no frame dropped it yet.
+        let agents = || {
+            connections.iter().filter_map(|connection| {
+                let Holder::Agent(let_in) = connection.holder else {
+                    return None;
+                };
+                (!locked(&connection.state).closed).then_some((connection, let_in))
+            })
+        };
+        let Some((lowered, let_in)) = agents().find(|(connection, _)| connection.number == session)
         else {
             return false;
         };
-        let same = |connection: &Connection<F>| {
-            connection.holder != Holder::Person
-                && connection.agent.agent.name == agent.agent.name
-                && connection.agent.client.name == agent.client.name
+        let agent = &lowered.agent;
+        let same = || {
+            agents()
+                .map(|(connection, _)| connection)
+                .filter(|connection| {
+                    connection.agent.agent.name == agent.agent.name
+                        && connection.agent.client.name == agent.client.name
+                })
         };
-        for connection in connections.iter() {
-            if connection.number == session || (looks && same(connection)) {
-                connection.looks_only.store(looks, Ordering::Relaxed);
+        if looks {
+            for connection in same() {
+                *locked(&connection.level) = Level::Look;
             }
+        } else {
+            *locked(&lowered.level) = let_in.max(Level::Act);
         }
         // Kept while one of theirs still looks alone, so that none acts again by coming back.
-        let kept = connections
-            .iter()
-            .any(|connection| same(connection) && connection.looks_only.load(Ordering::Relaxed));
+        let kept = looks
+            || (door.looks_only(&agent.agent, &agent.client)
+                && same().any(|connection| connection.level() == Level::Look));
         door.set_looks_only(&agent.agent, &agent.client, kept);
         tracing::info!(
             agent = ?agent.agent.to_string(),
@@ -855,8 +869,11 @@ impl<F: Families> Shared<F> {
     /// meanwhile finds the connection or is found by it.
     fn serve(&self, connection: Arc<Connection<F>>) {
         let door = locked(&self.door);
-        let looks = door.looks_only(&connection.agent.agent, &connection.agent.client);
-        connection.looks_only.store(looks, Ordering::Relaxed);
+        if connection.holder != Holder::Person
+            && door.looks_only(&connection.agent.agent, &connection.agent.client)
+        {
+            *locked(&connection.level) = Level::Look;
+        }
         locked(&self.connections).push(connection);
     }
 
@@ -1212,7 +1229,7 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
         reads: judged.reads,
         agent,
         holder: judged.holder,
-        looks_only: AtomicBool::new(false),
+        level: Mutex::new(judged.holder.level()),
         asked_more: AtomicBool::new(false),
         granted: Mutex::new(judged.granted),
         place: Mutex::new(Some(judged.place)),
@@ -1532,11 +1549,7 @@ fn wait_for_room<F: Families>(connection: &Connection<F>) -> bool {
 impl<F: Families> Connection<F> {
     /// The level of its session now.
     fn level(&self) -> Level {
-        match self.holder {
-            Holder::Person => Level::Everything,
-            Holder::Agent(_) if self.looks_only.load(Ordering::Relaxed) => Level::Look,
-            Holder::Agent(level) => level,
-        }
+        *locked(&self.level)
     }
 
     /// Says in the log, the first time, that its agent asked `asks`, past its `level`: an agent

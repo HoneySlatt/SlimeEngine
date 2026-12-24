@@ -2424,7 +2424,11 @@ fn a_request_past_its_session_s_level_is_refused_and_the_next_served() {
     );
     let past = looks.send(&Request::Pause).expect("sent");
     let next = looks.send(&Request::State).expect("sent");
-    let incoming = taken(&listener);
+    eventually("both queued", || {
+        let connections = locked(&listener.shared.connections);
+        locked(&connections[0].state).inbox.len() == 2
+    });
+    let incoming = listener.next().expect("the next one, in the same turn");
     assert_eq!(incoming.request(), &Request::State);
     incoming.answer(Reply::Done);
     assert!(matches!(past.wait(), Ok((Reply::Failed { .. }, _))));
@@ -2449,8 +2453,8 @@ fn a_request_past_its_session_s_level_is_refused_and_the_next_served() {
 }
 
 /// An agent that the person lets look alone acts no more at once, what it queued included, by none
-/// of its sessions, those that come later through the token included, until the person lets each
-/// act again; once none looks alone, those that come act.
+/// of its sessions, those that come later through the token included; once the person let each act
+/// again, those that come act.
 #[test]
 fn an_agent_that_the_person_lets_look_alone_acts_no_more_whatever_lets_it_in() {
     let (listener, token) = opened();
@@ -2527,6 +2531,190 @@ fn an_agent_that_the_person_lets_look_alone_acts_no_more_whatever_lets_it_in() {
     served(&listener, &connect(), &Request::Pause);
     assert!(!listener.decide(Decision::LookOnly(u64::MAX)), "no session");
     assert_eq!(listener.level(u64::MAX), None);
+}
+
+/// An agent let in to look alone, as the pass of the editor's makes one enter the played
+/// game, acts once the person lets it.
+#[test]
+fn the_person_lets_act_an_agent_let_in_to_look() {
+    let (listener, token) = opened();
+    let looks = Client::connect(
+        listener.address(),
+        &token.for_agent(Level::Look),
+        &agent_named("an agent"),
+        &client(),
+    )
+    .expect("welcomed");
+    eventually("attached", || listener.attached().len() == 1);
+    let session = listener.attached()[0].agent.session;
+    assert!(
+        listener.decide(Decision::LetAct(session)),
+        "the listener says that it did what the person decided"
+    );
+    assert_eq!(listener.level(session), Some(Level::Act));
+    drop(looks);
+}
+
+/// The person let act each session that looks alone, but one that left meanwhile: the
+/// agent that comes back acts, since none of its sessions looks alone.
+#[test]
+fn an_agent_acts_once_none_of_its_sessions_looks_alone() {
+    let (listener, token) = opened();
+    let connect = || {
+        Client::connect(
+            listener.address(),
+            &token,
+            &agent_named("an agent"),
+            &client(),
+        )
+        .expect("welcomed")
+    };
+    let (first, second) = (connect(), connect());
+    eventually("both attached", || listener.attached().len() == 2);
+    let one = listener.attached()[0].agent.session;
+    assert!(listener.decide(Decision::LookOnly(one)));
+    // The second leaves, looking alone; then the person lets the only one left act.
+    drop(second);
+    eventually("it left", || listener.attached().len() == 1);
+    // The program's frame, which takes nothing, drops the closed connection.
+    assert!(listener.next().is_none());
+    let left = listener.attached()[0].agent.session;
+    assert!(listener.decide(Decision::LetAct(left)));
+    assert_eq!(listener.level(left), Some(Level::Everything));
+    drop(first);
+    eventually("both left", || listener.attached().is_empty());
+    let back = connect();
+    eventually("it came back", || listener.attached().len() == 1);
+    let session = listener.attached()[0].agent.session;
+    assert_eq!(listener.level(session), Some(Level::Everything));
+    drop(back);
+}
+
+/// The person let act the session that stays, the other gone just before, its
+/// connection closed and not dropped yet, or once it is: the same.
+#[test]
+fn a_closed_session_keeps_no_agent_looking_alone() {
+    let (listener, token) = opened();
+    let connect = || {
+        Client::connect(
+            listener.address(),
+            &token,
+            &agent_named("an agent"),
+            &client(),
+        )
+        .expect("welcomed")
+    };
+    let (first, second) = (connect(), connect());
+    eventually("both attached", || listener.attached().len() == 2);
+    let one = listener.attached()[0].agent.session;
+    assert!(listener.decide(Decision::LookOnly(one)));
+    drop(second);
+    eventually("it left", || listener.attached().len() == 1);
+    let left = listener.attached()[0].agent.session;
+    // No frame came between: the closed connection is held still.
+    assert!(listener.decide(Decision::LetAct(left)));
+    let back = connect();
+    eventually("it came back", || listener.attached().len() == 2);
+    let session = listener.attached()[1].agent.session;
+    assert_eq!(listener.level(session), Some(Level::Everything));
+    drop((first, back));
+}
+
+/// A tool of the person's under the names of an agent that looks alone keeps its level.
+#[test]
+fn the_person_s_tool_keeps_its_level_whatever_agents_share_its_names() {
+    let (listener, token) = opened();
+    let names = Named::new("one name", "1");
+    let agent = Client::connect(listener.address(), &token, &names, &names).expect("welcomed");
+    eventually("attached", || listener.attached().len() == 1);
+    let session = listener.attached()[0].agent.session;
+    assert!(listener.decide(Decision::LookOnly(session)));
+    let own = Client::connect(listener.address(), &token.for_the_person(), &names, &names)
+        .expect("welcomed");
+    served(&listener, &own, &Request::Pause);
+    assert_eq!(
+        refused(&listener, agent.send(&Request::Pause)),
+        Fault::NOT_ALLOWED
+    );
+}
+
+/// An agent lowered while another of its hellos waits for the person: allowed, the
+/// second looks alone too.
+#[test]
+fn a_hello_allowed_after_its_agent_was_lowered_looks_alone() {
+    let listener = asking();
+    listener.set_marked(true);
+    let first = attaching(&listener, "an agent", None);
+    assert!(listener.decide(Decision::AllowOnce(asked(&listener).session)));
+    let (first, _) = ended(first).expect("welcomed");
+    let second = attaching(&listener, "an agent", None);
+    let waits = asked(&listener).session;
+    assert!(listener.decide(Decision::LookOnly(listener.attached()[0].agent.session)));
+    assert!(listener.decide(Decision::AllowOnce(waits)));
+    let (second, _) = ended(second).expect("welcomed");
+    assert_eq!(listener.level(waits), Some(Level::Look));
+    drop((first, second));
+}
+
+/// What is logged on the test's thread while `run` runs: each event's message.
+fn logged(run: impl FnOnce()) -> Vec<String> {
+    use tracing::field::{Field, Visit};
+    use tracing::span::{Attributes, Id, Record};
+
+    #[derive(Clone, Default)]
+    struct Messages(Arc<Mutex<Vec<String>>>);
+    impl Visit for Messages {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "message" {
+                locked(&self.0).push(format!("{value:?}"));
+            }
+        }
+    }
+    impl tracing::Subscriber for Messages {
+        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &Attributes<'_>) -> Id {
+            Id::from_u64(1)
+        }
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            event.record(&mut self.clone());
+        }
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+    // While one subscriber alone exists, tracing asks the thread that first reaches a line whether
+    // anyone reads it, and keeps the answer: a thread of another test, without one, would silence it.
+    static OTHER: std::sync::LazyLock<tracing::Dispatch> =
+        std::sync::LazyLock::new(|| tracing::Dispatch::new(Messages::default()));
+    std::sync::LazyLock::force(&OTHER);
+    let messages = Messages::default();
+    tracing::subscriber::with_default(messages.clone(), run);
+    std::mem::take(&mut *locked(&messages.0))
+}
+
+/// The log says that an agent asked more than its level once for each session, however many times
+/// it asks.
+#[test]
+fn a_request_past_its_level_is_logged_once_for_each_session() {
+    let (listener, token) = opened();
+    let connect = || {
+        let pass = token.for_agent(Level::Look);
+        Client::connect(listener.address(), &pass, &agent(), &client()).expect("welcomed")
+    };
+    for client in [connect(), connect()] {
+        let said = logged(|| {
+            for _ in 0..3 {
+                refused(&listener, client.send(&Request::Pause));
+            }
+        });
+        let asked = said
+            .iter()
+            .filter(|said| said.contains("asked more than its level"));
+        assert_eq!(asked.count(), 1, "{said:?}");
+    }
 }
 
 /// The hellos that wait for the person count among those served and those that wait: past them,

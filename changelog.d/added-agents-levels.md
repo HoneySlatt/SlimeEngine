@@ -6,6 +6,8 @@
   `minimize_game` and commands by name. `uwui_agent::Level` and `Decision::LookOnly` and `LetAct`,
   `uwui_channel::Families::asks`, `Listener::level`, `Incoming::level` and
   `Incoming::for_the_person` (ADR-0343).
+- The keys that an agent holds down come up, and the steps that it asked for and that did not run are
+  dropped, as its connection ends or the person lets it look alone (ADR-0343).
 - `Token::for_agent` and `Token::for_the_person` in `uwui-channel`: passes drawn from a program's
   token. An agent let into an editor enters the game that it plays at the level it has in the
   editor, no longer with the game's token (ADR-0343).

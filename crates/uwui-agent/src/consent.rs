@@ -29,8 +29,9 @@ pub enum Level {
     Look,
     /// It does what a person could do in the program's window.
     Act,
-    /// It asks what no window offers too: a command by any name, a file at any path. The person
-    /// gives it to no agent: the tool that started the program has it.
+    /// It asks what the person lends to no agent too: a command by any name, a run saved or loaded
+    /// at any path, the window that shows the mark minimized. The tool that started the program has
+    /// it.
     Everything,
 }
 
@@ -99,7 +100,8 @@ pub enum Decision {
     /// It looks alone from now on ([`Level::Look`]), for the rest of the run, and with it the
     /// other sessions of that agent and client.
     LookOnly(u64),
-    /// It acts again, as when it was let in.
+    /// It acts from now on ([`Level::Act`]), or has again the level that let it in, if wider: that
+    /// session alone.
     LetAct(u64),
 }
 
@@ -108,7 +110,7 @@ pub enum Decision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Proof {
-    /// The token of the tool that started the program.
+    /// The token of the tool that started the program, or a pass that its carrier draws from it.
     Token,
     /// A grant that the person gave the agent by *Always allow this agent*.
     Grant,
@@ -120,7 +122,8 @@ pub enum Proof {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Admission {
-    /// Welcomed at once: the hello gave the carrier's token, or a grant of the person's.
+    /// Welcomed at once: the hello gave the carrier's token, a pass drawn from it, or a grant of the
+    /// person's.
     Welcome,
     /// The person is asked; the hello waits for the answer.
     Ask,
@@ -215,7 +218,7 @@ impl Door {
     }
 
     /// Whether the person lets `agent`, carried by `client`, look alone in this run
-    /// ([`Decision::LookOnly`]): whatever let its session in, its carrier serves it no more.
+    /// ([`Decision::LookOnly`]): whatever lets its session in, its carrier lets it do no more.
     pub fn looks_only(&self, agent: &Named, client: &Named) -> bool {
         self.looking
             .contains(&(agent.name.clone(), client.name.clone()))
