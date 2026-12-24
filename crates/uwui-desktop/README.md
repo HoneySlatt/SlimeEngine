@@ -148,7 +148,8 @@ application with a token of its own.
   its state and the application's requests, `bring_to_front` and `request_attention` among them,
   and the doors of the tests `lose_device` and `lose_surface`.
 - With the feature `agents`, off by default: `Windows::listen_for_agents`, which the application
-  calls for a command of the person's, never by itself, and `Windows::listens_for_agents`.
+  calls for a command of the person's, never by itself nor for an agent's press, and
+  `Windows::listens_for_agents`.
 - `examples/application.rs`: buttons, a field, a list and a dialog, at rest between inputs, which
   writes `resumed after <seconds> s` when the system resumes; `F11` fills the display and leaves
   it, `F8` and `F9` ask for the front and for attention five seconds later, so that another
@@ -170,8 +171,7 @@ application with a token of its own.
 
 `cargo test -p uwui-desktop` runs the core's tests, on every platform, without a window; with
 `--features agents`, its channel's too, a tool of the test's own attached, driving, waiting and
-refused. The
-`rest` tests, `test = false`, run the example on the display that the environment names, the Wayland
+refused. The `rest` tests, `test = false`, run the example on the display that the environment names, the Wayland
 compositor of `WAYLAND_DISPLAY`, else the X server of `DISPLAY`. The first:
 an image presented, in its trace too with when it showed, and at rest after its start; where the compositor takes input,
 the pointer put on its button *Add*, whose hover draws frames, an input to present in its trace,
@@ -198,8 +198,8 @@ protocol; under Weston alone, the shadow's pixels on its screen, taken before an
 window opens. These, the bar's and the scale's force the frame's shadow on lavapipe
 (`UWUI_FRAME_SHADOW=1`). One
 more, built with the feature `agents`, where the compositor takes input: *Agents* clicked, a tool
-that attaches, the prompt's *Allow this time* clicked, the tool then finding and pressing *Add*, a
-capture refused, at rest with the mark shown, and the mark's *Detach* clicked, which ends the
+that attaches, the prompt's *Allow this time* clicked, the tool then pressing *Agents* without
+effect, finding and pressing *Add*, a capture refused, at rest with the mark shown, and the mark's *Detach* clicked, which ends the
 tool's connection. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless

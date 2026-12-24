@@ -13,6 +13,7 @@
 //! application's last call. It costs nothing while the program does not listen, and a turn wakes
 //! for it only when a connection has something for it.
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::task::Waker;
 use std::time::Duration;
@@ -42,6 +43,17 @@ const ASKS_PERSON: &str = "the program asks the person whether an agent may driv
 
 /// What a capture is refused with.
 const NO_CAPTURE: &str = "a program on uwui's desktop host gives no capture of its windows yet";
+
+/// What a turn did for the agents ([`Agents::serve`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Served {
+    /// Whether it took a request, whose answer may wait for a frame, a hidden window's too: the
+    /// host has each window run one, as an event from outside does, whichever turn took it.
+    pub(crate) took: bool,
+    /// Whether an agent acted on the interface, whose outputs the host then serves as after the
+    /// person's input.
+    pub(crate) acted: bool,
+}
 
 /// The channel for agents of a run.
 pub(crate) struct Agents {
@@ -79,7 +91,7 @@ impl Agents {
         let grants = crate::crash::application_directory(app_id)
             .map(|directory| directory.join("agent-grants.kdl"));
         let mut agents = Self::listening_as(program, grants, waker);
-        if std::env::var(AGENTS_ENV_VAR).is_ok_and(|value| value == AGENTS_LISTEN) {
+        if listens_from_the_start(std::env::var_os(AGENTS_ENV_VAR).as_deref()) {
             agents.set_listening(true);
         }
         agents
@@ -159,11 +171,11 @@ impl Agents {
 
     /// After the person's input: does what the person decided at the prompt and the marks of `ui`,
     /// answers the waits that their tools cancelled, then takes the requests that came, within the
-    /// budget, on the windows of `windows` that stay open. Whether an agent acted on the
-    /// interface, whose outputs the host then serves as after the person's input.
-    pub(crate) fn serve(&mut self, ui: &mut Ui, windows: &Windows) -> bool {
+    /// budget, on the windows of `windows` that stay open; gives what it did.
+    pub(crate) fn serve(&mut self, ui: &mut Ui, windows: &Windows) -> Served {
+        let mut served = Served::default();
         let Some(listener) = &self.listener else {
-            return false;
+            return served;
         };
         for decision in self.person.decisions(ui) {
             listener.decide(decision);
@@ -175,7 +187,6 @@ impl Agents {
             self.waits.cancel(ui, wait);
             incoming.cancel();
         }
-        let mut acted = false;
         in_rounds(
             self,
             REQUESTS_BUDGET,
@@ -184,11 +195,12 @@ impl Agents {
                 listener.map(Listener::round).unwrap_or_default()
             },
             |agents, incoming, share| {
-                acted |= matches!(incoming.request(), Request::Act { .. });
+                served.took = true;
+                served.acted |= matches!(incoming.request(), Request::Act { .. });
                 agents.take(ui, windows, incoming, share);
             },
         );
-        acted
+        served
     }
 
     /// Answers `incoming`, or holds it while it waits; a list's page takes at most `share` of
@@ -335,6 +347,12 @@ impl Agents {
     }
 }
 
+/// Whether `value`, that of `UWUI_AGENTS` in the environment, has the program listen as it starts:
+/// `listen`, and no other.
+fn listens_from_the_start(value: Option<&OsStr>) -> bool {
+    value.is_some_and(|value| value == AGENTS_LISTEN)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -350,6 +368,7 @@ mod tests {
     use uwui_agent::Named;
     use uwui_agent::interface::Action;
     use uwui_channel::{ChannelError, Client, Pending, Token};
+    use uwui_windowing::Activation;
 
     use super::*;
     use crate::app::WindowSettings;
@@ -411,10 +430,9 @@ mod tests {
             });
         }
 
-        /// One turn of the host, as `crate::host` runs it, each window drawn: whether an agent
-        /// acted on the interface.
-        fn turn(&mut self) -> bool {
-            let acted = self.agents.serve(&mut self.ui, &self.windows);
+        /// One turn of the host, as `crate::host` runs it, each window drawn.
+        fn turn(&mut self) -> Served {
+            let served = self.agents.serve(&mut self.ui, &self.windows);
             let shown: Vec<TargetId> = self.windows.iter().map(|window| window.target()).collect();
             self.agents.tend(&mut self.ui, &mut self.windows, &shown);
             for target in shown {
@@ -422,7 +440,7 @@ mod tests {
                 self.ui.frame(target);
                 self.agents.check(&mut self.ui, target);
             }
-            acted
+            served
         }
 
         fn at(&self) -> UiInstant {
@@ -448,10 +466,15 @@ mod tests {
 
         /// Asks to attach, on a thread of its own, which waits for the person.
         fn attaching(&self) -> JoinHandle<Attached> {
+            self.attaching_with(None)
+        }
+
+        /// Asks to attach with `grant`.
+        fn attaching_with(&self, grant: Option<Token>) -> JoinHandle<Attached> {
             let listener = self.agents.listener.as_ref().expect("listening");
             let address = listener.address().clone();
             let named = Named::new("claude", "1");
-            thread::spawn(move || Client::attach(&address, None, &named, &named, |_| {}))
+            thread::spawn(move || Client::attach(&address, grant.as_ref(), &named, &named, |_| {}))
         }
 
         /// The person's click on the element at `path`, on `target`, a second later.
@@ -491,14 +514,24 @@ mod tests {
             client
         }
 
-        /// Sends `request`, and runs turns until the host took it.
-        fn sent(&mut self, client: &Client<Interface>, request: &Request) -> Pending<Interface> {
-            let pending = client.send(request).expect("sent");
+        /// The agent that waits for the person's answer.
+        fn asked(&self) -> Option<uwui_agent::Agent> {
+            self.agents.listener.as_ref().expect("listening").asked()
+        }
+
+        /// Waits until a request came, which the next turn takes.
+        fn came(&self) {
             let deadline = Instant::now() + PATIENCE;
             while !self.agents.waiting() {
                 assert!(Instant::now() < deadline, "no request came");
                 thread::park_timeout(Duration::from_millis(5));
             }
+        }
+
+        /// Sends `request`, and runs turns until the host took it.
+        fn sent(&mut self, client: &Client<Interface>, request: &Request) -> Pending<Interface> {
+            let pending = client.send(request).expect("sent");
+            self.came();
             self.turn();
             pending
         }
@@ -642,5 +675,168 @@ mod tests {
         agents.stop(&mut ui);
         let fault = outcome(stopped).expect_err("the program stopped");
         assert!(fault.message.contains("stopped"), "{fault:?}");
+    }
+
+    /// A turn that takes a request says so, the one that takes what the last left too, so that the
+    /// host has a hidden window run the frame that answers it; one that takes none says nothing.
+    #[test]
+    fn every_turn_that_takes_a_request_says_so() {
+        let Some(mut bench) = Bench::new() else {
+            return;
+        };
+        let client = bench.attached();
+        assert_eq!(bench.turn(), Served::default());
+        // More than one turn takes: each page reads the whole list, whose name matches nothing.
+        let root = bench.ui.element_by_path("main").expect("the root");
+        bench.ui.build(root, 1, |children| {
+            for at in 0..4_000_u64 {
+                children.add(at, Element::button(format!("Row {at}")), |_| {});
+            }
+        });
+        bench.turn();
+        let page = Request::Elements {
+            role: String::new(),
+            name: "no such name".to_owned(),
+            cursor: None,
+            limit: None,
+            bytes: None,
+        };
+        let mut sent = Vec::new();
+        for _ in 0..4 {
+            sent.push(client.send(&page).expect("sent"));
+        }
+        let pressed = client
+            .send(&Request::Act {
+                element: "main/#1".to_owned(),
+                action: Action::Press,
+            })
+            .expect("sent");
+        let deadline = Instant::now() + PATIENCE;
+        let mut acted = false;
+        while !acted {
+            bench.came();
+            let served = bench.turn();
+            assert!(served.took, "a request waited");
+            acted = served.acted;
+            assert!(Instant::now() < deadline, "the act is never taken");
+        }
+        assert_eq!(outcome(pressed), Ok(Reply::Done));
+        for page in sent {
+            assert!(outcome(page).is_ok());
+        }
+        assert_eq!(bench.turn(), Served::default(), "at rest again");
+    }
+
+    /// While no window shows a mark, a grant lets no agent in: it waits, and comes in without a
+    /// prompt once one shows.
+    #[test]
+    fn a_grant_lets_an_agent_in_only_where_a_window_shows_the_mark() {
+        let Some(mut bench) = Bench::new() else {
+            return;
+        };
+        let attaching = bench.attaching();
+        bench.until("no agent asked", |bench| bench.agents.person.asks());
+        bench.click("agents-prompt/panel/buttons/allow-always", TargetId::MAIN);
+        bench.until("the prompt stays", |bench| !bench.agents.person.asks());
+        let (client, grant) = attaching.join().expect("joined").expect("let in");
+        let grant = grant.expect("always");
+        drop(client);
+        bench.until("still attached", |bench| {
+            let listener = bench.agents.listener.as_ref().expect("listening");
+            listener.attached().is_empty()
+        });
+
+        bench.agents.tend(&mut bench.ui, &mut bench.windows, &[]);
+        let again = bench.attaching_with(Some(grant));
+        let deadline = Instant::now() + PATIENCE;
+        while bench.asked().is_none() {
+            assert!(!again.is_finished(), "let in, no window marked");
+            assert!(Instant::now() < deadline, "it never came");
+            thread::sleep(Duration::from_millis(1));
+        }
+        bench.agents.tend(&mut bench.ui, &mut bench.windows, &[]);
+        assert!(bench.asked().is_some(), "it waits while none shows");
+        bench.turn();
+        assert!(!bench.agents.person.asks(), "no prompt");
+        let (_client, _) = again.join().expect("joined").expect("its grant holds");
+        bench.turn();
+        assert!(bench.ui.element_by_path("agents-mark").is_some(), "marked");
+    }
+
+    /// A prompt asks the system for the person's attention on its window, once; its window closed,
+    /// it opens on another in the same turn, where no agent acts either, and the person's click
+    /// there lets the agent in.
+    #[test]
+    fn a_prompt_asks_for_attention_and_follows_the_windows() {
+        let Some(mut bench) = Bench::new() else {
+            return;
+        };
+        let client = bench.attached();
+        let side = bench
+            .windows
+            .open(WindowSettings::new("another", "org.example.Test"));
+        bench.shows(side);
+        bench.agents.focused(side);
+        let attention = |bench: &mut Bench, target| {
+            let window = bench.windows.get_mut(target).expect("open");
+            matches!(
+                window.take_requests().activation,
+                Some(Activation::Attention)
+            )
+        };
+        let _ = attention(&mut bench, TargetId::MAIN);
+        let asking = bench.attaching();
+        bench.until("no prompt", |bench| bench.ui.asks_person(side));
+        assert!(attention(&mut bench, side), "asked for as it opens");
+        assert!(!attention(&mut bench, TargetId::MAIN));
+        bench.turn();
+        assert!(!attention(&mut bench, side), "once");
+
+        bench.windows.remove(side);
+        bench.agents.window_closed(&mut bench.ui, side);
+        bench.ui.remove_target(side);
+        assert_eq!(bench.agents.active, None);
+        assert_eq!(refused(bench.answer(&client, &press())), ASKS_PERSON);
+        assert!(bench.ui.asks_person(TargetId::MAIN), "on the other window");
+        assert!(attention(&mut bench, TargetId::MAIN));
+        bench.click("agents-prompt/panel/buttons/allow-once", TargetId::MAIN);
+        bench.until("the prompt stays", |bench| !bench.agents.person.asks());
+        assert!(asking.join().expect("joined").is_ok(), "let in");
+        assert_eq!(bench.answer(&client, &press()), Ok(Reply::Done));
+    }
+
+    /// A wait that its tool cancels is answered so at the next turn, and gives its place to
+    /// another; one past what a connection may hold is answered busy.
+    #[test]
+    fn waits_are_cancelled_and_bounded() {
+        let Some(mut bench) = Bench::new() else {
+            return;
+        };
+        let client = bench.attached();
+        let never = wait_for("Never", TargetId::MAIN);
+        let held: Vec<_> = (0..MAX_WAITS)
+            .map(|_| bench.sent(&client, &never))
+            .collect();
+        assert_eq!(bench.agents.held.len(), MAX_WAITS);
+        let past = bench.answer(&client, &never).expect_err("past the bound");
+        assert_eq!(past.code, Fault::BUSY, "{past:?}");
+
+        held[0].cancel();
+        bench.until("still held", |bench| bench.agents.held.len() < MAX_WAITS);
+        let first = held.into_iter().next().expect("held");
+        assert!(matches!(
+            first.wait_for(PATIENCE),
+            Err(ChannelError::Cancelled)
+        ));
+        let _again = bench.sent(&client, &never);
+        assert_eq!(bench.agents.held.len(), MAX_WAITS, "its place is taken");
+    }
+
+    #[test]
+    fn listen_alone_opens_the_door_as_the_program_starts() {
+        assert!(listens_from_the_start(Some(OsStr::new("listen"))));
+        for value in [None, Some(""), Some("1"), Some("Listen"), Some("listen ")] {
+            assert!(!listens_from_the_start(value.map(OsStr::new)), "{value:?}");
+        }
     }
 }

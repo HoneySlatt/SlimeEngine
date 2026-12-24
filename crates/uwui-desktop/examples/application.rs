@@ -300,9 +300,10 @@ impl App for Application {
                 ActionKind::Press if element.is_some() && element == self.buttons.about => {
                     self.open_dialog(ui);
                 }
+                // Listening is the person's choice alone: an agent's press of it does nothing.
                 #[cfg(feature = "agents")]
                 ActionKind::Press if element.is_some() && element == self.buttons.agents => {
-                    agents_pressed = true;
+                    agents_pressed |= !action.origin.is_agent();
                 }
                 ActionKind::Press
                     if element.is_some() && element == self.dialog.map(|(_, close)| close) =>

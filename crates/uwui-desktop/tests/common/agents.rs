@@ -83,7 +83,7 @@ fn press(client: &Client<Interface>, path: &str) {
 }
 
 /// Drives the example as the agent that the person allowed: finds its elements, none of the mark's
-/// among them; presses *Add*, whose row the example writes on `lines`; waits for the dialog that
+/// among them; presses *Agents*, which is the person's alone and does nothing; presses *Add*, whose row the example writes on `lines`; waits for the dialog that
 /// *About* opens then closes it; and is refused a capture, which the host does not give yet.
 pub fn drives(client: &Client<Interface>, lines: &mpsc::Receiver<String>) {
     let every = Request::Elements {
@@ -103,6 +103,8 @@ pub fn drives(client: &Client<Interface>, lines: &mpsc::Receiver<String>) {
         "the mark is the person's: {paths:?}"
     );
 
+    // The example would write that it listens no longer before the row that it adds.
+    press(client, LISTEN);
     press(client, "main/window/bar/add");
     let added = lines.recv_timeout(PATIENCE).expect("no row added");
     assert_eq!(added, "added Added 1");

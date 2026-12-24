@@ -337,21 +337,27 @@ impl Windows {
     /// chose in the program: `UWUI_AGENTS=listen` in the environment does so as the program starts.
     /// Each agent that comes waits until the person allows it at the prompt that the host shows,
     /// or lets it in with a grant given before; a mark names those attached on each window, from
-    /// which the person detaches them. Once stopped, no agent comes in, and those attached stay.
+    /// which the person detaches them. Once stopped, each agent that comes is refused; those
+    /// attached stay, and so does a prompt that shows, whose agent comes in if the person allows
+    /// it.
     /// An agent attached reads and drives the interface of every window, as `uwui::agents` says,
     /// as the person does, but the prompt and the marks
     /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
     ///
     /// Only the person turns it on: an application calls it for a command of theirs, a button or a
-    /// menu, never by itself.
+    /// menu, never by itself, nor for an agent's press of that button, which reaches it as theirs
+    /// does but for its origin ([`Origin::is_agent`](uwui::action::Origin::is_agent)).
+    ///
+    /// The programs that the application starts inherit its environment: it removes `UWUI_AGENTS`
+    /// from theirs, so that none on uwui listens without the person's choice.
     #[cfg(feature = "agents")]
     pub fn listen_for_agents(&mut self, listen: bool) {
         self.agents_asked = Some(listen);
     }
 
-    /// Whether the program listens for agents: what [`Windows::listen_for_agents`] asked last, or
-    /// the environment, once the host did it; not where the host cannot listen, which its log
-    /// says.
+    /// Whether the program listens for agents: what [`Windows::listen_for_agents`] asked, until the
+    /// host does it at the end of the application's call; from then on, whether it does, which is
+    /// not so where it cannot listen, as its log says.
     #[cfg(feature = "agents")]
     pub fn listens_for_agents(&self) -> bool {
         self.agents_asked.unwrap_or(self.agents_listening)

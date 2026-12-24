@@ -690,12 +690,16 @@ impl<A: App> Host<A> {
         }
         // What agents did reaches the step as the person's input does.
         #[cfg(feature = "agents")]
-        if let Some(agents) = &mut self.agents
-            && let session = &mut **session
-            && agents.serve(&mut session.ui, &session.windows)
-        {
-            for shown in &self.windows {
-                if serve_outputs(&mut session.ui, layer, shown.window, shown.target, now) {
+        if let Some(agents) = &mut self.agents {
+            let session = &mut **session;
+            let served = agents.serve(&mut session.ui, &session.windows);
+            for shown in &mut self.windows {
+                if served.took {
+                    shown.pacing.asked_from_outside();
+                }
+                if served.acted
+                    && serve_outputs(&mut session.ui, layer, shown.window, shown.target, now)
+                {
                     session.close_requested(Asked::Window(shown.target));
                 }
             }
@@ -719,7 +723,8 @@ impl<A: App> Host<A> {
             let shown: Vec<TargetId> = self
                 .windows
                 .iter()
-                .filter(|shown| shown.surface.is_some())
+                // Not one whose surface was given up, which shows no mark until it is made again.
+                .filter(|shown| shown.surface.is_some() && shown.remake.next().is_none())
                 .map(|shown| shown.target)
                 .filter(|&target| session.windows.get(target).is_some())
                 .collect();
