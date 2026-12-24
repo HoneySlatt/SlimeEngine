@@ -589,6 +589,8 @@ fn a_tool_s_edits_wait_while_the_simulation_says_so() {
     assert_eq!(x(&reader), 1.0);
     let w = || "KeyW".to_owned();
     assert_eq!(ask(&reader, Request::Press { key: w() }), Reply::Done);
+    // The gesture is under way once the press's frame ran.
+    next_frame(&reader);
     // Two edits, the second asked once the first waits.
     let edits: Vec<_> = ["2", "3"]
         .into_iter()
@@ -698,6 +700,8 @@ fn a_read_passes_a_waiting_edit_and_a_cancelled_edit_is_never_applied() {
         ),
         Reply::Done
     );
+    // The drag is under way once the press's frame ran.
+    next_frame(&client);
     let edit = client.send(&step("2")).expect("sent");
     thread::sleep(Duration::from_millis(100));
     // A read on the same connection, answered while the edit waits.
@@ -730,9 +734,9 @@ fn a_read_passes_a_waiting_edit_and_a_cancelled_edit_is_never_applied() {
         ),
         Reply::Done
     );
-    // Each answered at a frame's start: what waited would be applied by the second.
+    // What waited would be applied by the second frame's start.
     for _ in 0..2 {
-        ask(&client, Request::State);
+        next_frame(&client);
     }
     assert_eq!(x(&client), 1.0, "neither edit applied");
     assert_eq!(ask(&client, Request::Stop), Reply::Done);
@@ -933,6 +937,13 @@ fn frame(client: &Client) -> u64 {
         panic!("a state");
     };
     state.frame
+}
+
+/// Waits until the run that `client` drives is past the frame of its last answer: a frame takes the
+/// requests that come while its budget of time lasts, so that two asked in turn may share it.
+fn next_frame(client: &Client) {
+    let at = frame(client);
+    while frame(client) == at {}
 }
 
 /// A run whose frames run on demand tells each connection subscribed to `play/time` how game time
@@ -1162,6 +1173,8 @@ fn a_page_that_waits_holds_its_place_at_rest_until_the_step_after_it() {
             .expect("a number")
     };
     let first = asked();
+    // The frame of the first count asks the page after it; the second is of a frame of its own.
+    thread::sleep(Duration::from_millis(300));
     assert_eq!(asked(), first + 1, "one page asked a frame");
     let _ = std::fs::remove_file(&counts);
     // A step made in the update answers every wait in its frame, once the simulation ran: a
