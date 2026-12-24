@@ -31,15 +31,14 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Elsewhere, macOS included, `uwui-channel` neither listens nor connects, and says so: no machine builds or runs macOS's code yet.
   macOS's would place its sockets in the user's own temporary folder, `$TMPDIR`, short enough for a socket's 104 bytes, and name the peer by `getpeereid` and `LOCAL_PEERPID`, which rustix does not give.
   Followed at M6d.7d, with macOS's job of CI, the owner's choice of 2026-12-14.
-- **The agents' mark shows in a capture of the engine's whole window, and uwui's desktop host asks no one** ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
-  Since M6d.9a3a2c2a, the engine's host refuses an agent's captures and keys (`play/capture`, `play/press`) while the prompt shows, and uwui keeps the person's roots from agents' requests.
-  The mark is drawn in the presentation's display list, before the image that `play/capture` reads: an agent that captures the whole window sees which agents are attached.
-  `uwui-desktop` serves no agent, so shows neither prompt nor mark.
-  Followed at [M6d.9a3a2c2b](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents), which draws the person's roots in a pass of their own in both hosts.
-- **No test clicks the prompt through a compositor** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  `slime-mcp`'s `attach` test, in a headless Yuna, answers through the seat's keys, Tab and Enter, which reach no agent: the test cannot read where the prompt's buttons lie, as no agent can; the owner accepted the keys for M6d.9a3a2c2a's card on 2026-12-14.
-  A person's click on *Allow this time* is tested through the host's events (`slime-app`'s `the_person_answers_the_prompt_and_detaches_from_the_mark`), not through a compositor.
-  Followed at [M6d.9a3a2c2b](stage-6d.md#m6d9a3a2c2b--uwuis-desktop-host-serves-agents), whose click is injected on Windows, and by the owner's check by hand on Windows ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
+- **An application on uwui alone gives agents no capture, and no tool starts one** ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
+  `uwui-desktop` answers the interface's family but `interface/capture_element`, which it refuses: it has no path that reads its window's image back from the GPU.
+  An agent reaches such an application once the person started it and turned listening on; no tool starts one with a token, as `slime-mcp` starts a game.
+  Followed at uwui's first stage, whose MCP library starts what it drives.
+- **No test reads the pixels of the prompt and the mark on uwui's desktop host** ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
+  `uwui-desktop`'s tests click the prompt and the mark in a headless Yuna and on Windows' CI, where they find them in the interface's layout; that they show was seen by eye, on images of Yuna's screen, on 2026-12-24.
+  `slime-app`'s test reads the engine's own pixels, `the_mark_is_drawn_over_the_image_that_captures_read`.
+  Followed at uwui's first stage.
 - **A cancelled `attach_program` leaves its prompt up** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
   `slime-mcp` gives the call up at once, but the thread that attaches waits on until the person answers or the client's ten minutes pass, its hello still asking; an agent that tries again meanwhile is asked about behind it.
   `uwui_channel::Client::attach` cannot be cancelled yet; followed at uwui's first stage, whose MCP library carries a cancel to its carrier.
