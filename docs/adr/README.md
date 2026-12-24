@@ -273,7 +273,7 @@ the ADR linking to it.
 | [0187](0187-a-hidden-window-at-rest.md) | A hidden window at rest | Accepted; superseded in part by 0321; amends 0021; amended by 0227, 0264 and 0271 |
 | [0188](0188-a-light-check-for-documentation.md) | A light check for documentation | Accepted; amends 0007 |
 | [0189](0189-first-measures-of-time.md) | First measures of time | Accepted; superseded in part by 0309 and 0337; amends 0104, 0175 and 0186; amended by 0191 and 0215 |
-| [0190](0190-uwuis-requirements.md) | uwui's requirements | Accepted; amends 0170, 0171, 0173, 0175 and 0181; amended by 0194, 0197, 0199, 0202, 0203, 0205, 0209, 0211, 0212, 0213, 0218, 0220, 0222, 0225, 0226, 0227, 0234 and 0235 |
+| [0190](0190-uwuis-requirements.md) | uwui's requirements | Accepted; superseded in part by 0345; amends 0170, 0171, 0173, 0175 and 0181; amended by 0194, 0197, 0199, 0202, 0203, 0205, 0209, 0211, 0212, 0213, 0218, 0220, 0222, 0225, 0226, 0227, 0234 and 0235 |
 | [0191](0191-input-in-sway-start-budgets-and-the-editors-rate.md) | Input given in sway, two budgets of a start, and the editor's rate | Accepted; amends 0175 and 0189; amended by 0200 |
 | [0192](0192-the-budget-of-a-cold-start.md) | The budget of a cold start | Accepted; amends 0175 |
 | [0193](0193-first-measures-of-resources.md) | First measures of resources | Accepted; superseded in part by 0337; amends 0175 |
@@ -290,9 +290,9 @@ the ADR linking to it.
 | [0204](0204-signals-written-by-hand-for-the-prototypes.md) | Signals written by hand for M6d.1b's prototypes | Accepted; amends 0202 |
 | [0205](0205-signals-change-uwuis-interface.md) | Signals change uwui's interface, and live values its drawing | Accepted; amends 0190; amended by 0206, 0210, 0211 and 0227 |
 | [0206](0206-slatty-ported-again-the-daw-later.md) | Slatty ported again; the DAW later | Accepted; amends 0203 and 0205 |
-| [0207](0207-what-slimeengine-is-to-become.md) | What SlimeEngine is to become | Accepted; superseded in part by 0288; amends 0098; amended by 0214, 0215, 0219 and 0220 |
+| [0207](0207-what-slimeengine-is-to-become.md) | What SlimeEngine is to become | Accepted; superseded in part by 0288 and 0346; amends 0098; amended by 0214, 0215, 0219 and 0220 |
 | [0208](0208-the-engines-promises-and-systems.md) | The engine's promises and systems | Accepted; amends 0098, 0107 and 0114; amended by 0215, 0216 and 0217 |
-| [0209](0209-platforms-the-editor-and-agents.md) | Platforms, the editor and agents | Accepted; superseded in part by 0343; amends 0098, 0099, 0122 and 0190; amended by 0214, 0215, 0218, 0239 and 0269 |
+| [0209](0209-platforms-the-editor-and-agents.md) | Platforms, the editor and agents | Accepted; superseded in part by 0343 and 0347; amends 0098, 0099, 0122 and 0190; amended by 0214, 0215, 0218, 0239 and 0269 |
 | [0210](0210-signals-named-for-a-reload.md) | Signals named for a reload, through serde | Accepted; amends 0202 and 0205; amended by 0211, 0212 and 0225 |
 | [0211](0211-the-executor-and-other-threads-through-channels.md) | The interface's executor, and other threads through channels | Accepted; amends 0190, 0205 and 0210; amended by 0227 |
 | [0212](0212-a-functions-body-reloaded-through-subsecond-and-dx.md) | A function's body reloaded through subsecond and dx | Accepted; amends 0190, 0202 and 0210; amended by 0224 |
@@ -302,8 +302,8 @@ the ADR linking to it.
 | [0216](0216-light-geometry-and-the-gpus-floor.md) | Light, geometry and the GPU's floor | Accepted; amends 0034, 0035, 0098, 0114, 0115 and 0208 |
 | [0217](0217-worlds-by-density-generated-and-destroyed.md) | Worlds by density, generated and destroyed | Accepted; amends 0098, 0107, 0109, 0112 and 0208; amended by 0239 |
 | [0218](0218-one-core-for-agents-in-uwui.md) | One core for agents, in uwui | Accepted; superseded in part by 0293; amends 0099, 0122, 0190, 0209 and 0213; amended by 0246 |
-| [0219](0219-test-games-in-place-of-hunna-wood.md) | Test games in place of Hunna Wood | Accepted; amends 0006, 0067, 0207 and 0214 |
-| [0220](0220-the-roadmap-reshaped-by-the-market.md) | The roadmap reshaped by the market | Accepted; amends 0098, 0190, 0194 and 0207; amended by 0221, 0222, 0225, 0226, 0229, 0241 and 0242 |
+| [0219](0219-test-games-in-place-of-hunna-wood.md) | Test games in place of Hunna Wood | Accepted; superseded in part by 0346; amends 0006, 0067, 0207 and 0214 |
+| [0220](0220-the-roadmap-reshaped-by-the-market.md) | The roadmap reshaped by the market | Accepted; superseded in part by 0345; amends 0098, 0190, 0194 and 0207; amended by 0221, 0222, 0225, 0226, 0229, 0241 and 0242 |
 | [0221](0221-compiling-within-its-budgets.md) | Compiling within its budgets | Accepted; amends 0104 and 0220 |
 | [0222](0222-what-a-theme-is.md) | What a theme is: values, rules and parts written as data | Accepted; amends 0141, 0190, 0213 and 0220; amended by 0225, 0226 and 0229 |
 | [0223](0223-styles-written-in-code-through-tokens.md) | Styles written in code, through tokens, under the user's layer | Accepted; amends 0141, 0149 and 0181; amended by 0226, 0230, 0231, 0237 and 0238 |
@@ -322,7 +322,7 @@ the ADR linking to it.
 | [0236](0236-one-trial-of-content-from-outside-for-aerith-and-magnolia.md) | One trial of content from outside, for Aerith and Magnolia | Accepted; amends 0181 and 0213 |
 | [0237](0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md) | The user's layer: the size of text and less motion as preferences, density and contrast by names | Accepted; superseded in part by 0328; amends 0149, 0223, 0226, 0231 and 0232 |
 | [0238](0238-tokens-typed-named-in-code-declared-by-each-crate.md) | Tokens: the themes' values named in code, typed by kind, declared by each crate | Accepted; amends 0223, 0229, 0230, 0231 and 0232; amended by 0241 and 0242 |
-| [0239](0239-content-made-outside-and-maps-in-the-editor.md) | What a game's content needs: importers, characters, large sources, and maps in the editor | Accepted; amends 0209 and 0217 |
+| [0239](0239-content-made-outside-and-maps-in-the-editor.md) | What a game's content needs: importers, characters, large sources, and maps in the editor | Accepted; superseded in part by 0347; amends 0209 and 0217 |
 | [0240](0240-the-series-input-its-table-and-its-jobs.md) | The series' input, its table and its jobs | Accepted; amends 0195 |
 | [0241](0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md) | Every document of uwui in KDL, read by a reader of its own | Accepted; amends 0080, 0085, 0141, 0142, 0174, 0181, 0220, 0225, 0229 and 0238 |
 | [0242](0242-the-canvas-moved-in-three-steps-tokens-read-when-drawn-later.md) | The canvas moved in three steps, its prototype on wgpu's GL backend; tokens read when drawn at uwui's first stage | Accepted; amends 0220 and 0238; amended by 0244 |
@@ -370,7 +370,7 @@ the ADR linking to it.
 | [0284](0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md) | uwui's text a message or a literal from its authoring API; Fluent later | Accepted |
 | [0285](0285-every-pointer-named-in-the-hosts-events-the-tree-following-each-with-touch.md) | Every pointer named in the host's events; the tree following each with touch | Accepted |
 | [0286](0286-every-document-of-uwui-versioned-as-dock-layouts-are.md) | Every document of uwui versioned, as dock layouts are | Accepted |
-| [0287](0287-the-simulations-contract-designed-at-stage-7-its-questions-written-now.md) | The simulation's contract designed at Stage 7, its questions written now | Accepted |
+| [0287](0287-the-simulations-contract-designed-at-stage-7-its-questions-written-now.md) | The simulation's contract designed at Stage 7, its questions written now | Superseded by 0345 |
 | [0288](0288-saves-migrated-from-their-layout-5-on.md) | Saves migrated from their layout 5 on | Accepted; supersedes in part 0207 |
 | [0289](0289-a-private-channel-for-vulnerabilities-now-the-rest-when-contributions-open.md) | A private channel for vulnerabilities now, the rest when contributions open | Accepted |
 | [0290](0290-uwuis-crate-names-kept-on-crates-io-once-m6d10-names-them.md) | uwui's crates' names kept on crates.io once M6d.10 names them | Accepted |
@@ -384,7 +384,7 @@ the ADR linking to it.
 | [0298](0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md) | A panic ends a run without `stop`: the same rule in both hosts | Accepted |
 | [0299](0299-what-an-agent-reads-before-a-crate-the-crates-status-in-its-readme-alone.md) | What an agent reads before a crate; a crate's status in its README alone | Accepted |
 | [0300](0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md) | M6d.10 cut in two: what the move needs before it, uwui's first stage planned after | Accepted |
-| [0301](0301-the-engine-ported-at-the-end-of-each-of-uwuis-stages-its-wait-weighed-again-at-m6d10b.md) | The engine ported at the end of each of uwui's stages, its wait weighed again at M6d.10b | Accepted; supersedes 0277 |
+| [0301](0301-the-engine-ported-at-the-end-of-each-of-uwuis-stages-its-wait-weighed-again-at-m6d10b.md) | The engine ported at the end of each of uwui's stages, its wait weighed again at M6d.10b | Superseded by 0345; supersedes 0277 |
 | [0302](0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md) | M6d.7a2b cut in three; the platform layer runs the loop; Wayland's mouse and touch | Accepted |
 | [0303](0303-s1-cut-in-three-safe-files-the-editors-journal-saves-migrated.md) | S1 cut in three: safe files, the editor's journal, saves migrated | Accepted |
 | [0304](0304-rust-1100-in-a-milestone-of-its-own-after-s1-new-crate-versions-three-days-old.md) | Rust 1.100 in a milestone of its own after S1; new crate versions three days old | Accepted |
@@ -426,3 +426,9 @@ the ADR linking to it.
 | [0340](0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md) | The authors of an editor's steps, kept: the time a number, agents alone named in the panel, the log without values | Accepted; superseded in part by 0343 |
 | [0341](0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md) | Windows' images' times from DXGI's statistics, borrowed from wgpu; frames just in time there asked for until measured on a graphics card | Accepted; supersedes in part 0309, 0317 and 0320 |
 | [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md) | M6d.9a3b cut in three; an agent looks or acts, the rest is the starting tool's; passes drawn from its token | Accepted; supersedes in part 0165, 0209, 0333 and 0340 |
+| [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md) | The engine's runtime beside uwui's stages, its design and a trial first | Accepted; supersedes 0287 and 0301; supersedes in part 0190 and 0220 |
+| [0346](0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md) | Three games lead: realistic in two views, stylised action, 2D; a minute of play for the others | Accepted; supersedes in part 0207 and 0219 |
+| [0347](0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md) | One performance system for every style: characters made in Blender, acted and retouched in the engine | Accepted; supersedes in part 0209 and 0239 |
+| [0348](0348-the-engine-its-official-modules-and-the-game.md) | The engine, its official modules and the game | Accepted |
+| [0349](0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md) | Each system arrives whole: its format, its preview, its tools for agents and its check | Accepted |
+| [0350](0350-what-the-genres-ask-written-into-the-roadmap.md) | What the genres ask, written into the roadmap | Accepted |

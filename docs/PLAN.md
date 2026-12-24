@@ -4,7 +4,7 @@ This file holds the current stage's status, the milestone in progress, and
 the checks by hand that wait for the owner; [`glossary.md`](glossary.md) defines a *stage* and a
 *milestone*.
 
-- The stage in progress, whole: [`stage-6d.md`](stage-6d.md).
+- The stages in progress, whole: [`stage-6d.md`](stage-6d.md), and [`stage-7.md`](stage-7.md) beside it.
 - The known debt still open: [`debt.md`](debt.md).
 - The finished stages and their releases: [`history.md`](history.md).
 - Direction beyond this stage: [`ROADMAP.md`](ROADMAP.md).
@@ -16,6 +16,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 ## Current
 
 - Stage 6d, uwui leaving the engine, for 0.7: [`stage-6d.md`](stage-6d.md), its whole plan.
+- Stage 7, the runtime's systems, opened beside it on 2026-12-24 ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)): Track D.
 - The radar ([ADR-0323](adr/0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md)):
   read on [2026-12-13](radar/2026-12-13.md); next, before 2027-02-13.
 - As many tracks as can advance at once (the owner, 2026-12-24), each milestone in its session:
@@ -27,14 +28,17 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.7c3b; next, [F1](stage-6d.md#f1--images-that-never-queue-up), then what is left of
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines).
   - Track C, macOS, likewise: done to M6d.7d1; next, [M6d.7d2](stage-6d.md#m6d7d2--macoss-window-frames-and-pointer).
+  - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; next,
+    [M7.0a](stage-7.md#m70a--the-minutes-of-play).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures and shared files: one session at a time.
 - Waiting for the owner: calibrating the new machine ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)); deleting the branches `m6d1b-bench`, `m6d4a-prototype` and
   `m6d5a-prototype`, the last two linked by measurements; the
   [checks by hand](#checks-by-hand-waiting-for-the-owner).
-- Then uwui's stages, Stage 6e, the rest of Stage 6c ([`stage-6c.md`](stage-6c.md)), and
-  Stage 7 ([`ROADMAP.md`](ROADMAP.md#stage-7--runtime-systems--08)).
+- Then, beside uwui's stages: Stage 6e's first milestone, Stage 7's systems, and the rest of
+  Stage 6c ([`stage-6c.md`](stage-6c.md)), each part that draws an interface after the stage of
+  uwui's that it needs.
 
 ## Status
 
@@ -57,6 +61,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.11 — The move](stage-6d.md#m6d11--the-move) | Planned |
 | [M6d.10b — uwui's first stage planned](stage-6d.md#m6d10b--uwuis-first-stage-planned) | Planned |
 | [M6d.12 — The audit of Stage 6d](stage-6d.md#m6d12--the-audit-of-stage-6d) | Planned |
+| [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | Planned |
+| [M7.1 to M7.3 — Asset kinds in one place, the simulation's host apart, what agents compare](stage-7.md#the-foundations) | Planned |
 
 ## Decisions for the owner's review
 
@@ -66,11 +72,6 @@ None waits.
 
 From two outside reviews, kept by the owner on 2026-11-10; each joins its milestone at its start.
 
-- Stage 7's planning: the very modest laptop measured on
-  [ADR-0216](adr/0216-light-geometry-and-the-gpus-floor.md)'s common floor before the renderer
-  stands on it; one memory budget for every load and renderer ([`debt.md`](debt.md));
-  the simulation's parallel run tried on one case before its systems; profile-guided optimisation,
-  and an allocator of its own where a profile shows its cost, a buffer reused first ([ADR-0304](adr/0304-rust-1100-in-a-milestone-of-its-own-after-s1-new-crate-versions-three-days-old.md)).
 - uwui's first stage: a channel's capacity, and its messages told apart, last value, kept events,
   large changes in parts ([ADR-0211](adr/0211-the-executor-and-other-threads-through-channels.md)).
 - A milestone that fixes a huge text's costs in a field, the owner's choice of 2026-11-13

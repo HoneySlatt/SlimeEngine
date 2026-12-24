@@ -25,7 +25,7 @@ Whom it is for (ADR-0207): a public engine, adopted widely in the end, judged as
 
 The games the engine is weighed against, as profiles (ADR-0098). The games played alone come first; the online games come after them.
 
-- A realistic third-person role-playing game in one open world without loading screens, centred on a story whose choices have consequences, with demanding combat and a horse to ride. *Hunna Wood*, the owner's game of this profile, was the sample; it leaves this repository and resumes, as a client from outside, once the engine is ready (ADR-0219).
+- A realistic role-playing game, in the first or the third person, changed while playing (ADR-0346), in one open world without loading screens, centred on a story whose choices have consequences, with demanding combat and a horse to ride. *Hunna Wood*, the owner's game of this profile, was the sample; it leaves this repository and resumes, as a client from outside, once the engine is ready (ADR-0219).
 - A space opera across several hand-made planets, played on foot in first or third person and at the controls of cars, motorbikes and spaceships, with loadings the player does not notice, a ship to walk in while it flies, and choices that destroy places.
 - A linear, turn-based narrative role-playing game in anime-style 3D, toon-shaded everywhere, with menus of a strong identity.
 - A hand-drawn 2D metroidvania: a large map of connected rooms and precise controls.
@@ -38,8 +38,17 @@ The games the engine is weighed against, as profiles (ADR-0098). The games playe
 - A strategy game of thousands of units, one simulation run the same on every machine (ADR-0207).
 - A game of survival and building, its world changed in bulk by players together, and kept (ADR-0207).
 - A racing game: vehicles at high speed and fast streaming (ADR-0207).
+- A stylised action role-playing game, drawn as anime, whose characters act; its party is changed during fights (ADR-0346).
+- A simulation of driving, on circuits and rally stages: tyres computed finely, a wheel with force feedback, a cockpit (ADR-0346).
+- Games of management and of turn-based strategy: up to a million simulated things, dense interfaces, turns undone (ADR-0346).
+- A precise platformer, in 2D or 3D, whose "down" changes with the place (ADR-0346).
+- A narrative whose choices branch, every branch reachable (ADR-0346).
+- A game of stealth, or one whose systems all react to each other, where enemies see by the light (ADR-0346).
+- A game of life and making: players create characters, build, decorate and share (ADR-0346).
 
-Three profiles lead the stages: the realistic open world, the competitive shooter and the 2D game. Each stage is planned and checked against them; for the others, each ADR checks that its design does not block them (ADR-0207). Each has a small *test game*, a game made only to drive and check the engine, grown only by what the stage in progress needs: `games/open-world`, a realistic slice; `games/arena`, a competitive shooter; `games/metroidvania`, a game in 2D (ADR-0219). The first game sold on the engine is the 2D test game, around Stage 9b, which proves the chain from the store to updates: its code public, its content private (ADR-0219).
+Three profiles lead the stages: the realistic open world, stylised action and the 2D game. Each stage is planned and checked against them; for the others, each ADR checks that its design does not block them, read against the *minute of play* written for each before Stage 7's contracts are decided (ADR-0346). Each leading profile has a small *test game*, a game made only to drive and check the engine, grown only by what the stage in progress needs: `games/open-world`, a realistic slice played in the first and the third person, changed at any moment, with a car simulated finely; `games/stylised`; `games/metroidvania`, a game in 2D. The competitive shooter's, `games/arena`, comes with Stage 10b. The 2D game has a free public demo right after Stage 7, at Stage 7b, and is the first game sold on the engine, around Stage 9b, which proves the chain from the store to updates: its code public, its content private (ADR-0346).
+
+A system lives at one of three levels: the engine; an *official module*, an optional crate born in a game and extracted when a second needs it; or the game (ADR-0348).
 
 Open worlds are aimed at by their density, not their area: no limit of area, each game choosing its size; the engine is measured on *test worlds*, a dense city's district, a dense forest, a large world mixing both and a sparse one at the scale of a planet (section 4, ADR-0217).
 
@@ -61,7 +70,7 @@ The editor sits beside games, not inside the engine: it is a client of the engin
 1. **Dependency order beats feature appeal.** A system is built when what it depends on is solid.
 2. **Measure before optimising.** No custom containers or allocators without data showing the need.
 3. **No abstraction without a second concrete use.**
-4. **Every stage ends with its test games grown and run.** An engine that is never used to build something drifts. From Stage 3c on, the sample was one game, grown by each stage, *Hunna Wood* since Stage 4a (ADR-0067); Stage 6e puts in its place the test games of section 1, one per profile that leads the stages, each grown only by what its stage needs (ADR-0219).
+4. **Every stage ends with its test games grown and run.** An engine that is never used to build something drifts. From Stage 3c on, the sample was one game, grown by each stage, *Hunna Wood* since Stage 4a (ADR-0067); after uwui's move, the test games of section 1 take its place, one per profile that leads the stages, each grown only by what its stage needs (ADR-0345, ADR-0346).
 5. **Headless is a normal configuration.** The engine must run without window, renderer or audio. This is what makes CI tests and dedicated servers possible.
 6. **Instrumented from day one.** Profiling spans and GPU markers are added as systems are written, not retrofitted.
 7. **Existing crates are used wherever they are not the point of the engine,** and wrapped at the boundary so they can be replaced.
@@ -101,7 +110,7 @@ Three tiers, each with a reference machine (ADR-0114, ADR-0138); a game picks th
 - A minimal tier, below the handheld one, for 2D and light games: hardware of about 2015 that has Vulkan, of the class of an Intel HD 520, as the owner's very modest laptop; no renderer on OpenGL (ADR-0216). The handheld tier stays the floor of realistic 3D.
 - Realistic games offer a mode of performance at 120 frames a second, 8.3 ms, beside the mode of quality above: on the high tier at 3840 × 2160, and on the modest tier at 1920 × 1080 (ADR-0208, ADR-0215).
 - The editor aims at the high tier at 240 frames a second: 4.17 ms a frame. It stays comfortable on the modest tier, its 3D views lightened, its interface never (ADR-0209).
-- Before Stage 7, runners of CI at the owner's, on the Steam Deck and on a desktop GPU, measure what is measured by hand today (ADR-0207, ADR-0220).
+- Before Stage 7's criteria are judged, runners of CI at the owner's, on the Steam Deck and on a desktop GPU, measure what is measured by hand today (ADR-0207, ADR-0220).
 - Measured: the owner's machine alone, and CI's lavapipe and WARP, drivers that render on the CPU. The owner's machine was an RX 6900 XT and a Ryzen 7 5800X until 2026-12-14; it is an RX 9070 XT and a Ryzen 7 7800X3D since 2026-12-18. No tier's reference machine is measured; the tiers' ratios to the RX 6900 XT come from public benchmarks.
 - A budget stays stated against the RX 6900 XT and the Ryzen 7 5800X, times its tier's ratio for the GPU. The owner's machine checks it through its own ratio to that pair, measured on the engine's benchmarks and never below 1 (ADR-0335).
 - The handheld tier's proxy: CPU benchmarks also run pinned to 4 cores (`taskset`); its GPU stays unmeasured. The owner has a Steam Deck, which measures the handheld tier once its measures are taken (ADR-0190).
@@ -115,7 +124,7 @@ CI checks budgets through exact counters, draws, elements, bytes, allocations, a
 |---|---|---|---|---|
 | A game's frame | its tier's frame time; the GPU at most about 85 % of it, the main thread about 70 % | `render.instances.10k`, `render.instances.100k`, `render.unseen.10k` | by hand | 10 000 instances within; 100 000 over the main thread's budget at 60 frames a second |
 | A game's frames, kept even | 99.9 % within the frame time, none over 1.5 times it; none missed while crossing the world fast or while loading (ADR-0215) | `loading.zone`, `loading.textures`, which report the longest frame; the rivals' by the tool that measures a game from outside, from Stage 6e | by hand | not judged against the figure |
-| The lead against the rivals | against games, on hitches' time, the time to control, loads and latency, 2.5 times better than the best; an image steadier than the best's. Against Unreal 5 on the same scenes: 4 times less processor, memory, start and build size; 1.75 times less GPU time and power at equal image; at equal GPU time, an image closer to the reference path tracer. Beating each line stays the least (ADR-0215) | games measured from outside, from Stage 6e; the scenes rebuilt in Unreal 5, from before Stage 7 | by hand, at each stage that touches a line | a target; no rival measured yet |
+| The lead against the rivals | against games, on hitches' time, the time to control, loads and latency, 2.5 times better than the best; an image steadier than the best's. Against Unreal 5 on the same scenes: 4 times less processor, memory, start and build size; 1.75 times less GPU time and power at equal image; at equal GPU time, an image closer to the reference path tracer. Beating each line stays the least (ADR-0215) | games measured from outside, from Stage 6e; the scenes rebuilt in Unreal 5, before Stage 7's criteria are judged | by hand, at each stage that touches a line | a target; no rival measured yet |
 | The interface's GPU time | 0.5 ms on each tier's machine, what the interface adds to a frame (ADR-0245): on the RX 6900 XT, 50 µs at 1280 × 800, 250 µs at 1920 × 1080, 500 µs at 3840 × 2160, the tiers' ratio scaling its passes' work, not the boundaries between them | `render.canvas`, `ui.draw.menu` | by hand; the passes a frame takes, in CI from M6d.4b2 | met, on its passes alone until M6d.4b2 |
 | The editor's interface | 1.5 ms of CPU a frame, on the high tier; from a level of 10 000 entities to one of 100 000, its interface's CPU at most 1.5 times as much (ADR-0186) | `editor.window.zone`, `editor.window.entities` | by hand; the ratio and its counters, elements, elements visited, items and allocations, in CI | met, the ratio too; over in ADR-0041's stall, which the canvas's draw meets on the owner's machine once other programs fill the memory that the CPU maps; the hierarchy's search, 5.43 ms at 100 000 entities, over it |
 | A list's frame | 0.25 ms of CPU at the 90th percentile, 100 000 rows, scrolled or still, on a Ryzen 7 5800X | `ui.tree.list.100k`, `devui.world_panel.100k`, `editor.hierarchy.100k` | by hand | the hierarchy within, still, scrolled and after a rename; over, a frame that makes the rows again after a change of the world's structure, about 1 ms, and the world panel's after a rename, 1.09 ms |
@@ -135,7 +144,7 @@ CI checks budgets through exact counters, draws, elements, bytes, allocations, a
 | A change seen | an asset, a scene or a shader changed, seen in the running game and the editor within 1 s; a game's Rust code reloaded hot, its state kept, under 1 s, on games of 50,000 and 500,000 lines (ADR-0208, ADR-0215) | from the edit to the change on screen | by hand, from Stage 8 | a target |
 | Compiling | on the Ryzen 7 5800X: a change of a game's code to the game running again, 2 s in a debug build; the editor built again after a change of an engine crate, 10 s; the whole engine from nothing, 3 min; a game's build for shipping, 10 min. Against Unreal, Unity and Godot, 4 times less waiting than the best (ADR-0215) | the times of compiling, in `docs/measurements.md`; the rivals', from Stage 6e | by hand, at each milestone, `scripts/compile-times.sh` (ADR-0220, ADR-0221) | measured 2026-11-08 at C1, in debug builds, with mold in the Nix shell: a game's change to it running again about 1.8 s, within, estimated as the build and Play's time to control added, about 2.2 s with rustc's own lld; the editor after an engine change 1.7 s, within; the whole engine from nothing 62 s, within; a game's build for shipping 87 s, within; reloaded hot, not yet (Stage 8); the rivals not measured |
 | A replay | bit for bit the same on one build and one platform; across platforms for the games that ask (ADR-0208) | a hash of the world at each step of a replay | CI, from Stage 7 | a target |
-| A level merged | two people's or agents' edits of one level merged; an open world's cell opened, and its whole status read, within budgets set at Stage 10a (ADR-0208) | the merge tool on two edits of one cell | CI, from the stage that builds the tool, chosen when Stage 6c resumes | a target |
+| A level merged | two people's or agents' edits of one level merged; an open world's cell opened, and its whole status read, within budgets set at Stage 10a (ADR-0208) | the merge tool on two edits of one cell | CI, from the stage that builds the tool, chosen at M6c.6a's start | a target |
 | A networked game's feel | from an input to its effect seen, at the 99th percentile, set at Stage 10b, under a simulated network (ADR-0208); against the rivals, with the lead's margins: a shooter's felt delay, the peeker's advantage and the server's rate; a fighting game's frames replayed with no visible glitch at 100 ms of round trip; 500 players in one place; the time for another player to take over a game whose host left; the server's processor and bandwidth per player 4 times less than Iris's (ADR-0215) | a game played by agents on several clients; Unreal's replication on the same scenes | CI, from Stage 10b | a target |
 | The open world | no limit of area; density, on test worlds: a city's district at the density of the best rival measured, GTA 6 once it is on PC and Cyberpunk 2077 until then, its characters, traffic and towers with their interiors; a forest at the density of foliage of Horizon Forbidden West and Crimson Desert; a test world of 1,000 km² mixing both, made with the tools of generation, crossed at 300 km/h without a hitch or a detail shown late on every tier, the handheld one with less detail and the same density; a world at the scale of a planet, sparse (ADR-0217); read at most 50 MB/s, resident within the tier's video memory for assets (ADR-0208) | the test worlds | by hand, from Stage 10a | a target |
 | Characters, in three levels of life | visible: at least 2.5 times the best game's density in its busiest street, at the same frame budget; alive: each character near the player has a schedule, perception and a memory of the player's acts, no hollow extra within a distance set at Stage 9b; simulated out of sight, lighter; the Steam Deck keeps the density, with less detail (ADR-0215) | the test worlds' city, beside the rivals' | by hand, its figures from Stage 10a | a target |
@@ -177,7 +186,7 @@ Realistic changes and failures, each with what it must leave true and how that i
 - Each stage ends with an audit, each release with its checklist (ADR-0177).
 - *Blind tests by people*: captures of the engine's and Unreal's on the same scenes, or of the engine's and the games', compared without knowing which is which, at the end of each stage that touches rendering; the owner and relatives first, the community after 0.14 (ADR-0215).
 - The *test of signature*: judges shown the engine's looks among other engines' games guess which share an engine; the engine's are recognised no more often than chance, at the end of each stage that touches rendering; applications on uwui take the same test (ADR-0215).
-- Realism, subject by subject: skin, eyes, faces, hair, cloth, vegetation, water, sky and clouds, terrain; each against the reference path tracer, against photographs taken in known conditions and against the rivals' captures, judged blind, with its cost per tier. Faces: a performance captured with a plain camera; a face driven by its voice alone in each language, with its emotions; whole eyes, their refraction, wetness, blinks and small motions; wrinkles that come with an expression (ADR-0215).
+- Realism, subject by subject: skin, eyes, faces, hair, cloth, vegetation, water, sky and clouds, terrain; each against the reference path tracer, against photographs taken in known conditions and against the rivals' captures, judged blind, with its cost per tier. Faces: a performance captured with a plain camera; a face driven by its voice alone in each language, with its emotions; whole eyes, their refraction, wetness, blinks and small motions; wrinkles that come with an expression (ADR-0215). A stylised character's acting is judged blind as a realistic one's is, against the stylised rivals: gaze, held poses, mouths, silences (ADR-0347).
 - Stylised games of the first rank: a scene for each style, made with the engine's own art, anime with cel shading, a cartoon of the 1930s, painted, drawn by hand in 2D, never copying a game's look; tools that the artist drives, ramps of light, face shadows drawn, outlines steady at every distance, characters lit apart from the world, animation in steps with smears, a line that boils and grain, shadows and indirect light stylised; judged blind against the stylised rivals at the same cost per tier, light on the Steam Deck and the minimal tier (ADR-0215).
 - Menus: a menu of reference, with the engine's own art and a strong identity; every input answered in the frame itself; every transition interrupted without a jump; no hitch as any screen opens, all preloaded; sound on the motion within a frame; within the interface's GPU time above; judged blind against the menus' rivals; no library of ready-made effects of menus, which would make menus alike (ADR-0215).
 - No look of the engine: nothing is on by default. Each effect after the frame and the curve of tones are chosen in a game's *look file*; a new game starts neutral, its curve Khronos PBR Neutral written in its look file, or from one of several looks very unlike each other. The model of light is the game's, as easy to write as a material. Faces and characters come from people captured or from artists, never from one library ready to use; the store pushes no look (ADR-0215, ADR-0216).
@@ -208,21 +217,22 @@ Each is decided by ADR at the stage where it becomes necessary, not earlier. uwu
 
 | Topic | Candidates | Decide at |
 |---|---|---|
-| Physics backend | rapier3d, Jolt or other, behind an abstraction, against the needs of ADR-0098, a simulation that replays bit for bit and an API that holds (ADR-0208) | Stage 7 |
+| Physics backend | rapier3d, Jolt or other, behind an abstraction, against the needs of ADR-0098, a simulation that replays bit for bit and an API that holds (ADR-0208); in a trial thrown away, first (ADR-0345) | Stage 7's design session |
 | Audio backend | To evaluate, against the needs of ADR-0098 | Stage 7 |
 | Scripting language | Lua, C#, dedicated VM, WebAssembly, other; one sandboxed runtime for scripts and mods; *one language, two targets*, a game's Rust compiled to WebAssembly while developed and natively to ship (ADR-0208) | Stage 8 |
 | Shader language beyond WGSL | Slang, generated WGSL, with the native backends of Stage 9c in view | Stage 9b |
 | Network transport | To evaluate | Stage 10b |
 | Games' interfaces | uwui's core with a layer of the engine's, confirmed by a measure; a framework of their own if it fails (ADR-0209) | M6d.10b |
-| The merge tool of levels | the stage that builds it (ADR-0208) | Stage 6c's resumption |
+| The merge tool of levels | the stage that builds it (ADR-0208) | M6c.6a's start |
 | The light of each tier | one architecture of dynamic light, diffuse and reflected, sharp and glossy reflections among it (ADR-0330); on each tier, the way of tracing whose image is closest to the reference path tracer at equal GPU time: rays traced by the hardware, tracing in software, probes updated over frames, probes cooked; ray tracing never required (ADR-0216) | Stage 9a, by measure on each tier |
 | When rays start | wgpu's experimental ray queries, measured on RADV, the Steam Deck and Direct3D 12, against a native Vulkan path (ADR-0216) | Stage 9a |
 | Virtual geometry's design | the base of all geometry: clusters of triangles in a hierarchy of detail, culling on the GPU, small triangles rasterized in software, and the way of applying materials that goes with it, a visibility buffer if measured better; foliage measured apart (ADR-0216) | Stage 9a's start |
-| The shader's three layers | the surface, a material's; the model of light, which a game may write; the gathering of light and its visibility, the engine's, per tier; a system of shader modules that joins them, a dependency put to the owner (ADR-0216); a surface that can carry clear coat, anisotropy, sheen, transmission and thin film, and every layer able to give its position of the previous frame, for motion vectors (ADR-0330) | before Stage 7 |
+| The shader's three layers | the surface, a material's; the model of light, which a game may write; the gathering of light and its visibility, the engine's, per tier; a system of shader modules that joins them, a dependency put to the owner (ADR-0216); a surface that can carry clear coat, anisotropy, sheen, transmission and thin film, and every layer able to give its position of the previous frame, for motion vectors (ADR-0330) | Stage 7, before anything is skinned |
 | A budget of pipelines per game | bounded permutations of the material graph (ADR-0208) | Stage 9b |
-| The genre of the 2D game sold | the 2D test game's, its directory renamed if it differs (ADR-0219) | when it is planned, around Stage 9b |
+| The genre of the 2D game | the 2D test game's, its directory renamed if it differs (ADR-0346) | when its demo is planned, at Stage 7b |
 | The module of language models in play | optional, off by default; its budgets and the facts that bind it (ADR-0217) | Stage 9b, with characters' AI |
-| A skeleton and a face's expressions shared by a game's characters | one for the engine, or one per game mapped onto the engine's; the way from a person scanned or sculpted to a character (ADR-0239) | Stage 9b's start |
+| A skeleton and a face's controls shared by a game's characters | one for the engine, or one per game mapped onto the engine's (ADR-0347) | Stage 7's design session |
+| From a person to a character | the way from a person scanned or sculpted to a character with its skeleton and its face (ADR-0347) | Stage 9b's start |
 | Versions of large sources | Git with LFS, Lore, Perforce, measured on a game's sources of terabytes; the shared cache of cooked data beside them (ADR-0209, ADR-0239) | Stage 9b |
 | Learned models | in play, inference on the engine's own compute shaders on every vendor's GPU, without a vendor's kit, the upscaler and the denoiser first, then faces; in tools, capture and voice; each model's licence and training data checked; the vendors' accelerations at Stage 9c (ADR-0216, ADR-0219) | in play, Stage 9a's start; in tools, Stage 9b's start |
 | Communities and site | where users talk, the site's form | 0.14 |
@@ -454,7 +464,7 @@ Stage 6 is split in three parts (ADR-0116, ADR-0131): what the editor stands on,
 - The sample game's zone moved onto a kit of prefabs, which the editor places (ADR-0155)
 - The quality bar written and checked: rest and the counters of budgets in CI, the hierarchy's search spread over frames, readers fuzzed and crash reports, then an audit of the stage before its release (ADR-0175, ADR-0176, ADR-0177)
 
-The stage's milestones, their order and the owner's two checkpoints are decided in ADR-0155 and ADR-0175, and detailed in `docs/stage-6c.md` while the stage is paused; one release, 0.7 (ADR-0131). The stage pauses once M6c.Q2e is done, for Stage 6d, uwui's stages to its 1.0 and Stage 6e, then resumes (ADR-0190, ADR-0220); what it gains when it resumes, each step's author and time and no work lost after a crash, is in `docs/stage-6c.md` (ADR-0220).
+The stage's milestones, their order and the owner's two checkpoints are decided in ADR-0155 and ADR-0175, and detailed in `docs/stage-6c.md`; one release, 0.7 (ADR-0131). The stage paused once M6c.Q2e was done, for Stage 6d; its other milestones run beside Stage 7, those that add panels once uwui's stage that they need is done (ADR-0345); it gains each step's author and time, and no work lost after a crash (ADR-0220).
 
 **Exit.** A level of the game is built, saved and reloaded entirely in the editor, with undo/redo on every operation. The editor uses no private engine API.
 
@@ -479,7 +489,7 @@ The stage's milestones are in `docs/stage-6d.md`, the later ones widened so that
 
 ### uwui's stages
 
-In uwui's repository, in [its roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages): its first stage, the foundations, Opium and its Android prototype and Slatty ported, and Pluto's native client (ADR-0198, ADR-0203, ADR-0206), which holds what this stage held after the move, then its stages to its 1.0. Stage 6e, the end of Stage 6c, then Stage 7, wait for its 1.0 (ADR-0190, ADR-0194, ADR-0220). At the end of each of uwui's stages, a milestone of the engine ports it to that stage's uwui (ADR-0276, ADR-0301); M6d.10b weighs again whether Stage 7's design session and its trial run during uwui's stages (ADR-0301).
+In uwui's repository, in [its roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages): its first stage, the foundations, Opium and its Android prototype and Slatty ported, and Pluto's native client (ADR-0198, ADR-0203, ADR-0206), which holds what this stage held after the move, then its stages to its 1.0. The engine does not wait for that 1.0: Stage 7 runs beside uwui's stages, and only what draws an interface waits, for the stage of uwui's that delivers the element's contract, focus driven by gamepads and drawing in the host's pass (ADR-0345). At the end of each of uwui's stages, a milestone of the engine ports it to that stage's uwui (ADR-0276, ADR-0345).
 
 ### Stage 6e — The market measured
 
@@ -492,7 +502,7 @@ In uwui's repository, in [its roadmap](https://github.com/HoneySlatt/uwui/blob/m
 - The rivals' editors on the same level, and their compiling
 - The first figures of each, in `docs/measurements.md`, each measure on the owner's games and account after the owner's consent (ADR-0215)
 
-The stage comes after uwui's stages and before Stage 6c resumes. It has no release of its own.
+The stage runs beside Stage 7: its first item right after uwui's move, before Stage 7's systems, so that none is written into a game that leaves; its tools and figures before Stage 7's criteria are judged (ADR-0345). It has no release of its own.
 
 **Exit.** `games/open-world` holds every check, benchmark and measure that *Hunna Wood* held, and they pass; *Hunna Wood* lives in its own repository; each tool above has measured its rivals, their first figures in `docs/measurements.md`.
 
@@ -500,7 +510,9 @@ The stage comes after uwui's stages and before Stage 6c resumes. It has no relea
 
 **Goal.** What a game needs beyond rendering, built on a proper concurrency model.
 
-Before it: the scenes rebuilt alike in Unreal for physics, sound and animation; runners of CI on the Steam Deck and on a desktop GPU (section 4); the ADR of the shader's three layers (section 5) (ADR-0220).
+Its design session, a trial thrown away and its foundations run now, beside Stage 6d; its systems follow uwui's move; its plan is `docs/stage-7.md` (ADR-0345).
+
+Before its criteria are judged: the scenes rebuilt alike in Unreal for physics, sound and animation; runners of CI on the Steam Deck and on a desktop GPU (section 4). Before anything is skinned: the ADR of the shader's three layers (section 5) (ADR-0220).
 
 - Job system, grown from Stage 6a's task pool (ADR-0107): dependencies, loops split across threads, work stealing if a measurement asks for it
 - The rule of arrival: what changes the simulation enters only at a step that the simulation chose; what serves the image alone arrives when it is ready; the stage's first work in the background follows it (ADR-0217)
@@ -509,22 +521,42 @@ Before it: the scenes rebuilt alike in Unreal for physics, sound and animation; 
 - Memory: frame, arena and pool allocators where measurements justify them; allocation tracking
 - Visual profiler: CPU, jobs, memory, GPU, frames, from a trace stream
 - Physics behind an engine abstraction: bodies, colliders, constraints, queries (a ray or a segment against the world, ADR-0057), character controller; the backend chosen against vehicles (wheels and suspension, motorbikes, free flight), walking inside a moving vehicle, 2D, characters driven by physics, worlds in double precision and a simulation that runs the same way twice (ADR-0098)
+- A car whole, its tyres, engine and gearbox, simulated faster than its world; "down" set by the place (ADR-0350)
 - Riding: a character attached to a mount or a seat, with its animations, input and camera (ADR-0098)
-- Cameras of play: a camera that follows and stays out of walls, locks on a target, and blends from one camera to another; riding's camera among them (ADR-0331)
-- Audio: sources, listener, spatialization, buses, mixing, streaming; the importer of audio files, moved from Stage 4 (ADR-0068); the backend chosen against sound placed precisely around the listener's head, reverberation per room and sounds muffled by walls (ADR-0098)
-- The core of skeletal animation: skeletons, skinning, clips, blending, moved from Stage 9b (ADR-0097); poses that are not entities, and bones that things are attached to (ADR-0108); clips imported from FBX and BVH beside glTF's (ADR-0209, ADR-0239)
-- Input action mapping, on the keys and buttons held that Stage 6a keeps (ADR-0107); vibrations and haptics sent back to gamepads (ADR-0330); wheels with force feedback, flight sticks and gyroscopes; several players on one machine, each device given to a player, each player a view of a shared screen (ADR-0331)
+- Cameras of play: a camera that follows and stays out of walls, locks on a target, and blends from one camera to another; riding's camera among them (ADR-0331); the first and the third person of one body, changed while playing, aim taken from the input, a camera worn on the body among the first person's settings (ADR-0346)
+- Audio: sources, listener, spatialization, buses, mixing, streaming; the importer of audio files, moved from Stage 4 (ADR-0068); the backend chosen against sound placed precisely around the listener's head, reverberation per room and sounds muffled by walls (ADR-0098); music that follows the action and its beat (ADR-0208, ADR-0350)
+- The core of skeletal animation: skeletons, skinning, clips, blending, moved from Stage 9b (ADR-0097); poses that are not entities, and bones that things are attached to (ADR-0108); clips imported from FBX and BVH beside glTF's (ADR-0209, ADR-0239); springs for hair, clothes and soft parts (ADR-0350)
+- The skeleton and the face's controls that a game's characters share, decided by the design session; a performance in tracks of values, choices and events, played by two unlike heads in grey (ADR-0347)
+- Input action mapping, on the keys and buttons held that Stage 6a keeps (ADR-0107); vibrations and haptics sent back to gamepads (ADR-0330); wheels with force feedback, flight sticks and gyroscopes; several players on one machine, each device given to a player, each player a view of a shared screen (ADR-0331); a press a little early or late forgiven (ADR-0350)
 - UI of games: text, menus, HUD, on uwui, whose first stage gives it motion, transforms, masks, text styled by ranges and focus driven by gamepads (ADR-0170, ADR-0194); UI on surfaces in the world, screen readers, and UI documents, the games' screens as data (ADR-0098, ADR-0132); the engine's layer over uwui's core, drawn in the render graph with the game's materials, 3D within an interface, the game's time (ADR-0209); the foundations of section 4's menus: every input answered in the frame, transitions interrupted, screens preloaded, sound on the motion (ADR-0215)
 - Physics', sound's and animation's criteria (section 4), their figures set at the stage's start, measured against Unreal's on the scenes rebuilt alike (ADR-0215)
-- Games get the registry of operations that the editor has, and input actions that tester agents drive (ADR-0220)
-- Before its systems, its design session answers what ADR-0287 lists: how threads reach the world beside `fixed_step(&mut World)`; the queue of deferred changes; randomness seeded by the engine, identities that `World::new_id` draws included; an order of iteration that queries promise; the rule of floating-point arithmetic; a typed copy of the world, for replays and rewinding; a host without a window or a GPU, for the replay check in CI; and, from the review of the engine's architecture of 2026-11-17, what `update` may write that `fixed_step` reads, which identities stay the editor's random ones and which the simulation seeds, and how the process's pool of tasks, its lane of loads and its other threads end and bound their queues
+- Games get the registry of operations that the editor has, and input actions that tester agents drive (ADR-0220); agents send mouse, gamepad and text, record images in sequence and sound, and read a trace (ADR-0349)
+- Several saves, and checkpoints, that a game offers (ADR-0081, ADR-0350); a game suspended, or its surface lost, a normal state (ADR-0350)
+- Each system with its format, its preview in the editor, its tools for agents and its check (ADR-0349)
+- Before its systems, its design session answers what ADR-0345 lists, on a trial thrown away and against the minutes of play (ADR-0346); and, from the review of the engine's architecture of 2026-11-17, what `update` may write that `fixed_step` reads, which identities stay the editor's random ones and which the simulation seeds, and how the process's pool of tasks, its lane of loads and its other threads end and bound their queues
 - The simulation on every core in a fixed order, replayed bit for bit on one build and one platform, checked in CI by a hash of the world at each step; across platforms as an option; time and random numbers from the engine, seeded (ADR-0208)
-- Rewinding while a game is played in a development build: its last seconds kept, stepped frame by frame, each value read (ADR-0209)
+- Rewinding while a game is played in a development build: its last seconds kept, stepped frame by frame, each value read (ADR-0209); in a shipped game, a return to a past step, exact and within a budget (ADR-0350)
 - Replays that drive recorded runs through the test games at each push, finding the commit that breaks or slows one (ADR-0208)
 
-The stage is split in three when it is planned: execution, determinism and replays, the profiler and the runners; physics, riding, cameras and animation's core; sound, input, games' interfaces and accessibility (ADR-0220).
+Its design session cuts it, around three parts: execution, determinism and replays, the profiler and the runners; physics, riding, cameras and animation's core; sound, input, games' interfaces and accessibility (ADR-0220).
 
-**Exit.** The test games have an animated character in a physical level, with sound and a UI, and are profiled end to end; physics, sound and animation meet their criteria against Unreal's scenes; the tester agents play the test games end to end and find nothing that blocks, crashes or misses a budget (ADR-0220).
+**Exit.** The test games have an animated character in a physical level, with sound and a UI, and are profiled end to end; in `games/open-world`, a character walks believably, gets into a car and drives it, seen in the first and the third person; one performance is played by two unlike heads in grey (ADR-0346, ADR-0347); physics, sound and animation meet their criteria against Unreal's scenes; the tester agents play the test games end to end and find nothing that blocks, crashes or misses a budget (ADR-0220).
+
+### Stage 7b — The demo in 2D
+
+**Goal.** Players outside the project run a finished piece of a game made with the engine, before the first sale (ADR-0346).
+
+Brought forward from Stages 9a, 9b and 11, for a 2D game alone:
+
+- Animated images, and 2D animation as far as the demo needs it; 2D lights, and depth by layers (ADR-0350)
+- Levels in 2D made in the editor: tile maps painted in layers, with their collisions and tiles that choose themselves, beside sprites placed freely (ADR-0331, ADR-0350)
+- Simple particles
+- Build, cook and package for Linux and Windows, updates, cooking that works outside this repository (ADR-0100, ADR-0215)
+- The demo: short, finished, free, its code public under MIT-0, its content in a private repository; published on the owner's go
+
+The stage has no release of its own: what it delivers is released with 0.9.
+
+**Exit.** The demo is installed, updated and finished by players on machines that the project does not own; what they report is fixed, or recorded in `docs/debt.md`.
 
 ### Stage 8 — Extensibility → 0.9
 
@@ -576,6 +608,8 @@ Looks and subjects:
 - The look of a game in its look file: the curve of tones, each effect after the frame, its color grading; the model of light that a game writes; passes of the game's own and the kinds of materials that it registers (ADR-0098, ADR-0111, ADR-0215)
 - Stylised tools, as section 4's bar lists them, and the pieces for 2D and stylized games that no earlier stage needed (section 1, ADR-0215)
 - A photo mode that a game turns on: the game paused, a free camera, the look file's effects changed (ADR-0331)
+- A camera's lens and sensor, a camera worn on the body among them, from the stage's first milestone; surfaces painted, soiled or washed in play; views drawn in the world, mirrors and screens; how lit a place is, readable by the AI (ADR-0350)
+- Textures cooked in a format that phones read, and one phone measured when the GPU's floor is fixed (ADR-0350)
 - Materials' models beyond the base: clear coat, anisotropy, sheen, transmission and thin film (ADR-0330)
 - Realism, subject by subject (section 4): skin lit through subsurface scattering, eyes, hair; transparency, fog, ambient occlusion, decals; a day-night cycle; HDR output, and images of high range imported from OpenEXR (ADR-0098, ADR-0215, ADR-0239)
 - The stability of the image as a measured goal: no shimmering, no trails, no detail that pops in (ADR-0098)
@@ -587,7 +621,7 @@ Looks and subjects:
 
 **Goal.** A team can produce a narrative game.
 
-The stage is in three parts, in this order, split when it is planned: the chain of production first, so that the first game sold does not wait; then characters, faces and AI; then story, sequencer, menus' timeline and effects (ADR-0220). Inference in tools, capture and voice, and the skeleton and face that a game's characters share, are decided at its start (section 5).
+The stage is in three parts, in this order, split when it is planned: the chain of production first, so that the first game sold does not wait; then characters, faces and AI, two believable characters first, one realistic and one stylised (ADR-0347); then story, sequencer, menus' timeline and effects (ADR-0220). Inference in tools, capture and voice, and the way from a person to a character, are decided at its start (section 5).
 
 The chain of production:
 
@@ -598,13 +632,17 @@ The chain of production:
 - Build, cook and package: Development, Shipping, Server, Editor configurations, for Linux and Windows; packages for applications too (ADR-0173). Builds without a console (Windows games) write their log to a file. Each package carries the notices of the licences of the code, fonts and assets it holds (ADR-0331).
 - Updates of shipped games: archives, patches that download only what changed, downloadable content and expansions as packages added to an installed game; from its first release, a save written by a shipped version of a game loads in all of its later versions, checked in CI with one save fixture per shipped version (ADR-0100); the same updates serve applications (ADR-0173)
 - A game built, sent to a paired device, started and driven from the editor in one action; Steam's integration as an optional crate, Steam Input and its glyphs, the keyboard on screen, saves in its cloud (ADR-0209), its achievements and statistics (ADR-0331)
-- Levels in 2D made in the editor: tile maps painted in layers, with their collisions, beside sprites placed freely, for the 2D test game (ADR-0331)
+- Stage 7b's tools of 2D, grown by what the 2D game sold asks (ADR-0346)
 - The first game sold on the engine, the 2D test game: its code public under MIT-0, its content, levels, art, music and identity, in a private repository (ADR-0207, ADR-0219)
 
 Characters, faces and AI:
 
 - Animation beyond the core that Stage 7 builds (ADR-0097): state machines, blend trees, IK, retargeting, root motion; motion matching and quadrupeds; 2D animation (ADR-0098); animation in steps, with smears, for stylised games (ADR-0215)
-- The skeleton and the face's expressions that a game's characters share, and the way from a person scanned or sculpted to a character (section 5, ADR-0239)
+- The way from a person scanned or sculpted to a character, on Stage 7's skeleton and face controls (section 5); add-ons for Blender that prepare the face's controls and its drawn shadows (ADR-0347)
+- A performance generated from the voice and the text, then retouched by hand in the editor, in the scene; what lives by itself, blinks, breath, gaze; the voice model tried first on the owner's GPU (ADR-0347)
+- The creator of characters, for players in a game and for those who fill a world: a character is a recipe of parameters that saves and the network carry (ADR-0347, ADR-0350)
+- Animations that two characters play together (ADR-0350)
+- Official modules, each born in a test game: abilities, effects and inventories; climbing, swimming, gliding and grappling (ADR-0348, ADR-0350)
 - A body's performance captured, from a video, a suit of sensors or an optical studio's files, imported and cleaned in the editor (ADR-0239)
 - Faces beyond blend shapes, with learned correctives; a face driven by its voice alone in each language, with its emotions; a performance captured with a plain camera; lip sync (ADR-0098, ADR-0215)
 - Hair, cloth and flesh simulated; reactions physical, blended with animation (ADR-0215)
@@ -614,14 +652,14 @@ Characters, faces and AI:
 
 Story, sequencer and effects:
 
-- Dialogue and quests, with the state of a story that they read and that scenes depend on; the rules of a particular game stay in the game (ADR-0098); layers of a level that exist while a condition on the story holds (ADR-0112)
+- Dialogue and quests, with the state of a story that they read and that scenes depend on; the rules of a particular game stay in the game (ADR-0098); layers of a level that exist while a condition on the story holds (ADR-0112); every branch of a story checked reachable, and tables of data edited in the editor (ADR-0350)
 - Translation tables and voice (ADR-0098)
 - The tools of those who write and design: a writer's tool for trees of lines and the world's bible, its characters, places and facts; a level blocked out in simple shapes before its art; a camera held by hand for the sequencer (ADR-0239)
 - Sequencer: camera, animation, audio, event and VFX tracks; a timeline that animates menus without code, for designers and agents, a general need of uwui's (ADR-0215); a sequence rendered to a video file, above the game's quality, for trailers (ADR-0331)
 - Video played in games: cutscenes rendered beforehand, logos at the start, menus' backgrounds; its codecs decided here, a dependency put to the owner (ADR-0331)
 - VFX: CPU and GPU particles
 
-**Exit.** The 2D test game is sold, through the chain from the store to an update; the open-world test game grows into a short narrative vertical slice (animated character, cutscene, gameplay) that ships as a packaged build; faces and reactions judged blind, and the test of signature passed (ADR-0215, ADR-0220).
+**Exit.** Two characters act a scene, one realistic and one stylised, judged blind (ADR-0347); the 2D test game is sold, through the chain from the store to an update; the open-world test game grows into a short narrative vertical slice (animated character, cutscene, gameplay) that ships as a packaged build; faces and reactions judged blind, and the test of signature passed (ADR-0215, ADR-0220).
 
 Stage 9c is added by ADR-0098: the rendering of the games of section 1, and consoles one day, need native graphics APIs.
 
@@ -652,7 +690,7 @@ Streaming and the data's foundations:
 - World streaming: cells, async I/O, priorities, memory budgets, HLOD; cells computed by cooking and kept out of identities, what refers to each other loaded together, a region prepared in a second world then switched to with what follows the player (ADR-0112); textures streamed by their levels of detail, and a priority computed at each frame within the classes of requests (ADR-0113)
 - Dense content stored densely: compact typed arrays per cell, its edits kept as differences; an object becomes an entity only when something acts on it, a tree felled, a wall destroyed (ADR-0217)
 - Generated scenes, and what is generated named by its generator, the generator's version, its seed and its region, its base generated again when it loads; compact identities; a budget of spawning per frame; saves per region; the save's format gains generated scenes before any game ships (ADR-0217)
-- Large-world coordinates
+- Large-world coordinates; a cell's address and its source suppose neither a flat grid nor a local file (ADR-0350)
 - High-scale rendering beyond Stage 9a's virtual geometry and light: GPU-driven rendering, advanced culling, virtual texturing, each admitted against a measured problem (ADR-0216)
 - No visible limit to the distance seen (section 4)
 - One file per cell; a budget of cooking time per km², cooking spread over several machines (ADR-0208, ADR-0209, ADR-0239)
@@ -662,9 +700,9 @@ Destruction, generation and the living world:
 - Destruction, on Stage 7's physics: what an artist cut beforehand, and what breaks where it is struck; the same everywhere, kept in saves, the same on every machine online, updating light and the AI's paths; judged blind against the rivals, with the lead's margins on its cost; no world of voxels (ADR-0217)
 - Procedural generation. At creation: graphs of rules for terrain, rivers, roads, vegetation, villages and buildings, their result frozen, then changed by hand. In play: small details seeded on the GPU, the same each time; levels or worlds generated from a seed, as each game chooses, the same on every machine, in replays and online; a save keeps the seed and the changes; generation runs in the background within the budgets of frames. The space opera's planets stay made by hand (ADR-0098, ADR-0217)
 - Terrain, vegetation and their editing tools: maps made in the editor, never in Blender, which makes their pieces; a relief generated by a graph or imported from 16-bit PNG, OpenEXR or elevation data; rivers, roads and cliffs drawn as curves; zones painted, filled by graphs, their result frozen, then changed by hand; placements imported from OpenUSD (ADR-0217, ADR-0239)
-- Crowds and traffic, of thousands of characters, in the three levels of life of section 4 (ADR-0098, ADR-0215)
+- Crowds and traffic, of thousands of characters, in the three levels of life of section 4 (ADR-0098, ADR-0215); roads with lanes, junctions and lights; animals; a million things simulated and saved, from Stage 7's contract (ADR-0350)
 - Terrain that deforms, hair drawn strand by strand, simulated cloth (ADR-0098)
-- Water and weather (ADR-0098)
+- Water and weather (ADR-0098); fire, water, wind and electricity that react to each other (ADR-0350)
 - The test worlds of section 4, made with the tools of generation, their content mostly generated (ADR-0217)
 
 **Exit.** The test worlds are crossed within the open world's budget of section 4, on every tier; destruction and generation replay and save the same (ADR-0220).
@@ -678,6 +716,8 @@ Destruction, generation and the living world:
 - The threat model of ADR-0096 extended to the network (ADR-0098)
 - The data that servers keep for players converted from one version of a game to the next (ADR-0100)
 - Dedicated server build
+- Lobbies, invitations and leaderboards; a game watched, live or again; one step replayed when an input comes late, for fights between two players; orders alone sent for thousands of units (ADR-0350)
+- `games/arena`, the competitive shooter's test game, begun with the stage (ADR-0346)
 - No anti-cheat in the kernel; Easy Anti-Cheat and BattlEye as optional crates; the delay felt from an input to its effect, budgeted; a simulator of networks in the editor and CI; a host that leaves replaced; players of different stores together; the relay and the server, their protocols published, run anywhere (ADR-0207, ADR-0208)
 - The network's criteria of section 4, against the rivals, the server's cost per player among them (ADR-0215)
 - Destruction and generation in sync online, the seed sent rather than the data (ADR-0217)
@@ -690,7 +730,7 @@ The stage is split in two halves when it is planned (ADR-0098).
 
 **Goal.** External projects can rely on the engine.
 
-- Complete editor: material, animation, VFX and audio editors, sequencer, profiler, build tools, plugin manager, panels in windows of their own (ADR-0155); the palette of commands came with Stage 6b (ADR-0151), and saved layouts come with Stage 6c
+- Complete editor: the previews that came with each system (ADR-0349) grown into full editors of materials, animation, effects and sound, their polish; sequencer, profiler, build tools, plugin manager, panels in windows of their own (ADR-0155); the palette of commands came with Stage 6b (ADR-0151), and saved layouts come with Stage 6c
 - Editor extensibility: custom panels, inspectors, importers, asset types, build steps
 - C ABI: opaque handles, versioned structures, function tables, explicit ownership, explicit error codes; moved from Stage 8 (ADR-0097)
 - C++ SDK as an ergonomic wrapper over the C ABI, with a C++ sample that builds against it
@@ -721,7 +761,7 @@ These run through every stage. They are never "a phase for later".
 | Diagnostics | Logs, assertions, crash reports, hours of use counted (ADR-0176, ADR-0215) |
 | Documentation | ADRs, architecture notes, API docs, sample walkthroughs |
 | Samples | One runnable example per stage, kept working; the test games, each grown by what its stage needs and run at its end (ADR-0219) |
-| Agents | From Stage 6 on, each system exposed to AI agents through the engine's MCP server as it is written (ADR-0099), on uwui's core for agents (ADR-0218), with rights for each agent, previews before applying, tools found by families and games replayed from a seed; a paired machine on the local network in development builds (ADR-0209). *Tester agents* play the test games end to end through the MCP server at the end of each stage, and report what blocks, crashes or misses a budget; the agent bench runs at each release once it can (section 4); each new game gets an `AGENTS.md` (ADR-0215) |
+| Agents | From Stage 6 on, each system exposed to AI agents through the engine's MCP server as it is written (ADR-0099), on uwui's core for agents (ADR-0218), with rights for each agent, previews before applying, tools found by families and games replayed from a seed; a paired machine on the local network in development builds (ADR-0209). Agents of any provider: nothing asks more than MCP's basic tools, and the bench runs several, a cheap or local model among them (ADR-0349). *Tester agents* play the test games end to end through the MCP server at the end of each stage, and report what blocks, crashes or misses a budget; the agent bench runs at each release once it can (section 4); each new game gets an `AGENTS.md` (ADR-0215) |
 
 ## 9. Horizon
 
@@ -729,7 +769,8 @@ Direction only. None of this is planned work until Stage 11 is reached.
 
 - **Online platform for MMO-scale games.** A closed, paid service of the owner's, the engine complete without it (ADR-0207). Distinct from the engine: gateway, authentication, persistence, world and instance services, chat, economy, group finding, anti-cheat, observability, deployment. The engine supplies serialization, replication, headless servers and world partitioning.
 - **Consoles.** Only with official SDK access, and hardware to test on. Built on the native backends of Stage 9c (ADR-0098), each a private layer, outside this repository, for approved studios (ADR-0209).
-- **Virtual reality** through OpenXR, after Stage 9c, when a game asks; **mobile and web games** for the engine's other users, after 1.0 (ADR-0209).
+- **Virtual reality** through OpenXR, after Stage 9c, when a game asks; **mobile and web games** for the engine's other users, after 1.0 (ADR-0209), phones kept possible from Stage 7 (ADR-0350).
+- **What some genres ask further** (ADR-0350): flight computed from a craft's shape; a whole planet streamed; players who make levels within a shipped game, beyond mods; a player's voice as an input; clips recorded in play. Nothing built before blocks them.
 - **Large-team workflows.** Asset locking and distributed builds; editing at several moved to Stage 11 (ADR-0209); the shared cache of cooked data moved to Stage 9b, and cooking spread over machines to Stage 10a (ADR-0239).
 - **Ecosystem.** A store of plugins and assets after 0.14, its plugins checked and signed, 10 % of sales, none in a creator's first year (ADR-0207, ADR-0214); templates come with Stage 11.
 - **Products around the engine,** closed, outside this repository (ADR-0214): support for studios, maintenance extended, services of experts and licences made to measure, after 0.14; a paid programme of partners, from 0.14; a hosted assistant in the editor, beside the agents that people bring free through the MCP server; the online services, paid by use at first.
@@ -755,6 +796,7 @@ Direction only. None of this is planned work until Stage 11 is reached.
 | UI of games | render, input action mapping, UI framework |
 | undo/redo | the world's commands, serialization (ADR-0134) |
 | physics, audio, animation, navigation | world |
+| performances of characters | animation, audio (ADR-0347) |
 | riding | physics, animation, input action mapping |
 | AI of characters | world, navigation |
 | destruction | physics, world, navigation (ADR-0217) |
@@ -783,11 +825,12 @@ Direction only. None of this is planned work until Stage 11 is reached.
 | — | — | An audit pass and a foundations pass, released with 0.5 (ADR-0097, ADR-0116) |
 | 0.5 | 6a | What the editor stands on |
 | 0.6 | 6b | The engine's interface: its UI framework, and the editor's core |
-| 0.7 | 6c | Editor, after uwui's 1.0 and Stage 6e: the stage paused once M6c.Q2e is done (ADR-0190, ADR-0220) |
+| 0.7 | 6c | Editor: its last milestones beside Stage 7, those with panels once uwui's stage that they need is done (ADR-0345) |
 | — | 6d | uwui leaves the engine, released with 0.7 (ADR-0194) |
-| — | — | uwui's stages, to its 1.0, in its repository, before the end of Stage 6c (ADR-0190) |
+| — | — | uwui's stages, to its 1.0, in its repository, beside the engine's (ADR-0345) |
 | — | 6e | The market measured, no release of its own (ADR-0220) |
 | 0.8 | 7 | Runtime systems |
+| — | 7b | A free demo in 2D, released with 0.9 (ADR-0346) |
 | 0.9 | 8 | Plugins, scripting |
 | 0.10 | 9a | Production renderer |
 | 0.11 | 9b | Content production |
