@@ -5848,3 +5848,23 @@ near the 20 minutes that a job of CI may take.
 | `compositors (mutter)` | 13 min 34 s |
 | `compositors (kwin)` | 17 min 33 s |
 | `compositors (x11)` | 15 min 53 s |
+
+## Yuna in Weston's place
+
+The series' compositor `yuna` ([ADR-0337](adr/0337-yuna-in-westons-place.md)), on 2026-12-24, on CI's
+runner, at `d47965ab`, Yuna at `d1b9fe23`: the intervals between the starts of the `window` example's
+frames, at most 240 a second, 590 of them after the first 10, by `scripts/frame-pacing.py`, drawn
+with lavapipe; Weston's, on CI on 2026-11-11, is in
+[M6d.6's table](#m6d6-the-series-of-headless-compositors).
+
+| Compositor | Frames a second | Mean | Standard deviation | 99th percentile | Longest |
+|---|---|---|---|---|---|
+| Yuna | 234.04 | 4.273 ms | 0.606 ms | 8.318 ms | 8.743 ms |
+
+Its median, 4.167 ms, is the refresh; about one frame in forty comes a whole refresh late, where
+Weston's stayed within 0.1 ms. On the machine of 2026-12-18, another session building on it, it gave
+234.84, then 144.35 frames a second: the load, not a figure to keep. The job took 14 min 28 s.
+
+`scripts/start-times.sh` and `scripts/resources.sh` ran whole in Yuna that day, with few runs, on the
+processor and, `--gpu`, on the RX 9070 XT for the first, on the RX 9070 XT alone for the second: no
+figure of theirs is kept, the machine being neither calibrated nor at rest.

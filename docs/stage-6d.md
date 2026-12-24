@@ -3427,7 +3427,7 @@ The second part of M6d.7e2b ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwu
   - Tested: the regions and the rounding (2 tests of the layer), the shape given to the layer (1),
     the reach (in uwui's shape test); in the series, the geometry, regions and alpha read in the
     protocol, the window resized from its margin, a click beyond the reach passing through, nothing
-    outside a maximized window, the shadow's pixels on Weston's screen. Yuna draws the bar itself:
+    outside a maximized window, the shadow's pixels on Weston's screen. uwui draws no frame in Yuna:
     `scripts/check.sh` runs these tests, which say so and do not run.
   - Left for later ([`debt.md`](debt.md)): the compositor's cost of the margins and the power,
     unmeasured without a real display.
@@ -3550,7 +3550,7 @@ once the Windows virtual machine is back. It follows the rules of
 - **Crates.** uwui's desktop host; `uwui`.
 - **Delivers.** A clipboard that every compositor serves, its design in an ADR; input methods;
   AccessKit's adapter.
-- **Done when.** Copy and paste are tested on each compositor, Mutter's and Weston's included; CI is
+- **Done when.** Copy and paste are tested on each compositor, Mutter's included; CI is
   green.
 - **How to test.** The series' job.
 - **By hand.** Orca on the owner's desktop, Narrator in the Windows virtual machine, VoiceOver and
@@ -3576,7 +3576,7 @@ One core for agents, in uwui, under MIT OR Apache-2.0, which the engine builds i
   the engine's families: the world, play and editing. The place of the code that wrote an element's
   own style given to agents, its first reader
   ([ADR-0231](adr/0231-an-elements-own-style-written-in-code.md)).
-- **Done when.** A named agent attaches to the example already running in a headless Weston and
+- **Done when.** A named agent attaches to the example already running in a headless Yuna and
   drives it; a request outside its rights is refused, and one asked with a preview changes nothing
   until applied; the engine's MCP session tests pass through the core; CI is green.
 - **How to test.** The servers' session tests, uwui's and the engine's.

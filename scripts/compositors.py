@@ -113,7 +113,7 @@ def table(path):
                 continue
             cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
             if header is None:
-                if "Weston" in cells:
+                if "Yuna" in cells:
                     header = [cell.lower().split()[0] if cell else "" for cell in cells]
                 continue
             if set(cells[0]) <= set("-: "):

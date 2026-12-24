@@ -20,7 +20,7 @@
 //!   can be read at each. `heaptrack` slows the editor and counts in its memory: the figures of
 //!   such a run are not the editor's own, and it reads no power.
 //!
-//! `scripts/resources.sh` runs it in a headless Weston of its own, on the machine's GPU, on a
+//! `scripts/resources.sh` runs it in a headless Yuna of its own, on the machine's GPU, on a
 //! machine at rest, which absolute figures need; the editor's frames take tens of seconds each on
 //! lavapipe. It needs the editor and the game built in its own
 //! profile, beside the server, and the zone cooked. It is a measure, not a check: it fails only when

@@ -9,9 +9,9 @@
 #
 #     scripts/start-times.sh [--gpu] [--cold] [--runs <count>]
 #
-# The programs run in a headless Weston of their own, on copies of their levels, with a data and a
-# state directory of their own: nothing reaches the desktop nor the user's files. Drawn with
-# lavapipe, as the checks are; with `--gpu`, on the machine's GPU, through Weston's GL renderer
+# The programs run in a headless Yuna of their own (ADR-0337), on copies of their levels, with a
+# data and a state directory of their own: nothing reaches the desktop nor the user's files. Drawn with
+# lavapipe, as the checks are; with `--gpu`, on the machine's GPU, which Yuna then draws on too
 # (CONTRIBUTING.md, "Measuring"). 20 runs each by default, after 3 that warm the system's caches: a
 # warm start. With `--cold`, each run follows the system's caches dropped instead, which asks for
 # root through `sudo` before each run: only a person runs it, never an automated check. Run it on a
@@ -53,28 +53,20 @@ cargo build --locked --release -p hunnawood -p hunnawood-editor
 cargo run --locked --release -p slime-cook -- cook examples/assets target/cooked/examples
 
 work=$(mktemp -d)
-weston_pid=
+runtime=$work
+started=()
 program_pid=
 # Stops what runs, each by its own pid, never by its name.
-trap 'for pid in $program_pid $weston_pid; do kill "$pid" 2>/dev/null || true; done; rm -rf "$work"' EXIT
+trap 'kill $program_pid "${started[@]}" 2>/dev/null || true; rm -rf "$work"' EXIT
+. scripts/yuna.sh
 cp examples/assets/yard.scene examples/assets/yard.scene.meta "$work/"
 cp games/hunnawood/assets/zone/zone.scene games/hunnawood/assets/zone/zone.scene.meta "$work/"
 
-renderer=()
-[ "$gpu" = 1 ] && renderer=(--renderer=gl)
-XDG_RUNTIME_DIR="$work" weston --backend=headless --socket=start-times --idle-time=0 \
-    "${renderer[@]}" >"$work/weston.log" 2>&1 &
-weston_pid=$!
-for _ in $(seq 100); do
-    [ -S "$work/start-times" ] && break
-    sleep 0.1
-done
-[ -S "$work/start-times" ] || {
-    cat "$work/weston.log"
-    exit 1
-}
+draw=()
+[ "$gpu" = 1 ] && draw=(--gpu)
+start_yuna yuna "1024x640@60,1" --floating "${draw[@]}"
 
-export XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY=start-times
+export XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY=$yuna
 export XDG_STATE_HOME="$work/state" XDG_DATA_HOME="$work/data"
 unset DISPLAY DBUS_SESSION_BUS_ADDRESS SLIME_LOG SLIME_TRACE
 # The loader's own choices would hide the driver named.

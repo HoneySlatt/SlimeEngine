@@ -7,12 +7,12 @@
 #
 #     scripts/resources.sh [--gpu] [--heaptrack] [--undos <count>] [--plays <count>]
 #
-# The programs run in a headless Weston of their own, its output 3840 × 2160 at scale 3, so that the
-# game's window, 1280 × 720 logical pixels, fills it, and the editor's, 1280 × 800, is as wide; on
-# copies of the zone, with a data and a state directory of their own: nothing reaches the desktop
+# The programs run in a headless Yuna of their own (ADR-0337), its output 3840 × 2160 at scale 3,
+# so that the game's window, 1280 × 720 logical pixels, fills it, and the editor's, 1280 × 800, is
+# as wide; on copies of the zone, with a data and a state directory of their own: nothing reaches the desktop
 # nor the user's files. Drawn with lavapipe, which opens no GPU of the kernel and counts no video
 # memory, and takes tens of seconds for a frame of the zone; with `--gpu`, on the machine's GPU,
-# through Weston's GL renderer (CONTRIBUTING.md, "Measuring"), its power read from the driver's
+# which Yuna then draws on too (CONTRIBUTING.md, "Measuring"), its power read from the driver's
 # sensor. With `--heaptrack`, the editor runs under heaptrack instead, and the script prints its
 # heap at each phase, the recording kept in target/resources/ for `heaptrack_gui`; such a run reads
 # no power. Run it on a machine at rest, in the development shell, once the game's zone is cooked
@@ -72,24 +72,16 @@ cargo build --locked --release -p hunnawood -p hunnawood-editor -p slime-mcp
 cargo test --locked --release -p slime-mcp --test resources --no-run
 
 work=$(mktemp -d)
-weston_pid=
+runtime=$work
+started=()
 # Stops what runs, by its own pid, never by its name.
-trap 'if [ -n "$weston_pid" ]; then kill "$weston_pid" 2>/dev/null || true; fi; rm -rf "$work"' EXIT
-renderer=()
-[ "$gpu" = 1 ] && renderer=(--renderer=gl)
-XDG_RUNTIME_DIR="$work" weston --backend=headless --socket=resources --idle-time=0 \
-    --width=3840 --height=2160 --scale=3 "${renderer[@]}" >"$work/weston.log" 2>&1 &
-weston_pid=$!
-for _ in $(seq 100); do
-    [ -S "$work/resources" ] && break
-    sleep 0.1
-done
-[ -S "$work/resources" ] || {
-    cat "$work/weston.log"
-    exit 1
-}
+trap 'kill "${started[@]}" 2>/dev/null || true; rm -rf "$work"' EXIT
+. scripts/yuna.sh
+draw=()
+[ "$gpu" = 1 ] && draw=(--gpu)
+start_yuna yuna "3840x2160@60,3" --floating "${draw[@]}"
 
-export XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY=resources
+export XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY=$yuna
 unset DISPLAY DBUS_SESSION_BUS_ADDRESS SLIME_LOG SLIME_TRACE
 # The loader's own choices would hide the driver named.
 unset VK_LOADER_DRIVERS_SELECT VK_LOADER_DRIVERS_DISABLE

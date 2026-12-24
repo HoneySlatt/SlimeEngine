@@ -1,4 +1,4 @@
-# Runs the editor and the game in each compositor of the series, headless: Weston, sway, KWin,
+# Runs the editor and the game in each compositor of the series, headless: Yuna, sway, KWin,
 # Mutter, and X11 through Xvfb, in the series' development shell
 # (docs/adr/0195-a-series-of-headless-compositors.md, docs/adr/0240-the-series-input-its-table-and-its-jobs.md).
 # One job for each compositor, side by side, each within the owner's limit of 20 minutes; each
@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compositor: [weston, sway, kwin, mutter, x11]
+        compositor: [yuna, sway, kwin, mutter, x11]
     name: compositors (${{ matrix.compositor }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -177,7 +177,7 @@ an image presented, in its trace too with when it showed, and at rest after its 
 the pointer put on its button *Add*, whose hover draws frames, an input to present in its trace,
 and at rest again; its field clicked, `s` and `a`
 typed, and the row that *Add* makes named `sa`, at rest again; then ended by SIGTERM through its
-closing. Weston takes no input: there the input's part does not run. The second: its device lost
+closing. The second: its device lost
 on purpose, then its surface, each followed by a new swap chain's image, then at rest; two devices
 more replaced, and the fourth ending the run with `EXIT_HOST_FAILED`, the application stopped. The
 third: the window drawn at the scale that the compositor prefers, and the start's token of
@@ -192,10 +192,9 @@ ending; and the only window closed by the application, the run ending with statu
 where uwui draws the bar and the compositor takes input: the window moved by its caption, resized
 by its corner from its frame's margin, a click beyond the edges' reach passing through, maximized
 without margins, restored and minimized by its buttons, then a second run closed by its button,
-ending with status 0; where uwui draws the bar, the first test's points lie below it. Two more
+ending with status 0; where uwui draws the bar, the first test's points lie below it. One more
 where uwui draws the frame: the window's geometry, input and opaque regions and alpha read in its
-protocol; under Weston alone, the shadow's pixels on its screen, taken before and after the
-window opens. These, the bar's and the scale's force the frame's shadow on lavapipe
+protocol. This one, the bar's and the scale's force the frame's shadow on lavapipe
 (`UWUI_FRAME_SHADOW=1`). One
 more, built with the feature `agents`, where the compositor takes input: *Agents* clicked, a tool
 that attaches, the prompt's *Allow this time* clicked, the tool then pressing *Agents* without
@@ -203,9 +202,9 @@ effect, finding and pressing *Add*, a capture refused, at rest with the mark sho
 tool's connection. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
-Yuna, whose seat's virtual pointer and keyboard click and type as a person, and `scripts/compositors.sh` the first three and the two of several windows in Weston,
-sway, KWin and Mutter, the bar's under Mutter and in Weston on Xvfb, which takes XTest's input
-(ADR-0326), the frame's in all four, which run where uwui draws it, the shadow's in Weston, the third on an output at 1.5, at 2 in Weston, and the first two and the
+Yuna, whose seat's virtual pointer and keyboard click and type as a person, and `scripts/compositors.sh` the first three and the two of several windows in Yuna,
+sway, KWin and Mutter, the third on an output at 1.5; the bar's and the frame's in all four too,
+which run where uwui draws them, under Mutter alone (ADR-0326, ADR-0337); and the first two and the
 two of several windows under Xvfb, where the window's images' presentations are not told
 ([`compositors.md`](../../docs/compositors.md)). `scripts/check.sh lint` checks that its tree
 holds no engine crate but `slime-color` and `slime-input`, that no other crate of the workspace

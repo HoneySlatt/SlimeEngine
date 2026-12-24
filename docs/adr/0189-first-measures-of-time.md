@@ -7,7 +7,8 @@
   amended by [0191](0191-input-in-sway-start-budgets-and-the-editors-rate.md)
   (input given in a headless sway; the budgets of a level opened and of a game to control; the
   editor's rate of frames), then by [0215](0215-the-engine-measured-against-the-market.md) (latency timed to the photon too); superseded in part by
-  [0309](0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md) (the editor's and applications' input to present)
+  [0309](0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md) (the editor's and applications' input to present) and by
+  [0337](0337-yuna-in-westons-place.md) (the compositor that the starts are measured in)
 - Date: 2026-11-06
 
 ## Context

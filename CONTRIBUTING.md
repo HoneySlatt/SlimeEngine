@@ -39,8 +39,8 @@ dependency licenses and security advisories), `lychee` (checks links in the docu
 `brotli` (compresses a build for the web, to weigh it), mold (links what is built for Linux, which the shell sets through
 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`, [ADR-0221](docs/adr/0221-compiling-within-its-budgets.md)),
 sway and `wlrctl` (a compositor without screen that takes virtual input, and the tool that gives
-it), Yuna (a Wayland compositor without screen whose seat takes virtual input, in which the checks
-run the windowed samples and the games) and Weston (a compositor of the series). It also puts the
+it) and Yuna (a Wayland compositor without screen whose seat takes virtual input, in which the checks
+run the windowed samples and the games). It also puts the
 windowing libraries that the engine loads at run time on the loader path.
 [`flake.lock`](flake.lock) pins every input, so every contributor and CI get the same versions.
 Yuna has no binary cache: the first `nix develop`, and the first after Yuna or nixpkgs is raised,
@@ -58,7 +58,7 @@ Nix only sees the files that git tracks. If you change `flake.nix` so that it re
 Install [rustup](https://rustup.rs). It reads `rust-toolchain.toml` and installs the pinned
 toolchain the first time you run `cargo` in the repository. Install the tools with
 `cargo install --locked cargo-deny lychee hyperfine`, Yuna from
-[its repository](https://github.com/HoneySlatt/Yuna), and Weston, sway, wlrctl, heaptrack and
+[its repository](https://github.com/HoneySlatt/Yuna), and sway, wlrctl, heaptrack and
 brotli from your distribution's packages; CI uses the versions pinned by `flake.lock`. To open
 windows, the examples need the windowing system's libraries, which are loaded at run time: libxkbcommon for both
 windowing systems; libwayland-client for Wayland; libX11, libX11-xcb, libXcursor, libXi, libxcb and libxkbcommon-x11
@@ -106,22 +106,22 @@ scripts/compile-times.sh [--runs <count>] [--cold-runs <count>] [--shipping-runs
 scripts/fetch-dxc.sh <directory>...                       # on Windows, put DXC beside the programs in each directory (ADR-0066)
 scripts/test-directories.sh <cargo test arguments>       # build the tests, print the directories of the programs built, as Windows CI does for DXC
 scripts/frame-pacing.py <trace.json>                      # the frames' pacing and the inputs to present in a trace written with SLIME_TRACE (ADR-0187, ADR-0189)
-scripts/start-times.sh [--gpu] [--cold] [--runs <count>]  # time the editor's and the game's starts in a headless Weston (ADR-0189)
+scripts/start-times.sh [--gpu] [--cold] [--runs <count>]  # time the editor's and the game's starts in a headless Yuna (ADR-0189, ADR-0337)
 scripts/input-to-present.sh [--gpu]                       # measure their input to present, a person's input given in a headless sway (ADR-0191)
-nix develop .#compositors -c scripts/compositors.sh weston|sway|kwin|mutter|x11  # run the editor and the game in a headless compositor of the series, against docs/compositors.md (ADR-0195, ADR-0240)
+nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11  # run the editor and the game in a headless compositor of the series, against docs/compositors.md (ADR-0195, ADR-0240, ADR-0337)
 XDG_STATE_HOME=<a directory> cargo run -p uwui-desktop --example application  # an application on uwui alone, on uwui's desktop host, on Wayland; it keeps its crash directory, and the person's grants to agents, in that state directory, else the user's; with --features agents, its button Agents lets agents ask to attach (ADR-0270, ADR-0306, ADR-0336)
 cargo test -p uwui-desktop --test windows -- --test-threads=1 --skip a_tap_on_add_through_touch  # on Windows, the examples on the session's desktop, at rest, under the mouse, resized, closed, their losses, hidden, covered, resumed, the session's end, several windows; one test at a time, the mouse being one; build the examples first and put DXC beside them (scripts/fetch-dxc.sh target/debug/examples) (ADR-0317, ADR-0320, ADR-0325)
 cargo test -p uwui-desktop --test windows -- a_tap_on_add_through_touch  # then the touch test, last: the touch keyboard that Windows starts after a first touch wakes the next tests' examples
 cargo test -p uwui-desktop --test rest                    # that example at rest, its losses, its panics and its ends, in the Wayland compositor that WAYLAND_DISPLAY names, each run in a state directory of its own; build the examples `application` and `blank` first; with --features agents on both commands, an agent attached by a click too (ADR-0271, ADR-0336)
 env -u WAYLAND_DISPLAY XCOMPOSEFILE=$PWD/crates/uwui-windowing/tests/compose/Compose DESKTOP_STARTUP_ID='a "quote" and a \backslash' cargo test -p uwui-windowing --test x11 -- --test-threads=1  # X11's layer as another client sees it, under an X server of its own that DISPLAY names, never the person's: it sets the server's keymap, focus, pointer and X resources; without WAYLAND_DISPLAY, else the layer opens on Wayland (ADR-0311, ADR-0313)
 scripts/host-cost.py [--gpu] [--starts <count>] [--keep <directory>]  # measure uwui's desktop host above a blank window on its layer and one on winit: start, memory, binary, rest, input to present and to shown, in a headless sway at 240 Hz (ADR-0307, ADR-0309)
-scripts/resources.sh [--gpu] [--heaptrack] [--undos <count>] [--plays <count>]  # measure the editor's and the game's memory, video memory and the GPU's power in a headless Weston (ADR-0193)
+scripts/resources.sh [--gpu] [--heaptrack] [--undos <count>] [--plays <count>]  # measure the editor's and the game's memory, video memory and the GPU's power in a headless Yuna (ADR-0193, ADR-0337)
 scripts/canvas-cost.sh [--gpu] [--runs <count>]           # measure what the renderer costs an interface against the canvas alone (ADR-0180)
 UWUI_DESCRIBE=write cargo test -p uwui-agent -p slime-channel --lib described  # write the families' descriptions again, and the kept copy of a version raised (ADR-0308)
 cargo test --release -p uwui-agent --test request_memory -- --nocapture  # measure what a request's line costs in memory as it is read (ADR-0250)
 cargo test --release -p slime-app --features development --test channel -- --ignored frames_with_agents --nocapture  # measure a run's frames with agents at the channel's bounds (ADR-0250)
 cargo test --release -p slime-editor --lib journal_pages_timed -- --ignored --nocapture  # measure a page of the editor's journal on the editor's thread, on Linux (ADR-0265)
-cargo test --release -p slime-mcp --test answer -- <cooked examples>  # time the engine's answer through its MCP server, and a step or a press to a waiting tool's answer, the editor's window in a headless Weston with lavapipe (ADR-0269, ADR-0310, ADR-0316)
+cargo test --release -p slime-mcp --test answer -- <cooked examples>  # time the engine's answer through its MCP server, and a step or a press to a waiting tool's answer, the editor's window in a headless Yuna with lavapipe (ADR-0269, ADR-0310, ADR-0316)
 cargo test --release -p slime-mcp --test answer -- --at-once  # time what the MCP server and the channel add, on a program that answers at once; SLIME_MCP_SERVER=<another build> times that server instead (ADR-0274)
 scripts/uwui-program.sh [--features <list>]               # measure what a program on uwui compiles: crates, build times, binary (ADR-0180)
 scripts/fetch-assets.sh                                   # fetch the game's source assets (games/hunnawood/README.md)
@@ -223,21 +223,31 @@ The GPU layer uses Vulkan on Linux and Direct3D 12 on Windows
 
 #### Looking at a window without a display
 
-The checks run the windowed samples in a headless Yuna. To see what such a window shows, run
-Weston, also in the shell, with a renderer that keeps an image and with its debug protocol, which
-authorizes the screenshot client, start the sample in it, and take the screenshot while it runs:
+The checks run the windowed samples in a headless Yuna. To see what such a window shows, start
+Yuna in a runtime directory of its own, start the sample in it, wait for its window, and copy
+Yuna's screen with [grim](https://gitlab.freedesktop.org/emersion/grim), which the shell does not
+hold and Nix fetches first:
 
 ```sh
-runtime=$(mktemp -d)
 cargo run -p slime-cook -- cook examples/assets target/cooked/examples   # what `scene` draws
-XDG_RUNTIME_DIR=$runtime weston --backend=headless --renderer=pixman --debug \
-    --socket=slime-shot --idle-time=0 &
-XDG_RUNTIME_DIR=$runtime WAYLAND_DISPLAY=slime-shot VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
-    cargo run --example scene -- --frames 600 &
-sleep 5 && (cd "$runtime" && XDG_RUNTIME_DIR=$runtime WAYLAND_DISPLAY=slime-shot weston-screenshooter)
+cargo build --example scene
+grim=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#grim)/bin/grim
+runtime=$(mktemp -d)
+XDG_RUNTIME_DIR=$runtime yuna --headless --agent-seat >"$runtime/yuna.env" 2>"$runtime/yuna.log" &
+until grep -q YUNA_SOCKET "$runtime/yuna.env"; do
+    kill -0 $! || { cat "$runtime/yuna.log"; break; }
+    sleep 0.1
+done
+(
+    set -a && . "$runtime/yuna.env" && XDG_RUNTIME_DIR=$runtime && VK_DRIVER_FILES=$SLIME_LAVAPIPE_ICD
+    target/debug/examples/scene --frames 600 &
+    yuna msg wait-window --pid $! --timeout 60 && sleep 5 && "$grim" target/window.png
+)
+kill %%
 ```
 
-The screenshot is written in the runtime directory as `wayland-screenshot-<date>.png`.
+An agent whose tool has Yuna's MCP server (`yuna mcp`) does the same with its `spawn`, `windows`
+and `capture`.
 
 #### Capturing a frame in RenderDoc
 
@@ -442,14 +452,14 @@ on its zone, to their first image presented and to their level drawn whole, and 
 zone drawn. `hyperfine` times each process whole and its launch alone, after three runs that fill
 the system's caches; the programs' logs give the times since the engine's start
 (`slime_app::since_start`); a start is the log's time to the first image plus the launch. It runs
-them in a headless Weston, with lavapipe, or with `--gpu` on the machine's GPU through Weston's GL
-renderer, on a machine at rest. `--cold` drops the system's caches before each run instead, through
+them in a headless Yuna, with lavapipe, or with `--gpu` on the machine's GPU, which Yuna then draws
+on too, on a machine at rest. `--cold` drops the system's caches before each run instead, through
 `sudo`: a person runs it, never a check.
 
 [`scripts/resources.sh`](scripts/resources.sh) measures the memory and the power that the quality
 bar budgets ([ADR-0193](docs/adr/0193-first-measures-of-resources.md)): the editor on the game's
 zone, its resident memory and its video memory at rest, then over the undos, redos and runs of Play
-that the budget names; then the game at its schedule. The editor runs in a headless Weston of its
+that the budget names; then the game at its schedule. The editor runs in a headless Yuna of its
 own, at the high tier's resolution, driven through the MCP server by
 `crates/slime-mcp/tests/resources.rs`. With `--gpu`, it draws on the machine's GPU, whose driver
 counts its video memory, and reads the GPU's power from the driver's sensor before anything starts,
@@ -479,11 +489,12 @@ input to shown, to when that image showed, inputs apart, in a row and in motion.
 column is what the example adds above the blank window; a program that other work disturbed is
 marked so. It builds what it runs, in release, and keeps the traces in `target/host-cost/`.
 
-A windowed run measured on the machine's GPU, kept off the desktop in a headless Weston, needs
-Weston's GL renderer, `weston --backend=headless --renderer=gl`: with the default one, the GPU's
-Vulkan driver (RADV, at least) cannot present to it, and wgpu takes the CPU driver instead without
-failing. The log's `GPU adapter` line says which one the run took. The checks keep the default
-renderer, as they draw with lavapipe.
+A windowed run measured on the machine's GPU, kept off the desktop in a headless Yuna, needs
+`yuna --headless --gpu`: without `--gpu`, Yuna draws on the processor, the GPU's Vulkan driver
+(RADV, at least) cannot present to it, and wgpu takes the CPU driver instead without failing. The
+log's `GPU adapter` line says which one the run took. The checks leave `--gpu` out, as they draw
+with lavapipe. On a machine with two GPUs, `--gpu` alone takes the one that the firmware showed the
+boot on, and `--gpu=<render node>` another.
 
 Debug builds give the dependencies the tables that place a backtrace's frames in their source
 only, not the rest of their debug information. To step through a dependency in a debugger, build

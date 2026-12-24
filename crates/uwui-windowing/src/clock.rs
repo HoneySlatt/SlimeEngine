@@ -306,6 +306,14 @@ mod tests {
             ago >= Duration::from_millis(3) && ago < Duration::from_millis(50),
             "{ago:?}"
         );
+        // `CLOCK_MONOTONIC_RAW`, which Weston gives, runs apart from it.
+        let raw = Clock::from_raw(4).expect("Linux's raw monotonic clock");
+        let then = nanos(clock_gettime(ClockId::MonotonicRaw)) - 3_000_000;
+        let ago = now() - raw.on_host(then);
+        assert!(
+            ago >= Duration::from_millis(3) && ago < Duration::from_millis(50),
+            "{ago:?}"
+        );
         // The host's own clock moves nothing.
         let host = Clock::from_raw(7).expect("Linux's boot time");
         let at = nanos(clock_gettime(ClockId::Boottime));

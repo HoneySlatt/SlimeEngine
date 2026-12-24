@@ -9,8 +9,8 @@
 //! `scripts/compositors.sh` runs it in each compositor of the series, with `WAYLAND_DEBUG` set, so
 //! that the editor's log holds the protocols that it used: the script reads them there, and this
 //! test tells where the log is. It gives input through `scripts/compositor-input.py`, which the
-//! script serves on the socket that `SLIME_COMPOSITOR_INPUT` names; without it, in Weston, which
-//! takes no input, it makes no round trip, and says so. It prints what it found, one line each, `clipboard: …`, for the script's report.
+//! script serves on the socket that `SLIME_COMPOSITOR_INPUT` names; without it, it makes no round
+//! trip, and says so. It prints what it found, one line each, `clipboard: …`, for the script's report.
 //!
 //! It needs the example built (`cargo build --example editor`) and the examples' assets cooked, in
 //! the directory that its first argument names, or `target/cooked/examples`. It is not in the

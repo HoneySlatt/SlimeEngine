@@ -277,7 +277,7 @@ trip through the system's clipboard with keys typed through the compositor
 (`docs/adr/0195-a-series-of-headless-compositors.md`); `scripts/compositors.sh` runs it in each, and
 reads the editor's log, which it names. `tests/resources.rs` is a measure, not a check: it drives
 `hunnawood-editor` in a window on a copy of the zone, then the game, and reads their memory, their
-video memory and the GPU's power; `scripts/resources.sh` runs it in a headless Weston, and no check
+video memory and the GPU's power; `scripts/resources.sh` runs it in a headless Yuna, and no check
 does (`docs/adr/0193-first-measures-of-resources.md`).
 
 ## Dependencies

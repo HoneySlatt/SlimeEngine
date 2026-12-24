@@ -48,34 +48,8 @@ runtime=$(mktemp -d)
 started=()
 # `kill` fails when a process has already exited; that must not skip the rest of the cleanup.
 trap 'kill "${started[@]}" 2>/dev/null || true; rm -rf "$runtime"' EXIT
-# Starts a headless Yuna on one output of the mode that the second argument gives, as
-# `yuna --help` writes it (WIDTHxHEIGHT@RATE,SCALE), with the options that follow, waits until it
-# accepts clients, and sets the variable that the first argument names to its socket, which Yuna
-# chooses and prints; `yuna msg` finds its command socket beside it. Its log goes to
-# `$runtime/<name>.log`.
-start_yuna() {
-    local name=$1 mode=$2 socket="" pid
-    shift 2
-    # Made before Yuna starts, so that the wait below never reads a file not made yet.
-    : >"$runtime/$name.env"
-    XDG_RUNTIME_DIR=$runtime yuna --headless --agent-seat --output "$mode" "$@" \
-        >"$runtime/$name.env" 2>"$runtime/$name.log" &
-    pid=$!
-    started+=("$pid")
-    for _ in $(seq 100); do
-        socket=$(sed -n 's/^WAYLAND_DISPLAY=//p' "$runtime/$name.env")
-        [ -n "$socket" ] && [ -S "$runtime/$socket" ] && break
-        socket=""
-        kill -0 "$pid" 2>/dev/null || break
-        sleep 0.1
-    done
-    [ -n "$socket" ] || {
-        echo "Yuna did not start:"
-        cat "$runtime/$name.log"
-        exit 1
-    }
-    printf -v "$name" '%s' "$socket"
-}
+# `start_yuna`, with `$runtime` and `started` above.
+. scripts/yuna.sh
 # Serves a person's keys and pointer on the Yuna whose socket the first argument names, through its
 # virtual keyboard and pointer, on the socket that the second argument names, which
 # `SLIME_COMPOSITOR_INPUT` gives the tests (scripts/compositor-input.py).
@@ -473,7 +447,7 @@ if runs windowed; then
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" SLIME_COMPOSITOR_INPUT="$runtime/input" \
         timeout -k 10 600 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||
         { cat "$runtime/yuna_input.log"; exit 1; }
-    # The runs below, in a Yuna that takes no input, as Weston took none.
+    # The runs below, in a Yuna that takes no input.
     start_yuna yuna_check 1920x1080@60,1
     # Each run takes a few seconds; `timeout` ends a stalled one, with SIGTERM, which stops the engine
     # cleanly, then SIGKILL if that is not enough, and the failure then prints Yuna's log.
@@ -591,7 +565,7 @@ if runs windowed; then
         { cat "$runtime/yuna_fast.log"; exit 1; }
     # Nothing resizes a window in that compositor once it exists. In one whose windows float at the
     # size that they ask, the test turns the output's scale from 1 to 2 through `yuna msg` once
-    # the window has opened, as Weston at scale 2 told its scale after the first frame, and the
+    # the window has opened, as a compositor may tell its scale after the first frame, and the
     # window doubles in pixels: the lifecycle test's `resized` and `oversize` scenarios run there,
     # alone (ADR-0024, ADR-0321): the window resized, alone and while another thread submits work,
     # and doubled past the largest image that the device accepts. `yuna msg` is sent to this Yuna
