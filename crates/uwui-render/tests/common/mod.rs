@@ -47,10 +47,12 @@ pub struct Image {
     pub pixels: Vec<u8>,
 }
 
-/// The engine's graphics API: Direct3D 12 on Windows, Vulkan elsewhere.
+/// The platform's graphics API: Direct3D 12 on Windows, Metal on macOS, Vulkan elsewhere.
 pub fn platform() -> wgpu::Backends {
     if cfg!(windows) {
         wgpu::Backends::DX12
+    } else if cfg!(target_os = "macos") {
+        wgpu::Backends::METAL
     } else {
         wgpu::Backends::VULKAN
     }
@@ -65,8 +67,8 @@ fn now<F: Future>(future: F) -> F::Output {
 }
 
 impl Bare {
-    /// Opens the most capable adapter of the engine's graphics API, Direct3D 12 on Windows and
-    /// Vulkan elsewhere ([`platform`]), or of `WGPU_BACKEND`, with timestamps where it has them,
+    /// Opens the most capable adapter of the platform's graphics API ([`platform`]), or of
+    /// `WGPU_BACKEND`, with timestamps where it has them,
     /// and every limit it offers, or WebGL2's if `UWUI_RENDER_LIMITS` is `webgl2`
     /// ([`Limits::WebGl2`]). Direct3D 12 compiles shaders with wgpu's default compiler, where the
     /// engine looks for DXC beside its program.

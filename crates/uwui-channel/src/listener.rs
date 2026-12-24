@@ -280,7 +280,7 @@ impl<F: Families> Listener<F> {
     /// `grants` keeps, given by the executable that it was granted to; `door` decides of the
     /// others: one that asks no one refuses them, one that asks holds each until the person answers
     /// ([`Listener::asked`]). `program` names the program to those welcomed. A connection of
-    /// a process of another user is closed unread, before its hello, and logged: on Linux, the
+    /// a process of another user is closed unread, before its hello, and logged: on Linux and macOS, the
     /// socket's folder and mode let none come, and on Windows, the pipe's access list. A
     /// connection sends its hello, of at most 4 KiB, within 5 seconds, or is refused;
     /// one refused is told why, and closed. At most 16 connections wait for their hello at once:
@@ -307,10 +307,11 @@ impl<F: Families> Listener<F> {
     ///
     /// # Errors
     ///
-    /// When the program cannot listen: on Linux, without `XDG_RUNTIME_DIR`, `NotFound`, with a
-    /// folder `uwui-agents` there that is not the user's alone, `PermissionDenied`, with a runtime
-    /// folder whose path is not UTF-8, `InvalidData`, or one too long for a socket's 107 bytes;
-    /// on both, once the process listens at 64 names of this program's, numbered, or finds them
+    /// When the program cannot listen: on Linux, without `XDG_RUNTIME_DIR`, and on macOS, where the
+    /// system names no folder of the user's caches, `NotFound`; on both, with a folder `uwui-agents`
+    /// there that is not the user's alone, `PermissionDenied`, with a folder whose path is not
+    /// UTF-8, `InvalidData`, or one too long for a socket's 107 bytes, 103 on macOS; there and on
+    /// Windows, once the process listens at 64 names of this program's, numbered, or finds them
     /// taken, `AddrInUse`; elsewhere, `Unsupported`; and when the system gives no thread to
     /// accept the connections.
     pub fn open(

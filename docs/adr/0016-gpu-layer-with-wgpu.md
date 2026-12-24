@@ -10,7 +10,8 @@
   startup), [0244](0244-the-engine-lends-its-device-through-a-guarded-door.md) (wgpu reaches
   `uwui-render`, and `slime-app` through a guarded door of `slime-gfx`) and
   [0247](0247-the-canvas-tested-on-opengl-es-through-uwui-renders-feature.md) (wgpu's GL backend
-  for `uwui-render`'s tests alone)
+  for `uwui-render`'s tests alone); superseded in part by
+  [0338](0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md) (wgpu's features)
 - Date: 2026-10-12
 
 ## Context

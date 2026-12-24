@@ -2198,9 +2198,7 @@ fn a_hello_without_a_token_waits_for_the_person_s_answer() {
         .expect("the tests' executable")
         .to_string_lossy()
         .into_owned();
-    if cfg!(any(target_os = "linux", windows)) {
-        assert_eq!(agent.executable.as_deref(), Some(own.as_str()));
-    }
+    assert_eq!(agent.executable.as_deref(), Some(own.as_str()));
     assert!(listener.attached().is_empty(), "not attached while asked");
     let allow = Decision::AllowOnce(agent.session);
     assert!(listener.decide(allow));

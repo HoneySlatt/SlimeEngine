@@ -14,25 +14,32 @@ M6d.9a3a2c2b: the transport, on Unix sockets and Windows' named pipes, generic o
 that a host serves (`Families`); the person's consent: a door that asks, one hello at a time, the
 person's grants kept hashed, the agents attached for the mark, a tool that attaches with a grant
 or none. `slime-app` serves the engine's families through it, and `uwui-desktop`, with its feature
-`agents`, the interface's alone (`Interface`). Linux and Windows alone: elsewhere, macOS included,
-a program does not listen and a tool connects to none (`docs/debt.md`).
+`agents`, the interface's alone (`Interface`). M6d.7d1: macOS. On Linux, macOS and Windows alone:
+elsewhere, a program does not listen and a tool connects to none.
 
 ## Role
 
-- **Where a program listens.** On Linux, a Unix socket named after the program and its process,
-  `my-game-4242.sock`, the program's name cut to what the folder leaves of a socket's 107 bytes, of mode 0600, in the folder `$XDG_RUNTIME_DIR/uwui-agents`, of mode 0700,
-  which the channel makes and uses only while it is the user's alone. A program without
-  `XDG_RUNTIME_DIR` does not listen. Beside the socket, its lock, `my-game-4242.lock`, which the
+- **Where a program listens.** On Linux and macOS, a Unix socket named after the program and its process,
+  `my-game-4242.sock`, the program's name cut to what the folder leaves of a socket's 107 bytes,
+  103 on macOS, of mode 0600, in the folder `uwui-agents`, of mode 0700, which the channel makes
+  and uses only while it is the user's alone. It lies in `$XDG_RUNTIME_DIR` on Linux, where a
+  program without it does not listen; on macOS, in the folder that the system keeps for the user's
+  caches, `/var/folders/…/C`, asked of the system, rather than in `$TMPDIR`, where macOS promises
+  no file more than three days unread, a program's lock among them
+  ([ADR-0338](../../docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md));
+  an application in Apple's sandbox gets a folder of its own there, where no tool finds it.
+  Beside the socket, its lock, `my-game-4242.lock`, which the
   program holds while it listens and the system lets go as it ends, however it ends: a socket whose
   lock is free was left behind, and a tool that finds it removes both. A lock counts only while
   its path names the file locked, which both the program and the tool check after taking it. A process's listeners after its first
   are numbered, `my-game-4242.1`. On Windows, a named pipe,
   `\\.\pipe\uwui-agents-<the user's identifier>-my-game-4242`, open to the user alone by an explicit
   access list, refusing remote clients, claimed as its name's first instance: a name that
-  another pipe holds, of this process's or anyone's, is passed for the next number, as on Linux.
+  another pipe holds, of this process's or anyone's, is passed for the next number, as with sockets.
   A pipe goes with its program. `Address` writes either.
 - **Who may connect.** The system names the peer of each connection, its user and its process
-  (`SO_PEERCRED` on Linux; on Windows, the pipe's peer's process, and its token's user). A
+  (`SO_PEERCRED` on Linux; `getpeereid` and `LOCAL_PEERPID` on macOS, the latter the process that last
+  used the other end; on Windows, the pipe's peer's process, and its token's user). A
   connection of another user's process is closed before its hello, and logged; a tool refuses a
   program that runs as another user before it sends its hello, which holds the token. The process is
   logged with each agent welcomed.
@@ -95,8 +102,8 @@ a program does not listen and a tool connects to none (`docs/debt.md`).
   (`Listener::round`) and answers them (`Incoming::answer`) without waiting on a connection, nor on
   a lock that a connection's thread holds while it does. A client has a thread that reads the
   answers and events, and is used from any thread.
-- **Finding programs.** `find` lists the programs of the user's that listen, removing on Linux the
-  sockets left behind.
+- **Finding programs.** `find` lists the programs of the user's that listen, removing on Linux and
+  macOS the sockets left behind.
 
 ## Entry points
 
@@ -130,12 +137,15 @@ The rustdoc holds the contracts: each item's behaviour, the limits, the errors.
   program, which the standard library does not give.
 - `rustix`, on Linux: the peer's user and process, and the program's own user, which the standard
   library does not give yet.
+- `libc`, on macOS: the same, with the path of a process's executable and the user's folder; neither
+  the standard library nor `rustix` gives them, but for the program's own user, which `rustix` does.
 - `windows-sys`, on Windows: named pipes, their access list, their peer's process and its user.
 - `thiserror`: `ChannelError`'s `Display` and `Error`.
 - `tracing`: the connections accepted and refused.
 - `serde`, for the tests alone: the tests' families.
 
-Its Windows code calls Win32 through `unsafe` blocks, each saying why it is sound.
+Its Windows code calls Win32, and its macOS code the system, through `unsafe` blocks, each saying
+why it is sound.
 
 ## Must not
 
