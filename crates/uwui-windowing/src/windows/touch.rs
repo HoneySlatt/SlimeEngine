@@ -19,7 +19,9 @@
 use slime_input::{ButtonState, MouseButton, Pointer};
 use uwui_time::{EventTime, Instant};
 use windows_sys::Win32::Foundation::WPARAM;
-use windows_sys::Win32::UI::Input::Pointer::{POINTER_FLAG_CANCELED, POINTER_FLAGS};
+use windows_sys::Win32::UI::Input::Pointer::{
+    POINTER_FLAG_CANCELED, POINTER_FLAG_INCONTACT, POINTER_FLAGS,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, WM_NCPOINTERDOWN, WM_NCPOINTERUP, WM_NCPOINTERUPDATE,
     WM_POINTERDOWN, WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE,
@@ -65,6 +67,14 @@ pub(super) fn in_client(message: u32) -> Option<u32> {
         WM_NCPOINTERUP => WM_POINTERUP,
         _ => return None,
     })
+}
+
+/// Whether the point of the client area's message `message`, with `flags`, on a button of the
+/// host's bar, starts what the host then follows: a contact that goes down there, or the pen that
+/// hovers it. A contact that crosses it went down elsewhere, on the caption, and is Windows' to its
+/// lift: Microsoft calls undefined what comes of a pointer's messages read in part.
+pub(super) fn begins(message: u32, flags: POINTER_FLAGS) -> bool {
+    message == WM_POINTERDOWN || message == WM_POINTERUPDATE && flags & POINTER_FLAG_INCONTACT == 0
 }
 
 /// When a point came, on the host's clock: at `counted`, its performance counter's time where
@@ -213,8 +223,8 @@ impl Pointers {
 mod tests {
     use slime_input::PointerId;
     use windows_sys::Win32::UI::Input::Pointer::{
-        POINTER_FLAG_DOWN, POINTER_FLAG_FIRSTBUTTON, POINTER_FLAG_INCONTACT, POINTER_FLAG_INRANGE,
-        POINTER_FLAG_UP, POINTER_FLAG_UPDATE,
+        POINTER_FLAG_DOWN, POINTER_FLAG_FIRSTBUTTON, POINTER_FLAG_INRANGE, POINTER_FLAG_UP,
+        POINTER_FLAG_UPDATE,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{PT_MOUSE, PT_TOUCHPAD, WM_POINTERENTER};
 
@@ -285,6 +295,14 @@ mod tests {
         }
         // The hit test lies in the high word, the pointer's number in the low one.
         assert_eq!(hit_code(0x0009_0123), 9);
+        // On a button: a contact down there, the pen near; not one that comes from the caption.
+        assert!(begins(WM_POINTERDOWN, TOUCHING | POINTER_FLAG_DOWN));
+        assert!(begins(WM_POINTERUPDATE, POINTER_FLAG_INRANGE));
+        assert!(!begins(WM_POINTERUPDATE, TOUCHING | POINTER_FLAG_UPDATE));
+        assert!(!begins(
+            WM_POINTERUP,
+            POINTER_FLAG_INRANGE | POINTER_FLAG_UP
+        ));
         let mut pointers = Pointers::default();
         assert!(!pointers.touching(7));
         for device in [Device::Finger, Device::Pen] {

@@ -166,7 +166,9 @@ pub enum Input {
         y: f32,
     },
     /// A pointer left the window, or a finger lifted. A finger, or on Windows the pen, that the
-    /// platform cancels or that another window takes leaves without a release.
+    /// platform cancels or that another window takes leaves without a release. On Windows, the
+    /// mouse that another window takes while a button is held leaves, then its buttons are
+    /// released: nothing is clicked, and what was dragged drops nowhere.
     PointerLeft {
         /// Which pointer.
         pointer: Pointer,

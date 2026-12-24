@@ -1818,13 +1818,17 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
     let over = |what: &str| {
         move_mouse([maximize[0] - 1, maximize[1] + 1]);
         move_mouse(maximize);
-        let shown = within(SNAP_LAYOUTS, || snap_layouts().is_some());
+        let mut shown = None;
+        within(SNAP_LAYOUTS, || {
+            shown = snap_layouts();
+            shown.is_some()
+        });
         assert!(
-            shown || std::env::var_os("UWUI_TEST_EXPECTS_SNAP_LAYOUTS").is_none(),
+            shown.is_some() || std::env::var_os("UWUI_TEST_EXPECTS_SNAP_LAYOUTS").is_none(),
             "{what}: Windows shows no Snap Layouts over the button of maximizing at {maximize:?}, \
              which UWUI_TEST_EXPECTS_SNAP_LAYOUTS asks"
         );
-        shown.then(snap_layouts).flatten()
+        shown
     };
     match over("hovered") {
         Some(at) => {
@@ -2130,6 +2134,68 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
     );
     println!("buttons: tapped by a finger");
 
+    // A finger that goes down on the maximized window's caption is Windows' to its lift, across
+    // the buttons too: the window comes with it, and no button acts.
+    let at = maximize("before a finger's drag");
+    touch(at, at).expect("the finger was not injected");
+    assert!(
+        within_two_seconds(|| zoomed(window)),
+        "a tap did not maximize the window"
+    );
+    let at = maximize("maximized before a finger's drag");
+    let mut finger = Finger::press([at[0] - 120, at[1]]).expect("the finger was not injected");
+    for step in 0..30 {
+        std::thread::sleep(Duration::from_millis(20));
+        finger.at = [at[0] - 120 + step * 6, at[1] + step];
+        finger.hold().expect("the finger was not held");
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    finger.lift().expect("the finger was not lifted");
+    let dragged = within_two_seconds(|| !zoomed(window));
+    // SAFETY: a plain read of the window's state.
+    let iconic = unsafe { IsIconic(window) } != 0;
+    println!(
+        "buttons: a finger's drag from the caption across them left the window at {:?}, maximized \
+         {}, minimized {iconic}",
+        bounds(window),
+        !dragged
+    );
+    assert!(
+        dragged && !iconic,
+        "a finger's drag of the maximized caption did not bring the window with it"
+    );
+
+    // A finger held on a button as F11 has the window fill its display, its bar gone, lifts for
+    // uwui too: the mouse, which uwui does not follow while a finger touches, is heard after.
+    let at = maximize("dragged by a finger");
+    let mut finger = Finger::press(at).expect("the finger was not injected");
+    std::thread::sleep(Duration::from_millis(50));
+    finger.hold().expect("the finger was not held");
+    let mut keys = Keys::default();
+    let framed = bounds(window);
+    keys.tap(SCAN_F11);
+    let filled = within(FOREGROUND, || {
+        let _ = finger.hold();
+        bounds(window) == display_bounds(window)
+    });
+    finger.lift().expect("the finger was not lifted");
+    assert!(filled, "F11 did not fill the display: {:?}", bounds(window));
+    keys.tap(SCAN_F11);
+    assert!(
+        within_two_seconds(|| bounds(window) == framed),
+        "F11 did not bring the window back at {framed:?}: {:?}",
+        bounds(window)
+    );
+    move_mouse(in_content(window, [200.0, 100.0]));
+    assert!(example.stopped_drawing(), "the example does not rest");
+    let before = example.frames();
+    move_mouse(in_content(window, ADD));
+    example.drawn_after(
+        before,
+        "the mouse over Add, after a finger lifted off a bar gone",
+    );
+    println!("buttons: a finger lifted from a bar gone");
+
     let pen = match Pen::new() {
         Ok(pen) => pen,
         Err(error) => {
@@ -2137,7 +2203,9 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
             return;
         }
     };
-    let close = [right - from_right[2], maximize("restored by a tap")[1]];
+    maximize("before the pen");
+    let close = bar_buttons(window)[2];
+    assert!(example.stopped_drawing(), "the example does not rest");
     let before = example.frames();
     if let Err(error) = pen.point(close, POINTER_FLAG_INRANGE | POINTER_FLAG_UPDATE) {
         touch_not_run(&format!("InjectSyntheticPointerInput: {error}"));

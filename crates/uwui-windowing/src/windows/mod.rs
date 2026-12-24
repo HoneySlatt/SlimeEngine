@@ -1674,6 +1674,7 @@ mod tests {
         assert_eq!(leaves(), 0);
         // The pen gone, the mouse alone: its leaving is told, of its window.
         pen(WM_POINTERLEAVE);
+        window.inside.set(Some(Area::Client));
         assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
         assert_eq!(leaves(), 1);
         assert_eq!(run.inputs.borrow()[0].1, WindowId::FIRST);
@@ -1731,17 +1732,22 @@ mod tests {
         }
         assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
         assert_eq!(told(), [left()]);
-        // Another window takes the capture from a press held on the button: it is released with the
-        // pointer gone, so that it presses nothing.
+        // Another window takes the capture from a press held on the button, then dragged into the
+        // content: it is released with the pointer gone, so that it presses nothing, and the
+        // pointer that comes back is followed again, its leaving told once.
         assert_eq!(
             window.message(WM_NCLBUTTONDOWN, minimize, at(650, 10)),
             Some(0)
         );
+        assert_eq!(window.message(WM_MOUSEMOVE, 0, at(300, 200)), Some(0));
         assert_eq!(window.message(WM_CAPTURECHANGED, 0, 1), Some(0));
+        assert_eq!(window.inside.get(), None);
+        assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
         assert_eq!(
             told(),
             [
                 button(ButtonState::Pressed),
+                moved(300.0, 200.0),
                 left(),
                 button(ButtonState::Released)
             ]

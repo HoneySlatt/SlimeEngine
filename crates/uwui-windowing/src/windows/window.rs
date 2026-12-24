@@ -19,8 +19,8 @@ use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_VISIBLE_FRAME_BORDER_THICKNESS, DwmGetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect,
-    MonitorFromWindow, ScreenToClient, ValidateRect,
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow,
+    ScreenToClient, ValidateRect,
 };
 use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetSystemMetricsForDpi};
@@ -101,6 +101,14 @@ fn screen_point(lparam: LPARAM) -> POINT {
 /// `point`, of the client area, as a message of the mouse's gives one in its second parameter.
 fn client_lparam(point: POINT) -> LPARAM {
     (usize::from(point.x as u16) | usize::from(point.y as u16) << 16) as LPARAM
+}
+
+/// The state of Windows' pointer `id` at the message that the thread handles; none where Windows
+/// tells nothing more of it.
+fn pointer_info(id: u32) -> Option<POINTER_INFO> {
+    let mut info = POINTER_INFO::default();
+    // SAFETY: a live structure, which the call fills.
+    (unsafe { GetPointerInfo(id, &raw mut info) } != 0).then_some(info)
 }
 
 /// Where the mouse that the host is told of lies in the window: Windows tells its leaving each of
@@ -734,13 +742,6 @@ impl Window {
         self.run.tell_keys(self.id, told);
     }
 
-    /// Whether the point `at` of the client area is a button of the host's bar.
-    fn on_button(&self, mut at: POINT) -> bool {
-        // SAFETY: the live window, and a live point that the call moves onto the screen.
-        unsafe { ClientToScreen(self.hwnd(), &raw mut at) };
-        self.draws_bar() && frame::on_button(self.hit_test(0, client_lparam(at)) as u32)
-    }
-
     /// The mouse lies in `area`, its leaving it followed: told at once where it lies outside
     /// already.
     fn track_leaving(&self, area: Area) {
@@ -764,12 +765,7 @@ impl Window {
     fn pointer_point(&self, message: u32, wparam: WPARAM) -> Option<LRESULT> {
         let received = clock::now();
         let id = touch::pointer_id(wparam);
-        let mut info = POINTER_INFO::default();
-        // SAFETY: a live structure, which the call fills with the pointer's state at the message
-        // that the thread handles.
-        if unsafe { GetPointerInfo(id, &raw mut info) } == 0 {
-            return None;
-        }
+        let info = pointer_info(id)?;
         let device = touch::device(info.pointerType)?;
         // Where it was at its time, not where Windows predicts a finger to be.
         let mut at = info.ptPixelLocationRaw;
@@ -848,14 +844,9 @@ impl Window {
             Some(false) => {
                 // SAFETY: a call of the window's own thread.
                 unsafe { ReleaseCapture() };
-                // Let go of over a button of the bar, it hovers it still; outside the window, it
-                // is told to have left it.
-                let released = screen_point(lparam);
-                self.track_leaving(if self.on_button(released) {
-                    Area::Buttons
-                } else {
-                    Area::Client
-                });
+                // Let go of outside the client area, it is told to have left it; over a button of
+                // the bar, its next move, which Windows makes itself, tells it there.
+                self.track_leaving(area);
             }
             None => {}
         }
@@ -873,7 +864,9 @@ impl Window {
             return None;
         }
         // A secondary button that went down on the caption comes up elsewhere: no menu.
-        self.menu_pressed.set(false);
+        if message == WM_NCRBUTTONUP {
+            self.menu_pressed.set(false);
+        }
         let mut at = screen_point(lparam);
         // SAFETY: the live window, and a live point that the call moves into its client area.
         unsafe { ScreenToClient(self.hwnd(), &raw mut at) };
@@ -881,10 +874,11 @@ impl Window {
     }
 
     /// The mouse left `area`, as Windows tells once for each time it was followed there: told to
-    /// the host unless the mouse lies in the other one now, a button is held, whose release
-    /// follows it again, or the pen, which moves the same pointer, lies near the window.
+    /// the host unless the mouse lies there no more for it, gone already or in the other one now,
+    /// a button is held, whose release follows it again, or the pen, which moves the same pointer,
+    /// lies near the window.
     fn mouse_left(&self, area: Area) {
-        if self.inside.get().is_some_and(|inside| inside != area) {
+        if self.inside.get() != Some(area) {
             return;
         }
         self.inside.set(None);
@@ -895,14 +889,17 @@ impl Window {
         }
     }
 
-    /// A finger's or the pen's non-client message `message`: on a button of the host's bar, or of
-    /// a contact that the host was told of, wherever it goes since, its point is told as the
-    /// client area's. Elsewhere, on the caption and the frame, it is Windows', which makes the
-    /// mouse's messages of it; the pen that hovered the window leaves it there.
+    /// A finger's or the pen's non-client message `message`: a contact that starts on a button of
+    /// the host's bar, wherever it goes since, and the pen that hovers one, are told as the client
+    /// area's. Elsewhere, on the caption and the frame, it is Windows', which makes the mouse's
+    /// messages of it, and stays Windows' where it crosses a button; the pen that hovered the
+    /// window leaves it there.
     fn pointer_outside_client(&self, message: u32, wparam: WPARAM) -> Option<LRESULT> {
         let inside = touch::in_client(message)?;
         let id = touch::pointer_id(wparam);
-        if frame::on_button(touch::hit_code(wparam)) || self.pointers.borrow().touching(id) {
+        let begins = frame::on_button(touch::hit_code(wparam))
+            && pointer_info(id).is_some_and(|info| touch::begins(inside, info.pointerFlags));
+        if begins || self.pointers.borrow().touching(id) {
             return self.pointer_point(inside, wparam);
         }
         let left = self.pointers.borrow_mut().lost(id);
@@ -956,23 +953,15 @@ impl Window {
             WM_GETOBJECT if self.bar > 0 && lparam as i32 == OBJID_TITLEBAR => {
                 Some(E_NOINTERFACE as LRESULT)
             }
-            // From a button of the host's bar onto its caption or the frame, still outside the
-            // client area for Windows, which then tells no leaving.
-            WM_NCMOUSEMOVE => {
-                if self.inside.get() == Some(Area::Buttons) {
-                    self.mouse_left(Area::Buttons);
-                }
+            // Gone from the buttons of the host's bar: a move elsewhere outside the client area,
+            // onto the caption or the frame, is no leaving for Windows, which tells none.
+            WM_NCMOUSEMOVE | WM_NCMOUSELEAVE => {
+                self.mouse_left(Area::Buttons);
                 None
             }
             WM_MOUSELEAVE => {
                 self.mouse_left(Area::Client);
                 Some(0)
-            }
-            WM_NCMOUSELEAVE => {
-                if self.inside.get() == Some(Area::Buttons) {
-                    self.mouse_left(Area::Buttons);
-                }
-                None
             }
             WM_CAPTURECHANGED => {
                 // Another window took the capture, as a dialog of the system: what was held is
@@ -982,6 +971,8 @@ impl Window {
                     if !released.is_empty() {
                         let pointer = Pointer::MOUSE;
                         released.insert(0, Input::PointerLeft { pointer });
+                        // Followed again from its next move, if it comes back.
+                        self.inside.set(None);
                     }
                     // Sent, not posted: no message's time is its own; stamped as received.
                     self.run
@@ -991,7 +982,12 @@ impl Window {
             }
             WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERENTER
             | WM_POINTERLEAVE => self.pointer_point(message, wparam),
-            WM_NCPOINTERDOWN | WM_NCPOINTERUPDATE | WM_NCPOINTERUP if self.draws_bar() => {
+            // A contact that the host follows is its own still where its bar went meanwhile, the
+            // window filling its display.
+            WM_NCPOINTERDOWN | WM_NCPOINTERUPDATE | WM_NCPOINTERUP
+                if self.draws_bar()
+                    || self.pointers.borrow().touching(touch::pointer_id(wparam)) =>
+            {
                 self.pointer_outside_client(message, wparam)
             }
             WM_POINTERCAPTURECHANGED => self.pointer_lost(wparam, lparam),
