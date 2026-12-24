@@ -25,7 +25,8 @@ pub(crate) struct Mouse {
 
 impl Mouse {
     /// The pointer lies at `at`, in the window's physical pixels, by a move or its entry; `free`
-    /// where AppKit's event says that no button is held, whatever this window believed.
+    /// where AppKit's event says that no button is held, whatever this window believed: a move
+    /// alone says it.
     pub(crate) fn moved(&mut self, at: [f32; 2], free: bool) -> Vec<Input> {
         // A release that AppKit never gave, as where the system took the drag for itself: nothing
         // is clicked by it, the pointer leaving first.

@@ -473,9 +473,11 @@ define_class!(
 
         #[unsafe(method(mouseEntered:))]
         fn mouse_entered(&self, event: &NSEvent) {
+            // Whether a button is held, the entry does not say: the buttons' state now may be later
+            // than the event, a release still waiting behind it. The next move says.
             self.mouse(event, |mouse, at| {
                 mouse.entered();
-                mouse.moved(at, NSEvent::pressedMouseButtons() == 0)
+                mouse.moved(at, false)
             });
         }
 
