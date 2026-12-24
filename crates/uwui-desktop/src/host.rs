@@ -33,14 +33,14 @@ use std::panic::{self, AssertUnwindSafe};
 use std::time::SystemTime;
 
 use uwui::host::{
-    BAR_HEIGHT, Edge, Event, Input, Margins, PointKind, TargetId, TargetSize, Tiled, WindowFrame,
-    WindowRequest, WindowShape,
+    BAR_HEIGHT, Edge, Event, Input, Margins, PointKind, TargetId, TargetSize, Tiled, WindowButton,
+    WindowFrame, WindowRequest, WindowShape,
 };
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
 use uwui_windowing::{
-    Configured, Control, Drawn, Handler, Happened, Layer, Opening, Region, Shape, Stopped,
-    WindowHappened, WindowId,
+    BarButton, Configured, Control, Drawn, Handler, Happened, Layer, Opening, Region, Shape,
+    Stopped, WindowHappened, WindowId,
 };
 
 use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
@@ -1362,10 +1362,13 @@ fn content_size(configured: &Configured) -> [u32; 2] {
 }
 
 /// The layer's region of uwui's kind of a point: the caption and the edges, which the platform acts
-/// on itself where it keeps a frame of its own; anything else the window's input, the bar's buttons
-/// among it until Windows' own answer them (`docs/debt.md`).
+/// on itself where it keeps a frame of its own; the bar's buttons, named to it but the window's
+/// input still; anything else the window's input alone.
 fn region_of(kind: PointKind) -> Region {
     match kind {
+        PointKind::Button(WindowButton::Minimize) => Region::Button(BarButton::Minimize),
+        PointKind::Button(WindowButton::Maximize) => Region::Button(BarButton::Maximize),
+        PointKind::Button(WindowButton::Close) => Region::Button(BarButton::Close),
         PointKind::Caption => Region::Caption,
         PointKind::Edge(edge) => Region::Edge(edge_of(edge)),
         _ => Region::Client,
@@ -1731,21 +1734,23 @@ mod tests {
         assert_eq!(layer_shape(WindowShape::default()), Shape::default());
     }
 
-    /// The platform acts on the caption and the edges itself; the buttons, the interface's points
-    /// and those that it lets through are the window's input.
+    /// The platform acts on the caption and the edges itself, and is told the buttons; the
+    /// interface's points and those that it lets through are the window's input.
     #[test]
-    fn the_caption_and_the_edges_are_the_platforms_regions_the_rest_the_client() {
-        use uwui::host::WindowButton;
+    fn the_caption_the_edges_and_the_buttons_are_told_the_platform_the_rest_the_client() {
         assert_eq!(region_of(PointKind::Caption), Region::Caption);
         assert_eq!(
             region_of(PointKind::Edge(Edge::TopLeft)),
             Region::Edge(uwui_windowing::Edge::TopLeft)
         );
-        for kind in [
-            PointKind::Interface,
-            PointKind::Through,
-            PointKind::Button(WindowButton::Maximize),
+        for (button, told) in [
+            (WindowButton::Minimize, BarButton::Minimize),
+            (WindowButton::Maximize, BarButton::Maximize),
+            (WindowButton::Close, BarButton::Close),
         ] {
+            assert_eq!(region_of(PointKind::Button(button)), Region::Button(told));
+        }
+        for kind in [PointKind::Interface, PointKind::Through] {
             assert_eq!(region_of(kind), Region::Client, "{kind:?}");
         }
     }

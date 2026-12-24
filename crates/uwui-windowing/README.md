@@ -115,7 +115,11 @@ onto it.
   kept, the client's top below DWM's visible border, or, maximized, below the frame that overhangs
   the display and clear of an auto-hidden taskbar, the bar's height added to its sizes, its hit
   test answered on the bar from the host's answer, its caption and top edge then Windows', which
-  move, snap, maximize by a double click and resize, a press there told to the host first, the
+  move, snap, maximize by a double click and resize, a press there told to the host first, its
+  buttons answered by Windows' codes of its own, so that Windows shows Snap Layouts on the button of
+  maximizing, but the host's still: what the mouse, a finger or the pen does there, which Windows
+  tells outside the client area, told as the window's input, a press holding the mouse's capture
+  ([ADR-0339](../../docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)); the
   system's menu shown by the layer at a secondary click on the caption, a maximize, a restore and a minimize posted as the system menu's commands, its
   activation told, no title bar of Windows' given to a screen reader
   ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md));
@@ -177,8 +181,7 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' images' times (M6d.7c3b); Windows' own codes for the
-host's bar's buttons, their non-client messages and Snap Layouts (M6d.7e2c2); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
+What waits for its milestone: Windows' images' times (M6d.7c3b); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
 `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
 and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
 key's ([`debt.md`](../../docs/debt.md)).
@@ -186,7 +189,7 @@ key's ([`debt.md`](../../docs/debt.md)).
 ## Entry points
 
 `run`, `Handler`, `Layer`, `WindowId`, `Happened`, `WindowHappened`, `Configured`, `Input`,
-`Edge`, `Region` and `Opening`: the crate's rustdoc.
+`Edge`, `BarButton`, `Region` and `Opening`: the crate's rustdoc.
 
 ## Tests
 
@@ -215,7 +218,8 @@ developer's: each runs itself again in a process of its own whose `XCOMPOSEFILE`
 On Windows, the same command runs the core's tests, the clock's, the host's regions of its bar
 as Windows' hit test codes, the host asked what a point of its bar is from within the wait alone,
 the mouse's messages translated
-and the capture they keep, a mouse message made of touch or the pen known by its signature, touch's
+and the capture they keep, those of a button of the host's bar told as the client area's, its
+leaving told once whichever way the pointer goes, a contact there followed until it lifts, a mouse message made of touch or the pen known by its signature, touch's
 and the pen's pointer states translated, each point's time, the size in logical pixels that a
 window comes back at as it leaves its display, the keyboard's translation's numbers checked
 against `windows-sys`'s, the tables of the French, German and United States' layouts, each loaded

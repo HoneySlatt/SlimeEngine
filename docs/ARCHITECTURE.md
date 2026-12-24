@@ -2352,6 +2352,10 @@ third way, `Handler::point`, which the host answers from `Ui::point_kind` on the
 layout, never while its own turn runs: Windows then moves, snaps, maximizes or resizes the window
 by the bar's caption and top edge itself
 ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)).
+The bar's buttons stay uwui's, though the hit test names them to Windows, which shows its Snap
+Layouts there: the messages that Windows then sends outside the client area come back to the host as
+the window's input
+([ADR-0339](adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)).
 
 The pacing follows [ADR-0271](adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md):
 nothing runs at rest; while frames run, each waits for the frame callback of the one before, then

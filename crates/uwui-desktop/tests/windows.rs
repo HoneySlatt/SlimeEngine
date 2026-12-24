@@ -11,7 +11,7 @@
 //! finds the row `sa` that *Add* then makes, which the example writes. A tap on *Add* through
 //! Windows' touch injection finds one row alone; where the runner refuses injection, the test
 //! writes `touch: not run, <the error>` and passes, but fails where `UWUI_TEST_EXPECTS_TOUCH=1`
-//! asks for touch, as CI does. It runs last, alone, as CI runs it: Windows starts its touch
+//! asks for touch, as CI does. The touch tests run last, apart, as CI runs them: Windows starts its touch
 //! keyboard, `TabTip.exe`, a second after a first touch, which then asks the window in the
 //! foreground through UI Automation, loading Windows' modules of accessibility into the example,
 //! a wake of the next test's example at its rest. F11, pressed by its scan code once the window
@@ -27,6 +27,20 @@
 //! click opens the system's menu, which Escape closes; the bar's buttons maximize, restore and
 //! minimize it; a drag of the caption moves it; its button of closing asks the application, which
 //! ends. The blank window, without a bar of uwui's, keeps Windows' caption.
+//!
+//! Another watches the bar's buttons, which answer Windows' own codes though uwui draws them and
+//! acts on them
+//! (`docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md`):
+//! the pointer that comes over one draws frames, as does its going to the caption or the content; a
+//! press dragged off one and a secondary click do nothing. The pointer resting on the button of
+//! maximizing brings Windows' Snap Layouts below it, a window of the shell's found by its class;
+//! they go as it leaves, and a click with them open maximizes the window. Where the shell shows
+//! none, it writes `snap layouts: not shown` and passes, but fails where
+//! `UWUI_TEST_EXPECTS_SNAP_LAYOUTS` is set, as in CI. A test run with the touch one taps the button
+//! of maximizing with an injected finger, which acts once, and not where it lifts elsewhere; drags
+//! the maximized caption across the buttons, which brings the window and presses none; and lifts
+//! from a button once F11 took the bar away, the mouse heard after. It then hovers and taps the
+//! button with an injected pen, whose tap on the button of closing ends the example.
 //!
 //! Another shows the example's endless bar of progress, which draws as fast as the runner lets it, then
 //! tells its window that its session is locked, as Windows' `WM_WTSSESSION_CHANGE` does, then has
@@ -122,6 +136,10 @@ use windows_sys::Win32::System::Threading::{
     TrySubmitThreadpoolCallback,
 };
 use windows_sys::Win32::System::WindowsProgramming::QueryThreadCycleTime;
+use windows_sys::Win32::UI::Controls::{
+    CreateSyntheticPointerDevice, DestroySyntheticPointerDevice, HSYNTHETICPOINTERDEVICE,
+    POINTER_FEEDBACK_NONE, POINTER_TYPE_INFO, POINTER_TYPE_INFO_0,
+};
 use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
@@ -131,9 +149,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, SendInput,
 };
 use windows_sys::Win32::UI::Input::Pointer::{
-    InitializeTouchInjection, InjectTouchInput, POINTER_FLAG_DOWN, POINTER_FLAG_INCONTACT,
-    POINTER_FLAG_INRANGE, POINTER_FLAG_UP, POINTER_FLAG_UPDATE, POINTER_FLAGS, POINTER_INFO,
-    POINTER_TOUCH_INFO, TOUCH_FEEDBACK_NONE,
+    InitializeTouchInjection, InjectSyntheticPointerInput, InjectTouchInput, POINTER_FLAG_DOWN,
+    POINTER_FLAG_INCONTACT, POINTER_FLAG_INRANGE, POINTER_FLAG_UP, POINTER_FLAG_UPDATE,
+    POINTER_FLAGS, POINTER_INFO, POINTER_PEN_INFO, POINTER_TOUCH_INFO, TOUCH_FEEDBACK_NONE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CURSORINFO, EnumWindows, GWL_STYLE, GetClientRect, GetCursorInfo, GetForegroundWindow,
@@ -155,12 +173,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GUI_INMOVESIZE, GUITHREADINFO, GetAncestor, GetClassNameW, GetGUIThreadInfo,
-    IDC_APPSTARTING, IDC_HAND, IDC_NO, IDC_SIZEALL, IDC_SIZEWE, IDC_WAIT, WindowFromPoint,
+    FindWindowExW, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, HTCAPTION, HTCLIENT,
+    HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, IsIconic, IsZoomed, PT_PEN,
+    SW_RESTORE, WM_NCHITTEST,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, HTCAPTION, HTCLIENT, HTRIGHT, HTTOP,
-    HTTOPLEFT, IsIconic, IsZoomed, SW_RESTORE, WM_NCHITTEST,
+    GA_ROOT, GUI_INMOVESIZE, GUITHREADINFO, GetAncestor, GetClassNameW, GetGUIThreadInfo,
+    IDC_APPSTARTING, IDC_HAND, IDC_NO, IDC_SIZEALL, IDC_SIZEWE, IDC_WAIT, WindowFromPoint,
 };
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
@@ -777,15 +796,18 @@ fn hit_at(window: HWND, at: [i32; 2]) -> Option<u32> {
 }
 
 /// The middles on the screen of the buttons of uwui's bar, from its start to its end, as the hit
-/// test finds them along the bar's middle: the client's runs between the caption's.
+/// test finds them along the bar's middle: the runs of a button's code between the caption's.
 fn bar_buttons(window: HWND) -> Vec<[i32; 2]> {
     let [left, y] = on_screen(window, [0.0, f64::from(BAR_HEIGHT) / 2.0]);
     let right = left + client_width(window);
     let mut buttons = Vec::new();
     let mut run: Option<i32> = None;
     for x in left..right {
-        let client = hit_at(window, [x, y]) == Some(HTCLIENT);
-        match (client, run) {
+        let button = matches!(
+            hit_at(window, [x, y]),
+            Some(HTMINBUTTON | HTMAXBUTTON | HTCLOSE)
+        );
+        match (button, run) {
             (true, None) => run = Some(x),
             (false, Some(start)) => {
                 buttons.push([(start + x - 1) / 2, y]);
@@ -1558,6 +1580,14 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
             buttons.len()
         );
     };
+    assert_eq!(
+        buttons
+            .iter()
+            .map(|&at| hit_at(window, at))
+            .collect::<Vec<_>>(),
+        [HTMINBUTTON, HTMAXBUTTON, HTCLOSE].map(Some),
+        "the bar's buttons are not Windows' own, in its order"
+    );
     let from_right: Vec<i32> = buttons.iter().map(|at| client[2] - at[0]).collect();
     let laid_out = |what: &str| {
         buttons_laid_out(window, &from_right).unwrap_or_else(|found| {
@@ -1688,6 +1718,147 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
         ),
         "the button at {close:?} did not ask the example to close"
     );
+}
+
+/// How long Windows may take to show or hide its Snap Layouts: it waits about half a second over
+/// the button.
+const SNAP_LAYOUTS: Duration = Duration::from_secs(5);
+
+/// Where Windows' Snap Layouts lie on the screen, as `bounds` gives it, while the shell shows them:
+/// a window of the shell's own, which `EnumWindows` passes over.
+fn snap_layouts() -> Option<[i32; 4]> {
+    let class: Vec<u16> = "XamlExplorerHostIslandWindow\0".encode_utf16().collect();
+    let mut window: HWND = std::ptr::null_mut();
+    loop {
+        // SAFETY: a class's name ended by a null, live during the call; the window before is one
+        // that the call gave, and one gone since ends the walk.
+        window = unsafe {
+            FindWindowExW(
+                std::ptr::null_mut(),
+                window,
+                class.as_ptr(),
+                std::ptr::null(),
+            )
+        };
+        if window.is_null() {
+            return None;
+        }
+        // SAFETY: a plain read of a window's state, none for one gone since.
+        if unsafe { IsWindowVisible(window) } != 0 {
+            let at = bounds(window);
+            if at[2] > at[0] && at[3] > at[1] {
+                return Some(at);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
+    let example = Example::start("buttons", &[]);
+    let window = window_of(example.pid());
+    let caption = on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]);
+    move_mouse(caption);
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    let [_, maximize, close] = bar_buttons(window)[..] else {
+        panic!("the bar holds no three buttons");
+    };
+
+    // The pointer over a button lights it, and leaving it for the caption, which Windows tells by
+    // no leaving, puts it out: frames are drawn at each, then none.
+    for (at, what) in [
+        (close, "the pointer over the button of closing"),
+        (caption, "the pointer gone back to the caption"),
+        (close, "the pointer over the button of closing again"),
+        (
+            in_content(window, [200.0, 100.0]),
+            "the pointer gone to the content",
+        ),
+    ] {
+        let before = example.frames();
+        move_mouse(at);
+        example.drawn_after(before, what);
+        if let Err(error) = example.settled() {
+            panic!("{what}: the example does not come to rest: {error}");
+        }
+    }
+    println!("buttons: hovered and left");
+
+    // A press dragged off its button acts not, nor does a secondary click, which shows no menu.
+    for to in [caption, in_content(window, [200.0, 100.0])] {
+        move_mouse(maximize);
+        left_button(true);
+        std::thread::sleep(Duration::from_millis(100));
+        move_mouse(to);
+        std::thread::sleep(Duration::from_millis(100));
+        left_button(false);
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(
+            !zoomed(window) && !in_menu(window),
+            "a press let go at {to:?}, off its button, acted"
+        );
+    }
+    move_mouse(maximize);
+    send_mouse(0, 0, MOUSEEVENTF_RIGHTDOWN);
+    send_mouse(0, 0, MOUSEEVENTF_RIGHTUP);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        !zoomed(window) && !in_menu(window),
+        "a secondary click on the button of maximizing acted"
+    );
+    println!("buttons: a press dragged off and a secondary click act not");
+
+    // Windows shows its Snap Layouts below the button of maximizing as the pointer rests on it,
+    // and takes them away as it leaves; a click with them open maximizes still.
+    move_mouse(caption);
+    assert!(
+        within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+        "Snap Layouts show with the pointer on the caption"
+    );
+    let over = |what: &str| {
+        move_mouse([maximize[0] - 1, maximize[1] + 1]);
+        move_mouse(maximize);
+        let mut shown = None;
+        within(SNAP_LAYOUTS, || {
+            shown = snap_layouts();
+            shown.is_some()
+        });
+        assert!(
+            shown.is_some() || std::env::var_os("UWUI_TEST_EXPECTS_SNAP_LAYOUTS").is_none(),
+            "{what}: Windows shows no Snap Layouts over the button of maximizing at {maximize:?}, \
+             which UWUI_TEST_EXPECTS_SNAP_LAYOUTS asks"
+        );
+        shown
+    };
+    match over("hovered") {
+        Some(at) => {
+            assert!(
+                at[0] < maximize[0] && maximize[0] < at[2] && at[1] > maximize[1],
+                "Snap Layouts lie at {at:?}, not below the button at {maximize:?}"
+            );
+            move_mouse(caption);
+            assert!(
+                within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+                "Snap Layouts stay once the pointer left the button"
+            );
+            over("hovered again");
+            println!("snap layouts: shown at {at:?}, gone, shown again");
+        }
+        None => println!("snap layouts: not shown"),
+    }
+    click();
+    assert!(
+        within_two_seconds(|| zoomed(window)),
+        "a click on the button of maximizing, Snap Layouts open, did not maximize the window"
+    );
+    assert!(
+        within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+        "Snap Layouts stay once the window is maximized"
+    );
+    example.close();
+    assert!(example.ended().0, "the example did not end with success");
 }
 
 /// A finger of the touch that the test injects: down from `press` until `lift`, or until this
@@ -1840,6 +2011,256 @@ fn a_tap_on_add_through_touch_makes_one_row_where_the_runner_injects_it() {
                 .to_vec()
         ),
         "the example was not asked to close, then stopped, with success"
+    );
+}
+
+/// The pen that the test injects, from a device of its own, which goes as this drops, its contact
+/// with it.
+struct Pen(HSYNTHETICPOINTERDEVICE);
+
+impl Pen {
+    /// A pen away from the screen: Windows' error if it refused.
+    fn new() -> Result<Self, std::io::Error> {
+        // SAFETY: a call without pointers.
+        let device = unsafe { CreateSyntheticPointerDevice(PT_PEN, 1, POINTER_FEEDBACK_NONE) };
+        if device.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Self(device))
+    }
+
+    /// Puts the pen at the screen's pixel `at`, with `flags`, then rests as a hand does.
+    fn point(&self, at: [i32; 2], flags: POINTER_FLAGS) -> Result<(), std::io::Error> {
+        let point = POINTER_TYPE_INFO {
+            r#type: PT_PEN,
+            Anonymous: POINTER_TYPE_INFO_0 {
+                penInfo: POINTER_PEN_INFO {
+                    pointerInfo: POINTER_INFO {
+                        pointerType: PT_PEN,
+                        pointerFlags: flags,
+                        ptPixelLocation: POINT { x: at[0], y: at[1] },
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            },
+        };
+        // SAFETY: the live device, and one live point, which the call reads.
+        if unsafe { InjectSyntheticPointerInput(self.0, &raw const point, 1) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        Ok(())
+    }
+
+    /// Hovers `at`, touches there and lifts, near the screen still.
+    fn tap(&self, at: [i32; 2]) -> Result<(), std::io::Error> {
+        self.point(at, POINTER_FLAG_INRANGE | POINTER_FLAG_UPDATE)?;
+        let touching = POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+        self.point(at, touching | POINTER_FLAG_DOWN)?;
+        self.point(at, touching | POINTER_FLAG_UPDATE)?;
+        self.point(at, POINTER_FLAG_INRANGE | POINTER_FLAG_UP)
+    }
+}
+
+impl Drop for Pen {
+    fn drop(&mut self) {
+        // SAFETY: the device that this made, let go of once.
+        unsafe { DestroySyntheticPointerDevice(self.0) };
+    }
+}
+
+#[test]
+fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them() {
+    let example = Example::start("touched-buttons", &[]);
+    let window = window_of(example.pid());
+    let content = in_content(window, [200.0, 100.0]);
+    move_mouse(content);
+    let shown = within(SETTLE, || bar_buttons(window).len() == 3);
+    assert!(shown, "the bar's three buttons are not laid out");
+    let placed = bounds(window);
+    let right = client_bounds(window)[2];
+    let from_right: Vec<i32> = bar_buttons(window).iter().map(|at| right - at[0]).collect();
+    let maximize = |what: &str| {
+        buttons_laid_out(window, &from_right).unwrap_or_else(|found| {
+            panic!("{what}: the bar's buttons lie at {found:?}, not {from_right:?} from its right")
+        })[1]
+    };
+
+    // SAFETY: a call without pointers; touch injection of this process, for one contact.
+    if unsafe { InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE) } == 0 {
+        touch_not_run(&format!(
+            "InitializeTouchInjection: {}",
+            std::io::Error::last_os_error()
+        ));
+        return;
+    }
+    // Each finger's frames lie apart, as a hand's do; let go at `to`.
+    let touch = |at: [i32; 2], to: [i32; 2]| -> Result<(), std::io::Error> {
+        let mut finger = Finger::press(at)?;
+        for at in [at, to] {
+            std::thread::sleep(Duration::from_millis(50));
+            finger.at = at;
+            finger.hold()?;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        finger.lift()
+    };
+    let at = maximize("at the start");
+    if let Err(error) = touch(at, content) {
+        touch_not_run(&format!("InjectTouchInput: {error}"));
+        return;
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        !zoomed(window),
+        "a finger that touched the button of maximizing and lifted off it maximized the window"
+    );
+    touch(at, at).expect("the finger was not injected");
+    assert!(
+        within_two_seconds(|| zoomed(window)),
+        "a tap on the button of maximizing at {at:?} did not maximize the window"
+    );
+    // Once, not again through the mouse's messages that Windows would make of the finger.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        zoomed(window),
+        "a tap maximized the window, then restored it"
+    );
+    let at = maximize("maximized by a tap");
+    touch(at, at).expect("the finger was not injected");
+    assert!(
+        within_two_seconds(|| !zoomed(window) && bounds(window) == placed),
+        "a tap on the button of restoring did not restore the window at {placed:?}: {:?}",
+        bounds(window)
+    );
+    println!("buttons: tapped by a finger");
+
+    // A finger held on a button as F11 has the window fill its display, its bar gone, lifts for
+    // uwui too: the mouse, which uwui does not follow while a finger touches, is heard after.
+    move_mouse(in_content(window, FIELD));
+    click();
+    // SAFETY: a plain read of the system's foreground window.
+    let foreground = within(FOREGROUND, || unsafe { GetForegroundWindow() } == window);
+    assert!(
+        foreground,
+        "the example's window does not hold the foreground {FOREGROUND:?} after the click on its \
+         field: F11 would reach another window"
+    );
+    let at = maximize("before F11");
+    let mut finger = Finger::press(at).expect("the finger was not injected");
+    std::thread::sleep(Duration::from_millis(50));
+    finger.hold().expect("the finger was not held");
+    let mut keys = Keys::default();
+    let framed = bounds(window);
+    keys.tap(SCAN_F11);
+    let filled = within(FOREGROUND, || {
+        let _ = finger.hold();
+        bounds(window) == display_bounds(window)
+    });
+    finger.lift().expect("the finger was not lifted");
+    assert!(
+        filled,
+        "F11 did not fill the display: {:?}, the foreground {}",
+        bounds(window),
+        self::foreground()
+    );
+    keys.tap(SCAN_F11);
+    assert!(
+        within_two_seconds(|| bounds(window) == framed),
+        "F11 did not bring the window back at {framed:?}: {:?}",
+        bounds(window)
+    );
+    move_mouse(in_content(window, [200.0, 100.0]));
+    assert!(example.stopped_drawing(), "the example does not rest");
+    let before = example.frames();
+    move_mouse(in_content(window, ADD));
+    example.drawn_after(
+        before,
+        "the mouse over Add, after a finger lifted off a bar gone",
+    );
+    println!("buttons: a finger lifted from a bar gone");
+
+    // A finger that goes down on the maximized window's caption is Windows' to its lift, across
+    // the buttons too: the window comes with it, and no button acts.
+    let at = maximize("before a finger's drag");
+    touch(at, at).expect("the finger was not injected");
+    assert!(
+        within_two_seconds(|| zoomed(window)),
+        "a tap did not maximize the window"
+    );
+    let at = maximize("maximized before a finger's drag");
+    let mut finger = Finger::press([at[0] - 120, at[1]]).expect("the finger was not injected");
+    // As far as the button of maximizing, a point off the display being refused; then back to its
+    // middle. Windows may still snap the window to a side, so nothing after counts on its place.
+    let there = [at[0] - 120, at[1]];
+    let middle = [at[0] / 2, at[1] + 100];
+    for [from, to] in [[there, at], [at, middle]] {
+        for step in 1..=30 {
+            std::thread::sleep(Duration::from_millis(20));
+            finger.at = [0, 1].map(|side| from[side] + (to[side] - from[side]) * step / 30);
+            finger.hold().expect("the finger was not held");
+        }
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    finger.lift().expect("the finger was not lifted");
+    let dragged = within_two_seconds(|| !zoomed(window));
+    // SAFETY: a plain read of the window's state.
+    let iconic = unsafe { IsIconic(window) } != 0;
+    println!(
+        "buttons: a finger's drag from the caption across them left the window at {:?}, maximized \
+         {}, minimized {iconic}",
+        bounds(window),
+        !dragged
+    );
+    assert!(
+        dragged && !iconic,
+        "a finger's drag of the maximized caption did not bring the window with it"
+    );
+
+    let pen = match Pen::new() {
+        Ok(pen) => pen,
+        Err(error) => {
+            touch_not_run(&format!("CreateSyntheticPointerDevice: {error}"));
+            return;
+        }
+    };
+    maximize("before the pen");
+    let close = bar_buttons(window)[2];
+    assert!(example.stopped_drawing(), "the example does not rest");
+    let before = example.frames();
+    if let Err(error) = pen.point(close, POINTER_FLAG_INRANGE | POINTER_FLAG_UPDATE) {
+        touch_not_run(&format!("InjectSyntheticPointerInput: {error}"));
+        return;
+    }
+    example.drawn_after(before, "the pen over the button of closing");
+    let at = maximize("hovered by the pen");
+    pen.tap(at).expect("the pen was not injected");
+    assert!(
+        within_two_seconds(|| zoomed(window)),
+        "the pen's tap on the button of maximizing at {at:?} did not maximize the window"
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        zoomed(window),
+        "the pen's tap maximized the window, then restored it"
+    );
+    pen.tap(maximize("maximized by the pen"))
+        .expect("the pen was not injected");
+    assert!(
+        within_two_seconds(|| !zoomed(window)),
+        "the pen's tap on the button of restoring did not restore the window"
+    );
+    println!("buttons: hovered and tapped by the pen");
+
+    // The pen's tap on the button of closing asks the application, which ends.
+    let close = buttons_laid_out(window, &from_right).expect("the bar's buttons, restored")[2];
+    pen.tap(close).expect("the pen was not injected");
+    // The example says its window's sizes before it.
+    let (well, said) = example.ended();
+    assert!(
+        well && said.ends_with(&["closing asked", "stopped", "dropped"].map(str::to_owned)),
+        "the pen's tap at {close:?} did not ask the example to close: {said:?}, well {well}"
     );
 }
 
