@@ -190,13 +190,39 @@ struct Frame {
     height: f64,
 }
 
+impl Frame {
+    /// Whether it holds the point `at` of the display.
+    fn holds(&self, at: [f64; 2]) -> bool {
+        (self.x..self.x + self.width).contains(&at[0])
+            && (self.y..self.y + self.height).contains(&at[1])
+    }
+}
+
 /// The frame of the frontmost window of the process `pid` that is on the display, if it has one.
 fn frame_of(pid: i32) -> Option<Frame> {
     frames_of(pid).first().copied()
 }
 
-/// The frames of the windows of the process `pid` that are on the display, the frontmost first.
+/// The frames of the windows of the process `pid` that are on the display, the frontmost first: its
+/// own, not those that AppKit gives it above, a menu or a tooltip.
 fn frames_of(pid: i32) -> Vec<Frame> {
+    let own = |shown: &Shown| shown.pid == pid && shown.layer == 0;
+    let shown = windows_shown().into_iter().filter(own);
+    shown.map(|shown| shown.frame).collect()
+}
+
+/// A window on the display.
+struct Shown {
+    pid: i32,
+    /// The name of the program that it belongs to.
+    program: String,
+    /// The layer that it lies in, 0 for an application's windows, above it for the system's.
+    layer: i32,
+    frame: Frame,
+}
+
+/// Every program's windows that are on the display, the frontmost first.
+fn windows_shown() -> Vec<Shown> {
     let Some(list) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0) else {
         return Vec::new();
     };
@@ -211,25 +237,27 @@ fn frames_of(pid: i32) -> Vec<Frame> {
             .ok()
             .map(|number| number.doubleValue())
     };
-    let frame = |window: Retained<NSDictionary<NSString, AnyObject>>| {
-        // Its own window, not one that AppKit gives it above, a menu or a tooltip.
-        if number(&window, "kCGWindowOwnerPID")? != f64::from(pid)
-            || number(&window, "kCGWindowLayer")? != 0.0
-        {
-            return None;
-        }
+    let shown = |window: Retained<NSDictionary<NSString, AnyObject>>| {
         let bounds = window.objectForKey(&NSString::from_str("kCGWindowBounds"))?;
         // SAFETY: a dictionary whose keys are strings, as Core Graphics documents.
         let bounds: Retained<NSDictionary<NSString, AnyObject>> =
             unsafe { Retained::cast_unchecked(bounds) };
-        Some(Frame {
-            x: number(&bounds, "X")?,
-            y: number(&bounds, "Y")?,
-            width: number(&bounds, "Width")?,
-            height: number(&bounds, "Height")?,
+        let program = window
+            .objectForKey(&NSString::from_str("kCGWindowOwnerName"))
+            .and_then(|name| name.downcast::<NSString>().ok());
+        Some(Shown {
+            pid: number(&window, "kCGWindowOwnerPID")? as i32,
+            program: program.map(|name| name.to_string()).unwrap_or_default(),
+            layer: number(&window, "kCGWindowLayer")? as i32,
+            frame: Frame {
+                x: number(&bounds, "X")?,
+                y: number(&bounds, "Y")?,
+                width: number(&bounds, "Width")?,
+                height: number(&bounds, "Height")?,
+            },
         })
     };
-    list.iter().filter_map(frame).collect()
+    list.iter().filter_map(shown).collect()
 }
 
 /// Part of what the display shows, as the system's `screencapture` writes it.
@@ -1097,7 +1125,18 @@ fn an_agent_attaches_as_the_person_allows_it() {
     click(place(&mut example, "the button Agents", LISTEN));
     assert_eq!(example.line("the click"), "listening for agents");
     let attaching = agents::attaching(example.pid.cast_unsigned());
-    click(place(&mut example, "the prompt", ALLOW_ONCE));
+    let allow = place(&mut example, "the prompt", ALLOW_ONCE);
+    click(allow);
+    // The channel itself would wait ten minutes for the person.
+    if !within_patience(|| attaching.is_finished()) {
+        let over: Vec<_> = windows_shown()
+            .into_iter()
+            .filter(|shown| shown.frame.holds(allow))
+            .map(|shown| (shown.program, shown.layer, shown.frame))
+            .collect();
+        let prompt = example.asked(&format!("where {ALLOW_ONCE}"));
+        panic!("a click at {allow:?} did not allow it: the prompt {prompt}, there {over:?}");
+    }
     let (client, grant) = attaching
         .join()
         .expect("the attachment ends")
