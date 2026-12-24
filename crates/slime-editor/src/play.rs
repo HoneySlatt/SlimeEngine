@@ -714,7 +714,7 @@ fn start(
     }
     let (address, token) = (launched.address.clone(), launched.token.clone());
     *process.lock().unwrap_or_else(PoisonError::into_inner) = Some(launched.child);
-    // The editor drives the game that it plays as its own agent.
+    // The editor drives the game that it plays for the person, by the pass that says so.
     let editor = Named::new(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
     let posted = sender.clone();
     let notify = move |notice| {
@@ -735,8 +735,8 @@ fn start(
             cleanly: false,
         })
     };
-    let client =
-        Client::connect_with(&address, &token, &editor, &editor, notify).map_err(unanswered)?;
+    let client = Client::connect_with(&address, &token.for_the_person(), &editor, &editor, notify)
+        .map_err(unanswered)?;
     if !client
         .events()
         .iter()

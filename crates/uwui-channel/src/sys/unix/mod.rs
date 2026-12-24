@@ -150,7 +150,9 @@ pub(crate) struct Place {
 impl Place {
     /// Lets the lock go and keeps the files, as a program that ends without dropping its place.
     pub(crate) fn abandon(mut self) {
-        drop(self._lock.take());
+        if let Some(lock) = self._lock.take() {
+            lock.unlock().expect("let go");
+        }
         std::mem::forget(self);
     }
 }
@@ -450,6 +452,7 @@ mod tests {
         // As a program that ended and removed its lock while another opened it.
         let opened = File::open(&path).expect("opened");
         fs::remove_file(&path).expect("removed");
+        first.unlock().expect("let go");
         drop(first);
         assert!(opened.try_lock().is_ok(), "the file no path names is free");
         assert!(!names(&path, &opened));

@@ -62,7 +62,8 @@ pub struct ActOnInterface {
     /// element `onto` a target, which must take it, as `find_elements` lists; or, without an
     /// element, `next`, `previous`, `up`, `down`, `left`, `right` to move the focus as Tab and the
     /// arrows do, `accept` as Enter does, `cancel` as Escape does, `command` to give the command
-    /// named `command` as a shortcut does.
+    /// named `command` as a shortcut does, which a program that this server only attached to
+    /// refuses.
     pub action: String,
     /// The element, by the path that `find_elements` gives: `main/bar/open`.
     pub element: Option<String>,

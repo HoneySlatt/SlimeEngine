@@ -1,6 +1,8 @@
 # 0165. Editing while playing
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)
+  (what lets an agent into the game that an editor plays)
 - Date: 2026-10-28
 
 ## Context

@@ -12,8 +12,8 @@ use std::time::Duration;
 use slime_channel::page::{Listing, Page, Pager, cut};
 use slime_channel::{
     AGENTS_ENV_VAR, AGENTS_LISTEN, ANNOUNCEMENT, Author, ComponentText, Door, Edit, EntitySummary,
-    Event, Fault, GameState, GameTime, Grants, Incoming, Listener, MAX_WAITS, Reply, Request,
-    TOKEN_ENV_VAR, Token, ViewSummary, busy, in_rounds, interface, within,
+    Event, Fault, GameState, GameTime, Grants, Incoming, Level, Listener, MAX_WAITS, Reply,
+    Request, TOKEN_ENV_VAR, Token, ViewSummary, busy, in_rounds, interface, not_allowed, within,
 };
 use slime_gfx::{Gpu, Image, RenderTarget};
 use slime_platform::KeyCode;
@@ -80,6 +80,9 @@ pub(crate) struct DevChannel {
     /// The steps asked for, each with the count of steps run that answers it: answered once the
     /// frames have run them.
     steps: Vec<(Incoming, u64)>,
+    /// The keys that agents hold down, each with its session: let go once the session may no
+    /// longer act, or closed ([`DevChannel::let_go`]).
+    keys: Vec<(u64, KeyCode)>,
     /// The requests that change an editor's level or what it selects, asked for while the
     /// simulation said that they wait ([`Simulation::edits_wait`]), in their order: answered at the
     /// first frame at which it no longer does.
@@ -253,6 +256,7 @@ impl DevChannel {
             on_elements: Vec::new(),
             picks: Vec::new(),
             steps: Vec::new(),
+            keys: Vec::new(),
             frames: VecDeque::new(),
             published: None,
             subscriptions: 0,
@@ -284,6 +288,7 @@ impl DevChannel {
         windowed: bool,
     ) {
         self.tend_person(host, presentation);
+        self.let_go(host);
         let views = presentation.views();
         self.frames.push_back(real);
         if self.frames.len() > FRAMES_MEASURED {
@@ -293,20 +298,7 @@ impl DevChannel {
             host.context().time().game().steps(),
             host.context().steps_asked(),
         );
-        let mut waiting = Vec::new();
-        for (incoming, until) in self.steps.drain(..) {
-            if run >= until {
-                incoming.answer(Reply::Done);
-            } else if asked == 0 {
-                // Game time ran again, which dropped the steps not run.
-                incoming.answer(failed(
-                    "game time runs again: the steps not run yet were dropped",
-                ));
-            } else {
-                waiting.push((incoming, until));
-            }
-        }
-        self.steps = waiting;
+        self.tell_steps(run, asked == 0);
         // What waits and changed nothing yet, and its tool cancelled.
         for (incoming, _) in self
             .picks
@@ -392,6 +384,82 @@ impl DevChannel {
                 );
             },
         );
+    }
+
+    /// Answers the steps asked for that have all run, `run` being the count of those run, and the
+    /// others too once game time ran again, `dropped`, which dropped them.
+    fn tell_steps(&mut self, run: u64, dropped: bool) {
+        for (incoming, until) in std::mem::take(&mut self.steps) {
+            if run >= until {
+                incoming.answer(Reply::Done);
+            } else if dropped {
+                incoming.answer(failed(
+                    "game time runs again: the steps not run yet were dropped",
+                ));
+            } else {
+                self.steps.push((incoming, until));
+            }
+        }
+    }
+
+    /// Lets go what the sessions that may no longer act, lowered by the person, detached or gone,
+    /// still do: the edits that wait are refused, the keys that they hold down come up, and the
+    /// steps that they asked for and that have not run are dropped, those of the others kept
+    /// (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`).
+    fn let_go(&mut self, host: &mut Host) {
+        let listener = &self.listener;
+        let acts = |session| {
+            listener
+                .level(session)
+                .is_some_and(|level| level >= Level::Act)
+        };
+        let refuse = |incoming: Incoming| {
+            let refused = not_allowed(incoming.request().asks(), incoming.level());
+            incoming.answer(Reply::from(refused));
+        };
+        // One that its tool cancelled is answered as such, by the tick.
+        for incoming in std::mem::take(&mut self.edits) {
+            if incoming.cancelled() || acts(incoming.session()) {
+                self.edits.push_back(incoming);
+            } else {
+                refuse(incoming);
+            }
+        }
+        let let_go: Vec<_> = self
+            .keys
+            .extract_if(.., |(session, _)| !acts(*session))
+            .collect();
+        for (_, key) in let_go {
+            // Another session may hold the same key.
+            if !self.keys.iter().any(|(_, held)| *held == key) {
+                host.input_mut().keys_mut().release(key);
+            }
+        }
+        if self
+            .steps
+            .iter()
+            .all(|(incoming, _)| acts(incoming.session()))
+        {
+            return;
+        }
+        // The steps run in the order that they were asked: each request's are the last `steps`
+        // before its count, and those after it come sooner by what it drops.
+        let run = host.context().time().game().steps();
+        let mut dropped = 0;
+        for (incoming, until) in std::mem::take(&mut self.steps) {
+            let until = until.saturating_sub(dropped);
+            let Request::Step { steps } = *incoming.request() else {
+                unreachable!("only steps wait for steps");
+            };
+            if until <= run || acts(incoming.session()) {
+                self.steps.push((incoming, until));
+            } else {
+                dropped += (until - run).min(u64::from(steps));
+                refuse(incoming);
+            }
+        }
+        let dropped = u32::try_from(dropped).unwrap_or(u32::MAX);
+        host.context_mut().drop_steps(dropped);
     }
 
     /// Shows the prompt and the mark on the presentation's interface, gives the listener the
@@ -793,7 +861,7 @@ impl DevChannel {
         reason = "what the requests reach: the host, the game's two halves, and the frame's views"
     )]
     fn reply(
-        &self,
+        &mut self,
         host: &mut Host,
         simulation: &mut dyn Simulation,
         presentation: &mut dyn Presentation,
@@ -815,11 +883,18 @@ impl DevChannel {
             }
             Request::Resume => {
                 ctx.resume();
+                // Told at once: paused again in this frame, game time counts the steps asked next
+                // from where it stands, before those that wait here.
+                let run = ctx.time().game().steps();
+                self.tell_steps(run, true);
                 Reply::Done
             }
             Request::Step { steps } => {
                 if !ctx.paused() {
                     return failed("game time runs: pause it first");
+                }
+                if ctx.steps_asked().checked_add(*steps).is_none() {
+                    return failed("more steps than game time counts are asked already");
                 }
                 ctx.ask_steps(*steps);
                 Reply::Done
@@ -891,8 +966,11 @@ impl DevChannel {
                     ));
                 };
                 let keys = host.input_mut().keys_mut();
+                let held = (incoming.session(), code);
+                self.keys.retain(|key| *key != held);
                 if matches!(request, Request::Press { .. }) {
                     keys.press(code);
+                    self.keys.push(held);
                 } else {
                     keys.release(code);
                 }
@@ -971,7 +1049,7 @@ impl DevChannel {
                 {
                     self.log(incoming, format_args!("{edited}"));
                 }
-                reply
+                passed(reply, incoming.level())
             }
             Request::Apply { commands } => {
                 let (applied, reply) =
@@ -990,19 +1068,14 @@ impl DevChannel {
     /// Says in the engine's log what the agent of `incoming` did, once it is done: a change to the
     /// world or an act on the interface, by what it reached and never by the values or the text
     /// that it gave, as the log is read by every agent. The log says less of the tool that drives
-    /// the program for the person, as an editor its played game: at the level `DEBUG`.
+    /// the program for the person, as an editor its played game ([`Incoming::for_the_person`]): at
+    /// the level `DEBUG`.
     fn log(&self, incoming: &Incoming, what: std::fmt::Arguments<'_>) {
         let agent = incoming.agent();
         let session = agent.session;
-        let for_the_person = agent.agent.name == agent.client.name
-            && !self
-                .listener
-                .attached()
-                .iter()
-                .any(|attached| attached.agent.session == session);
         // Escaped, as the channel logs them: what an agent says it is must not make lines of the log.
         let (agent, client) = (agent.agent.to_string(), agent.client.to_string());
-        if for_the_person {
+        if incoming.for_the_person() {
             tracing::debug!(?agent, session, "the tool that drives the program {what}");
         } else {
             tracing::info!(?agent, ?client, session, "an agent {what}");
@@ -1054,6 +1127,22 @@ impl DevChannel {
                 .map(|(name, _)| name)
                 .collect(),
         }
+    }
+}
+
+/// `reply`, an editor's, as an agent of `level` gets it: the token of the game that the editor
+/// plays becomes the pass that lets the agent in there at its level, so that the game gives it no
+/// more than the editor does. The agent learns nothing that would let it in as the editor.
+fn passed(reply: Reply, level: Level) -> Reply {
+    let Reply::Played { address, token } = reply else {
+        return reply;
+    };
+    match token.parse::<Token>() {
+        Ok(token) => Reply::Played {
+            address,
+            token: token.for_agent(level).to_string(),
+        },
+        Err(error) => failed(format!("the game's token does not read: {error}")),
     }
 }
 
@@ -2156,6 +2245,9 @@ mod tests {
     /// standard input, which `open` does for the whole process.
     struct Bench {
         channel: DevChannel,
+        /// The token that the run was started with.
+        token: Token,
+        /// The tool that drives the run for the person.
         tool: slime_channel::Client,
         host: Host,
     }
@@ -2183,13 +2275,44 @@ mod tests {
             )
             .expect("it listens");
             let named = slime_channel::Named::new("slime-app's tests", "");
-            let tool = slime_channel::Client::connect(listener.address(), &token, &named, &named)
+            let pass = token.for_the_person();
+            let tool = slime_channel::Client::connect(listener.address(), &pass, &named, &named)
                 .expect("connected");
             Self {
                 channel: DevChannel::listening_with(listener, "slime-app's tests".to_owned()),
+                token,
                 tool,
                 host: Host::new(&crate::AppConfig::default()),
             }
+        }
+
+        /// Connects an agent named `name`, which the token's pass lets in at `level`, and gives
+        /// its session.
+        fn agent(&self, name: &str, level: Level) -> (slime_channel::Client, u64) {
+            let named = slime_channel::Named::new(name, "1");
+            let pass = self.token.for_agent(level);
+            let address = self.channel.listener.address();
+            let client =
+                slime_channel::Client::connect(address, &pass, &named, &named).expect("connected");
+            let session = || {
+                let attached = self.channel.listener.attached();
+                let mut agents = attached.into_iter().map(|attached| attached.agent);
+                agents.next_back().filter(|agent| agent.agent.name == name)
+            };
+            self.until(|_| session().is_some());
+            (client, session().expect("attached").session)
+        }
+
+        /// Sends `request` from `client`, and runs the frame's start that takes it.
+        fn ask(
+            &mut self,
+            client: &slime_channel::Client,
+            request: &Request,
+            simulation: &mut dyn Simulation,
+        ) -> slime_channel::Pending {
+            let sent = client.send(request).expect("sent");
+            self.take(simulation, &mut ());
+            sent
         }
 
         /// Sends `interface/wait` with `params`, in JSON, at the core's level, as uwui's MCP
@@ -2243,7 +2366,7 @@ mod tests {
         fn until(&self, holds: impl Fn(&DevChannel) -> bool) {
             let until = Instant::now() + PATIENCE;
             while !holds(&self.channel) {
-                assert!(Instant::now() < until, "the cancel never came");
+                assert!(Instant::now() < until, "what the test waits for never came");
                 std::thread::sleep(Duration::from_millis(1));
             }
         }
@@ -2358,6 +2481,17 @@ mod tests {
                 Ok(())
             }
         }
+        // While one subscriber alone exists, tracing asks the thread that first reaches a line
+        // whether anyone reads it, and keeps the answer: a thread of another test, without one,
+        // would silence it.
+        static OTHER: std::sync::LazyLock<tracing::Dispatch> = std::sync::LazyLock::new(|| {
+            tracing::Dispatch::new(
+                tracing_subscriber::fmt()
+                    .with_writer(std::io::sink)
+                    .finish(),
+            )
+        });
+        std::sync::LazyLock::force(&OTHER);
         let lines = Lines::default();
         let writer = lines.clone();
         let subscriber = tracing_subscriber::fmt()
@@ -2898,6 +3032,293 @@ mod tests {
             assert!(Instant::now() < until, "the mark goes");
             bench.start(&mut Journal, &mut panel);
             std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// A simulation whose edits wait, and that plays a game whose token it gives.
+    struct Held(String);
+
+    impl Simulation for Held {
+        fn edits_wait(&self) -> bool {
+            true
+        }
+
+        fn edit(
+            &mut self,
+            _world: &mut World,
+            _edit: &Edit,
+            _author: &Author,
+            _page: Page,
+            _time_up: &mut dyn FnMut() -> bool,
+        ) -> Result<Reply, crate::AppError> {
+            Ok(Reply::Played {
+                address: "an address".to_owned(),
+                token: self.0.clone(),
+            })
+        }
+    }
+
+    /// An agent that the person lets look alone stops there: the keys that it holds come up, but
+    /// one that another agent holds too, the steps that it asked for and that have not run are
+    /// dropped, those of another agent kept, and its edit that waits is refused; so are the keys
+    /// of one that leaves.
+    #[test]
+    fn an_agent_lowered_or_gone_lets_go_what_it_still_does() {
+        let mut bench = Bench::new();
+        let held = &mut Held(String::new());
+        let (one, lowered) = bench.agent("one", Level::Act);
+        let (two, _) = bench.agent("two", Level::Act);
+        let press = |key: &str| Request::Press {
+            key: key.to_owned(),
+        };
+        for (client, key) in [(&one, "KeyW"), (&one, "KeyA"), (&two, "KeyA")] {
+            let sent = bench.ask(client, &press(key), held);
+            assert!(matches!(replied(sent), Ok(Reply::Done)));
+        }
+        let down = |bench: &mut Bench, key| bench.host.input_mut().keys_mut().held(key);
+        assert!(down(&mut bench, KeyCode::KeyW) && down(&mut bench, KeyCode::KeyA));
+        let paused = bench.ask(&two, &Request::Pause, held);
+        assert!(matches!(replied(paused), Ok(Reply::Done)));
+        let first = bench.ask(&two, &Request::Step { steps: 3 }, held);
+        let dropped = bench.ask(&one, &Request::Step { steps: 5 }, held);
+        let last = bench.ask(&two, &Request::Step { steps: 2 }, held);
+        let waits = bench.ask(&one, &Request::Edit { edit: Edit::Undo }, held);
+        let run = bench.host.context().time().game().steps();
+        let ends = |bench: &Bench| -> Vec<u64> {
+            let steps = bench.channel.steps.iter();
+            steps.map(|(_, until)| until - run).collect()
+        };
+        assert_eq!(ends(&bench), [3, 8, 10]);
+        assert_eq!(bench.channel.edits.len(), 1);
+
+        let listener = &bench.channel.listener;
+        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        bench.start(held, &mut ());
+        for refused_now in [dropped, waits] {
+            assert_eq!(refused(refused_now).0, Fault::NOT_ALLOWED);
+        }
+        assert_eq!(ends(&bench), [3, 5], "the others' steps are kept");
+        assert_eq!(bench.host.context().steps_asked(), 5);
+        assert!(!down(&mut bench, KeyCode::KeyW), "let go");
+        assert!(down(&mut bench, KeyCode::KeyA), "another agent holds it");
+        drop(two);
+        bench.until(|channel| channel.listener.attached().len() == 1);
+        bench.start(held, &mut ());
+        assert!(!down(&mut bench, KeyCode::KeyA), "it left");
+        assert_eq!(bench.host.context().steps_asked(), 0);
+        drop((first, last));
+    }
+
+    /// The steps of an agent that acts still are kept, whatever another one asked for
+    /// before them and dropped, every step that a count holds included.
+    #[test]
+    fn steps_kept_beside_a_request_of_every_step() {
+        let mut bench = Bench::new();
+        let held = &mut Held(String::new());
+        let (one, lowered) = bench.agent("one", Level::Act);
+        let (two, _) = bench.agent("two", Level::Act);
+        let paused = bench.ask(&two, &Request::Pause, held);
+        assert!(matches!(replied(paused), Ok(Reply::Done)));
+        let dropped = bench.ask(&one, &Request::Step { steps: u32::MAX }, held);
+        let kept = bench.ask(&two, &Request::Step { steps: 2 }, held);
+        let run = bench.host.context().time().game().steps();
+        let listener = &bench.channel.listener;
+        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        bench.start(held, &mut ());
+        assert_eq!(refused(dropped).0, Fault::NOT_ALLOWED);
+        assert_eq!(
+            bench.host.context().time().game().steps(),
+            run,
+            "no step ran"
+        );
+        // It still waits for its 2 steps, or was refused as it asked them.
+        let answered = kept.wait_for(Duration::from_millis(300));
+        assert!(
+            !matches!(answered, Ok((Reply::Done, _))),
+            "none of its 2 steps ran"
+        );
+    }
+
+    /// Sends `requests` from `client` together, and runs the frame's start that takes them all.
+    fn together(
+        bench: &mut Bench,
+        client: &slime_channel::Client,
+        requests: &[Request],
+        simulation: &mut dyn Simulation,
+    ) -> Vec<slime_channel::Pending> {
+        let sent = requests
+            .iter()
+            .map(|request| client.send(request).expect("sent"))
+            .collect();
+        // Read by the listener's thread meanwhile.
+        std::thread::sleep(Duration::from_millis(300));
+        bench.take(simulation, &mut ());
+        sent
+    }
+
+    /// An agent that leaves with steps not run, asked for after game time ran and
+    /// paused again in one frame, ends no game.
+    #[test]
+    fn an_agent_that_leaves_after_time_ran_and_paused_again() {
+        let mut bench = Bench::new();
+        let held = &mut Held(String::new());
+        let (one, _) = bench.agent("one", Level::Act);
+        let (two, _) = bench.agent("two", Level::Act);
+        let paused = bench.ask(&two, &Request::Pause, held);
+        assert!(matches!(replied(paused), Ok(Reply::Done)));
+        let first = bench.ask(&one, &Request::Step { steps: 600 }, held);
+        let asked = [
+            Request::Resume,
+            Request::Pause,
+            Request::Step { steps: 100 },
+        ];
+        let sent = together(&mut bench, &two, &asked, held);
+        assert_eq!(bench.host.context().steps_asked(), 100);
+        drop(two);
+        bench.until(|channel| channel.listener.attached().len() == 1);
+        bench.start(held, &mut ());
+        drop((first, sent));
+    }
+
+    /// The same, the first agent lowered: the second's steps, which it was not told dropped,
+    /// run before it is answered.
+    #[test]
+    fn steps_kept_after_time_ran_and_paused_again() {
+        let mut bench = Bench::new();
+        let held = &mut Held(String::new());
+        let (one, lowered) = bench.agent("one", Level::Act);
+        let (two, _) = bench.agent("two", Level::Act);
+        let paused = bench.ask(&two, &Request::Pause, held);
+        assert!(matches!(replied(paused), Ok(Reply::Done)));
+        let first = bench.ask(&one, &Request::Step { steps: 600 }, held);
+        let asked = [
+            Request::Resume,
+            Request::Pause,
+            Request::Step { steps: 100 },
+        ];
+        let mut sent = together(&mut bench, &two, &asked, held);
+        let listener = &bench.channel.listener;
+        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        bench.start(held, &mut ());
+        let asked = bench.host.context().steps_asked();
+        let waiting = bench.channel.steps.len();
+        let last = sent.pop().expect("the steps");
+        assert_eq!((waiting, asked), (1, 100), "its answer: {:?}", {
+            last.wait_for(Duration::from_millis(300))
+                .map(|(reply, _)| reply)
+        });
+        drop(first);
+    }
+
+    /// An agent lowered as part of its steps ran drops those left alone: the steps of
+    /// another, asked for after them, are kept whole.
+    #[test]
+    fn only_the_steps_left_of_an_agent_lowered_are_dropped() {
+        let mut bench = Bench::new();
+        let held = &mut Held(String::new());
+        let (one, lowered) = bench.agent("one", Level::Act);
+        let (two, _) = bench.agent("two", Level::Act);
+        let paused = bench.ask(&two, &Request::Pause, held);
+        assert!(matches!(replied(paused), Ok(Reply::Done)));
+        let first = bench.ask(&one, &Request::Step { steps: 600 }, held);
+        let kept = bench.ask(&two, &Request::Step { steps: 100 }, held);
+        bench.host.start(&mut ()).expect("started");
+        bench.host.frame(&mut (), Duration::from_millis(16));
+        let run = bench.host.context().time().game().steps();
+        assert!(run > 0 && run < 600, "part of them ran: {run}");
+        let listener = &bench.channel.listener;
+        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        bench.start(held, &mut ());
+        assert_eq!(refused(first).0, Fault::NOT_ALLOWED);
+        assert_eq!(bench.host.context().steps_asked(), 100);
+        let [(_, until)] = bench.channel.steps[..] else {
+            panic!("the other's alone");
+        };
+        assert_eq!(until - run, 100);
+        drop(kept);
+    }
+
+    /// A request whose steps all ran is done, though its agent is lowered before it is
+    /// told.
+    #[test]
+    fn steps_that_ran_are_done_though_their_agent_is_lowered() {
+        let mut bench = Bench::new();
+        let held = &mut Held(String::new());
+        let (one, lowered) = bench.agent("one", Level::Act);
+        let paused = bench.ask(&one, &Request::Pause, held);
+        assert!(matches!(replied(paused), Ok(Reply::Done)));
+        let ran = bench.ask(&one, &Request::Step { steps: 1 }, held);
+        bench.host.start(&mut ()).expect("started");
+        bench.host.frame(&mut (), Duration::from_millis(16));
+        let listener = &bench.channel.listener;
+        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        bench.start(held, &mut ());
+        assert!(matches!(replied(ran), Ok(Reply::Done)));
+    }
+
+    /// A key that an agent put down and let go is its no more: as the agent leaves, the
+    /// same key held by the person stays down.
+    #[test]
+    fn a_key_let_go_is_the_agent_s_no_more() {
+        let mut bench = Bench::new();
+        let held = &mut Held(String::new());
+        let (one, _) = bench.agent("one", Level::Act);
+        for request in [
+            Request::Press {
+                key: "KeyW".to_owned(),
+            },
+            Request::Release {
+                key: "KeyW".to_owned(),
+            },
+        ] {
+            let sent = bench.ask(&one, &request, held);
+            assert!(matches!(replied(sent), Ok(Reply::Done)));
+        }
+        assert!(bench.channel.keys.is_empty());
+        bench.host.input_mut().keys_mut().press(KeyCode::KeyW);
+        drop(one);
+        bench.until(|channel| channel.listener.attached().is_empty());
+        bench.start(held, &mut ());
+        assert!(
+            bench.host.input_mut().keys_mut().held(KeyCode::KeyW),
+            "the person's"
+        );
+    }
+
+    /// An edit that waits and that its tool cancelled is answered so, though its agent is lowered
+    /// before the frame that answers it.
+    #[test]
+    fn an_edit_cancelled_is_answered_so_though_its_agent_is_lowered() {
+        let mut bench = Bench::new();
+        let held = &mut Held(String::new());
+        let (one, lowered) = bench.agent("one", Level::Act);
+        let waits = bench.ask(&one, &Request::Edit { edit: Edit::Undo }, held);
+        waits.cancel();
+        bench.until(|channel| channel.edits[0].cancelled());
+        let listener = &bench.channel.listener;
+        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        bench.start(held, &mut ());
+        assert!(matches!(
+            replied(waits),
+            Err(slime_channel::ChannelError::Cancelled)
+        ));
+    }
+
+    /// The game that an editor plays lets an agent in at the level that it has in the editor: it
+    /// is given a pass, never the token, which would let it act there, or pass for the editor.
+    #[test]
+    fn an_agent_is_given_a_pass_into_the_played_game_at_its_own_level() {
+        let mut bench = Bench::new();
+        let played = Token::generate().expect("a token");
+        let held = &mut Held(played.to_string());
+        for level in [Level::Look, Level::Act, Level::Everything] {
+            let (client, _) = bench.agent("an agent", level);
+            let edit = Edit::Played;
+            let sent = bench.ask(&client, &Request::Edit { edit }, held);
+            let Ok(Reply::Played { token, .. }) = replied(sent) else {
+                panic!("the played game");
+            };
+            assert_eq!(token, played.for_agent(level).to_string());
         }
     }
 

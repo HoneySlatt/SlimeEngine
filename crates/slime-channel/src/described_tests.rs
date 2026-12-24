@@ -5,12 +5,18 @@
 //! share, are described whole in each one's file.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use schemars::{JsonSchema, schema_for};
-use uwui_agent::Value;
 use uwui_agent::description::{Description, Kind, WRITE_VARIABLE, check};
+use uwui_agent::{Fault, Value};
 
-use crate::{EDITING, Edit, Event, FAMILIES, PLAY, Reply, Request, WORLD};
+use crate::{
+    Client, Door, EDITING, Edit, Event, FAMILIES, Grants, Level, Listener, Named, PLAY, Reply,
+    Request, Token, WORLD,
+};
 
 fn schema<T: JsonSchema>() -> Value {
     schema_for!(T).to_value()
@@ -70,4 +76,149 @@ fn the_family_of_the_world_is_described() {
 #[test]
 fn the_family_of_editing_is_described() {
     held(EDITING);
+}
+
+/// Every request of the engine's families, with parameters that read, and the level that it asks.
+const ASKED: [(&str, &str, Level); 36] = [
+    ("play/state", "null", Level::Look),
+    ("play/capture", r#"{"view": ""}"#, Level::Look),
+    ("play/pick", r#"{"view": "", "x": 1, "y": 1}"#, Level::Look),
+    ("play/report", r#"{"name": "frame"}"#, Level::Look),
+    ("play/logs", r#"{"after": 0}"#, Level::Look),
+    ("play/pause", "null", Level::Act),
+    ("play/resume", "null", Level::Act),
+    ("play/step", r#"{"steps": 1}"#, Level::Act),
+    ("play/speed", r#"{"speed": 1.0}"#, Level::Act),
+    ("play/stop", "null", Level::Act),
+    ("play/press", r#"{"key": "KeyW"}"#, Level::Act),
+    ("play/release", r#"{"key": "KeyW"}"#, Level::Act),
+    (
+        "play/set_view_settings",
+        r#"{"view": "", "path": "exposure", "value": "1.0"}"#,
+        Level::Act,
+    ),
+    ("play/minimize", "null", Level::Everything),
+    ("play/save", r#"{"file": "a save"}"#, Level::Everything),
+    ("play/load", r#"{"file": "a save"}"#, Level::Everything),
+    ("world/entities", r#"{"filter": ""}"#, Level::Look),
+    ("world/entity", r#"{"entity": "hero"}"#, Level::Look),
+    (
+        "world/set_property",
+        r#"{"entity": "hero", "component": "Light", "path": "range", "value": "1.0"}"#,
+        Level::Act,
+    ),
+    ("world/apply", r#"{"commands": []}"#, Level::Act),
+    ("editing/history", "null", Level::Look),
+    ("editing/journal", "{}", Level::Look),
+    ("editing/operations", "null", Level::Look),
+    ("editing/played", "null", Level::Look),
+    (
+        "editing/step",
+        r#"{"label": "a step", "commands": []}"#,
+        Level::Act,
+    ),
+    ("editing/undo", "null", Level::Act),
+    ("editing/redo", "null", Level::Act),
+    ("editing/select", r#"{"selection": []}"#, Level::Act),
+    ("editing/write", "null", Level::Act),
+    (
+        "editing/run",
+        r#"{"name": "group", "arguments": []}"#,
+        Level::Act,
+    ),
+    (
+        "interface/elements",
+        r#"{"role": "", "name": ""}"#,
+        Level::Look,
+    ),
+    ("interface/element_at", r#"{"x": 1, "y": 1}"#, Level::Look),
+    (
+        "interface/capture_element",
+        r#"{"element": "a"}"#,
+        Level::Look,
+    ),
+    ("interface/style", r#"{"element": "a"}"#, Level::Look),
+    (
+        "interface/act",
+        r#"{"element": "a", "action": {"kind": "press"}}"#,
+        Level::Act,
+    ),
+    (
+        "interface/act",
+        r#"{"element": "", "action": {"kind": "command", "name": "undo"}}"#,
+        Level::Everything,
+    ),
+];
+
+/// Each request that the families describe reaches the program from a session whose level holds
+/// the one that it asks, and is refused, the program seeing nothing of it, from one below: a
+/// request added without its line above fails here.
+#[test]
+fn every_request_is_refused_below_the_level_that_it_asks() {
+    for family in [PLAY, WORLD, EDITING] {
+        let family = described(family);
+        for line in family.lines() {
+            let mut words = line.split(' ');
+            if let (Some("request"), Some(method)) = (words.next(), words.next()) {
+                assert!(
+                    ASKED.iter().any(|(asked, ..)| *asked == method),
+                    "{method} has no level here"
+                );
+            }
+        }
+    }
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::closed(),
+        Grants::for_the_run(),
+        "levels",
+        || {},
+    )
+    .expect("it listens");
+    let address = listener.address().clone();
+    let done = Arc::new(AtomicBool::new(false));
+    let program = std::thread::spawn({
+        let done = Arc::clone(&done);
+        move || {
+            let mut served = Vec::new();
+            while !done.load(Ordering::Relaxed) {
+                match listener.next() {
+                    Some(incoming) => {
+                        served.push((incoming.level(), incoming.request().asks()));
+                        incoming.answer(Reply::Done);
+                    }
+                    None => std::thread::sleep(Duration::from_millis(1)),
+                }
+            }
+            served
+        }
+    });
+    let named = Named::new("levels", "1");
+    let mut expected = Vec::new();
+    for level in [Level::Look, Level::Act, Level::Everything] {
+        let tool = Client::connect(&address, &token.for_agent(level), &named, &named)
+            .expect("the pass lets it in");
+        for (method, params, asks) in ASKED {
+            let params = params.parse().expect("JSON");
+            let (outcome, _) = tool
+                .send_call(method, params)
+                .expect("sent")
+                .wait_outcome()
+                .expect("answered");
+            if asks <= level {
+                assert!(outcome.is_ok(), "{method} at {level}: {outcome:?}");
+                expected.push((level, asks));
+            } else {
+                let fault = outcome.expect_err(method);
+                assert_eq!(fault.code, Fault::NOT_ALLOWED, "{method} at {level}");
+                assert!(
+                    fault.message.contains(&asks.to_string()),
+                    "{method} at {level}: {fault:?}"
+                );
+            }
+        }
+    }
+    done.store(true, Ordering::Relaxed);
+    assert_eq!(program.join().expect("the program ends"), expected);
 }

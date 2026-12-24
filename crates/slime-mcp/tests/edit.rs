@@ -592,6 +592,12 @@ fn main() {
         }),
     );
     assert!(lamp(&mut session, "lamp 3").contains("z = 9.0"));
+    // The game's log names the agent for what it set, and nobody for the editor's step, which the
+    // editor makes for the person, by the pass for it.
+    let (said, _) = session.tool("read_logs", json!({}));
+    let logged = |what: &str| said.iter().any(|page| page.contains(what));
+    assert!(logged("an agent set `translation.z`"), "{said:?}");
+    assert!(!logged("an agent applied"), "{said:?}");
     // An agent's calls go side by side: a read asked while a step of many frames runs is answered
     // first (`docs/adr/0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md`).
     session.tool("pause", json!({}));

@@ -7,10 +7,43 @@
 //! that gives the carrier's token, or a grant that the person gave, is welcomed; one of an agent
 //! that the person refused in this run is refused; any other waits while the program asks the
 //! person, if it asks at all, and is refused if it does not.
+//!
+//! Once in, a session has a [`Level`], which each request asks one of
+//! (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`).
 
 use std::collections::BTreeSet;
+use std::fmt;
 
 use crate::session::{Hello, Named};
+
+/// What a session may ask of a program, each level holding those before it: every request of every
+/// family asks one, and the program refuses one past its session's
+/// ([`Fault::NOT_ALLOWED`](crate::Fault::NOT_ALLOWED)).
+///
+/// Levels rather than rights by family: an agent that may use the interface does there whatever
+/// its menus do, so that a right refused elsewhere would keep it from nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum Level {
+    /// It reads, and changes nothing.
+    Look,
+    /// It does what a person could do in the program's window.
+    Act,
+    /// It asks what the person lends to no agent too: a command by any name, a run saved or loaded
+    /// at any path, the window that shows the mark minimized. The tool that started the program has
+    /// it.
+    Everything,
+}
+
+impl fmt::Display for Level {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Look => "look",
+            Self::Act => "act",
+            Self::Everything => "everything",
+        })
+    }
+}
 
 /// Who did something to a program: the person at it, or an agent through a session.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +97,12 @@ pub enum Decision {
     Detach(u64),
     /// *Forget this agent*: let go, and its grant forgotten.
     Forget(u64),
+    /// It looks alone from now on ([`Level::Look`]), for the rest of the run, and with it the
+    /// other sessions of that agent and client.
+    LookOnly(u64),
+    /// It acts from now on ([`Level::Act`]), or has again the level that let it in, if wider: that
+    /// session alone.
+    LetAct(u64),
 }
 
 /// What a hello's secret proves, as its carrier compares it with its token and its grants
@@ -71,7 +110,7 @@ pub enum Decision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Proof {
-    /// The token of the tool that started the program.
+    /// The token of the tool that started the program, or a pass that its carrier draws from it.
     Token,
     /// A grant that the person gave the agent by *Always allow this agent*.
     Grant,
@@ -83,7 +122,8 @@ pub enum Proof {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Admission {
-    /// Welcomed at once: the hello gave the carrier's token, or a grant of the person's.
+    /// Welcomed at once: the hello gave the carrier's token, a pass drawn from it, or a grant of the
+    /// person's.
     Welcome,
     /// The person is asked; the hello waits for the answer.
     Ask,
@@ -91,8 +131,8 @@ pub enum Admission {
     Refuse(String),
 }
 
-/// What a program decides of each hello: whether it asks the person, and the agents that the
-/// person refused in this run.
+/// What a program decides of each hello: whether it asks the person, the agents that the person
+/// refused in this run, and those that it lets look alone.
 ///
 /// It holds no secret: its carrier compares the hello's with its token and its grants, in a time
 /// that does not depend on where they differ, and gives [`Door::admit`] what it proves
@@ -104,6 +144,9 @@ pub struct Door {
     /// The agents refused for the run, each by its name and its client's, their versions aside,
     /// so that a version given anew asks nothing again.
     refused: BTreeSet<(String, String)>,
+    /// The agents that the person lets look alone for the run, named as those refused: one that
+    /// comes back, as a tool does by its token, acts no more than it did.
+    looking: BTreeSet<(String, String)>,
 }
 
 impl Door {
@@ -113,6 +156,7 @@ impl Door {
         Self {
             asks: false,
             refused: BTreeSet::new(),
+            looking: BTreeSet::new(),
         }
     }
 
@@ -122,6 +166,7 @@ impl Door {
         Self {
             asks: true,
             refused: BTreeSet::new(),
+            looking: BTreeSet::new(),
         }
     }
 
@@ -170,5 +215,22 @@ impl Door {
     pub(crate) fn refuse(&mut self, agent: &Named, client: &Named) {
         self.refused
             .insert((agent.name.clone(), client.name.clone()));
+    }
+
+    /// Whether the person lets `agent`, carried by `client`, look alone in this run
+    /// ([`Decision::LookOnly`]): whatever lets its session in, its carrier lets it do no more.
+    pub fn looks_only(&self, agent: &Named, client: &Named) -> bool {
+        self.looking
+            .contains(&(agent.name.clone(), client.name.clone()))
+    }
+
+    /// The person lets `agent`, carried by `client`, look alone from now on, or no longer.
+    pub fn set_looks_only(&mut self, agent: &Named, client: &Named, looks: bool) {
+        let names = (agent.name.clone(), client.name.clone());
+        if looks {
+            self.looking.insert(names);
+        } else {
+            self.looking.remove(&names);
+        }
     }
 }
