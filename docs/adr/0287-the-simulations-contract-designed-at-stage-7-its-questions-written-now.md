@@ -1,6 +1,7 @@
 # 0287. The simulation's contract designed at Stage 7, its questions written now
 
-- Status: Accepted
+- Status: Superseded by
+  [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)
 - Date: 2026-11-16
 
 ## Context

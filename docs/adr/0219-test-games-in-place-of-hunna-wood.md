@@ -4,7 +4,8 @@
   models' provenance), [0067](0067-hunna-wood-replaces-nightwatch.md) (*Hunna Wood* no longer the
   sample), [0207](0207-what-slimeengine-is-to-become.md) (the first game sold) and
   [0214](0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md) (the examples and templates
-  under MIT-0) and the roadmap's principle 4 (several test games, not one game)
+  under MIT-0) and the roadmap's principle 4 (several test games, not one game); superseded in part by
+  [0346](0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md) (the test games, and the first game sold)
 - Date: 2026-11-07
 
 ## Context
