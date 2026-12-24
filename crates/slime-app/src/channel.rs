@@ -2345,16 +2345,11 @@ mod tests {
         use uwui::action::{ActionKind, Origin};
 
         let (mut bench, mut panel) = (Bench::new(), Panel::new());
-        let params = r#"{"element": "main/open", "action": "press"}"#;
+        let params = r#"{"element": "main/open", "action": {"kind": "press"}}"#;
         let params = params.parse().expect("JSON");
         let pressed = bench.tool.send_call("interface/act", params).expect("sent");
         bench.take(&mut (), &mut panel);
-        assert_eq!(
-            replied(pressed).expect("done"),
-            Reply::Interface {
-                reply: interface::Reply::Done
-            }
-        );
+        assert_eq!(replied(pressed).expect("done"), Reply::Done);
         let actions = panel.ui.take_actions();
         let action = actions
             .iter()
