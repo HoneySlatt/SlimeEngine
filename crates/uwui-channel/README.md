@@ -113,6 +113,9 @@ elsewhere, a program does not listen and a tool connects to none.
   (`Listener::round`) and answers them (`Incoming::answer`) without waiting on a connection, nor on
   a lock that a connection's thread holds while it does. A client has a thread that reads the
   answers and events, and is used from any thread.
+- **The end.** A listener dropped waits for the answers left to be written, for a bounded time
+  that every connection shares: a tool that asks a program to stop reads its answer, and one that
+  reads nothing hardly holds up the end (`Listener::open`'s rustdoc).
 - **Finding programs.** `find` lists the programs of the user's that listen, removing on Linux and
   macOS the sockets left behind.
 

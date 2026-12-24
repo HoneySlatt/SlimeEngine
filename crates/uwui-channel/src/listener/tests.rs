@@ -2866,3 +2866,40 @@ fn a_closed_door_refuses_a_grant_as_listening_to_no_one() {
         refused.err()
     );
 }
+
+/// A program that answers, then ends at once, as one asked to stop does: its answer left before.
+#[test]
+fn a_listener_dropped_waits_for_its_last_answers_to_be_written() {
+    let (listener, token) = opened();
+    let client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("accepted");
+    let pending = client.send(&Request::Pause).expect("sent");
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    taken(&listener).answer_with(Reply::Done, blocking());
+    drop(listener);
+    assert_eq!(connection.unwritten.load(Ordering::Relaxed), 0);
+    let (reply, bytes) = pending.wait_for(Duration::from_secs(10)).expect("answered");
+    assert_eq!(reply, Reply::Done);
+    assert_eq!(bytes.len(), blocking().len());
+}
+
+/// Tools that read nothing hold up a program's end for one bounded wait, however many they are.
+#[test]
+fn a_listener_dropped_leaves_tools_that_read_nothing() {
+    let (listener, token) = opened();
+    let payload = blocking();
+    let deaf: Vec<Stream> = (0..8)
+        .map(|_| {
+            let mut stream = deaf(&listener, &token);
+            stream.write_all(&state_line(1)).expect("sent");
+            taken(&listener).answer_with(Reply::Done, Arc::clone(&payload));
+            stream
+        })
+        .collect();
+    let before = Instant::now();
+    drop(listener);
+    let took = before.elapsed();
+    assert!(took >= LAST_ANSWERS, "it waited: {took:?}");
+    assert!(took < LAST_ANSWERS * 8, "one wait for them all: {took:?}");
+    drop(deaf);
+}

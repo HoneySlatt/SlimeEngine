@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -48,6 +48,10 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// How long a listener dropped waits for its own pipe to take the connection that ends its thread
 /// of accepts, while every instance is taken.
 const WAKE_TIMEOUT: Duration = Duration::from_secs(1);
+/// How long a listener dropped waits, for every connection together, for the answers left to be
+/// written: far more than a tool that reads needs on a loaded machine, and little for a person who
+/// closes a program whose tool reads no more.
+const LAST_ANSWERS: Duration = Duration::from_millis(500);
 /// What a request that reaches no program is answered.
 const STOPPED: &str = "the program has stopped";
 
@@ -309,7 +313,9 @@ impl<F: Families> Listener<F> {
     /// up, and when a subscription starts: a program that waits for something to do runs a frame
     /// then, which takes the request or publishes the subscription's first value.
     ///
-    /// Dropped, it removes its socket and its lock; its pipe goes with its instances.
+    /// Dropped, it removes its socket and its lock; its pipe goes with its instances. It first waits
+    /// for the answers left to be written, half a second at most, for every connection together: a
+    /// program asked to stop answers before it ends.
     ///
     /// # Errors
     ///
@@ -940,7 +946,9 @@ impl<F: Families> Shared<F> {
 impl<F: Families> Drop for Listener<F> {
     /// Answers every request that the program did not take that it has stopped, and every one that
     /// comes on a connection welcomed; ends the thread that accepts the connections, through a
-    /// connection of its own, then removes the socket's name.
+    /// connection of its own, then removes the socket's name. Waits for the answers left to be
+    /// written, [`LAST_ANSWERS`] at most: the program may end as this returns, and its writers
+    /// with it.
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.closing.store(true, Ordering::Relaxed);
@@ -950,7 +958,9 @@ impl<F: Families> Drop for Listener<F> {
         for asked in locked(&self.shared.asks).drain(..) {
             asked.connection.shutdown();
         }
-        for connection in locked(&self.shared.connections).iter() {
+        // Copied out of the lock, which a connection that ends takes.
+        let connections = locked(&self.shared.connections).clone();
+        for connection in &connections {
             let mut state = locked(&connection.state);
             while let Some((id, _)) = state.inbox.pop_front() {
                 post(
@@ -959,6 +969,21 @@ impl<F: Families> Drop for Listener<F> {
                     &mut state,
                     Outgoing::answer(id, Err(stopped()), Arc::default()),
                 );
+            }
+        }
+        let until = Instant::now() + LAST_ANSWERS;
+        for connection in &connections {
+            let mut state = locked(&connection.state);
+            while !state.closed && connection.unwritten.load(Ordering::Relaxed) > 0 {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                state = connection
+                    .changed
+                    .wait_timeout(state, left)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
             }
         }
     }
