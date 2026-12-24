@@ -52,12 +52,14 @@ pub enum ImageKind {
 }
 
 impl ImageKind {
-    /// The kind of the file of this extension, without regard to case.
-    pub fn from_extension(extension: &str) -> Option<Self> {
-        match extension.to_ascii_lowercase().as_str() {
-            "png" => Some(Self::Png),
-            "jpg" | "jpeg" => Some(Self::Jpeg),
-            _ => None,
+    /// Every kind: the cooker has an importer for each.
+    pub(crate) const ALL: [Self; 2] = [Self::Png, Self::Jpeg];
+
+    /// The extensions of the files of this kind.
+    pub fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Png => &["png"],
+            Self::Jpeg => &["jpg", "jpeg"],
         }
     }
 }
@@ -320,7 +322,5 @@ mod tests {
                 Err(ImageError::Decode(_))
             ));
         }
-        assert_eq!(ImageKind::from_extension("JPEG"), Some(ImageKind::Jpeg));
-        assert_eq!(ImageKind::from_extension("glb"), None);
     }
 }

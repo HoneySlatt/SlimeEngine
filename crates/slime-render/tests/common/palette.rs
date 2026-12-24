@@ -95,14 +95,14 @@ pub fn palette(name: &str, width: u32) -> (PathBuf, AssetId) {
         };
         assets.push((
             id(texture, index),
-            AssetKind::Texture,
+            AssetKind::TEXTURE,
             format!("{index}.ktx2"),
             cooked.to_ktx2(),
             vec![],
         ));
         assets.push((
             id(material, index),
-            AssetKind::Material,
+            AssetKind::MATERIAL,
             format!("{index}.material"),
             cooked_material.to_bytes(),
             vec![id(texture, index)],
@@ -123,7 +123,7 @@ pub fn palette(name: &str, width: u32) -> (PathBuf, AssetId) {
         };
         assets.push((
             id(mesh, index),
-            AssetKind::Mesh,
+            AssetKind::MESH,
             format!("{index}.mesh"),
             cooked.to_bytes(),
             vec![id(material, index % 3)],
@@ -144,7 +144,7 @@ pub fn palette(name: &str, width: u32) -> (PathBuf, AssetId) {
     };
     assets.push((
         id(scene, 0),
-        AssetKind::Scene,
+        AssetKind::SCENE,
         "palette.scene".to_owned(),
         cooked.to_bytes(),
         (0..6).map(|index| id(mesh, index)).collect(),

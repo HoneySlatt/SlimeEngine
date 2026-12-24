@@ -897,7 +897,7 @@ pub(crate) mod cooked {
             }
             let entry = manifest.get(id).expect("listed");
             size += entry.size;
-            if entry.kind == AssetKind::Texture {
+            if entry.kind == AssetKind::TEXTURE {
                 let texture = assets.texture(id).expect("the texture is cooked");
                 texture_bytes += texture.levels.iter().map(|l| l.len() as u64).sum::<u64>();
             }

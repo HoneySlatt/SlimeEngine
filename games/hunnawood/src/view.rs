@@ -123,7 +123,7 @@ impl Glowing {
         let found = assets
             .manifest()
             .iter()
-            .filter(|(_, entry)| entry.kind == AssetKind::Material)
+            .filter(|(_, entry)| entry.kind == AssetKind::MATERIAL)
             .find_map(|(id, _)| {
                 let material = assets.material(id).ok()?;
                 (material.name == name).then_some(Self {

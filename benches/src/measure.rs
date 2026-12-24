@@ -180,7 +180,7 @@ pub fn meshes_of(assets: &CookedAssets) -> Vec<AssetId> {
     assets
         .manifest()
         .iter()
-        .filter(|(_, entry)| entry.kind == AssetKind::Mesh)
+        .filter(|(_, entry)| entry.kind == AssetKind::MESH)
         .map(|(id, _)| id)
         .collect()
 }

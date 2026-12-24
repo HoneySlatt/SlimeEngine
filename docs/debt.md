@@ -1225,12 +1225,15 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   Its 60 operations are strings (`crates/slime-editor/src/operation.rs`), matched in six places.
   A name that `Session` cannot answer ends on `unreachable!` at run time (`session.rs`); the test that runs every operation covers those of the selection and the window.
   Followed at [M6d.9b](stage-6d.md#m6d9b--actions-declared-once), which declares every operation and runs it through the declaration ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)): its operations held by one Rust enum, matched whole, leave no name without its request.
-- **An asset kind is added in five crates.**
-  `AssetKind` (`crates/slime-assets/src/manifest.rs`), `SOURCE_EXTENSIONS` (`crates/slime-cook/src/scan.rs`) and about twenty matches in `slime-cook`'s `cook.rs` name every kind; no kind has an importer of its own.
-  Three lists of `cook.rs` name the kinds' extensions by hand, `SOURCE_EXTENSIONS`, the constants of each kind and the list of those that glTF's importer skips, and no test ties them: a kind missing from the last goes to glTF's importer.
-  A new kind makes an older runtime refuse the manifest as damaged, not as of another version (`Manifest::from_bytes`).
-  Audio's import, at Stage 7, is the second user that asks for one.
-  Followed at [M7.1](stage-7.md#m71--an-asset-kind-in-one-place).
+- **A game's own kinds of assets need a cooking program of their own** ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
+  The program `slime-cook` and the editor, which cooks its data when it is missing (`crates/slime-editor/src/session.rs`), run the engine's importers alone.
+  A game that adds an importer calls `slime_cook::Cooker` from a program of its own, and cooks before it opens its editor.
+  Of its own cook, the editor tells the error alone, neither the warnings nor the files that no importer reads.
+  No game has a kind of its own yet; followed by the first milestone that gives one to a game or to an official module.
+- **An importer from outside the engine's crates derives by itself the IDs of the several assets that it makes of one source** ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
+  `slime_cook::ids::sub_asset_ids` derives those of what a glTF file holds, for the four kinds of `SubAssetKind`; an ID derived once can never change, so the rule for other kinds waits for the first importer that needs it.
+  Until then such an importer writes the IDs in its source, or derives them; a cook refuses two assets under one ID, and does not see an ID that changes from one cook to the next.
+  Followed with the item above.
 - **Four files hold more than 3,000 lines, 47 more than 1,000.**
   The editor's `window.rs` (5,674), the renderer's `renderer.rs` (5,213, `Renderer::prepare` 635 of them), uwui's `tree.rs` (3,167) and the world's `document.rs` (3,110).
   A change and its review cost more there, and two changes at once meet.

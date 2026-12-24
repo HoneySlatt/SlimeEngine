@@ -1,9 +1,11 @@
 //! Why cooked data cannot be read.
 
+use std::borrow::Cow;
 use std::io;
 use std::path::PathBuf;
 
 use crate::AssetId;
+use crate::kind::AssetKind;
 
 /// Why a cooked file cannot be read: it is not what it claims to be, or another version of the
 /// cooker wrote it.
@@ -14,7 +16,7 @@ pub enum CookedError {
     #[error("the {what} is not one the cooker writes: {reason}")]
     Malformed {
         /// What the file was read as: `texture`, `manifest`.
-        what: &'static str,
+        what: Cow<'static, str>,
         /// What is wrong.
         reason: String,
     },
@@ -26,7 +28,7 @@ pub enum CookedError {
     )]
     Version {
         /// What the file was read as.
-        what: &'static str,
+        what: Cow<'static, str>,
         /// The version the file holds.
         found: u32,
         /// The version this engine reads.
@@ -62,14 +64,15 @@ pub enum LoadError {
         /// The directory of cooked data.
         directory: PathBuf,
     },
-    /// The asset of this ID is of another kind than asked.
-    #[error("the asset {id} is a {found}, not a {expected}")]
+    /// The asset of this ID is of another kind than asked, one that the program may not know: made by
+    /// another version of the engine, or by a crate that the program does not hold.
+    #[error("the asset {id} is of the kind `{found}`, not `{expected}`")]
     WrongKind {
         /// The ID asked for.
         id: AssetId,
         /// Its kind, as the manifest says.
-        found: &'static str,
+        found: AssetKind,
         /// The kind asked for.
-        expected: &'static str,
+        expected: AssetKind,
     },
 }

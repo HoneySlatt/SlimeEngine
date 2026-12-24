@@ -23,8 +23,8 @@ commands:
   scan <directory>...       gives an ID to each source file without one, in a metadata file
                             written beside it, and reports what is wrong with the metadata files
   check <directory>...      writes nothing; fails if a source file has no metadata file, if a
-                            metadata file has no source file beside it, or if two metadata files
-                            hold the same ID
+                            metadata file has no source file beside it, or one that no importer
+                            reads, or if two metadata files hold the same ID
   cook <sources> <output>   scans the sources, then cooks them into the output directory, which
                             it creates, with its manifest; what was cooked before is not cooked
                             again

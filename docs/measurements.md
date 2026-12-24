@@ -6071,3 +6071,46 @@ On GitHub's hosted runners, on 2026-12-24, on `9ec445f3`, the code of this miles
 `compositors (x11)` passed the limit of 20 minutes, as other jobs of the series did on days of slow
 runners; it runs uwui's host, which this milestone does not touch. No other job passed it. `macos`
 had found no machine when these were read.
+
+## M7.1, an asset kind in one place
+
+The cook of *Hunna Wood*'s zone, 172 assets, by the cooker of before the milestone (`99ff3124`) and
+by the new one, on 2026-12-24, on the Ryzen 7 7800X3D. Other programs used 6 to 10 of the
+machine's 16 threads meanwhile: **the times are disturbed**, and only the processor's work compares.
+`perf stat` counts it, as the instructions that the cooker runs; the same cook gives the same count
+to 0.01 % whatever else runs.
+
+| What | Before | After |
+|---|---|---|
+| from nothing, instructions | 3,616.8 billion | 3,616.8 billion |
+| from nothing, processor time, median of 2 | 339.2 s | 339.8 s |
+| from nothing, time, 2 runs, disturbed | 43.5 and 63.2 s | 46.7 and 55.9 s |
+| nothing to cook, instructions | 460.9 million | 462.7 million |
+| nothing to cook, time, median of 10, disturbed | 0.12 s | 0.14 s |
+
+With nothing to cook, the new cooker first took 476.3 million, 3 % more, all of it in reading the
+meshes, whose reader the compiler no longer inlined. Its errors are now made out of line
+(`Reader::malformed`). A game loads its meshes through the same reader; no game was measured.
+
+### CI's jobs
+
+On GitHub's hosted runners, on 2026-12-24, on `96a5f864`, the code of this milestone: CI's run
+51637535640.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 11 min 39 s |
+| `check (headless)` | 12 min 34 s |
+| `check (windowed)` | 12 min 28 s |
+| `check (game)` | 14 min 41 s |
+| `check (gles)` | 3 min 26 s |
+| `windows (tests)` | 17 min 11 s |
+| `windows (render)` | 6 min 38 s |
+| `windows (game)` | 5 min 52 s |
+| `windows (host)` | 10 min 8 s |
+| `windows (times)` | 4 min 50 s |
+| `windows-release` | 15 min 15 s |
+| `macos` | 5 min 25 s |
+
+Every job stays within its limit of 20 minutes. Compositors did not run: the milestone changes none of
+the files that start it.
