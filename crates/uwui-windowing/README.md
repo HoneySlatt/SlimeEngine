@@ -177,8 +177,9 @@ onto it.
   one window, with AppKit's own title bar, at its display's scale; the layer's wait is AppKit's own
   run, `NSApplication`'s, and an observer of the main run loop turns the host as the loop is about
   to wait, within AppKit's loops of a resize or a menu too; a wake and the deadline come to that
-  loop. What the host asks of AppKit that may call the layer back, a window shown, brought to the
-  front or closed, is done once its turn is off the stack. Its frames follow the display's link of
+  loop. What the host asks of AppKit that may call the layer back, a window shown or brought to the
+  front, is done once its turn is off the stack; a window closed goes once no loop of AppKit's own
+  runs either, and the person holds no button of the mouse's. Its frames follow the display's link of
   the view, paused while no image waits for it, made again as the window shows. A window's size is
   drawn within its change: each size turns the host at once, its image presented within the same
   Core Animation transaction as the window's new edge, and so is the first image, before the

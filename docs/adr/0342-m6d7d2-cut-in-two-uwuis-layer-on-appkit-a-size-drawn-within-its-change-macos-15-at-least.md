@@ -12,8 +12,9 @@ the other systems ([ADR-0270](0270-uwuis-desktop-host-on-a-windowing-layer-of-it
 The project has no Mac: GitHub's hosted ones alone run the code. Its design surveyed what other
 layers do there, then tried AppKit on hosted machines of macOS 15 and 26, on 2026-12-24:
 
-- AppKit holds the main thread in loops of its own while the person resizes a window or drags its
-  title. Its own run, `NSApplication`'s, for the whole run, is what macOS 27 is reported to ask for
+- AppKit holds the main thread in loops of its own while the person resizes a window, and may while
+  they drag its title, unless macOS moves the window by itself. Its own run, `NSApplication`'s, for
+  the whole run, is what macOS 27 is reported to ask for
   ([emacs-mac's 157](https://github.com/jdtsmith/emacs-mac/pull/157)); a posted event ends it.
 - The view's display link ticks at the display's rate, during a resize too, and wakes nothing while
   paused. It asks for macOS 14.
@@ -59,15 +60,16 @@ what an older system lacks. The job stays one, the same crates' tests and the wi
   size. A turn never nests.
 - *What the host asks of AppKit* that may call the layer back or run a loop, a window shown or
   brought to the front, is done from a source of the run loop once the turn is off the stack. A
-  window that the host closes goes once no loop of AppKit's own runs on it and the person does not
-  drag it: macOS moves a window by itself, and one closed meanwhile, tried on macOS 15, left the
-  application without any event of the mouse.
+  window that the host closes goes once no loop of AppKit's own runs on it and the person holds no
+  button of the mouse's: macOS moves a window by itself, and one closed meanwhile, tried on macOS
+  15, left the application without any event of the mouse. A press elsewhere holds it back too, its
+  last image shown until the release.
 - *A panic* in a call of AppKit's is held, the run ended, and the panic resumed after it.
 - *Ending* stops AppKit's run and posts an event, and lets go of the button that holds a resize
   or a drag.
 
-**A window's size is drawn within its change.** From a change's first notice to its end, a live
-resize's or the first refresh of the display without a new size, the view's own Metal layer presents
+**A window's size is drawn within its change.** From a change's first notice to its end, the
+first refresh of the display without a new size, once the person let go of the border, the view's own Metal layer presents
 within Core Animation's transactions, every image of the change, the refreshes' too; each size turns
 the host at once; one more image follows the end. The window's first image is drawn the same way,
 before the window shows. uwui's surfaces keep three images to draw into, and wgpu waits for one

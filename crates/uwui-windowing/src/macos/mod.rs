@@ -8,7 +8,8 @@
 //!   by a window's new size. A turn never nests: what comes during one waits for the next.
 //! - *What the host asks of AppKit* that may call the layer back, or run a loop of its own, a window
 //!   shown or brought to the front, is done once its turn is off the stack; a window let go of
-//!   closes once no loop of AppKit's own runs on it either, and the person does not drag it.
+//!   closes once no loop of AppKit's own runs on it either, and the person, who may drag it, let
+//!   go of the mouse's button.
 //! - *The windows* (`window`): a window of AppKit's with its own title bar, whose view the host
 //!   draws into through a Metal layer; its size drawn within its change; its frames' signal, the
 //!   display's link, paused while no image waits for it; the mouse; its closing told to the host
@@ -67,8 +68,8 @@ use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, WindowId};
 
-/// How long a window that the host let go of waits before its close is tried again, while the person
-/// holds it by the mouse, whose release macOS may not tell.
+/// How long the windows that the host let go of wait before their close is tried again, while the
+/// person holds the mouse's button, whose release macOS may not tell.
 const HELD_AGAIN: Duration = Duration::from_millis(50);
 
 /// What belongs to the run, not to one window.
@@ -95,7 +96,7 @@ struct Run {
     /// What the host asked of the front, by window, done once its turn is off the stack.
     activations: RefCell<Vec<(WindowId, Activation)>>,
     /// The windows that the host let go of, which close once no loop of AppKit's own may run on them
-    /// and the person holds none by the mouse: alive until then, their views with them.
+    /// and the person holds no button of the mouse's: alive until then, their views with them.
     closing: RefCell<Vec<Rc<Window>>>,
     deadline: Cell<Option<Instant>>,
     /// The host, lent by the layer's wait while it lasts.
@@ -307,7 +308,8 @@ impl Run {
             return;
         }
         for window in self.windows() {
-            if window.to_show() {
+            // One shown may turn the host, which may let go of another.
+            if self.window(window.id).is_some() && window.to_show() {
                 window.show();
             }
         }
@@ -317,21 +319,20 @@ impl Run {
         }
     }
 
-    /// Closes the windows that the host let go of, but one that the person holds, tried again until
-    /// they let go: called in the loop's default mode alone, which no loop of AppKit's own on a
-    /// window runs in, and never within a turn.
+    /// Closes the windows that the host let go of: called in the loop's default mode alone, which no
+    /// loop of AppKit's own on a window runs in, and never within a turn. Tried again while the
+    /// person holds the mouse's button, wherever: they may drag one of these windows, which macOS
+    /// moves by itself, and which gone meanwhile would leave the application without any event of
+    /// the mouse. Nothing tells which window is dragged, and the pointer may lie outside it.
     fn close_windows(&self) {
-        if self.turning.get() {
+        if self.turning.get() || self.closing.borrow().is_empty() {
             return;
         }
-        let closing = std::mem::take(&mut *self.closing.borrow_mut());
-        let (held, closing): (Vec<_>, Vec<_>) =
-            closing.into_iter().partition(|window| window.held());
-        if !held.is_empty() {
-            self.closing.borrow_mut().extend(held);
+        if primary_held() {
             self.on_loop(|run_loop| run_loop.close(HELD_AGAIN));
+            return;
         }
-        for window in closing {
+        for window in self.closing.take() {
             close(&window.ns);
         }
     }
@@ -403,15 +404,16 @@ impl Run {
     }
 
     /// Ends the run: AppKit's returns once its current event is done, one posted here where none
-    /// is; the person's resize or drag of a window, which holds the thread until the button is let
-    /// go of, by its release.
+    /// is; the person's resize of a window, or drag, which may hold the thread until the button is
+    /// let go of, by its release.
     fn end(&self) {
         if self.ended.replace(true) {
             return;
         }
         self.app.stop(None);
         let held = primary_held();
-        for window in self.windows() {
+        let closing = self.closing.borrow().clone();
+        for window in self.windows().into_iter().chain(closing) {
             if held || window.resizing() {
                 self.let_go_of_border(&window.ns);
             }
@@ -461,8 +463,8 @@ impl Run {
     }
 
     /// Lets go of the window `id`: it leaves the run at once, and closes once no call nor loop of
-    /// AppKit's runs on it and the person does not hold it, a resize ended at once, a drag of its
-    /// title left to them.
+    /// AppKit's runs on it and the person holds no button of the mouse's, a resize ended at once, a
+    /// drag of its title left to them.
     fn destroy_window(&self, id: WindowId) {
         let window = {
             let mut windows = self.windows.borrow_mut();
