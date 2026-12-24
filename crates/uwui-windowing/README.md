@@ -200,12 +200,11 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: on macOS, full screen, the zoom
-and the minimized window asked by the host, a later window's place, the cursor's shapes and the menu
-bar (M6d.7d2b), the keyboard, the focus and the wake that the system tells (M6d.7d3); a stylus, through
-`zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
-and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
-key's ([`debt.md`](../../docs/debt.md)).
+What waits for its milestone: on macOS, full screen, the zoom and the minimized window asked by the
+host, a later window's place, the cursor's shapes and the menu bar (M6d.7d2b), the keyboard, the
+focus and the wake that the system tells (M6d.7d3); the clipboard and input methods (M6d.8), an
+input method's text reaching Windows' layer meanwhile as an unnamed key's
+([`debt.md`](../../docs/debt.md)).
 
 ## Entry points
 
