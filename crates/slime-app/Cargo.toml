@@ -69,6 +69,10 @@ slime-color.workspace = true
 # The channel test is a tool that drives a run.
 slime-channel.workspace = true
 
+[target.'cfg(windows)'.dev-dependencies]
+# The run on a GPU that falls behind moves the pointer over its window.
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
 # Drives a run through its development channel, which the feature builds.
 [[test]]
 name = "channel"
@@ -77,6 +81,11 @@ required-features = ["development"]
 # Runs on the main thread, which the windowing library requires: see the test's module comment.
 [[test]]
 name = "windowed_errors"
+harness = false
+
+# On the main thread too; on Windows alone.
+[[test]]
+name = "gpu_behind"
 harness = false
 
 # Needs a Wayland compositor, so scripts/check.sh runs it in a headless Yuna instead of the default

@@ -54,7 +54,9 @@ pub struct AppConfig {
     /// frames are scheduled at this rate and the loop sleeps between them. This schedule paces the
     /// frames (`docs/adr/0021-frame-pacing.md`); the windowing system can ask for more, for
     /// example while the window is being resized, and the display can slow them down: on Wayland,
-    /// where each frame waits for the compositor's signal, and with [`PresentMode::Fifo`].
+    /// where each frame waits for the compositor's signal, and with [`PresentMode::Fifo`]; so does a
+    /// GPU that falls behind, a frame starting only once the GPU has one image at most left to
+    /// finish (`docs/adr/0344-images-that-never-queue-up.md`).
     /// Headless runs ignore it, but those whose frames run on demand
     /// ([`AppConfig::on_demand`]). Default: 60.
     pub max_frame_rate: u32,
@@ -294,7 +296,7 @@ fn run_headless_frames(
             }
             due = next_due(due, Instant::now(), period);
         }
-        frames.run_one(host, simulation, &mut (), config.fixed_step, None);
+        frames.run_one(host, simulation, &mut (), config.fixed_step, None, false);
         wanted = host.context.take_frame_request() || frames.waiting();
     };
     tracing::info!(frames = frames.count(), "stopping: {reason}");
@@ -534,7 +536,8 @@ impl Frames {
 
     /// Runs one frame that represents `raw_delta` of time: the host's phases, then, with a
     /// window's `surface`, the presentation's extraction and, when the surface can show a new
-    /// image, its rendering into it. Returns whether it presented an image.
+    /// image and the GPU has `room` for one, its rendering into it. Returns whether it presented an
+    /// image.
     pub(crate) fn run_one(
         &mut self,
         host: &mut Host,
@@ -542,6 +545,7 @@ impl Frames {
         presentation: &mut impl Presentation,
         raw_delta: Duration,
         surface: Option<&mut Surface>,
+        room: bool,
     ) -> bool {
         // The host's clock numbers its frames as this count does: one each.
         let index = self.count;
@@ -577,9 +581,11 @@ impl Frames {
             if let Some(channel) = &mut self.channel {
                 channel.check_interface(presentation);
             }
-            let image = {
+            let image = if room {
                 let _span = tracing::trace_span!("acquire").entered();
                 surface.acquire(&format!("window, frame {index}"))
+            } else {
+                None
             };
             if let Some(image) = image {
                 self.render(host, presentation, image.target());
