@@ -113,8 +113,10 @@ fn check_tables(files: &[SceneFile<'_>], cooking: &mut Cooking<'_>) -> Result<()
                         source,
                         asset.line,
                         &format!(
-                            "the asset `{}`, {}, is not one that the sources make",
-                            asset.name, asset.id
+                            "the asset `{}`, {}, is {}",
+                            asset.name,
+                            asset.id,
+                            cooking.missing(asset.id)
                         ),
                     ));
                 }

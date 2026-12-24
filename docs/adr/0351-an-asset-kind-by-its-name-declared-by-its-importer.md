@@ -1,6 +1,6 @@
 # 0351. An asset kind by its name, declared by its importer
 
-- Status: Accepted
+- Status: Accepted; supersedes in part [0071](0071-cooked-textures.md) (the manifest)
 - Date: 2026-12-24
 
 ## Context
@@ -22,8 +22,12 @@ and a registration written by the program, never one that a library makes by its
 
 **A kind is a name.** The engine's are bare, `texture`; a game's or another crate's start with its own
 name, `hunnawood::dialogue`, as the names of types do
-([ADR-0080](0080-reflection-and-serialization.md)). The manifest, in version 2 of its format, writes
-the names once each, then for each asset which of them it is.
+([ADR-0080](0080-reflection-and-serialization.md)).
+
+**The manifest** of a directory of cooked data, version 2 of its binary format, writes the names of
+the kinds once each, then lists each asset with which of them it is, its file, size, what it needs
+and its source. `CookedAssets` reads it, then the files that a game asks for by ID, on the calling
+thread.
 
 **A program refuses only the asset whose kind it does not know,** the owner's choice of 2026-12-24.
 It opens the manifest, lists that asset under its kind's name, and loads the rest. The error comes if
@@ -35,7 +39,9 @@ version.
 files, the version of what it makes, the kinds it cooks. A `Cooker` holds importers: `Cooker::new` the
 engine's, `Cooker::with` one more, which the program that cooks gives it by hand. Two importers never
 share an extension. The cooker keeps for itself the names of cooked files, their reuse and the
-manifest, so that no importer can get them wrong.
+manifest. It refuses what would lose or mix assets: two under one ID, two that nothing tells apart, a
+file's extension that the manifest does not allow, and an asset that needs one that the cook does not
+make.
 
 **The game's half is a name and a function.** `CookedAssets::load` takes a kind and what reads its
 bytes. The crate that owns the kind holds both, and does not link the cooker.
@@ -65,6 +71,8 @@ cooker said that the metadata had lost its source, and advised to delete it, and
 - An older game with newer cooked data starts without saying that it does not know a kind.
 - A scene file that says something wrong is refused once the other sources are cooked, where it was
   refused before them. What was cooked stays, and is not cooked again.
+- A scene file's table may name a document of the interface, which was refused before.
+- Of several wrong sources, the first told follows the order of the importers, no longer the paths.
 - `AssetKind` is no longer `Copy`, nor matched in a pattern: it is compared.
 - The program `slime-cook` and the editor's own cook of missing data hold the engine's importers
   alone; a game that has a kind of its own cooks with a program of its own ([`debt.md`](../debt.md)).

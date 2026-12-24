@@ -1,8 +1,7 @@
 //! Cooking a directory of source files into a directory of cooked data: its files, named by what
 //! made them, and its manifest.
 
-use std::collections::HashMap;
-use std::fmt;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::ops::ControlFlow;
@@ -29,11 +28,13 @@ pub struct Cooked {
     pub cooked: Vec<AssetId>,
     /// The assets whose cooked file was there already, from an earlier cook of the same source.
     pub reused: Vec<AssetId>,
-    /// What the glTF files imported now have that the importer leaves out, and the paths that the
-    /// tables of scene files give their assets where their sources are elsewhere, each after its
-    /// file.
+    /// What the importers warned of ([`Cooking::warn`]), each after its file: what the glTF files
+    /// imported now have that their importer leaves out, the paths that the tables of scene files give
+    /// their assets where their sources are elsewhere, and what an importer from outside the engine
+    /// says.
     pub warnings: Vec<String>,
-    /// Metadata files without their source, reported and left alone.
+    /// Metadata files without their source, and files with an ID that no importer reads: reported and
+    /// left alone.
     pub problems: Vec<Problem>,
 }
 
@@ -94,14 +95,6 @@ pub struct Cooker {
     importers: Vec<Box<dyn Importer>>,
 }
 
-impl fmt::Debug for Cooker {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_list()
-            .entries(self.importers.iter().map(|importer| importer.extensions()))
-            .finish()
-    }
-}
-
 impl Default for Cooker {
     fn default() -> Self {
         Self::new()
@@ -111,19 +104,15 @@ impl Default for Cooker {
 impl Cooker {
     /// The engine's cooker: glTF files, images, the interface's documents and scene files.
     pub fn new() -> Self {
-        Self {
-            importers: vec![
-                // Before the images, which it asks for in the roles that its materials read.
-                Box::new(GltfFiles),
-                Box::new(Images(ImageKind::Png)),
-                Box::new(Images(ImageKind::Jpeg)),
-                Box::new(interface::STYLE_SHEETS),
-                Box::new(interface::THEMES),
-                Box::new(interface::SHORTCUTS),
-                // Last: a scene file's table may name any asset.
-                Box::new(SceneFiles),
-            ],
-        }
+        // The glTF files before the images, which they ask for in the roles that their materials read.
+        let mut importers: Vec<Box<dyn Importer>> = vec![Box::new(GltfFiles)];
+        importers.extend(ImageKind::ALL.map(|kind| Box::new(Images(kind)) as Box<dyn Importer>));
+        importers.push(Box::new(interface::STYLE_SHEETS));
+        importers.push(Box::new(interface::THEMES));
+        importers.push(Box::new(interface::SHORTCUTS));
+        // Last: a scene file's table may name any asset.
+        importers.push(Box::new(SceneFiles));
+        Self { importers }
     }
 
     /// The cooker with `importer` too, which cooks before those that it holds already, so that a
@@ -132,9 +121,14 @@ impl Cooker {
     /// # Panics
     ///
     /// If an importer that the cooker holds has one of its extensions, or if one is `meta`, the
-    /// metadata files'.
+    /// metadata files', or is empty or starts with a dot, which no file's name would end with as
+    /// meant.
     pub fn with(mut self, importer: impl Importer + 'static) -> Self {
         for new in importer.extensions() {
+            assert!(
+                !new.is_empty() && !new.starts_with('.'),
+                "the extension `{new}` is written without its first dot"
+            );
             let taken = self
                 .importers
                 .iter()
@@ -153,7 +147,7 @@ impl Cooker {
     /// The extension of `path` among those of the importers' source files, as its importer writes
     /// it, the longest that its name ends with: `theme.kdl` for `dark.theme.kdl`; none for a file
     /// that is no source.
-    pub fn source_extension(&self, path: &Path) -> Option<&'static str> {
+    pub(crate) fn source_extension(&self, path: &Path) -> Option<&'static str> {
         self.importer_of(path).map(|(_, extension)| extension)
     }
 
@@ -217,8 +211,8 @@ impl Cooker {
     /// file is a file that its kind's reader reads, of the size that the record of its import says for
     /// what a glTF file gave, and a scene file's or a document of the interface's encoding byte for
     /// byte: a cooked file deleted, emptied or cut short is cooked again. Every cooked file reused is
-    /// read: a cook of *Hunna Wood*'s zone that changes nothing, which reads its 248 MB, took 0.23 s
-    /// in a release build, where it took 0.09 s without the check.
+    /// read: a cook of *Hunna Wood*'s zone that changes nothing reads its 248 MB, in a fraction of a
+    /// second in a release build (`docs/measurements.md`, "M7.1, an asset kind in one place").
     /// Damage that leaves a file readable, texels changed, is not found. The same sources cooked into
     /// two empty directories give the same bytes, on one platform.
     ///
@@ -235,8 +229,9 @@ impl Cooker {
     /// [`CookError::Scan`] if `sources` cannot be scanned, [`CookError::SameId`] if two metadata
     /// files hold one ID, [`CookError::Import`] if a glTF file cannot be imported,
     /// [`CookError::Image`] if an image cannot be, [`CookError::Refused`] if an importer refuses
-    /// another source, and [`CookError::Io`] if a file cannot be read or written. Files cooked before
-    /// the error stay.
+    /// another source, or if an asset needs another that the sources do not make, and
+    /// [`CookError::Io`] if a file cannot be read or written. Files cooked before the error stay, and
+    /// so does the manifest of the cook before.
     pub fn cook(&self, sources: &Path, output: &Path) -> Result<Cooked, CookError> {
         let scan = self.scan(sources, Mode::GiveIds)?;
         let mut result = Cooked::default();
@@ -258,10 +253,12 @@ impl Cooker {
             }
         }
         let mut cooking = Cooking {
+            cooker: self,
             root: sources,
             output,
             sources: &scan.sources,
             manifest: Manifest::new(),
+            files: HashSet::new(),
             requests: HashMap::new(),
             result,
         };
@@ -270,6 +267,7 @@ impl Cooker {
                 importer.cook(sources, &mut cooking)?;
             }
         }
+        cooking.refuse_missing_needs()?;
         let path = output.join(MANIFEST_FILE);
         let bytes = cooking.manifest.to_bytes();
         if read_output(&path, None).as_deref() != Some(bytes.as_slice()) {

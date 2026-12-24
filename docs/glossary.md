@@ -1857,8 +1857,9 @@ world's grid of a quarter of a metre in the world's axes, by quarters of a metre
 turns by fifteen degrees, scales by tenths, while *Edit* > *Snap* is ticked; the user's, never the level's, and never undone
 ([ADR-0161](adr/0161-the-open-step-and-the-handles.md)).
 
-**Source asset.** A file that people make or download and that *cooking* imports: a glTF scene, a
-PNG or JPEG image, or a *scene file*. Its *metadata file* is committed beside it; the file itself
+**Source asset.** A file that people make or download and that an *importer* cooks: a glTF scene, a
+PNG or JPEG image, a document of the interface, a *scene file*, or a file of a kind that a game adds.
+Its *metadata file* is committed beside it; the file itself
 is committed too, or fetched from the *mirror* ([ADR-0069](adr/0069-the-asset-pipeline.md),
 [ADR-0070](adr/0070-the-sample-games-source-assets.md)).
 

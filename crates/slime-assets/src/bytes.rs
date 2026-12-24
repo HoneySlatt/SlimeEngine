@@ -111,6 +111,9 @@ impl<'a> Reader<'a> {
         Ok(reader)
     }
 
+    /// Out of line: a mesh's reader reads millions of numbers, and stays small enough to be inlined.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn malformed(&self, reason: &str) -> CookedError {
         CookedError::Malformed {
             what: self.what.into(),

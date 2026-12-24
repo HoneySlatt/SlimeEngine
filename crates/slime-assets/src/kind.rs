@@ -2,7 +2,6 @@
 //! (`docs/adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md`).
 
 use std::fmt;
-use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 /// A kind of cooked asset: its name, which the manifest writes beside each asset, and which
@@ -114,12 +113,6 @@ impl PartialEq for AssetKind {
 }
 
 impl Eq for AssetKind {}
-
-impl Hash for AssetKind {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.name().hash(state);
-    }
-}
 
 impl fmt::Display for AssetKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

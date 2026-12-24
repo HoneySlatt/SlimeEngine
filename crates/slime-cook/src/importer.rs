@@ -1,17 +1,17 @@
 //! What an importer is, and what the cook that runs it gives it: the one place where a kind of
 //! asset is made (`docs/adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md`). The
 //! engine's importers are the modules inside this one, each with the extensions of its source files,
-//! the version of what it makes and the kinds that it cooks.
+//! and the kind and the version of each asset that it makes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
 use slime_assets::{AssetId, AssetKind, Manifest, ManifestEntry};
 
-use crate::cook::{CookError, Cooked};
-use crate::scan::Source;
+use crate::cook::{CookError, Cooked, Cooker};
+use crate::scan::{Problem, Source};
 use crate::texture::TextureRole;
 
 pub(crate) mod gltf;
@@ -87,7 +87,9 @@ pub trait Importer {
     fn extensions(&self) -> &'static [&'static str];
 
     /// Cooks `sources`, every source file of its extensions, in the order of their paths, into
-    /// assets that it gives to `cooking` ([`Cooking::add`]). It is not called without one.
+    /// assets that it gives to `cooking` ([`Cooking::add`]). It is not called without one. A source
+    /// of which it makes nothing is its own to tell ([`Cooking::warn`], [`Source::refused`]): the
+    /// cooker says nothing of it.
     ///
     /// # Errors
     ///
@@ -96,9 +98,11 @@ pub trait Importer {
     fn cook(&self, sources: &[&Source], cooking: &mut Cooking<'_>) -> Result<(), CookError>;
 }
 
-/// A cook under way, as the importers that it runs see it: what was cooked before them, and where
-/// what they cook goes.
+/// A cook under way, as an importer sees it: where what it cooks goes ([`Cooking::add`]), and what
+/// it warns of ([`Cooking::warn`]).
 pub struct Cooking<'a> {
+    /// The cooker that runs.
+    pub(crate) cooker: &'a Cooker,
     /// The directory of sources.
     pub(crate) root: &'a Path,
     /// The directory of cooked data.
@@ -107,6 +111,8 @@ pub struct Cooking<'a> {
     pub(crate) sources: &'a [Source],
     /// What was cooked until now.
     pub(crate) manifest: Manifest,
+    /// The cooked files that [`Cooking::add`] gave their assets, by name.
+    pub(crate) files: HashSet<String>,
     /// The roles that materials read each image file in, by its ID.
     pub(crate) requests: HashMap<AssetId, Vec<TextureRole>>,
     pub(crate) result: Cooked,
@@ -114,12 +120,13 @@ pub struct Cooking<'a> {
 
 /// An asset that an importer makes of a source file, but for its bytes ([`Cooking::add`]).
 pub struct NewAsset<'a> {
-    /// Its ID: the source's, or one derived from it.
+    /// Its ID, which no other asset has: the source's, or, for one of the several that a source
+    /// makes, another that stays the same from one cook to the next.
     pub id: AssetId,
     /// Its kind.
     pub kind: AssetKind,
-    /// The extension of its cooked file, of the characters that
-    /// [`ManifestEntry::file`] allows.
+    /// The extension of its cooked file, without its dot: the name of a file, as
+    /// [`ManifestEntry::is_file_name`] says.
     pub extension: &'a str,
     /// The version of what the importer makes: raised whenever the same source would give other
     /// bytes, so that every asset of the kind is cooked again.
@@ -129,7 +136,7 @@ pub struct NewAsset<'a> {
     pub settings: &'a [u8],
     /// What it is made of: the source's bytes, or what was read of them.
     pub content: &'a [u8],
-    /// The assets that it needs to be loaded.
+    /// The assets that it needs to be loaded, each one that the cook makes, before it or after it.
     pub needs: Vec<AssetId>,
     /// Whether the bytes found under its cooked file's name are whole: that its reader reads them, or
     /// that they are those it would be made of, where making them costs little. A file deleted,
@@ -144,13 +151,25 @@ impl Cooking<'_> {
     ///
     /// # Errors
     ///
-    /// The error of `make`, and [`CookError::Io`] if the cooked file cannot be written.
+    /// The error of `make`; [`CookError::Io`] if the cooked file cannot be written; and
+    /// [`CookError::Refused`], before `make` runs, for what the importer got wrong, which would lose
+    /// or mix assets: an ID that another asset of the cook has, a second asset that nothing tells
+    /// apart from a first by its [`settings`](NewAsset::settings), or an extension that no cooked file
+    /// may have.
     pub fn add(
         &mut self,
         source: &Source,
         asset: NewAsset<'_>,
         make: impl FnOnce() -> Result<Vec<u8>, CookError>,
     ) -> Result<(), CookError> {
+        if !ManifestEntry::is_file_name(asset.extension) {
+            return Err(source.refused(format!(
+                "its importer gives the asset {}, of the kind `{}`, the extension `{}`, which no \
+                 cooked file may have",
+                asset.id, asset.kind, asset.extension
+            )));
+        }
+        self.refuse_listed(source, asset.id, &asset.kind)?;
         let mut hasher = blake3::Hasher::new();
         hasher.update(asset.kind.name().as_bytes());
         hasher.update(&asset.version.to_le_bytes());
@@ -158,6 +177,13 @@ impl Cooking<'_> {
         hasher.update(&source.id.as_u128().to_le_bytes());
         hasher.update(asset.content);
         let file = format!("{}.{}", hasher.finalize().to_hex(), asset.extension);
+        if !self.files.insert(file.clone()) {
+            return Err(source.refused(format!(
+                "its importer makes two assets of the kind `{}` that their settings do not tell \
+                 apart, the second {}",
+                asset.kind, asset.id
+            )));
+        }
         let path = self.output.join(&file);
         let size = match read_output(&path, None).filter(|bytes| (asset.whole)(bytes)) {
             Some(bytes) => {
@@ -171,17 +197,83 @@ impl Cooking<'_> {
                 bytes.len()
             }
         };
-        self.manifest.insert(
-            asset.id,
-            ManifestEntry {
-                kind: asset.kind,
-                file,
-                size: size as u64,
-                needs: asset.needs,
-                source: self.relative(&source.path),
-            },
-        );
+        let entry = ManifestEntry {
+            kind: asset.kind,
+            file,
+            size: size as u64,
+            needs: asset.needs,
+            source: self.relative(&source.path),
+        };
+        self.list(source, asset.id, entry)
+    }
+
+    /// Lists `entry`, cooked from `source`, as the asset `id`, unless the cook lists it already.
+    pub(crate) fn list(
+        &mut self,
+        source: &Source,
+        id: AssetId,
+        entry: ManifestEntry,
+    ) -> Result<(), CookError> {
+        self.refuse_listed(source, id, &entry.kind)?;
+        self.manifest.insert(id, entry);
         Ok(())
+    }
+
+    /// Refuses a second asset under one ID: the manifest would lose the first.
+    fn refuse_listed(
+        &self,
+        source: &Source,
+        id: AssetId,
+        kind: &AssetKind,
+    ) -> Result<(), CookError> {
+        match self.manifest.get(id) {
+            Some(first) => Err(source.refused(format!(
+                "an asset of the kind `{kind}` takes the ID {id}, which one of the kind `{}`, of `{}`, \
+                 has already",
+                first.kind, first.source
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// Refuses an asset that needs one that the cook did not make: the game would fail when it loads
+    /// it. Called once everything is cooked.
+    pub(crate) fn refuse_missing_needs(&self) -> Result<(), CookError> {
+        for (id, entry) in self.manifest.iter() {
+            for &need in &entry.needs {
+                if self.manifest.get(need).is_none() {
+                    return Err(CookError::Refused {
+                        path: self.root.join(&entry.source),
+                        reason: format!(
+                            "its asset {id}, of the kind `{}`, needs the asset {need}, which is {}",
+                            entry.kind,
+                            self.missing(need)
+                        ),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Why the cook does not make the asset `id`, after "it is": a source has that ID and no
+    /// importer, or none has it.
+    pub(crate) fn missing(&self, id: AssetId) -> String {
+        let unread = self
+            .result
+            .problems
+            .iter()
+            .find_map(|problem| match problem {
+                Problem::NoImporter { source, id: its } if *its == id => Some(source),
+                _ => None,
+            });
+        match unread {
+            Some(source) => format!(
+                "of `{}`, for which this cooker has no importer",
+                self.relative(source)
+            ),
+            None => "not one that the sources make".to_owned(),
+        }
     }
 
     /// Warns that `source` has something that its importer leaves out or doubts, at `line` if it can

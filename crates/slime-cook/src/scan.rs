@@ -55,6 +55,8 @@ pub enum Problem {
     NoImporter {
         /// The file.
         source: PathBuf,
+        /// Its ID.
+        id: AssetId,
     },
     /// Two metadata files that hold one ID, as a file copied with its metadata has: one of them
     /// must be deleted, and the scan gives its source a new ID.
@@ -81,7 +83,7 @@ impl fmt::Display for Problem {
                 "{} has no source file beside it: move it with its source, or delete it",
                 metadata.display()
             ),
-            Self::NoImporter { source } => write!(
+            Self::NoImporter { source, .. } => write!(
                 f,
                 "{} has an ID, and this cooker has no importer for it: cook it with the version of the \
                  cooker, or the game's own, that has one",
@@ -89,8 +91,8 @@ impl fmt::Display for Problem {
             ),
             Self::SameId { id, first, second } => write!(
                 f,
-                "{} and {} hold the same ID, {id}: delete the metadata file of the copy, and \
-                 `slime-cook scan` gives it a new ID",
+                "{} and {} hold the same ID, {id}: delete the metadata file of the copy, and the next \
+                 scan by a cooker that imports it gives it a new ID",
                 first.display(),
                 second.display()
             ),
@@ -133,10 +135,10 @@ pub enum ScanError {
 
 /// Scans the directory `root` and every directory inside it for source files, whose extension is
 /// one of those of the engine's importers ([`Cooker::scan`] scans for another cooker's), and for
-/// metadata files, and reads the ID of each source file from its metadata file. A source file without one gets a new random ID, written into a new
-/// metadata file, whole or not at all, through a file beside it that is renamed, in
-/// [`Mode::GiveIds`]; in [`Mode::Check`], nothing is written. Every other file is left alone, and
-/// symbolic links are not followed.
+/// metadata files, and reads the ID of each source file from its metadata file. A source file without
+/// one gets a new random ID, written into a new metadata file, whole or not at all, through a file
+/// beside it that is renamed, in [`Mode::GiveIds`]; in [`Mode::Check`], nothing is written. Every
+/// other file is left alone, and symbolic links are not followed.
 ///
 /// A second scan in [`Mode::GiveIds`] writes nothing more and finds the same IDs. A source file
 /// moved or renamed with its metadata file keeps its ID. The scan reports, as [`Problem`]s, a
@@ -187,12 +189,13 @@ pub(crate) fn scan_for(
             holders.insert(id, path.clone());
         }
         let source = path.with_extension("");
-        if !source.is_file() {
+        // A metadata file is no source either: `rock.png.meta.meta` is one too many.
+        if !source.is_file() || is_metadata(&source) {
             result.problems.push(Problem::NoSource { metadata: path });
             continue;
         }
         if !is_source(&source) {
-            result.problems.push(Problem::NoImporter { source });
+            result.problems.push(Problem::NoImporter { source, id });
             continue;
         }
         ids.insert(source, id);

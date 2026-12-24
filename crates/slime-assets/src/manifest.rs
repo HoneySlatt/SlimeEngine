@@ -35,6 +35,17 @@ pub struct ManifestEntry {
     pub source: String,
 }
 
+impl ManifestEntry {
+    /// Whether `name` may be the name of a cooked file, as [`ManifestEntry::file`] says.
+    pub fn is_file_name(name: &str) -> bool {
+        !name.starts_with('.')
+            && !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    }
+}
+
 /// The list of what was cooked for a game: every cooked asset by its ID, in the order of the IDs.
 ///
 /// Its file, [`MANIFEST_FILE`], is binary: four bytes, `SLMF`, and the version of the format (4
@@ -133,8 +144,9 @@ impl Manifest {
             kinds.push(kind);
         }
         let mut manifest = Self::new();
-        // An entry takes at least 48 bytes.
-        for _ in 0..reader.count(48)? {
+        // An entry takes at least 41 bytes: its file's name has one byte or more, its source may have
+        // none.
+        for _ in 0..reader.count(41)? {
             let id = reader.id()?;
             let index = reader.u32()?;
             let kind = kinds.get(index as usize).cloned().ok_or_else(|| {
@@ -145,7 +157,7 @@ impl Manifest {
             })?;
             let size = reader.u64()?;
             let file = reader.text()?;
-            if !is_file_name(&file) {
+            if !ManifestEntry::is_file_name(&file) {
                 return Err(reader.malformed(&format!(
                     "asset {id} is in `{file}`, which is not the name of a file of its directory"
                 )));
@@ -168,15 +180,6 @@ impl Manifest {
         reader.finish()?;
         Ok(manifest)
     }
-}
-
-/// Whether `name` is the name of a cooked file, as [`ManifestEntry::file`] says.
-fn is_file_name(name: &str) -> bool {
-    !name.starts_with('.')
-        && !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
 #[cfg(test)]
@@ -242,6 +245,24 @@ mod tests {
             Ok(Manifest::new())
         );
     }
+
+    /// The least that an entry takes: a file of one letter, no source, no need.
+    #[test]
+    fn the_smallest_entry_is_read_back() {
+        let mut manifest = Manifest::new();
+        manifest.insert(
+            AssetId::from_u128(1),
+            ManifestEntry {
+                kind: AssetKind::MESH,
+                file: "a".to_owned(),
+                size: 0,
+                needs: Vec::new(),
+                source: String::new(),
+            },
+        );
+        assert_eq!(Manifest::from_bytes(&manifest.to_bytes()), Ok(manifest));
+    }
+
     /// A manifest's bytes: its kinds, then one entry of the kind `index`.
     fn bytes(kinds: &[&str], index: u32) -> Vec<u8> {
         let mut writer = Writer::new(MAGIC, VERSION);

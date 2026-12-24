@@ -1222,7 +1222,12 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
 - **A game's own kinds of assets need a cooking program of their own** ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
   The program `slime-cook` and the editor, which cooks its data when it is missing (`crates/slime-editor/src/session.rs`), run the engine's importers alone.
   A game that adds an importer calls `slime_cook::Cooker` from a program of its own, and cooks before it opens its editor.
+  Of its own cook, the editor tells the error alone, neither the warnings nor the files that no importer reads.
   No game has a kind of its own yet; followed by the first milestone that gives one to a game or to an official module.
+- **An importer from outside the engine's crates derives by itself the IDs of the several assets that it makes of one source** ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
+  `slime_cook::ids::sub_asset_ids` derives those of what a glTF file holds, for the four kinds of `SubAssetKind`; an ID derived once can never change, so the rule for other kinds waits for the first importer that needs it.
+  Until then such an importer writes the IDs in its source, or derives them; a cook refuses two assets under one ID, and does not see an ID that changes from one cook to the next.
+  Followed with the item above.
 - **Four files hold more than 3,000 lines, 47 more than 1,000.**
   The editor's `window.rs` (5,674), the renderer's `renderer.rs` (5,213, `Renderer::prepare` 635 of them), uwui's `tree.rs` (3,167) and the world's `document.rs` (3,110).
   A change and its review cost more there, and two changes at once meet.

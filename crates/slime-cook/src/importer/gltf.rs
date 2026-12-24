@@ -31,11 +31,11 @@ impl Importer for GltfFiles {
     }
 
     fn cook(&self, sources: &[&Source], cooking: &mut Cooking<'_>) -> Result<(), CookError> {
-        let image_ids = images::ids(cooking.sources);
+        let image_ids = images::ids(cooking);
         for source in sources {
             let record = cook_file(source, &image_ids, cooking)?;
             for (id, entry) in record.entries.iter() {
-                cooking.manifest.insert(id, entry.clone());
+                cooking.list(source, id, entry.clone())?;
             }
             for (image, role) in record.requests {
                 let roles = cooking.requests.entry(image).or_default();
@@ -49,7 +49,7 @@ impl Importer for GltfFiles {
 }
 
 /// Whether `bytes` are whole, as the reader of `kind`, one of those that a glTF file gives, reads
-/// them.
+/// them. A kind that is missing here has its file imported again at every cook.
 fn whole(kind: &AssetKind, bytes: &[u8]) -> bool {
     if *kind == AssetKind::MESH {
         CookedMesh::from_bytes(bytes).is_ok()

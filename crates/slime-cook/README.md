@@ -38,8 +38,10 @@ one of its files changes, for games that load their data again while they run
 - Gives each source file a random ID the first time it meets it, in a *metadata file* beside it,
   `<file>.meta`, committed with it: a file moved or renamed with its metadata file keeps its ID.
 - Reports a metadata file left without its source, a file with an ID that no importer reads, and two
-  metadata files that hold one ID, as a file copied with its metadata has; the checks refuse a source file without metadata, and a cook refuses two
-  files with one ID.
+  metadata files that hold one ID, as a file copied with its metadata has; the checks refuse a source
+  file without metadata, and a cook refuses two files with one ID.
+- Refuses what an importer gets wrong and would lose or mix assets: two under one ID, two that nothing
+  tells apart, one that needs an asset that nothing makes.
 - Derives the IDs of a file's *sub-assets*, its meshes, materials, scenes and embedded images, from
   the file's ID, their kind and their name.
 - Cooks a texture for its *role*, colors, data or normals, which sets how its levels are averaged
@@ -83,6 +85,10 @@ To add a kind of asset, one of the engine's or another crate's: implement `Impor
 documentation shows a whole one, and give it to a `Cooker`, by `Cooker::with` from outside, in
 `Cooker::new` for the engine's, whose importers are the modules of `src/importer/`. A reader beside
 `CookedAssets::load` (`slime-assets`) gives it to a game. `tests/outside.rs` does it from outside.
+A source file of text needs its extension in the repository's `.gitattributes`, `eol=lf`: a checkout
+on Windows would change its bytes, and so its cooked file's name. A kind that a glTF file gives is
+also read back in `whole` (`src/importer/gltf.rs`), and a new format of image is one of
+`ImageKind::ALL` (`src/image.rs`).
 
 The library: `scan` (the module and its function) finds the source files of a directory and their
 IDs, and what is wrong with their metadata; `metadata` reads and writes metadata files, documents

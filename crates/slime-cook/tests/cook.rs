@@ -369,6 +369,16 @@ fn a_cooked_file_deleted_emptied_or_cut_short_is_cooked_again() {
         };
         read.unwrap_or_else(|error| panic!("{id}, {}: {error}", entry.source));
     }
+    // One file alone of those that the glTF file gave, damaged at the size that the record of its
+    // import says.
+    let (mesh, entry) = assets
+        .manifest()
+        .iter()
+        .find(|(_, entry)| entry.kind == AssetKind::MESH)
+        .expect("a mesh");
+    fs::write(output.join(&entry.file), vec![0; entry.size as usize]).expect("overwritten");
+    let again = cook(&root, &output).expect("cooked again");
+    assert!(again.cooked.contains(&mesh), "{again:?}");
     // A file that never ends in place of a scene file, which a read whole would never finish.
     #[cfg(unix)]
     {

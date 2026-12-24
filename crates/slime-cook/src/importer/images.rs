@@ -63,12 +63,22 @@ impl Importer for Images {
     }
 }
 
-/// The ID of each image file among `sources`, by its path with `.` and `..` resolved, as a glTF
-/// file names one.
-pub(crate) fn ids(sources: &[Source]) -> HashMap<PathBuf, AssetId> {
-    sources
+/// The ID of each image file that [`Images`] cooks, by its path with `.` and `..` resolved, as a
+/// glTF file names one. An image that another importer takes, `leaves.atlas.png` for one of
+/// `atlas.png`, is none: it gives no texture.
+pub(crate) fn ids(cooking: &Cooking<'_>) -> HashMap<PathBuf, AssetId> {
+    let images = |source: &&Source| {
+        let extension = cooking.cooker.source_extension(&source.path);
+        extension.is_some_and(|extension| {
+            ImageKind::ALL
+                .iter()
+                .any(|kind| kind.extensions().contains(&extension))
+        })
+    };
+    cooking
+        .sources
         .iter()
-        .filter(|source| ImageKind::of(&source.path).is_some())
+        .filter(images)
         .map(|source| (lexical(&source.path), source.id))
         .collect()
 }
