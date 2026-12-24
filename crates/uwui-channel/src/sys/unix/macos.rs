@@ -1,5 +1,5 @@
 //! What the channel asks of macOS, through `libc`: the standard library and rustix give none of it
-//! (`docs/dependencies.md`).
+//! but the program's own user (`docs/dependencies.md`).
 
 use std::ffi::OsStr;
 use std::io;
@@ -27,9 +27,9 @@ pub(super) fn own_user() -> u32 {
 
 /// The user's folder that holds the channel's: the folder of caches that the system keeps for each
 /// user under `/var/folders`, of mode 0700, asked of the system rather than of the environment, so
-/// that a tool and a program started apart name the same one. Not the folder of temporary files
-/// beside it, `$TMPDIR`: the system removes from there the files left unread for three days, as a
-/// program's lock is (`confstr(3)`).
+/// that a tool and a program started apart name the same one; an application in Apple's sandbox gets
+/// one of its own. Not the folder of temporary files beside it, `$TMPDIR`: the system may remove from
+/// there the files left unread for three days, as a program's lock is (`confstr(3)`).
 pub(super) fn place() -> io::Result<PathBuf> {
     let mut bytes = [0_u8; PATH_BYTES];
     #[expect(unsafe_code, reason = "a call to macOS's API")]
@@ -53,8 +53,9 @@ pub(super) fn place() -> io::Result<PathBuf> {
 }
 
 /// The user and the process at the other end of `stream`: the user as the system gave it as it
-/// connected (`getpeereid`), the process while its end is open (`LOCAL_PEERPID`), an error once it
-/// closed.
+/// connected (`getpeereid`), the process that last used that end, while it is open
+/// (`LOCAL_PEERPID`): the one that connected, unless it handed its socket to another. An error once
+/// that end closed.
 pub(super) fn peer(stream: &UnixStream) -> io::Result<(u32, u32)> {
     let socket = stream.as_raw_fd();
     let (mut user, mut group): (libc::uid_t, libc::gid_t) = (0, 0);
@@ -133,11 +134,15 @@ mod tests {
     }
 
     #[test]
-    fn the_folder_is_the_user_s_alone_whatever_the_environment_says() {
+    fn the_folder_is_the_user_s_own_of_caches() {
         use std::os::unix::fs::MetadataExt;
 
         let place = place().expect("a folder");
-        assert!(place.starts_with("/var/folders"), "{}", place.display());
+        assert!(
+            place.starts_with("/var/folders") && place.ends_with("C"),
+            "not the folder of temporary files, `T`: {}",
+            place.display()
+        );
         let metadata = std::fs::metadata(&place).expect("the folder");
         assert_eq!(
             (metadata.uid(), metadata.mode() & 0o777),

@@ -24,9 +24,10 @@ elsewhere, a program does not listen and a tool connects to none.
   103 on macOS, of mode 0600, in the folder `uwui-agents`, of mode 0700, which the channel makes
   and uses only while it is the user's alone. It lies in `$XDG_RUNTIME_DIR` on Linux, where a
   program without it does not listen; on macOS, in the folder that the system keeps for the user's
-  caches, `/var/folders/…/C`, whatever the environment says, rather than in `$TMPDIR`, where the
-  system removes a file unread for three days, a program's lock among them
-  ([ADR-0338](../../docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
+  caches, `/var/folders/…/C`, asked of the system, rather than in `$TMPDIR`, where macOS promises
+  no file more than three days unread, a program's lock among them
+  ([ADR-0338](../../docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md));
+  an application in Apple's sandbox gets a folder of its own there, where no tool finds it.
   Beside the socket, its lock, `my-game-4242.lock`, which the
   program holds while it listens and the system lets go as it ends, however it ends: a socket whose
   lock is free was left behind, and a tool that finds it removes both. A lock counts only while
@@ -37,7 +38,8 @@ elsewhere, a program does not listen and a tool connects to none.
   another pipe holds, of this process's or anyone's, is passed for the next number, as with sockets.
   A pipe goes with its program. `Address` writes either.
 - **Who may connect.** The system names the peer of each connection, its user and its process
-  (`SO_PEERCRED` on Linux; `getpeereid` and `LOCAL_PEERPID` on macOS; on Windows, the pipe's peer's process, and its token's user). A
+  (`SO_PEERCRED` on Linux; `getpeereid` and `LOCAL_PEERPID` on macOS, the latter the process that last
+  used the other end; on Windows, the pipe's peer's process, and its token's user). A
   connection of another user's process is closed before its hello, and logged; a tool refuses a
   program that runs as another user before it sends its hello, which holds the token. The process is
   logged with each agent welcomed.
@@ -134,8 +136,8 @@ The rustdoc holds the contracts: each item's behaviour, the limits, the errors.
   program, which the standard library does not give.
 - `rustix`, on Linux: the peer's user and process, and the program's own user, which the standard
   library does not give yet.
-- `libc`, on macOS: the same, with the path of a process's executable and the user's folder, which
-  neither the standard library nor `rustix` gives.
+- `libc`, on macOS: the same, with the path of a process's executable and the user's folder; neither
+  the standard library nor `rustix` gives them, but for the program's own user, which `rustix` does.
 - `windows-sys`, on Windows: named pipes, their access list, their peer's process and its user.
 - `thiserror`: `ChannelError`'s `Display` and `Error`.
 - `tracing`: the connections accepted and refused.

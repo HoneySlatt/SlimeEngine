@@ -306,6 +306,9 @@ pub(crate) fn find() -> io::Result<Vec<Listening>> {
 
 #[cfg(test)]
 mod tests {
+    use std::process::{Command, Stdio};
+    use std::time::Instant;
+
     use super::*;
 
     #[test]
@@ -344,13 +347,70 @@ mod tests {
         assert!(!Path::new(&address.replace(".sock", ".lock")).exists());
     }
 
-    /// A runtime folder of the test's own, removed as it is dropped.
+    /// Names to [`a_peer_in_a_process_of_its_own`] the socket that it connects to.
+    const CONNECT_TO: &str = "UWUI_CHANNEL_TEST_CONNECT_TO";
+
+    /// The other end of [`the_peer_is_the_process_that_connected`], which runs this test in a process
+    /// apart; by itself, it does nothing.
+    #[test]
+    fn a_peer_in_a_process_of_its_own() {
+        let Some(address) = std::env::var_os(CONNECT_TO) else {
+            return;
+        };
+        let mut stream = UnixStream::connect(address).expect("connected");
+        let _ = stream.read(&mut [0]);
+    }
+
+    #[test]
+    fn the_peer_is_the_process_that_connected() {
+        let runtime = Runtime::new("peer");
+        let address = runtime.0.join("peer.sock");
+        let listener = UnixListener::bind(&address).expect("bound");
+        listener.set_nonblocking(true).expect("not blocking");
+        let mut other = Command::new(std::env::current_exe().expect("the tests' executable"))
+            .args([
+                "--exact",
+                "sys::unix::tests::a_peer_in_a_process_of_its_own",
+            ])
+            .env(CONNECT_TO, &address)
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("started");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < deadline, "nobody connected");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("{error}"),
+            }
+        };
+        let peer = platform::peer(&stream).expect("named");
+        drop(stream);
+        assert!(other.wait().expect("ended").success());
+        assert_eq!(peer, (platform::own_user(), other.id()));
+    }
+
+    #[test]
+    fn an_executable_is_its_process_s_and_none_once_it_ended() {
+        let mut other = Command::new("sleep").arg("60").spawn().expect("started");
+        let named = executable(other.id());
+        other.kill().expect("killed");
+        other.wait().expect("ended");
+        let own = executable(std::process::id()).expect("this process's");
+        assert!(named.is_some_and(|named| named != own));
+        assert_eq!(executable(other.id()), None);
+    }
+
+    /// A runtime folder of the test's own, removed as it is dropped; under `/tmp`, whose path is
+    /// short, since macOS's `$TMPDIR` leaves a socket's path little room.
     struct Runtime(PathBuf);
 
     impl Runtime {
         fn new(name: &str) -> Self {
-            let path =
-                std::env::temp_dir().join(format!("uwui-channel-{name}-{}", std::process::id()));
+            let path = PathBuf::from(format!("/tmp/uwui-channel-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&path);
             DirBuilder::new()
                 .mode(0o700)
