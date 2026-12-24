@@ -718,7 +718,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             if cfg!(windows)
                 && let Some(window) = self.host.context.window()
             {
-                std::thread::sleep(wait.min(SHORTEST_ROOM_WAIT));
+                std::thread::sleep(wait);
                 window.request_redraw();
             }
             return;

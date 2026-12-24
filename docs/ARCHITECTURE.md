@@ -573,8 +573,10 @@ slime_app::run
     │                            ADR-0227) and the run's waker (Ui::set_waker); frame with the
     │                            measured delta
     ├── winit "about_to_wait"    → driver.about_to_wait
-    │                            → if the next frame is due: window.request_redraw(), then
-    │                              Wait; while the window holds its frames, a frame for what
+    │                            → if the next frame is due and the GPU has room for it
+    │                              (Surface::has_room): window.request_redraw(), then Wait;
+    │                              without room, WaitUntil(1 to 16 ms later), or a frame without
+    │                              an image for a wake or the channel; while the window holds its frames, a frame for what
     │                              asked from outside; return WaitUntil(next frame), Wait or
     │                              Exit
     └── winit "exiting"          → driver.exiting → Frames::stop, the development channel's
@@ -583,6 +585,8 @@ slime_app::run
                                    presentation.stop(ctx), then
                                    simulation.stop(ctx, &mut world), unless the run panicked;
                                    the surface, the GPU and the window are released
+                                   (Surface::close), or left to the system when the GPU does
+                                   not finish within a second
 ```
 
 Each of the driver's methods above runs inside `guarded`, which catches a panic before it
@@ -595,7 +599,7 @@ until the next frame is due or an event arrives. A frame that starts a little la
 the schedule, which keeps the average rate; after falling a whole period behind, the schedule
 restarts instead of catching up with frames run back to back (`next_due` in `windowed.rs`). The
 windowing system also asks for redraws on its own, during a resize for example, and each of them
-runs a frame too; such a frame restarts the schedule as well, so the next frame the engine asks for
+runs a frame too, once the GPU has room for it; such a frame restarts the schedule as well, so the next frame the engine asks for
 comes one period after it. On Windows, this is what keeps the window drawn while the user resizes it: the
 system then runs its own loop, in which `about_to_wait` is not called.
 

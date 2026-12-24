@@ -620,7 +620,8 @@ draws, the kinds, the views and their settings are built.
 waits between them, so that the engine asks for at most `AppConfig::max_frame_rate` frames per
 second on average. With the default *present mode*, it paces the frames
 ([ADR-0021](adr/0021-frame-pacing.md), which calls it the timer, or the schedule), except while
-the window *holds its frames*.
+the window *holds its frames*, or the GPU has more than one image left to finish
+([ADR-0344](adr/0344-images-that-never-queue-up.md)).
 
 **Frame.** One iteration of the main loop. Its *delta* is the time it represents: the time since
 the previous frame, limited to a maximum (`slime_app::time::FrameClock`).

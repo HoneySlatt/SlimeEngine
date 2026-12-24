@@ -145,7 +145,10 @@ impl Default for AppConfig {
 ///   methods. Frames represent the real time measured between them. The engine asks for a frame
 ///   on average at most [`AppConfig::max_frame_rate`] times per second, and a frame runs each time
 ///   the windowing system lets the window draw: when the engine asked, and when the system asks
-///   on its own, for example while the window is being resized. Each frame runs the host's phases
+///   on its own, for example while the window is being resized. While the GPU has more than one image
+///   left to finish, no frame runs but, without an image, for a wake or the development channel,
+///   every 100 ms at most, and the end of the run waits for those images for one second at most
+///   (`docs/adr/0344-images-that-never-queue-up.md`). Each frame runs the host's phases
 ///   ([`Host::frame`]), then [`Presentation::extract`] and, when the window can show a new image,
 ///   [`Presentation::render`], whose image the engine then shows as [`AppConfig::present_mode`]
 ///   says. Between frames, the loop sleeps until the next frame is due or an event arrives. On
@@ -164,7 +167,7 @@ impl Default for AppConfig {
 ///
 /// Each frame is recorded as a `trace`-level profiling span named `frame`, containing one
 /// `fixed_step` span per fixed step, one `update` span and, with a window, an `extract` span, an
-/// `acquire` span and, when the frame is drawn, a `render` span (containing `submit`, recorded by
+/// `acquire` span unless the GPU is behind and, when the frame is drawn, a `render` span (containing `submit`, recorded by
 /// `slime-gfx`) and a `present` span.
 ///
 /// # Errors

@@ -321,7 +321,8 @@ pub trait Presentation {
     /// returns.
     ///
     /// It does not run in frames where the window cannot show a new image: while it has a size
-    /// of zero (minimized), or when its next image is not ready in time on Vulkan (see
+    /// of zero (minimized), while the GPU has more than one image left to finish
+    /// (`docs/adr/0344-images-that-never-queue-up.md`), or when its next image is not ready in time on Vulkan (see
     /// [`Surface::acquire`](slime_gfx::Surface::acquire); Direct3D 12 waits for it instead, and on
     /// Windows with Vulkan, wgpu treats a wait of more than one second as a lost device, which
     /// stops the run). The simulation's phases of such frames still run. A frame that draws nothing
