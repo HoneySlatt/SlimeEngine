@@ -87,14 +87,14 @@ harness = false
 
 # The first measures of memory and power: the editor on Hunna Wood's zone, over undos, redos and
 # runs of Play, then the game; a measure, not a check, which `scripts/resources.sh` runs in a
-# headless Weston (ADR-0193).
+# headless Yuna (ADR-0193, ADR-0337).
 [[test]]
 name = "resources"
 test = false
 harness = false
 
 # The engine's answer through the server, measured on the `editor` example's window in a headless
-# Weston, or, with `--at-once`, on a program of the tests' own that answers at once: a measure, not
+# Yuna, or, with `--at-once`, on a program of the tests' own that answers at once: a measure, not
 # a check, run by hand (docs/measurements.md).
 [[test]]
 name = "answer"

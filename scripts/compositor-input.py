@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Gives a person's input to a compositor of the series, through the tool of its family
 (docs/adr/0195-a-series-of-headless-compositors.md,
-docs/adr/0240-the-series-input-its-table-and-its-jobs.md), or to the headless Yuna of
-scripts/check.sh (docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md):
+docs/adr/0240-the-series-input-its-table-and-its-jobs.md), Yuna among them, in which
+scripts/check.sh runs too (docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md):
 wlroots' virtual pointers and keyboards for sway and Yuna's agent's seat, libei for KWin and
-Mutter, XTest for X11 (`xdotool`). Headless Weston takes none.
+Mutter, XTest for X11 (`xdotool`).
 
     scripts/compositor-input.py serve sway|yuna|kwin|mutter|x11 <socket>
     scripts/compositor-input.py move-to <x> <y>   # the pointer, in the output's logical pixels

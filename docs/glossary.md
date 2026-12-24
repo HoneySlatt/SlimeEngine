@@ -1714,8 +1714,9 @@ requests go back through it to the interface (`uwui_accesskit::ScreenReaderTree`
 [ADR-0262](adr/0262-uwui-accesskits-api-one-tree-per-window-the-hosts-node-made-when-needed.md)).
 
 **Series (of compositors).** The five compositors without a screen in which the editor and *Hunna
-Wood* are checked, each the reference of a family: Weston, sway, KWin, Mutter, and X11 through
-Xvfb ([ADR-0195](adr/0195-a-series-of-headless-compositors.md)). What each gives and what the
+Wood* are checked, Yuna, and the reference of each family: sway, KWin, Mutter, and X11 through
+Xvfb ([ADR-0195](adr/0195-a-series-of-headless-compositors.md),
+[ADR-0337](adr/0337-yuna-in-westons-place.md)). What each gives and what the
 engine does there is in [`compositors.md`](compositors.md).
 
 **Session's marker.** A file that uwui's desktop host writes as a program starts, holds by a

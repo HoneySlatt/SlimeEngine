@@ -11,7 +11,7 @@
 //! the menu closed after each. It needs a
 //! Wayland compositor, the example built (`cargo build --release --example editor`) and the
 //! examples' assets cooked, in the directory that its first argument names, or
-//! `target/cooked/examples`: run it in a headless Weston with lavapipe.
+//! `target/cooked/examples`: run it in a headless Yuna with lavapipe.
 //!
 //! With `--at-once` as its first argument, it times instead what the server and the development
 //! channel add, with no frame to wait for: it starts a program of the tests' own, its own binary on

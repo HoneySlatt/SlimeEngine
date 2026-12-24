@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Runs the editor and the game in one compositor of the series, headless, and writes what it found
 # (docs/adr/0195-a-series-of-headless-compositors.md,
-# docs/adr/0240-the-series-input-its-table-and-its-jobs.md): Weston, sway, KWin, Mutter, or X11
-# through Xvfb. CI's `compositors` workflow runs it for each, side by side.
+# docs/adr/0240-the-series-input-its-table-and-its-jobs.md,
+# docs/adr/0337-yuna-in-westons-place.md): Yuna, sway, KWin, Mutter, or X11 through Xvfb. CI's
+# `compositors` workflow runs it for each, side by side.
 #
-#     nix develop .#compositors -c scripts/compositors.sh weston|sway|kwin|mutter|x11
+#     nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11
 #
 # On an output of 1920 by 1080 logical pixels, at 240 Hz where the compositor allows it, it lists
 # the compositor's protocols (`wayland-info`); traces the frames of the `window` example, at most
@@ -15,8 +16,7 @@
 # (slime-mcp's `edit_window` and `drive`); runs uwui's desktop host's example, at rest, typed
 # into where the compositor takes input, and reads who draws its bar and how its cursor is set;
 # where uwui draws the bar, moves, resizes, maximizes, restores, minimizes and closes the window
-# by it, in Weston again on Xvfb, whose window takes XTest's input, headless Weston taking none;
-# then reads the window's scale, the engine's and the host's, on an output at a fractional
+# by it; then reads the window's scale, the engine's and the host's, on an output at a fractional
 # scale. What it observes must match the compositor's column of docs/compositors.md, or
 # it fails. Its report, logs and figures go to target/compositors/<compositor>/; drawn with
 # lavapipe, on a session bus of its own. It fetches and cooks the game's zone first, as
@@ -26,9 +26,9 @@ cd "$(dirname "$0")/.."
 
 name=${1:-}
 case "$name" in
-    weston | sway | kwin | mutter | x11) ;;
+    yuna | sway | kwin | mutter | x11) ;;
     *)
-        echo "usage: scripts/compositors.sh weston|sway|kwin|mutter|x11" >&2
+        echo "usage: scripts/compositors.sh yuna|sway|kwin|mutter|x11" >&2
         exit 2
         ;;
 esac
@@ -67,11 +67,10 @@ observations=$report/observations.txt
 work=$(mktemp -d)
 compositor_pid=
 input_pid=
-xvfb_pid=
-# Stops the input's server, then the compositor, then the X server under a nested Weston, each by
-# its own pid, killed if it has not ended within 10 s.
+# Stops the input's server, then the compositor, each by its own pid, killed if it has not ended
+# within 10 s.
 stop_compositor() {
-    for pid in $input_pid $compositor_pid $xvfb_pid; do
+    for pid in $input_pid $compositor_pid; do
         kill "$pid" 2>/dev/null || true
         for _ in $(seq 100); do
             kill -0 "$pid" 2>/dev/null || break
@@ -80,7 +79,7 @@ stop_compositor() {
         kill -KILL "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
     done
-    input_pid= compositor_pid= xvfb_pid=
+    input_pid= compositor_pid=
 }
 trap 'stop_compositor; rm -rf "$work"' EXIT
 
@@ -122,11 +121,11 @@ start_compositor() {
         egl+=(__EGL_VENDOR_LIBRARY_FILENAMES="$SLIME_MESA_EGL")
     local log=$report/compositor-$scale.log socket=slime-series
     case "$name" in
-        weston)
-            # Integer scales alone. Its renderer keeps an image, which its debug protocol lets
-            # weston-screenshooter read, where uwui's frame's shadow is seen.
-            weston --backend=headless --renderer=pixman --debug --socket=$socket --idle-time=0 \
-                --width=1920 --height=1080 --refresh-rate=240000 --scale="${scale%.5}" >"$log" 2>&1 &
+        yuna)
+            # Floating, a window opens at the size that it asks, as in Mutter, rather than in a
+            # column that leaves the middle of the output, where the editor's session puts the
+            # pointer.
+            yuna --headless --agent-seat --floating --output "1920x1080@240,$scale" >"$log" 2>&1 &
             ;;
         sway)
             # No Xwayland, which would write into the system's /tmp/.X11-unix.
@@ -175,8 +174,8 @@ json.dump(settings, open(path, "w"), indent=4)' "$XDG_CONFIG_HOME/kwinoutputconf
         if [ "$name" = x11 ]; then
             [ -s "$work/display" ] && break
         else
-            # sway names its socket itself, `wayland-1`.
-            [ "$name" = sway ] &&
+            # Yuna and sway name their socket themselves, `wayland-1`.
+            [ "$name" = yuna ] || [ "$name" = sway ] &&
                 socket=$(find "$work/runtime" -maxdepth 1 -name 'wayland-*' -type s -printf '%f\n' |
                     head -n 1)
             [ -S "$work/runtime/$socket" ] && break
@@ -203,9 +202,7 @@ json.dump(settings, open(path, "w"), indent=4)' "$XDG_CONFIG_HOME/kwinoutputconf
         fi
         sleep 0.1
     done
-    # The input's server, which holds a keyboard and a pointer for the whole session; Weston takes
-    # no input.
-    [ "$name" = weston ] && return
+    # The input's server, which holds a keyboard and a pointer for the whole session.
     local input=$work/input.socket
     rm -f "$input"
     scripts/compositor-input.py serve "$name" "$input" >"$report/input-$scale.log" 2>&1 &
@@ -321,20 +318,13 @@ run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocap
 observe "uwui's host's windows" "two at rest, closed one by one"
 if [ "$name" != x11 ]; then
     # uwui's frame, its shadow forced on lavapipe (ADR-0328): its margins, geometry, input and
-    # opaque regions and its image's alpha, read in its protocol; under Weston, the shadow's
-    # pixels on the screen, taken before and after the window opens.
+    # opaque regions and its image's alpha, read in its protocol.
     run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture \
-        --test-threads=1 --exact the_frame_gives_the_compositor_its_margins_regions_and_alpha \
-        the_frames_shadow_shows_behind_the_window_under_weston 2>"$report/application-frame.log" |
+        --exact the_frame_gives_the_compositor_its_margins_regions_and_alpha 2>"$report/application-frame.log" |
         tee "$work/application-frame.txt" ||
         { cat "$report/application-frame.log"; exit 1; }
-    # One thread: libtest writes each test's name on the line that its own output ends.
     observe "uwui's host's frame" \
         "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}frame: //p' "$work/application-frame.txt")"
-    if [ "$name" = weston ]; then
-        observe "uwui's host's shadow" \
-            "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}shadow: //p' "$work/application-frame.txt")"
-    fi
 fi
 if [ "$name" = x11 ]; then
     # X11's layer as another client sees it: its fullscreen hint not taken for a window manager's
@@ -355,55 +345,10 @@ if [ "$name" = x11 ]; then
         { cat "$report/application-elsewhere.log"; exit 1; }
 fi
 
-# Starts Weston again, on Xvfb through its X11 backend, whose window takes XTest's input, which
-# headless Weston does not take: its output fills Xvfb's screen from its top left, so that XTest's
-# points are Weston's, at a scale of 1.
-start_nested_weston() {
-    stop_compositor
-    rm -rf "$work/runtime" "$work/display"
-    mkdir -m 700 "$work/runtime"
-    export XDG_RUNTIME_DIR=$work/runtime
-    unset WAYLAND_DISPLAY DISPLAY SLIME_COMPOSITOR_INPUT
-    Xvfb -displayfd 3 -screen 0 1920x1080x24 -nolisten tcp 3>"$work/display" \
-        >"$report/xvfb-nested.log" 2>&1 &
-    xvfb_pid=$!
-    for _ in $(seq 100); do
-        [ -s "$work/display" ] && break
-        sleep 0.1
-    done
-    [ -s "$work/display" ] || { cat "$report/xvfb-nested.log"; exit 1; }
-    export DISPLAY=:$(cat "$work/display")
-    weston --backend=x11 --renderer=pixman --socket=slime-nested --idle-time=0 --width=1920 \
-        --height=1080 >"$report/compositor-nested.log" 2>&1 &
-    compositor_pid=$!
-    for _ in $(seq 100); do
-        [ -S "$work/runtime/slime-nested" ] && break
-        sleep 0.1
-    done
-    [ -S "$work/runtime/slime-nested" ] || { cat "$report/compositor-nested.log"; exit 1; }
-    export WAYLAND_DISPLAY=slime-nested
-    for _ in $(seq 100); do
-        wayland-info 2>/dev/null | grep -q "'wl_output'" && break
-        sleep 0.1
-    done
-    local input=$work/input.socket
-    rm -f "$input"
-    scripts/compositor-input.py serve x11 "$input" >"$report/input-nested.log" 2>&1 &
-    input_pid=$!
-    for _ in $(seq 100); do
-        [ -S "$input" ] && break
-        sleep 0.1
-    done
-    [ -S "$input" ] || { cat "$report/input-nested.log"; exit 1; }
-    export SLIME_COMPOSITOR_INPUT=$input
-}
-
 # uwui's bar, where the compositor draws none (ADR-0326): the window moved by its caption, resized
-# by its corner, maximized, restored, minimized, then closed by its buttons. Headless Weston takes
-# no input: its run is Weston's again, on Xvfb.
+# by its corner, maximized, restored, minimized, then closed by its buttons.
 if [ "$name" != x11 ]; then
     step "uwui's bar: the window moved, resized, maximized, restored, minimized and closed by it"
-    [ "$name" = weston ] && start_nested_weston
     run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
         the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar \
         2>"$report/application-bar.log" | tee "$work/application-bar.txt" ||
@@ -419,7 +364,7 @@ case "$name" in
         observe "uwui's host's scale" "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}scale: //p' "$work/x11-layer.txt")"
         ;;
     *)
-        if [ "$name" = weston ]; then start_compositor 2; else start_compositor 1.5; fi
+        start_compositor 1.5
         run SLIME_LOG=info timeout -k 10 120 target/debug/examples/window --frames 30 \
             2>"$report/window-scaled.log" ||
             { cat "$report/window-scaled.log"; exit 1; }

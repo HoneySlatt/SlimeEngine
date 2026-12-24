@@ -1,6 +1,7 @@
 # 0332. The frame's shadow forced by a variable of the environment; its pixels read on Weston's screen
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [0337](0337-yuna-in-westons-place.md) (Weston's screen read by a test)
 - Date: 2026-12-14
 
 ## Context

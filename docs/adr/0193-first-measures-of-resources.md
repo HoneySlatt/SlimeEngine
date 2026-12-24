@@ -2,7 +2,8 @@
 
 - Status: Accepted; amends [0175](0175-the-quality-bar.md) (the budgets of the editor's memory
   and video memory, and of a game's power at 60 frames a second; how memory and power are
-  measured)
+  measured); superseded in part by
+  [0337](0337-yuna-in-westons-place.md) (the compositor that the measure runs in)
 - Date: 2026-11-06
 
 ## Context

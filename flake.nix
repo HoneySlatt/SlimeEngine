@@ -59,11 +59,9 @@
             pkgs.sway
             pkgs.wlrctl
             # The compositor without a screen in which scripts/check.sh runs the windowed checks,
-            # on a seat that takes virtual input (ADR-0321).
+            # on a seat that takes virtual input (ADR-0321), and scripts/start-times.sh and
+            # scripts/resources.sh measure; one of the series (scripts/compositors.sh, ADR-0337).
             yuna.packages.${system}.yuna
-            # A compositor of the series (scripts/compositors.sh), in which scripts/start-times.sh
-            # and scripts/resources.sh still measure until their next measure.
-            pkgs.weston
             # The service of screen readers on Linux, AT-SPI, on a session bus of D-Bus of its own,
             # and a client of it in Python, through which scripts/check.sh reads and uses the
             # `interface` example as a screen reader does (ADR-0146).

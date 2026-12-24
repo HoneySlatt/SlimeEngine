@@ -3550,7 +3550,7 @@ once the Windows virtual machine is back. It follows the rules of
 - **Crates.** uwui's desktop host; `uwui`.
 - **Delivers.** A clipboard that every compositor serves, its design in an ADR; input methods;
   AccessKit's adapter.
-- **Done when.** Copy and paste are tested on each compositor, Mutter's and Weston's included; CI is
+- **Done when.** Copy and paste are tested on each compositor, Mutter's included; CI is
   green.
 - **How to test.** The series' job.
 - **By hand.** Orca on the owner's desktop, Narrator in the Windows virtual machine, VoiceOver and
@@ -3576,7 +3576,7 @@ One core for agents, in uwui, under MIT OR Apache-2.0, which the engine builds i
   the engine's families: the world, play and editing. The place of the code that wrote an element's
   own style given to agents, its first reader
   ([ADR-0231](adr/0231-an-elements-own-style-written-in-code.md)).
-- **Done when.** A named agent attaches to the example already running in a headless Weston and
+- **Done when.** A named agent attaches to the example already running in a headless Yuna and
   drives it; a request outside its rights is refused, and one asked with a preview changes nothing
   until applied; the engine's MCP session tests pass through the core; CI is green.
 - **How to test.** The servers' session tests, uwui's and the engine's.

@@ -8,7 +8,8 @@
   [0243](0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md) (the canvas's
   pipelines, and what it draws over); superseded in part by
   [0334](0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)
-  (Windows' system drawing its own frame)
+  (Windows' system drawing its own frame) and by
+  [0337](0337-yuna-in-westons-place.md) (where the shadow's pixels are seen)
 - Date: 2026-12-14
 
 ## Context

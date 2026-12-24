@@ -559,7 +559,7 @@ mod linux {
         println!("test windowed_lifecycle ... ok");
     }
 
-    /// Runs a rescaled scenario's child as Weston did: the output at scale 1 when the child starts,
+    /// Runs a rescaled scenario's child: the output at scale 1 when the child starts,
     /// then, once its window opens, at scale 2, through `yuna msg`; the window, which keeps its
     /// logical size, doubles in pixels, and the child ends its run a few frames after. The child
     /// is ended, and its output kept for the failure's message, if `yuna msg` fails.

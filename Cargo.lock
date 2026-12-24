@@ -3863,7 +3863,6 @@ dependencies = [
 name = "uwui-desktop"
 version = "0.6.0"
 dependencies = [
- "png",
  "pollster 1.0.1",
  "raw-window-handle",
  "slime-input",

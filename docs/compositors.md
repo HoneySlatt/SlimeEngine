@@ -1,16 +1,17 @@
 # The series of headless compositors
 
-The editor and *Hunna Wood* run in five compositors without a screen, each the reference of a
-family: Weston, sway (wlroots), KWin (KDE), Mutter (GNOME), and X11 through Xvfb
-([ADR-0195](adr/0195-a-series-of-headless-compositors.md),
-[ADR-0240](adr/0240-the-series-input-its-table-and-its-jobs.md)). This file holds what each gives and how the
+The editor and *Hunna Wood* run in five compositors without a screen: Yuna, in which the project's
+checks run, and the reference of each family, sway (wlroots), KWin (KDE), Mutter (GNOME), and X11
+through Xvfb ([ADR-0195](adr/0195-a-series-of-headless-compositors.md),
+[ADR-0240](adr/0240-the-series-input-its-table-and-its-jobs.md),
+[ADR-0337](adr/0337-yuna-in-westons-place.md)). This file holds what each gives and how the
 engine adapts there. [`scripts/compositors.sh`](../scripts/compositors.sh) observes each row of the
 table below and fails where an observation differs from its cell: a change of behaviour then changes
 the table, or the code. CI's `compositors` workflow runs it for each compositor. Its figures, the
 frames' pacing, are in [`measurements.md`](measurements.md).
 
 ```sh
-nix develop .#compositors -c scripts/compositors.sh weston|sway|kwin|mutter|x11
+nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11
 ```
 
 Each run writes its report, the compositor's protocols as `wayland-info` lists them, and its logs to
@@ -22,50 +23,49 @@ runs set the table.
 
 A cell that starts with "—" is not observed: what it says comes from elsewhere.
 
-| | Weston | sway | KWin | Mutter | X11 (Xvfb) |
+| | Yuna | sway | KWin | Mutter | X11 (Xvfb) |
 |---|---|---|---|---|---|
-| Version | — 16.0 | — 1.12 | — 6.7.5 | — 50.4 | — 21.1.24 |
-| Input | — none; XTest on Xvfb for uwui's bar | — wlroots' virtual pointer and keyboard | — libei | — libei | — XTest |
+| Version | — 0.1.0 | — 1.12 | — 6.7.5 | — 50.4 | — 21.1.24 |
+| Input | — wlroots' virtual pointer and keyboard | — wlroots' virtual pointer and keyboard | — libei | — libei | — XTest |
 | Backend | wayland | wayland | wayland | wayland | x11 |
 | Output's refresh | 240 Hz | 240 Hz | 60 Hz | 240 Hz | — none |
-| Presentation times | CLOCK_MONOTONIC_RAW | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | — none |
+| Presentation times | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | — none |
 | Presentation feedback asked | no | no | no | no | — none |
-| Decorations | the program's, no protocol | the compositor's | the compositor's | the program's, no protocol | — none, no window manager |
-| Fractional scale's protocol | absent | used | used | used | — none |
-| Window's scale | 2.0 | 1.5 | 1.5 | 1.5 | — X11 gives no scale for an output |
-| Cursor | not run, the pointer never entered | by shape | by shape | by shape | — X11's own cursors |
+| Decorations | the compositor's | the compositor's | the compositor's | the program's, no protocol | — none, no window manager |
+| Fractional scale's protocol | used | used | used | used | — none |
+| Window's scale | 1.5 | 1.5 | 1.5 | 1.5 | — X11 gives no scale for an output |
+| Cursor | by shape | by shape | by shape | by shape | — X11's own cursors |
 | Clipboard | none | opened | opened | none | opened |
 | Clipboard's protocol | none | ext | ext | none | — X11's selections |
-| Clipboard round trip | not run, no input | round trip | round trip | nothing pasted | round trip |
+| Clipboard round trip | nothing pasted | round trip | round trip | nothing pasted | round trip |
 | Game minimized | at rest | draws its frames | at rest | at rest | draws its frames |
 | Agents' sessions and rest | pass | pass | pass | pass | pass |
 | uwui's host at rest | pass | pass | pass | pass | pass |
-| uwui's host's bar | uwui's, no protocol | the compositor's | the compositor's | uwui's, no protocol | — no window manager under Xvfb |
-| uwui's host's bar's parts | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | not run, the compositor's | not run, the compositor's | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | — the window manager's |
-| uwui's host's frame | margins, regions and alpha given | not run, the compositor's | not run, the compositor's | margins, regions and alpha given | — the window manager's |
-| uwui's host's shadow | seen | — Weston's screen alone is read | — Weston's screen alone is read | — Mutter's headless output keeps no image to read | — the window manager's |
+| uwui's host's bar | the compositor's | the compositor's | the compositor's | uwui's, no protocol | — no window manager under Xvfb |
+| uwui's host's bar's parts | not run, the compositor's | not run, the compositor's | not run, the compositor's | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | — the window manager's |
+| uwui's host's frame | not run, the compositor's | not run, the compositor's | not run, the compositor's | margins, regions and alpha given | — the window manager's |
 | uwui's host's period told | 4.167 ms | none, measured from the signals | 16.667 ms | 4.167 ms | none, measured from the signals |
-| uwui's host's keys | not run, no input | typed | typed | typed | typed |
-| uwui's host's cursor | not run, the pointer never entered | by shape | by shape | by shape | by shape |
-| uwui's host's scale | 2.0 | 1.5 | 1.5 | 1.5 | 1.5 |
+| uwui's host's keys | typed | typed | typed | typed | typed |
+| uwui's host's cursor | by shape | by shape | by shape | by shape | by shape |
+| uwui's host's scale | 1.5 | 1.5 | 1.5 | 1.5 | 1.5 |
 | uwui's host's losses | drawn again | drawn again | drawn again | drawn again | drawn again |
 | uwui's host's windows | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one |
 
 The rows:
 
-- **Version**: nixpkgs' at the revision that `flake.lock` pins.
+- **Version**: nixpkgs' at the revision that `flake.lock` pins; Yuna's own, at the revision that
+  `flake.nix` does.
 - **Input**: how the series gives a person's input ([`scripts/compositor-input.py`](../scripts/compositor-input.py)).
 - **Backend**: the windowing system that winit chose, as the engine's log says.
 - **Output's refresh** and **Presentation times**: the output's current rate, and the clock of
-  `wp_presentation`, as `wayland-info` lists them; the series asks Weston, sway and Mutter for
+  `wp_presentation`, as `wayland-info` lists them; the series asks Yuna, sway and Mutter for
   240 Hz.
 - **Presentation feedback asked**: whether the program, its Vulkan driver included, asked for
   `wp_presentation`'s feedback, in the editor's log written with `WAYLAND_DEBUG=client`.
 - **Decorations**: the compositor's when it accepts `zxdg_toplevel_decoration_v1`'s server side;
   otherwise winit draws them ([`debt.md`](debt.md): no title in them).
 - **Fractional scale's protocol** and **Window's scale**: whether the editor bound
-  `wp_fractional_scale_manager_v1`, and the scale that the `window` example reports on an output at 1.5,
-  at 2 in Weston, which takes integers alone.
+  `wp_fractional_scale_manager_v1`, and the scale that the `window` example reports on an output at 1.5.
 - **Cursor**: how the editor set its cursor as the pointer entered its window, by
   `wp_cursor_shape_v1`'s shape or by an image of a theme.
 - **Clipboard**, **Clipboard's protocol**, **Clipboard round trip**: whether the engine opened the
@@ -97,9 +97,7 @@ The rows:
   image opaque, and restored, then minimized, by its buttons, each by the request that the
   compositor took, seen from the window's place under the pointer, its geometry and the size of
   its buffers; then a second run closed by its button, which ends it with status 0 (its test
-  `rest`). Headless Weston takes no input: the
-  row's run is in Weston again, on Xvfb through its X11 backend, whose window takes XTest's input;
-  the same shell and the same requests, another output.
+  `rest`).
 - **uwui's host's period told**: the display's period that `wp_presentation` tells with the same
   example's first image shown, in its log; where it tells none, the host takes the current mode's
   period of the output that the image was in step with, since M6d.7e1a, and where that output
@@ -111,7 +109,7 @@ The rows:
 - **uwui's host's keys**, **uwui's host's cursor** and **uwui's host's scale**: the same example,
   where the compositor takes input, its field clicked, `s` and `a` typed through the compositor,
   and the row that *Add* makes named `sa`; its cursor set by `wp_cursor_shape_v1`'s shape, or left
-  to the compositor; the scale that its window drew at on an output at 1.5, at 2 in Weston, its
+  to the compositor; the scale that its window drew at on an output at 1.5, its
   image's width over its logical width
   ([ADR-0273](adr/0273-m6d7a2-cut-in-three-waylands-keyboard-cursor-scale-and-activation.md)).
   On X11, the keys go to the window that the series gives the focus, the one under the pointer,
@@ -135,28 +133,21 @@ The rows:
   region of the window and the edges' reach into each margin, short of its end; an opaque region
   of the window less its rounded corners; its image with alpha
   ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
-- **uwui's host's shadow**: under headless Weston, run with its pixman renderer and `--debug`, so
-  that `weston-screenshooter` reads its screen: taken before the same window opens and once it
-  rests, what changed lies within the window's surface and past the window on each side, darker
-  nearer the window, unchanged beyond the surface. Mutter's headless output keeps no image to
-  read: GNOME's shadow is checked by hand.
 
 ## What differs
 
-- **Decorations.** Weston and Mutter draw none: winit's are drawn, without a title; uwui draws its
-  host's own bar there.
-- **Fractional scale.** Weston gives integer scales alone; sway, KWin and Mutter give fractional
-  ones, which the engine reads.
-- **Clipboard.** Weston and Mutter give no protocol of the clipboard's managers: the engine opens
-  no clipboard there, and its fields copy and paste nothing ([`debt.md`](debt.md)). sway and KWin
+- **Decorations.** Mutter draws none: winit's are drawn, without a title; uwui draws its host's
+  own bar there.
+- **Clipboard.** Mutter gives no protocol of the clipboard's managers, nor does Yuna on an agent's
+  seat, the one that takes the series' input: the engine opens no clipboard there, and its fields
+  copy and paste nothing ([`debt.md`](debt.md)). sway and KWin
   give `ext_data_control_v1`, X11 its selections. M6d.8 designs the desktop host's clipboard
   across the series.
 - **A minimized window.** sway minimizes nothing, and Xvfb, without a window manager, iconifies
   nothing: the window stays shown, and the game rightly draws its frames. Mutter configures a
   minimized window again about 3 s later, which wakes the game once, then leaves it at rest.
 - **Rates and clocks.** KWin's virtual output refreshes at 60 Hz: neither an option nor a custom
-  mode of its settings changes it. Weston's presentation clock is `CLOCK_MONOTONIC_RAW`, the others'
-  `CLOCK_MONOTONIC`. Xvfb gives no refresh rate: the engine's frames there follow its own schedule.
+  mode of its settings changes it. Xvfb gives no refresh rate: the engine's frames there follow its own schedule.
   Its Present still notifies each refresh asked, on a timer of the server's own at 60 Hz, in
   microseconds of `CLOCK_MONOTONIC`: uwui's host's frames follow them (read on 2026-11-19,
   Xvfb 21.1.24). It refuses, about once, a connection made just as another closes: the X11
@@ -170,8 +161,10 @@ The rows:
 
 - Variable refresh rates: no headless compositor emulates one; they are checked by hand on the
   owner's displays (ADR-0195).
-- Headless Weston's input: Weston takes none, so its cursor and its clipboard's round trip do not
-  run; uwui's bar runs in Weston on Xvfb instead.
+- A compositor that gives integer scales alone, or another presentation clock than
+  `CLOCK_MONOTONIC`: none of the five does ([`debt.md`](debt.md)).
+- The shadow of uwui's frame on a screen: Mutter's headless output keeps no image to read, so
+  GNOME's is checked by hand, and Yuna draws the bar itself.
 - On X11, decorations, a window manager's minimizing and its cursors: Xvfb runs no window manager.
 - KWin at 240 Hz, which its virtual output does not give.
 - Windows and macOS, checked by hand in their virtual machines.

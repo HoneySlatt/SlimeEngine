@@ -6,7 +6,8 @@
   [0187](0187-a-hidden-window-at-rest.md) (the compositor that the windowed checks run in),
   [0122](0122-the-development-channel.md) (the channel's transport: where a program listens, how a
   tool reaches it) and [0214](0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md) (what
-  leaves under MIT OR Apache-2.0)
+  leaves under MIT OR Apache-2.0); superseded in part by
+  [0337](0337-yuna-in-westons-place.md) (the series and the measures left as they were)
 - Date: 2026-12-12
 
 ## Context

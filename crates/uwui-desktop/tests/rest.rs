@@ -4,10 +4,9 @@
 //! where the compositor takes a person's input, the pointer put on its button *Add* hovers it,
 //! which draws frames, and it rests again once the hover's transition ends; then a click in its
 //! field, `s` and `a` typed, and a click on *Add*, whose row is named `sa`; a termination signal
-//! then asks it to close, and it ends cleanly. Weston takes no input: there the input's part does
-//! not run. It writes on its standard output `keys: typed` once the row is added, and how its
-//! cursor was set, `cursor: by shape`. The series' input counts the output in logical pixels at a scale of 1: this test runs
-//! at that scale.
+//! then asks it to close, and it ends cleanly. It writes on its standard output `keys: typed` once
+//! the row is added, and how its cursor was set, `cursor: by shape`. The series' input counts the
+//! output in logical pixels at a scale of 1: this test runs at that scale.
 //!
 //! A second test loses the example's GPU device on purpose, then its surface, through its
 //! commands on its standard input, and finds after each a new swap chain's images presented, then
@@ -40,11 +39,8 @@
 //! Where uwui draws the frame, another reads in the protocol the shape that the window gives the
 //! compositor with its images: the window within its surface's margins, its geometry, its input
 //! and opaque regions and its image's alpha; it writes `frame: margins, regions and alpha given`.
-//! Under Weston alone, whose screen `weston-screenshooter` reads where Weston runs with `--debug`, a
-//! last one sees the shadow's pixels behind the window, the screen taken before and after the
-//! window opens; it writes `shadow: seen`. The bar's, the frame's, the shadow's and the scale's
-//! tests force the frame's shadow on lavapipe (`UWUI_FRAME_SHADOW=1`). Yuna draws the bar itself:
-//! there the first three do not run.
+//! The bar's, the frame's and the scale's tests force the frame's shadow on lavapipe
+//! (`UWUI_FRAME_SHADOW=1`). Yuna draws the bar itself: there the first two do not run.
 //!
 //! Where the example is built with the feature `agents`, as this test then is, and the compositor
 //! takes a person's input, an agent attaches to it as the person allows it: a click on the
@@ -181,7 +177,7 @@ fn threads(pid: u32) -> Result<Threads, String> {
 
 /// Waits until `example` stays still for a second, every frame callback that it asked answered by
 /// the compositor, for at most `SETTLE`: its threads as they are then. A compositor that answers
-/// late, as Weston on a loaded runner, would otherwise wake it in the window of rest, by a message
+/// late, on a loaded machine, would otherwise wake it in the window of rest, by a message
 /// that it asked for.
 fn settled(example: &Example) -> Result<Threads, String> {
     let pid = example.pid();
@@ -1231,8 +1227,8 @@ fn the_window_draws_at_the_scale_that_the_compositor_prefers() {
 
 #[test]
 fn a_frame_callback_awaits_its_done() {
-    // As CI's Weston logged them: two frames asked, then their callbacks answered late, the
-    // object numbers reused.
+    // As a compositor on a loaded machine leaves them: two frames asked, then their callbacks
+    // answered late, the object numbers reused.
     let asked = "[17:42:13.1] -> wl_surface#7.frame(new id wl_callback#53)
 [17:42:13.2] {mesa vk display queue}  -> wl_surface#7.commit()
 [17:42:13.4] -> wl_surface#7.frame(new id wl_callback#55)";
@@ -1456,8 +1452,8 @@ fn requested(example: &Example, request: &str, before: usize) -> bool {
 /// Where the top left of the example's window lies on the output, in logical pixels at the
 /// series' scale of 1: the pointer put on points of the output in turn, the middle first, until
 /// one lies in the window, found where the compositor says that it lies in its surface, whose
-/// margins the window's geometry tells. Weston places a window at a place of its own choosing,
-/// Yuna a first one in a column at the left.
+/// margins the window's geometry tells. The place is the compositor's choice: Yuna puts a first
+/// window in a column at the left.
 fn window_origin(example: &Example) -> [f64; 2] {
     let points = [
         [960, 540],
@@ -1895,176 +1891,6 @@ fn the_frame_gives_the_compositor_its_margins_regions_and_alpha() {
         "the window's middle is not opaque, {opaque:?}: {shown}"
     );
     println!("frame: margins, regions and alpha given");
-    let _ = example.end_on_sigterm();
-}
-
-/// The screen of the compositor that the environment names, through `weston-screenshooter`, which
-/// writes it into `directory`: its width, its height and its pixels, red, green and blue, each a
-/// byte. Weston gives it where it runs with `--debug`, its renderer keeping an image.
-fn screenshot(directory: &std::path::Path) -> (usize, usize, Vec<[u8; 3]>) {
-    let _ = std::fs::remove_dir_all(directory);
-    std::fs::create_dir_all(directory).expect("the screenshot's directory");
-    let status = Command::new("timeout")
-        .args(["20", "weston-screenshooter"])
-        .current_dir(directory)
-        .status()
-        .expect("weston-screenshooter runs");
-    assert!(status.success(), "weston-screenshooter ended with {status}");
-    let file = std::fs::read_dir(directory)
-        .expect("the screenshot's directory reads")
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.extension().is_some_and(|extension| extension == "png"))
-        .expect("weston-screenshooter wrote an image");
-    let mut decoder = png::Decoder::new(BufReader::new(
-        std::fs::File::open(&file).expect("the screenshot opens"),
-    ));
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
-    let mut reader = decoder.read_info().expect("a PNG image");
-    let mut bytes = vec![0; reader.output_buffer_size().expect("a size")];
-    let frame = reader.next_frame(&mut bytes).expect("its pixels");
-    let channels = frame.color_type.samples();
-    assert!(
-        channels >= 3,
-        "the screenshot is not in color: {}",
-        file.display()
-    );
-    let pixels = bytes[..frame.buffer_size()]
-        .chunks_exact(channels)
-        .map(|pixel| [pixel[0], pixel[1], pixel[2]])
-        .collect();
-    (frame.width as usize, frame.height as usize, pixels)
-}
-
-/// Under Weston, the series' only compositor whose screen a test reads, the frame's shadow shows
-/// behind the window: the screen taken before the window opens and once it rests, what changed
-/// lies within the window's surface and reaches past the window on each side; beside each side's
-/// middle, the screen is darker than it was, the more so the nearer the window, and beyond the
-/// surface it is as it was. It writes `shadow: seen`, or why it did not run.
-#[test]
-fn the_frames_shadow_shows_behind_the_window_under_weston() {
-    if display() == Display::X11 || std::env::var("SLIME_SERIES").as_deref() != Ok("weston") {
-        println!("shadow: not run, Weston's screen alone is read");
-        return;
-    }
-    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("shadow");
-    let (width, height, before) = screenshot(&directory.join("before"));
-    let example = Example::start_framed("shadow.log", "");
-    if let Err(error) = settled(&example) {
-        panic!("the example did not settle: {error}");
-    }
-    let log = example.read_log();
-    let shown = example.log.display().to_string();
-    let (_, _, after) = screenshot(&directory.join("after"));
-    let [x, y, window_width, window_height] =
-        geometry(&log).unwrap_or_else(|| panic!("the window gave no geometry: {shown}"));
-    let surface = surface_size(&log).unwrap_or_else(|| panic!("no image: {shown}"));
-    let margins = [
-        y,
-        surface[1] - y - window_height,
-        x,
-        surface[0] - x - window_width,
-    ];
-    // Weston's panel, whose clock may change between the two, lies along the screen's top.
-    const PANEL: usize = 40;
-    let at = |pixels: &[[u8; 3]], [px, py]: [usize; 2]| pixels[py * width + px];
-    let changed = |point: [usize; 2]| {
-        let ([r, g, b], [r2, g2, b2]) = (at(&before, point), at(&after, point));
-        r.abs_diff(r2) > 2 || g.abs_diff(g2) > 2 || b.abs_diff(b2) > 2
-    };
-    let mut bounds = [usize::MAX, usize::MAX, 0, 0];
-    for py in PANEL..height {
-        for px in 0..width {
-            if changed([px, py]) {
-                bounds = [
-                    bounds[0].min(px),
-                    bounds[1].min(py),
-                    bounds[2].max(px + 1),
-                    bounds[3].max(py + 1),
-                ];
-            }
-        }
-    }
-    assert!(
-        bounds[0] < bounds[2],
-        "the window changed nothing on the screen: {shown}"
-    );
-    let [left, top, right, bottom] = bounds.map(|side| side as f64);
-    // What changed lies within the surface, and past the window on each side.
-    assert!(
-        right - left > window_width + 4.0 && right - left <= surface[0],
-        "what changed is {} wide, the window {window_width} and its surface {}: {shown}",
-        right - left,
-        surface[0]
-    );
-    assert!(
-        bottom - top > window_height + 4.0 && bottom - top <= surface[1],
-        "what changed is {} high, the window {window_height} and its surface {}: {shown}",
-        bottom - top,
-        surface[1]
-    );
-    // The window lies in the middle across, its shadow as wide on each side; down, the shadow lies
-    // lower by as much as the margin below exceeds the one above.
-    let window_left = (left + right - window_width) / 2.0;
-    let window_top = (top + bottom - window_height - (margins[1] - margins[0])) / 2.0;
-    let brightness = |pixels: &[[u8; 3]], point: [f64; 2]| {
-        let [r, g, b] = at(pixels, point.map(|side| side.round() as usize));
-        u32::from(r) + u32::from(g) + u32::from(b)
-    };
-    let middle = [
-        window_left + window_width / 2.0,
-        window_top + window_height / 2.0,
-    ];
-    // Each side: a step away from the window, and the margin there.
-    let sides = [
-        ("top", [0.0, -1.0], [middle[0], window_top], margins[0]),
-        (
-            "bottom",
-            [0.0, 1.0],
-            [middle[0], window_top + window_height - 1.0],
-            margins[1],
-        ),
-        ("left", [-1.0, 0.0], [window_left, middle[1]], margins[2]),
-        (
-            "right",
-            [1.0, 0.0],
-            [window_left + window_width - 1.0, middle[1]],
-            margins[3],
-        ),
-    ];
-    for (side, step, edge, margin) in sides {
-        let point = |distance: f64| [edge[0] + step[0] * distance, edge[1] + step[1] * distance];
-        let darkened = |distance: f64| {
-            let point = point(distance);
-            f64::from(brightness(&before, point)) - f64::from(brightness(&after, point))
-        };
-        let near = darkened(4.0);
-        let far = darkened(margin * 0.6);
-        assert!(
-            near > 6.0,
-            "beside the window's {side} side, the screen is darkened by {near}, no shadow: {shown}"
-        );
-        assert!(
-            near > far,
-            "the shadow beside the {side} side is no darker near the window, {near}, than \
-             farther, {far}: {shown}"
-        );
-        // Beyond the surface, where it lies on the screen below the panel.
-        let beyond = point(margin + 3.0);
-        if beyond[0] < 0.0
-            || beyond[0] >= width as f64
-            || beyond[1] < PANEL as f64
-            || beyond[1] >= height as f64
-        {
-            continue;
-        }
-        assert_eq!(
-            brightness(&before, beyond),
-            brightness(&after, beyond),
-            "beyond the {side} margin, the screen changed: {shown}"
-        );
-    }
-    println!("shadow: seen");
     let _ = example.end_on_sigterm();
 }
 

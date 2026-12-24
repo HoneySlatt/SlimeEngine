@@ -473,7 +473,7 @@ if runs windowed; then
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" SLIME_COMPOSITOR_INPUT="$runtime/input" \
         timeout -k 10 600 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||
         { cat "$runtime/yuna_input.log"; exit 1; }
-    # The runs below, in a Yuna that takes no input, as Weston took none.
+    # The runs below, in a Yuna that takes no input.
     start_yuna yuna_check 1920x1080@60,1
     # Each run takes a few seconds; `timeout` ends a stalled one, with SIGTERM, which stops the engine
     # cleanly, then SIGKILL if that is not enough, and the failure then prints Yuna's log.
@@ -591,7 +591,7 @@ if runs windowed; then
         { cat "$runtime/yuna_fast.log"; exit 1; }
     # Nothing resizes a window in that compositor once it exists. In one whose windows float at the
     # size that they ask, the test turns the output's scale from 1 to 2 through `yuna msg` once
-    # the window has opened, as Weston at scale 2 told its scale after the first frame, and the
+    # the window has opened, as a compositor may tell its scale after the first frame, and the
     # window doubles in pixels: the lifecycle test's `resized` and `oversize` scenarios run there,
     # alone (ADR-0024, ADR-0321): the window resized, alone and while another thread submits work,
     # and doubled past the largest image that the device accepts. `yuna msg` is sent to this Yuna

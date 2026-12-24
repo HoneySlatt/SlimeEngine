@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0185](0185-rest-checked-in-ci.md) (rest also checked on each
   compositor of the series, in a job of its own); amended by
   [0240](0240-the-series-input-its-table-and-its-jobs.md) (libei's client, XTest's tool, one job
-  for each compositor)
+  for each compositor); superseded in part by
+  [0337](0337-yuna-in-westons-place.md) (the series' compositors)
 - Date: 2026-11-06
 
 ## Context
