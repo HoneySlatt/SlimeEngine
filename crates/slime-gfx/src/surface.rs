@@ -39,8 +39,8 @@ pub enum PresentMode {
 /// back.
 const MAX_LOSSES_IN_A_ROW: u32 = 3;
 
-/// The most images presented that the GPU may still have to finish as another frame starts: one
-/// that it draws, and one ready behind it, so that it never waits for the processor
+/// The most images presented that the GPU may have to finish, a new frame's own included: one that
+/// it draws, and one ready behind it, so that it never waits for the processor
 /// (`docs/adr/0344-images-that-never-queue-up.md`).
 const MOST_UNFINISHED: usize = 2;
 
@@ -354,7 +354,10 @@ impl Surface {
     /// Lets the surface and its device, `gpu`, go as the program ends, waiting for the GPU for
     /// `patience` at most. Dropping them waits until the GPU has finished every image presented,
     /// however long it takes. Past `patience`, neither is ever dropped, nor what they hold, the
-    /// window among it, and the log says so: the system takes them back as the process ends.
+    /// window among it, which may stay on the screen, and the log says so: the system takes them
+    /// back as the process ends. A lost device is dropped at once: one that a driver lost has
+    /// nothing left to finish, one given up while it works ([`Gpu::lose`], memory that ran out)
+    /// waits for its last images, two at most where frames asked [`has_room`](Self::has_room).
     /// Applications built on `slime-app` do not call it: the engine does.
     pub fn close(self, gpu: Gpu, patience: Duration) {
         let end = Instant::now() + patience;
@@ -713,16 +716,47 @@ impl SurfaceFrame {
         }
         self.queue.present(self.texture);
         // Counted until the GPU has finished all that was submitted so far, this image's work last.
-        self.unfinished.fetch_add(1, Ordering::AcqRel);
-        self.queue.on_submitted_work_done(move || {
-            self.unfinished.fetch_sub(1, Ordering::AcqRel);
-        });
+        let counted = Unfinished::count(self.unfinished);
+        self.queue.on_submitted_work_done(move || drop(counted));
+    }
+}
+
+/// An image presented that the GPU has not finished, counted until this is dropped rather than
+/// until wgpu calls what holds it: as it configures a surface, wgpu 30 waits for the GPU, then,
+/// when the graphics API refuses the configuration, drops without calling them the closures of the
+/// work that it found finished. An image left counted would leave no room ever again.
+struct Unfinished(Arc<AtomicUsize>);
+
+impl Unfinished {
+    fn count(unfinished: Arc<AtomicUsize>) -> Self {
+        unfinished.fetch_add(1, Ordering::AcqRel);
+        Self(unfinished)
+    }
+}
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_image_counts_until_wgpu_tells_that_it_is_finished_or_drops_what_would_have_told() {
+        let unfinished = Arc::new(AtomicUsize::new(0));
+        let told = Unfinished::count(Arc::clone(&unfinished));
+        let never_told = Unfinished::count(Arc::clone(&unfinished));
+        assert_eq!(unfinished.load(Ordering::Acquire), 2);
+        let tell = move || drop(told);
+        tell();
+        assert_eq!(unfinished.load(Ordering::Acquire), 1);
+        let never_called = move || drop(never_told);
+        drop(never_called);
+        assert_eq!(unfinished.load(Ordering::Acquire), 0);
+    }
 
     #[test]
     fn mailbox_is_used_when_the_window_offers_it() {
