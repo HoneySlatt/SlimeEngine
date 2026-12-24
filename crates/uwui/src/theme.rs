@@ -59,7 +59,10 @@
 //! [`CANVAS_TEXT`] for text and the marks beside it, [`GRAY_TEXT`] for a placeholder and a
 //! shortcut, [`BUTTON_FACE`] for what a control is drawn on, [`ACCENT`] for what it is filled with,
 //! [`HIGHLIGHT`] for a field's selection, [`HIGHLIGHT_TEXT`] for a tick over the accent, [`FOCUS`]
-//! for a ring that a component draws itself. Each kind's defaults take them, under every rule.
+//! for a ring that a component draws itself. Each kind's defaults take them, under every rule. With
+//! the feature `agents`, it declares eight more, the colors of the prompt and the mark of
+//! `crate::agents::consent`, `agents_panel` the first, which themes give together: themes that
+//! lack one leave them all to their fallbacks, chosen to stay legible together.
 //!
 //! A color may be computed by a function, in OKLCH, where equal steps look equal
 //! (`docs/adr/0149-the-looks-foundations.md`): `mix($a, $b, 20%)`, the color a fifth of the way
@@ -360,6 +363,19 @@ pub(crate) const ROLES: Tokens = Tokens::new(&[
     &FOCUS,
 ]);
 
+/// The tokens that the core declares to every interface: its roles, and with the feature `agents`
+/// the colors of the prompt and the mark, which a look gives with the roles.
+pub(crate) fn core_tokens() -> Vec<Erased> {
+    #[cfg_attr(
+        not(feature = "agents"),
+        expect(unused_mut, reason = "the roles alone")
+    )]
+    let mut tokens: Vec<Erased> = ROLES.each().collect();
+    #[cfg(feature = "agents")]
+    tokens.extend(crate::agents::consent::AGENTS_TOKENS.each());
+    tokens
+}
+
 /// How opaque a field's selection is drawn over its text: a share of [`HIGHLIGHT`]'s alpha, so
 /// that the text, drawn in its own color, still shows through it.
 pub(crate) const SELECTION_OPACITY: f32 = 0.4;
@@ -619,6 +635,9 @@ pub(crate) struct Styling {
     pub(crate) rules: Vec<Rule>,
     /// The tokens that the themes lack, which took their fallbacks, in the order declared.
     pub(crate) lacking: Vec<&'static str>,
+    /// The colors of the prompt and the mark that the themes give without giving them all: they
+    /// took their fallbacks too.
+    pub(crate) left: Vec<&'static str>,
 }
 
 /// Reads the rules of `sheets`, in their order and the order of their files, their names replaced
@@ -626,7 +645,8 @@ pub(crate) struct Styling {
 /// token of `declared`, read once, in its kind, into `tokens`, emptied first, whose room it keeps
 /// (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`). A token that the themes
 /// lack takes its fallback, and a fallback that names a token takes that token's value if it was
-/// declared, else its own fallback.
+/// declared, else its own fallback. The colors of the prompt and the mark are given together or
+/// not at all: where the themes lack one, each takes its fallback.
 ///
 /// The themes are read first, by [`values`], then the sheets, by [`sheet`], each error gathered
 /// (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
@@ -677,7 +697,8 @@ pub(crate) fn read(
             }
         }
     }
-    for &name in &lacking {
+    let left = leave_agents_colors(&lacking, tokens);
+    for &name in lacking.iter().chain(&left) {
         let token = declared
             .iter()
             .find(|token| token.name == name)
@@ -695,10 +716,33 @@ pub(crate) fn read(
         ));
     }
     if errors.is_empty() {
-        Ok(Styling { rules, lacking })
+        Ok(Styling {
+            rules,
+            lacking,
+            left,
+        })
     } else {
         Err(errors)
     }
+}
+
+/// Takes the colors of the prompt and the mark out of `tokens` where one of them is among those
+/// `lacking`, for each to take its fallback; gives those taken out.
+fn leave_agents_colors(lacking: &[&str], tokens: &mut TokenValues) -> Vec<&'static str> {
+    #[cfg(feature = "agents")]
+    let together: Vec<&'static str> = crate::agents::consent::AGENTS_TOKENS
+        .each()
+        .map(|token| token.name)
+        .collect();
+    #[cfg(not(feature = "agents"))]
+    let together: Vec<&'static str> = Vec::new();
+    if !together.iter().any(|name| lacking.contains(name)) {
+        return Vec::new();
+    }
+    together
+        .into_iter()
+        .filter(|name| tokens.0.remove(name).is_some())
+        .collect()
 }
 
 /// The value of a token of `kind` that `value` gives; none if it is of another kind.

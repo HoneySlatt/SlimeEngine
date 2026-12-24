@@ -107,6 +107,9 @@ if runs lint; then
     # `[build-dependencies]` entry that the build script does not use. Dev-dependencies it does not
     # check. CONTRIBUTING.md, "Dependencies", says what to do when it is wrong.
     CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --locked -- -D warnings
+    # uwui's desktop host with its channel for agents, which nothing in the workspace turns on
+    # (ADR-0336): asked of the workspace, so that the host alone is compiled again.
+    CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --features uwui-desktop/agents --locked -- -D warnings
     # `--all-targets` leaves out the test targets marked `test = false`, so they are named here, in a
     # separate command: cargo ignores `--test` when `--all-targets` is given.
     cargo clippy --locked -p slime-app --test windowed_lifecycle -- -D warnings
@@ -121,13 +124,14 @@ if runs lint; then
     cargo clippy --locked -p slime-mcp --test resources -- -D warnings
     cargo clippy --locked -p slime-mcp --test answer -- -D warnings
     cargo clippy --locked -p slime-mcp --test compositor -- -D warnings
-    cargo clippy --locked -p uwui-desktop --test rest -- -D warnings
+    cargo clippy --locked -p uwui-desktop --features agents --test rest -- -D warnings
     # The game built for shipping, without the development channel (ADR-0122): the code that stands in
     # for the channel is compiled only there.
     CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p hunnawood --no-default-features --all-targets -- -D warnings
 
     step "Clippy for Windows (compiles the Windows code paths without a Windows machine)"
     CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --features uwui-desktop/agents --locked --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-app --test windowed_lifecycle --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test drive --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test views --target x86_64-pc-windows-msvc -- -D warnings
@@ -140,12 +144,13 @@ if runs lint; then
     cargo clippy --locked -p slime-mcp --test resources --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test answer --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test compositor --target x86_64-pc-windows-msvc -- -D warnings
-    cargo clippy --locked -p uwui-desktop --test rest --target x86_64-pc-windows-msvc -- -D warnings
-    cargo clippy --locked -p uwui-desktop --test windows --target x86_64-pc-windows-msvc -- -D warnings
+    cargo clippy --locked -p uwui-desktop --features agents --test rest --target x86_64-pc-windows-msvc -- -D warnings
+    cargo clippy --locked -p uwui-desktop --features agents --test windows --target x86_64-pc-windows-msvc -- -D warnings
     CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p hunnawood --no-default-features --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 
     step "Rustdoc"
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+    # With uwui's desktop host's channel for agents, whose items it documents (ADR-0336).
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --features uwui-desktop/agents --no-deps --locked
     # The editor's look, which only the examples' dev-dependency turns on, and so the workspace's
     # documentation leaves out (ADR-0148).
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked -p uwui --features editor-look
@@ -349,13 +354,14 @@ fi
 
 if runs headless; then
     step "Build"
-    cargo build --workspace --all-targets --locked
+    # With uwui's desktop host's channel for agents, whose tests run with the others (ADR-0336).
+    cargo build --workspace --all-targets --features uwui-desktop/agents --locked
 
     step "Tests (GPU tests on lavapipe, the Vulkan driver that renders on the CPU, as in CI)"
     # The channel for agents listens in the user's runtime folder (ADR-0321): the tests' programs
     # listen in the script's own, which CI's runners may lack, and which keeps their sockets apart
     # from the developer's.
-    XDG_RUNTIME_DIR="$runtime" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" cargo test --workspace --locked
+    XDG_RUNTIME_DIR="$runtime" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" cargo test --workspace --features uwui-desktop/agents --locked
     # glam checks the preconditions of its functions only when its assertions are on, which a game
     # that turns them on also turns on in the engine (feature unification): the renderer and the
     # world must keep them.
@@ -369,7 +375,7 @@ if runs headless; then
     if [ "${UWUI_TEST_SETS_CLOCK:-}" = 1 ]; then
         step "The kernel's notice of a resume, from the clock set to now through sudo (CI alone)"
         clock_test=wait::tests::a_clock_set_ends_the_wait_and_leaves_the_notice_watching
-        cargo test --locked --workspace --lib -- --ignored --exact "$clock_test" 2>&1 |
+        cargo test --locked --workspace --features uwui-desktop/agents --lib -- --ignored --exact "$clock_test" 2>&1 |
             tee "$runtime/clock-set.log"
         if [ "$(grep -cxF "test $clock_test ... ok" "$runtime/clock-set.log")" != 1 ]; then
             echo "the kernel's notice of a resume: its test did not run once and pass" >&2
@@ -433,10 +439,13 @@ if runs windowed; then
     # Built first, with the features of the runs below, so that `timeout` bounds the runs alone: a
     # build from nothing, its dependencies optimised (ADR-0221), takes longer on CI's runners.
     cargo build --locked --examples
+    # uwui's desktop host's examples with its channel for agents, in place of those that the line
+    # above built without it.
+    cargo build --locked -p uwui-desktop --features agents --example application --example blank
     cargo test --locked --no-run -p slime-mcp --test interface --test widgets --test edit_window --test views \
         --test attach
     cargo test --locked --no-run -p slime-app --test windowed_lifecycle
-    cargo test --locked --no-run -p uwui-desktop --test rest
+    cargo test --locked --no-run -p uwui-desktop --features agents --test rest
     # A Yuna of its own for the application on uwui alone, given a person's keys and pointer, so
     # that the pointer it leaves lies over none of the windows that the runs after it open; at
     # 1920 by 1080 and a scale of 1, the output that scripts/compositor-input.py counts in.
@@ -448,11 +457,13 @@ if runs windowed; then
     # through its closing (ADR-0270, ADR-0271, ADR-0321); its device and its surface lost on
     # purpose, each drawn again (ADR-0305); then drawn at the compositor's scale; a panic and a
     # killed run leaving their report and marker, and a second termination ending it (ADR-0306);
+    # an agent let in by the person's click, at rest with its mark, and let go by another
+    # (ADR-0336);
     # the blank window that the host is measured above, ended by SIGTERM (ADR-0307). One test at a
     # time: each test of rest watches a window alone in its compositor. The test fails unless the
     # keys typed reached the row added.
     env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
-        SLIME_COMPOSITOR_INPUT="$runtime/input" timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --test-threads=1 ||
+        SLIME_COMPOSITOR_INPUT="$runtime/input" timeout -k 10 180 cargo test --locked -p uwui-desktop --features agents --test rest -- --test-threads=1 ||
         { cat "$runtime/yuna_input.log"; exit 1; }
     # Agents attach to the `interface` example, started listening as a person would, through the
     # MCP server: the person allows one by the keys through the seat, refuses another, whose

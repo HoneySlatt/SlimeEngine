@@ -1296,3 +1296,24 @@ fn a_window_drawn_first_leaves_its_shadows_in_its_margins_and_what_follows_withi
     // One draw replaces, the rest lie over it.
     assert_eq!(stats.draws, 2, "{stats:?}");
 }
+
+#[test]
+fn a_canvas_kept_within_a_window_leaves_its_margins_and_its_corners_as_they_were() {
+    let mut setup = Setup::new();
+    let whole = PixelRect::new(0.0, 0.0, 64.0, 64.0);
+    let mut canvas = Canvas::new();
+    canvas.keep_within(PixelRect::new(12.0, 10.0, 40.0, 42.0), [8.0; 4]);
+    assert!(canvas.is_empty(), "it draws nothing itself");
+    canvas.draw_box(&CanvasBox {
+        fill: BLUE,
+        ..shape(whole)
+    });
+    let (image, _) = over_red(&mut setup, &canvas);
+    // The margins, and the corners beyond their arcs: the red that lay there.
+    for at in [(0, 0), (63, 63), (10, 30), (30, 53), (12, 10), (51, 51)] {
+        assert_eq!(pixel(&image, at), [1.0, 0.0, 0.0, 1.0], "{at:?}");
+    }
+    for at in [(30, 30), (12, 30), (30, 10), (51, 30), (30, 51)] {
+        assert_eq!(pixel(&image, at), [0.0, 0.0, 1.0, 1.0], "{at:?}");
+    }
+}

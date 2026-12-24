@@ -250,12 +250,14 @@ fn box_primitives(
 
 /// Adds to `list` what `root` and the elements below it draw, each before its children, those not
 /// laid out left out; a box that scrolls and a list, their scroll bars after their children, over
-/// them; a layer's backdrop first, over the whole window. Gives how many elements it walked.
+/// them; a layer's backdrop, or the prompt's of a person's root, first, over the whole window. Gives
+/// how many elements it walked.
 pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize {
     // A layer's backdrop covers the window's rect, whose size the layer takes, which changes
-    // without drawing the layer again: made at each gathering rather than kept.
+    // without drawing the layer again: made at each gathering rather than kept. The prompt, a
+    // person's root, dims what lies below it as a modal layer does.
     if let Some(node) = ui.node(root)
-        && node.layer.is_some()
+        && (node.layer.is_some() || ui.is_persons(root))
         && node.style.layout.display != Display::None
         && node.style.paint.backdrop.a > 0.0
     {

@@ -62,7 +62,10 @@ Attaching to a program already running, rights and previews come with M6d.9a's l
   which the welcome gives the tool (`Welcome::grant`); or `ProgramSession::refuse_asked`, which
   the door keeps for the run. `Author` names who did something to a program: the person, or an
   `Agent`, as it names itself, with its client, the executable that the system named and its
-  session's number.
+  session's number. `Decision` is what the person decided at the prompt or the mark, about the agent
+  of a session, and `Attached` an agent that the mark names: data that the interface which shows
+  them and the carrier share, neither knowing the other
+  ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
 - `ToolSession` numbers the requests, refuses to send one of a family not served, and matches each
   answer to the request that waits for it.
 - A request is *in flight* from when the tool sends it until its answer comes: several may be, the

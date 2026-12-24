@@ -47,7 +47,8 @@ const GAP: Token<Length> = Token::new("test_gap", Fallback::Value(5.0));
 const LOOSE: Token<Length> = Token::new("test_loose", Fallback::Value(7.0));
 const TOKENS: Tokens = Tokens::new(&[&GAP]);
 
-/// The core's seven roles, and `test_gap`, given: no token lacking.
+/// The core's seven roles given, and the colors of the prompt and the mark, which the core declares
+/// with the feature `agents`: none of the core's tokens lacking.
 const GIVEN: &str = r##"
 color {
     canvas_text "#FFFFFF"
@@ -57,6 +58,14 @@ color {
     highlight "#4C8DFF"
     highlight_text "#FFFFFF"
     focus "#4C8DFF"
+    agents_panel "#1E1F24"
+    agents_border "#5A5F6B"
+    agents_text "#E6E7EB"
+    agents_muted "#9A9EA8"
+    agents_button "#2F3239"
+    agents_button_hover "#40444D"
+    agents_focus "#8AB4F8"
+    agents_backdrop "#00000099"
 }
 "##;
 

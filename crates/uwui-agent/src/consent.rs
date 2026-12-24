@@ -38,6 +38,34 @@ pub struct Agent {
     pub session: u64,
 }
 
+/// An agent attached, as a program's mark names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Attached {
+    /// The agent, with its session's number.
+    pub agent: Agent,
+    /// Whether a grant of the person's let it in or was given it: the mark offers to forget it.
+    pub granted: bool,
+}
+
+/// What the person decided at the program's prompt or its mark, of the agent whose session has
+/// this number: `uwui::agents::consent` reads it from the person's presses, and the channel's
+/// listener does it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Decision {
+    /// *Allow this time*: welcomed for this session.
+    AllowOnce(u64),
+    /// *Always allow this agent*: welcomed, and given a grant that lets it in again in a later
+    /// run without a prompt.
+    AllowAlways(u64),
+    /// *Refuse*: refused, and refused without asking for the rest of the run.
+    Refuse(u64),
+    /// *Detach*: let go.
+    Detach(u64),
+    /// *Forget this agent*: let go, and its grant forgotten.
+    Forget(u64),
+}
+
 /// What a hello's secret proves, as its carrier compares it with its token and its grants
 /// ([`Door::admit`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

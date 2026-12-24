@@ -67,8 +67,14 @@
 //! status 0 when asked to close; with `--fullscreen`, its window covers its display, without a
 //! frame.
 //!
-//! The examples are built first, `cargo build -p uwui-desktop --example application --example
-//! blank`, DXC beside them, as CI's Windows job puts it; each run keeps its state, its crash reports
+//! Where the example is built with the feature `agents`, as this test then is, as CI builds both, an
+//! agent attaches to it as the person allows it, by the mouse: a click on its button *Agents* has
+//! it listen, one on the prompt's *Allow this time* lets the agent in, which finds the example's
+//! elements, presses *Add*, waits for a dialog and is refused a capture; one on the mark's *Detach*
+//! ends the connection. It writes `agents: allowed, attached, detached`.
+//!
+//! The examples are built first, `cargo build -p uwui-desktop --features agents --example application
+//! --example blank`, DXC beside them, as CI's Windows job puts it; each run keeps its state, its crash reports
 //! and its marker, in a directory of the test's own, which `LOCALAPPDATA` names. Its trace
 //! (`UWUI_TRACE`) is read for its frames and for an input to present.
 //!
@@ -1138,14 +1144,28 @@ impl Example {
 
     /// Gives it `command` on its input, then waits for the line that it writes as it takes it.
     fn command(&mut self, command: &str, taken: &str) {
+        assert_eq!(
+            self.asked(command),
+            taken,
+            "the example did not take {command:?}"
+        );
+    }
+
+    /// Gives it `command` on its input: the line that it writes as it takes it.
+    fn asked(&mut self, command: &str) -> String {
         let input = self.commands.as_mut().expect("started with its commands");
         writeln!(input, "{command}").expect("the command is written");
         input.flush().expect("the command is sent");
-        let line = self
-            .lines
+        self.lines
             .recv_timeout(Duration::from_secs(10))
-            .unwrap_or_else(|_| panic!("the example did not take {command:?}"));
-        assert_eq!(line, taken, "the example did not take {command:?}");
+            .unwrap_or_else(|_| panic!("the example did not take {command:?}"))
+    }
+
+    /// Where the element at `path` lies in its window's client area, in pixels, and whether it
+    /// takes input.
+    #[cfg(feature = "agents")]
+    fn place(&mut self, path: &str) -> Option<([f64; 2], bool)> {
+        common::agents::placed(&self.asked(&format!("where {path}")))
     }
 
     /// Waits for it to end, for at most 10 s: whether it ended with success, and its last lines.
@@ -1351,6 +1371,70 @@ fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
         .expect("Add made no row within 10 s");
     assert_eq!(added, "added sa", "the field did not take the keys typed");
     println!("keys: typed");
+
+    example.close();
+    assert_eq!(
+        example.ended(),
+        (
+            true,
+            ["closing asked", "stopped", "dropped"]
+                .map(str::to_owned)
+                .to_vec()
+        ),
+        "the example was not asked to close, then stopped, with success"
+    );
+}
+
+/// An agent attaches to the example once the person clicked its button *Agents* and answered the
+/// prompt, drives it, and is let go by the person's click on the mark
+/// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
+#[cfg(feature = "agents")]
+#[test]
+fn an_agent_attaches_as_the_person_allows_it() {
+    use common::agents::{self, ALLOW_ONCE, DETACH, LISTEN};
+
+    let mut example = Example::start("agents", &["--commands"]);
+    let window = window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    // The window's image fills its client area, both in pixels of the screen.
+    let click_at = |at: [f64; 2]| {
+        let mut origin = POINT { x: 0, y: 0 };
+        // SAFETY: the example's live window, and a live point that the call moves.
+        unsafe { ClientToScreen(window, &raw mut origin) };
+        move_mouse([origin.x + at[0] as i32, origin.y + at[1] as i32]);
+        std::thread::sleep(Duration::from_millis(100));
+        click();
+    };
+
+    click_at(agents::enabled("the button Agents", || {
+        example.place(LISTEN)
+    }));
+    let told = example.lines.recv_timeout(Duration::from_secs(10));
+    assert_eq!(told.as_deref(), Ok("listening for agents"));
+    let attaching = agents::attaching(example.pid());
+    let allow = agents::enabled("the prompt", || example.place(ALLOW_ONCE));
+    assert!(
+        !attaching.is_finished(),
+        "let in before the person answered"
+    );
+    click_at(allow);
+    let (client, grant) = attaching
+        .join()
+        .expect("joined")
+        .expect("let in by the person");
+    assert!(grant.is_none(), "this time alone");
+    assert_eq!(example.place(ALLOW_ONCE), None, "the prompt is answered");
+
+    agents::drives(&client, &example.lines);
+    click_at(agents::enabled("the mark", || example.place(DETACH)));
+    agents::detached(&client);
+    assert!(
+        within_two_seconds(|| example.place(DETACH).is_none()),
+        "the mark stayed"
+    );
+    println!("agents: allowed, attached, detached");
 
     example.close();
     assert_eq!(

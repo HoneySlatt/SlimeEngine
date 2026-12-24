@@ -18,8 +18,11 @@ use crate::host::TargetId;
 use crate::layout;
 use crate::paint;
 use crate::preferences::Preferences;
-use crate::style::{Display, OWN_STATES, OwnStyle, Same, Style, StyleBuilder, state_bit};
-use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache};
+use crate::style::{
+    Display, OWN_STATES, OwnStyle, Same, Style, StyleBuilder, StyleDeclaration,
+    TextLookDeclaration, state_bit,
+};
+use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache, TextStyleDeclaration};
 use crate::theme::{
     self, Erased, KindName, Rule, StateName, StyleSheet, Theme, TokenError, TokenValues, Tokens,
 };
@@ -1153,7 +1156,8 @@ pub struct RootSettings {
     /// person, or its mark of the agents attached. It stands above the program's roots, no agent
     /// reaches it ([`Origin::Agent`](crate::action::Origin::Agent)), and its elements take no
     /// action in the half second after its first frame or its window's focus
-    /// ([`PERSON_ROOT_DELAY`])
+    /// ([`PERSON_ROOT_DELAY`]). A style sheet gives its elements the fonts of their texts, before
+    /// every family registered, and nothing else: their own styles lay them out and draw them
     /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
     pub person: bool,
 }
@@ -1431,6 +1435,7 @@ impl Ui {
     /// An interface without roots, whose texts are laid out with `fonts`, and kept within
     /// [`TEXT_CACHE_BUDGET`].
     pub fn new(fonts: Fonts) -> Self {
+        let declared = theme::core_tokens();
         let mut ui = Self {
             slots: Vec::new(),
             free: Vec::new(),
@@ -1445,8 +1450,8 @@ impl Ui {
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
             rules: Vec::new(),
-            declared: theme::ROLES.each().collect(),
-            tokens: TokenValues::fallbacks(&theme::ROLES.each().collect::<Vec<_>>()),
+            tokens: TokenValues::fallbacks(&declared),
+            declared,
             spare_tokens: TokenValues::default(),
             bases: Vec::new(),
             base_of: [0; KindName::ALL.len()],
@@ -1774,6 +1779,16 @@ impl Ui {
         // An interface given no theme draws in the fallbacks by choice: only themes that lack a
         // token are told of it.
         if !themes.is_empty() {
+            for name in styling.left {
+                if !self.warned.contains(&name) {
+                    self.warned.push(name);
+                    tracing::warn!(
+                        token = name,
+                        "the themes give this color of the prompt and the mark, and not all of \
+                         them: its fallback is taken, as theirs, so that they stay legible together"
+                    );
+                }
+            }
             for name in styling.lacking {
                 if !self.warned.contains(&name) {
                     self.warned.push(name);
@@ -2182,17 +2197,38 @@ impl Ui {
         }
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
-        stats.visited += self.gather(t, &mut list);
+        stats.visited += self.gather(t, false, &mut list);
         self.drew(t);
         stats.animating = self.animating(t) || self.next_frame_due(t).is_some();
         (list, stats)
     }
 
-    /// Gathers into `list` what the roots of `target` draw; gives the elements that it reached.
-    fn gather(&self, target: TargetId, list: &mut DisplayList) -> usize {
+    /// What the person's roots of `target` draw, the prompt that asks whether an agent may drive
+    /// the program and the mark that names the agents attached, as the last [`Ui::frame`] of the
+    /// target laid them out; none where it holds none. [`Ui::frame`]'s list leaves them out: the
+    /// host draws this list over the image that holds that one, in a pass of its own, once the
+    /// image was read for an agent that captures it, so that no capture shows them
+    /// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
+    /// It is kept within the window that the frame draws, its corners rounded
+    /// ([`DisplayList::within`]).
+    pub fn person_frame(&self, target: TargetId) -> Option<DisplayList> {
+        if self.interaction.is_removed(target) || !self.has_person_roots(target) {
+            return None;
+        }
+        let mut list = DisplayList::new();
+        if let Some(window) = self.window_primitive(target) {
+            list.keep_within(window.rect, window.radii);
+        }
+        self.gather(target, true, &mut list);
+        Some(list)
+    }
+
+    /// Gathers into `list` what the roots of `target` draw, the person's alone or the others, as
+    /// `persons` says; gives the elements that it reached.
+    fn gather(&self, target: TargetId, persons: bool, list: &mut DisplayList) -> usize {
         self.roots
             .iter()
-            .filter(|&&root| self.root_target(root) == target)
+            .filter(|&&root| self.root_target(root) == target && self.is_persons(root) == persons)
             .map(|&root| paint::gather(self, root, list))
             .sum()
     }
@@ -2382,6 +2418,7 @@ impl Ui {
         if self.node(id).is_none() {
             return false;
         }
+        let persons = self.is_persons(id);
         // The rules that select it, gathered in a list kept from one element to the next, so that
         // styling an element allocates nothing when its style was made before.
         let mut selected = std::mem::take(&mut self.selected);
@@ -2407,10 +2444,11 @@ impl Ui {
         }
         let own = &self.node(id).expect("styled above").element.style;
         // Elements of one own style, of kinds of one base, in the same own states, that the same
-        // rules select share what they make.
+        // rules select share what they make; those of a person's root, few, share nothing.
         let made = self
             .styles
             .get(selected.as_slice())
+            .filter(|_| !persons)
             .and_then(|made| {
                 made.iter()
                     .find(|made| made.base == base && made.held == held && made.own.same(own))
@@ -2421,17 +2459,19 @@ impl Ui {
             None => {
                 let own = own.clone();
                 self.tell_undeclared(&own);
-                let (style, text_ratio) = self.compose(base, &selected, &own, held);
+                let (style, text_ratio) = self.compose(base, &selected, &own, held, persons);
                 let style = Arc::new(style);
-                let made = self.styles.entry(selected.clone()).or_default();
-                if made.len() < STYLES_PER_RULES {
-                    made.push(Made {
-                        base,
-                        held,
-                        own,
-                        style: Arc::clone(&style),
-                        text_ratio,
-                    });
+                if !persons {
+                    let made = self.styles.entry(selected.clone()).or_default();
+                    if made.len() < STYLES_PER_RULES {
+                        made.push(Made {
+                            base,
+                            held,
+                            own,
+                            style: Arc::clone(&style),
+                            text_ratio,
+                        });
+                    }
                 }
                 (style, text_ratio)
             }
@@ -2498,7 +2538,19 @@ impl Ui {
     /// the own states' that hold, in the order of [`OWN_STATES`]; then the user's size of text
     /// (`docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md`).
     /// Gives the style and what the size of text multiplied its text by.
-    fn compose(&self, base: u8, selected: &[u32], own: &OwnStyle, held: u8) -> (Style, f32) {
+    ///
+    /// An element of a person's root (`persons`) takes nothing from the rules but its text's fonts,
+    /// those of the rules that name no state, followed by every family registered: no rule of the program's draws, moves or hides a
+    /// question put to the person, and a font that the rules forget leaves it no blank words
+    /// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
+    fn compose(
+        &self,
+        base: u8,
+        selected: &[u32],
+        own: &OwnStyle,
+        held: u8,
+        persons: bool,
+    ) -> (Style, f32) {
         const _: () = assert!(
             Style::LEAVES <= 128,
             "a style's leaves fit in a mask of 128"
@@ -2510,12 +2562,23 @@ impl Ui {
             let rule = &self.rules[rule as usize];
             let stateful = !rule.selector.states.is_empty();
             for declaration in &rule.declarations {
+                if persons && (stateful || !sets_fonts(declaration)) {
+                    continue;
+                }
                 declaration.apply(&mut style);
                 let bit = 1u128 << declaration.leaf();
                 if stateful {
                     by_state |= bit;
                 } else {
                     by_state &= !bit;
+                }
+            }
+        }
+        if persons {
+            let fonts = &mut style.text.style.fonts;
+            for family in self.fonts.registered() {
+                if !fonts.contains(family) {
+                    fonts.push(family.clone());
                 }
             }
         }
@@ -3257,6 +3320,14 @@ fn kind_name(kind: &Kind) -> KindName {
         Kind::ColorPart(_) => KindName::ColorPart,
         Kind::Surface { .. } => KindName::Surface,
     }
+}
+
+/// Whether `declaration` sets a text's fonts, all that a person's root takes from a rule.
+fn sets_fonts(declaration: &StyleDeclaration) -> bool {
+    matches!(
+        declaration,
+        StyleDeclaration::Text(TextLookDeclaration::Style(TextStyleDeclaration::Fonts(_)))
+    )
 }
 
 /// A style made, kept for the elements that the same rules select, of a kind of the same base, of

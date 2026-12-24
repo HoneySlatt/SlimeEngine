@@ -182,11 +182,11 @@ impl Crashes {
     /// None, told, where the environment names no state directory or the crash directory cannot be
     /// made: the run goes on without reports.
     pub(crate) fn start(app_id: &str, version: Option<&str>, now: SystemTime) -> Option<Self> {
-        let Some(state) = state_directory_in(cfg!(windows), |name| std::env::var_os(name)) else {
+        let Some(directory) = application_directory(app_id) else {
             warn("no state directory: the host keeps no crash report of this run");
             return None;
         };
-        let directory = state.join(directory_name(app_id)).join("crashes");
+        let directory = directory.join("crashes");
         if let Err(error) = std::fs::create_dir_all(&directory) {
             warn(&format!(
                 "the host keeps no crash report of this run: {}: {error}",
@@ -562,6 +562,13 @@ fn remove_older_reports(directory: &Path) {
             ));
         }
     }
+}
+
+/// The directory of the application `app_id` in the user's state directory, where the host keeps
+/// what it knows of it; none where the environment names no state directory.
+pub(crate) fn application_directory(app_id: &str) -> Option<PathBuf> {
+    let state = state_directory_in(cfg!(windows), |name| std::env::var_os(name))?;
+    Some(state.join(directory_name(app_id)))
 }
 
 /// The user's state directory: `%LOCALAPPDATA%` on Windows as `windows` says; elsewhere

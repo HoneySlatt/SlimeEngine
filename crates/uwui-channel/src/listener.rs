@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use uwui_agent::page::Page;
 use uwui_agent::{
-    Agent, Door, Fault, FromTool, InFlight, Limits, Named, ProgramSession, Proof, Reader, Value,
+    Agent, Attached, Decision, Door, Fault, FromTool, InFlight, Limits, Named, ProgramSession,
+    Proof, Reader, Value,
 };
 
 use crate::address::Address;
@@ -117,8 +118,6 @@ struct Shared<F: Families> {
     /// The hellos that wait for the person's answer, the oldest first, which the program asks
     /// about one at a time ([`Listener::asked`]).
     asks: Mutex<VecDeque<Asked<F>>>,
-    /// Raised each time an agent attaches or detaches ([`Listener::attachments`]).
-    attachments: AtomicU64,
     /// Whether the program shows its mark: a grant welcomes its agent only then
     /// ([`Listener::set_marked`]).
     marked: AtomicBool,
@@ -130,15 +129,6 @@ struct Shared<F: Families> {
 struct Asked<F: Families> {
     connection: Arc<Connection<F>>,
     _waits: Counted,
-}
-
-/// An agent attached, as the mark names it ([`Listener::attached`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Attachment {
-    /// The agent, with its session's number.
-    pub agent: Agent,
-    /// Whether a grant of the person's let it in or was given it: the mark offers to forget it.
-    pub granted: bool,
 }
 
 /// The number of the last session that a listener of this process welcomed: each connection
@@ -360,7 +350,6 @@ impl<F: Families> Listener<F> {
             door: Mutex::new(door),
             grants: Mutex::new(grants),
             asks: Mutex::new(VecDeque::new()),
-            attachments: AtomicU64::new(0),
             marked: AtomicBool::new(false),
         });
         let program = program.to_owned();
@@ -523,8 +512,8 @@ impl<F: Families> Listener<F> {
     }
 
     /// The agent whose hello has waited longest for the person's answer, with its session's
-    /// number, which [`Listener::allow`] and [`Listener::refuse`] take: the one the program asks
-    /// about, one at a time. A hello that comes, or whose tool leaves, wakes the program.
+    /// number, which a [`Decision`] about it names: the one the program asks about, one at a time. A
+    /// hello that comes, or whose tool leaves, wakes the program.
     pub fn asked(&self) -> Option<Agent> {
         locked(&self.shared.asks)
             .front()
@@ -535,7 +524,7 @@ impl<F: Families> Listener<F> {
     /// which keeps a grant for it and gives the tool its secret, unless the system named no
     /// executable for it, which a grant needs, or the grants cannot be written, which the log
     /// says. Whether a hello still waited there: its tool may have left.
-    pub fn allow(&self, session: u64, always: bool) -> bool {
+    pub(crate) fn allow(&self, session: u64, always: bool) -> bool {
         let Some(connection) = self.take_ask(session) else {
             return false;
         };
@@ -604,14 +593,13 @@ impl<F: Families> Listener<F> {
         );
         connection.attached.store(true, Ordering::Relaxed);
         locked(&self.shared.connections).push(connection);
-        self.shared.attachments.fetch_add(1, Ordering::Relaxed);
         true
     }
 
     /// The person refused the agent whose hello waits under `session`: it is told so, and its agent
     /// and client are refused without asking for the rest of the run, the other hellos of theirs
     /// that wait included. Whether a hello still waited there.
-    pub fn refuse(&self, session: u64) -> bool {
+    pub(crate) fn refuse(&self, session: u64) -> bool {
         let Some(connection) = self.take_ask(session) else {
             return false;
         };
@@ -665,18 +653,30 @@ impl<F: Families> Listener<F> {
         asks.remove(at).map(|asked| Arc::clone(&asked.connection))
     }
 
-    /// A count raised each time an agent attaches or detaches: a program shows its mark again
-    /// once it changed ([`Listener::attached`]).
-    pub fn attachments(&self) -> u64 {
-        self.shared.attachments.load(Ordering::Relaxed)
+    /// Does what the person decided at the prompt or the mark. Whether the agent that it names was
+    /// still there: its tool may have left. *Always* keeps a grant for the agent and gives its tool
+    /// the grant's secret, unless the system named no executable for it, which a grant needs, or
+    /// the grants cannot be written, which the log says; a refusal holds for that agent and client
+    /// for the rest of the run, their other hellos that wait included; an agent detached has its
+    /// requests cancelled.
+    pub fn decide(&self, decision: Decision) -> bool {
+        match decision {
+            Decision::AllowOnce(session) => self.allow(session, false),
+            Decision::AllowAlways(session) => self.allow(session, true),
+            Decision::Refuse(session) => self.refuse(session),
+            Decision::Detach(session) => self.detach(session),
+            Decision::Forget(session) => self.forget(session),
+            // A decision that the core gained: it lets no one in.
+            _ => false,
+        }
     }
 
     /// The agents attached that the mark names, in the order they came: every connection welcomed
     /// and not closed, but the one of the tool that started the program driving it for the person,
     /// which the token let in and whose agent and client give one name, as an editor its played
-    /// game
+    /// game; each that comes or goes wakes the program
     /// (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`).
-    pub fn attached(&self) -> Vec<Attachment> {
+    pub fn attached(&self) -> Vec<Attached> {
         locked(&self.shared.connections)
             .iter()
             .filter(|connection| !locked(&connection.state).closed)
@@ -684,7 +684,7 @@ impl<F: Families> Listener<F> {
                 !(connection.by_token
                     && connection.agent.agent.name == connection.agent.client.name)
             })
-            .map(|connection| Attachment {
+            .map(|connection| Attached {
                 agent: connection.agent.clone(),
                 granted: locked(&connection.granted).is_some(),
             })
@@ -693,7 +693,7 @@ impl<F: Families> Listener<F> {
 
     /// Detaches the agent of `session`, as the person asks from the mark: its connection is shut,
     /// its requests cancelled. Whether it was attached.
-    pub fn detach(&self, session: u64) -> bool {
+    pub(crate) fn detach(&self, session: u64) -> bool {
         let connection = locked(&self.shared.connections)
             .iter()
             .find(|connection| connection.number == session)
@@ -721,7 +721,7 @@ impl<F: Families> Listener<F> {
 
     /// Detaches the agent of `session` and forgets its grant, which lets it in no more, as the
     /// person asks from the mark. Whether it was attached.
-    pub fn forget(&self, session: u64) -> bool {
+    pub(crate) fn forget(&self, session: u64) -> bool {
         let granted = locked(&self.shared.connections)
             .iter()
             .find(|connection| connection.number == session)
@@ -1117,7 +1117,6 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
             );
             connection.attached.store(true, Ordering::Relaxed);
             locked(&shared.connections).push(Arc::clone(&connection));
-            shared.attachments.fetch_add(1, Ordering::Relaxed);
             (shared.wake)();
             let mut state = locked(&connection.state);
             post(&connection, shared, &mut state, Outgoing::Line(welcomed));
@@ -1186,7 +1185,6 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
             session = number,
             "an agent detached from the channel for agents"
         );
-        shared.attachments.fetch_add(1, Ordering::Relaxed);
     }
     (shared.wake)();
     drop(locked(&connection.place).take());

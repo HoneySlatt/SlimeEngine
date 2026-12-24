@@ -84,7 +84,7 @@ naming the entity and the bone; saves and scene files hold it as any reference
 
 **Backdrop (interface).** The fill that a *layer*'s root lays over the whole window below it,
 behind its own box: a modal layer's, which the editor's look gives its theme's scrim, dims what takes
-no input while it is open (`PaintStyle::backdrop`,
+no input while it is open, and so does the *prompt*'s *person's root* (`PaintStyle::backdrop`,
 [ADR-0157](adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md)).
 
 **Base (save).** What a *world* held when the game *settled* it, which its *saves* compare it
@@ -1052,7 +1052,8 @@ and size, and the IDs it needs to load ([ADR-0069](adr/0069-the-asset-pipeline.m
 **Mark (agents).** What a program shows while an agent is attached: a *person's root* that names
 each agent, numbered where two give one name, with *Detach*, and *Forget this agent* for one
 *granted*; the tool that started the program driving it for the person, its agent and client of
-one name, is not named (`uwui::agents::consent::Mark`, `uwui_channel::Listener::attached`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+one name, is not named; it stands on each window, in no agent's capture
+(`uwui::agents::consent::Mark`, `uwui_channel::Listener::attached`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Marquee (editor).** A rectangle that the user drags over the *viewport* with the left button, which
 selects what is drawn inside it, the outermost *placement* of each, as the GPU's *picking* finds it:
@@ -1358,7 +1359,9 @@ editor is decided, not built yet ([ADR-0109](adr/0109-stable-references-and-undo
 stands above the program's roots, no agent lists, finds, waits on, captures or acts on it, by an
 element or through the focus, and its elements take no action in the half second after its first
 frame or its window's focus, a modal one's buttons disabled meanwhile. The person's actions on it
-are its host's (`Ui::take_person_actions`), never the program's. The
+are its host's (`Ui::take_person_actions`), never the program's, and the host draws it in a list
+of its own, `Ui::person_frame`, after an agent's captures read the image
+([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)). The
 *prompt* and the *mark* are person's roots ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Peter-panning.** A shadow that starts a little away from the object that casts it, because the

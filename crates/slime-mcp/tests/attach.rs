@@ -7,7 +7,9 @@
 //! agent's `attach_program` waits while the first, attached, sends `accept`, which leaves the
 //! prompt as it is, and is refused by the person, then refused at once for the run. *Always allow
 //! this agent* gives the first a grant, which lets it in without a prompt once the example runs
-//! again; once the example ends under it, the server never attaches again by itself.
+//! again; once the example ends under it, the server never attaches again by itself. A capture of
+//! the window leaves the mark out: the two that the agent takes, allowed this time then always,
+//! hold the same pixels where the mark lies, though it then shows a button more.
 //!
 //! It needs a Wayland compositor that takes a person's keys, its input served on the socket that
 //! `SLIME_COMPOSITOR_INPUT` names (`scripts/compositor-input.py`), the example built
@@ -16,7 +18,6 @@
 //! with lavapipe. It is not in the default run of `cargo test` (`test = false` in Cargo.toml), and
 //! has no harness, so that its failures print once.
 
-#[expect(dead_code, reason = "this session reads no image")]
 #[path = "common/session.rs"]
 mod session;
 
@@ -28,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use session::{Session, server};
+use session::{Session, image, server};
 
 /// How long the person takes to see the prompt before answering: past its half second without
 /// actions, and the window's focus's.
@@ -110,6 +111,22 @@ fn prompted(log: &Path, before: usize) {
     thread::sleep(SEEING);
 }
 
+/// The right-hand edge of the window that `session` captures, 200 pixels wide, once the frames that
+/// the last act asked are drawn: past the view of the example, which moves, and where the mark
+/// shows its buttons to the person.
+fn captured(session: &mut Session) -> Vec<Vec<u8>> {
+    const EDGE: usize = 200;
+    thread::sleep(Duration::from_secs(1));
+    let (said, result) = session.tool("capture", json!({}));
+    assert_ne!(result["isError"], json!(true), "{said:?}");
+    let (width, _, pixels) = image(&result);
+    let row = width as usize * 4;
+    pixels
+        .chunks_exact(row)
+        .map(|pixels| pixels[row - EDGE * 4..].to_vec())
+        .collect()
+}
+
 /// Stops `child`, and waits for its end.
 fn stopped(mut child: Child) {
     let _ = child.kill();
@@ -159,6 +176,7 @@ fn main() {
         json!({ "action": "press", "element": "main/window/bar/#1" }),
     );
     assert_eq!(said, ["done"]);
+    let marked = captured(&mut first);
 
     // A second agent waits for the person; the first one's `accept` leaves the prompt as it is,
     // and the person refuses the second: refused at once afterwards, for the run.
@@ -194,6 +212,11 @@ fn main() {
     keys(&workspace, &["tab", "tab", "tab", "enter"]);
     let (said, result) = first.tool_answer(attaching);
     assert_ne!(result["isError"], json!(true), "{said:?}");
+    // The mark now offers *Forget this agent* beside *Detach*: a capture that held it would differ.
+    assert!(
+        captured(&mut first) == marked,
+        "a capture holds the mark that names the agent"
+    );
     first.tool("stop_game", json!({}));
     stopped(running);
     let running = example(&workspace, &program, &assets, &state, &log);
@@ -226,5 +249,5 @@ fn main() {
         let _ = server.kill();
         let _ = server.wait();
     }
-    println!("attach: allowed, refused, granted");
+    println!("attach: allowed, refused, granted, the mark in no capture");
 }

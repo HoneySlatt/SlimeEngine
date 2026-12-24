@@ -125,6 +125,8 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     let host = Host {
         waiting: Some(Unwound::new((look, windows, app))),
         session: None,
+        #[cfg(feature = "agents")]
+        agents: None,
         crashes,
         windows: vec![Shown::new(WindowId::FIRST, TargetId::MAIN)],
         device: None,
@@ -165,7 +167,15 @@ impl<A: App> Host<A> {
             return status;
         }
         if let Some(mut session) = self.session.take() {
-            match panic::catch_unwind(AssertUnwindSafe(|| session.stop())) {
+            #[cfg(feature = "agents")]
+            let agents = self.agents.take();
+            match panic::catch_unwind(AssertUnwindSafe(|| {
+                #[cfg(feature = "agents")]
+                if let Some(agents) = agents {
+                    agents.stop(&mut session.ui);
+                }
+                session.stop();
+            })) {
                 Ok(()) if dropped => drop(session),
                 Ok(()) => self.session = Some(session),
                 Err(payload) => {
@@ -307,6 +317,9 @@ struct Host<A> {
     /// The look, the windows and the application until the first window opens.
     waiting: Option<Unwound<(Look, Windows, A)>>,
     session: Option<Unwound<Session<A>>>,
+    /// The channel for agents, while the application runs.
+    #[cfg(feature = "agents")]
+    agents: Option<crate::agents::Agents>,
     /// The run's crash directory, where the environment gives one.
     crashes: Option<Crashes>,
     /// Each window that the layer opens or opened, in their order. Their surfaces go before the
@@ -497,6 +510,13 @@ impl<A: App> Host<A> {
                 return Err(Stopped);
             }
         }
+        #[cfg(feature = "agents")]
+        if let Some(session) = &mut self.session {
+            let app_id = session.windows.iter().next().map(|window| window.app_id());
+            let agents = crate::agents::Agents::new(app_id.unwrap_or_default(), layer.waker());
+            session.windows.set_agents_listening(agents.listening());
+            self.agents = Some(agents);
+        }
         // Held by the host before the application's first call, so that a panic in it never drops
         // the application.
         if let Some(Err(error)) = self.session.as_mut().map(|session| session.start()) {
@@ -662,7 +682,27 @@ impl<A: App> Host<A> {
             else {
                 continue;
             };
+            #[cfg(feature = "agents")]
+            if let (uwui_windowing::Input::Focus(true), Some(agents)) = (&input, &mut self.agents) {
+                agents.focused(target);
+            }
             give(session, layer, now, (window, target), (time, input));
+        }
+        // What agents did reaches the step as the person's input does.
+        #[cfg(feature = "agents")]
+        if let Some(agents) = &mut self.agents {
+            let session = &mut **session;
+            let served = agents.serve(&mut session.ui, &session.windows);
+            for shown in &mut self.windows {
+                if served.took {
+                    shown.pacing.asked_from_outside();
+                }
+                if served.acted
+                    && serve_outputs(&mut session.ui, layer, shown.window, shown.target, now)
+                {
+                    session.close_requested(Asked::Window(shown.target));
+                }
+            }
         }
         session.step();
         if session.ending() {
@@ -674,6 +714,21 @@ impl<A: App> Host<A> {
         };
         if session.ending() {
             return Ok(Control::Exit);
+        }
+        // The prompt and the marks on the windows that stay, the attention that the prompt asks
+        // among their requests.
+        #[cfg(feature = "agents")]
+        if let Some(agents) = &mut self.agents {
+            let session = &mut **session;
+            let shown: Vec<TargetId> = self
+                .windows
+                .iter()
+                // Not one whose surface was given up, which shows no mark until it is made again.
+                .filter(|shown| shown.surface.is_some() && shown.remake.next().is_none())
+                .map(|shown| shown.target)
+                .filter(|&target| session.windows.get(target).is_some())
+                .collect();
+            agents.tend(&mut session.ui, &mut session.windows, &shown);
         }
         for shown in &mut self.windows {
             if let Some(window) = session.windows.get_mut(shown.target)
@@ -687,6 +742,15 @@ impl<A: App> Host<A> {
         self.tell_frames();
         let mut deadline: Option<Instant> = None;
         let mut earlier = |at: Instant| deadline = Some(deadline.map_or(at, |due| due.min(at)));
+        // The agents' requests that this turn's budget left run another at once.
+        #[cfg(feature = "agents")]
+        if self
+            .agents
+            .as_ref()
+            .is_some_and(crate::agents::Agents::waiting)
+        {
+            earlier(now);
+        }
         let mut drew = false;
         for at in 0..self.windows.len() {
             let Some(session) = &self.session else {
@@ -783,7 +847,13 @@ impl<A: App> Host<A> {
                 return;
             };
             let windows = &self.windows;
+            #[cfg(feature = "agents")]
+            let agents = &mut self.agents;
             let closed = session.close_windows(|ui, target| {
+                #[cfg(feature = "agents")]
+                if let Some(agents) = agents {
+                    agents.window_closed(ui, target);
+                }
                 // The window closes: a close that its frame asks changes nothing.
                 if let Some(shown) = windows.iter().find(|shown| shown.target == target) {
                     let _ = serve_outputs(ui, layer, shown.window, target, now);
@@ -1008,8 +1078,13 @@ impl<A: App> Host<A> {
         }
         ui.set_frame_shown(target, shown.pacing.shown(now));
         let (list, _) = ui.frame(target);
+        #[cfg(feature = "agents")]
+        if let Some(agents) = &mut self.agents {
+            agents.check(ui, target);
+        }
+        let person = ui.person_frame(target);
         let close = serve_outputs(ui, layer, window, target, now);
-        let (drawn, result) = device.draw(image, ui.fonts(), &list);
+        let (drawn, result) = device.draw(image, ui.fonts(), &list, person.as_ref());
         if close {
             session.close_requested(Asked::Window(target));
         }
@@ -1369,6 +1444,8 @@ mod tests {
         Host {
             waiting: None,
             session: Some(Unwound::new(session)),
+            #[cfg(feature = "agents")]
+            agents: None,
             crashes: None,
             windows: Vec::new(),
             device: None,

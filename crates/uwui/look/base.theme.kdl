@@ -73,6 +73,18 @@ color {
     button_face $track
     highlight $accent
     highlight_text $mark
+
+    // The prompt that asks the person whether an agent may drive the program, and the mark that
+    // names the agents attached, in the look's colors (`uwui::agents::consent`,
+    // docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md).
+    agents_panel $panel
+    agents_border $raised_border
+    agents_text $text
+    agents_muted $muted
+    agents_button $raised
+    agents_button_hover $hover
+    agents_focus $focus
+    agents_backdrop $scrim
 }
 
 text {

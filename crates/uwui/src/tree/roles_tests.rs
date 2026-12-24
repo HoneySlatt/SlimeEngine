@@ -51,11 +51,22 @@ fn sentinel(role: Token<Color>) -> LinearColor {
     srgb(*hex)
 }
 
-/// A theme that gives each role its sentinel, under its name as written in [`SENTINELS`].
+/// The names of the core's other tokens, which no kind's defaults read: with the feature `agents`,
+/// the colors of the prompt and the mark.
+fn others() -> Vec<&'static str> {
+    let tokens = theme::core_tokens().into_iter().map(|token| token.name);
+    let role = |name| SENTINELS.iter().any(|&(_, role, _)| role == name);
+    tokens.filter(|&name| !role(name)).collect()
+}
+
+/// A theme that gives each role its sentinel, under its name as written in [`SENTINELS`], and the
+/// core's other tokens one color, which is no sentinel.
 fn sentinels() -> Theme {
     let colors: String = SENTINELS
         .iter()
-        .map(|(_, name, hex)| format!("    {name} \"#{hex:06X}\"\n"))
+        .map(|&(_, name, hex)| (name, hex))
+        .chain(others().into_iter().map(|name| (name, 0x12_34_56)))
+        .map(|(name, hex)| format!("    {name} \"#{hex:06X}\"\n"))
         .collect();
     Theme::from_text("sentinels.theme", format!("color {{\n{colors}}}\n"))
 }
@@ -293,10 +304,7 @@ fn an_interface_given_no_theme_takes_the_fallbacks_and_is_warned_of_nothing() {
     let mut ui = Ui::new(Fonts::new());
     ui.set_style(&[], &[]).expect("nothing to refuse");
     let roles = ui.tokens.clone();
-    assert_eq!(
-        roles,
-        TokenValues::fallbacks(&theme::ROLES.each().collect::<Vec<_>>())
-    );
+    assert_eq!(roles, TokenValues::fallbacks(&theme::core_tokens()));
     // The colors that the components drew before they took them from roles.
     let grey = LinearColor::rgba(0.3, 0.3, 0.3, 1.0);
     let blue = LinearColor::rgba(0.2, 0.4, 0.9, 1.0);
@@ -336,6 +344,7 @@ fn a_role_that_the_themes_lack_takes_its_fallback_and_is_warned_of_once() {
         .iter()
         .map(|(role, _, _)| role.name())
         .filter(|&role| role != "accent")
+        .chain(others())
         .collect();
     assert_eq!(ui.warned, lacking, "each role lacking, told once");
     ui.set_style(&[], &[accent]).expect("the same theme");

@@ -10,12 +10,12 @@ Its name is provisional: the names of uwui's crates are settled at M6d.10a
 
 ## Status
 
-M6d.9a3a2c2a: the transport, on Unix sockets and Windows' named pipes, generic over the families
+M6d.9a3a2c2b: the transport, on Unix sockets and Windows' named pipes, generic over the families
 that a host serves (`Families`); the person's consent: a door that asks, one hello at a time, the
 person's grants kept hashed, the agents attached for the mark, a tool that attaches with a grant
-or none. `slime-app` asks the person since M6d.9a3a2c2a; `uwui-desktop` serves no agent until
-M6d.9a3a2c2b. Linux and Windows alone: elsewhere, macOS included, a program does not listen and a
-tool connects to none (`docs/debt.md`).
+or none. `slime-app` serves the engine's families through it, and `uwui-desktop`, with its feature
+`agents`, the interface's alone (`Interface`). Linux and Windows alone: elsewhere, macOS included,
+a program does not listen and a tool connects to none (`docs/debt.md`).
 
 ## Role
 
@@ -47,20 +47,21 @@ tool connects to none (`docs/debt.md`).
   among the 16 that wait and the 8 served, while the program asks the person about the oldest
   (`Listener::asked`), one at a time: hellos that wait take places of those served, so that
   many of them refuse even the token's tool until the person answers. The person allows it this
-  time or always
-  (`Listener::allow`), or refuses it (`Listener::refuse`), which refuses that agent and client for
-  the rest of the run, its other hellos that wait included. A hello whose tool leaves takes its
-  question away. *Always* draws a grant
-  of 128 bits, which the welcome gives the tool and the program keeps hashed by BLAKE3 with the
-  executable that the system named (`Grants`): a later hello that gives it, from that executable,
-  is welcomed without a question. The tool keeps the grant whole (`Keys`). Both are KDL documents,
+  time or always, or refuses it, which refuses that agent and client for the rest of the run, its
+  other hellos that wait included. A hello whose tool leaves takes its question away. *Always*
+  draws a grant of 128 bits, which the welcome gives the tool and the program keeps hashed by BLAKE3
+  with the executable that the system named (`Grants`): a later hello that gives it, from that
+  executable, is welcomed without a question. The tool keeps the grant whole (`Keys`). Both are KDL documents,
   `version 1`, written whole, of mode 0600 on Unix; the host says where they lie.
 - **The mark.** `Listener::attached` gives the agents attached that the mark names, all but the
-  tool that started the program driving it for the person, its agent and client of one name;
-  `Listener::attachments` changes as one attaches or detaches. While the program shows no mark
-  (`Listener::set_marked`), a grant lets no agent in: its hello waits for the person. The person detaches an agent
-  (`Listener::detach`), or detaches it and forgets its grant (`Listener::forget`). Every attach,
+  tool that started the program driving it for the person, its agent and client of one name. While
+  the program shows no mark (`Listener::set_marked`), a grant lets no agent in: its hello waits for
+  the person. The person detaches an agent, or detaches it and forgets its grant. Every attach,
   answer and detach is logged.
+- **The person's decisions.** The host shows the prompt and the mark, and gives the listener what
+  the person decided there, as data of the core's (`Listener::decide`, `uwui_agent::Decision`): this
+  crate knows no interface, and uwui's interface no carrier
+  ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
 - **The session.** JSON-RPC 2.0 a message a line, as `uwui-agent` writes it: the hello, then
   requests named by their method, `family/name`. `Families` says which families a host serves, at
   which versions, and how their messages read into the host's own types; a family of another
@@ -71,6 +72,8 @@ tool connects to none (`docs/debt.md`).
   is done, in any order. A request cancelled before it changed anything is answered `CANCELLED`
   and never done; those of a connection that closed are never done. `MAX_WAITS` bounds the
   requests that wait for a change that a program holds of one connection, so that its others pass.
+  A host takes them in rounds, one of each connection, while its budget of time lasts (`in_rounds`),
+  so that a busy tool holds none of its frames.
 - **The bounds.** A connection has 5 seconds to send its hello, of at most 4 KiB; at most 16 wait
   for theirs, and 8 are welcomed at once. A request holds at most 1 MiB, and a connection has 16
   requests in flight. A connection whose answers hold 64 MiB unwritten is served no more until its
@@ -97,14 +100,16 @@ tool connects to none (`docs/debt.md`).
 
 ## Entry points
 
-- `Families`: a host's families, at their versions, and their messages read and written.
+- `Families`: a host's families, at their versions, and their messages read and written;
+  `Interface`, the interface's family alone, which a program on uwui alone serves.
 - `Listener::open(token, door, grants, program, wake)`: the program's end; `Listener::round` and
   `Listener::next` take the requests, `Incoming::answer` answers one, `Listener::publish` leaves
   an event for those subscribed; `Incoming::session` numbers the session that a request came on,
   from 1, which names its agent (`uwui::action::Origin::Agent`).
-- `Listener::asked`, `Listener::allow`, `Listener::refuse`, `Listener::attached`,
-  `Listener::detach`, `Listener::forget`, `Listener::set_asks`, `Listener::set_marked`: the
-  person's consent.
+- `Listener::asked`, `Listener::attached`, `Listener::decide`, `Listener::set_asks`,
+  `Listener::set_marked`: the person's consent.
+- `in_rounds`, `within`, `busy`: a host's rounds of requests within its budget of time, a page's
+  share of it, and the answer to a wait past what a connection may hold.
 - `launch(&mut command, timeout)` starts a program with a new token and waits for it to say where
   it listens; `Client::connect(&address, &token, &agent, &client)` connects;
   `Client::attach(&address, grant, &agent, &client, notify)` attaches to a program that a tool did
@@ -138,4 +143,5 @@ Its Windows code calls Win32 through `unsafe` blocks, each saying why it is soun
 - Listen anywhere but in a place of the user's own, or serve another user's process.
 - Write a token into a log, a file, a message other than the hello, or a command line; keep a
   program's grant but hashed.
-- Be linked by a build for shipping: a host turns it on with its own feature for development.
+- Be linked by a program that did not ask for it: a host turns it on by a feature of its own, off by
+  default, and a game's build for shipping leaves it out.

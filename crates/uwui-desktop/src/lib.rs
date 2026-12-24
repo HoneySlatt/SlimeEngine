@@ -56,6 +56,8 @@
 // it is not marked (ADR-0282).
 #![warn(clippy::exhaustive_enums)]
 
+#[cfg(feature = "agents")]
+mod agents;
 mod app;
 mod crash;
 mod gpu;
@@ -119,6 +121,9 @@ pub const EXIT_TERMINATED: i32 = uwui_windowing::EXIT_TERMINATED;
 ///   termination signal.
 /// - The file `hours` counts the seconds that the runs lasted, the runs and the crashes, which the
 ///   quality bar's hours without a crash read.
+///
+/// Beside `crashes`, with the feature `agents`, `agent-grants.kdl` keeps the grants that the person
+/// gave to agents.
 ///
 /// A run ended by a panic or by a second termination signal leaves its marker: the next start
 /// counts it as a crash. What fails in the crash directory is told on the standard error, and the

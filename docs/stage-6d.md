@@ -177,8 +177,8 @@ in git.
   [M6d.9a3a2b](#m6d9a3a2b--the-channels-transport-in-uwui), on 2026-12-14, then
   [M6d.9a3a2c1](#m6d9a3a2c1--consent-in-the-core) and, cut in two on the same day
   ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)),
-  [M6d.9a3a2c2a](#m6d9a3a2c2a--attaching-to-the-engines-programs); next,
-  [M6d.9a3a2c2b](#m6d9a3a2c2b--uwuis-desktop-host-serves-agents) and
+  [M6d.9a3a2c2a](#m6d9a3a2c2a--attaching-to-the-engines-programs), then, on 2026-12-24,
+  [M6d.9a3a2c2b](#m6d9a3a2c2b--uwuis-desktop-host-serves-agents); next,
   [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then
   [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
@@ -4541,6 +4541,39 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
 - **Done when.** An agent attaches to the `application` example after a person's click, in a
   headless Yuna, and a click injected on Windows' CI answers too; a capture of the engine's window
   leaves the mark out; CI is green.
+- **Result.** Done on 2026-12-24 ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)):
+  - `Ui::frame` gives a window's list without the person's roots, `Ui::person_frame` theirs, which
+    both hosts draw in a pass of their own over the image, once the captures that wait read it,
+    within the window's rounded shape. An agent's capture of the engine's window holds neither the
+    prompt nor the mark.
+  - `uwui::agents::consent::Person` shows the prompt and the marks for either host, and gives what
+    the person decided as `uwui_agent::Decision`, which `Listener::decide` takes: `slime-app`'s own
+    copy of it is gone. The prompt opens on the window used last, and a mark stands on each window.
+    Both take eight colors of their own, tokens that the editor's look gives, with fallbacks legible
+    alone; a program's rules give them their fonts and nothing else.
+  - `uwui-desktop`, built with its feature `agents`, off by default, listens on
+    `UWUI_AGENTS=listen` or `Windows::listen_for_agents`, answers the interface's family
+    (`uwui_channel::Interface`), holds its waits, keeps the person's grants beside its crash
+    directory, refuses captures, and refuses acts on every window while the prompt shows. The
+    `application` example's *Agents* turns it on.
+  - Two defects found and fixed: a program's rule that names a state, `hover` say, repainted the
+    prompt's buttons; and the prompt never dimmed what lay below it, though the look asked for it.
+  - The closing review found no way for an agent to answer, read or pass the prompt, and defects
+    fixed since: a program's ordinary rules still painted the prompt and the mark, or left them
+    without words; a small window cut *Refuse* before *Allow this time*; an agent's press of
+    *Agents* reopened the door that the person closed; requests that a turn left waited on a hidden
+    window; and, older, the engine let an agent minimize the window that asks.
+  - Tested: the two lists, the prompt and the mark under a program's rules, their
+    contrast, small windows, what the prompt dims, the host's decisions, in `uwui`; a canvas kept
+    within a window that another drew, in `uwui-render`; the mark in the image that the engine's
+    frame renders, in `slime-app`; `uwui-desktop`'s channel attached, refused while the prompt
+    shows, waiting, bounded, cancelled, a grant kept out unmarked, its window closed. The card, by
+    `uwui-desktop`'s `rest` test in a headless Yuna and its `windows` test on Windows' CI: *Agents*
+    clicked, a tool attached by a click on *Allow this time*, its press of *Agents* without effect,
+    *Add* pressed, a wait answered, a capture refused, *Detach* clicked, at rest with the mark shown under Yuna; and by
+    `slime-mcp`'s `attach` test, two captures of the engine's window alike under two marks.
+  - Left for later ([`debt.md`](debt.md)): captures of an application on uwui alone, a tool that
+    starts one, and a test that reads the prompt's pixels there, at uwui's first stage.
 
 ### M6d.9a3a2d — The author kept
 

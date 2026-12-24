@@ -480,6 +480,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         // Nothing may hold the lost device when the new one opens: Direct3D 12 would not open it on
         // the same adapter (ADR-0075). The application drops its objects, then the run its own.
         self.presentation.gpu_lost(&mut self.host.context);
+        self.frames.drop_gpu();
         let lost = self
             .host
             .context
@@ -722,6 +723,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
     /// is still open: the surface keeps the window alive.
     fn release(&mut self) {
         self.surface = None;
+        self.frames.drop_gpu();
         self.host.context.set_gpu(None, None);
         self.host.context.set_window(None);
     }
