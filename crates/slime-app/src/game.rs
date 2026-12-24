@@ -38,7 +38,7 @@ const NOT_AN_EDITOR: &str = "the program is not an editor: it plays its level, a
 ///
 /// A simulation reads time from its context alone, never a clock, and no randomness of the system:
 /// so that a run can be replayed, as Stage 7 builds
-/// (`docs/adr/0287-the-simulations-contract-designed-at-stage-7-its-questions-written-now.md`).
+/// (`docs/adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md`).
 ///
 /// ```
 /// use slime_app::{AppConfig, Host, Simulation, SimulationContext};
