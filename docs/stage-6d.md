@@ -3703,7 +3703,16 @@ before what is left of H1.
 - **Done when.** A test that fails before the fix, on CI's runner: under a load heavier than the GPU
   bears, an input shows within a bounded number of images, a minimized window rests within as many,
   and a game that Play stops ends by itself; a fast GPU loses no frame; CI is green.
-- **Open.** The bound and where the wait lies, for an ADR at its start.
+- **Result.** Done on 2026-12-24 ([ADR-0344](adr/0344-images-that-never-queue-up.md)).
+  - The cause: past one second, wgpu gives an image on Direct3D 12 that is not free, and one more
+    waits each time, with Mailbox as with Fifo. Vulkan gives none.
+  - The bound, the owner's choice: two images that the GPU has not finished, the wait in the loop,
+    before the frame. What a tool or a thread asks meanwhile is answered in frames without an image,
+    and a run ends without waiting for the GPU.
+  - Checked by `slime-app`'s test `gpu_behind`, on CI's Windows runner, which fails without them;
+    a fast GPU loses no frame ([`measurements.md`](measurements.md#f1-images-that-never-queue-up)).
+  - Left for later ([`debt.md`](debt.md)): the same bound in uwui's desktop host, the
+    three rare waits left, and a modest graphics card on Windows.
 
 ### H1 — Windows' checks by hand, made on hosted machines
 
@@ -3720,7 +3729,7 @@ check no longer waits for the owner nor for a virtual machine.
     copying and pasting, undoing, renaming, the menus, the palette, saving, Ctrl+Q, the level opened
     again as it was saved; maximized and followed from 100 % to 125 % and back.
   - Play: the game built, in its window, no console opened; Pause, Resume; Stop,
-    which ended it by force ([`debt.md`](debt.md)); an edit made and the game's program built while it
+    which ended it by force, and no longer does since [F1](#f1--images-that-never-queue-up); an edit made and the game's program built while it
     ran.
   - *Hunna Wood*: its device lost, then the zone drawn again; minimized, no time on the processor
     once its frames submitted were drawn; the profile for shipping built and run.
@@ -3734,8 +3743,8 @@ check no longer waits for the owner nor for a virtual machine.
   tabs moved, panels floated and closed, layouts kept and migrated; the clipboard with another
   program; Microsoft's input method; Play's toolbar following the dev overlay, a frame stepped;
   attaching; `wait_for_elements`; the focus left mid-drag; a lost surface; a covered game; the
-  cards' own lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, but what the owner keeps. After
-  [F1](#f1--images-that-never-queue-up), without which each step waits 5 to 39 s; what must hold from then on becomes a test in CI.
+  cards' own lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, but what the owner keeps. [F1](#f1--images-that-never-queue-up)
+  bounds their waits, 5 to 39 s a step before it, to three images' time; what must hold from then on becomes a test in CI.
 - **The owner's.** What [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner) lists for a Windows PC.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility

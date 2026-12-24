@@ -25,7 +25,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.9a3b1; next, [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
-    done to M6d.7c3b; next, [F1](stage-6d.md#f1--images-that-never-queue-up), then what is left of
+    done to M6d.7c3b, with [F1](stage-6d.md#f1--images-that-never-queue-up); next, what is left of
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines).
   - Track C, macOS, likewise: done to M6d.7d1; next, [M6d.7d2](stage-6d.md#m6d7d2--macoss-window-frames-and-pointer).
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; next,
@@ -53,7 +53,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.9a3b2, M6d.9a3b3 — The person's choice, and previews](stage-6d.md#m6d9a3b2--the-persons-choice) | Planned |
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
-| [F1 — Images that never queue up](stage-6d.md#f1--images-that-never-queue-up) | Planned |
+| [F1 — Images that never queue up](stage-6d.md#f1--images-that-never-queue-up) | Done |
 | [H1 — Windows' checks by hand, on hosted machines](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) | First part done |
 | [E1 — The element's contract](stage-6d.md#e1--the-elements-contract) | Planned |
 | [M6d.10a — What the move needs](stage-6d.md#m6d10a--what-the-move-needs) | Planned |
@@ -192,4 +192,4 @@ keeps what they cannot tell.
 
 ## Known debt
 
-The open known debt, 258 items, is in [`debt.md`](debt.md).
+The open known debt, 263 items, is in [`debt.md`](debt.md).
