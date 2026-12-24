@@ -37,8 +37,10 @@
 //! they go as it leaves, and a click with them open maximizes the window. Where the shell shows
 //! none, it writes `snap layouts: not shown` and passes, but fails where
 //! `UWUI_TEST_EXPECTS_SNAP_LAYOUTS` is set, as in CI. A test run with the touch one taps the button
-//! of maximizing with an injected finger, which acts once, and not where it lifts elsewhere, then
-//! hovers and taps it with an injected pen, whose tap on the button of closing ends the example.
+//! of maximizing with an injected finger, which acts once, and not where it lifts elsewhere; drags
+//! the maximized caption across the buttons, which brings the window and presses none; and lifts
+//! from a button once F11 took the bar away, the mouse heard after. It then hovers and taps the
+//! button with an injected pen, whose tap on the button of closing ends the example.
 //!
 //! Another shows the example's endless bar of progress, which draws as fast as the runner lets it, then
 //! tells its window that its session is locked, as Windows' `WM_WTSSESSION_CHANGE` does, then has
@@ -2144,9 +2146,10 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
     );
     let at = maximize("maximized before a finger's drag");
     let mut finger = Finger::press([at[0] - 120, at[1]]).expect("the finger was not injected");
-    for step in 0..30 {
+    // As far as the button of maximizing, a point off the display being refused.
+    for step in 1..=30 {
         std::thread::sleep(Duration::from_millis(20));
-        finger.at = [at[0] - 120 + step * 6, at[1] + step];
+        finger.at = [at[0] - 120 + step * 4, at[1] + step];
         finger.hold().expect("the finger was not held");
     }
     std::thread::sleep(Duration::from_millis(50));
