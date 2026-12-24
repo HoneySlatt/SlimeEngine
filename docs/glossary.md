@@ -604,7 +604,7 @@ characters of that writing system from then on ([ADR-0136](adr/0136-the-interfac
 themes and the web's `forced-colors`: the system gives a few colours by their *roles*, text and its
 background, selected text, disabled text, links, a button's face and its text, and every colour of
 an interface gives way to them, its shapes kept. Not the *roles* of screen readers. Decided for
-uwui, built in its first stage
+uwui, built in its Stage 1
 ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
 
 **Former identity.** What an entity was called before it left its scene: before a game *adopted* it,
@@ -1032,10 +1032,11 @@ display's, it covers. The sizes of `WindowConfig` are logical; `Window::inner_si
 `Event::CursorMoved` and render targets are physical.
 
 **Look (an application's).** The theme at the bottom of a root's stack: its values, rules and parts,
-with its fonts and icons, and its sets of values for light, dark and high contrast. uwui's own,
-*Plain*, Glass, Material 3 Expressive and Pro are looks; each root is given one when it is made,
-never by default, and it may be replaced while the root runs. Decided, built in uwui's first stage
-([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
+with its fonts and icons, and its sets of values for light, dark and high contrast. uwui gives one,
+sober; every other is its program's, as Material 3 Expressive is Opium's. Each root names its look
+when it is made, or names none, and it may be replaced while the root runs. Decided, built in uwui's
+Stage 1 ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
+[ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)).
 
 **Look (the editor's).** The fonts and the style made for the interfaces of the engine's editor and
 of its dev overlay: Geist and Geist Mono, a style sheet, and *themes* stacked, a base of scales, one
@@ -1407,12 +1408,6 @@ against the boxes of the meshes that a world places, then their triangles, witho
 (`slime_world_render::Picker`). The bridge from the world numbers each instance with its entity's
 handle ([ADR-0115](adr/0115-what-the-gpu-layer-gives-the-editor.md),
 [ADR-0130](adr/0130-picking.md)).
-
-**Plain.** A variant of uwui's core look, a designer's start: the core's parts in the colours of
-*forced colours*' roles, black on white in light and white on black in dark, with lines, marks and
-states shown by their shape, and no radius, shadow, tint, blur, motion or accent. Not the *blank
-window*, the program measured. Decided, built in uwui's first stage
-([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
 
 **Platform layer.** The lower half of uwui's desktop host, `uwui-windowing`: it runs the
 platform's loop, gives the host above it windows, a person's input with its times and the
@@ -2045,9 +2040,10 @@ cooker averages its levels and compresses it ([ADR-0071](adr/0071-cooked-texture
 `"$name"`: another theme restyles an interface, its rules unchanged, as a dark theme and a light
 one share one style sheet (`uwui::theme::Theme`, [ADR-0141](adr/0141-style-sheets-and-themes.md),
 [ADR-0241](adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)). Cooked from a
-`.theme.kdl` file, as its text. uwui's themes are to hold
-rules and each component's *parts* too, uwui's official themes each a crate of them
-([ADR-0222](adr/0222-what-a-theme-is.md)); decided, not built yet.
+`.theme.kdl` file, as its text. A theme is to hold
+rules and each component's *parts* too ([ADR-0222](adr/0222-what-a-theme-is.md)), the parts built in
+Rust ([ADR-0357](adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md));
+decided, not built yet.
 
 **Threat model.** What the files that the engine reads from outside its program may hold, damaged,
 edited or made by a buggy tool, and what the engine promises about them: no panic, hang, exhausted

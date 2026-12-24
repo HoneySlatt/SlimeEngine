@@ -154,9 +154,8 @@ pub struct Opening {
 /// A person's input, in the window's physical pixels, from its image's top left: a frame's margins
 /// included ([`Layer::set_shape`]).
 ///
-/// A pen is the mouse's pointer, its contact the primary button, until uwui's first stage reads its
-/// pressure and tilt: on Windows, from its pointer messages; on Wayland and X11, where the system
-/// gives it as a mouse.
+/// A pen is the mouse's pointer, its contact the primary button, its pressure and tilt not read: on
+/// Windows, from its pointer messages; on Wayland and X11, where the system gives it as a mouse.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Input {

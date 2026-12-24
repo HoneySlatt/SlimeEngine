@@ -9,7 +9,8 @@
   [0247](0247-the-canvas-tested-on-opengl-es-through-uwui-renders-feature.md) (the store chosen
   from the device's limits and a layout it accepts); superseded in part by
   [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)
-  (one pipeline)
+  (one pipeline),
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (the canvas on WebGL2 and OpenGL ES)
 - Date: 2026-11-12
 
 ## Context

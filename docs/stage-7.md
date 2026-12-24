@@ -31,7 +31,7 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 | Agents compare | [M7.3](#m73--what-agents-compare-and-find) | after [M6d.9b](stage-6d.md#m6d9b--actions-declared-once); before M6d.10a, or after the move |
 | The first new crates | cut by M7.0c | from M6d.10a to M6d.12, on their branch, nothing merged |
 | The systems | [cut by M7.0c](#the-systems-cut-by-m70c) | after uwui's move, M6d.11 and M6d.12 |
-| What draws an interface | [the last part](#the-last-part) | after the stage of uwui's that it needs |
+| What draws an interface | [the last part](#the-last-part) | panels after uwui's Stage 1, games' interfaces after its Stage 2 |
 
 A milestone of the design may change those that follow: M7.0c cuts the stage for good.
 
@@ -163,7 +163,7 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
 Their order is decided; their milestones are not written until M7.0c. Each brings its format, its
 preview, its tools for agents and its check
 ([ADR-0349](adr/0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md));
-a preview waits for uwui's stage without holding its system back.
+a preview waits for uwui's Stage 1 without holding its system back.
 
 1. `games/open-world` in *Hunna Wood*'s place, the first milestone of
    [Stage 6e](ROADMAP.md#stage-6e--the-market-measured), before any system enters a game.
@@ -189,9 +189,10 @@ its own where a profile shows its cost, a buffer reused first
 ## The last part
 
 - Input's devices, wheels with force feedback among them, and several players on one machine.
-- After the stage of uwui's that delivers the element's contract, focus driven by gamepads and
-  drawing in the host's pass: the systems' previews that waited, games' interfaces, a HUD and a
-  pause menu driven by a gamepad alone, before uwui's 1.0 freezes its API.
+- After uwui's Stage 1, which delivers the element's contract and the editor ported: the systems'
+  previews that waited. After its Stage 2, focus driven by gamepads and drawing in the host's pass:
+  games' interfaces, a HUD and a pause menu driven by a gamepad alone, before uwui's 1.0 freezes its
+  core ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)).
 - Stage 6e's tools and figures, then the stage's criteria judged against its rivals.
 - The stage's audit, then 0.8.
 

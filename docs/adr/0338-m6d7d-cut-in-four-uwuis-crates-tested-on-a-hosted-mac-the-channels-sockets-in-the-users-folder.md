@@ -2,7 +2,8 @@
 
 - Status: Accepted; supersedes in part
   [0016](0016-gpu-layer-with-wgpu.md) (wgpu's features); superseded in part by
-  [0342](0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md) (the macOS that CI tests on)
+  [0342](0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md) (the macOS that CI tests on) and
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (when M6d.7d3 and M6d.7d4 run)
 - Date: 2026-12-24
 
 ## Context
