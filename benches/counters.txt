@@ -17,7 +17,7 @@ editor.hierarchy.100k	bytes allocated by a frame standing still	72744
 editor.hierarchy.100k	bytes allocated by a pointer's move to another row	0
 editor.hierarchy.100k	elements	319
 editor.hierarchy.100k	elements that the waits read after a frame scrolled by a row	15
-editor.hierarchy.100k	elements that the waits read after a frame scrolled by a row, the agents' mark shown	16
+editor.hierarchy.100k	elements that the waits read after a frame scrolled by a row, the agents' mark shown	17
 editor.hierarchy.100k	elements that the waits read after a frame standing still	0
 editor.hierarchy.100k	elements that the waits read after a pointer's move to another row	2
 editor.hierarchy.100k	elements that the waits read after a pointer's move to another row, the agents' mark shown	2

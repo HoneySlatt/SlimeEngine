@@ -112,10 +112,11 @@ pub fn hierarchy(context: &mut Context) -> Result<Vec<Row>, String> {
         frame(&mut ui, &world, &mut hierarchy);
     });
     // The pointer moved from a row to the next and back, each move hovering another row: what a
-    // host pays for each move that it gives, before the frame.
-    let (first, second) = match ui.children(list) {
-        [first, second, ..] => (*first, *second),
-        _ => return Err("no rows in sight".to_owned()),
+    // host pays for each move that it gives, before the frame. Rows below the agents' mark, which
+    // stands over the first ones while it shows and would take the pointer from them.
+    let (first, second) = match ui.children(list).get(9..11) {
+        Some([first, second]) => (*first, *second),
+        _ => return Err("too few rows in sight".to_owned()),
     };
     let centre = |ui: &Ui, row| {
         ui.rect(row)
