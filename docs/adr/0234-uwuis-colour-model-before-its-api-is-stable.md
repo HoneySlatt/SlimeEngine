@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0137](0137-the-canvas.md) (the interface blends in sRGB's encoding
   on every target, a target of floats included) and [0190](0190-uwuis-requirements.md) (HDR and
   wide gamuts are not "from Stage 6d": the colour model comes in uwui's first stage, HDR images and
-  videos after it)
+  videos after it); superseded in part by
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (when it comes: its types in Stage 1, the rest with HDR images)
 - Date: 2026-11-11
 
 ## Context

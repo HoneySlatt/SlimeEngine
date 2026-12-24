@@ -34,7 +34,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures and shared files: one session at a time.
-- Waiting for the owner: calibrating the new machine ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)); deleting the branches `m6d1b-bench`, `m6d4a-prototype` and
+- Waiting for the owner: calibrating the new machine, the go given on 2026-12-24, the owner to say when it is at rest ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)); deleting the branches `m6d1b-bench`, `m6d4a-prototype` and
   `m6d5a-prototype`, the last two linked by measurements; the
   [checks by hand](#checks-by-hand-waiting-for-the-owner).
 - Then, beside uwui's stages: Stage 6e's first milestone, Stage 7's systems, and the rest of
@@ -48,7 +48,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
 | [M6d.7a1 to M6d.7e2c2 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
-| [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | Planned |
+| [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | M6d.7d2 planned; M6d.7d3 and M6d.7d4 after uwui's 1.0 |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3a2d — The wire to authors](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3b — Rights and previews](stage-6d.md#m6d9a3b--rights-and-previews-before-applying) | Planned |

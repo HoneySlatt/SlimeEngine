@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0181](0181-uwuis-scope.md) (the repository exists before the move;
   the history of uwui's files joins it at the move) and [0190](0190-uwuis-requirements.md) (the
   repository public from now, unannounced; the name kept on crates.io; the announcement, releases,
-  the site and outside contributions at uwui's 1.0)
+  the site and outside contributions at uwui's 1.0); superseded in part by
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (the announcement, releases, the site and contributions, at the public launch)
 - Date: 2026-11-06
 
 ## Context

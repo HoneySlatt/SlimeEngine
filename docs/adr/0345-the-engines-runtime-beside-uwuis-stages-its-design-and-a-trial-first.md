@@ -5,7 +5,8 @@
   [0301](0301-the-engine-ported-at-the-end-of-each-of-uwuis-stages-its-wait-weighed-again-at-m6d10b.md);
   supersedes in part [0190](0190-uwuis-requirements.md) (Stages 6c and 7 waiting for uwui's 1.0) and
   [0220](0220-the-roadmap-reshaped-by-the-market.md) (when Stage 6e, the rest of Stage 6c and Stage 7
-  run)
+  run); superseded in part by
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (which stage of uwui's each part of the engine waits for)
 - Date: 2026-12-24
 
 ## Context

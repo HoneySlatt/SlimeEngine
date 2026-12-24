@@ -5,7 +5,8 @@
   on Apple's TestFlight), [0196](0196-checks-by-hand-on-macos.md) (checks by hand on macOS are
   made on a Mac with Apple's chips, not in a virtual machine) and
   [0213](0213-uwuis-reach-its-lead-its-themes-and-agents.md) (macOS's CI on Apple's chips; the iOS
-  trial on a Mac; AccessKit's adapter for iOS exists)
+  trial on a Mac; AccessKit's adapter for iOS exists); superseded in part by
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (macOS, televisions and iOS aimed at for the 1.0; tvOS built in CI from the move)
 - Date: 2026-11-11
 
 ## Context

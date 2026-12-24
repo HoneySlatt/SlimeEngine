@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0181](0181-uwuis-scope.md) (the engine's own platform layer over winit,
   beside uwui's) and
   [0270](0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md)
-  (the engine on winit until M6d.11, when the two part)
+  (the engine on winit until M6d.11, when the two part); superseded in part by
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (the engine moved onto uwui's layer on macOS, after the 1.0)
 - Date: 2026-11-16
 
 ## Context
