@@ -317,7 +317,7 @@ if runs lint; then
     fi
     # The host speaks no platform itself: its layer does.
     host_direct=$(cargo tree --locked -p uwui-desktop -e normal --target all --depth 1 --prefix none)
-    if grep -E '^(wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|rustix|ctrlc|x11rb|windows-sys|objc2|objc2-app-kit) ' \
+    if grep -E '^(wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|rustix|ctrlc|x11rb|windows-sys|objc2|objc2-[a-z-]+) ' \
         <<< "$host_direct"; then
         echo "uwui-desktop speaks a platform through the crates above: only its layer may"
         exit 1

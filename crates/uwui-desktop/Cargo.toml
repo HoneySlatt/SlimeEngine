@@ -78,9 +78,11 @@ objc2-core-graphics = { workspace = true, features = [
     "CGWindow",
 ] }
 objc2-foundation = { workspace = true, features = [
+    "NSAppleEventDescriptor",
     "NSArray",
     "NSDictionary",
     "NSEnumerator",
+    "NSError",
     "NSString",
     "NSValue",
 ] }
