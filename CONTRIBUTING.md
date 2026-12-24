@@ -116,6 +116,7 @@ cargo test -p uwui-desktop --test windows -- --test-threads=1 _through_touch_  #
 cargo test -p uwui-desktop --test rest                    # that example at rest, its losses, its panics and its ends, in the Wayland compositor that WAYLAND_DISPLAY names, each run in a state directory of its own; build the examples `application` and `blank` first; with --features agents on both commands, an agent attached by a click too (ADR-0271, ADR-0336)
 env -u WAYLAND_DISPLAY XCOMPOSEFILE=$PWD/crates/uwui-windowing/tests/compose/Compose DESKTOP_STARTUP_ID='a "quote" and a \backslash' cargo test -p uwui-windowing --test x11 -- --test-threads=1  # X11's layer as another client sees it, under an X server of its own that DISPLAY names, never the person's: it sets the server's keymap, focus, pointer and X resources; without WAYLAND_DISPLAY, else the layer opens on Wayland (ADR-0311, ADR-0313)
 scripts/host-cost.py [--gpu] [--starts <count>] [--keep <directory>]  # measure uwui's desktop host above a blank window on its layer and one on winit: start, memory, binary, rest, input to present and to shown, in a headless sway at 240 Hz (ADR-0307, ADR-0309)
+powershell -ExecutionPolicy Bypass -File scripts/windows-host-times.ps1 -Program <application.exe>  # on Windows with a graphics card, compare uwui's desktop host's frames on the signal and just in time: input to present, input to shown, frames missed (ADR-0341)
 scripts/resources.sh [--gpu] [--heaptrack] [--undos <count>] [--plays <count>]  # measure the editor's and the game's memory, video memory and the GPU's power in a headless Yuna (ADR-0193, ADR-0337)
 scripts/canvas-cost.sh [--gpu] [--runs <count>]           # measure what the renderer costs an interface against the canvas alone (ADR-0180)
 UWUI_DESCRIBE=write cargo test -p uwui-agent -p slime-channel --lib described  # write the families' descriptions again, and the kept copy of a version raised (ADR-0308)
@@ -489,6 +490,13 @@ of the wheel that it sends through wlroots' virtual pointer to the image that to
 input to shown, to when that image showed, inputs apart, in a row and in motion. The last
 column is what the example adds above the blank window; a program that other work disturbed is
 marked so. It builds what it runs, in release, and keeps the traces in `target/host-cost/`.
+[`scripts/windows-host-times.ps1`](scripts/windows-host-times.ps1) compares the same host's frames on
+Windows, drawn on the display's signal and just in time, on a machine with a graphics card: about a
+minute and a half, the pointer left alone. It runs the example `application` built in release
+(`cargo build --release -p uwui-desktop --example application`), DXC beside it
+(`scripts/fetch-dxc.sh target/release/examples`), and needs neither Rust nor this repository on the
+machine: the program, `dxcompiler.dll` and the script are enough in one folder
+([ADR-0341](docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 
 A windowed run measured on the machine's GPU, kept off the desktop in a headless Yuna, needs
 `yuna --headless --gpu`: without `--gpu`, Yuna draws on the processor, the GPU's Vulkan driver
@@ -619,9 +627,9 @@ and `scripts/check.sh game`,
 everything that reads the sample game's zone, which it fetches and cooks first: the tests that read
 it, the agent's session with its editor, the benchmarks' counters, and the game's runs in a headless
 Yuna compositor, and `scripts/check.sh gles`, `uwui-render` with wgpu's GL backend; without
-an argument, the script runs the five, one after the other. Five Windows jobs run beside them
+an argument, the script runs the five, one after the other. Six Windows jobs run beside them
 ([ADR-0104](docs/adr/0104-the-build-ci-and-measurements.md),
-[ADR-0228](docs/adr/0228-ci-split-again-each-job-within-20-minutes.md)). Four are the parts of
+[ADR-0228](docs/adr/0228-ci-split-again-each-job-within-20-minutes.md)). Five are the parts of
 `windows`: `windows (tests)` runs the workspace's tests but the renderer's, then the headless
 samples; `windows (render)` runs the renderer's tests; `windows (game)` fetches and cooks the sample
 game's zone and runs the tests that read it; `windows (host)` builds uwui's desktop host's examples
@@ -629,14 +637,17 @@ and runs `uwui-desktop`'s `windows` test on the runner's desktop, at rest, under
 `SendInput` moves, resized, closed, its device lost, with several windows, one dragged, and with an agent
 attached by a click
 ([ADR-0317](docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md),
-[ADR-0325](docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)).
+[ADR-0325](docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md));
+`windows (times)` runs that test's part of the images' times on `windows-2022`, where DXGI tells them,
+which the `windows-2025` of the others does not
+([ADR-0341](docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 They run the tests with `--nocapture`, so that the log
 shows what the image tests, the GPU timing test and the multi-pass test measured on WARP, the
 renderer's shaders made again and the device's limits, and one at a time (`--test-threads=1`):
 WARP's shader compiler crashes the process, now and then, when several threads compile shaders at
 once. They do not stop at the first test program that fails, and when a step fails, each publishes
 the images that the failing image tests rendered on WARP, as an artifact named
-`image-test-failures-windows-<part>`. The fifth, `windows-release`, runs clippy, builds in release and runs the headless samples, and publishes the
+`image-test-failures-windows-<part>`. The sixth, `windows-release`, runs clippy, builds in release and runs the headless samples, and publishes the
 `hello`, `headless`, `window`, `offscreen`, `interface`, `widgets`, `scene` and `world` examples and
 the `hunnawood` game built for Windows, with the sample cooked for `scene` and `world` and the zone
 cooked for the game, as an artifact named `slime-examples-windows`, to run by hand on a Windows
