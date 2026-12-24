@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use slime_devui::entity_name;
 use slime_reflect::{Reflect, Value};
 use slime_world::{Command, Entity, Name, PersistentId, Tick, World};
-use uwui::action::{Action, ActionKind, FieldValue, Intent};
+use uwui::action::{Action, ActionKind, FieldValue, Intent, Origin};
 use uwui::look;
 use uwui::style::{Align, Dimension, FlexDirection, StyleBuilder};
 use uwui::tree::{Element, ElementId, Role, Ui};
@@ -143,12 +143,13 @@ pub struct Hierarchy {
     /// The entity whose row holds a field of its name, while it is renamed.
     renaming: Option<Entity>,
     /// The rename's field once it was given the focus, and the one that it took the place of, which
-    /// went as the rows moved or scrolled, giving what the person typed in it as its commit; and
-    /// that text, while no field holds the rename, which the next one built takes back
+    /// went as the rows moved or scrolled, giving what was typed in it as its commit; and
+    /// that text, with who the commit came of, while no field holds the rename, which the next one
+    /// built takes back
     /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
     rename_field: Option<ElementId>,
     rename_gone: Option<ElementId>,
-    rename_typed: Option<String>,
+    rename_typed: Option<(String, Origin)>,
     /// The entity whose row takes the focus once it is built, as the arrows or a rename's end ask.
     focus: Option<Entity>,
     /// Whether the selection that the core shows next is the hierarchy's own, which it shows
@@ -350,7 +351,7 @@ impl Hierarchy {
             if self.rename_field != Some(row.name) {
                 ui.set_focus(Some(row.name));
                 self.rename_gone = self.rename_field.replace(row.name);
-                if let Some(text) = self.rename_typed.take() {
+                if let Some((text, _)) = self.rename_typed.take() {
                     ui.restore_typed(row.name, &text);
                 }
             } else if ui.focus() != Some(row.name) {
@@ -398,7 +399,7 @@ impl Hierarchy {
     /// pressed, the rename's field committed or given up, or gone with what the person typed, which
     /// the field in its place takes back, or the rename ended with it as the focus goes elsewhere
     /// while its row is out of sight, a row dropped on another, and an eye or a lock pressed.
-    /// Gives the core's requests that they make.
+    /// Gives the core's requests that they make, each with who made it.
     pub(crate) fn act(
         &mut self,
         ui: &mut Ui,
@@ -406,7 +407,7 @@ impl Hierarchy {
         world: &World,
         selection: &[Entity],
         now: Instant,
-    ) -> Vec<Request> {
+    ) -> Vec<(Origin, Request)> {
         let modifiers = ui.held_modifiers();
         let mut requests = Vec::new();
         actions.retain(|action| {
@@ -422,7 +423,7 @@ impl Hierarchy {
                     Some(field) if field != element => {
                         ui.restore_typed(field, text);
                     }
-                    _ => self.rename_typed = Some(text.clone()),
+                    _ => self.rename_typed = Some((text.clone(), action.origin)),
                 }
                 self.rename_gone = None;
                 return false;
@@ -442,7 +443,8 @@ impl Hierarchy {
                 else {
                     return true;
                 };
-                requests.extend(self.dropped(world, selection, source, target, Place::at(at)));
+                let request = self.dropped(world, selection, source, target, Place::at(at));
+                requests.extend(request.map(|request| (action.origin, request)));
                 return false;
             }
             // The eye and the lock turn, the core keeping what the user hid and locked.
@@ -454,13 +456,14 @@ impl Hierarchy {
                     return true;
                 }
                 if let Some(entity) = world.persistent_id(row) {
-                    requests.push(if eye {
+                    let request = if eye {
                         let hidden = !self.eyes.is_hidden(&entity);
                         Request::Hide { entity, hidden }
                     } else {
                         let locked = !self.eyes.is_locked(&entity);
                         Request::Lock { entity, locked }
-                    });
+                    };
+                    requests.push((action.origin, request));
                 }
                 return false;
             }
@@ -481,7 +484,8 @@ impl Hierarchy {
             if self.renaming == Some(row.entity) {
                 match &action.kind {
                     ActionKind::Committed(FieldValue::Text(text)) => {
-                        requests.extend(rename(world, row.entity, text));
+                        let request = rename(world, row.entity, text);
+                        requests.extend(request.map(|request| (action.origin, request)));
                     }
                     ActionKind::Intent(Intent::Cancel | Intent::Accept) => {}
                     _ => return true,
@@ -496,7 +500,8 @@ impl Hierarchy {
             let chosen = self.select(row.entity, selection, modifiers);
             // Its own selection needs no showing.
             self.quiet = true;
-            requests.push(Request::Select(identities(world, &chosen)));
+            let request = Request::Select(identities(world, &chosen));
+            requests.push((action.origin, request));
             false
         });
         // The rename's row out of sight, its field gone, and the focus given to another element,
@@ -508,8 +513,9 @@ impl Hierarchy {
                 .focus()
                 .is_some_and(|focus| Some(focus) != self.rename_field)
         {
-            if let Some(text) = self.rename_typed.take() {
-                requests.extend(rename(world, entity, &text));
+            if let Some((text, origin)) = self.rename_typed.take() {
+                let request = rename(world, entity, &text);
+                requests.extend(request.map(|request| (origin, request)));
             }
             self.end_rename();
         }

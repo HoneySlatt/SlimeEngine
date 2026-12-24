@@ -18,14 +18,16 @@ mod program;
 mod recent;
 mod session;
 mod shared;
+mod signature;
 mod speeds;
 mod viewport;
 mod window;
 
 pub use editor::{EditError, Editor};
 pub use hierarchy::{Hierarchy, SEARCH_PAUSE};
-pub use history::HISTORY_BUDGET;
+pub use history::{HISTORY_BUDGET, HistoryStep};
 pub use operation::{BLENDER_SHORTCUTS, Changes, OPERATIONS, Operation, SHORTCUTS, operation};
 pub use panels::DEFAULT_LAYOUT;
 pub use program::{Build, Lighting, Played, Program, run};
+pub use signature::Signature;
 pub use window::{IMAGE_SIZE, InterfaceFrame, Offscreen, window_image};

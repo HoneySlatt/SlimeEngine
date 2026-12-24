@@ -677,6 +677,9 @@ fn each_session_is_numbered_once_in_the_process() {
         let pending = client.send(&Request::State).expect("sent");
         let incoming = taken(listener);
         numbers.push(incoming.session());
+        let named = incoming.agent();
+        assert_eq!(named.agent, agent(), "the token's agent too");
+        assert_eq!(named.session, incoming.session());
         incoming.answer(Reply::Done);
         pending.wait_for(Duration::from_secs(10)).expect("answered");
     }
@@ -2213,6 +2216,7 @@ fn a_hello_without_a_token_waits_for_the_person_s_answer() {
     let pending = connection.send(&Request::State).expect("sent");
     let incoming = taken(&listener);
     assert_eq!(incoming.session(), agent.session);
+    assert_eq!(incoming.agent(), &agent, "as the person was asked about it");
     incoming.answer(Reply::Done);
     assert!(matches!(pending.wait(), Ok((Reply::Done, _))));
     assert!(listener.detach(agent.session));

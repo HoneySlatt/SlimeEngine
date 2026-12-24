@@ -541,6 +541,11 @@ fn names_are_shown_cut_and_cleaned() {
     assert_eq!(shown_name("claude"), "claude");
     assert_eq!(shown_name("a\nb\u{202E}c\u{200B}d\u{2066}"), "abcd");
     assert_eq!(shown_name("  \u{202E} \n"), "(no name)");
+    // Drawn blank: Braille's, the music's empty note, the hieroglyphs' blanks.
+    assert_eq!(
+        shown_name("\u{2800} \u{1D159}\u{13441}\u{13442}"),
+        "(no name)"
+    );
     let long = shown_name(&"é".repeat(SHOWN_NAME + 10));
     assert_eq!(long.chars().count(), SHOWN_NAME);
     assert!(long.ends_with('…'));

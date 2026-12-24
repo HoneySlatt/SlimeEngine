@@ -931,6 +931,12 @@ impl<F: Families> Incoming<F> {
         self.connection.number
     }
 
+    /// The agent that made it, as [`Listener::attached`] names it, whichever secret let it in: whom
+    /// the program names as the author of what the request does.
+    pub fn agent(&self) -> &Agent {
+        &self.connection.agent
+    }
+
     /// Whether `other` came on the same connection: what a program counts the requests that it holds
     /// of one connection by ([`MAX_WAITS`]).
     pub fn same_connection(&self, other: &Incoming<F>) -> bool {

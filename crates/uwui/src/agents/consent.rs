@@ -652,8 +652,9 @@ fn named_or_none(text: String) -> String {
 /// Whether `c` shows nothing or changes what stands around it, which a name could hide behind:
 /// Unicode's characters that a renderer may ignore (`Default_Ignorable_Code_Point`: the marks and
 /// controls of direction, what joins or parts others, the soft hyphen, the selectors of variants,
-/// the tags), the separators of lines and paragraphs, and the formats that number or close what
-/// follows them.
+/// the tags), the separators of lines and paragraphs, the formats that number or close what
+/// follows them, and the signs that are drawn blank: Braille's, the music's empty note and the
+/// hieroglyphs' blanks.
 fn hidden(c: char) -> bool {
     CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(c)
         || matches!(
@@ -664,5 +665,9 @@ fn hidden(c: char) -> bool {
                 | '\u{06DD}'
                 | '\u{070F}'
                 | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{2800}'
+                | '\u{1D159}'
+                | '\u{13441}'
+                | '\u{13442}'
         )
 }
