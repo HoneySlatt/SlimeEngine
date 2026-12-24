@@ -1134,8 +1134,15 @@ fn an_agent_attaches_as_the_person_allows_it() {
             .filter(|shown| shown.frame.holds(allow))
             .map(|shown| (shown.program, shown.layer, shown.frame))
             .collect();
+        let front = windows_shown().into_iter().find(|shown| shown.layer == 0);
+        let front = front.map(|shown| shown.program);
         let prompt = example.asked(&format!("where {ALLOW_ONCE}"));
-        panic!("a click at {allow:?} did not allow it: the prompt {prompt}, there {over:?}");
+        let trace = example.read_trace();
+        let last: Vec<&str> = trace.lines().rev().take(8).collect();
+        panic!(
+            "a click at {allow:?} did not allow it: the prompt {prompt}, there {over:?}, in front \
+             {front:?}, last traced {last:#?}"
+        );
     }
     let (client, grant) = attaching
         .join()
