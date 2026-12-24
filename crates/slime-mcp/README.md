@@ -114,7 +114,10 @@ The tools, each described to the agent by the server itself, with its parameters
   name, its process and its address; `attach_program` takes the address, waits while the program
   asks its person, ten minutes at most, and makes the program the server's game; a grant that the
   person gave this agent lets it in at once. `stop_game` detaches from it, and it runs on. One
-  program at a time, started or attached to.
+  program at a time, started or attached to. An attached program lets the agent do what a person
+  could do in its window: it refuses a command by its name, `save_game`, `load_game` and
+  `minimize_game`, which only the server that started the program may ask
+  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
 - `game_state`, `pause`, `resume`, `step` and `set_speed`: the host's controls of game time, and the
   views that the game's last frame drew, with their settings; a step answers once its steps have
   run.
@@ -207,10 +210,10 @@ The tools, each described to the agent by the server itself, with its parameters
   level's path, typed in its field, or the agent gives it `file.open`
   (`docs/adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md`).
 - `drive_played_game`: once an editor's Play runs the game (`play.start`), points the game's tools
-  at that game, `played: true`, connecting to it with the address and the token that the editor
-  gives, which the agent never sees, or back at the editor, `played: false`; the editor's tools
-  reach the editor all along, and a played game that no longer answers points the game's tools
-  back at the editor. The last call wins: one still under way when a later one came changes
+  at that game, `played: true`, connecting to it with the address and the pass that the editor
+  gives, which the agent never sees and which lets it do in the game what it may do in the editor,
+  or back at the editor, `played: false`; the editor's tools reach the editor all along, and a
+  played game that no longer answers points the game's tools back at the editor. The last call wins: one still under way when a later one came changes
   nothing. A step that the editor makes reaches the game a moment after the editor
   answers. `stop_game` stops the editor, which ends the game that it plays, and `play.stop` that
   game alone (`docs/adr/0164-play.md`, `docs/adr/0165-editing-while-playing.md`).

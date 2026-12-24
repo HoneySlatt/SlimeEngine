@@ -1039,8 +1039,6 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The stack of notifications turns from its corner as a layer at a point does, which holds for a stack wider and taller than its margin, as every notification is.
 - **What the log says of agents' changes has limits** ([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)).
   The tools read its last 1,000 lines (`slime_channel::MAX_LOG_LINES`), and each change of an agent is one: a thousand values set push out what the program said of itself.
-  The tool that drives a program for the person is told by an agent and a client of one name that the mark does not name (`DevChannel::log`): an agent let in by the person that names both alike, and leaves while its request is answered, is logged at `DEBUG` as that tool. `uwui_channel::Incoming` would have to say which token let it in.
-  Followed at [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying), whose card holds it.
 - **What agents see** ([ADR-0143](adr/0143-what-agents-see-of-the-interface.md)).
   A tool reads an interface only in a windowed run, from its last frame; a list of its elements walks the tree by pages, each within its share of a frame ([ADR-0260](adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md)).
   A list's rows named by number keep their ids while their content shifts: a list read by pages while rows come and go may skip or double one, as the editor's hierarchy's; so may siblings that change their order between pages, one moved to another parent, and the element where a page ended removed with the sibling that followed it ([ADR-0263](adr/0263-the-cursor-of-elements-anchored-on-its-next-sibling-what-a-list-may-skip-the-slots-read.md)).
@@ -1275,9 +1273,15 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   The program receives the text in its actions, which a `Debug` print would show.
   Screen readers cannot follow its caret nor tell each character typed: it gives them no runs, as ADR-0319 chose, where AccessKit's adapters read the runs of a text, here of its mask, for both.
   Followed at uwui's first stage ([`uwui-needs.md`](uwui-needs.md)).
-- **An agent's command is any name.**
-  `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`), and no right guards it.
-  Followed at [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying), then refused unless declared at M6d.9b ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)).
+- **An agent's levels have limits** ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+  The person has no way to choose or change an agent's level yet: one let in acts. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).
+  An agent lowered in an editor keeps, in the game that the editor plays, the level that it had when it entered it: the person lowers it there too, by that game's mark.
+  A lowering holds by the names that an agent gives, as a refusal does: one that comes back under another name, by the token, has the token's level.
+  *Look* reads everything, the paths of the code's files that `interface/style` gives included.
+  The levels bind a program, not `slime-mcp`'s own tools (`start_game`, `cook`, `run_tests`), which the agent's client allows or not.
+- **A command by its name is any text.**
+  `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`); only the tool that started the program may give one, at the level *Everything* ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+  Followed at M6d.9b, which refuses one not declared ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)).
 - **A windowed run that panics is checked under Wayland alone** ([ADR-0298](adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md)).
   `slime-app`'s windowed driver catches a panic in each call that the event loop makes of it (`crates/slime-app/src/windowed.rs`); `windowed_lifecycle.rs` checks it in a headless Yuna.
   On Windows, while the user resizes or moves the window, the loop does not ask the driver whether to end until the user lets go: a panic then leaves the window on screen, undrawn, until that moment, which nobody has seen.

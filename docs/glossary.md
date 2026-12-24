@@ -991,6 +991,12 @@ enum whose variant holds no data (`slime_reflect::Registry::leaves`).
 many of them make the foliage of a tree for a fraction of the triangles that modelled leaves
 would take.
 
+**Level (agents).** What an agent's session may ask of a program, each level holding those before
+it: *look*, every request that changes nothing; *act*, what a person could do in the program's
+window; *everything*, what no window offers, as a command by any name, which only the tool that
+started the program has. The program refuses a request past it (`uwui_agent::Level`,
+[ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+
 **Levels of life (characters).** How fully a game's characters live, each level lighter than the
 one before: *visible*, drawn in the crowd; *alive*, near the player, each with a schedule,
 perception and a memory of the player's acts; *simulated out of sight*, lighter still. Their
@@ -1051,8 +1057,8 @@ and size, and the IDs it needs to load ([ADR-0069](adr/0069-the-asset-pipeline.m
 
 **Mark (agents).** What a program shows while an agent is attached: a *person's root* that names
 each agent, numbered where two give one name, with *Detach*, and *Forget this agent* for one
-*granted*; the tool that started the program driving it for the person, its agent and client of
-one name, is not named; it stands on each window, in no agent's capture
+*granted*; the tool that drives the program for the person, let in by the *pass* for it, is not
+named; it stands on each window, in no agent's capture
 (`uwui::agents::consent::Mark`, `uwui_channel::Listener::attached`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 **Marquee (editor).** A rectangle that the user drags over the *viewport* with the left button, which
@@ -1314,6 +1320,11 @@ otherwise is a *prefab* ([ADR-0112](adr/0112-levels-saves-and-worlds-for-open-wo
 **Partial value.** A *value* that leaves some of its fields out, those of its structs and variants
 at any depth, its tuples, lists and options whole: what changed of a value, as a save holds it. An
 *upgrade* brings it forward, told that it is partial ([ADR-0086](adr/0086-serialization.md)).
+
+**Pass (agents).** A secret drawn from a program's *token (development channel)*, which lets in
+whom it says and leads to neither the token nor another pass: an agent at a *level (agents)*, or
+the tool that drives the program for the person, as the editor the game that it plays
+(`uwui_channel::Token::for_agent`, `Token::for_the_person`, [ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
 
 **Pass (plan).** Milestones between two stages that fix or decide rather than add a stage's
 features, such as the audit pass and the foundations pass before Stage 6
@@ -2042,7 +2053,8 @@ device asks for it only when the adapter offers it (`Gpu::can_time`,
 **Token (development channel).** The secret, 128 random bits, that whoever starts a game gives it in
 its environment, never on its command line, and without which no connection to its *development
 channel* is accepted (`slime_channel::Token`,
-[ADR-0122](adr/0122-the-development-channel.md)).
+[ADR-0122](adr/0122-the-development-channel.md)). It gives the widest *level*, and *passes* are drawn
+from it.
 
 **Token (theme).** A name of a theme's value in uwui's code, of one of four kinds, a colour, a
 length, a duration or a number, `Token<Color>`, with a fallback, which an element's own style gives

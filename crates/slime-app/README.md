@@ -367,7 +367,7 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   run asks the person, one at a time, on the presentation's interface
   (`uwui::agents::consent::Prompt`), and the mark names each agent attached
   (`uwui::agents::consent::Mark`), both held by uwui's `Person`, the tool
-  that started the program driving it for the person aside (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`);
+  that drives the program for the person aside (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`);
   the run gives the person's answers to the listener, asks the system for the person's attention
   as a prompt opens, and keeps the grants in `<program>/agent-grants.kdl` of the user's state
   directory. The prompt and the mark are drawn over the window's image once the captures of the
@@ -376,7 +376,10 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   While the prompt shows, an agent's keys (`play/press`), its captures and its minimizing of the
   window are refused. A run without a window asks no one; in a windowed one, a grant lets its agent
   in only once the presentation's interface shows the mark, and a hello that comes before waits for
-  the person. An agent's key let go (`play/release`) is taken still, so that no key stays held. The
+  the person. An agent's key let go (`play/release`) is taken still, so that no key stays held.
+  Each request asks a level, and one past its session's is refused; a session that the person
+  lowers, or that ends, lets go its keys, its steps not run and its edits that wait
+  (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`). The
   log says what an agent changed in the world, in an editor or on the interface, with the agent's
   name and session, never the values or the text that it gave; it says nothing of the keys that an
   agent puts down, nor of what it does to the run. `Context::author` gives the author of an action

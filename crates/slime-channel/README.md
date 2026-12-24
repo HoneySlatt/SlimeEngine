@@ -23,7 +23,7 @@ saved to a file and loaded from one (`docs/adr/0125-saves-per-scene.md`), and an
 waiting at its end for the entries written next, its selection
 and its level written back (`docs/adr/0135-the-editors-program.md`), its operations listed and run
 by name (`docs/adr/0156-the-editors-window-and-its-operations.md`), and where the game that it plays
-listens, with its token (`docs/adr/0165-editing-while-playing.md`). The interface's family is
+listens, with a pass into it (`docs/adr/0165-editing-while-playing.md`). The interface's family is
 uwui's own: its messages are `uwui_agent::interface`'s, re-exported as `interface`, carried as
 `Request::Interface` and `Reply::Interface`, and `uwui` answers them with its feature `agents`
 (`docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md`):
@@ -60,6 +60,10 @@ tells how game time stands to a connection that subscribed to it. Only programs 
   cursor that no longer holds, and the core's and the families' others. Entities are named by
   persistent identities, values given and answered as text in the engine's notation, which the
   game reads with its types: a tool needs none of them.
+- `Request::asks` and `Edit::asks` give the level that each request asks: those that read, *look*;
+  those that change something, *act*; `play/save`, `play/load` and `play/minimize`, *everything*,
+  which only the tool that started the game has
+  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
 - A connection may have several requests in flight, which the game answers in any order: a read
   passes an edit that waits for a person's drag. A request that waits for a change, a page of the
   journal with `wait` or a wait on the interface's elements, holds its place until answered or

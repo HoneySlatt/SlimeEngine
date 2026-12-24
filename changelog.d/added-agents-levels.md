@@ -1,0 +1,11 @@
+- Each agent has a level: *look* reads everything and changes nothing, *act* does what a person could
+  do in the program's window, and *everything*, commands by name, runs saved and loaded at any path
+  and the window minimized, stays with the tool that started the program. A request past it is
+  refused with a code of its own, `Fault::NOT_ALLOWED`. An agent that the person lets in acts:
+  attached so to a program already running, it is refused `slime-mcp`'s `save_game`, `load_game`,
+  `minimize_game` and commands by name. `uwui_agent::Level` and `Decision::LookOnly` and `LetAct`,
+  `uwui_channel::Families::asks`, `Listener::level`, `Incoming::level` and
+  `Incoming::for_the_person` (ADR-0343).
+- `Token::for_agent` and `Token::for_the_person` in `uwui-channel`: passes drawn from a program's
+  token. An agent let into an editor enters the game that it plays at the level it has in the
+  editor, no longer with the game's token (ADR-0343).

@@ -1800,7 +1800,8 @@ Session::handle, at the end of each request answered, once the game runs
         Simulation::apply_for, each in its order; the first refused fails the request
         → Event::Refused → a notification and the editor's log
 the MCP server's drive_played_game(true)
-├── Edit::Played → the editor: the game's address and token, once it runs
+├── Edit::Played → the editor: the game's address and a pass drawn from its token, of the level
+│   that the agent has in the editor, once it runs
 └── a Client of the game's own: the game's tools reach the game, the editor's the editor;
     drive_played_game(false), or the game gone, points them back at the editor
 ```
