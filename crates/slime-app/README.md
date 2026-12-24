@@ -196,9 +196,10 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
     a panic inside the windowing layer itself is not caught
     (`docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md`).
   - `render(ctx, target)` is not called in frames where the window cannot show a new image: while
-    it is minimized, or when its next image is not ready in time on Vulkan (on Direct3D 12, the
-    engine waits up to one second for it, then draws the frame late; on Windows with Vulkan, wgpu
-    treats a wait of more than one second as a lost device, and the run stops).
+    it is minimized, while the GPU has more than one image left to finish, or when its next image is
+    not ready in time on Vulkan (on Direct3D 12, wgpu waits up to one second for it, then the frame
+    is drawn late; on Windows with Vulkan, wgpu treats a wait of more than one second as a lost
+    device, and the run stops).
 - `Host`: what runs a simulation, and owns its world, real time and game time, its input and the
   commands queued for it. `Host::new(&config)` makes one around an empty world (`Host::world_mut`),
   and `Host::start` and `Host::stop` call the simulation's. `Host::frame(&mut simulation, real)`
@@ -210,9 +211,11 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   diagnostics and a handler for termination signals, then runs the game until it requests an exit,
   the window is closed, the process receives SIGINT (Ctrl+C), SIGTERM or SIGHUP, or
   `AppConfig::frame_limit` is reached. In every case the frame in progress finishes and both `stop`
-  methods run, the presentation's first; a second signal, half a second or more after the first,
-  ends the process at once (exit code 130) for a game that no longer finishes its frames; one that
-  comes sooner, as when a closing terminal sends SIGHUP twice, is ignored
+  methods run, the presentation's first, and a windowed run waits one second at most for the GPU to
+  finish its last images (`docs/adr/0344-images-that-never-queue-up.md`); a second signal, half a
+  second or more after the first, ends the process at once (exit code 130) for a game that no longer
+  finishes its frames; one that comes sooner, as when a closing terminal sends SIGHUP twice, is
+  ignored
   (`docs/adr/0012-clean-shutdown-on-termination-signals.md`).
   - Headless: frames run back to back with simulated time: each frame represents one fixed step,
     so runs are deterministic. Neither the windowing system nor the GPU is touched, and the
@@ -227,7 +230,11 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
     windows that offer it, the others falling back to `PresentMode::Fifo`,
     so the display never makes a frame wait (`docs/adr/0021-frame-pacing.md`). On Wayland, a frame
     also waits for the compositor's signal that the window can show a new image, which comes in
-    step with the display while the window shows. The window *holds its frames* while that signal
+    step with the display while the window shows. Everywhere, a frame waits until the GPU has one
+    image at most left to finish, the loop handing on events and stopping meanwhile, so that on a
+    GPU that falls behind, fewer images come, each showing the latest input; what a thread or a tool
+    asks of the run meanwhile is answered in frames without an image
+    (`docs/adr/0344-images-that-never-queue-up.md`). The window *holds its frames* while that signal
     has not come, as for a hidden window, while its size is zero, as a minimized window's on
     Windows, while the system says that it is covered whole, on X11 without a compositing manager
     and on macOS, or while its surface is given up: the loop then wakes on no schedule of its own,

@@ -5980,3 +5980,94 @@ section alone, which this section adds, and `macos` found no machine in 18 minut
 No figure of a frame is kept: a hosted machine draws on its processor, where an image shows hundreds
 of milliseconds after its present. `scripts/windows-host-times.ps1` measures them on a graphics card
 ([checks by hand](PLAN.md#checks-by-hand-waiting-for-the-owner)).
+
+## F1, images that never queue up
+
+What issue 38 was, then what [ADR-0344](adr/0344-images-that-never-queue-up.md) made of it. A
+hosted machine's times say how far the images were behind, not how fast the engine is.
+
+### The images that waited, on WARP
+
+GitHub's hosted `windows-2025`, Direct3D 12 on WARP, on 2026-12-24, before F1 (`bd2f3c1a`, with a
+count of the images presented that the GPU had not finished): each example ran for ten
+seconds, was minimized for twelve, the GPU drawing on what waited, was shown again for five, its
+images queueing up again, then was closed.
+
+| Example | Present mode | An image took, median | Waits of 1 s in wgpu | Images unfinished, at most | Closed after |
+|---|---|---|---|---|---|
+| `widgets`, small window | Mailbox | 0.47 s | 0 | 2 | 1.1 s |
+| `widgets`, small window | Fifo | 0.65 s | 0 | 2 | 1.5 s |
+| `widgets`, 1920 × 1080 | Mailbox | 1.27 s | 13 | 15 | 19.1 s |
+| `widgets`, 1920 × 1080 | Fifo | 1.28 s | 13 | 15 | 18.8 s |
+| `interface`, small window | Mailbox | 1.12 s | 14 | 16 | 17.6 s |
+| `interface`, small window | Fifo | 1.28 s | 13 | 15 | 19.0 s |
+| `interface`, 1920 × 1080 | Mailbox | 3.48 s | 6 | 8 | 26.4 s |
+| `interface`, 1920 × 1080 | Fifo | 2.32 s | 8 | 10 | 7.7 s |
+
+The same day, on Linux, Lavapipe had finished each image as its present returned.
+
+### `gpu_behind`, before and after
+
+The test's three scenarios on the same kind of machine, two runs each; "before" is the test on the
+engine of `main`.
+
+| Scenario | Limit | Before | After |
+|---|---|---|---|
+| `input`, images of 1.74 to 1.77 s | 4 images' time | 9.5 and 8.8 s | 4.2 and 3.9 s |
+| `input`, the longest that a move of the pointer waited to be heard, the window resized meanwhile | 0.5 s | 4.8 and 4.3 s | 16 and 33 ms |
+| `minimized`, images of 1.68 to 1.80 s | 4 images' time | 14.1 and 14.6 s | 3.4 and 3.6 s |
+| `stopped`, images of 3.78 to 3.86 s | 2.5 s | 44.7 and 44.0 s | 1.0 and 1.0 s |
+
+The three scenarios take 50 s, which `windows (tests)` spends besides.
+
+*Hunna Wood* there, one image of its zone taking 14 s, closed 25 s after it was asked, and within
+1.1 s since; stopped by the editor's Play, it was ended by force after 12 s, and ends by itself in
+3 s since, its run saved.
+
+### A fast GPU
+
+An RX 9070 XT and a Ryzen 7 7800X3D, not calibrated yet
+([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)),
+a window in a headless Yuna, Vulkan, a release build, on 2026-12-24, **disturbed**: other sessions
+built on the machine, its load average between 24 and 34. No reference: the two columns compare
+with each other alone, their runs taken in turn.
+
+| Each image on the GPU | Asked | Without the bound | With it |
+|---|---|---|---|
+| 4 ms | as many as it can | 225 to 244 frames a second | 223 to 243 |
+| 2 ms | 240 frames a second | 240.3 | 239.9 to 240.1 |
+
+### A modest GPU
+
+The graphics inside the same Ryzen 7 7800X3D (RADV, `RAPHAEL_MENDOCINO`), which no display uses, a
+window in a headless Yuna drawn there too, Vulkan, a debug build, on 2026-12-24, **disturbed** as
+above. Images of 0.19 s: 33 came in 6 s with the bound, 35 without. Images of 0.75 s: the run ended
+1.06 s after its stop was asked, and the process at once.
+
+### CI's jobs
+
+On GitHub's hosted runners, on 2026-12-24, on `9ec445f3`, the code of this milestone: CI's run
+51623398028 and Compositors' run 51623397921.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 40 s |
+| `check (headless)` | 18 min 55 s |
+| `check (windowed)` | 12 min 55 s |
+| `check (game)` | 10 min 15 s |
+| `check (gles)` | 4 min 28 s |
+| `windows (tests)` | 12 min 58 s |
+| `windows (render)` | 6 min 6 s |
+| `windows (game)` | 8 min 16 s |
+| `windows (host)` | 10 min 10 s |
+| `windows (times)` | 3 min 36 s |
+| `windows-release` | 10 min 49 s |
+| `compositors (yuna)` | 15 min 5 s |
+| `compositors (sway)` | 19 min 17 s |
+| `compositors (mutter)` | 13 min 57 s |
+| `compositors (kwin)` | 13 min 49 s |
+| `compositors (x11)` | 20 min 58 s |
+
+`compositors (x11)` passed the limit of 20 minutes, as other jobs of the series did on days of slow
+runners; it runs uwui's host, which this milestone does not touch. No other job passed it. `macos`
+had found no machine when these were read.

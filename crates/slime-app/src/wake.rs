@@ -13,8 +13,8 @@ use std::task::Wake;
 /// Asks a run for a frame from any thread: a load or a cook that ended, a request that came. A run
 /// whose frames run on demand ([`AppConfig::on_demand`](crate::AppConfig::on_demand)) runs one
 /// soon after, paced as its frames are, and so does one whose window holds its frames, hidden on
-/// Wayland or minimized on Windows, after a short wait; any other run runs its frames anyway, and a
-/// wake changes nothing for it. Clones wake the same run; one that ended wakes for nothing.
+/// Wayland or minimized on Windows, after a short wait, or one whose GPU is behind, in a frame that
+/// draws nothing; any other run runs its frames anyway, and a wake changes nothing for it. Clones wake the same run; one that ended wakes for nothing.
 /// [`Context::waker`](crate::Context::waker) gives the run's.
 #[derive(Clone, Debug, Default)]
 pub struct Waker {
