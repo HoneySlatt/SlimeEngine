@@ -28,8 +28,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.7c3b, with [F1](stage-6d.md#f1--images-that-never-queue-up); next, what is left of
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines).
   - Track C, macOS, likewise: done to M6d.7d2a; next, [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one).
-  - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; next,
-    [M7.0a](stage-7.md#m70a--the-minutes-of-play).
+  - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules;
+    [the minutes of play](minutes-of-play.md) written; next, [M7.0b](stage-7.md#m70b--the-trial).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures and shared files: one session at a time.
@@ -61,7 +61,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.11 — The move](stage-6d.md#m6d11--the-move) | Planned |
 | [M6d.10b — uwui's first stage planned](stage-6d.md#m6d10b--uwuis-first-stage-planned) | Planned |
 | [M6d.12 — The audit of Stage 6d](stage-6d.md#m6d12--the-audit-of-stage-6d) | Planned |
-| [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | Planned |
+| [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | M7.0a done |
 | [M7.1 to M7.3 — Asset kinds in one place, the simulation's host apart, what agents compare](stage-7.md#the-foundations) | Planned |
 
 ## Decisions for the owner's review
