@@ -1,17 +1,21 @@
 //! A windowed run on a GPU slower than the frames asked of it, where each image takes longer than
 //! the second that wgpu waits for the window's images on Direct3D 12: the images must not queue up
 //! behind one another (`docs/adr/0344-images-that-never-queue-up.md`). On WARP, the GPU of CI's
-//! Windows runner, which the processor imitates, a run draws images calibrated to take 1.2 s at
+//! Windows runner, which the processor imitates, a run draws images calibrated to take 1.44 s at
 //! least, for ten seconds, then:
 //!
 //! - `input`: the pointer moves, and an image drawn after that is finished within a few images'
 //!   time; until then, moves sent every so often, the window resized meanwhile, each reach the
 //!   presentation at once, the loop waiting for the GPU without holding the window's events back;
-//! - `minimized`: the window is minimized, and the GPU has nothing left to draw as soon;
+//! - `minimized`: the window is minimized, and the GPU has nothing left to draw as soon, nor half a
+//!   second later;
 //! - `stopped`, whose images take 4 s: a thread asks the run to stop through its waker, as the
 //!   editor's Play asks its game, and the process ends long before the GPU finishes them.
 //!
-//! Before the bound, about one more image waited at each second.
+//! Before the bound, about one more image waited for each one that the GPU finished. The images must
+//! come more than a second apart, or the test, too light, fails.
+//!
+//! It runs on WARP alone: Windows resets a graphics card that a draw keeps for two seconds.
 //!
 //! The windowing library creates its event loop on the main thread only, once a process: this
 //! program has no harness, and runs itself again for each scenario. Compiled out elsewhere than on
@@ -25,6 +29,7 @@ fn main() {
 
 #[cfg(windows)]
 mod windows {
+    use std::io::Read;
     use std::process::{Command, Stdio};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,8 +54,10 @@ mod windows {
     const TITLE: &str = "gpu behind";
     /// What the calibration aims at for an image: longer than the second after which wgpu gives an
     /// image that is not free; at four fifths of it, the calibration ends.
-    const IMAGE: Duration = Duration::from_millis(1500);
-    /// The same in `stopped`, whose end must not wait for one.
+    const IMAGE: Duration = Duration::from_millis(1800);
+    /// What the images must take during the run: the time after which wgpu gives one anyway.
+    const LEAST_IMAGE: Duration = Duration::from_secs(1);
+    /// The same as `IMAGE` in `stopped`, whose end must not wait for one.
     const LONG_IMAGE: Duration = Duration::from_secs(4);
     /// The most that the process takes to end once asked to stop.
     const STOPPED: Duration = Duration::from_millis(2500);
@@ -59,6 +66,13 @@ mod windows {
     /// How many images' time the other scenarios' step may take: the image being drawn, the one
     /// behind it and the step's own, and one more for what else the machine does.
     const IMAGES: u32 = 4;
+    /// How long the window stays minimized once the GPU has nothing left, for nothing more to come.
+    const RESTS: Duration = Duration::from_millis(500);
+    /// The longest that a scenario runs before it is ended by force: the engine before the bound took
+    /// one minute.
+    const LONGEST: Duration = Duration::from_secs(120);
+    /// WARP's name.
+    const WARP: &str = "Microsoft Basic Render Driver";
     /// The most that an event of the window waits before the presentation has it.
     const HEARD: Duration = Duration::from_millis(500);
 
@@ -89,6 +103,10 @@ mod windows {
         triangles: u32,
         /// When the first frame ran.
         start: Option<Instant>,
+        /// When each image was drawn.
+        images: Vec<Instant>,
+        /// How many images were drawn as the window was minimized.
+        before: usize,
         /// The longest that a posted move took to reach the presentation.
         heard: Duration,
         /// Once the scenario's step came: when, and whether an image was drawn since.
@@ -120,6 +138,15 @@ mod windows {
             start.elapsed()
         }
 
+        /// Writes how far apart the images came: as long as the GPU took for each, but for the first
+        /// two, which wait for none.
+        fn tell_images(&self) {
+            if let [_, first, .., last] = self.images[..] {
+                let apart = (last - first) / (self.images.len() as u32 - 2);
+                println!("apart {}", apart.as_millis());
+            }
+        }
+
         /// Whether the run drew for long enough, on its first call past that.
         fn due(&self) -> bool {
             self.step.is_none() && self.start.is_some_and(|start| start.elapsed() >= DRAWN)
@@ -129,6 +156,10 @@ mod windows {
     impl Presentation for Behind {
         fn start(&mut self, ctx: &mut Context, _world: &World) -> Result<(), AppError> {
             let gpu = ctx.gpu().expect("a windowed run");
+            if gpu.adapter_name() != WARP {
+                println!("skipped on {}", gpu.adapter_name());
+                std::process::exit(0);
+            }
             let format = ctx.surface_format().expect("a windowed run");
             let size = ctx.window().expect("a windowed run").inner_size();
             let shader = gpu.create_shader_module("slow", SHADER)?;
@@ -213,6 +244,7 @@ mod windows {
                     let gpu = ctx.gpu().expect("a windowed run").clone();
                     let asked = Instant::now();
                     self.step = Some((asked, false));
+                    self.before = self.images.len();
                     ctx.window().expect("a windowed run").minimize();
                     let waker = ctx.waker();
                     // Once the frame that asked is drawn.
@@ -221,6 +253,7 @@ mod windows {
                         gpu.wait_idle().expect("the device is not lost");
                         println!("took {}", asked.elapsed().as_millis());
                         drop(gpu);
+                        thread::sleep(RESTS);
                         ASKED_TO_STOP.store(true, Ordering::Relaxed);
                         waker.wake();
                     });
@@ -229,15 +262,23 @@ mod windows {
             }
             // Read in a frame that the thread's wake asked for, whether or not it can be drawn.
             if ASKED_TO_STOP.load(Ordering::Relaxed) {
+                let size = ctx.window().expect("a windowed run").inner_size();
+                println!("width {}", size.width);
+                println!("since {}", self.images.len() - self.before);
                 ctx.request_exit();
             }
         }
 
         fn render(&mut self, ctx: &mut Context, target: &RenderTarget) {
             self.draw(ctx.gpu().expect("a windowed run"), target, self.triangles);
+            self.images.push(Instant::now());
             if let Some((_, drawn)) = &mut self.step {
                 *drawn = true;
             }
+        }
+
+        fn stop(&mut self, _ctx: &mut Context) {
+            self.tell_images();
         }
     }
 
@@ -304,53 +345,93 @@ mod windows {
             pipeline: None,
             triangles: 0,
             start: None,
+            images: Vec::new(),
+            before: 0,
             heard: Duration::ZERO,
             step: None,
         };
         slime_app::run(&mut (), &mut presentation, &config).expect("the run ends without an error");
     }
 
-    /// Runs `scenario`, writes its times, and what was wrong with them.
+    /// Runs `scenario`, ended by force past `LONGEST`; writes its times, and gives what was wrong.
     fn check(scenario: &str) -> Result<(), String> {
-        let output = Command::new(std::env::current_exe().expect("the test's path"))
+        let mut child = Command::new(std::env::current_exe().expect("the test's path"))
             .env(SCENARIO_ENV, scenario)
-            .stderr(Stdio::inherit())
-            .output()
+            .stdout(Stdio::piped())
+            .spawn()
             .expect("the test runs itself");
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("the child is this process's own") {
+                break status;
+            }
+            if start.elapsed() > LONGEST {
+                child.kill().expect("the child is this process's own");
+                child.wait().expect("the child is this process's own");
+                return Err(format!("{scenario}: still running after {LONGEST:?}"));
+            }
+            thread::sleep(Duration::from_millis(5));
+        };
         let ended = since_epoch();
-        let printed = String::from_utf8_lossy(&output.stdout);
-        if !output.status.success() {
-            return Err(format!("{scenario}: {}\n{printed}", output.status));
+        // A few lines, which the pipe holds until the child has ended.
+        let mut printed = String::new();
+        let mut pipe = child.stdout.take().expect("piped");
+        pipe.read_to_string(&mut printed).expect("text");
+        if !status.success() {
+            return Err(format!("{scenario}: {status}\n{printed}"));
         }
-        let told = |name: &str| {
+        if let Some(line) = printed.lines().find(|line| line.starts_with("skipped")) {
+            println!("test {scenario}: {line}, where a long draw resets the graphics card");
+            // CI's runner has no graphics card: there, it must run.
+            return match std::env::var_os("CI") {
+                Some(_) => Err(format!("{scenario}: {line}")),
+                None => Ok(()),
+            };
+        }
+        let number = |name: &str| -> Result<u64, String> {
             printed
                 .lines()
                 .find_map(|line| line.strip_prefix(name)?.trim().parse().ok())
-                .map(Duration::from_millis)
                 .ok_or_else(|| format!("{scenario}: no `{name}` in\n{printed}"))
         };
-        let image = told("image")?;
-        let took = match scenario {
-            "stopped" => ended.saturating_sub(told("stopped")?),
-            _ => told("took")?,
+        let told = |name: &str| number(name).map(Duration::from_millis);
+        let (image, apart) = (told("image")?, told("apart")?);
+        let (took, most) = match scenario {
+            "stopped" => (ended.saturating_sub(told("stopped")?), STOPPED),
+            _ => (told("took")?, image * IMAGES),
         };
-        println!("test {scenario}: {took:?}, for images of {image:?}");
-        let most = match scenario {
-            "stopped" => STOPPED,
-            _ => image * IMAGES,
-        };
+        println!("test {scenario}: {took:?}, for images of {image:?}, {apart:?} apart");
+        let mut wrong = Vec::new();
         if took > most {
-            return Err(format!(
-                "{scenario}: took {took:?}, more than {most:?}, for images of {image:?}"
+            wrong.push(format!("took {took:?}, more than {most:?}"));
+        }
+        if apart < LEAST_IMAGE {
+            wrong.push(format!(
+                "images {apart:?} apart: too light to test, or given before the GPU was ready"
             ));
         }
         if scenario == "input" {
             let heard = told("heard")?;
             println!("test {scenario}: moves heard within {heard:?}");
             if heard > HEARD {
-                return Err(format!("{scenario}: a move was heard after {heard:?} only"));
+                wrong.push(format!("a move was heard after {heard:?} only"));
             }
         }
-        Ok(())
+        if scenario == "minimized" {
+            let (width, since) = (number("width")?, number("since")?);
+            // The frame that asked for it draws one still.
+            if width != 0 || since > 1 {
+                wrong.push(format!(
+                    "{since} images since, the window {width} pixels wide"
+                ));
+            }
+        }
+        if wrong.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "{scenario}, images of {image:?}: {}",
+            wrong.join("; ")
+        ))
     }
 }
