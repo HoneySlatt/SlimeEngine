@@ -312,8 +312,24 @@ pub enum Region {
     Client,
     /// The bar's caption: a drag moves the window.
     Caption,
+    /// A button of the bar: the host's, as [`Region::Client`], which draws it and asks what it does,
+    /// but named to the platform, which shows its own help there, as Windows its Snap Layouts on
+    /// the button of maximizing.
+    Button(BarButton),
     /// An edge, which resizes the window.
     Edge(Edge),
+}
+
+/// A button of the bar that the host draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum BarButton {
+    /// Minimizes the window.
+    Minimize,
+    /// Maximizes the window, or restores it while it is maximized.
+    Maximize,
+    /// Asks the window closed.
+    Close,
 }
 
 /// How the window's images are drawn: their size in physical pixels, a frame's margins included

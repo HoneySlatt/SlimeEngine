@@ -19,13 +19,13 @@ use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_VISIBLE_FRAME_BORDER_THICKNESS, DwmGetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow,
-    ScreenToClient, ValidateRect,
+    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect,
+    MonitorFromWindow, ScreenToClient, ValidateRect,
 };
 use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    HKL, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    HKL, ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows_sys::Win32::UI::Input::Pointer::{GetPointerInfo, GetPointerType, POINTER_INFO};
 use windows_sys::Win32::UI::Shell::{
@@ -46,19 +46,19 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE,
     WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_GETOBJECT,
     WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST,
-    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP,
-    WM_PAINT, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE,
-    WM_POINTERUP, WM_POINTERUPDATE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETCURSOR,
-    WM_SETFOCUS, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN,
-    WM_XBUTTONUP, WS_CAPTION, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WTS_SESSION_LOCK,
-    WTS_SESSION_UNLOCK,
+    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE, WM_NCPOINTERDOWN, WM_NCPOINTERUP,
+    WM_NCPOINTERUPDATE, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_PAINT,
+    WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
+    WM_POINTERUPDATE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE,
+    WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WS_CAPTION, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
 use super::frame::{self, AUTOHIDDEN_TASKBAR};
 use super::life::{self, Hidden, Hiding, Notices};
 use super::pointer::{self, Held};
 use super::touch::{self, Point, Pointers};
-use super::{DPI_OF_ONE, Modal, Run, WM_MOUSELEAVE, keyboard};
+use super::{DPI_OF_ONE, Modal, Run, WM_MOUSELEAVE, WM_NCMOUSELEAVE, keyboard};
 use crate::clock;
 use crate::win32_cover as rules;
 use crate::win32_keys::{
@@ -96,6 +96,22 @@ fn screen_point(lparam: LPARAM) -> POINT {
         x: i32::from(pointer::signed_low(lparam as usize)),
         y: i32::from(pointer::signed_high(lparam as usize)),
     }
+}
+
+/// `point`, of the client area, as a message of the mouse's gives one in its second parameter.
+fn client_lparam(point: POINT) -> LPARAM {
+    (usize::from(point.x as u16) | usize::from(point.y as u16) << 16) as LPARAM
+}
+
+/// Where the mouse that the host is told of lies in the window: Windows tells its leaving each of
+/// them by a message of its own, which may come after the other told it entered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Area {
+    /// The client area.
+    Client,
+    /// The buttons of the host's bar, outside the client area for Windows
+    /// ([`frame::on_button`]).
+    Buttons,
 }
 
 /// What came to the window since the host's last turn, which its procedure gathers.
@@ -145,8 +161,9 @@ pub(super) struct Window {
     /// Set while the window fills its display.
     restore: Cell<Option<Restore>>,
     pub(super) cursor: Cell<HCURSOR>,
-    /// Whether the mouse lies in the window, its leaving followed.
-    pub(super) inside: Cell<bool>,
+    /// Where the mouse lies in the window, its leaving followed; none outside of it, and on its
+    /// frame and its bar's caption, which are Windows'.
+    pub(super) inside: Cell<Option<Area>>,
     held: RefCell<Held>,
     /// The fingers and the pen, from their pointer messages.
     pub(super) pointers: RefCell<Pointers>,
@@ -198,7 +215,7 @@ impl Window {
             menu_pressed: Cell::new(false),
             restore: Cell::new(None),
             cursor: Cell::new(cursor),
-            inside: Cell::new(false),
+            inside: Cell::new(None),
             held: RefCell::default(),
             pointers: RefCell::default(),
             signal_held: Cell::new(false),
@@ -717,11 +734,23 @@ impl Window {
         self.run.tell_keys(self.id, told);
     }
 
-    /// Follows the mouse's leaving the window: told at once where it lies outside already.
-    fn track_leaving(&self) {
+    /// Whether the point `at` of the client area is a button of the host's bar.
+    fn on_button(&self, mut at: POINT) -> bool {
+        // SAFETY: the live window, and a live point that the call moves onto the screen.
+        unsafe { ClientToScreen(self.hwnd(), &raw mut at) };
+        self.draws_bar() && frame::on_button(self.hit_test(0, client_lparam(at)) as u32)
+    }
+
+    /// The mouse lies in `area`, its leaving it followed: told at once where it lies outside
+    /// already.
+    fn track_leaving(&self, area: Area) {
+        self.inside.set(Some(area));
         let mut track = TRACKMOUSEEVENT {
             cbSize: u32::try_from(size_of::<TRACKMOUSEEVENT>()).unwrap_or(u32::MAX),
-            dwFlags: TME_LEAVE,
+            dwFlags: match area {
+                Area::Client => TME_LEAVE,
+                Area::Buttons => TME_LEAVE | TME_NONCLIENT,
+            },
             hwndTrack: self.hwnd(),
             dwHoverTime: 0,
         };
@@ -786,40 +815,110 @@ impl Window {
         (read && touch::device(kind).is_some()).then_some(0)
     }
 
+    /// Tells the host the mouse's message `message` of the client area, with its parameters, the
+    /// mouse lying in `area`: a message of a button of the host's bar comes as the client area's
+    /// ([`Self::mouse_on_button`]). Answered; none for another message.
+    fn mouse(&self, area: Area, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+        let input = pointer::translate(message, wparam, lparam)?;
+        // The side buttons' messages ask for TRUE, the others for zero.
+        let answer = LRESULT::from(matches!(message, WM_XBUTTONDOWN | WM_XBUTTONUP));
+        // Made by Windows of touch or the pen, whose own messages the layer reads: dropped.
+        // SAFETY: the call reads the calling thread's last message, the one handled.
+        if pointer::made_of_touch_or_pen(unsafe { GetMessageExtraInfo() }) {
+            return Some(answer);
+        }
+        if matches!(input, Input::PointerMoved { .. }) {
+            let held = self.held.borrow().any();
+            // Held, its messages are the client area's wherever it lies: followed once let go of.
+            if self.inside.replace(Some(area)) != Some(area) && !held {
+                self.track_leaving(area);
+            }
+            // The pointer on the window, not held by it: some of it is seen.
+            if self.hiding.get().has(Hidden::Covered) && !held {
+                self.uncovered();
+            }
+        }
+        let capture = self.held.borrow_mut().follow(&input);
+        self.input(input);
+        match capture {
+            // SAFETY: the live window, on its own thread.
+            Some(true) => unsafe {
+                SetCapture(self.hwnd());
+            },
+            Some(false) => {
+                // SAFETY: a call of the window's own thread.
+                unsafe { ReleaseCapture() };
+                // Let go of over a button of the bar, it hovers it still; outside the window, it
+                // is told to have left it.
+                let released = screen_point(lparam);
+                self.track_leaving(if self.on_button(released) {
+                    Area::Buttons
+                } else {
+                    Area::Client
+                });
+            }
+            None => {}
+        }
+        Some(answer)
+    }
+
+    /// Tells the host the mouse's non-client message `message` on a button of its bar, as the
+    /// client area's: a press takes the capture, so that Windows gives what follows it, wherever
+    /// the pointer goes, as the client area's until it is let go of. Answered, so that Windows
+    /// neither presses a button of its own there nor waits for its release. None for another
+    /// message, or one elsewhere.
+    fn mouse_on_button(&self, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+        let inside = pointer::in_client(message)?;
+        if !self.draws_bar() || !frame::on_button(u32::from((wparam & 0xFFFF) as u16)) {
+            return None;
+        }
+        // A secondary button that went down on the caption comes up elsewhere: no menu.
+        self.menu_pressed.set(false);
+        let mut at = screen_point(lparam);
+        // SAFETY: the live window, and a live point that the call moves into its client area.
+        unsafe { ScreenToClient(self.hwnd(), &raw mut at) };
+        self.mouse(Area::Buttons, inside, wparam, client_lparam(at))
+    }
+
+    /// The mouse left `area`, as Windows tells once for each time it was followed there: told to
+    /// the host unless the mouse lies in the other one now, a button is held, whose release
+    /// follows it again, or the pen, which moves the same pointer, lies near the window.
+    fn mouse_left(&self, area: Area) {
+        if self.inside.get().is_some_and(|inside| inside != area) {
+            return;
+        }
+        self.inside.set(None);
+        if !self.held.borrow().any() && !self.pointers.borrow().pen_near() {
+            self.input(Input::PointerLeft {
+                pointer: Pointer::MOUSE,
+            });
+        }
+    }
+
+    /// A finger's or the pen's non-client message `message`: on a button of the host's bar, or of
+    /// a contact that the host was told of, wherever it goes since, its point is told as the
+    /// client area's. Elsewhere, on the caption and the frame, it is Windows', which makes the
+    /// mouse's messages of it; the pen that hovered the window leaves it there.
+    fn pointer_outside_client(&self, message: u32, wparam: WPARAM) -> Option<LRESULT> {
+        let inside = touch::in_client(message)?;
+        let id = touch::pointer_id(wparam);
+        if frame::on_button(touch::hit_code(wparam)) || self.pointers.borrow().touching(id) {
+            return self.pointer_point(inside, wparam);
+        }
+        let left = self.pointers.borrow_mut().lost(id);
+        if let Some(input) = left {
+            self.run
+                .tell(self.id, EventTime::received(clock::now()), [input]);
+        }
+        None
+    }
+
     /// Handles `message`; none to leave it to Windows' own handling.
     pub(super) fn message(&self, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
-        if let Some(input) = pointer::translate(message, wparam, lparam) {
-            // The side buttons' messages ask for TRUE, the others for zero.
-            let answer = LRESULT::from(matches!(message, WM_XBUTTONDOWN | WM_XBUTTONUP));
-            // Made by Windows of touch or the pen, whose own messages the layer reads: dropped.
-            // SAFETY: the call reads the calling thread's last message, the one handled.
-            if pointer::made_of_touch_or_pen(unsafe { GetMessageExtraInfo() }) {
-                return Some(answer);
-            }
-            if matches!(input, Input::PointerMoved { .. }) {
-                if !self.inside.replace(true) {
-                    self.track_leaving();
-                }
-                // The pointer on the window, not held by it: some of it is seen.
-                if self.hiding.get().has(Hidden::Covered) && !self.held.borrow().any() {
-                    self.uncovered();
-                }
-            }
-            let capture = self.held.borrow_mut().follow(&input);
-            self.input(input);
-            match capture {
-                // SAFETY: the live window, on its own thread.
-                Some(true) => unsafe {
-                    SetCapture(self.hwnd());
-                },
-                Some(false) => {
-                    // SAFETY: a call of the window's own thread.
-                    unsafe { ReleaseCapture() };
-                    // A drag released outside the window is told to have left it.
-                    self.track_leaving();
-                }
-                None => {}
-            }
+        if let Some(answer) = self
+            .mouse(Area::Client, message, wparam, lparam)
+            .or_else(|| self.mouse_on_button(message, wparam, lparam))
+        {
             return Some(answer);
         }
         match message {
@@ -857,15 +956,23 @@ impl Window {
             WM_GETOBJECT if self.bar > 0 && lparam as i32 == OBJID_TITLEBAR => {
                 Some(E_NOINTERFACE as LRESULT)
             }
-            WM_MOUSELEAVE => {
-                self.inside.set(false);
-                // Nor while the pen, which moves the same pointer, lies near the window.
-                if !self.held.borrow().any() && !self.pointers.borrow().pen_near() {
-                    self.input(Input::PointerLeft {
-                        pointer: slime_input::Pointer::MOUSE,
-                    });
+            // From a button of the host's bar onto its caption or the frame, still outside the
+            // client area for Windows, which then tells no leaving.
+            WM_NCMOUSEMOVE => {
+                if self.inside.get() == Some(Area::Buttons) {
+                    self.mouse_left(Area::Buttons);
                 }
+                None
+            }
+            WM_MOUSELEAVE => {
+                self.mouse_left(Area::Client);
                 Some(0)
+            }
+            WM_NCMOUSELEAVE => {
+                if self.inside.get() == Some(Area::Buttons) {
+                    self.mouse_left(Area::Buttons);
+                }
+                None
             }
             WM_CAPTURECHANGED => {
                 // Another window took the capture, as a dialog of the system: what was held is
@@ -880,9 +987,13 @@ impl Window {
             }
             WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERENTER
             | WM_POINTERLEAVE => self.pointer_point(message, wparam),
+            WM_NCPOINTERDOWN | WM_NCPOINTERUPDATE | WM_NCPOINTERUP if self.draws_bar() => {
+                self.pointer_outside_client(message, wparam)
+            }
             WM_POINTERCAPTURECHANGED => self.pointer_lost(wparam, lparam),
             WM_SETCURSOR => {
-                if u32::from((lparam & 0xFFFF) as u16) == HTCLIENT {
+                let code = u32::from((lparam & 0xFFFF) as u16);
+                if code == HTCLIENT || self.draws_bar() && frame::on_button(code) {
                     // SAFETY: a cursor that the system loaded, which lives as the process does.
                     unsafe { SetCursor(self.cursor.get()) };
                     return Some(1);
