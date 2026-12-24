@@ -29,10 +29,12 @@
 //! state and its trace in a directory of the test's own.
 //!
 //! A program at rest leaves its waits for nothing: macOS counts each thread's time on the processor
-//! (`proc_pidinfo`), which reading does not wake. A worker thread of the system's that ends after
-//! its idle time runs once, and macOS wakes a program's main thread by itself a few times in the
-//! minute after its launch, to measure that launch: a watch where something ran is made again, six
-//! times at most, a whole watch where nothing runs still asked.
+//! (`proc_pidinfo`), which reading does not wake. macOS 26 runs a timer of its own in a program that
+//! draws through Metal: once a second, for 30 s, its framework `FramePacing` tells how the layer's
+//! images went. The watch starts once that ended. A worker thread of the system's that ends after
+//! its idle time runs once, and AppKit wakes a program's main thread a few times in the minute after
+//! its launch, for its own records: a watch where something ran is made again, six times at most, a
+//! whole watch where nothing runs still asked.
 
 #![cfg(target_os = "macos")]
 #![expect(unsafe_code, reason = "macOS' calls, through objc2 and its C library")]
@@ -63,8 +65,10 @@ mod common;
 
 use common::{ADD, example, traced};
 
-/// How long the example may take to start, or to be still.
-const SETTLE: Duration = Duration::from_secs(30);
+/// How long the example may take to start.
+const START: Duration = Duration::from_secs(30);
+/// How long it may take to be still: longer than the 30 s that macOS 26's own timer runs for.
+const SETTLE: Duration = Duration::from_secs(60);
 /// How long it is watched at rest.
 const REST: Duration = Duration::from_secs(10);
 /// How long it must be still to count as settled.
@@ -473,7 +477,7 @@ impl Example {
             commands,
             bar: 0.0,
         };
-        let started = example.lines.recv_timeout(SETTLE);
+        let started = example.lines.recv_timeout(START);
         assert_eq!(
             started.as_deref(),
             Ok("started"),
@@ -566,7 +570,9 @@ impl Example {
     /// Waits until it settles, then watches it for [`REST`]: nothing of it runs.
     fn rests(&self, when: &str) {
         for watch in 0..=WATCHED_AGAIN {
+            let start = Instant::now();
             let before = self.settled();
+            println!("still {when} after {:.0?}", start.elapsed());
             let frames = self.frames();
             std::thread::sleep(REST);
             let after = threads(self.pid);
@@ -924,7 +930,7 @@ impl Child {
                 let _ = send.send(line);
             }
         });
-        assert_eq!(lines.recv_timeout(SETTLE).as_deref(), Ok("started"));
+        assert_eq!(lines.recv_timeout(START).as_deref(), Ok("started"));
         let pid = child.0.id().cast_signed();
         assert!(within_patience(|| frame_of(pid).is_some()), "no window");
         let mut input = child.0.stdin.take().expect("its input");
