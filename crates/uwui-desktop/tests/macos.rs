@@ -33,8 +33,9 @@
 //! draws through Metal: once a second, for 30 s, its framework `FramePacing` tells how the layer's
 //! images went. The watch starts once that ended. A worker thread of the system's that ends after
 //! its idle time runs once, and AppKit wakes a program's main thread a few times in the minute after
-//! its launch, for its own records: a watch where something ran is made again, six times at most, a
-//! whole watch where nothing runs still asked.
+//! its launch, for its own records: a watch where something ran is made again, three times at most,
+//! a whole watch where nothing runs still asked. So a program that woke by itself every 13 seconds
+//! or more could pass; one that wakes more often, or draws, does not.
 
 #![cfg(target_os = "macos")]
 #![expect(unsafe_code, reason = "macOS' calls, through objc2 and its C library")]
@@ -67,18 +68,24 @@ use common::{ADD, example, traced};
 
 /// How long the example may take to start.
 const START: Duration = Duration::from_secs(30);
-/// How long it may take to be still: longer than the 30 s that macOS 26's own timer runs for.
-const SETTLE: Duration = Duration::from_secs(60);
+/// How long what it does may go on drawing, before it is watched.
+const DRAWS: Duration = Duration::from_secs(3);
+/// How long it may take to be still: the 30 s that macOS 26's own timer runs for, and twice
+/// [`STILL`].
+const SETTLE: Duration = Duration::from_secs(45);
 /// How long it is watched at rest.
 const REST: Duration = Duration::from_secs(10);
-/// How long it must be still to count as settled.
-const STILL: Duration = Duration::from_secs(1);
+/// How long it must be still to count as settled: longer than a worker thread of the system's stays
+/// idle before it ends.
+const STILL: Duration = Duration::from_secs(6);
 /// How many watches where something ran are made again.
-const WATCHED_AGAIN: usize = 6;
+const WATCHED_AGAIN: usize = 3;
 /// How long what the example does may take.
 const PATIENCE: Duration = Duration::from_secs(10);
 /// The height of the example's content as it opens, in logical pixels.
 const HEIGHT: f64 = 480.0;
+/// The middle of the menu bar, from the display's top, in logical pixels.
+const MENU_BAR: f64 = 12.0;
 /// The smallest width that the example takes, in logical pixels.
 const SMALLEST: f64 = 480.0;
 /// The longest that it may stay without an image while it draws at each refresh: a wait for an image
@@ -357,6 +364,16 @@ impl Held {
             std::thread::sleep(Duration::from_millis(8));
         }
     }
+
+    /// Drags it up into the menu bar, as [`Held::drag`] does.
+    fn drag_to_menu_bar(&mut self) {
+        let from = self.at[1];
+        for step in 1..=20 {
+            self.at[1] = from + (MENU_BAR - from) * f64::from(step) / 20.0;
+            post(CGEventType::LeftMouseDragged, self.at);
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    }
 }
 
 impl Drop for Held {
@@ -567,13 +584,16 @@ impl Example {
         }
     }
 
-    /// Waits until it settles, then watches it for [`REST`]: nothing of it runs.
+    /// Waits until it settles, then watches it for [`REST`]: nothing of it runs, and it draws no
+    /// frame from [`DRAWS`] after what it did.
     fn rests(&self, when: &str) {
+        std::thread::sleep(DRAWS);
+        let frames = self.frames();
         for watch in 0..=WATCHED_AGAIN {
             let start = Instant::now();
             let before = self.settled();
+            assert!(!before.is_empty(), "the example ended {when}");
             println!("still {when} after {:.0?}", start.elapsed());
-            let frames = self.frames();
             std::thread::sleep(REST);
             let after = threads(self.pid);
             assert_eq!(self.frames(), frames, "it draws {when}");
@@ -824,6 +844,14 @@ fn a_window_closed_while_it_is_dragged_goes_and_the_other_draws_on() {
         "the window went while the person holds it"
     );
     held.drag(20.0, 10);
+    // Into the menu bar, where the window does not follow the pointer.
+    held.drag_to_menu_bar();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        frames_of(example.pid).len(),
+        2,
+        "the window went while the person holds it, the pointer in the menu bar"
+    );
     drop(held);
     assert!(
         within_patience(|| frames_of(example.pid) == [first]),

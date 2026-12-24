@@ -283,9 +283,11 @@ a time, opened as a person opens an application, in a bundle of its own by the s
 rest after its start, by each thread's time on the processor; the mouse posted onto *Add*, its hover
 drawn, at rest again; the wheel over its list; closed by its window's button; its bar of progress
 at the display's rate, and while its border is dragged, held still and dragged past its smallest
-width; SIGTERM within such a drag, the button held; SIGTERM without a bundle, with status 0; the
-Dock's Quit, allowed, and refused twice by an application that keeps its window; its device then its
-surface lost; with the feature `agents`, a tool allowed by clicks on *Agents* and the prompt, then
+width, the display captured meanwhile; its buttons that zoom it, minimize it and fill the display;
+a second window closed while its title is dragged; SIGTERM within a drag of the border or the title,
+the button held; SIGTERM without a bundle, with status 0; the Dock's Quit, allowed, and refused
+twice by an application that keeps its window; the session's end; a panic in the application's step;
+its device then its surface lost; with the feature `agents`, a tool allowed by clicks on *Agents* and the prompt, then
 detached ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
 CI's `macos` job runs it; `scripts/check.sh lint` lints it for macOS.
 
