@@ -31,8 +31,9 @@ below](#for-m6d10b) says what the measure needs. Nothing here is measured yet.
   interfaces or in the editor ([ADR-0190](adr/0190-uwuis-requirements.md)).
 - **Mark**: *indispensable* when the editor, a game or a decision of ADR-0207 to ADR-0220 cannot be
   met without it; *wished* otherwise. Each mark names the first stage that needs it: uwui's 1.0,
-  when one of uwui's own promises that the engine relies on needs it; Stage 6c's resumption, when
-  the editor moves onto uwui's 1.0; Stage 7, when games draw their interfaces; Stage 9b, the
+  when one of uwui's own promises that the engine relies on needs it; Stage 6c, when
+  the editor moves onto the stage of uwui's that delivers the element's contract; Stage 7, when games
+  draw their interfaces, before uwui's 1.0 ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)); Stage 9b, the
   menus' timeline; Stage 11, the complete editor.
 - **In uwui's requirements**: whether [ADR-0190](adr/0190-uwuis-requirements.md),
   [ADR-0205](adr/0205-signals-change-uwuis-interface.md) and
@@ -100,7 +101,7 @@ The editor and games change their interfaces in two ways that applications rarel
 |---|---|---|---|
 | Themes and densities from files, the editor's dense look, a game's theme its own | The editor's look, in the official theme Pro ([ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)); each game's identity | Indispensable: Stage 6c | Yes |
 | Themes that change a component's structure, not only its values, and no colour hidden in a component's defaults | A game's menus that look like no other game's ([ADR-0215](adr/0215-the-engine-measured-against-the-market.md)); the editor's Pro | Indispensable: Stage 6c | Yes: a theme's parts as data, decided ([ADR-0222](adr/0222-what-a-theme-is.md)), built in uwui's first stage, with the part of a style that a theme adds ([ADR-0229](adr/0229-styles-typed-as-declarations.md)); no colour hidden, M6d.2b1 ([ADR-0230](adr/0230-the-cores-roles-and-each-kinds-defaults.md)) |
-| Translation through Fluent, the language changed live, and a fake language of test | The editor's texts through tables from Stage 6c's resumption ([ADR-0207](adr/0207-what-slimeengine-is-to-become.md)); every game | Indispensable: Stage 6c | Yes, but the fake language: Precision |
+| Translation through Fluent, the language changed live, and a fake language of test | The editor's texts through tables from Stage 6c's panels on ([ADR-0207](adr/0207-what-slimeengine-is-to-become.md)); every game | Indispensable: Stage 6c | Yes, but the fake language: Precision |
 | The tree of what an interface means, for screen readers, from a root that is not a window | Games' menus read aloud ([ADR-0208](adr/0208-the-engines-promises-and-systems.md)) | Indispensable: Stage 7 | Precision: AccessKit from a window exists; from another root is to say |
 | Sizes of text that the user or the game chooses, honoured by every component | The guidelines that games follow | Indispensable: Stage 7 | Yes: the system's size honoured |
 | The system's preferences, light or dark, contrast and forced colours, less motion and transparency, the size of text and saving power, read by a crate of uwui's that the engine's platform layer calls too | The editor following them on Linux, where winit reads none; games' menus under forced colours and less motion | Indispensable: Stage 6c | Yes: a reader of the system's preferences, shared by uwui's hosts and the engine ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)) |
@@ -214,11 +215,11 @@ shows it holds. The engine proposes what the measure is, for M6d.10b to decide w
 - **If it fails**, and uwui cannot take the fix as a general need, games' interfaces get a framework
   of their own, built on the lowest crates of text, layout and accessibility (ADR-0209).
 
-## What Stage 6c's resumption needs first
+## What Stage 6c's panels need first
 
-The editor moves onto uwui's 1.0 when Stage 6c resumes, after Stage 6e
-([ADR-0190](adr/0190-uwuis-requirements.md),
-[ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md)). It needs, before anything else: the
+The editor moves onto uwui at the end of each of its stages; Stage 6c's milestones that draw panels
+wait for the one that delivers the element's contract, never for the 1.0
+([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)). They need, before anything else: the
 host and its frames on demand; an element drawn by the application with the pointer held; lists
 and trees of 100,000 rows; docking and floating panels; files of keys with sets laid over each
 other and the primary modifier; the editor's look in the theme Pro; translation tables for every

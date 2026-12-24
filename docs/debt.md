@@ -144,7 +144,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **The editor draws at most 60 frames a second** ([ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md)).
   No program changes `AppConfig::max_frame_rate`, 60 by default: on a display at 240 Hz, an input during motion waits for the next frame of that schedule.
   Its input to present in motion passes its budget of one frame ([`measurements.md`](measurements.md#m6cq2d-ryzen-7-5800x-and-rx-6900-xt)).
-  The editor and applications are to draw at the display's rate: uwui's desktop host from Stage 6d, the editor at M6c.Q2f, once Stage 6c resumes.
+  The editor and applications are to draw at the display's rate: uwui's desktop host from Stage 6d, the editor at M6c.Q2f.
 - **An application on uwui rests on Wayland alone** ([measured at M6d.0b](measurements.md#m6d0b-a-program-on-uwuis-start-and-rest-measured-from-outside)).
   The `widgets` example, which [ADR-0180](adr/0180-one-canvas-and-the-frameworks-foundations.md) names, moves two progress bars without end and draws 60 frames a second.
   Since M6d.7a1, `uwui-desktop`'s `application` example is checked at rest in Yuna, sway, KWin and Mutter, none of its threads waking in 10 s ([`compositors.md`](compositors.md)).
@@ -974,13 +974,13 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A shadow is not placed on whole pixels.
   On Linux, the system's dark or light preference is not read: winit reads no desktop's settings, and the portal of the desktop's settings would need a new dependency; Windows reports it.
   No host of the engine gives the system's size of text or less motion: the editor follows neither, and gives no setting of its own; `Ui::set_preferences` waits for the reader of uwui's first stage ([ADR-0264](adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)).
-  Followed by uwui's reader of the system's preferences, which the engine's platform layer calls once the editor moves onto uwui's 1.0, at Stage 6c's resumption ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)); the reader's dependencies are put to the owner when it is built.
+  Followed by uwui's reader of the system's preferences, which the engine's platform layer calls once the editor is ported to it ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)); the reader's dependencies are put to the owner when it is built.
 - **The user's size of text is checked on the `widgets` example alone, and the look has one set of high contrast** ([ADR-0237](adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md)).
   At 200 %, a test finds no text of the `widgets` example cut, with the statistics, the sheet of shortcuts and a notification open; it reads labels, buttons, toggles, segments, tabs without a count and check boxes, not a field's text, a menu item's, a section's or a floating panel's title, a tab's count nor a list to choose from: menus, the palette of commands and the colour picker are not checked.
   The editor at 200 % is not checked: its boxes of fixed size that hold a text may cut it.
   The look's high contrast is dark alone: a user who asks for light and more contrast gets dark.
   Light or dark and more contrast choose the look's themes by hand (`look::themes`), not from `Preferences`.
-  Followed at uwui's first stage, where the look becomes a value whose sets the interface chooses from `Preferences`, and the themes' test kit renders every look at 200 %; the editor, at Stage 6c's resumption.
+  Followed at uwui's first stage, where the look becomes a value whose sets the interface chooses from `Preferences`, and the themes' test kit renders every look at 200 %; the editor, once ported to it.
 - **The engine gives uwui the frame's start and each event's reception, and nothing tells it of a resume** ([ADR-0227](adr/0227-the-time-that-motion-reads.md), [ADR-0251](adr/0251-the-engines-host-clock-and-its-times.md)).
   `slime-app`'s windowed loop gives uwui each frame's start (`FrameSource::Started`), not when the frame shows, and stamps each event as winit hands it over (`EventSource::Received`): winit gives neither time.
   Motion therefore steps with the loop's wakes and lags by the frames in flight, and a fling's speed would be read from stamps that cluster behind a busy frame.
@@ -1213,11 +1213,11 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   `Simulation::fixed_step` takes `&mut World`, as do 119 parameters of the engine and its games.
   `World::new_id` draws from `RandomState::new()` (`crates/slime-world/src/scene.rs`); queries walk in no particular order, which changes as components come and go.
   [ADR-0208](adr/0208-the-engines-promises-and-systems.md) promises a simulation that runs in parallel and replays bit for bit, its randomness seeded by the engine.
-  Each system written before these rules is one more to change; Stage 7's design session settles them, and meanwhile a simulation reads no clock and no randomness of the system ([ADR-0287](adr/0287-the-simulations-contract-designed-at-stage-7-its-questions-written-now.md)).
+  Each system written before these rules is one more to change; Stage 7's design session settles them, and meanwhile a simulation reads no clock and no randomness of the system ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
 - **`slime-app` always builds the GPU, the window and uwui.**
   Its manifest takes `slime-gfx` with wgpu, `slime-platform`, `uwui` and `uwui-render` in every build.
   A server, or the replay check that ADR-0208 puts in CI, would build them all.
-  Followed at Stage 7's design session ([ADR-0287](adr/0287-the-simulations-contract-designed-at-stage-7-its-questions-written-now.md)).
+  Followed at Stage 7's design session ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
 - **The editor's operations are names, and one without a request compiles.**
   Its 60 operations are strings (`crates/slime-editor/src/operation.rs`), matched in six places.
   A name that `Session` cannot answer ends on `unreachable!` at run time (`session.rs`); the test that runs every operation covers those of the selection and the window.
@@ -1227,6 +1227,7 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   Three lists of `cook.rs` name the kinds' extensions by hand, `SOURCE_EXTENSIONS`, the constants of each kind and the list of those that glTF's importer skips, and no test ties them: a kind missing from the last goes to glTF's importer.
   A new kind makes an older runtime refuse the manifest as damaged, not as of another version (`Manifest::from_bytes`).
   Audio's import, at Stage 7, is the second user that asks for one.
+  Followed at [M7.1](stage-7.md#m71--an-asset-kind-in-one-place).
 - **Four files hold more than 3,000 lines, 47 more than 1,000.**
   The editor's `window.rs` (5,674), the renderer's `renderer.rs` (5,213, `Renderer::prepare` 635 of them), uwui's `tree.rs` (3,167) and the world's `document.rs` (3,110).
   A change and its review cost more there, and two changes at once meet.
@@ -1320,7 +1321,7 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
 - **What `update` writes, `fixed_step` reads.**
   *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
   Its rules also work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
-  Followed at Stage 7's design session, among ADR-0287's questions.
+  Followed at Stage 7's design session, among ADR-0345's questions.
 - **The editor's identities are short enough to meet across branches.**
   `World::new_id` adds four characters of base 36 to a name, unique within one world alone (`crates/slime-world/src/write_back.rs`); two branches that each add k entities of one name meet about k² / 36⁴ times, which a scene file then holds as one key written twice.
   Followed at Stage 6c's rest, before the tool that merges levels: longer identities for new entities, the old ones read as they are; Stage 7's seeded randomness leaves them to the editor.

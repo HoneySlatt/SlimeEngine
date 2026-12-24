@@ -1,7 +1,8 @@
 # 0301. The engine ported at the end of each of uwui's stages, its wait weighed again at M6d.10b
 
-- Status: Accepted; supersedes
-  [0277](0277-the-engine-ported-to-uwui-at-the-end-of-each-of-uwuis-stages.md)
+- Status: Superseded by
+  [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md);
+  supersedes [0277](0277-the-engine-ported-to-uwui-at-the-end-of-each-of-uwuis-stages.md)
 - Date: 2026-11-17
 
 ## Context

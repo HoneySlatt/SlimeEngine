@@ -19,8 +19,9 @@ Pre-alpha. The roadmap is cut into *stages*, each ending with a release, and a s
 - In progress on `main`: Stage 6d, in which uwui, the engine's UI framework, leaves for
   [its own repository](https://github.com/HoneySlatt/uwui). [`docs/PLAN.md`](docs/PLAN.md) says
   where it stands.
-- Paused: Stage 6c, the editor, to be released as 0.7 with Stage 6d, which resumes after uwui's
-  1.0 ([`docs/stage-6c.md`](docs/stage-6c.md)).
+- Beside it: Stage 7, the runtime's systems, at its design
+  ([`docs/stage-7.md`](docs/stage-7.md)); and what is left of Stage 6c, the editor, to be released
+  as 0.7 with Stage 6d ([`docs/stage-6c.md`](docs/stage-6c.md)).
 - The finished stages: [`docs/history.md`](docs/history.md). What comes next:
   [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -182,6 +183,7 @@ are in [`docs/debt.md`](docs/debt.md).
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Direction, order of the stages and their exit criteria. An overview, not a commitment. |
 | [`docs/PLAN.md`](docs/PLAN.md) | The current stage's status, the milestone in progress and the checks by hand. |
 | [`docs/stage-6d.md`](docs/stage-6d.md) | Stage 6d's whole plan while it is in progress: its rules and each milestone in full. |
+| [`docs/stage-7.md`](docs/stage-7.md) | Stage 7's plan: its order, its rules and its milestones. |
 | [`docs/debt.md`](docs/debt.md) | The known debt still open: what is missing or wrong, why it stayed, and where it is followed. |
 | [`docs/history.md`](docs/history.md) | The finished stages, a few lines each, with their versions and ADRs. |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | The crates, their roles, how they depend on each other, and where to start reading the code. |
