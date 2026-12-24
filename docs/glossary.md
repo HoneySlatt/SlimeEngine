@@ -844,7 +844,7 @@ budget is the next image ([ADR-0189](adr/0189-first-measures-of-time.md),
 [ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
 
 **Input to shown.** The time from the same input to when its image showed, as the platform tells it
-(Wayland's `wp_presentation`): what *input to present* leaves out of the compositor's time, measured
+(Wayland's `wp_presentation`, DXGI's statistics on Windows): what *input to present* leaves out of the compositor's time, measured
 beside it where the platform tells it ([ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
 
 **Instance (render).** One thing the renderer draws: a *mesh*, a *material* and a transform from

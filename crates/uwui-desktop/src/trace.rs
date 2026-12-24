@@ -35,11 +35,13 @@ use uwui::time::Instant;
 ///   number, counted from 0 for each window as the platform layer counts them, and `target` the
 ///   window's target, 0 for the first window;
 /// - `shown`, an instant event when the image numbered by its argument `image` of the window of its
-///   argument `target` showed, where the platform tells it (on Wayland, `wp_presentation`):
-///   nothing for an image that never showed;
+///   argument `target` showed, where the platform tells it (on Wayland, `wp_presentation`; on
+///   Windows, DXGI's statistics, which leave some images out): nothing for an image that never
+///   showed;
 /// - `missed`, from the refresh that a frame drawn just in time aimed at to its image's signal, half
-///   a period or more later: the frame missed that refresh; its arguments `image` and `target`; the
-///   host's alone;
+///   a period or more later: the frame missed that refresh; on Windows, from the refresh that should
+///   have shown its image to the later one that did; its arguments `image` and `target`; the host's
+///   alone;
 /// - `input to present`, from the time of the oldest input that no image of its window followed
 ///   yet to the end of the present of that window's next image; its argument `target`.
 ///
@@ -215,8 +217,7 @@ impl Trace {
     }
 
     /// The frame of the image numbered `image` of the window of the target `target`, drawn just in
-    /// time, aimed at the refresh `aimed`, and its image's signal came at `signal`, half a period
-    /// or more later.
+    /// time, missed the refresh `aimed`: its image's signal came, or its image showed, at `came`.
     ///
     /// # Errors
     ///
@@ -226,9 +227,9 @@ impl Trace {
         target: u32,
         image: u64,
         aimed: Instant,
-        signal: Instant,
+        came: Instant,
     ) -> io::Result<()> {
-        let mut event = self.complete("missed", track(target, SHOWN), aimed, signal);
+        let mut event = self.complete("missed", track(target, SHOWN), aimed, came);
         with_args(
             &mut event,
             &format!("\"image\":{image},\"target\":{target}"),

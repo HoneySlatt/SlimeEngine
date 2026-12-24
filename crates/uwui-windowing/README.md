@@ -169,7 +169,8 @@ onto it.
   holds once two walks some time apart agree, releases at once on what can only uncover,
   walks again while held against a missed event, and answers seen where it cannot tell;
   `UWUI_COVERED_DRAWS`, set neither empty nor `0`, starts no such thread ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
-  The images' times come at M6d.7c3b.
+  It tells no image's time: the host above reads it from the swap chain, and places it on its clock
+  through `performance_count` ([ADR-0341](../../docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 - Holds the rules of a window covered by others on Windows (`win32_cover`), which know Win32 by its
   numbers alone, so that every platform compiles and tests them: which windows cover, what is
   left seen of the window, what Windows' events mean for it, and when it is held.
@@ -181,7 +182,7 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' images' times (M6d.7c3b); macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
+What waits for its milestone: macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
 `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
 and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
 key's ([`debt.md`](../../docs/debt.md)).
