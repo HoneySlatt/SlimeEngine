@@ -3245,6 +3245,23 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
   mouse and rests again, draws while it is resized, ends when asked to close, on SIGTERM and at the
   Dock's Quit, and draws again after its device and surface are lost; a tool in a process of its
   own finds the example, and attaches once its prompt is clicked; CI is green.
+- **Measured.** The macOS job within 20 minutes; the time without an image while the window is
+  resized; the hover's.
+- **Result.** Done on 2026-12-24 ([ADR-0342](adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)):
+  - Designed first: how other layers use AppKit surveyed, AppKit tried on hosted Macs, the design
+    challenged; four decisions put to the owner: Apple's bindings, the oldest macOS, an application
+    without a window, the cut.
+  - `uwui-windowing`: the layer on AppKit, `macos`, whose wait is AppKit's own run.
+  - `uwui-desktop`: images within Core Animation's transactions through a change of size, three
+    images to draw into, the session's end.
+  - The test `macos` of `uwui-desktop`, twelve checks of the example opened as an application, on
+    the hosted Mac's display; what the display shows read by a capture.
+  - Found on the hosted Macs: a window closed while the person drags it left the application without
+    the mouse; its close now waits for the release.
+  - Measured ([`measurements.md`](measurements.md#m6d7d2a-one-whole-window-on-macos)).
+  - One closing review, then a check of its fixes: every finding fixed, or written as debt.
+  - Left for later ([`debt.md`](debt.md)): images that stay queued after a stall, what macOS runs by
+    itself in the first 30 s, a real Mac.
 - **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)):
   the window at rest, dragged and resized while it draws, moved between displays of two scales and
   two rates; the list scrolled steadily on a display of 120 Hz, which macOS may slow; the Mac

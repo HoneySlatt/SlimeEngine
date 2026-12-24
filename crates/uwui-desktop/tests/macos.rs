@@ -29,9 +29,9 @@
 //! state and its trace in a directory of the test's own.
 //!
 //! A program at rest leaves its waits for nothing: macOS counts each thread's time on the processor
-//! (`proc_pidinfo`), which reading does not wake. macOS 26 runs a timer of its own in a program that
-//! draws through Metal: once a second, for 30 s, its framework `FramePacing` tells how the layer's
-//! images went. The watch starts once that ended. A worker thread of the system's that ends after
+//! (`proc_pidinfo`), which reading does not wake. macOS runs a timer of its own in a program that
+//! draws through Metal: once a second, for the 30 s after its launch, its framework `FramePacing`
+//! tells how the layer's images went. The watch starts once that ended. A worker thread of the system's that ends after
 //! its idle time runs once, and AppKit wakes a program's main thread a few times in the minute after
 //! its launch, for its own records: a watch where something ran is made again, three times at most,
 //! a whole watch where nothing runs still asked. So a program that woke by itself every 13 seconds
@@ -70,7 +70,7 @@ use common::{ADD, example, traced};
 const START: Duration = Duration::from_secs(30);
 /// How long what it does may go on drawing, before it is watched.
 const DRAWS: Duration = Duration::from_secs(3);
-/// How long it may take to be still: the 30 s that macOS 26's own timer runs for, and twice
+/// How long it may take to be still: the 30 s that macOS's own timer runs for, and twice
 /// [`STILL`].
 const SETTLE: Duration = Duration::from_secs(45);
 /// How long it is watched at rest.
