@@ -83,6 +83,7 @@ color {
     agents_muted $muted
     agents_button $raised
     agents_button_hover $hover
+    agents_backdrop $scrim
 }
 
 text {

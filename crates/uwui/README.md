@@ -384,15 +384,15 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
   the *prompt* (`Prompt`), modal, which asks the person whether an agent may drive the program,
   naming it and its client as they name themselves and the executable as the system does, with
-  *Refuse*, *Allow this time* and *Always allow this agent*, in that order; and the *mark* (`Mark`), which names
-  each agent attached while one is, numbered where two give one name, with *Detach*, and *Forget
-  this agent* for one granted always. Each reads a person's press of its buttons alone, which the
-  host takes (`Prompt::answer`, `Mark::answer`); names are shown cut and cleaned of what controls lines and
-  directions (`consent::shown_name`). `consent::Person` is what a host holds of both: it shows the
+  *Refuse*, *Allow this time* and *Always allow this agent*, in that order; and the *mark*
+  (`Mark`), which names each agent attached while one is, numbered where two give one name, with
+  *Detach*, and *Forget this agent* for one granted always. Each reads a person's press of its
+  buttons alone, which the host takes (`Prompt::answer`, `Mark::answer`); names are shown cut and
+  cleaned of what controls lines and directions (`consent::shown_name`). `consent::Person` is what a host holds of both: it shows the
   prompt on the window that the person used last and a mark on each window, and gives the person's
-  decisions, which the host hands to its channel. Their own styles lay them out and draw them, over
-  any rule of the program's that colors or fades them, in six tokens that the core declares with the
-  feature, `consent::AGENTS_PANEL` and those beside it, which a look gives
+  decisions, which the host hands to its channel. Their own styles alone lay them out and draw them,
+  in seven tokens that the core declares with the feature, `consent::AGENTS_PANEL` and those beside
+  it, which a look gives; a program's rules give them their fonts and nothing else
   ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
   A build for shipping leaves the feature out.
 

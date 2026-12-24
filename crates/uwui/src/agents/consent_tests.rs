@@ -16,9 +16,11 @@ use super::{Answer, Waiting, Waits, answer, wait};
 use crate::action::{Action, ActionKind, FieldValue, Intent, Origin};
 use crate::display::{DisplayList, Primitive};
 use crate::host::{Event, Input, Person, TargetId, TargetSize, WindowFrame};
+#[cfg(feature = "editor-look")]
+use crate::look::{self, Colors, Density};
 use crate::style::Dimension;
 use crate::text::Fonts;
-use crate::theme::StyleSheet;
+use crate::theme::{StyleSheet, Theme};
 use crate::time::{EventTime, FrameShown, Instant};
 use crate::tree::{Element, ElementId, Layer, PERSON_ROOT_DELAY, Place, Role, RootSettings, Ui};
 
@@ -27,6 +29,10 @@ const AGENT: u64 = 7;
 
 /// When the tests open the prompt or the mark: past the clock's zero.
 const OPENED: Instant = Instant::from_nanos(1_000_000_000);
+
+/// Fonts that the tests register, the look's own files.
+const GEIST: &[u8] = include_bytes!("../../look/Geist.ttf");
+const GEIST_MONO: &[u8] = include_bytes!("../../look/GeistMono.ttf");
 
 /// An interface of one root on the main target, 800 × 600 at scale 1, of a button, `app`, a field,
 /// `note`, and a color well, `well`, drawn at time [`OPENED`]; and the button.
@@ -75,6 +81,21 @@ fn click(ui: &mut Ui, id: ElementId) {
     ui.pointer_moved(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
     ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
     ui.pointer_button(MouseButton::Left, ButtonState::Released);
+}
+
+/// The person's Tab, until `id` holds the focus.
+fn tab_to(ui: &mut Ui, id: ElementId) {
+    for _ in 0..3 {
+        ui.act(Action {
+            element: None,
+            kind: ActionKind::Intent(Intent::Next),
+            origin: Origin::Person,
+        });
+        if ui.focus() == Some(id) {
+            return;
+        }
+    }
+    panic!("no Tab reaches it");
 }
 
 fn page() -> Page {
@@ -185,7 +206,7 @@ fn the_prompt_names_the_agent_its_client_and_the_executable() {
     let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &asking);
     let text = |ui: &Ui, key: &str| {
         let id = ui
-            .element_by_path(&format!("agents-prompt/panel/{key}"))
+            .element_by_path(&format!("agents-prompt/panel/texts/{key}"))
             .expect("a line");
         ui.meaning_of(id).expect("read").name
     };
@@ -1090,39 +1111,232 @@ fn the_person_s_roots_are_drawn_apart() {
     assert!(ui.person_frame(TargetId::MAIN).is_none(), "no target");
 }
 
-/// No rule of the program's changes how the prompt is drawn, whichever state it names.
-#[test]
-fn no_rule_of_the_program_s_draws_the_prompt() {
-    let prompt = |sheets: &[StyleSheet]| {
-        let (mut ui, _) = interface();
-        ui.set_style(sheets, &[]).expect("a sheet");
-        let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
-        ui.frame(TargetId::MAIN);
-        later(&mut ui, PERSON_ROOT_DELAY);
-        let rect = ui.rect(prompt_button(&ui, "allow-once")).expect("laid out");
-        ui.pointer_moved(rect.x + 4.0, rect.y + 4.0);
-        ui.frame(TargetId::MAIN);
-        drawn(&ui.person_frame(TargetId::MAIN).expect("the prompt"))
-    };
-    let hiding = r##"
-buttons { select kind=Button; paint background="#FF0000" opacity=0; text color="#FF0000" }
-hovered { select kind=Button { states Hovered }; paint background="#FF0000" opacity=0 }
-labels { select kind=Label; paint opacity=0; text color="#FF0000" }
-all { select; paint opacity=0 }
-panel { select { classes agents-prompt-panel }; paint background="#FF0000" opacity=0 }
-"##;
-    let hiding = [StyleSheet::from_text("hiding.style", hiding)];
-    assert_eq!(prompt(&hiding), prompt(&[]));
+/// A rule of the program's for each part of a style that it could draw, move or hide the prompt and
+/// the mark by, on each kind that they are made of, with the states that a button takes.
+fn rules_of_the_program() -> Vec<String> {
+    let paints = [
+        r##"paint background="#FF0000""##,
+        r##"paint border_width=4 border="#FF0000""##,
+        r##"paint { radii 30 30 30 30 }"##,
+        r##"paint { shadow color="#FF0000" blur=0 spread=300 { offset 0 0 } }"##,
+        "paint opacity=0",
+        "layout display=None",
+        "layout wrap=#true grow=3 { size 7 7 }",
+        "layout { padding start=90 end=90 top=90 bottom=90 }",
+        "transition duration=(s)5",
+    ];
+    let selected = [
+        "",
+        " kind=Container",
+        " kind=Label",
+        " kind=Scroll",
+        " kind=Button",
+        " kind=Button { states Hovered }",
+        " kind=Button { states Pressed }",
+        " kind=Button { states Disabled }",
+        " kind=Button { states FocusVisible }",
+        " { classes agents-prompt }",
+    ];
+    let mut rules: Vec<String> = selected
+        .iter()
+        .flat_map(|selected| {
+            paints
+                .iter()
+                .map(move |paint| format!("rule {{ select{selected}; {paint} }}"))
+        })
+        .collect();
+    rules.push(r##"rule { select kind=Container; paint backdrop="#FF0000" }"##.to_owned());
+    rules.push(r##"rule { select kind=Scroll; control size=40 track="#FF0000" }"##.to_owned());
+    for kind in ["Label", "Button"] {
+        rules.push(format!(
+            r##"rule {{ select kind={kind}; text color="#FF0000" {{ style size=40 weight=900 }} }}"##
+        ));
+    }
+    rules
 }
 
-/// What lies below the prompt is dimmed by the backdrop that a style sheet gives the class `modal`,
-/// over the whole target, as below a modal layer; the mark dims nothing.
+/// A program's rule draws, moves and hides nothing of the prompt nor of the mark, whatever it
+/// sets, on whichever kind, in whichever state, and leaves the program its clicks beside the mark.
+#[test]
+fn no_rule_of_the_program_s_draws_the_prompt_nor_the_mark() {
+    let shown = |rule: &str| {
+        let (mut ui, app) = interface();
+        ui.fonts_mut().register(GEIST).expect("a font");
+        ui.set_style(&[StyleSheet::from_text("a program's.style", rule)], &[])
+            .unwrap_or_else(|errors| panic!("{rule}: {errors}"));
+        let mut mark = Mark::new();
+        let attached = [Attached {
+            agent: agent("other", 3),
+            granted: true,
+        }];
+        mark.show(&mut ui, TargetId::MAIN, &attached);
+        ui.frame(TargetId::MAIN);
+        later(&mut ui, PERSON_ROOT_DELAY);
+        let marked = drawn(&ui.person_frame(TargetId::MAIN).expect("the mark"));
+        let clicked = ui.rect(app).filter(|rect| rect.width > 0.0).map(|_| {
+            click(&mut ui, app);
+            ui.take_actions().len()
+        });
+        let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+        ui.frame(TargetId::MAIN);
+        let disabled = drawn(&ui.person_frame(TargetId::MAIN).expect("the prompt"));
+        later(&mut ui, PERSON_ROOT_DELAY * 3);
+        let once = prompt_button(&ui, "allow-once");
+        tab_to(&mut ui, once);
+        let rect = ui.rect(once).expect("laid out");
+        ui.pointer_moved(rect.x + 4.0, rect.y + 4.0);
+        ui.frame(TargetId::MAIN);
+        let hovered = drawn(&ui.person_frame(TargetId::MAIN).expect("the prompt"));
+        ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+        ui.frame(TargetId::MAIN);
+        let pressed = drawn(&ui.person_frame(TargetId::MAIN).expect("the prompt"));
+        prompt.close(&mut ui);
+        ([marked, disabled, hovered, pressed], clicked)
+    };
+    let (bare, clicked) = shown("");
+    assert_eq!(clicked, Some(1), "the program's button takes a click");
+    assert!(
+        (0..bare.len()).all(|at| bare[..at].iter().all(|other| *other != bare[at])),
+        "each state is drawn its own way"
+    );
+    for rule in rules_of_the_program() {
+        let (with, clicked) = shown(&rule);
+        for (with, bare) in with.iter().zip(&bare) {
+            assert!(with == bare, "changed by {rule}");
+        }
+        assert!(clicked.is_none_or(|clicks| clicks == 1), "taken by {rule}");
+    }
+}
+
+/// A rule gives the prompt's texts their fonts; what it forgets is drawn in a font registered.
+#[test]
+fn the_prompt_s_fonts_are_the_program_s() {
+    let stacks = |sheet: &str| {
+        let (mut ui, _) = interface();
+        ui.fonts_mut().register(GEIST).expect("a font");
+        ui.fonts_mut().register(GEIST_MONO).expect("a font");
+        ui.set_style(&[StyleSheet::from_text("fonts.style", sheet)], &[])
+            .expect("a sheet");
+        let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+        ui.frame(TargetId::MAIN);
+        ["texts/title", "buttons/refuse"].map(|path| {
+            let id = ui
+                .element_by_path(&format!("agents-prompt/panel/{path}"))
+                .expect("an element");
+            ui.style(id).expect("a style").text.style.fonts.clone()
+        })
+    };
+    let geist_first = ["Geist", "Geist Mono"].map(str::to_owned).to_vec();
+    let mono_first = ["Geist Mono", "Geist"].map(str::to_owned).to_vec();
+    assert_eq!(stacks(""), [geist_first.clone(), geist_first.clone()]);
+    let mono = r##"mono { select kind=Label; text { style { fonts "Geist Mono" } } }"##;
+    assert_eq!(stacks(mono), [mono_first, geist_first]);
+}
+
+/// The relative luminance of `color`, as WCAG 2 defines it.
+fn luminance(color: LinearColor) -> f32 {
+    0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
+}
+
+/// The contrast of two opaque colors, from 1 to 21, as WCAG 2 defines it.
+fn contrast(a: LinearColor, b: LinearColor) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// The words of the prompt and of its buttons stand out, 4.5 to 1 at least and 3 to 1 while they
+/// take no press, in each state of a button, in every look and in the fallbacks, which themes that
+/// give a color and not all take whole.
+#[test]
+fn the_words_of_the_prompt_stand_out_in_every_theme() {
+    let one = Theme::from_text(
+        "partial.theme",
+        "color {\n agents_panel \"#FFFFFF\"\n agents_text \"#EEEEEE\"\n}",
+    );
+    let mut themes = vec![("none", Vec::new()), ("some colors", vec![one])];
+    #[cfg(feature = "editor-look")]
+    for colors in [Colors::Dark, Colors::Light, Colors::HighContrast] {
+        themes.push(("a look's", look::themes(colors, Density::Comfortable)));
+    }
+    for (name, themes) in themes {
+        let (mut ui, _) = interface();
+        ui.set_style(&[], &themes).expect("themes");
+        let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+        ui.frame(TargetId::MAIN);
+        let once = prompt_button(&ui, "allow-once");
+        let element = |ui: &Ui, path: &str| ui.element_by_path(path).expect("an element");
+        let panel = element(&ui, "agents-prompt/panel");
+        let title = element(&ui, "agents-prompt/panel/texts/title");
+        let paint = |ui: &Ui, id| {
+            let style = ui.style(id).expect("a style");
+            (style.paint.background, style.text.color)
+        };
+        let ground = paint(&ui, panel).0;
+        assert!((ground.a - 1.0).abs() < 1e-6, "{name}: an opaque panel");
+        let words = contrast(ground, paint(&ui, title).1);
+        assert!(words >= 4.5, "{name}: the texts, {words}");
+        let button = |ui: &Ui, state: &str, least: f32| {
+            let (ground, text) = paint(ui, once);
+            let words = contrast(ground, text);
+            assert!(words >= least, "{name}: a button {state}, {words}");
+        };
+        button(&ui, "disabled", 3.0);
+        later(&mut ui, PERSON_ROOT_DELAY);
+        button(&ui, "at rest", 4.5);
+        tab_to(&mut ui, once);
+        ui.frame(TargetId::MAIN);
+        button(&ui, "focused", 4.5);
+        let rect = ui.rect(once).expect("laid out");
+        ui.pointer_moved(rect.x + 4.0, rect.y + 4.0);
+        ui.frame(TargetId::MAIN);
+        button(&ui, "hovered", 4.5);
+        ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+        ui.frame(TargetId::MAIN);
+        button(&ui, "pressed", 4.5);
+    }
+}
+
+/// In a window too small for the prompt, *Refuse* shows whole, whatever else does not, and the
+/// person's click on it answers; the panel stays within the window.
+#[test]
+fn a_small_window_shows_refuse_whole() {
+    for size in [[640, 400], [300, 200], [200, 140], [130, 90]] {
+        let (mut ui, _) = interface();
+        ui.fonts_mut().register(GEIST).expect("a font");
+        ui.set_target_size(TargetId::MAIN, TargetSize::new(size, 1.0).expect("a size"));
+        let prompt = Prompt::open(
+            &mut ui,
+            TargetId::MAIN,
+            "a program",
+            &Agent {
+                executable: Some(format!("/nix/store/{}/bin/server", "x".repeat(80))),
+                ..agent("claude", AGENT)
+            },
+        );
+        ui.frame(TargetId::MAIN);
+        later(&mut ui, PERSON_ROOT_DELAY);
+        let window = size.map(|pixels| pixels as f32);
+        let within = |id| {
+            let rect = ui.rect(id).expect("laid out");
+            rect.x >= 0.0
+                && rect.y >= 0.0
+                && rect.x + rect.width <= window[0]
+                && rect.y + rect.height <= window[1]
+        };
+        let panel = ui.element_by_path("agents-prompt/panel").expect("a panel");
+        let refuse = prompt_button(&ui, "refuse");
+        assert!(within(panel), "{size:?}: the panel, {:?}", ui.rect(panel));
+        assert!(within(refuse), "{size:?}: Refuse, {:?}", ui.rect(refuse));
+        click(&mut ui, refuse);
+        assert_eq!(answers(&mut ui, &prompt), [Consent::Refused], "{size:?}");
+    }
+}
+
+/// What lies below the prompt is dimmed over the whole target, as below a modal layer, in the
+/// look's color or its fallback; the mark dims nothing.
 #[test]
 fn the_prompt_dims_what_lies_below_it() {
     let (mut ui, _) = interface();
-    let dimmed = r##"modal { select { classes modal }; paint backdrop="#00000080" }"##;
-    ui.set_style(&[StyleSheet::from_text("dimmed.style", dimmed)], &[])
-        .expect("a sheet");
     let first = |ui: &Ui| {
         let list = ui.person_frame(TargetId::MAIN).expect("the person's");
         match &list.items()[0].primitive {
@@ -1134,7 +1348,15 @@ fn the_prompt_dims_what_lies_below_it() {
     ui.frame(TargetId::MAIN);
     let (width, height, alpha) = first(&ui);
     assert_eq!((width, height), (800.0, 600.0));
-    assert!((alpha - 0.5).abs() < 0.01, "{alpha}");
+    assert!((alpha - 0.6).abs() < 0.01, "{alpha}");
+    #[cfg(feature = "editor-look")]
+    {
+        ui.set_style(&[], &look::themes(Colors::Light, Density::Comfortable))
+            .expect("a look");
+        ui.frame(TargetId::MAIN);
+        let (.., alpha) = first(&ui);
+        assert!((alpha - 0.4).abs() < 0.01, "the look's scrim, {alpha}");
+    }
     prompt.close(&mut ui);
     let attached = [Attached {
         agent: agent("other", 3),

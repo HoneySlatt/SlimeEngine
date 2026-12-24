@@ -64,6 +64,7 @@ color {
     agents_muted "#9A9EA8"
     agents_button "#2F3239"
     agents_button_hover "#40444D"
+    agents_backdrop "#00000099"
 }
 "##;
 

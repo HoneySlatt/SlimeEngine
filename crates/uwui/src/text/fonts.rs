@@ -32,6 +32,8 @@ pub struct Fonts {
     /// The faces that laid-out text uses, by [`FontId`]: a few, one per font and weight drawn,
     /// which a search finds faster than a map whose key would be allocated for each run.
     faces: Vec<Face>,
+    /// The families registered, by name, in the order registered.
+    registered: Vec<String>,
     /// With the system's fonts, the families that their fallback found.
     found: Option<Found>,
     /// The families named in a stack that these fonts do not have, warned of once.
@@ -102,6 +104,7 @@ impl Fonts {
             },
             layouts: LayoutContext::new(),
             faces: Vec::new(),
+            registered: Vec::new(),
             found: system.then(HashMap::new),
             unknown: HashSet::new(),
         }
@@ -134,7 +137,23 @@ impl Fonts {
                 }
             }
         }
+        for name in &names {
+            if !self.registered.contains(name) {
+                self.registered.push(name.clone());
+            }
+        }
         Ok(names)
+    }
+
+    /// The families registered, by name, in the order registered.
+    pub(crate) fn registered(&self) -> &[String] {
+        &self.registered
+    }
+
+    /// Whether these fonts draw no text at all: none is registered, and the system's are left out.
+    #[cfg(feature = "agents")]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.registered.is_empty() && self.found.is_none()
     }
 
     /// The name of the family of the face `font`, as a stack names it.
