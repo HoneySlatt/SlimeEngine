@@ -481,6 +481,10 @@ label, an image, a button, a box that scrolls or a list, with its typed style
 (`uwui::tree::Element`). It lasts from one frame to the next, named among its siblings by its
 *key* ([ADR-0140](adr/0140-the-tree-of-elements.md)).
 
+**Element's contract (uwui).** What an element promises and is promised, whoever writes it, uwui, a
+theme or a program: measured, laid out, drawn, given input and focus, read by screen readers and
+agents ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md)).
+
 **Emission.** The light a surface gives off, added to the light it reflects: glTF's emissive
 factor, its strength (`KHR_materials_emissive_strength`) and its texture, in *nits*.
 
@@ -981,9 +985,9 @@ reload* starts the run again when the layout changes
 [ADR-0101](adr/0101-saves-and-identities-that-never-mislead.md)).
 
 **Leading profile.** One of the three profiles of games that each stage is planned and checked
-against: the realistic open world, the competitive shooter and the 2D game; for the other profiles,
-an ADR checks only that its design does not block them
-([ADR-0207](adr/0207-what-slimeengine-is-to-become.md)).
+against: the realistic open world, stylised action and the 2D game; for the other profiles, an ADR
+checks only that its design does not block them, read against their *minutes of play*
+([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md)).
 
 **Leaf (reflection).** A part of a *value* that holds no other parts, which an edit sets whole: a
 number, a boolean, a text, an option, a reference to an asset or an entity, an empty list, or an
@@ -1127,6 +1131,10 @@ coordinates, which glTF's *normal textures* assume; the cooker computes them so
 how to test it in its stage's plan, which [`docs/PLAN.md`](PLAN.md) links to. Milestones are
 numbered `M<stage>.<n>`, for example M1.3; those of a *pass*, `P<n>`.
 
+**Minute of play.** One minute of a kind of game, written as what the engine must do in it: what
+runs and how often, what the player presses, what is saved, replayed, drawn and heard. The contracts
+of Stage 7 are read against one for each profile of the roadmap ([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md)).
+
 **Mipmaps.** Copies of a texture at half, a quarter, ... of its size, down to one pixel: the
 *levels of detail* among which a *sampler* chooses by the size the texture is drawn at, so that a
 minified texture does not alias. The engine computes them on the CPU when the texture is created
@@ -1196,6 +1204,10 @@ warning or error; screen readers read it as it comes (`Ui::notify`,
 
 **Occlusion texture.** A texture whose red channel says how much of the *environment*'s light
 reaches each point of a surface, darkening creases (glTF).
+
+**Official module.** An optional crate of the engine's, which a game adds: born in a game, and
+extracted once a second game needs it, between the engine, which every game has, and what stays a
+game's own ([ADR-0348](adr/0348-the-engine-its-official-modules-and-the-game.md)).
 
 **Offscreen rendering.** Drawing into an image that no window shows, a *render target*, for
 example to read it back to the CPU. Image tests render this way, without a windowing system.
@@ -1365,6 +1377,10 @@ are its host's (`Ui::take_person_actions`), never the program's, and the host dr
 of its own, `Ui::person_frame`, after an agent's captures read the image
 ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)). The
 *prompt* and the *mark* are person's roots ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
+**Performance (character).** How a character acts a line or a moment: its voice, face, gaze, hands
+and body, in tracks of values, choices and events that one format holds, for realistic and stylised
+characters alike ([ADR-0347](adr/0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md)). Speed and cost are said by other words.
 
 **Peter-panning.** A shadow that starts a little away from the object that casts it, because the
 *depth bias* pushes the stored depths back, or the *normal offset* moves the point looked up: in
@@ -1663,8 +1679,8 @@ tests coverage and depth; not the *sample* of a stage.
 
 **Sample game.** The game in `games/` that every stage grows from Stage 3c on, as its *sample*:
 *Nightwatch*, then *Hunna Wood* from Stage 4a ([ADR-0067](adr/0067-hunna-wood-replaces-nightwatch.md)). *Hunna Wood* leaves the
-repository at Stage 6e's first milestone, and the *test games* take its place
-([ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md)).
+repository after uwui's move, at Stage 6e's first milestone, and the *test games* take its place
+([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md)).
 
 **Sample.** What demonstrates the exit criterion of a stage: an example up to Stage 3b, the *sample
 game* from Stage 3c. Every stage ends with one.
@@ -1992,10 +2008,10 @@ stops a run cleanly; a second one, half a second or more later, ends the process
 **Test game.** A small game in `games/`, one per *leading profile*, which grows only by what the
 stage in progress needs, and which every stage ends with grown and run: `games/open-world`, a
 realistic slice of an open world, from *Hunna Wood*'s zone and assets without its identity;
-`games/arena`, a competitive shooter; `games/metroidvania`, a game in 2D, which becomes the first
-game sold, its content in a private repository. Their code is under MIT-0 ([ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md)). None exists yet:
-`games/open-world` takes *Hunna Wood*'s place at Stage 6e's first milestone
-([ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md)).
+`games/stylised`, stylised action; `games/metroidvania`, a game in 2D, which gives a free demo, then
+the first game sold, its content in a private repository. A competitive shooter, `games/arena`,
+joins them with the network. Their code is under MIT-0. None exists yet: `games/open-world` takes
+*Hunna Wood*'s place at Stage 6e's first milestone ([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md)).
 
 **Test kit (themes).** What renders each theme's *interface components* in each state, density
 and direction, and checks their contracts: the *parts* that each needs, the *tokens (theme)* given,
@@ -2074,6 +2090,9 @@ as *Hunna Wood* does ([ADR-0152](adr/0152-the-dev-overlay-on-the-engines-interfa
 pointer has rested on it, or once the keys gave it the focus, in a *layer* that the pointer passes through; screen
 readers read it as the element's description (`Element::tooltip`,
 [ADR-0150](adr/0150-layers.md)).
+
+**Track (plan).** Milestones that follow one another in one part of the code, beside other tracks,
+each in its own sessions: uwui's core, Windows, macOS, the runtime ([`PLAN.md`](PLAN.md)).
 
 **Transform in the world (global transform).** Where an entity is in the world: its `Transform`
 composed with its ancestors', a translation in `f64`, a rotation and a uniform scale, without its
