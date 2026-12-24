@@ -3122,7 +3122,9 @@ hosted machines, the owner's choice of 2026-12-24, not in a virtual machine of t
     takes more than half a refresh settled a refresh late for good, and a period read from the
     signals could keep the frames at half the display's rate; the measure's program did not start
     on a Windows just installed, and its table told no miss on the signal; eleven rules had no test.
-    All mended, with eight minor ones.
+    All mended, with eight minor ones, then checked by a second reading. Trying the measure again on
+    the hosted machines found one more: Windows merges the notches of the wheel that wait, which the
+    measure now pairs with their images by time.
   - Measured: nothing on a GPU. `scripts/windows-host-times.ps1` makes the measure, by hand
     ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)); CI's times are in
     [`measurements.md`](measurements.md#m6d7c3b-the-images-times-on-windows).
