@@ -371,11 +371,11 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   directory. Both are drawn over the window's image once the captures of the frame read it, so that
   no agent sees them
   (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
-  While the prompt shows, an agent's keys (`play/press`) and captures are refused. A
-  run without a window asks no one; in a windowed one, a grant lets its agent in only once the
-  presentation's interface shows the mark, and a hello that comes before waits for the person.
-  An agent's key let go (`play/release`) is taken still, so that no key stays held. The `slime-channel` crate holds the protocol
-  and its limits; `tests/channel.rs` drives a headless run through it.
+  While the prompt shows, an agent's keys (`play/press`), its captures and its minimizing of the
+  window are refused. A run without a window asks no one; in a windowed one, a grant lets its agent
+  in only once the presentation's interface shows the mark, and a hello that comes before waits for
+  the person. An agent's key let go (`play/release`) is taken still, so that no key stays held. The
+  `slime-channel` crate holds the protocol and its limits; `tests/channel.rs` drives a headless run through it.
 - The `accessibility` feature: a windowed run gives screen readers its window's tree, whole when a
   screen reader asks for it and what changed after each frame from then on, and gives the
   interface what they ask of it. `uwui-accesskit` translates the interface's meaning on the

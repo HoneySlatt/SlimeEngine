@@ -120,8 +120,8 @@ game.join().expect("the game answered");
 - `Engine`: the engine's families, `FAMILIES`, for `uwui_channel::Families`.
 - `Listener::open(token, door, grants, program, wake)`: the game's end, which `slime-app`'s `run`
   opens when the environment gives a token or the person turned listening on, its door asking the
-  person then (`Listener::asked`, `allow`, `refuse`, `attached`, `detach`, `forget`), and which calls `wake` as each request comes or is cancelled, so that
-  a game that waits runs a frame; `Listener::round` gives a request of each connection that has
+  person then (`Listener::asked`, `attached`, `decide`), and which calls `wake` as each request
+  comes or is cancelled, so that a game that waits runs a frame; `Listener::round` gives a request of each connection that has
   one, `Listener::next` one alone, which the game answers with `Incoming::answer`, or with
   `Incoming::answer_with` when the reply carries an image's pixels, shared; `Incoming::cancelled`
   says whether its tool gave it up, and `Incoming::cancel` answers it so. `Listener::wants` says
