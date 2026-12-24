@@ -1,6 +1,7 @@
 # 0289. A private channel for vulnerabilities now, the rest when contributions open
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (uwui's contributions, at its public launch)
 - Date: 2026-11-16
 
 ## Context

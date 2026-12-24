@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0171](0171-effects-of-the-interface.md) (over a plane that uwui cannot
   read, glass falls back to a material without a live blur, or to the system's glass on Apple's
   platforms) and [0190](0190-uwuis-requirements.md) (uwui shows frames decoded by the GPU without a
-  copy, and decodes none; its optional "video and HDR" is this element)
+  copy, and decodes none; its optional "video and HDR" is this element); superseded in part by
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (when the element for content from outside comes)
 - Date: 2026-11-11
 
 ## Context
