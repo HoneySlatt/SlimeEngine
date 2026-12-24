@@ -512,8 +512,8 @@ impl<F: Families> Listener<F> {
     }
 
     /// The agent whose hello has waited longest for the person's answer, with its session's
-    /// number, which [`Listener::allow`] and [`Listener::refuse`] take: the one the program asks
-    /// about, one at a time. A hello that comes, or whose tool leaves, wakes the program.
+    /// number, which a [`Decision`] about it names: the one the program asks about, one at a time. A
+    /// hello that comes, or whose tool leaves, wakes the program.
     pub fn asked(&self) -> Option<Agent> {
         locked(&self.shared.asks)
             .front()
@@ -524,7 +524,7 @@ impl<F: Families> Listener<F> {
     /// which keeps a grant for it and gives the tool its secret, unless the system named no
     /// executable for it, which a grant needs, or the grants cannot be written, which the log
     /// says. Whether a hello still waited there: its tool may have left.
-    pub fn allow(&self, session: u64, always: bool) -> bool {
+    pub(crate) fn allow(&self, session: u64, always: bool) -> bool {
         let Some(connection) = self.take_ask(session) else {
             return false;
         };
@@ -599,7 +599,7 @@ impl<F: Families> Listener<F> {
     /// The person refused the agent whose hello waits under `session`: it is told so, and its agent
     /// and client are refused without asking for the rest of the run, the other hellos of theirs
     /// that wait included. Whether a hello still waited there.
-    pub fn refuse(&self, session: u64) -> bool {
+    pub(crate) fn refuse(&self, session: u64) -> bool {
         let Some(connection) = self.take_ask(session) else {
             return false;
         };
@@ -653,9 +653,12 @@ impl<F: Families> Listener<F> {
         asks.remove(at).map(|asked| Arc::clone(&asked.connection))
     }
 
-    /// Does what the person decided at the prompt or the mark: [`Listener::allow`],
-    /// [`Listener::refuse`], [`Listener::detach`] or [`Listener::forget`]. Whether the agent that
-    /// it names was still there.
+    /// Does what the person decided at the prompt or the mark. Whether the agent that it names was
+    /// still there: its tool may have left. *Always* keeps a grant for the agent and gives its tool
+    /// the grant's secret, unless the system named no executable for it, which a grant needs, or
+    /// the grants cannot be written, which the log says; a refusal holds for that agent and client
+    /// for the rest of the run, their other hellos that wait included; an agent detached has its
+    /// requests cancelled.
     pub fn decide(&self, decision: Decision) -> bool {
         match decision {
             Decision::AllowOnce(session) => self.allow(session, false),
@@ -690,7 +693,7 @@ impl<F: Families> Listener<F> {
 
     /// Detaches the agent of `session`, as the person asks from the mark: its connection is shut,
     /// its requests cancelled. Whether it was attached.
-    pub fn detach(&self, session: u64) -> bool {
+    pub(crate) fn detach(&self, session: u64) -> bool {
         let connection = locked(&self.shared.connections)
             .iter()
             .find(|connection| connection.number == session)
@@ -718,7 +721,7 @@ impl<F: Families> Listener<F> {
 
     /// Detaches the agent of `session` and forgets its grant, which lets it in no more, as the
     /// person asks from the mark. Whether it was attached.
-    pub fn forget(&self, session: u64) -> bool {
+    pub(crate) fn forget(&self, session: u64) -> bool {
         let granted = locked(&self.shared.connections)
             .iter()
             .find(|connection| connection.number == session)
