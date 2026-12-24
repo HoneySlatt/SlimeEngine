@@ -122,6 +122,7 @@ Each file: what it holds; when to update.
 - `docs/adr/README.md`: the ADRs' process; its index generated.
 - `docs/PLAN.md`: the current stage's status, the milestone in progress, the checks by hand; every milestone.
 - `docs/stage-*.md`: an open stage's whole plan; summed up in `docs/history.md` at its end.
+- `docs/minutes-of-play.md`: what each kind of game asks; a profile or figure changes.
 - `docs/uwui-needs.md`: what the engine asks of uwui, general needs beyond its own; a need found or met.
 - `docs/compositors.md`: the series' compositors, what each gives; it changes.
 - `docs/debt.md`: open known debt: each item what is missing or wrong, why, where followed; introduced or settled.

@@ -19,9 +19,13 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
   ([ADR-0349](adr/0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md));
   what the genres ask
   ([ADR-0350](adr/0350-what-the-genres-ask-written-into-the-roadmap.md)).
-- Done: [M7.1](#m71--an-asset-kind-in-one-place).
-- Next: [M7.0a](#m70a--the-minutes-of-play), and beside the design
-  [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links).
+- The minutes of play are written ([`minutes-of-play.md`](minutes-of-play.md)); the eight needs that
+  no stage served are placed
+  ([ADR-0352](adr/0352-the-needs-that-no-stage-served-found-by-the-minutes-of-play.md)).
+- An asset kind is made in one place: [M7.1](#m71--an-asset-kind-in-one-place).
+- Next: [M7.0b](#m70b--the-trial), whose limits come from
+  [the time that each minute leaves](minutes-of-play.md#the-limits-that-come-out), and beside the
+  design [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links).
 
 ## The order
 
@@ -52,6 +56,7 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
 
 ### M7.0a — The minutes of play
 
+- **Done** on 2026-12-24.
 - **Goal.** What each kind of game asks of the engine is written as one minute of its play, so that
   a contract that forgets a need is seen before any code. Builds nothing.
 - **Crates.** None.
@@ -83,6 +88,12 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
     within the step;
   - the world copied, restored, and run again over several steps within one frame, after a body was
     added since the copy;
+  - what [the minutes of play](minutes-of-play.md#what-the-questions-leave-out) found missing here: a
+    body whose time runs at a fifth of its neighbours', struck by a fast one, both held for some steps;
+    another struck upwards and kept in the air by a pull of its own;
+    one body put back and run again alone, the others where they stood at each step; loose bodies for
+    the image alone, out of the world that is copied, against the same walls; a step, the
+    copy and the restore again on a world of ~8 MB and on one of a million things, larger than the processor's cache;
   - the same runs on Rapier and on Jolt, on the cases that the
     [roadmap](ROADMAP.md#stage-7--runtime-systems--08) lists: free flight, walking inside a moving
     vehicle, 2D, positions in double precision;
@@ -93,7 +104,10 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   and after a restore, or the trial says for which library and which case it is not.
 - **How to test.** The trial's own runs, each repeated, their commands in the report.
 - **Measured.** The time of a step, of a copy, of a restore and of eight steps run again; the
-  car's cost at each rate; the memory of a copy. On the Ryzen 7 5800X, and pinned to 4 cores.
+  car's cost at each rate; the memory of a copy. On the measuring machine, and pinned to 4 cores of
+  it, recorded as uncalibrated until its calibration, which the owner starts
+  ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md),
+  [`debt.md`](debt.md)).
 - **What it cannot say.** Across platforms, the hash stays unknown until CI runs it on Windows.
 
 ### M7.0c — The contracts decided
@@ -101,8 +115,9 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
 - **Goal.** What is costly to undo is decided whole before the first system, and the stage is cut.
 - **Crates.** None.
 - **Delivers.** Put to the owner one at a time, then recorded in ADRs:
-  - the simulation's contract: each question of ADR-0345, answered on the trial's figures and read
-    against every minute of play;
+  - the simulation's contract: each question of ADR-0345, and
+    [what it leaves out](minutes-of-play.md#what-the-questions-leave-out), answered on the trial's
+    figures and read against every minute of play;
   - the physics library, and what the engine keeps of its own;
   - what files hold: identities, the skeleton and the face's controls, a character as a recipe of
     parameters, the names of curves, units; which of a game's data each version migrates;
