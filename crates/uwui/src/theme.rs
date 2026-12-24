@@ -60,7 +60,7 @@
 //! shortcut, [`BUTTON_FACE`] for what a control is drawn on, [`ACCENT`] for what it is filled with,
 //! [`HIGHLIGHT`] for a field's selection, [`HIGHLIGHT_TEXT`] for a tick over the accent, [`FOCUS`]
 //! for a ring that a component draws itself. Each kind's defaults take them, under every rule. With
-//! the feature `agents`, it declares seven more, the colors of the prompt and the mark of
+//! the feature `agents`, it declares eight more, the colors of the prompt and the mark of
 //! `crate::agents::consent`, `agents_panel` the first, which themes give together: themes that
 //! lack one leave them all to their fallbacks, chosen to stay legible together.
 //!

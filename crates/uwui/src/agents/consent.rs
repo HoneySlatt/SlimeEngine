@@ -17,8 +17,8 @@
 //! of their texts and nothing else, and a font that the rules forget is taken from those that the
 //! program registered. Their colors are the look's, by the tokens of this module, which the core
 //! declares with the feature `agents` ([`AGENTS_PANEL`], [`AGENTS_BORDER`], [`AGENTS_TEXT`],
-//! [`AGENTS_MUTED`], [`AGENTS_BUTTON`], [`AGENTS_BUTTON_HOVER`], [`AGENTS_BACKDROP`]). Themes that
-//! lack one of them, as an application's own, leave them all to their fallbacks, light text on a
+//! [`AGENTS_MUTED`], [`AGENTS_BUTTON`], [`AGENTS_BUTTON_HOVER`], [`AGENTS_FOCUS`],
+//! [`AGENTS_BACKDROP`]). Themes that lack one of them, as an application's own, leave them all to their fallbacks, light text on a
 //! dark opaque panel, legible over anything
 //! (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
 
@@ -32,7 +32,7 @@ use crate::action::{Action, ActionKind, Origin};
 use crate::host::TargetId;
 use crate::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder};
 use crate::text::Alignment;
-use crate::theme::{Color, FOCUS, Fallback, Token, Tokens};
+use crate::theme::{Color, Fallback, Token, Tokens};
 use crate::tree::{Element, ElementId, Role, Ui};
 
 /// The most characters of a name that the prompt and the mark show; a longer one is cut, and
@@ -65,6 +65,9 @@ pub const AGENTS_BUTTON: Token<Color> = Token::new("agents_button", Fallback::Sr
 pub const AGENTS_BUTTON_HOVER: Token<Color> =
     Token::new("agents_button_hover", Fallback::Srgb(0x40_44_4D));
 
+/// The border of the button that holds the keyboard's focus; a light blue when the themes lack it.
+pub const AGENTS_FOCUS: Token<Color> = Token::new("agents_focus", Fallback::Srgb(0x8A_B4_F8));
+
 /// What dims the program below the prompt, which takes no input while it asks; a translucent black
 /// when the themes lack it.
 pub const AGENTS_BACKDROP: Token<Color> = Token::new(
@@ -81,6 +84,7 @@ pub(crate) const AGENTS_TOKENS: Tokens = Tokens::new(&[
     &AGENTS_MUTED,
     &AGENTS_BUTTON,
     &AGENTS_BUTTON_HOVER,
+    &AGENTS_FOCUS,
     &AGENTS_BACKDROP,
 ]);
 
@@ -104,7 +108,7 @@ pub enum Consent {
 /// bound to. No button holds the focus as it opens, and none acts in the half second
 /// after its first frame, nor after its window takes the focus: each is disabled meanwhile. In a
 /// window too small for it, its buttons go on lines of their own, *Refuse* first and last to be
-/// cut, and its texts scroll in the height that they leave.
+/// cut, and its texts scroll in the height that they leave, one line at least.
 #[derive(Debug)]
 pub struct Prompt {
     root: ElementId,
@@ -171,7 +175,8 @@ impl Prompt {
                         .direction(FlexDirection::Column)
                         .gap(8.0)
                         .max_width(Dimension::Pixels(528.0))
-                        .min_height(Dimension::Pixels(0.0))
+                        // The question's first line stays, whatever its buttons take.
+                        .min_height(Dimension::Pixels(20.0))
                 });
                 children.add("texts", texts, |children| {
                     let keys = ["title", "agent", "client", "executable", "note"];
@@ -330,7 +335,8 @@ impl Mark {
                     children.add(session, row, |children| {
                         children.add(
                             "name",
-                            Element::label(format!("Agent attached: {name}")).style(drawn_text),
+                            Element::label(format!("Agent attached: {name}"))
+                                .style(|s| drawn_text(s).max_width(Dimension::Share(1.0))),
                             |_| {},
                         );
                         let detach = children.add(
@@ -546,7 +552,7 @@ fn drawn_button(s: StyleBuilder) -> StyleBuilder {
         .border_width(1.0)
         .radius(5.0)
         .hover(|s| colored(s, AGENTS_BUTTON_HOVER, AGENTS_BORDER, AGENTS_TEXT))
-        .focus_visible(|s| colored(s, AGENTS_BUTTON_HOVER, FOCUS, AGENTS_TEXT))
+        .focus_visible(|s| colored(s, AGENTS_BUTTON_HOVER, AGENTS_FOCUS, AGENTS_TEXT))
         .press(|s| colored(s, AGENTS_PANEL, AGENTS_TEXT, AGENTS_TEXT))
         .disabled(|s| colored(s, AGENTS_PANEL, AGENTS_BORDER, AGENTS_MUTED))
 }

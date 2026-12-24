@@ -38,8 +38,8 @@ prompt opens on the window that the person used last, and a mark stands on every
 sees who drives the program wherever they look.
 
 **The prompt and the mark have colors of their own, which the look gives.** The core declares, with
-its feature `agents`, seven tokens, `agents_panel`, `agents_border`, `agents_text`, `agents_muted`,
-`agents_button`, `agents_button_hover` and `agents_backdrop`; the editor's look gives them from its
+its feature `agents`, eight tokens, `agents_panel`, `agents_border`, `agents_text`, `agents_muted`,
+`agents_button`, `agents_button_hover`, `agents_focus` and `agents_backdrop`; the editor's look gives them from its
 palette. Themes that lack one leave them all to their fallbacks: light text on a dark opaque panel,
 chosen together to stay legible.
 
@@ -50,7 +50,8 @@ person's machine, nor makes the mark cover the program. The fonts of the rules c
 family registered: a program that gives its labels no font shows a prompt with words.
 
 **The prompt fits the window.** Its texts scroll in the height that its buttons leave, and its
-buttons take lines of their own in a narrow window, *Refuse* first and the last to be cut.
+buttons take lines of their own in a narrow window, *Refuse* first and the last to be cut. It
+stands above the mark, whichever came first.
 
 **`uwui_channel::Interface` is the family of a program on uwui alone.** The rounds in which a host
 takes its connections' requests within a budget of time, first the engine's, move beside it
@@ -116,7 +117,7 @@ feature `development`: a game that adds such a root sees it drawn.
   size of text is uwui's to change. The user's size of text scales theirs, as every text.
 - A program that hides the prompt from its person by its code cannot be kept from it: it runs as the
   person.
-- Seven tokens more in a look that wants to dress them; the themes that lack them are warned of each
+- Eight tokens more in a look that wants to dress them; the themes that lack them are warned of each
   once, as for every declared token.
 - Captures of an application on uwui alone, and a tool that starts it, are debt
   ([`debt.md`](../debt.md)).
@@ -125,8 +126,8 @@ feature `development`: a game that adds such a root sees it drawn.
 
 - `slime-app` reads the image that a frame renders, where the mark lies and nowhere else, and
   `slime-mcp`'s `attach` test finds two captures of the window alike under two different marks.
-- `uwui` draws the prompt and the mark under a rule for each field that could change them, on each
-  kind that they are made of, and measures the contrast of their words in each look and in the
+- `uwui` draws the prompt and the mark under rules that set each kind of field, paint, text, layout,
+  control and transition, on each kind that they are made of, and measures the contrast of their words in each look and in the
   fallbacks.
 - An agent attaches to the `application` example after the person's click in a headless Yuna
   (`uwui-desktop`'s `rest` test) and on Windows' CI (its `windows` test).

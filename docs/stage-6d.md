@@ -4549,7 +4549,7 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
   - `uwui::agents::consent::Person` shows the prompt and the marks for either host, and gives what
     the person decided as `uwui_agent::Decision`, which `Listener::decide` takes: `slime-app`'s own
     copy of it is gone. The prompt opens on the window used last, and a mark stands on each window.
-    Both take seven colors of their own, tokens that the editor's look gives, with fallbacks legible
+    Both take eight colors of their own, tokens that the editor's look gives, with fallbacks legible
     alone; a program's rules give them their fonts and nothing else.
   - `uwui-desktop`, built with its feature `agents`, off by default, listens on
     `UWUI_AGENTS=listen` or `Windows::listen_for_agents`, answers the interface's family
@@ -4563,7 +4563,7 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
     without words; a small window cut *Refuse* before *Allow this time*; an agent's press of
     *Agents* reopened the door that the person closed; requests that a turn left waited on a hidden
     window; and, older, the engine let an agent minimize the window that asks.
-  - Tested: the two lists, the prompt and the mark under a program's rule of each field, their
+  - Tested: the two lists, the prompt and the mark under a program's rules, their
     contrast, small windows, what the prompt dims, the host's decisions, in `uwui`; a canvas kept
     within a window that another drew, in `uwui-render`; the mark in the image that the engine's
     frame renders, in `slime-app`; `uwui-desktop`'s channel attached, refused while the prompt

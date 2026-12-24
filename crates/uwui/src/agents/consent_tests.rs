@@ -1145,6 +1145,10 @@ fn rules_of_the_program() -> Vec<String> {
                 .map(move |paint| format!("rule {{ select{selected}; {paint} }}"))
         })
         .collect();
+    rules.push(
+        r##"rule { select kind=Button { states Hovered }; text { style { fonts "Geist Mono" } } }"##
+            .to_owned(),
+    );
     rules.push(r##"rule { select kind=Container; paint backdrop="#FF0000" }"##.to_owned());
     rules.push(r##"rule { select kind=Scroll; control size=40 track="#FF0000" }"##.to_owned());
     for kind in ["Label", "Button"] {
@@ -1162,6 +1166,7 @@ fn no_rule_of_the_program_s_draws_the_prompt_nor_the_mark() {
     let shown = |rule: &str| {
         let (mut ui, app) = interface();
         ui.fonts_mut().register(GEIST).expect("a font");
+        ui.fonts_mut().register(GEIST_MONO).expect("a font");
         ui.set_style(&[StyleSheet::from_text("a program's.style", rule)], &[])
             .unwrap_or_else(|errors| panic!("{rule}: {errors}"));
         let mut mark = Mark::new();
@@ -1286,6 +1291,9 @@ fn the_words_of_the_prompt_stand_out_in_every_theme() {
         tab_to(&mut ui, once);
         ui.frame(TargetId::MAIN);
         button(&ui, "focused", 4.5);
+        let ring = ui.style(once).expect("a style").paint.border;
+        let seen = contrast(ground, ring);
+        assert!(seen >= 3.0, "{name}: the focus's border, {seen}");
         let rect = ui.rect(once).expect("laid out");
         ui.pointer_moved(rect.x + 4.0, rect.y + 4.0);
         ui.frame(TargetId::MAIN);
@@ -1327,8 +1335,62 @@ fn a_small_window_shows_refuse_whole() {
         let refuse = prompt_button(&ui, "refuse");
         assert!(within(panel), "{size:?}: the panel, {:?}", ui.rect(panel));
         assert!(within(refuse), "{size:?}: Refuse, {:?}", ui.rect(refuse));
+        let texts = ui
+            .element_by_path("agents-prompt/panel/texts")
+            .and_then(|texts| ui.rect(texts))
+            .expect("laid out");
+        assert!(texts.height >= 20.0, "{size:?}: the question, {texts:?}");
         click(&mut ui, refuse);
         assert_eq!(answers(&mut ui, &prompt), [Consent::Refused], "{size:?}");
+    }
+}
+
+/// A mark that shows while a prompt asks, an agent let in by its grant, stands below it: it hides
+/// nothing of the question.
+#[test]
+fn the_prompt_stands_above_a_mark_that_comes_after_it() {
+    let (mut ui, _) = interface();
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut mark = Mark::new();
+    let attached = [Attached {
+        agent: agent("other", 3),
+        granted: true,
+    }];
+    mark.show(&mut ui, TargetId::MAIN, &attached);
+    let roots = ui.roots();
+    let marked = mark.root().expect("shown");
+    assert_eq!(roots[roots.len() - 2..], [marked, prompt.root()]);
+}
+
+/// In a small window, the longest name of an agent attached starts within the mark, and its
+/// *Detach* shows whole.
+#[test]
+fn a_small_window_shows_the_mark_from_its_start() {
+    for size in [[800, 600], [300, 200]] {
+        let (mut ui, _) = interface();
+        ui.fonts_mut().register(GEIST).expect("a font");
+        ui.set_target_size(TargetId::MAIN, TargetSize::new(size, 1.0).expect("a size"));
+        let attached = [Attached {
+            agent: agent(&"W".repeat(SHOWN_NAME), 3),
+            granted: false,
+        }];
+        let mut mark = Mark::new();
+        mark.show(&mut ui, TargetId::MAIN, &attached);
+        ui.frame(TargetId::MAIN);
+        let rect = |path: &str| {
+            let id = ui.element_by_path(&format!("agents-mark/{path}"));
+            id.and_then(|id| ui.rect(id)).expect("laid out")
+        };
+        let (panel, name, detach) = (
+            rect("panel"),
+            rect("panel/#3/name"),
+            rect("panel/#3/detach"),
+        );
+        assert!(panel.x >= 0.0 && name.x >= panel.x, "{size:?}: {name:?}");
+        assert!(
+            detach.x >= panel.x && detach.x + detach.width <= panel.x + panel.width,
+            "{size:?}: {detach:?} in {panel:?}"
+        );
     }
 }
 

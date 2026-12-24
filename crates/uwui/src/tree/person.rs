@@ -244,29 +244,24 @@ impl Ui {
     }
 
     /// Places the person's roots above the program's, in their order, as a root is added or
-    /// raised: the program's roots and layers stand below them.
+    /// raised: the program's roots and layers stand below them, and a mark below a prompt.
     pub(super) fn keep_person_roots_on_top(&mut self) {
         if self.persons.roots.is_empty() {
             return;
         }
-        let persons = &self.persons.roots;
-        let first_below = self
-            .roots
-            .iter()
-            .rposition(|root| !persons.iter().any(|&(each, _)| each == *root));
-        let first_person = self
-            .roots
-            .iter()
-            .position(|root| persons.iter().any(|&(each, _)| each == *root));
-        if first_below.is_none_or(|below| first_person.is_none_or(|person| below < person)) {
+        let mut roots = self.roots.clone();
+        // A stable sort: each keeps its order among its own.
+        roots.sort_by_key(|&root| {
+            let persons = self.persons.roots.iter().any(|&(each, _)| each == root);
+            let modal = self
+                .node(root)
+                .and_then(|node| node.root)
+                .is_some_and(|settings| settings.modal);
+            (persons, persons && modal)
+        });
+        if roots == self.roots {
             return;
         }
-        let (mut theirs, program): (Vec<ElementId>, Vec<ElementId>) = self
-            .roots
-            .iter()
-            .partition(|root| persons.iter().any(|&(each, _)| each == **root));
-        let mut roots = program;
-        roots.append(&mut theirs);
         let before = std::mem::replace(&mut self.roots, roots);
         // The roots that moved take other numbers, which their elements' paths begin with, and
         // their targets draw them in another order.

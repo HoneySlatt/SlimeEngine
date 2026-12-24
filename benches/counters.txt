@@ -133,7 +133,7 @@ ui.tree.list.100k	items of a frame standing still	110
 ui.tree.look	allocations of a frame of the transition	96816
 ui.tree.look	allocations of reading the editor's default layout	49
 ui.tree.look	allocations of reading the editor's tables of shortcuts	324
-ui.tree.look	allocations of reading the look's documents	3642
+ui.tree.look	allocations of reading the look's documents	3651
 ui.tree.look	allocations of the first frame at twice the size of text	828559
 ui.tree.look	allocations of the frame after the size of text changed	828376
 ui.tree.look	allocations of the frame of the change	109565

@@ -2540,7 +2540,7 @@ impl Ui {
     /// Gives the style and what the size of text multiplied its text by.
     ///
     /// An element of a person's root (`persons`) takes nothing from the rules but its text's fonts,
-    /// followed by every family registered: no rule of the program's draws, moves or hides a
+    /// those of the rules that name no state, followed by every family registered: no rule of the program's draws, moves or hides a
     /// question put to the person, and a font that the rules forget leaves it no blank words
     /// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
     fn compose(
@@ -2562,7 +2562,7 @@ impl Ui {
             let rule = &self.rules[rule as usize];
             let stateful = !rule.selector.states.is_empty();
             for declaration in &rule.declarations {
-                if persons && !sets_fonts(declaration) {
+                if persons && (stateful || !sets_fonts(declaration)) {
                     continue;
                 }
                 declaration.apply(&mut style);

@@ -55,7 +55,7 @@ fn each_role_that_the_themes_lack_is_warned_of_once() {
         ui.set_style(&[], std::slice::from_ref(&accent))
             .expect("a theme of one role");
         // Seven roles, one given; the prompt's and the mark's colors, as agents attach.
-        let lacking = if cfg!(feature = "agents") { 13 } else { 6 };
+        let lacking = if cfg!(feature = "agents") { 14 } else { 6 };
         assert_eq!(
             warnings.0.load(Ordering::Relaxed),
             lacking,
