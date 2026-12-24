@@ -162,8 +162,8 @@ are in [`docs/debt.md`](docs/debt.md).
 - Screen readers read the examples' interfaces; games leave them out until Stage 7, runtime systems.
 - The editor is not finished: [`docs/stage-6c.md`](docs/stage-6c.md) lists what Stage 6c still
   brings, the inspector among it.
-- The cooker imports glTF scenes, scene files and PNG and JPEG images only, and a scene is loaded
-  whole.
+- The engine's importers read glTF scenes, scene files, PNG and JPEG images and the interface's
+  documents only; a game adds its own for its kinds of assets. A scene is loaded whole.
 - *Hunna Wood* keeps one run, in one file, and refuses the saves of the versions before 0.5.
 - Blended transparency for unlit materials only, unsorted; a physically based material refuses it
   until Stage 9a, the production renderer.

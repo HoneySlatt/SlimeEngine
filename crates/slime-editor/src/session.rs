@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use slime_app::{AppError, Simulation, SimulationContext, Waker};
-use slime_assets::{AssetId, AssetKind, CookedAssets};
+use slime_assets::{AssetId, CookedAssets};
 use slime_channel::page::Page;
 use slime_channel::{
     Author, Edit, EditorHistory, OperationSummary, Reply, StepAgent, StepAuthor, StepAuthors,
@@ -1662,9 +1662,7 @@ fn prefabs(
     let mut prefabs: Vec<(AssetId, String)> = assets
         .manifest()
         .iter()
-        .filter(|(id, entry)| {
-            *id != level && matches!(entry.kind, AssetKind::Scene | AssetKind::SceneFile)
-        })
+        .filter(|(id, entry)| *id != level && entry.kind.is_scene())
         .map(|(id, entry)| (id, entry.source.clone()))
         .collect();
     prefabs.sort_by(|a, b| a.1.cmp(&b.1));
@@ -1688,6 +1686,7 @@ mod tests {
     use std::ffi::OsString;
 
     use slime_app::{AppConfig, Host};
+    use slime_assets::AssetKind;
 
     use super::*;
     use crate::signature::tests::agent;
@@ -1733,12 +1732,12 @@ mod tests {
             source: source.to_owned(),
         };
         let id = AssetId::from_u128;
-        manifest.insert(id(1), entry(AssetKind::SceneFile, "yard.scene"));
-        manifest.insert(id(2), entry(AssetKind::SceneFile, "lamp.scene"));
-        manifest.insert(id(3), entry(AssetKind::Scene, "props.glb"));
-        manifest.insert(id(4), entry(AssetKind::Scene, "props.glb"));
-        manifest.insert(id(5), entry(AssetKind::Mesh, "props.glb"));
-        manifest.insert(id(6), entry(AssetKind::Scene, "a/sample.glb"));
+        manifest.insert(id(1), entry(AssetKind::SCENE_FILE, "yard.scene"));
+        manifest.insert(id(2), entry(AssetKind::SCENE_FILE, "lamp.scene"));
+        manifest.insert(id(3), entry(AssetKind::SCENE, "props.glb"));
+        manifest.insert(id(4), entry(AssetKind::SCENE, "props.glb"));
+        manifest.insert(id(5), entry(AssetKind::MESH, "props.glb"));
+        manifest.insert(id(6), entry(AssetKind::SCENE, "a/sample.glb"));
         fs::write(
             directory.join(slime_assets::MANIFEST_FILE),
             manifest.to_bytes(),

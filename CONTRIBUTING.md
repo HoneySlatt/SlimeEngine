@@ -701,8 +701,9 @@ owner's go.
    [definition of done](AGENTS.md#definition-of-done).
 4. A change that users see adds a fragment to [`changelog.d/`](changelog.d/README.md), never an edit
    of `CHANGELOG.md`, so that two changes made at once do not meet there.
-5. A source asset, a glTF, PNG, JPEG or scene file (`.scene`) that the cooker reads, is committed
-   with its metadata file, `<file>.meta`, which holds its asset ID
+5. A source asset, a file that an importer of the cooker reads
+   ([`slime-cook`](crates/slime-cook/README.md) lists the engine's), is committed with its metadata
+   file, `<file>.meta`, which holds its asset ID
    ([ADR-0069](docs/adr/0069-the-asset-pipeline.md)): `cargo run -p slime-cook -- scan <directory>`
    writes one for each new file. Move or rename the two together, so that the asset keeps its ID;
    a copied file needs its own, so do not copy the metadata file with it.

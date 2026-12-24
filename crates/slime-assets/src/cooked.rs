@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use crate::AssetId;
 use crate::error::{CookedError, LoadError};
-use crate::manifest::{AssetKind, MANIFEST_FILE, Manifest};
+use crate::kind::AssetKind;
+use crate::manifest::{MANIFEST_FILE, Manifest};
 use crate::material::CookedMaterial;
 use crate::mesh::CookedMesh;
 use crate::scene::CookedScene;
@@ -37,7 +38,7 @@ impl CookedAssets {
     pub fn open(directory: impl Into<PathBuf>) -> Result<Self, LoadError> {
         let directory = directory.into();
         let path = directory.join(MANIFEST_FILE);
-        let bytes = read(&path, "manifest", None)?;
+        let bytes = read_file(&path, "manifest", None)?;
         let manifest =
             Manifest::from_bytes(&bytes).map_err(|source| LoadError::Cooked { path, source })?;
         Ok(Self {
@@ -66,8 +67,9 @@ impl CookedAssets {
     /// another size than the manifest says, both checked before it is read, or is not a texture of
     /// this version of the engine ([`CookedTexture::from_ktx2`]).
     pub fn texture(&self, id: AssetId) -> Result<CookedTexture, LoadError> {
-        let (path, bytes) = self.file(id, AssetKind::Texture)?;
-        CookedTexture::from_ktx2(&bytes).map_err(|source| LoadError::Cooked { path, source })
+        self.load(id, AssetKind::TEXTURE, |bytes| {
+            CookedTexture::from_ktx2(&bytes)
+        })
     }
 
     /// Reads the mesh `id`.
@@ -76,8 +78,7 @@ impl CookedAssets {
     ///
     /// As [`CookedAssets::texture`], for a mesh.
     pub fn mesh(&self, id: AssetId) -> Result<CookedMesh, LoadError> {
-        let (path, bytes) = self.file(id, AssetKind::Mesh)?;
-        CookedMesh::from_bytes(&bytes).map_err(|source| LoadError::Cooked { path, source })
+        self.load(id, AssetKind::MESH, |bytes| CookedMesh::from_bytes(&bytes))
     }
 
     /// Reads the material `id`.
@@ -86,8 +87,9 @@ impl CookedAssets {
     ///
     /// As [`CookedAssets::texture`], for a material.
     pub fn material(&self, id: AssetId) -> Result<CookedMaterial, LoadError> {
-        let (path, bytes) = self.file(id, AssetKind::Material)?;
-        CookedMaterial::from_bytes(&bytes).map_err(|source| LoadError::Cooked { path, source })
+        self.load(id, AssetKind::MATERIAL, |bytes| {
+            CookedMaterial::from_bytes(&bytes)
+        })
     }
 
     /// Reads the scene `id`. The scene of a glTF file's default scene is the file's own ID.
@@ -96,8 +98,9 @@ impl CookedAssets {
     ///
     /// As [`CookedAssets::texture`], for a scene.
     pub fn scene(&self, id: AssetId) -> Result<CookedScene, LoadError> {
-        let (path, bytes) = self.file(id, AssetKind::Scene)?;
-        CookedScene::from_bytes(&bytes).map_err(|source| LoadError::Cooked { path, source })
+        self.load(id, AssetKind::SCENE, |bytes| {
+            CookedScene::from_bytes(&bytes)
+        })
     }
 
     /// Reads the scene file `id`: its document in the engine's binary encoding, which a world reads
@@ -107,7 +110,7 @@ impl CookedAssets {
     ///
     /// As [`CookedAssets::texture`], for a scene file, but for its bytes, which the world checks.
     pub fn scene_file(&self, id: AssetId) -> Result<Vec<u8>, LoadError> {
-        self.file(id, AssetKind::SceneFile).map(|(_, bytes)| bytes)
+        self.load(id, AssetKind::SCENE_FILE, Ok)
     }
 
     /// Reads the style sheet `id`: its text, a document of KDL whose syntax the cooker checked,
@@ -117,7 +120,7 @@ impl CookedAssets {
     ///
     /// As [`CookedAssets::texture`], for a style sheet, but for its bytes, which `uwui` checks.
     pub fn style_sheet(&self, id: AssetId) -> Result<Vec<u8>, LoadError> {
-        self.file(id, AssetKind::StyleSheet).map(|(_, bytes)| bytes)
+        self.load(id, AssetKind::STYLE_SHEET, Ok)
     }
 
     /// Reads the theme `id`: its text, a document of KDL whose syntax the cooker checked, which
@@ -127,7 +130,7 @@ impl CookedAssets {
     ///
     /// As [`CookedAssets::texture`], for a theme, but for its bytes, which `uwui` checks.
     pub fn theme(&self, id: AssetId) -> Result<Vec<u8>, LoadError> {
-        self.file(id, AssetKind::Theme).map(|(_, bytes)| bytes)
+        self.load(id, AssetKind::THEME, Ok)
     }
 
     /// Reads the table of shortcuts `id`: its text, a document of KDL whose syntax the cooker
@@ -138,11 +141,29 @@ impl CookedAssets {
     /// As [`CookedAssets::texture`], for a table of shortcuts, but for its bytes, which `uwui`
     /// checks.
     pub fn shortcuts(&self, id: AssetId) -> Result<Vec<u8>, LoadError> {
-        self.file(id, AssetKind::Shortcuts).map(|(_, bytes)| bytes)
+        self.load(id, AssetKind::SHORTCUTS, Ok)
     }
 
-    /// The path and the bytes of the cooked file of the asset `id`, which must be of `kind`.
-    fn file(&self, id: AssetId, kind: AssetKind) -> Result<(PathBuf, Vec<u8>), LoadError> {
+    /// Reads the asset `id`, which must be of `kind`: `read` makes it of its cooked file's bytes.
+    /// Every other method that reads an asset goes through this one, and so does a crate that has a
+    /// kind of its own, beside the importer that cooks it (`slime_cook::Importer`).
+    ///
+    /// `read` checks the bytes before it uses them, as every reader of cooked data does
+    /// (`docs/adr/0096-the-files-the-engine-reads.md`).
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError::NotCooked`] if the manifest does not list it, [`LoadError::WrongKind`] if it
+    /// lists another kind of asset by that ID, [`LoadError::Io`] if its file cannot be read, and
+    /// [`LoadError::Cooked`] if it is not a file, as a directory, a pipe or a device are not, or is of
+    /// another size than the manifest says, both checked before it is read, or with the error of
+    /// `read`.
+    pub fn load<T>(
+        &self,
+        id: AssetId,
+        kind: AssetKind,
+        read: impl FnOnce(Vec<u8>) -> Result<T, CookedError>,
+    ) -> Result<T, LoadError> {
         let entry = self.manifest.get(id).ok_or_else(|| LoadError::NotCooked {
             id,
             directory: self.directory.clone(),
@@ -150,13 +171,13 @@ impl CookedAssets {
         if entry.kind != kind {
             return Err(LoadError::WrongKind {
                 id,
-                found: entry.kind.name(),
-                expected: kind.name(),
+                found: entry.kind.clone(),
+                expected: kind,
             });
         }
         let path = self.directory.join(&entry.file);
-        let bytes = read(&path, kind.name(), Some(entry.size))?;
-        Ok((path, bytes))
+        let bytes = read_file(&path, kind.name(), Some(entry.size))?;
+        read(bytes).map_err(|source| LoadError::Cooked { path, source })
     }
 }
 
@@ -231,14 +252,17 @@ impl ManifestWatch {
 /// The bytes of the file at `path`, read as `what`, of `size` bytes if it is given: refused before
 /// it is opened if it is not a file, as a directory, a pipe that would never end the read, or a
 /// device, are not, or if it has another size; and read up to that size, in case it grew.
-fn read(path: &Path, what: &'static str, size: Option<u64>) -> Result<Vec<u8>, LoadError> {
+fn read_file(path: &Path, what: &str, size: Option<u64>) -> Result<Vec<u8>, LoadError> {
     let io = |source| LoadError::Io {
         path: path.to_owned(),
         source,
     };
     let malformed = |reason: String| LoadError::Cooked {
         path: path.to_owned(),
-        source: CookedError::Malformed { what, reason },
+        source: CookedError::Malformed {
+            what: what.to_owned().into(),
+            reason,
+        },
     };
     let metadata = fs::metadata(path).map_err(io)?;
     if !metadata.is_file() {
@@ -270,7 +294,7 @@ fn read(path: &Path, what: &'static str, size: Option<u64>) -> Result<Vec<u8>, L
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::{AssetKind, ManifestEntry};
+    use crate::manifest::ManifestEntry;
 
     /// Writes a manifest that lists one texture, in file `file`, into `directory`.
     fn write_manifest(directory: &Path, file: &str) {
@@ -278,7 +302,7 @@ mod tests {
         manifest.insert(
             AssetId::from_u128(1),
             ManifestEntry {
-                kind: AssetKind::Texture,
+                kind: AssetKind::TEXTURE,
                 file: file.to_owned(),
                 size: 4,
                 needs: Vec::new(),

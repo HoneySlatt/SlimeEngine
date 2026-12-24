@@ -103,7 +103,7 @@ impl<'a> Reader<'a> {
         let found = reader.u32()?;
         if found != version {
             return Err(CookedError::Version {
-                what,
+                what: what.into(),
                 found,
                 expected: version,
             });
@@ -111,9 +111,12 @@ impl<'a> Reader<'a> {
         Ok(reader)
     }
 
+    /// Out of line: a mesh's reader reads millions of numbers, and stays small enough to be inlined.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn malformed(&self, reason: &str) -> CookedError {
         CookedError::Malformed {
-            what: self.what,
+            what: self.what.into(),
             reason: reason.to_owned(),
         }
     }
