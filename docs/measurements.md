@@ -5868,3 +5868,9 @@ Weston's stayed within 0.1 ms. On the machine of 2026-12-18, another session bui
 `scripts/start-times.sh` and `scripts/resources.sh` ran whole in Yuna that day, with few runs, on the
 processor and, `--gpu`, on the RX 9070 XT for the first, on the RX 9070 XT alone for the second: no
 figure of theirs is kept, the machine being neither calibrated nor at rest.
+
+## M6d.7d1, uwui tested on macOS
+
+On a throwaway branch, on 2026-12-24, the command of CI's job `macos` on `macos-26`, macOS 26.7.3 on
+a virtual machine of 3 cores: 6 min 18 s without a cache, 1,057 tests passed and 3 left aside, as on
+Linux. The job had waited 10 minutes for a machine; two jobs on `macos-15` found none in 15 minutes.
