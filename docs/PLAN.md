@@ -24,8 +24,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.9a3a2d; next, [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
-    [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows); after Track A's M6d.9a3a2d,
-    [F1](stage-6d.md#f1--images-that-never-queue-up), then what is left of
+    done to M6d.7c3b; next, [F1](stage-6d.md#f1--images-that-never-queue-up), then what is left of
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines).
   - Track C, macOS, likewise: done to M6d.7d1; next, [M6d.7d2](stage-6d.md#m6d7d2--macoss-window-frames-and-pointer).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
@@ -43,8 +42,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 |---|---|
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
-| [M6d.7a1 to M6d.7e2c2, but M6d.7c3b — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
-| [M6d.7c3b, M6d.7d — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
+| [M6d.7a1 to M6d.7e2c2 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
+| [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3a2d — The wire to authors](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3b — Rights and previews](stage-6d.md#m6d9a3b--rights-and-previews-before-applying) | Planned |
@@ -93,11 +92,16 @@ made leaves the list, its result in its milestone, then in [`history.md`](histor
 runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, a check naming
 *Hunna Wood* runs on `games/open-world` ([ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md)).
 
-No virtual machine for Windows (the owner, 2026-12-24): hosted machines make its checks,
+No virtual machine for Windows (the owner, 2026-12-24), but for the first measure below: hosted machines make its checks,
 [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) saying which are made and which
 are left. Where a line below or a card names the Windows virtual machine, H1 answers it. The owner
 keeps what they cannot tell.
 
+- **Frames just in time on Windows** (M6d.7c3b): on a graphics card, in the virtual machine that the
+  owner offered on 2026-12-24 to give it to, and starts alone, the other sessions' work pushed first.
+  From the artifact `slime-examples-windows` of `main`'s last CI run, unpacked in one folder:
+  `powershell -ExecutionPolicy Bypass -File windows-host-times.ps1`; its `times.txt` decides the default
+  ([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 - **A Windows PC with a graphics card, where there is one** (H1): speed and a real driver, sixteen
   passes to a submission included; the raw motion and the cursor held; displays of two scales and
   rates; Windows 11 itself; Narrator's voice; a sleep and a hibernation; a touch screen and a pen.
