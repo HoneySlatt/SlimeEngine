@@ -2136,43 +2136,6 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
     );
     println!("buttons: tapped by a finger");
 
-    // A finger that goes down on the maximized window's caption is Windows' to its lift, across
-    // the buttons too: the window comes with it, and no button acts.
-    let at = maximize("before a finger's drag");
-    touch(at, at).expect("the finger was not injected");
-    assert!(
-        within_two_seconds(|| zoomed(window)),
-        "a tap did not maximize the window"
-    );
-    let at = maximize("maximized before a finger's drag");
-    let mut finger = Finger::press([at[0] - 120, at[1]]).expect("the finger was not injected");
-    // As far as the button of maximizing, a point off the display being refused; then back to its
-    // middle: let go of by the edge, Windows would snap the window there and offer others beside it.
-    let there = [at[0] - 120, at[1]];
-    let middle = [at[0] / 2, at[1] + 100];
-    for [from, to] in [[there, at], [at, middle]] {
-        for step in 1..=30 {
-            std::thread::sleep(Duration::from_millis(20));
-            finger.at = [0, 1].map(|side| from[side] + (to[side] - from[side]) * step / 30);
-            finger.hold().expect("the finger was not held");
-        }
-    }
-    std::thread::sleep(Duration::from_millis(50));
-    finger.lift().expect("the finger was not lifted");
-    let dragged = within_two_seconds(|| !zoomed(window));
-    // SAFETY: a plain read of the window's state.
-    let iconic = unsafe { IsIconic(window) } != 0;
-    println!(
-        "buttons: a finger's drag from the caption across them left the window at {:?}, maximized \
-         {}, minimized {iconic}",
-        bounds(window),
-        !dragged
-    );
-    assert!(
-        dragged && !iconic,
-        "a finger's drag of the maximized caption did not bring the window with it"
-    );
-
     // A finger held on a button as F11 has the window fill its display, its bar gone, lifts for
     // uwui too: the mouse, which uwui does not follow while a finger touches, is heard after.
     move_mouse(in_content(window, FIELD));
@@ -2184,7 +2147,7 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
         "the example's window does not hold the foreground {FOREGROUND:?} after the click on its \
          field: F11 would reach another window"
     );
-    let at = maximize("dragged by a finger");
+    let at = maximize("before F11");
     let mut finger = Finger::press(at).expect("the finger was not injected");
     std::thread::sleep(Duration::from_millis(50));
     finger.hold().expect("the finger was not held");
@@ -2217,6 +2180,43 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
         "the mouse over Add, after a finger lifted off a bar gone",
     );
     println!("buttons: a finger lifted from a bar gone");
+
+    // A finger that goes down on the maximized window's caption is Windows' to its lift, across
+    // the buttons too: the window comes with it, and no button acts.
+    let at = maximize("before a finger's drag");
+    touch(at, at).expect("the finger was not injected");
+    assert!(
+        within_two_seconds(|| zoomed(window)),
+        "a tap did not maximize the window"
+    );
+    let at = maximize("maximized before a finger's drag");
+    let mut finger = Finger::press([at[0] - 120, at[1]]).expect("the finger was not injected");
+    // As far as the button of maximizing, a point off the display being refused; then back to its
+    // middle. Windows may still snap the window to a side, so nothing after counts on its place.
+    let there = [at[0] - 120, at[1]];
+    let middle = [at[0] / 2, at[1] + 100];
+    for [from, to] in [[there, at], [at, middle]] {
+        for step in 1..=30 {
+            std::thread::sleep(Duration::from_millis(20));
+            finger.at = [0, 1].map(|side| from[side] + (to[side] - from[side]) * step / 30);
+            finger.hold().expect("the finger was not held");
+        }
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    finger.lift().expect("the finger was not lifted");
+    let dragged = within_two_seconds(|| !zoomed(window));
+    // SAFETY: a plain read of the window's state.
+    let iconic = unsafe { IsIconic(window) } != 0;
+    println!(
+        "buttons: a finger's drag from the caption across them left the window at {:?}, maximized \
+         {}, minimized {iconic}",
+        bounds(window),
+        !dragged
+    );
+    assert!(
+        dragged && !iconic,
+        "a finger's drag of the maximized caption did not bring the window with it"
+    );
 
     let pen = match Pen::new() {
         Ok(pen) => pen,
