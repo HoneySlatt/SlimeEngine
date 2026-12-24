@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use slime_cook::metadata;
 use slime_cook::scan::metadata_path;
-use slime_cook::{Mode, Problem, ScanError, scan};
+use slime_cook::{Cooker, Mode, Problem, ScanError, scan};
 
 /// An empty directory of its own for the test `name`, under Cargo's directory for temporary files
 /// of integration tests.
@@ -108,6 +108,26 @@ fn a_file_moved_without_its_metadata_leaves_it_behind_and_gets_a_new_id() {
     assert_ne!(after.sources[0].id, before);
 }
 
+/// A file of a kind that this cooker has no importer for is no file without its source, whose
+/// metadata would be deleted with its ID.
+#[test]
+fn a_file_with_metadata_that_no_importer_reads_is_reported_and_kept() {
+    let root = directory("no-importer");
+    write(&root.join("bell.sound"), "a bell");
+    let id = slime_assets::AssetId::from_u128(1);
+    write(
+        &root.join("bell.sound.meta"),
+        &slime_cook::metadata::write(id),
+    );
+    let result = scan(&root, Mode::GiveIds).expect("the scan succeeds");
+    let problem = Problem::NoImporter {
+        source: root.join("bell.sound"),
+    };
+    assert!(problem.to_string().contains("no importer"), "{problem}");
+    assert_eq!(result.problems, [problem]);
+    assert!(result.sources.is_empty() && result.created.is_empty());
+}
+
 #[test]
 fn a_file_copied_with_its_metadata_is_reported() {
     let root = directory("copied");
@@ -173,7 +193,7 @@ fn a_directory_that_does_not_exist_fails_the_scan() {
 
 #[test]
 fn an_extension_may_hold_a_dot_and_the_longest_that_a_name_ends_with_is_its_own() {
-    use slime_cook::scan::source_extension;
+    let source_extension = |path: &Path| Cooker::new().source_extension(path);
     for (name, extension) in [
         ("dark.theme.kdl", Some("theme.kdl")),
         ("Dark.THEME.Kdl", Some("theme.kdl")),
@@ -202,10 +222,9 @@ fn an_extension_may_hold_a_dot_and_the_longest_that_a_name_ends_with_is_its_own(
 #[cfg(unix)]
 #[test]
 fn a_source_whose_name_is_not_utf8_is_found() {
-    use slime_cook::scan::source_extension;
     use std::os::unix::ffi::OsStrExt;
     let name = std::ffi::OsStr::from_bytes(b"\xffrock.png");
-    assert_eq!(source_extension(Path::new(name)), Some("png"));
+    assert_eq!(Cooker::new().source_extension(Path::new(name)), Some("png"));
     let root = directory("not-utf8");
     fs::write(root.join(name), b"").expect("written");
     let scanned = scan(&root, Mode::GiveIds).expect("scanned");

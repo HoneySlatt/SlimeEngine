@@ -10,6 +10,7 @@
 mod bytes;
 mod cooked;
 mod error;
+mod kind;
 mod manifest;
 mod material;
 mod mesh;
@@ -21,7 +22,8 @@ use std::str::FromStr;
 
 pub use cooked::{CookedAssets, ManifestWatch};
 pub use error::{CookedError, LoadError};
-pub use manifest::{AssetKind, MANIFEST_FILE, Manifest, ManifestEntry};
+pub use kind::AssetKind;
+pub use manifest::{MANIFEST_FILE, Manifest, ManifestEntry};
 pub use material::{CookedMaterial, MaterialTexture, TextureFilter, TextureSampler, TextureWrap};
 pub use mesh::CookedMesh;
 pub use scene::{CookedScene, Extra, LightKind, SceneLight, SceneNode};

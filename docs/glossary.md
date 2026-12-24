@@ -62,6 +62,11 @@ makes a new cache with the new renderer and the requests of the old one
 its source, so that it stays the same when the file is moved or renamed. A *sub-asset*'s ID is
 derived from its file's ([ADR-0069](adr/0069-the-asset-pipeline.md)).
 
+**Asset kind.** What an *asset* is, a texture, a mesh, a theme, by a name that the *manifest* writes
+(`slime_assets::AssetKind`): bare for the engine's, after the crate's name for another's. An
+*importer* makes its assets, and the crate that uses them reads them
+([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
+
 **Asset request.** Asking the *asset cache* for assets, with a priority (*now*, *soon* or *later*),
 which returns a request handle: while a request handle lives, its assets stay in memory or keep
 loading; once none does, a load not done is cancelled and a loaded asset is *releasable*, dropped
@@ -828,8 +833,10 @@ does not create: the output, which may be a window's image that changes every fr
 *shadow atlases*, the sun's cascades' and the spot lights'. It holds what it held before the frame,
 so a pass may sample it without an earlier pass drawing into it ([ADR-0041](adr/0041-render-graph.md)).
 
-**Importer.** The part of *cooking* that reads one kind of source file, glTF or an image, into the
-engine's types.
+**Importer.** What cooks the source files of some extensions, glTF files or images, into assets of
+the *kinds* it makes, at a version of its own (`slime_cook::Importer`). A cooker holds the
+engine's, and those that a game or another crate adds (`slime_cook::Cooker`,
+[ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
 
 **Index buffer.** A buffer of indices into a vertex buffer, so that the triangles of a mesh share
 vertices (`slime_gfx::IndexBuffer`).

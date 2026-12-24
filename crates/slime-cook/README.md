@@ -29,13 +29,16 @@ one of its files changes, for games that load their data again while they run
 
 ## Role
 
-- Knows which files are sources: glTF scenes (`.gltf`, `.glb`), PNG and JPEG images, scene files
-  (`.scene`), and the interface's documents (`.style.kdl`, `.theme.kdl`, `.keys.kdl`), an extension
-  holding a dot where the end of a name has two parts.
+- Holds an importer for each kind of source file, the one place that names its extensions, its
+  version and what it makes
+  ([ADR-0351](../../docs/adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)): glTF
+  scenes (`.gltf`, `.glb`), PNG and JPEG images, the interface's documents (`.style.kdl`,
+  `.theme.kdl`, `.keys.kdl`), and scene files (`.scene`), an extension holding a dot where the end of
+  a name has two parts. Takes those that a game or another crate adds, for kinds of its own.
 - Gives each source file a random ID the first time it meets it, in a *metadata file* beside it,
   `<file>.meta`, committed with it: a file moved or renamed with its metadata file keeps its ID.
-- Reports a metadata file left without its source, and two that hold one ID, as a file copied with
-  its metadata has; the checks refuse a source file without metadata, and a cook refuses two
+- Reports a metadata file left without its source, a file with an ID that no importer reads, and two
+  metadata files that hold one ID, as a file copied with its metadata has; the checks refuse a source file without metadata, and a cook refuses two
   files with one ID.
 - Derives the IDs of a file's *sub-assets*, its meshes, materials, scenes and embedded images, from
   the file's ID, their kind and their name.
@@ -73,14 +76,21 @@ cargo run -p slime-cook -- watch <sources> target/cooked     # cooks them again 
 ```
 
 Cooking is slow in a debug build: cook with `cargo run --release -p slime-cook`;
-`texture::cook_texture`'s documentation says what a texture costs.
+`texture::cook_texture`'s documentation says what a texture costs. The program holds the engine's
+importers alone.
+
+To add a kind of asset, one of the engine's or another crate's: implement `Importer`, whose
+documentation shows a whole one, and give it to a `Cooker`, by `Cooker::with` from outside, in
+`Cooker::new` for the engine's, whose importers are the modules of `src/importer/`. A reader beside
+`CookedAssets::load` (`slime-assets`) gives it to a game. `tests/outside.rs` does it from outside.
 
 The library: `scan` (the module and its function) finds the source files of a directory and their
 IDs, and what is wrong with their metadata; `metadata` reads and writes metadata files, documents
 of a `Metadata` value, through `slime-serialize`; `ids` makes new IDs and derives those of
 sub-assets and textures; `image` decodes images; `texture::cook_texture` makes a cooked texture of
 an image for a role; `gltf_import::GltfFile` opens and imports a glTF file; `cook` (the module and
-its function) cooks a directory, and `watch` cooks it again at each change. Their rustdoc gives
+its function) cooks a directory, and `watch` cooks it again at each change, with the engine's
+importers, as `Cooker`'s methods do with those that it holds. Their rustdoc gives
 the formats and the rules.
 
 ## Dependencies

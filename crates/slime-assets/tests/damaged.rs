@@ -141,11 +141,11 @@ fn a_damaged_mesh_material_scene_or_manifest_is_refused_or_read_never_a_panic() 
     damage(&scene.to_bytes(), CookedScene::from_bytes);
 
     let mut manifest = Manifest::new();
-    for id in [1, 2] {
+    for (id, kind) in [(1, AssetKind::MESH), (2, AssetKind::named("a_game::sound"))] {
         manifest.insert(
             AssetId::from_u128(id),
             ManifestEntry {
-                kind: AssetKind::Mesh,
+                kind,
                 file: format!("{id}.mesh"),
                 size: 160,
                 needs: vec![AssetId::from_u128(id + 1)],
@@ -174,7 +174,7 @@ fn list(directory: &Path, file: &str, size: u64) {
     manifest.insert(
         AssetId::from_u128(1),
         ManifestEntry {
-            kind: AssetKind::Texture,
+            kind: AssetKind::TEXTURE,
             file: file.to_owned(),
             size,
             needs: Vec::new(),

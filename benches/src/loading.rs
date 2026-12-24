@@ -37,7 +37,7 @@ fn large_manifest(count: u128) -> Result<CookedAssets, String> {
         manifest.insert(
             AssetId::from_u128(index),
             ManifestEntry {
-                kind: AssetKind::Mesh,
+                kind: AssetKind::MESH,
                 file: format!("{index}.mesh"),
                 size: 160,
                 needs: Vec::new(),
@@ -154,7 +154,7 @@ fn write_textured_squares(directory: &Path) -> Result<(), String> {
         };
         write(
             texture,
-            AssetKind::Texture,
+            AssetKind::TEXTURE,
             format!("{index}.ktx2"),
             cooked.to_ktx2(),
             Vec::new(),
@@ -176,7 +176,7 @@ fn write_textured_squares(directory: &Path) -> Result<(), String> {
         };
         write(
             material,
-            AssetKind::Material,
+            AssetKind::MATERIAL,
             format!("{index}.material"),
             cooked.to_bytes(),
             vec![AssetId::from_u128(texture)],
@@ -193,7 +193,7 @@ fn write_textured_squares(directory: &Path) -> Result<(), String> {
         };
         write(
             mesh,
-            AssetKind::Mesh,
+            AssetKind::MESH,
             format!("{index}.mesh"),
             cooked.to_bytes(),
             vec![AssetId::from_u128(material)],

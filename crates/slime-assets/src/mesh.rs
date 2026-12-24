@@ -89,7 +89,7 @@ impl CookedMesh {
         };
         reader.finish()?;
         mesh.check().map_err(|reason| CookedError::Malformed {
-            what: "mesh",
+            what: "mesh".into(),
             reason,
         })?;
         Ok(mesh)

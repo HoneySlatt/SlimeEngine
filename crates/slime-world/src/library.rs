@@ -214,7 +214,7 @@ impl SceneLibrary {
             assets
                 .manifest()
                 .get(id)
-                .filter(|entry| matches!(entry.kind, AssetKind::Scene | AssetKind::SceneFile))
+                .filter(|entry| entry.kind.is_scene())
                 .map(|entry| (entry.file.clone(), entry.source.clone()))
         };
         let changed: Vec<AssetId> = match &self.assets {
@@ -223,9 +223,7 @@ impl SceneLibrary {
                     assets
                         .manifest()
                         .iter()
-                        .filter(|(_, entry)| {
-                            matches!(entry.kind, AssetKind::Scene | AssetKind::SceneFile)
-                        })
+                        .filter(|(_, entry)| entry.kind.is_scene())
                         .map(|(id, _)| id)
                         .collect::<Vec<_>>()
                 };
@@ -370,17 +368,17 @@ impl SceneLibrary {
             return Ok(None);
         };
         let load = |error| SceneError::Load { id, error };
-        match entry.kind {
-            AssetKind::SceneFile => Ok(Some(Source::File {
-                name: std::path::Path::new(&entry.source).file_stem().map_or_else(
-                    || entry.source.clone(),
-                    |stem| stem.to_string_lossy().into_owned(),
-                ),
-                file: SceneFile::Binary(assets.scene_file(id).map_err(load)?),
-            })),
+        if entry.kind != AssetKind::SCENE_FILE {
             // Another kind than a scene's is refused as reading it as a glTF scene refuses it.
-            _ => Ok(Some(Source::Cooked(assets.scene(id).map_err(load)?))),
+            return Ok(Some(Source::Cooked(assets.scene(id).map_err(load)?)));
         }
+        Ok(Some(Source::File {
+            name: std::path::Path::new(&entry.source).file_stem().map_or_else(
+                || entry.source.clone(),
+                |stem| stem.to_string_lossy().into_owned(),
+            ),
+            file: SceneFile::Binary(assets.scene_file(id).map_err(load)?),
+        }))
     }
 }
 

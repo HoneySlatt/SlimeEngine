@@ -1,6 +1,7 @@
 //! Importing images: PNG and JPEG files decoded into texels of 8-bit red, green, blue and alpha.
 
 use std::io::Cursor;
+use std::path::Path;
 
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
@@ -10,6 +11,8 @@ use zune_jpeg::zune_core::options::DecoderOptions;
 // The longest side of an image that the cooker takes is that of a cooked texture, checked from the
 // file's header, before its texels are allocated, since a header can claim gigabytes.
 use slime_assets::MAX_SIDE;
+
+use crate::scan::has_extension;
 
 /// An image decoded into texels.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,13 +55,22 @@ pub enum ImageKind {
 }
 
 impl ImageKind {
-    /// The kind of the file of this extension, without regard to case.
-    pub fn from_extension(extension: &str) -> Option<Self> {
-        match extension.to_ascii_lowercase().as_str() {
-            "png" => Some(Self::Png),
-            "jpg" | "jpeg" => Some(Self::Jpeg),
-            _ => None,
+    /// The extensions of the files of this kind.
+    pub fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Png => &["png"],
+            Self::Jpeg => &["jpg", "jpeg"],
         }
+    }
+
+    /// The kind of the image file `path`, by its extension, without regard to case; none for another
+    /// file.
+    pub fn of(path: &Path) -> Option<Self> {
+        [Self::Png, Self::Jpeg].into_iter().find(|kind| {
+            kind.extensions()
+                .iter()
+                .any(|extension| has_extension(path, extension))
+        })
     }
 }
 
@@ -320,7 +332,10 @@ mod tests {
                 Err(ImageError::Decode(_))
             ));
         }
-        assert_eq!(ImageKind::from_extension("JPEG"), Some(ImageKind::Jpeg));
-        assert_eq!(ImageKind::from_extension("glb"), None);
+        assert_eq!(
+            ImageKind::of(Path::new("a/rock.JPEG")),
+            Some(ImageKind::Jpeg)
+        );
+        assert_eq!(ImageKind::of(Path::new("rock.glb")), None);
     }
 }

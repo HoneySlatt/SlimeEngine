@@ -431,3 +431,4 @@ the ADR linking to it.
 | [0348](0348-the-engine-its-official-modules-and-the-game.md) | The engine, its official modules and the game | Accepted |
 | [0349](0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md) | Each system arrives whole: its format, its preview, its tools for agents and its check | Accepted |
 | [0350](0350-what-the-genres-ask-written-into-the-roadmap.md) | What the genres ask, written into the roadmap | Accepted |
+| [0351](0351-an-asset-kind-by-its-name-declared-by-its-importer.md) | An asset kind by its name, declared by its importer | Accepted |

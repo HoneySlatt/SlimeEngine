@@ -10,30 +10,9 @@ use std::path::{Path, PathBuf};
 
 use slime_assets::AssetId;
 
+use crate::cook::Cooker;
 use crate::ids::new_asset_id;
 use crate::metadata;
-
-/// The extensions of the files that the pipeline imports, its *source files*, compared without
-/// regard to case: glTF scenes, as JSON with external files or as GLB, PNG and JPEG images, and
-/// scene files, and the interface's style sheets, themes and tables of shortcuts. An extension may
-/// hold a dot, `style.kdl`, the end of a file's name after the dot before it: a style sheet, a
-/// theme and a table of shortcuts are KDL, and one of TOML, `style`, `theme` or `keys`, is a source
-/// that the cook refuses by its name
-/// (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
-pub const SOURCE_EXTENSIONS: [&str; 12] = [
-    "gltf",
-    "glb",
-    "png",
-    "jpg",
-    "jpeg",
-    "scene",
-    "style.kdl",
-    "style",
-    "theme.kdl",
-    "theme",
-    "keys.kdl",
-    "keys",
-];
 
 /// The extension of metadata files, which follows the source file's whole name: `rock.png.meta`.
 pub const METADATA_EXTENSION: &str = "meta";
@@ -71,6 +50,12 @@ pub enum Problem {
         /// The metadata file.
         metadata: PathBuf,
     },
+    /// A file with a metadata file that no importer of the cooker reads: a source of a kind that
+    /// another version of the cooker, or a game's own, imports. It is left out of the cook.
+    NoImporter {
+        /// The file.
+        source: PathBuf,
+    },
     /// Two metadata files that hold one ID, as a file copied with its metadata has: one of them
     /// must be deleted, and the scan gives its source a new ID.
     SameId {
@@ -95,6 +80,12 @@ impl fmt::Display for Problem {
                 f,
                 "{} has no source file beside it: move it with its source, or delete it",
                 metadata.display()
+            ),
+            Self::NoImporter { source } => write!(
+                f,
+                "{} has an ID, and this cooker has no importer for it: cook it with the version of the \
+                 cooker, or the game's own, that has one",
+                source.display()
             ),
             Self::SameId { id, first, second } => write!(
                 f,
@@ -141,21 +132,31 @@ pub enum ScanError {
 }
 
 /// Scans the directory `root` and every directory inside it for source files, whose extension is
-/// one of [`SOURCE_EXTENSIONS`], and for metadata files, and reads the ID of each source file
-/// from its metadata file. A source file without one gets a new random ID, written into a new
+/// one of those of the engine's importers ([`Cooker::scan`] scans for another cooker's), and for
+/// metadata files, and reads the ID of each source file from its metadata file. A source file without one gets a new random ID, written into a new
 /// metadata file, whole or not at all, through a file beside it that is renamed, in
 /// [`Mode::GiveIds`]; in [`Mode::Check`], nothing is written. Every other file is left alone, and
 /// symbolic links are not followed.
 ///
 /// A second scan in [`Mode::GiveIds`] writes nothing more and finds the same IDs. A source file
 /// moved or renamed with its metadata file keeps its ID. The scan reports, as [`Problem`]s, a
-/// metadata file without its source, and two metadata files that hold one ID.
+/// metadata file without its source, one of a file that no importer reads, and two metadata files
+/// that hold one ID.
 ///
 /// # Errors
 ///
 /// [`ScanError::Io`] if a directory or a file cannot be read, or a metadata file cannot be written;
 /// [`ScanError::Metadata`] if a metadata file is not one, as [`crate::metadata::read`] says.
 pub fn scan(root: &Path, mode: Mode) -> Result<Scan, ScanError> {
+    Cooker::new().scan(root, mode)
+}
+
+/// Scans `root` for the source files that `is_source` accepts, as [`scan`] says.
+pub(crate) fn scan_for(
+    root: &Path,
+    mode: Mode,
+    is_source: &dyn Fn(&Path) -> bool,
+) -> Result<Scan, ScanError> {
     let mut files = Vec::new();
     walk(root, &mut files)?;
     files.sort();
@@ -186,8 +187,12 @@ pub fn scan(root: &Path, mode: Mode) -> Result<Scan, ScanError> {
             holders.insert(id, path.clone());
         }
         let source = path.with_extension("");
-        if !is_source(&source) || !source.is_file() {
+        if !source.is_file() {
             result.problems.push(Problem::NoSource { metadata: path });
+            continue;
+        }
+        if !is_source(&source) {
+            result.problems.push(Problem::NoImporter { source });
             continue;
         }
         ids.insert(source, id);
@@ -230,7 +235,7 @@ pub fn metadata_path(source: &Path) -> PathBuf {
 /// Whether `path`'s name ends, without regard to case, with a dot and `extension`, which may hold
 /// dots itself, after something else. The name's bytes are compared as the platform encodes them,
 /// so that a name that is not UTF-8 is a source as any other.
-fn has_extension(path: &Path, extension: &str) -> bool {
+pub(crate) fn has_extension(path: &Path, extension: &str) -> bool {
     let Some(name) = path.file_name().map(|name| name.as_encoded_bytes()) else {
         return false;
     };
@@ -238,20 +243,6 @@ fn has_extension(path: &Path, extension: &str) -> bool {
     name.len() > extension.len() + 1
         && name[name.len() - extension.len()..].eq_ignore_ascii_case(extension)
         && name[name.len() - extension.len() - 1] == b'.'
-}
-
-/// The extension of `path` among [`SOURCE_EXTENSIONS`], as that list writes it, the longest that
-/// its name ends with: `theme.kdl` for `dark.theme.kdl`; none for a file that is no source.
-pub fn source_extension(path: &Path) -> Option<&'static str> {
-    SOURCE_EXTENSIONS
-        .iter()
-        .copied()
-        .filter(|extension| has_extension(path, extension))
-        .max_by_key(|extension| extension.len())
-}
-
-fn is_source(path: &Path) -> bool {
-    source_extension(path).is_some()
 }
 
 fn is_metadata(path: &Path) -> bool {
