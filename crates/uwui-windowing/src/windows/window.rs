@@ -976,9 +976,13 @@ impl Window {
             }
             WM_CAPTURECHANGED => {
                 // Another window took the capture, as a dialog of the system: what was held is
-                // let go of.
+                // let go of, the pointer gone first, so that no button is clicked by it.
                 if lparam as HWND != self.hwnd() {
-                    let released = self.held.borrow_mut().release_all();
+                    let mut released = self.held.borrow_mut().release_all();
+                    if !released.is_empty() {
+                        let pointer = Pointer::MOUSE;
+                        released.insert(0, Input::PointerLeft { pointer });
+                    }
                     // Sent, not posted: no message's time is its own; stamped as received.
                     self.run
                         .tell(self.id, EventTime::received(clock::now()), released);

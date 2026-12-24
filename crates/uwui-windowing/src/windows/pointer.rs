@@ -3,7 +3,8 @@
 //!
 //! While a button is held, the window holds the mouse's capture, so that a drag that leaves the
 //! window keeps its moves and its release, as Wayland's and X11's implicit grabs give them; a
-//! capture taken by another window releases what the window held.
+//! capture taken by another window lets the pointer leave, then releases what the window held, so
+//! that nothing is clicked by it.
 //!
 //! Windows makes mouse messages of touch and the pen too, for programs that read no pointer
 //! message: the layer reads their own (`super::touch`), and drops a mouse message that Windows

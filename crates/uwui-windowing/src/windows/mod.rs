@@ -1551,10 +1551,10 @@ mod tests {
     use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         HTCAPTION, HTMAXBUTTON, HTMINBUTTON, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
-        PBT_POWERSETTINGCHANGE, SIZE_MINIMIZED, WM_ENDSESSION, WM_LBUTTONUP, WM_MOUSEMOVE,
-        WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE, WM_POINTERENTER, WM_POINTERLEAVE,
-        WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SIZE, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK,
-        WTS_SESSION_UNLOCK,
+        PBT_POWERSETTINGCHANGE, SIZE_MINIMIZED, WM_CAPTURECHANGED, WM_ENDSESSION, WM_LBUTTONUP,
+        WM_MOUSEMOVE, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE, WM_POINTERENTER,
+        WM_POINTERLEAVE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SIZE, WM_WTSSESSION_CHANGE,
+        WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
     };
 
     use super::touch::{self, Point};
@@ -1731,6 +1731,24 @@ mod tests {
         }
         assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
         assert_eq!(told(), [left()]);
+        // Another window takes the capture from a press held on the button: it is released with the
+        // pointer gone, so that it presses nothing.
+        assert_eq!(
+            window.message(WM_NCLBUTTONDOWN, minimize, at(650, 10)),
+            Some(0)
+        );
+        assert_eq!(window.message(WM_CAPTURECHANGED, 0, 1), Some(0));
+        assert_eq!(
+            told(),
+            [
+                button(ButtonState::Pressed),
+                left(),
+                button(ButtonState::Released)
+            ]
+        );
+        // The capture that the window gives back itself: nothing held, nothing told.
+        assert_eq!(window.message(WM_CAPTURECHANGED, 0, 0), Some(0));
+        assert_eq!(told(), []);
         // A window whose bar Windows draws keeps its buttons Windows'.
         let (run, window) = a_run();
         assert_eq!(window.message(WM_NCMOUSEMOVE, maximize, at(700, 10)), None);
