@@ -6013,12 +6013,12 @@ engine of `main`.
 
 | Scenario | Limit | Before | After |
 |---|---|---|---|
-| `input`, images of 1.43 to 1.50 s | 4 images' time | 9.3 and 9.0 s | 3.0 and 3.2 s |
-| `minimized`, images of 1.42 to 1.61 s | 4 images' time | 13.6 and 13.4 s | 3.1 and 2.9 s |
-| `stopped`, images of 3.76 to 3.90 s | 2.5 s | 43.0 and 42.0 s | 1.1 and 1.0 s |
+| `input`, images of 1.74 to 1.77 s | 4 images' time | 9.5 and 8.8 s | 4.2 and 3.9 s |
+| `input`, the longest that a move of the pointer waited to be heard, the window resized meanwhile | 0.5 s | 4.8 and 4.3 s | 16 and 33 ms |
+| `minimized`, images of 1.68 to 1.80 s | 4 images' time | 14.1 and 14.6 s | 3.4 and 3.6 s |
+| `stopped`, images of 3.78 to 3.86 s | 2.5 s | 44.7 and 44.0 s | 1.0 and 1.0 s |
 
-The pointer's moves were heard within 11 ms at most after F1, the window resized meanwhile. The
-three scenarios take 48 s.
+The three scenarios take 50 s, which `windows (tests)` spends besides.
 
 *Hunna Wood* there, one image of its zone taking 14 s, closed 25 s after it was asked, and within
 1.1 s since; stopped by the editor's Play, it was ended by force after 12 s, and ends by itself in
