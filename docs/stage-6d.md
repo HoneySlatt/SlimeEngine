@@ -3261,11 +3261,12 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
   - The test `macos` of `uwui-desktop`, twelve checks of the example opened as an application, on
     the hosted Mac's display; what the display shows read by a capture.
   - Found on the hosted Macs: a window closed while the person drags it left the application without
-    the mouse; its close now waits for the release.
+    the mouse; its close now waits for the release. The mouse's entry, told late, could cancel a
+    click; it no longer says that a button was let go of.
   - Measured ([`measurements.md`](measurements.md#m6d7d2a-one-whole-window-on-macos)).
   - One closing review, then a check of its fixes: every finding fixed, or written as debt.
   - Left for later ([`debt.md`](debt.md)): images that stay queued after a stall, what macOS runs by
-    itself in the first 30 s, a real Mac.
+    itself in the first 30 s, rare clicks left unanswered on one hosted Mac, a real Mac.
 - **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)):
   the window at rest, dragged and resized while it draws, moved between displays of two scales and
   two rates; the list scrolled steadily on a display of 120 Hz, which macOS may slow; the Mac
@@ -3284,6 +3285,7 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
   each later one placed below and right of the one in use; the trackpad's gestures and their
   momentum; the cursor's shapes; the menu bar with Quit, Hide and Close; an application that stays
   open without a window, its own choice (the owner, 2026-12-24), opened again from the Dock; the
+  cause of the clicks left unanswered on one hosted Mac, looked for ([`debt.md`](debt.md)); the
   whole tried on macOS 27, whose hosted machine is the label `xcode-27`.
 - **Done when.** In CI on macOS, the example fills the display and comes back, is zoomed and
   minimized, its image whole on the screen meanwhile; an example of two windows closes one and draws

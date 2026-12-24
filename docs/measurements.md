@@ -5914,6 +5914,34 @@ On macOS 26, one stall of two frames comes each time about a second after the bo
 cause is not known ([`debt.md`](debt.md)). While the border is dragged, the display's ticks and the
 window's new sizes both ask for a frame: hence more frames than refreshes.
 
+How long CI's jobs took on GitHub's hosted runners, on 2026-12-24, on `459f4ecb`: CI's runs
+51656588989 and 51656588975, the series'.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 50 s |
+| `check (headless)` | 18 min 39 s |
+| `check (windowed)` | 12 min 26 s |
+| `check (game)` | 12 min 27 s |
+| `check (gles)` | 3 min 9 s |
+| `windows (tests)` | 17 min 13 s |
+| `windows (render)` | 6 min 9 s |
+| `windows (game)` | 7 min 13 s |
+| `windows (host)` | 10 min 57 s |
+| `windows (times)` | 4 min 31 s |
+| `windows-release` | 10 min 48 s |
+| `macos` | 10 min 49 s |
+| `compositors (yuna)` | 13 min 35 s |
+| `compositors (sway)` | 14 min 28 s |
+| `compositors (mutter)` | 15 min 9 s |
+| `compositors (kwin)` | 13 min 43 s |
+| `compositors (x11)` | 17 min 18 s |
+
+Every job stays within its limit of 20 minutes. In `macos`, the window's twelve tests took 400 s, one at
+a time. The times of `macos` and `windows (host)` are those of their second attempt: no Mac was found
+for the first within 19 minutes, and `windows (host)` failed once on a menu that this milestone does
+not touch ([`debt.md`](debt.md)).
+
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
 How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,
