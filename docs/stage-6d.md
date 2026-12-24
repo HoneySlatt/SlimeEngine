@@ -3161,9 +3161,9 @@ The fifth part of M6d.7 ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-l
 - **Goal.** The host on macOS, and macOS in CI.
 - **Delivers.** An AppKit window, the view's display link, `mach_continuous_time`, the wake's
   notice; a CI job on macOS for uwui's crates and the host, its runner and scope designed at its
-  start; `uwui-channel` on macOS, its sockets in the user's `$TMPDIR`, its peer by `getpeereid`.
+  start; `uwui-channel` on macOS, its sockets in a folder of the user's own, its peer by `getpeereid`.
 - **Done when.** The card's whole "Done when"; CI is green, macOS included.
-- **By hand.** macOS 26 ([ADR-0196](adr/0196-checks-by-hand-on-macos.md)).
+- **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)).
 
 - **Cut in four** at its start, on 2026-12-24, the owner's choice ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)): uwui tested on macOS and
   its channel there, first, since no machine of the project's runs macOS; then its window, frames and
@@ -3186,15 +3186,18 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
   - CI: the job `macos`, the tests of uwui's crates on a hosted Mac; clippy for macOS on Linux, in
     `scripts/check.sh lint`; `cargo deny` over macOS's crates.
   - `uwui-channel`: Linux's code shared with macOS, `sys/unix`, each system's own part in its file;
-    macOS's sockets in the user's folder of caches rather than `$TMPDIR`, which the system cleans.
+    macOS's sockets in the user's folder of caches rather than `$TMPDIR`, which the system may clean; the
+    peer and the executable tested from a process apart, on both systems.
   - wgpu built with Metal, on which `uwui-render`'s tests run on macOS; two of `uwui`'s tests that
     read the machine's keys given Linux's ([issue 39](https://github.com/HoneySlatt/SlimeEngine/issues/39)).
-  - Seen on a hosted macOS 26: the engine's `widgets` example, on winit, draws through Metal and
-    takes a click.
+  - Seen on a hosted macOS 26: the engine's `widgets` example, on winit, draws through Metal, which
+    `WGPU_BACKEND` chose, and takes a click.
   - Measured ([`measurements.md`](measurements.md#m6d7d1-uwui-tested-on-macos)): every CI job within
     its 20 minutes.
-  - Not checked: the system's cleaning of `$TMPDIR`, read of alone; the channel between two programs
-    started by a person, once a window opens on macOS.
+  - One closing review, no fault in the code; fixed: ADR-0016's features superseded, the reason
+    against `$TMPDIR`, what M6d.7d had left to no card, the checks by hand written as debt.
+  - Left for later ([`debt.md`](debt.md)): an application in Apple's sandbox, which a tool does not
+    find; a job that finds no Mac. The attaching itself, by a person's answer, is M6d.7d2's.
 
 ### M6d.7d2 — macOS's window, frames and pointer
 
@@ -3206,17 +3209,22 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
 - **Delivers.** The layer on AppKit: the windows and their requests, their scale, AppKit's run loop
   turning the host, during a resize too, the host's clock, `mach_continuous_time`, frames on the
   view's display link, the mouse, the wheel and the trackpad with their times, the cursor's shapes,
-  a close asked, the termination signals.
-- **Read at its design.** The oldest macOS supported: the view's display link asks for macOS 14.
+  a close asked, the termination signals; a panic in one of AppKit's callbacks ending the run.
+- **For the owner, at its design.** The crates that reach AppKit; the oldest macOS supported, where the
+  view's display link asks for macOS 14; whether a program stays open without a window, as macOS's
+  custom is ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
+- **Read at its design.**
   AppKit's own `run` rather than a loop that takes the events itself, which macOS 27 is reported to
   refuse a resize to ([emacs-mac's 157](https://github.com/jdtsmith/emacs-mac/pull/157)); a display
   link that stops for good once an external display slept, which Zed makes again as the window shows
   ([GPUI's November 2026](https://zed.dev/blog/this-month-in-gpui-2026-11)).
 - **Done when.** In CI on macOS, the example rests, is hovered by the mouse and rests again, draws
   while it is resized, ends when asked to close and on SIGTERM, and draws again after its device and
-  surface are lost; CI is green.
-- **By hand.** macOS 26: the window at rest, dragged and resized while it draws, moved between
-  displays of two scales and two rates.
+  surface are lost; an example of two windows closes one and draws on in the other; a tool in a
+  process of its own finds the example, and attaches once its prompt is clicked; CI is green.
+- **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)):
+  the window at rest, dragged and resized while it draws, moved between displays of two scales and
+  two rates.
 
 ### M6d.7d3 — macOS's keyboard, and a window's life
 
@@ -3228,7 +3236,8 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
   covered whole holding its frames; the wake's notice; when each image showed.
 - **Done when.** In CI on macOS, a name typed in the example's field is found, and a window covered
   whole draws nothing, then draws again; CI is green.
-- **By hand.** macOS 26: the person's layout, dead keys; a sleep, then the wake.
+- **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)):
+  the person's layout, dead keys; a sleep, then the wake.
 
 ### M6d.7d4 — macOS's bar in uwui's layout
 
@@ -3240,7 +3249,8 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
   double click the system's.
 - **Done when.** M6d.7's whole "Done when"; in CI on macOS, the window is moved and closed by its
   bar; CI is green.
-- **By hand.** macOS 26: the bar, full screen, the green button's menu.
+- **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)):
+  the bar, full screen, the green button's menu.
 
 ### M6d.7e — Decorations drawn by uwui, and several windows
 

@@ -5871,6 +5871,24 @@ figure of theirs is kept, the machine being neither calibrated nor at rest.
 
 ## M6d.7d1, uwui tested on macOS
 
-On a throwaway branch, on 2026-12-24, the command of CI's job `macos` on `macos-26`, macOS 26.7.3 on
-a virtual machine of 3 cores: 6 min 18 s without a cache, 1,057 tests passed and 3 left aside, as on
-Linux. The job had waited 10 minutes for a machine; two jobs on `macos-15` found none in 15 minutes.
+How long CI's jobs took for M6d.7d1, on GitHub's hosted runners, on 2026-12-24, on `37ebb40f`: CI's
+run 51566258763.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 11 min 8 s |
+| `check (headless)` | 14 min 11 s |
+| `check (windowed)` | 12 min 52 s |
+| `check (game)` | 11 min 28 s |
+| `check (gles)` | 3 min 30 s |
+| `windows (tests)` | 17 min 32 s |
+| `windows (render)` | 5 min 12 s |
+| `windows (game)` | 10 min 49 s |
+| `windows (host)` | 8 min 25 s |
+| `windows-release` | 17 min 22 s |
+| `macos` | 5 min 15 s |
+
+Every job stays within its limit of 20 minutes. `macos`, on macOS 15.8.3 and without a cache, passed
+1,057 tests and left 3 aside, measures run by hand; the same command on `macos-26`, macOS 26.7.3, on
+a throwaway branch that day, gave the same counts in 6 min 18 s. Both had waited 10 minutes for a
+machine, and four other jobs asked of `macos-15` that day found none in 15 minutes.

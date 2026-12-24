@@ -99,8 +99,8 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # The asset pipeline's cooker only: random IDs for source files (`v4`), and the IDs derived for the
 # assets inside them (`v8`), as UUIDs (ADR-0069).
 uuid = { version = "1.28.0", features = ["v4", "v8"] }
-# Vulkan on Linux, Direct3D 12 on Windows, Metal on macOS, WGSL shaders (ADR-0016). OpenGL and
-# WebGPU are left out; `vulkan` also builds on Windows, where it is not used by default.
+# Vulkan on Linux, Direct3D 12 on Windows, Metal on macOS, WGSL shaders (ADR-0016,
+# ADR-0338). OpenGL and WebGPU are left out; `vulkan` also builds on Windows, where it is not used by default.
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "dx12", "metal", "wgsl"] }
 # Default features, except that client-side decorations (drawn by the application when the
 # compositor does not draw them, as on GNOME) are built without title text: the text renderer

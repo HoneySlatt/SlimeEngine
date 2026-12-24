@@ -195,4 +195,4 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 
 ## Known debt
 
-The open known debt, 253 items, is in [`debt.md`](debt.md).
+The open known debt, 256 items, is in [`debt.md`](debt.md).
