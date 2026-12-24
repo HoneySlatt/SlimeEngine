@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0209](0209-platforms-the-editor-and-agents.md) (its importers and
   Blender's live link placed in stages; Alembic, OpenEXR, BVH and reliefs added; large sources
   kept in versions from Stage 9b) and [0217](0217-worlds-by-density-generated-and-destroyed.md)
-  (maps made in the editor, reliefs and placements imported)
+  (maps made in the editor, reliefs and placements imported); superseded in part by
+  [0347](0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md) (when the skeleton and the face's expressions are decided)
 - Date: 2026-11-11
 
 ## Context

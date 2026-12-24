@@ -14,7 +14,7 @@ You remember no past session: the repository must hold what the next session nee
 
 - Each session: `docs/PLAN.md`'s "Current" and the current milestone.
 - Before a crate: its `README.md`, then `docs/ARCHITECTURE.md` as its first page says.
-- Only to plan, or when a task touches a decision: `docs/ROADMAP.md`, `docs/stage-6d.md`, `docs/adr/`.
+- Only to plan, or when a task touches a decision: `docs/ROADMAP.md`, `docs/stage-*.md`, `docs/adr/`.
 
 ## Scope
 
@@ -121,8 +121,7 @@ Each file: what it holds; when to update.
   afterwards only its status changes.
 - `docs/adr/README.md`: the ADRs' process; its index generated.
 - `docs/PLAN.md`: the current stage's status, the milestone in progress, the checks by hand; every milestone.
-- `docs/stage-6d.md`: Stage 6d's whole plan while in progress; summed up in `docs/history.md` at its end.
-- `docs/stage-6c.md`: Stage 6c's plan while paused; back into `docs/PLAN.md` when it resumes.
+- `docs/stage-*.md`: an open stage's whole plan; summed up in `docs/history.md` at its end.
 - `docs/uwui-needs.md`: what the engine asks of uwui, general needs beyond its own; a need found or met.
 - `docs/compositors.md`: the series' compositors, what each gives; it changes.
 - `docs/debt.md`: open known debt: each item what is missing or wrong, why, where followed; introduced or settled.

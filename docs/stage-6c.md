@@ -1,10 +1,10 @@
-# Stage 6c, paused
+# Stage 6c, the editor: what is left
 
-Stage 6c, the editor, paused on 2026-11-06 once M6c.Q2e was done, for Stage 6d, uwui's stages
-to its 1.0 and Stage 6e, the market measured ([ADR-0190](adr/0190-uwuis-requirements.md),
-[ADR-0194](adr/0194-stage-6d-uwui-leaving-the-engine.md),
-[ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md)). Its plan stays here whole while it is
-paused, and returns to [`PLAN.md`](PLAN.md) when it resumes. The checks by hand that its
+Stage 6c, the editor, paused on 2026-11-06 once M6c.Q2e was done, for Stage 6d
+([ADR-0190](adr/0190-uwuis-requirements.md),
+[ADR-0194](adr/0194-stage-6d-uwui-leaving-the-engine.md)). Its other milestones run beside
+[Stage 7](stage-7.md), each when what it needs is there
+([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)). Its plan stays here whole. The checks by hand that its
 milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner).
 
 ## Where it stood
@@ -16,18 +16,24 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
   M6c.4c, M6c.4d, M6c.5a, M6c.5b, M6c.5c, M6c.5d, M6c.5e, M6c.Q1, M6c.N, M6c.Q2a, M6c.Q2b,
   M6c.Q2c, M6c.Q2d and M6c.Q2e.
 - Checkpoint A: done on Linux; its part in the Windows virtual machine waits for the owner.
-- Next, after the pause: the rest of the [quality milestones](#the-quality-milestones)
+- Left: the rest of the [quality milestones](#the-quality-milestones)
   ([ADR-0175](adr/0175-the-quality-bar.md)),
   [M6c.Q2f](#m6cq2f--the-editor-at-the-displays-rate), M6c.Q3 and M6c.Q4;
-  then [M6c.5f](#m6c5f--the-inspector), the inspector.
-- Then: M6c.6, M6c.7, Checkpoint B, M6c.8, M6c.Q5, the stage's audit, and M6c.9.
-- Stage 6c paused: M6c.Q2f, M6c.Q3, M6c.Q4, M6c.5f and the rest resume after Stage 6e, the editor
-  moved onto uwui's 1.0 ([ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md)).
-- By then *Hunna Wood* has left this repository, at Stage 6e's first milestone: `games/open-world`
+  [M6c.5f](#m6c5f--the-inspector), the inspector; M6c.6a, M6c.6b, M6c.7, Checkpoint B, M6c.8,
+  M6c.Q5, the stage's audit, and M6c.9. Those that draw panels keep this order.
+- What each milestone left waits for ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)):
+  - M6c.6a is one of [Stage 7's foundations](stage-7.md#the-order), and may begin now, its changes to
+    `slime-editor` agreed with Track A first;
+  - M6c.Q3 and M6c.Q4 draw no new panel, and run beside Stage 7's systems;
+  - M6c.5f, M6c.6b, M6c.7 and M6c.8 draw panels: they wait for uwui's stage that delivers the
+    element's contract, focus driven by gamepads and drawing in the host's pass, and for the editor
+    ported to it;
+  - M6c.Q2f says at its start whether it waits for that port too.
+- After uwui's move *Hunna Wood* leaves this repository, at Stage 6e's first milestone; then `games/open-world`
   is the realistic test game, and its zone, the present one without *Hunna Wood*'s identity, is the
   one that the editor works on ([ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md)). The
   milestones done below name *Hunna Wood* as it was then.
-- Added on 2026-11-07, for when it resumes: each step carries its author and time, and M6c.Q4 keeps
+- Added on 2026-11-07: each step carries its author and time, and M6c.Q4 keeps
   the editor's work through any crash ([ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md)).
 - Cuts made at a milestone's start, a part cut again at its own start where needed: M6c.1 into 1a
   and 1b; M6c.2 into 2a to 2c; M6c.3 into 3a to 3c; M6c.4 into 4a to 4d; M6c.5 into 5a to 5f;
@@ -35,10 +41,10 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
   ([ADR-0185](adr/0185-rest-checked-in-ci.md)); M6c.Q2b into Q2b and Q2d, the first measures after
   Q2c ([ADR-0186](adr/0186-counters-and-ratios-in-ci.md)); M6c.Q2d into Q2d and Q2e, time apart
   from resources ([ADR-0189](adr/0189-first-measures-of-time.md)).
-- Added on 2026-11-06: M6c.Q2f, the editor at the display's rate, after the pause; its rule is
+- Added on 2026-11-06: M6c.Q2f, the editor at the display's rate; its rule is
   designed with uwui's desktop host, at Stage 6d
   ([ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md)).
-- M6c.6 is expected to be cut in two, M6c.6a and M6c.6b.
+- M6c.6 is cut in two, M6c.6a and M6c.6b.
 
 ## Status
 
@@ -70,7 +76,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 | [M6c.Q2c — A hidden game at rest](#m6cq2c--a-hidden-game-at-rest) | Done 2026-11-05, [ADR-0187](adr/0187-a-hidden-window-at-rest.md), CI green on `5002bf1`; by hand on Linux done, the Windows virtual machine waiting for the owner |
 | [M6c.Q2d — First measures of time](#m6cq2d--first-measures-of-time) | Done 2026-11-06, [ADR-0189](adr/0189-first-measures-of-time.md), [ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md), [ADR-0192](adr/0192-the-budget-of-a-cold-start.md), CI green on `649467c` |
 | [M6c.Q2e — First measures of resources](#m6cq2e--first-measures-of-resources) | Done 2026-11-06, [ADR-0193](adr/0193-first-measures-of-resources.md), CI green on `5d9ee34` |
-| [M6c.Q2f — The editor at the display's rate](#m6cq2f--the-editor-at-the-displays-rate) | Planned, after the pause |
+| [M6c.Q2f — The editor at the display's rate](#m6cq2f--the-editor-at-the-displays-rate) | Planned |
 | [M6c.Q3 — The hierarchy's search over frames](#m6cq3--the-hierarchys-search-over-frames) | Planned |
 | [M6c.Q4 — Fuzzing and crash reports](#m6cq4--fuzzing-and-crash-reports) | Planned |
 | [M6c.5f — The inspector](#m6c5f--the-inspector) | Planned |
@@ -244,12 +250,12 @@ stage's audit before M6c.9. Their figures live in the
 
 ### M6c.Q2f — The editor at the display's rate
 
-After Stage 6c's pause, once uwui's desktop host follows the rule
+Once uwui's desktop host follows the rule
 ([ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md)).
 
 - **Goal.** The editor's input to present stays within one frame of 4.17 ms in motion, on a display
   at 240 Hz, and no image is drawn that the display does not show.
-- **Crates.** Those that run the editor's frames when Stage 6c resumes, the editor moved onto uwui
+- **Crates.** Those that run the editor's frames when the milestone starts, the editor moved onto uwui
   ([ADR-0190](adr/0190-uwuis-requirements.md)).
 - **Delivers.** The rule that the ADR of uwui's desktop host decides at Stage 6d, which amends
   [ADR-0021](adr/0021-frame-pacing.md), applied to the editor: its frames at the display's rate, on
@@ -333,7 +339,7 @@ After Stage 6c's pause, once uwui's desktop host follows the rule
 - **Crates.** `slime-world`, `slime-serialize`, `slime-reflect`, `slime-cook`, `slime-devui`,
   `slime-editor`; `.gitattributes`; the examples' yard and `games/open-world`'s zone.
 - **Delivers.** As [ADR-0112](adr/0112-levels-saves-and-worlds-for-open-worlds.md) decides too, in
-  two parts, each likely a milestone; the first part's ADR amends
+  two parts, each a milestone; the first part's ADR amends
   [ADR-0091](adr/0091-scene-documents-and-placements.md) for the layout.
   - *M6c.6a, levels of several files.* It starts with two unproven risks: writing several files
     whole or not at all, beside `World::carry` and saves per scene, and opening leniently by
@@ -344,15 +350,16 @@ After Stage 6c's pause, once uwui's desktop host follows the rule
     those named, all or none. A level holding a component or a field that the program does not
     know opens, its text written back byte for byte. A check before writing that the placements of
     a changed prefab still spawn. Prefabs changed on disk followed; a prefab opened in context. The
-    yard and the zone written in the new layout.
+    yard and the zone, *Hunna Wood*'s until `games/open-world` takes it, written in the new layout.
   - *M6c.6b, links.* `EntityRef`, and its picker in the inspector: an eyedropper in the viewport, a
     drag from the hierarchy, and a search over the parts loaded or not; a prefab made of a
     selection; Apply to prefab.
-- **Done when.** `slime-world`'s round trips on fixtures of the new layout; tests of the core's
-  steps across files; a failure injected between two renames leaves the files as they were, or
-  names those written; one edit changes one hunk of a file; a level with an unknown component
+- **Done when, M6c.6a.** `slime-world`'s round trips on fixtures of the new layout; tests of the
+  core's steps across files; a failure injected between two renames leaves the files as they were,
+  or names those written; one edit changes one hunk of a file; a level with an unknown component
   opened, changed and written back with that component's text unchanged; an agent splits the yard
-  into parts and links an entity across two; Play's time to control measured again in a debug
+  into parts; CI is green.
+- **Done when, M6c.6b.** An agent links an entity across two parts of the yard; Play's time to control measured again in a debug
   build on a level of 100 000 entities in parts, to say whether the editor's writing or the game's
   spawning needs work, as the owner chose on 2026-10-29; CI is green.
 - **How to test.** `cargo test -p slime-world -p slime-serialize -p slime-editor`; the MCP server's

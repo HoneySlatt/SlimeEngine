@@ -248,16 +248,14 @@ in git.
   [M6d.7d1](#m6d7d1--uwui-tested-on-macos-its-channel-there), that day; then
   [M6d.7d2](#m6d7d2--macoss-window-frames-and-pointer).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
-  [`stage-6c.md`](stage-6c.md). It resumes after Stage 6e, the editor moved onto uwui's 1.0
-  ([ADR-0190](adr/0190-uwuis-requirements.md),
-  [ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md)).
+  [`stage-6c.md`](stage-6c.md), with what each milestone left waits for
+  ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
+- Beside this stage: [Stage 7](stage-7.md)'s design, trial and foundations, on Track D.
 - After Stage 6d: uwui's stages, in its repository, to its 1.0
-  ([`ROADMAP.md`](ROADMAP.md#uwuis-stages)); then Stage 6e, the market measured, which moves
-  *Hunna Wood* out for `games/open-world` and builds the tools that measure the engine against its
-  rivals ([ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md),
-  [`ROADMAP.md`](ROADMAP.md#stage-6e--the-market-measured)); then the rest of Stage 6c; then
-  Stage 7, runtime systems, to be released as 0.8
-  ([`ROADMAP.md`](ROADMAP.md#stage-7--runtime-systems--08)).
+  ([`ROADMAP.md`](ROADMAP.md#uwuis-stages)); beside them, *Hunna Wood* moved out for
+  `games/open-world`, the first milestone of Stage 6e
+  ([`ROADMAP.md`](ROADMAP.md#stage-6e--the-market-measured)), then Stage 7's systems and the rest
+  of Stage 6c ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
 
 ## Stage 6d — uwui leaves the engine
 
@@ -285,7 +283,7 @@ Figures of the programs that leave other frameworks belong to uwui: they go to i
 Out of scope: what uwui's first stage builds after the move, the trials, touch, fonts given as
 bytes, the authoring API built, drawing, images, motion, components and the four ports
 ([uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages)); the editor moved onto uwui's components,
-at Stage 6c's resumption.
+by the engine's ports.
 
 Open risks:
 
@@ -5153,6 +5151,8 @@ change what left goes back to the owner first.
 ### M6d.10a — What the move needs
 
 - **Goal.** uwui's repository is ready to receive its code. Builds nothing.
+- **When.** After [M7.2](stage-7.md#m72--the-simulations-host-apart) if that one is about to be merged; it never
+  waits for it.
 - **Delivers.** Put to the owner, then recorded: how uwui's ADRs are numbered; the moved crates'
   names, each then kept on crates.io by a version 0.0.0 at the owner's go
   ([ADR-0290](adr/0290-uwuis-crate-names-kept-on-crates-io-once-m6d10-names-them.md)), and those of
@@ -5184,8 +5184,8 @@ In uwui's repository, after M6d.11 and before M6d.12, its ADRs written there.
   ([ADR-0283](adr/0283-uwuis-widgets-and-a-programs-on-one-public-path.md)); the milestone that
   versions agents' families by major and minor
   ([ADR-0278](adr/0278-families-versioned-by-major-and-minor-tools-speaking-several-majors.md)); the
-  engine's ports among uwui's stages, and whether Stage 7's design session and its trial run
-  during them ([ADR-0301](adr/0301-the-engine-ported-at-the-end-of-each-of-uwuis-stages-its-wait-weighed-again-at-m6d10b.md)); what
+  engine's ports at the ends of uwui's stages, and which of them delivers what the engine's panels
+  and games' interfaces wait for ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)); what
   stands for the engine in uwui, its benchmarks and a menu driven by a gamepad; the measure that
   confirms games' interfaces on uwui's core with a layer of the engine's, or gives them a framework
   of their own if it fails ([ADR-0209](adr/0209-platforms-the-editor-and-agents.md)), as the
