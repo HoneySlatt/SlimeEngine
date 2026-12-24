@@ -191,6 +191,9 @@ fn main() -> Result<(), GfxError> {
   under the engine's lock, marks drawn the targets lent to be drawn into, and asks whether the
   device is still valid: a loss is `GfxError::DeviceLost`, then memory that ran out
   `GfxError::OutOfMemory`, and any other error of wgpu a panic with its message.
+- `Surface::has_room` tells, without blocking, whether the GPU keeps up, so that a frame may start:
+  one image at most is left for it to finish (ADR-0344). `Surface::close` ends the surface and the
+  device without waiting for a GPU that is behind.
 - `Surface::acquire` gives the `SurfaceFrame` to draw a window's next image into, and
   `SurfaceFrame::present` shows it, as its `PresentMode` says (ADR-0021). The surface releases the
   last image when it is dropped or restored, so that an image that a panic or a lost device left

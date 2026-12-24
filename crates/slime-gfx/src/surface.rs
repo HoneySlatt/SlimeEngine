@@ -1,13 +1,14 @@
 //! Drawing into a window: its surface, and the image of each frame.
 
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::time::{Duration, Instant};
 
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::error::GfxError;
-use crate::gpu::{Gpu, Loss, Lost, within_error_scopes};
+use crate::gpu::{Gpu, Loss, Lost, still_valid, within_error_scopes};
 use crate::render_target::{RenderTarget, TextureFormat};
 
 /// What a window must provide to be drawn into: the `raw-window-handle` traits, and being usable
@@ -37,6 +38,11 @@ pub enum PresentMode {
 /// image acquired in between, gives it up: a surface lost again at once every time will not come
 /// back.
 const MAX_LOSSES_IN_A_ROW: u32 = 3;
+
+/// The most images presented that the GPU may still have to finish as another frame starts: one
+/// that it draws, and one ready behind it, so that it never waits for the processor
+/// (`docs/adr/0344-images-that-never-queue-up.md`).
+const MOST_UNFINISHED: usize = 2;
 
 /// The usage of a window's images: the GPU draws into them, and they cannot be sampled
 /// (ADR-0033); a test of `bind_group.rs` relies on this very value. Where the window lets them be
@@ -95,6 +101,8 @@ pub struct Surface {
     lost: Option<String>,
     /// Whether the [`SurfaceFrame`] of the last image acquired still exists.
     frame_outstanding: Arc<AtomicBool>,
+    /// How many images presented the GPU has not finished drawing, as wgpu last told.
+    unfinished: Arc<AtomicUsize>,
     /// The texture of the last image acquired, which [`Surface::release_image`] destroys before
     /// the window's swap chain is configured again or goes.
     image: Option<wgpu::Texture>,
@@ -240,7 +248,7 @@ impl Surface {
             width: 0,
             height: 0,
             present_mode: chosen_mode,
-            desired_maximum_frame_latency: 2,
+            desired_maximum_frame_latency: MOST_UNFINISHED as u32,
             alpha_mode: wgpu::CompositeAlphaMode::Auto,
             view_formats: format
                 .without_srgb()
@@ -266,6 +274,7 @@ impl Surface {
             losses_in_a_row: 0,
             lost: None,
             frame_outstanding: Arc::new(AtomicBool::new(false)),
+            unfinished: Arc::new(AtomicUsize::new(0)),
             image: None,
         };
         surface.resize(width, height);
@@ -313,6 +322,53 @@ impl Surface {
         }
     }
 
+    /// Whether the GPU keeps up, so that a frame may start: at most one of the images presented is
+    /// still to be finished. Otherwise a new image would wait behind the others, and show what the
+    /// person did that much later: ask again a little later, the window's events handled meanwhile,
+    /// rather than call [`acquire`](Self::acquire), which does not hold this bound. On Direct3D 12,
+    /// wgpu waits one second for the window's images, then gives one whether or not the GPU keeps
+    /// up, so images longer than that to draw would queue up without end
+    /// (`docs/adr/0344-images-that-never-queue-up.md`).
+    ///
+    /// Once the window was resized, it keeps up only when it has finished every image: the surface is
+    /// configured again before the next, which waits for that.
+    ///
+    /// It never blocks. While the answer is no, each call submits an empty piece of work, by which
+    /// wgpu learns what the GPU has finished. Once the device is lost, the answer is yes: the frame
+    /// then finds the loss.
+    pub fn has_room(&self) -> bool {
+        self.finished_down_to(if self.stale { 0 } else { MOST_UNFINISHED - 1 })
+    }
+
+    /// Whether the GPU has at most `left` of the images presented to finish, or the device is lost.
+    fn finished_down_to(&self, left: usize) -> bool {
+        let finished = || self.unfinished.load(Ordering::Acquire) <= left;
+        if finished() || self.device_loss.get().is_some() {
+            return true;
+        }
+        self.queue.submit([]);
+        // A device lost before wgpu told it never finishes its work.
+        finished() || !still_valid(&self.device)
+    }
+
+    /// Lets the surface and its device, `gpu`, go as the program ends, waiting for the GPU for
+    /// `patience` at most. Dropping them waits until the GPU has finished every image presented,
+    /// however long it takes. Past `patience`, neither is ever dropped, nor what they hold, the
+    /// window among it, and the log says so: the system takes them back as the process ends.
+    /// Applications built on `slime-app` do not call it: the engine does.
+    pub fn close(self, gpu: Gpu, patience: Duration) {
+        let end = Instant::now() + patience;
+        while !self.finished_down_to(0) {
+            if Instant::now() >= end {
+                tracing::info!("the GPU is behind: the program ends without waiting for it");
+                // A reference left to the device keeps wgpu from waiting as the others drop.
+                std::mem::forget((self, gpu));
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     /// The image to draw the next frame into, or `None` when the window cannot show a new image
     /// now; the frame is then not drawn, and the next call tries again. `label` names the image's
     /// target in error messages and, in GPU capture tools, the render passes drawn into the image
@@ -336,7 +392,9 @@ impl Surface {
     /// next submission, so the writes of frames that get no image, for as long as the window is
     /// minimized for example, would otherwise pile up.
     ///
-    /// It can block until an image is free. With [`PresentMode::Fifo`], it does in step with the
+    /// It can block: after a resize, until the GPU has finished every image presented; and until an
+    /// image is free, for up to one second, which asking [`has_room`](Self::has_room) first avoids
+    /// but for the display's own pace. With [`PresentMode::Fifo`], it does in step with the
     /// display; with [`PresentMode::Mailbox`], it was measured not to (on niri with RADV, and in a
     /// headless Weston with lavapipe). On Direct3D 12, wgpu reports no timeout: it waits up to one
     /// second, then returns the image anyway, and the frame is drawn late rather than skipped,
@@ -432,6 +490,7 @@ impl Surface {
             texture,
             target,
             queue: self.queue.clone(),
+            unfinished: Arc::clone(&self.unfinished),
             _outstanding: Outstanding(Arc::clone(&self.frame_outstanding)),
         })
     }
@@ -609,6 +668,8 @@ pub struct SurfaceFrame {
     texture: wgpu::SurfaceTexture,
     target: RenderTarget,
     queue: wgpu::Queue,
+    /// The surface's count of the images that the GPU has not finished.
+    unfinished: Arc<AtomicUsize>,
     /// Tells the surface that the frame is gone, when it is presented or dropped.
     _outstanding: Outstanding,
 }
@@ -651,6 +712,11 @@ impl SurfaceFrame {
             self.queue.submit([]);
         }
         self.queue.present(self.texture);
+        // Counted until the GPU has finished all that was submitted so far, this image's work last.
+        self.unfinished.fetch_add(1, Ordering::AcqRel);
+        self.queue.on_submitted_work_done(move || {
+            self.unfinished.fetch_sub(1, Ordering::AcqRel);
+        });
     }
 }
 
