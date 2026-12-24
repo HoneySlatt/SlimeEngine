@@ -24,7 +24,9 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.9a3a2d; next, [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
-    [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows).
+    [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows); after Track A's M6d.9a3a2d,
+    [F1](stage-6d.md#f1--images-that-never-queue-up), then what is left of
+    [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines).
   - Track C, macOS, likewise: done to M6d.7d1; next, [M6d.7d2](stage-6d.md#m6d7d2--macoss-window-frames-and-pointer).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
@@ -48,6 +50,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.9a3b — Rights and previews](stage-6d.md#m6d9a3b--rights-and-previews-before-applying) | Planned |
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
+| [F1 — Images that never queue up](stage-6d.md#f1--images-that-never-queue-up) | Planned |
+| [H1 — Windows' checks by hand, on hosted machines](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) | First part done |
 | [E1 — The element's contract](stage-6d.md#e1--the-elements-contract) | Planned |
 | [M6d.10a — What the move needs](stage-6d.md#m6d10a--what-the-move-needs) | Planned |
 | [D1 — The decisions consolidated](stage-6d.md#d1--the-decisions-consolidated) | Planned |
@@ -89,52 +93,44 @@ made leaves the list, its result in its milestone, then in [`history.md`](histor
 runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, a check naming
 *Hunna Wood* runs on `games/open-world` ([ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md)).
 
+No virtual machine for Windows (the owner, 2026-12-24): hosted machines make its checks,
+[H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) saying which are made and which
+are left. Where a line below or a card names the Windows virtual machine, H1 answers it. The owner
+keeps what they cannot tell.
+
+- **A Windows PC with a graphics card, where there is one** (H1): speed and a real driver, sixteen
+  passes to a submission included; the raw motion and the cursor held; displays of two scales and
+  rates; Windows 11 itself; Narrator's voice; a sleep and a hibernation; a touch screen and a pen.
+
 - **The very modest laptop** (M6d.0c): its inventory, given on 2026-11-06 from `lshw -short` and
   `inxi -CGmSz`, lacks its display's size and rate, its storage and its Vulkan driver, which
   `nix-shell -p inxi pciutils vulkan-tools --run "inxi -GDz; vulkaninfo --summary"` and
   `niri msg outputs` give; then its measures.
 - **The music player's Android prototype** (M6d.0c): written in Compose and measured on the Pixel.
-- **Checkpoint A, in the Windows virtual machine** (M6c.1a): the editor's window; flying through
-  the zone, selecting, rearranging it and playing it; the raw motion, the cursor held, the game's
-  child process and the system's firewall, the dialogs.
 - **The system's dialog, the cursor held and the raw motion** (M6c.1b): on the owner's Linux
-  desktop and in the Windows virtual machine; the cursor and the motion also on X11 through
-  XWayland.
+  desktop; the cursor and the motion also on X11 through XWayland.
 - **Flying and orbiting in the zone** (M6c.2a): on the owner's Linux desktop and through XWayland.
-- **Sixteen passes to a submission** (M6c.2a): on Direct3D 12, in the Windows virtual machine.
 - **Picking in the zone** (M6c.2b): on the owner's Linux desktop and X11 through XWayland; Alt and a click
-  with a mouse of a fine resolution, which must not read it as an orbit; the outline on Direct3D
-  12, in the Windows virtual machine.
-- **Two viewports and Blender's way** (M6c.2c): on Linux and in the Windows virtual machine.
-- **The handles** (M6c.3a): their feel, their hit areas and the snapping, in the yard and the zone,
-  and in the Windows virtual machine; Escape during a drag, which tests reach through the model,
-  not through a key of the window.
+  with a mouse of a fine resolution, which must not read it as an orbit.
+- **Two viewports and Blender's way** (M6c.2c): on Linux.
+- **The handles** (M6c.3a): their feel, their hit areas and the snapping, in the yard and the zone.
 - **Creating and arranging** (M6c.3b): creating, duplicating, copying between the yard and the
-  zone, grouping and nudging, on Linux and in the Windows virtual machine.
+  zone, grouping and nudging, on Linux.
 - **Placing prefabs and the history panel** (M6c.3c), with agents' names: in the yard and the zone,
   and in the Windows virtual machine.
 - **Play, and edits while playing** (M6c.4a, M6c.4b): Play, Pause, Step and Stop with *Hunna
-  Wood* and the yard, on Linux and in the Windows virtual machine.
+  Wood* and the yard, on Linux.
 - **Building the game again** (M6c.4c): a change of *Hunna Wood*'s rules built and started again,
-  on Linux and in the Windows virtual machine; there, a build while the game runs, which Windows
-  may refuse, and no console window opening.
+  on Linux.
 - **The hierarchy** (M6c.5a): on the zone; read by Orca on Linux and by Narrator in the Windows
   virtual machine.
-- **Reparenting by drags** (M6c.5b): on the zone, and in the Windows virtual machine.
-- **Hiding and locking** (M6c.5c): parts of the zone, and in the Windows virtual machine; a drop
+- **Reparenting by drags** (M6c.5b): on the zone.
+- **Hiding and locking** (M6c.5c): parts of the zone; a drop
   onto what is hidden or locked, end to end, which tests check through the casts alone.
-- **The regions of tabs** (M6c.5d): resized and rearranged, on Linux and in the Windows virtual
-  machine.
+- **The regions of tabs** (M6c.5d): resized and rearranged, on Linux.
 - **Layouts kept, floating and closed panels** (M6c.5e): a layout kept across starts, a panel
   floated, moved and sized by its bar and its corner, closed and opened again where it was, on
-  Linux and in the Windows virtual machine.
-- **A hidden game at rest** (M6c.Q2c): *Hunna Wood* minimized in the Windows virtual machine,
-  drawing nothing, never waking, drawing again once shown.
-- **G20, in the Windows virtual machine.** A source asset whose `.meta` differs from its own name
-  by case only, cooked twice: whether its ID changes, and whether `slime-cook watch`
-  cooks it again without end (see [Left by the audit of 0.4](debt.md#left-by-the-audit-of-04)).
-- **The build for shipping on Windows** (C1): `cargo build --profile shipping -p hunnawood
-  --no-default-features` in the Windows virtual machine, then the game run.
+  Linux.
 - **Shortcuts on macOS** (M6d.3c1): the editor's menus and sheet of shortcuts in the macOS virtual
   machine, `⇧⌘Z` and Apple's symbols; ⌘C, ⌘V and ⌘Z, Option and the arrows, and Option typing a
   character, in a field; Blender's `Alt+A`, whose logical key Option changes; Option alone, which
@@ -142,9 +138,6 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 - **Layouts migrated** (M6d.3c2): the editor's layout as kept before 0.7, on Linux and in the
   Windows virtual machine, shown as it was at the first start of an editor of 0.7, then kept in
   `<program's name>.layout.kdl`; an editor before 0.7 started after it, which keeps its own.
-- **The interface after a lost device, on Direct3D 12** (M6d.4b1a, M6d.4b1b): in the Windows
-  virtual machine, *Hunna Wood*'s button that loses the device, its dev overlay open: the loss
-  reported through `slime-gfx`'s door, the overlay drawn again on the new device.
 - **Input methods as the host's outputs** (M6d.5c1): on the owner's Linux desktop with an input
   method of Japanese or Chinese, and in the Windows virtual machine with Microsoft's: a
   composition in a field of the editor, its window beside the moving caret; the focus moved to
@@ -159,8 +152,6 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 - **Play by events** (M6d.9a1b2): `play.zone` on the owner's desktop, its time to control now from
   the first `play/time` whose `held` is false; in the Windows virtual machine, Play's toolbar
   following a pause made from the dev overlay, and Stop, the game's end seen at once.
-- **A screen reader's request on its window** (M6d.5d1): Narrator in the Windows virtual machine
-  pressing a button and setting a field of the `interface` example.
 - **A covered window at rest** (M6d.5c3b): *Hunna Wood* paused, its dev overlay open, the pointer
   leaving its window as another covers it, in the Windows virtual machine, the macOS one and on
   bare X11 (M6d.5e1): no frame asked while covered, drawn again once shown.
@@ -196,4 +187,4 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 
 ## Known debt
 
-The open known debt, 257 items, is in [`debt.md`](debt.md).
+The open known debt, 258 items, is in [`debt.md`](debt.md).

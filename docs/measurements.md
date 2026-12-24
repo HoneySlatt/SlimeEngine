@@ -5917,5 +5917,6 @@ the code that its closing review read: CI's runs 51564003351 and 51564003367, th
 | `compositors (x11)` | 19 min 2 s |
 
 Every job stays within its limit of 20 minutes, `compositors (x11)` the closest, which this
-milestone does not touch. In `windows (host)`, the 21 tests of the desktop took 293 s, then the two
-of touch, the pen's among them, 19 s.
+milestone does not touch: it took 23 min 19 s, and `compositors (yuna)` 20 min 5 s, on
+`5c86a27d`, whose runs shared the runners with others. In `windows (host)`, the 21 tests of the desktop took
+293 s, then the two of touch, the pen's among them, 19 s.

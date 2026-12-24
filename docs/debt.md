@@ -181,7 +181,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Not checked on Windows: whether the driver's wait for a vertical blank blocks or returns while the display is off, which ADR-0317 assumes it returns, so that a display's signal's thread ends within a period as the run ends or its display goes; and the resolution of `GetMessageTime`, which the mouse's times are anchored from: the system's tick, 15.6 ms by default, would give them in steps.
   The layer turns the host from Win32's loops of a move or a resize, which `WM_ENTERSIZEMOVE` starts. Windows' own wait after a press on the window's title, before its move begins, takes no message of the layer's: its frames and a termination signal wait for the move to begin, about half a second by winit's account. Windows' loops while a button of the title (close, minimize, maximize) or the right button on the title is held take none either: they wait for the button's release. Since M6d.7e1b, every window of the program waits so, not the pressed one alone. Not seen on Windows; checked by hand ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)); turning the host from those loops would track them in the layer.
   CI's runner has one display at 96 dots an inch, no window manager's frame of another scale and no GPU: a scale changed, two displays, a drag of the window's bar and a real driver's vertical blank run by hand alone.
-  Followed by M6d.7c3b and the owner's checks by hand in the Windows virtual machine ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
+  Followed by M6d.7c3b and the owner's [checks by hand](PLAN.md#checks-by-hand-waiting-for-the-owner) on a Windows PC.
 - **uwui's desktop host's notice of a resume on Linux is tested through a clock set, not a suspend** ([ADR-0315](adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md)).
   The kernel cancels the layer's timer on `CLOCK_REALTIME` as the system resumes or its clock is set: CI's headless job sets its runner's clock through `sudo`, and no test suspends a machine, so the kernel's call at a resume, `timerfd_resume`, is checked by hand alone.
   A suspend to idle whose timekeeping keeps running, as without a driver of the processor's idle states, is not told: the kernel measures no sleep.
@@ -268,7 +268,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A program run on demand, as the editor (`AppConfig::on_demand`), draws only when woken.
   On Wayland, a hidden window draws when the compositor sends it a frame callback: never in Weston, once a second in niri ([ADR-0187](adr/0187-a-hidden-window-at-rest.md)).
   On X11 and macOS, a window covered whole holds its frames once the system says so ([ADR-0264](adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)); under a compositing manager, Xwayland included, the X server reports every window visible, and the window keeps drawing. Windows tells no covered window through winit, and DXGI's `DXGI_STATUS_OCCLUDED` never comes under the flip model that wgpu uses; uwui's desktop host holds a hidden window's frames since M6d.7c3a ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)) and a covered one's since M6d.7c4 ([ADR-0322](adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)), which CI checks; the engine's host, on winit, does not.
-  On Windows, a minimized window, of size zero, draws nothing and wakes not at all (ADR-0187); not checked in the virtual machine yet.
+  On Windows, a minimized window, of size zero, draws nothing and wakes not at all (ADR-0187): seen once on a hosted machine, on 2026-12-24 ([H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines)), once the frames already submitted were drawn; no test keeps it.
+- **On a GPU slower than the frames asked of it, images queue up** ([issue 38](https://github.com/HoneySlatt/SlimeEngine/issues/38)).
+  Seen on Windows with Direct3D 12 on WARP, on 2026-12-24: the editor's image ten seconds and more behind the person's actions, a minimized example drawing for 17 s what it had submitted, and a game that Play stops ended by the editor as if it had failed. The surface's bound of two frames does not hold it. Not checked on a modest GPU. Followed by [F1](stage-6d.md#f1--images-that-never-queue-up).
 - **A window that holds its frames** ([ADR-0187](adr/0187-a-hidden-window-at-rest.md), [ADR-0264](adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)), hidden on Wayland, minimized on Windows, covered on X11 and macOS, or while its surface is given up, runs a frame only for what asks from outside.
   A run with a frame limit (`--frames`) does not reach it while hidden.
   A game that must go on while hidden, a server's or a multiplayer game's, cannot.
@@ -651,7 +653,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   On the owner's RX 6900 XT (RADV), the memory that the CPU can map is a 256 MiB window, which the desktop's programs filled whole.
   There, a whole bloomed frame in one submission cost the CPU least, without the occasional stall in the kernel that ADR-0041 measured at M3b.8 and kept four passes against ([`docs/measurements.md`](measurements.md)).
   The owner chose sixteen on 2026-10-28.
-  Other GPUs are not measured; Direct3D 12 waits for a [check by hand](PLAN.md#checks-by-hand-waiting-for-the-owner) in the Windows virtual machine.
+  Other GPUs are not measured; Direct3D 12 waits for a [check by hand](PLAN.md#checks-by-hand-waiting-for-the-owner) on a Windows PC with a graphics card.
   A stall that came back would show as spikes in `render.instances.10k`'s 90th percentile.
 - **The render graph trusts what a pass says it samples from imported targets** (ADR-0041).
   The groups that sample transient targets are built from the declarations, but the scene pass's group holding the shadow atlases is built by the renderer.
@@ -817,7 +819,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A new build that builds but does not start, or crashes as it starts, ends Play, and the run's save goes with Play's directory.
   Cargo stopped during a build leaves its compilers to finish the crate under way.
   A process that cargo started and that holds its output open after cargo ends delays the build's end until it lets go of it.
-  On Windows, that the copy that runs leaves the build free to replace the program, and that cargo and the game open no console window, wait for a [check by hand](PLAN.md#checks-by-hand-waiting-for-the-owner).
+  On Windows, the copy that runs left the build free to replace the program, and no console window opened, on a hosted machine on 2026-12-24 ([H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines)); no test keeps it.
 - **Play's time to control** ([`docs/measurements.md`](measurements.md), M6c.4d).
   A level of 100 000 entities gives control far over ADR-0110's budget in a debug build: the editor writes the level, and the game reads and spawns it, without optimizations.
   Such a level fits one scene file only with entities that hold little (`slime_serialize::MAX_VALUES`), which levels of several files, M6c.6, are to settle.
@@ -828,7 +830,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   `cargo build --workspace`, a game with its editor, and the examples with the tests each resolve a set of features of their own: the first build of one after another compiles the engine again, once.
   Followed by cargo's `resolver.feature-unification`, [rust-lang/cargo#14774](https://github.com/rust-lang/cargo/issues/14774), once it is stable.
   A game's Rust code reloaded hot, its state kept, does not exist yet: Stage 8.
-  The profile for shipping is built on Linux only, neither by CI nor by hand on Windows yet: a [check by hand](PLAN.md#checks-by-hand-waiting-for-the-owner).
+  CI builds the profile for shipping on Linux only; it built and drew the zone on a hosted Windows on 2026-12-24.
   Unreal's, Unity's and Godot's compiling is not measured: Stage 6e.
 - **Editing while playing** ([ADR-0165](adr/0165-editing-while-playing.md)).
   An undone deletion does not reach the game, which plays on without what it restored until Play starts it again.
@@ -894,7 +896,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   How the jobs grew and were split: [`history.md`](history.md#ci-and-its-limit-of-20-minutes).
 - **The quality bar's budgets are checked by hand, or not measured yet** ([ADR-0175](adr/0175-the-quality-bar.md)).
   CI keeps the benchmarks' counters and the ratio of the editor's interface ([ADR-0186](adr/0186-counters-and-ratios-in-ci.md)), on Linux only; every time is measured by hand.
-  A game hidden is checked at rest in a headless Yuna in CI, minimized ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)), and was on the owner's compositor by hand; minimized on Windows, not checked yet ([ADR-0187](adr/0187-a-hidden-window-at-rest.md)).
+  A game hidden is checked at rest in a headless Yuna in CI, minimized ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)), and was on the owner's compositor by hand; minimized on Windows, seen once on a hosted machine ([ADR-0187](adr/0187-a-hidden-window-at-rest.md)).
   Starts and input to present are measured on the owner's machine only, their times absolute, in a headless Yuna and a headless sway: a person's path through the desktop's compositor and display is not measured ([ADR-0189](adr/0189-first-measures-of-time.md)).
   The editor's start passes its budget, its steps run one after the other: the GPU opened, the system's fonts read, the renderer's pipelines made ([`measurements.md`](measurements.md#m6cq2d-ryzen-7-5800x-and-rx-6900-xt)).
   The zone opened in the editor passes its budget too ([ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md)).
@@ -1151,9 +1153,9 @@ The audit did not cover NVIDIA and Intel GPUs, X11, a game outside the workspace
   A mesh of an asset cache's request fails alone ([ADR-0128](adr/0128-asset-requests.md)), and is not asked for again until the cooked data changes, even after a passing error such as GPU memory running out.
   A scene's load still fails whole.
   Trying a passing error again is to decide with the editor's asset browser.
-- **On Windows, a `.meta` whose name differs from its source's by case only takes a new ID at every cook** (G20, medium; M6c.7), and `slime-cook watch` cooks again without end.
+- **On Windows, a `.meta` whose name differs from its source's by case only loses its ID** (G20, medium; M6c.7): the next cook writes a new one, and what refers to the asset is refused.
   The scan matches the two files by the file system's rule, which ignores case on NTFS, then looks the ID up by the exact path.
-  Not run on Windows by the audit: it waits in the [list of checks by hand](PLAN.md#checks-by-hand-waiting-for-the-owner).
+  On a hosted machine on 2026-12-24, one cook changed the ID, `scene.glb`'s; the cooks after it kept the new one, and `slime-cook watch` rested, where the audit expected a new ID at each.
 - **Importing a glTF file takes time quadratic in its named meshes** (G23, medium; M6c.7): 38 to 57 s for 80 000 meshes, as each name is counted against the whole list.
 - **The world's storage keeps 4 MB per component type and per million slots, and gives nothing back after destruction** (G28, medium; Stage 10a).
   Each type keeps an index of 4 bytes per slot up to the highest slot that held it.
