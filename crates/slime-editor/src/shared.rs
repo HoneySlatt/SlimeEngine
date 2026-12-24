@@ -8,9 +8,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use slime_assets::{AssetId, CookedAssets};
+use slime_channel::Author;
 use slime_world::{Command, PersistentId};
 
 use crate::eyes::Eyes;
+use crate::history::HistoryStep;
 use crate::program::Lighting;
 
 /// The value that the core and the window share, on the thread that runs both.
@@ -37,10 +39,9 @@ pub(crate) struct State {
     /// How many levels were opened in place of the first, each in a world of its own, which the
     /// window's world panel follows.
     pub(crate) opened: u64,
-    /// The labels of the steps done, the oldest first, and of the steps undone, the next to do
-    /// again first.
-    pub(crate) done: Vec<String>,
-    pub(crate) undone: Vec<String>,
+    /// The steps done, the oldest first, and the steps undone, the next to do again first.
+    pub(crate) done: Vec<ShownStep>,
+    pub(crate) undone: Vec<ShownStep>,
     /// How many steps the level's file does not hold ([`Editor::unwritten`](crate::Editor::unwritten)).
     pub(crate) unwritten: usize,
     /// What is selected.
@@ -70,8 +71,9 @@ pub(crate) struct State {
     /// What the window tells the user, as the core said it: the first run's hint, a request that
     /// failed.
     pub(crate) notices: Vec<Notice>,
-    /// The window's operations that the core was asked to run, which the window runs.
-    pub(crate) window_operations: VecDeque<(&'static str, Vec<String>)>,
+    /// The window's operations that the core was asked to run, which the window runs, each with its
+    /// arguments and who asked it.
+    pub(crate) window_operations: VecDeque<(&'static str, Vec<String>, Option<Author>)>,
     /// The prefabs that the level can place, the cooked data's scenes but the level, each by its
     /// asset ID and its name, the source file that it was cooked from, in their order, listed as
     /// the level opens (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
@@ -98,7 +100,7 @@ pub(crate) struct State {
     /// system's clipboard once.
     pub(crate) copies: u64,
     /// What the window asks of the core, which the core answers at its next update.
-    pub(crate) requests: VecDeque<Request>,
+    pub(crate) requests: VecDeque<Asked>,
     /// What the user hid and locked in the level open, forgotten when another opens
     /// (`docs/adr/0169-the-eye-and-the-lock.md`).
     pub(crate) eyes: Eyes,
@@ -140,6 +142,69 @@ pub(crate) struct Notice {
     /// Whether it tells of a failure, which stays until the user closes it.
     pub(crate) failure: bool,
     pub(crate) text: String,
+}
+
+/// A step of the history as its panel shows it.
+#[derive(Clone, Debug)]
+pub(crate) struct ShownStep {
+    /// Its name.
+    pub(crate) label: String,
+    /// Who made it; none when it is not known.
+    pub(crate) author: Option<Author>,
+}
+
+impl ShownStep {
+    /// Whether `shown` are `steps`, in their order: compared without copying any, as the core
+    /// asks after each request, however long the history.
+    pub(crate) fn are<'h>(
+        shown: &[Self],
+        steps: impl ExactSizeIterator<Item = HistoryStep<'h>>,
+    ) -> bool {
+        shown.len() == steps.len()
+            && shown
+                .iter()
+                .zip(steps)
+                .all(|(shown, step)| shown.label == step.label && shown.author == step.made.author)
+    }
+
+    /// What the panel says of its author: an agent's name, cut and cleaned, as it may say anything,
+    /// or that the author is not known; nothing for the person, whose steps the panel leaves bare.
+    pub(crate) fn by(&self) -> Option<String> {
+        match &self.author {
+            Some(Author::Person) => None,
+            Some(Author::Agent(agent)) => {
+                Some(uwui::agents::consent::shown_name(&agent.agent.name))
+            }
+            Some(_) | None => Some("unknown author".to_owned()),
+        }
+    }
+}
+
+impl From<HistoryStep<'_>> for ShownStep {
+    fn from(step: HistoryStep<'_>) -> Self {
+        Self {
+            label: step.label.to_owned(),
+            author: step.made.author.clone(),
+        }
+    }
+}
+
+/// What the window asks of the core, and for whom: the person, or an agent that acts on the
+/// window's interface or asked it to run an operation; none for an agent that is no longer known.
+#[derive(Debug)]
+pub(crate) struct Asked {
+    pub(crate) request: Request,
+    pub(crate) by: Option<Author>,
+}
+
+impl Asked {
+    /// `request`, which the person makes.
+    pub(crate) fn by_person(request: Request) -> Self {
+        Self {
+            request,
+            by: Some(Author::Person),
+        }
+    }
 }
 
 /// What a person, through the window, or an agent, through the development channel, asks of the

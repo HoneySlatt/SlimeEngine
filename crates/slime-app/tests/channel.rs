@@ -359,6 +359,95 @@ fn a_tool_with_the_token_drives_a_headless_run() {
     assert!(status.success(), "{status}");
 }
 
+/// What an agent changes in the world is in the log, by its name and without the values that it
+/// gave; what was refused is not, nor what the tool that drives the run for the person did.
+#[test]
+fn an_agent_s_changes_to_the_world_are_logged_by_its_name_without_their_values() {
+    if std::env::var_os(CHILD_ENV).is_some() {
+        return child();
+    }
+    let mut launched = launch(
+        &mut command("an_agent_s_changes_to_the_world_are_logged_by_its_name_without_their_values"),
+        Duration::from_secs(60),
+    )
+    .expect("the run listens");
+    let connect = |agent: Named, client: Named| {
+        Client::connect(&launched.address, &launched.token, &agent, &client).expect("accepted")
+    };
+    let agent = connect(
+        Named::new("an \"agent\"", "2.1"),
+        Named::new("slime-mcp", "0.6.0"),
+    );
+    let driver = connect(tester(), tester());
+    let dim = |value: &str| Request::SetProperty {
+        entity: "lantern".to_owned(),
+        component: "Light".to_owned(),
+        path: "intensity".to_owned(),
+        value: value.to_owned(),
+    };
+    let set = |entity: &str, intensity: f64| {
+        format!(
+            "[SetProperty]\nentity = \"{entity}\"\ncomponent = \"Light\"\npath = \"intensity\"\nvalue = {intensity:?}\n"
+        )
+    };
+    let refused = |commands: Vec<String>| {
+        let reply = ask(&agent, Request::Apply { commands });
+        assert!(matches!(reply, Reply::Failed { .. }), "{reply:?}");
+    };
+    assert_eq!(ask(&agent, dim("12.5")), Reply::Done);
+    assert!(matches!(ask(&agent, dim("-77.5")), Reply::Failed { .. }));
+    // Two applied of four, up to the first refused; then none.
+    refused(vec![
+        set("lantern", 21.5),
+        set("lantern", 22.5),
+        set("nowhere", 23.5),
+        set("lantern", 24.5),
+    ]);
+    refused(vec![set("nowhere", 25.5)]);
+    assert_eq!(ask(&driver, dim("31.5")), Reply::Done);
+    let Reply::Logs { lines, .. } = ask(
+        &agent,
+        Request::Logs {
+            after: 0,
+            limit: None,
+            bytes: None,
+        },
+    ) else {
+        panic!("logs");
+    };
+    let said: Vec<&str> = lines
+        .iter()
+        .map(|line| line.text.as_str())
+        .filter(|line| line.contains("an agent ") && !line.contains("connected"))
+        .collect();
+    let [one, two] = said[..] else {
+        panic!("{lines:?}");
+    };
+    assert!(
+        one.contains(r#"an agent set `intensity` of `Light` of "lantern""#),
+        "{one}"
+    );
+    assert!(
+        two.contains("an agent applied 2 commands to the world"),
+        "{two}"
+    );
+    for line in [one, two] {
+        // The name escaped, so that it passes for nothing else.
+        assert!(line.contains(r#"agent="an \"agent\" 2.1""#), "{line}");
+        assert!(line.contains(r#"client="slime-mcp 0.6.0""#), "{line}");
+        assert!(line.contains("session="), "{line}");
+    }
+    // Neither those applied nor those refused.
+    for value in [
+        "12.5", "77.5", "21.5", "22.5", "23.5", "24.5", "25.5", "31.5",
+    ] {
+        assert!(!said.iter().any(|line| line.contains(value)), "{value}");
+    }
+    assert_eq!(ask(&driver, Request::Stop), Reply::Done);
+    let status = launched.child.wait().expect("the run ends");
+    assert!(status.success(), "{status}");
+}
+
 /// An editor whose gesture is under way while W is held, and whose steps, named by a digit, are
 /// written after the lantern's x: 0, then 1, then 12 for the steps `1` and `2`; its journal holds
 /// the steps' digits, `12`, read once the page's clock says that its share of the frame passed.
@@ -386,6 +475,7 @@ impl Simulation for Holder {
         &mut self,
         world: &mut World,
         edit: &slime_channel::Edit,
+        _author: &slime_channel::Author,
         _page: slime_channel::page::Page,
         time_up: &mut dyn FnMut() -> bool,
     ) -> Result<Reply, AppError> {
@@ -892,6 +982,7 @@ impl Simulation for Follower {
         &mut self,
         _world: &mut World,
         edit: &slime_channel::Edit,
+        _author: &slime_channel::Author,
         _page: slime_channel::page::Page,
         _time_up: &mut dyn FnMut() -> bool,
     ) -> Result<Reply, AppError> {

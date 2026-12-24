@@ -5,13 +5,14 @@
 
 mod page;
 
+use std::cell::{OnceCell, RefCell};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use slime_channel::Fault;
 use slime_channel::page::{Listing, Page};
+use slime_channel::{Agent, Author, Fault, Named};
 use slime_files::HeldFile;
 use slime_reflect::{ReflectError, Value};
 use slime_serialize::{Composer, Document, Mode};
@@ -19,6 +20,7 @@ use slime_world::{PersistentId, World};
 
 use crate::editor::{EditError, Editor};
 use crate::level::Level;
+use crate::signature::Signature;
 
 /// The list that a journal's cursors name, which has no filter.
 const LISTING: Listing<'static> = Listing {
@@ -260,10 +262,11 @@ pub(crate) fn start(world: &World, level: &Level) -> Result<String, EditError> {
     ))
 }
 
-/// The entries of a step: its label, the selection after it if it chose one, and the texts of its
-/// commands.
+/// The entries of a step: its label, its signature if it has one, which a copy has not, the
+/// selection after it if it chose one, and the texts of its commands.
 pub(crate) fn step(
     world: &World,
+    by: Option<&Signature>,
     label: &str,
     selection: Option<&[PersistentId]>,
     commands: &[String],
@@ -272,6 +275,9 @@ pub(crate) fn step(
     composer
         .put(&["label"], "String", &Value::Text(label.to_owned()))
         .map_err(journal)?;
+    if let Some(by) = by {
+        sign(&mut composer, by)?;
+    }
     if let Some(selection) = selection {
         composer
             .put(&["selection"], "Vec<String>", &identities(selection))
@@ -283,6 +289,96 @@ pub(crate) fn step(
         text.push_str(command);
     }
     Ok(text)
+}
+
+/// The entry of a step undone or done again, `kind`, `undo` or `redo`, signed `by`.
+pub(crate) fn moved(world: &World, kind: &str, by: &Signature) -> Result<String, EditError> {
+    let mut composer = Composer::new(world.registry());
+    sign(&mut composer, by)?;
+    Ok(format!("# {kind}\n{}", composer.finish().map_err(journal)?))
+}
+
+/// The `author` of a signature: the person.
+const PERSON: &str = "person";
+/// The `author` of a signature: an agent.
+const AGENT: &str = "agent";
+
+/// The `author` of a signature: not known.
+const UNKNOWN: &str = "unknown";
+
+/// Writes `by` into an entry's document, as [`Editor::keep_journal`] says: its author last.
+fn sign(composer: &mut Composer<'_>, by: &Signature) -> Result<(), EditError> {
+    let mut put =
+        |key: &str, ty: &str, value: Value| composer.put(&[key], ty, &value).map_err(journal);
+    if let Some(at) = by.at {
+        put("at", "u64", Value::UInt(at))?;
+    }
+    if let Some(agent) = by.agent() {
+        put("session", "u64", Value::UInt(agent.session))?;
+    }
+    let mut text = |key: &str, text: &str| put(key, "String", Value::Text(text.to_owned()));
+    if let Some(agent) = by.agent() {
+        text("agent", &agent.agent.name)?;
+        text("agent_version", &agent.agent.version)?;
+        text("client", &agent.client.name)?;
+        text("client_version", &agent.client.version)?;
+        if let Some(executable) = &agent.executable {
+            text("executable", executable)?;
+        }
+    }
+    text(
+        "author",
+        match by.author {
+            Some(Author::Person) => PERSON,
+            Some(Author::Agent(_)) => AGENT,
+            // Or a kind of author that the core gained, which this version's journal cannot name.
+            Some(_) | None => UNKNOWN,
+        },
+    )
+}
+
+/// The signature that an entry's document holds, as [`sign`] writes it, or why it holds none that
+/// reads: `read` gives the value of the type and the key given.
+fn signature(
+    read: impl Fn(&str, &str) -> Result<Option<Value>, String>,
+) -> Result<Signature, String> {
+    let at = match read("u64", "at")? {
+        Some(Value::UInt(at)) => Some(at),
+        _ => None,
+    };
+    let text = |key: &str| -> Result<Option<String>, String> {
+        Ok(match read("String", key)? {
+            Some(Value::Text(text)) => Some(text),
+            _ => None,
+        })
+    };
+    let author = match text("author")?.as_deref() {
+        // Not signed, or cut by a crash.
+        None => return Ok(Signature::UNKNOWN),
+        Some(UNKNOWN) => None,
+        Some(PERSON) => Some(Author::Person),
+        Some(AGENT) => Some(Author::Agent(Agent {
+            agent: Named::new(
+                text("agent")?.ok_or("the agent has no `agent`, its name")?,
+                text("agent_version")?.unwrap_or_default(),
+            ),
+            client: Named::new(
+                text("client")?.unwrap_or_default(),
+                text("client_version")?.unwrap_or_default(),
+            ),
+            executable: text("executable")?,
+            session: match read("u64", "session")? {
+                Some(Value::UInt(session)) => session,
+                _ => 0,
+            },
+        })),
+        Some(other) => {
+            return Err(format!(
+                "the author `{other}` is neither `{PERSON}`, `{AGENT}` nor `{UNKNOWN}`"
+            ));
+        }
+    };
+    Ok(Signature { author, at })
 }
 
 /// The entry of a selection made apart from a step.
@@ -324,8 +420,8 @@ pub(crate) fn level_of(
     world: &World,
     journal: &str,
 ) -> Result<Option<(String, String)>, EditError> {
-    let start = match entries_start(journal) {
-        Ok((start, _)) => start,
+    let start = match start_of(journal) {
+        Ok(start) => start.at,
         Err(later @ EditError::LaterJournal { .. }) => return Err(later),
         Err(_) => return Ok(None),
     };
@@ -347,9 +443,35 @@ pub(crate) fn level_of(
     )
 }
 
-/// The byte where the entries of `journal` start, and the number of lines before it: past its
-/// first line when that line names the journal's version, `# journal 1`; at its start when it
-/// names none, as a journal of version 1 may, written before journals named their version
+/// Where the entries of a journal start, and what is known of it before them.
+struct Start {
+    /// The byte where they start.
+    at: usize,
+    /// How many lines come before.
+    lines: usize,
+    /// The version of its format.
+    version: u64,
+}
+
+/// `journal`, whose entries this editor read, as a journal of this editor's version: as it is if it
+/// is one; one of version 1 under the version's line, its entries as they were, of unknown
+/// authors, as nothing in them says otherwise.
+///
+/// # Errors
+///
+/// As [`start_of`].
+pub(crate) fn of_this_version(journal: &str) -> Result<String, EditError> {
+    let start = start_of(journal)?;
+    Ok(if start.version == Editor::JOURNAL_VERSION {
+        journal.to_owned()
+    } else {
+        version_line() + &journal[start.at..]
+    })
+}
+
+/// Where the entries of `journal` start: past its first line when that line names the journal's
+/// version, `# journal 2`; at its start when it names none, as a journal of version 1 may, written
+/// before journals named their version
 /// (`docs/adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md`).
 ///
 /// The version is a whole number from 1, alone on the line, read first: one above
@@ -360,14 +482,19 @@ pub(crate) fn level_of(
 ///
 /// [`EditError::LaterJournal`] for a later version; [`EditError::Journal`] for a version that is
 /// not a whole number from 1, or a line that holds more than its version.
-fn entries_start(journal: &str) -> Result<(usize, usize), EditError> {
+fn start_of(journal: &str) -> Result<Start, EditError> {
+    let unnamed = Start {
+        at: 0,
+        lines: 0,
+        version: 1,
+    };
     let first = journal.split_inclusive('\n').next().unwrap_or_default();
     let Some(words) = first.strip_prefix("# ").map(str::split_ascii_whitespace) else {
-        return Ok((0, 0));
+        return Ok(unnamed);
     };
     let mut words = words.peekable();
     if words.next() != Some("journal") {
-        return Ok((0, 0));
+        return Ok(unnamed);
     }
     let version = words
         .next()
@@ -378,7 +505,11 @@ fn entries_start(journal: &str) -> Result<(usize, usize), EditError> {
         Some(version) if version > Editor::JOURNAL_VERSION => {
             Err(EditError::LaterJournal { version })
         }
-        Some(_) if words.peek().is_none() => Ok((first.len(), 1)),
+        Some(version) if words.peek().is_none() => Ok(Start {
+            at: first.len(),
+            lines: 1,
+            version,
+        }),
         _ => Err(EditError::Journal(format!(
             "line 1: `# journal` names the version of the journal's format, a whole number from 1, \
              alone: `# journal {}`",
@@ -395,14 +526,18 @@ pub(crate) enum Entry<'t> {
         file: String,
         text: String,
     },
-    /// A step, its label, the selection after it if it chose one, and its commands' texts.
+    /// A step, its label, its signature, the selection after it if it chose one, and its commands'
+    /// texts.
     Do {
         label: String,
+        by: Signature,
         selection: Option<Vec<PersistentId>>,
         commands: Vec<&'t str>,
     },
-    Undo,
-    Redo,
+    /// The last step done undone, as signed.
+    Undo(Signature),
+    /// The last step undone done again, as signed.
+    Redo(Signature),
     /// A selection made apart from a step.
     Select(Vec<PersistentId>),
     /// The level written back to its file.
@@ -410,20 +545,26 @@ pub(crate) enum Entry<'t> {
 }
 
 /// The entries of `text`, a journal, each with the number of the line that names it, after the
-/// line that names its version, if it has one (`entries_start`).
+/// line that names its version, if it has one (`start_of`); those of version 1 signed by an unknown
+/// author.
 ///
 /// # Errors
 ///
 /// [`EditError::LaterJournal`] for a journal of a later version, of which nothing more is read;
 /// [`EditError::Journal`] for text that is not a journal: a version written wrongly or out of the
 /// first line, a line before the first entry, an entry of an unknown kind, a command out of a
-/// step, or a document that is not the entry's.
+/// step, a document that is not the entry's, or a signature whose author is neither the person, an
+/// agent with a name, nor unknown.
 pub(crate) fn entries<'t>(
     world: &World,
     text: &'t str,
 ) -> Result<Vec<(usize, Entry<'t>)>, EditError> {
     let wrong = |line: usize, why: &str| EditError::Journal(format!("line {line}: {why}"));
-    let (start, lines_before) = entries_start(text)?;
+    let Start {
+        at: start,
+        lines: lines_before,
+        version,
+    } = start_of(text)?;
     // Each entry's kind, the line that names it, and the bounds of the text that follows it.
     let mut parts: Vec<(&str, usize, usize, usize)> = Vec::new();
     let mut offset = start;
@@ -442,11 +583,19 @@ pub(crate) fn entries<'t>(
     let mut entries: Vec<(usize, Entry<'t>)> = Vec::new();
     for (kind, line, start, end) in parts {
         let body = &text[start..end];
-        let read = |ty: &str, key: &str| -> Result<Option<Value>, EditError> {
-            Document::parse(world.registry(), body, Mode::Strict)
-                .and_then(|mut document| document.read(&[key], ty, None))
-                .map_err(|error| wrong(line, &error.to_string()))
+        // Parsed once, at the first value read: the body of a command is no such document.
+        let document = OnceCell::new();
+        let value = |ty: &str, key: &str| -> Result<Option<Value>, String> {
+            let parse = || {
+                Document::parse(world.registry(), body, Mode::Strict)
+                    .map(RefCell::new)
+                    .map_err(|error| error.to_string())
+            };
+            let document = document.get_or_init(parse).as_ref().map_err(Clone::clone)?;
+            let read = document.borrow_mut().read(&[key], ty, None);
+            read.map_err(|error| error.to_string())
         };
+        let read = |ty: &str, key: &str| value(ty, key).map_err(|why| wrong(line, &why));
         let text_at = |key: &str| -> Result<Option<String>, EditError> {
             Ok(match read("String", key)? {
                 Some(Value::Text(text)) => Some(text),
@@ -465,6 +614,12 @@ pub(crate) fn entries<'t>(
                 .collect::<Result<_, _>>()
                 .map(Some)
         };
+        let signature = || -> Result<Signature, EditError> {
+            match version {
+                1 => Ok(Signature::UNKNOWN),
+                _ => signature(value).map_err(|why| wrong(line, &why)),
+            }
+        };
         let entry = match kind {
             "command" => {
                 let Some((_, Entry::Do { commands, .. })) = entries.last_mut() else {
@@ -473,11 +628,17 @@ pub(crate) fn entries<'t>(
                 commands.push(body);
                 continue;
             }
-            "undo" | "redo" | "written" if !body.trim().is_empty() => {
+            "undo" | "redo" if version == 1 && !body.trim().is_empty() => {
+                return Err(wrong(
+                    line,
+                    &format!("`# {kind}` holds nothing in version 1"),
+                ));
+            }
+            "written" if !body.trim().is_empty() => {
                 return Err(wrong(line, &format!("`# {kind}` holds nothing")));
             }
-            "undo" => Entry::Undo,
-            "redo" => Entry::Redo,
+            "undo" => Entry::Undo(signature()?),
+            "redo" => Entry::Redo(signature()?),
             "written" => Entry::Written,
             "level" => Entry::Level {
                 key: text_at("key")?.ok_or_else(|| wrong(line, "the level has no `key`"))?,
@@ -486,6 +647,7 @@ pub(crate) fn entries<'t>(
             },
             "do" => Entry::Do {
                 label: text_at("label")?.unwrap_or_default(),
+                by: signature()?,
                 selection: selection()?,
                 commands: Vec::new(),
             },

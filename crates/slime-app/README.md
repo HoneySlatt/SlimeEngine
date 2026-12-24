@@ -126,7 +126,8 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   development channel asks for (`docs/adr/0125-saves-per-scene.md`); by default they refuse.
   `apply` applies each command that the host receives, from the presentation, the dev overlay or
   a tool, at the start of a frame: by default to the world, while the editor makes steps of them;
-  `edit`, with the `development` feature, answers an editor's requests, which a game leaves to its
+  `apply_for`, with the `development` feature, does the same for a tool, given its agent, which the
+  editor keeps with the step; `edit`, with the `development` feature, answers an editor's requests, which a game leaves to its
   default refusal (`docs/adr/0135-the-editors-program.md`), and `edits_wait` says when those that
   change the level or the selection wait, with the values that tools set and the commands that
   they apply, as while a person drags a handle in the editor, the channel keeping them meanwhile
@@ -368,7 +369,12 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   that started the program driving it for the person aside (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`);
   the run gives the person's answers to the listener, asks the system for the person's attention
   as a prompt opens, and keeps the grants in `<program>/agent-grants.kdl` of the user's state
-  directory. Both are drawn over the window's image once the captures of the frame read it, so that
+  directory. The log says what an agent changed in the world, in an editor or on the interface, with
+  the agent's name and session, never the values or the text that it gave; it says nothing of the
+  keys that an agent puts down, nor of what it does to the run. `Context::author` gives the author
+  of an action of the interface from its origin
+  (`docs/adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md`).
+  Both are drawn over the window's image once the captures of the frame read it, so that
   no agent sees them
   (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
   While the prompt shows, an agent's keys (`play/press`), its captures and its minimizing of the

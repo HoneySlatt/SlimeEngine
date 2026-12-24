@@ -31,8 +31,28 @@ reply entity parent string
 reply history
 reply history . object
 reply history history object
+reply history history.agents array optional
+reply history history.agents[] object
+reply history history.agents[].client string
+reply history history.agents[].client_version string
+reply history history.agents[].executable string|null optional
+reply history history.agents[].name string
+reply history history.agents[].session integer format="uint64" minimum=0
+reply history history.agents[].version string
 reply history history.done array
 reply history history.done[] string
+reply history history.done_by array optional
+reply history history.done_by[] object
+reply history history.done_by[].made object
+reply history history.done_by[].made.agent integer|null format="uint32" minimum=0 optional
+reply history history.done_by[].made.at integer|null format="uint64" minimum=0 optional
+reply history history.done_by[].made.author string
+reply history history.done_by[].moved choice optional
+reply history history.done_by[].moved<StepAuthor> object
+reply history history.done_by[].moved<StepAuthor>.agent integer|null format="uint32" minimum=0 optional
+reply history history.done_by[].moved<StepAuthor>.at integer|null format="uint64" minimum=0 optional
+reply history history.done_by[].moved<StepAuthor>.author string
+reply history history.done_by[].moved<null> null
 reply history history.journal string
 reply history history.level string
 reply history history.recovered integer format="uint64" minimum=0
@@ -40,6 +60,18 @@ reply history history.selection array
 reply history history.selection[] string
 reply history history.undone array
 reply history history.undone[] string
+reply history history.undone_by array optional
+reply history history.undone_by[] object
+reply history history.undone_by[].made object
+reply history history.undone_by[].made.agent integer|null format="uint32" minimum=0 optional
+reply history history.undone_by[].made.at integer|null format="uint64" minimum=0 optional
+reply history history.undone_by[].made.author string
+reply history history.undone_by[].moved choice optional
+reply history history.undone_by[].moved<StepAuthor> object
+reply history history.undone_by[].moved<StepAuthor>.agent integer|null format="uint32" minimum=0 optional
+reply history history.undone_by[].moved<StepAuthor>.at integer|null format="uint64" minimum=0 optional
+reply history history.undone_by[].moved<StepAuthor>.author string
+reply history history.undone_by[].moved<null> null
 reply history history.unwritten integer format="uint64" minimum=0
 reply image
 reply image . object

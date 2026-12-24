@@ -167,9 +167,10 @@ fn main() {
     };
     assert!(lamp(&mut session, "lamp 2").contains("x = -5.0"));
     let (said, _) = session.tool("editor_history", json!({}));
+    // Each step with its author, the agent as its MCP client named itself.
     assert!(
-        said[0]
-            .contains("steps done, the oldest first: `Light the yard`, `SetProperty yard/lamp 2`")
+        said[0].contains("steps done, the oldest first: `Light the yard` by the agent \"edit\", ")
+            && said[0].contains("; `SetProperty yard/lamp 2` by the agent \"edit\", ")
             && said[0].contains("selected: `yard/torch-0rdx`"),
         "{said:?}"
     );
@@ -203,10 +204,28 @@ fn main() {
     session.tool("redo", json!({}));
     let (said, _) = session.tool("editor_history", json!({}));
     assert!(
-        said[0].contains("steps done, the oldest first: `Light the yard`;")
-            && said[0].contains("steps undone, the next to redo first: `SetProperty yard/lamp 2`"),
+        said[0].contains("steps done, the oldest first: `Light the yard` by the agent")
+            && said[0].contains(", done again by the agent \"edit\", ")
+            && said[0].contains("steps undone, the next to redo first: `SetProperty yard/lamp 2`")
+            && said[0].contains(", undone by the agent \"edit\", "),
         "{said:?}"
     );
+    // The editor's log says what the agent did, and none of the values that it gave.
+    let (said, _) = session.tool("read_logs", json!({}));
+    for what in [
+        "made a step of 4 commands",
+        "set `translation.x` of `Transform` of \"yard/lamp 2\"",
+        "ran the operation \"edit.undo\"",
+        "did a step again",
+    ] {
+        assert!(
+            said.iter().any(|line| {
+                line.contains(&format!("an agent {what}")) && line.contains("agent=\"edit 1\"")
+            }),
+            "{what}: {said:?}"
+        );
+    }
+    assert!(!said.iter().any(|line| line.contains("-5.0")), "{said:?}");
     let (said, _) = session.tool("inspect_entity", json!({ "entity": "yard/lamp-k3f9" }));
     assert!(said[0].contains("named lamp-k3f9"), "{said:?}");
     // The journal, by pages of 2 KiB, each that more follow giving its `next` first, the last
@@ -232,7 +251,7 @@ fn main() {
         "read whole by pages"
     );
     assert!(pages > 1, "{pages} pages");
-    assert!(read.starts_with("# journal 1\n# level\n"), "{read:?}");
+    assert!(read.starts_with("# journal 2\n# level\n"), "{read:?}");
     for entry in [
         "# level\n",
         "# do\n",
@@ -243,6 +262,8 @@ fn main() {
     ] {
         assert!(read.contains(entry), "{entry}: {read:?}");
     }
+    // Two steps made, two undone and one done again, each signed.
+    assert_eq!(read.matches("agent = \"edit\"\n").count(), 5, "{read:?}");
     // From its end, a wait of a second that no entry answers gives the cursor back; one answered
     // by an entry that another call makes gives that entry, and a new end, from which nothing more
     // is read: each entry seen once
@@ -264,7 +285,10 @@ fn main() {
     let [first, page] = &said[..] else {
         panic!("{said:?}");
     };
-    assert!(page.ends_with("# redo\n"), "{page:?}");
+    assert!(
+        page.contains("# redo\nat = ") && page.ends_with("author = \"agent\"\n"),
+        "{page:?}"
+    );
     let end = journal::cursor(first, "end").expect("the new end");
     let (said, _) = session.tool("editor_journal", json!({ "cursor": end }));
     assert_eq!(said[1], "no entry after this cursor yet", "{said:?}");
@@ -315,7 +339,8 @@ fn main() {
     assert!(said[0].contains("editor runs"), "{said:?}");
     let (said, _) = session.tool("editor_history", json!({}));
     assert!(
-        said[0].contains("`Light the yard`, `SetProperty yard/lamp 2`")
+        said[0].contains("`Light the yard` by the agent \"edit\", ")
+            && said[0].contains("; `SetProperty yard/lamp 2` by the agent \"edit\", ")
             && !said[0].contains("recovered at the start: 0;"),
         "{said:?}"
     );
@@ -344,7 +369,7 @@ fn main() {
     assert!(said[0].contains("editor runs"), "{said:?}");
     let (said, _) = session.tool("editor_history", json!({}));
     assert!(
-        said[0].contains("steps done, the oldest first: none;")
+        said[0].contains("steps done, the oldest first: none\n")
             && said[0].contains("recovered at the start: 0;"),
         "{said:?}"
     );
@@ -458,7 +483,7 @@ fn main() {
     let done = said[0]
         .split("steps done, the oldest first: ")
         .nth(1)
-        .and_then(|rest| rest.split(';').next())
+        .and_then(|rest| rest.lines().next())
         .map_or(0, |steps| steps.matches('`').count() / 2);
     for (steps, placed) in [(done - 1, false), (done, true)] {
         let (said, _) = session.tool(
@@ -467,7 +492,12 @@ fn main() {
         );
         assert_eq!(said, ["done"]);
         let (said, _) = session.tool("editor_history", json!({}));
-        let last_done = said[0].contains("`Place a prefab`; steps undone");
+        // The last of the line of the steps done.
+        let last_done = said[0]
+            .lines()
+            .nth(1)
+            .and_then(|done| done.rsplit("; `").next())
+            .is_some_and(|last| last.starts_with("Place a prefab`"));
         assert_eq!(last_done, placed, "{said:?}");
     }
     // Play: the `world` example plays the yard as the editor holds it, steps not written included,

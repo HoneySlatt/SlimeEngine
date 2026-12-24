@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use slime_assets::CookedAssets;
-use slime_editor::Editor;
+use slime_editor::{Editor, Signature};
 use slime_world::{SceneLibrary, World};
 
 /// The zone's scene file, in the game's sources.
@@ -149,28 +149,41 @@ fn the_zone_moved_then_every_step_undone_is_written_back_unchanged() {
     for commands in frames {
         editor.gesture(&mut world, commands).expect("live");
     }
-    editor.end_gesture(&mut world, "Move").expect("one step");
+    editor
+        .end_gesture(&mut world, Signature::person(), "Move")
+        .expect("one step");
     // Another cancelled, and a step of an agent's.
     let commands = moved(&world, -3.0);
     editor.gesture(&mut world, commands).expect("live");
     editor.cancel_gesture(&mut world);
     let commands = moved(&world, 1.0);
     editor
-        .apply(&mut world, "Move again", commands, None)
+        .apply(
+            &mut world,
+            Signature::person(),
+            "Move again",
+            commands,
+            None,
+        )
         .expect("a step");
     // Three placements copied, pasted twice, each paste one step under new identities
     // (`docs/adr/0162-creating-copying-and-arranging.md`).
     let copied = editor.copy(&world, &placed[..3]).expect("copied");
     for _ in 0..2 {
-        let pasted = editor.paste(&mut world, "Paste", &copied).expect("pasted");
+        let pasted = editor
+            .paste(&mut world, Signature::person(), "Paste", &copied)
+            .expect("pasted");
         assert_eq!(pasted.len(), 3);
         assert!(pasted.iter().all(|id| world.find(id).is_some()));
     }
     assert_eq!(
-        editor.done().collect::<Vec<_>>(),
+        editor.done().map(|step| step.label).collect::<Vec<_>>(),
         ["Move", "Move again", "Paste", "Paste"]
     );
-    while editor.undo(&mut world).expect("undone") {}
+    while editor
+        .undo(&mut world, Signature::person())
+        .expect("undone")
+    {}
     let left_out = editor.write(&mut world).expect("written");
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(fs::read_to_string(&file).expect("written"), unchanged);

@@ -448,7 +448,7 @@ pub struct OperationSummary {
 }
 
 /// An editor's level, history and selection, as [`Reply::History`] gives them.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct EditorHistory {
     /// The level's file, a path on the editor's machine.
@@ -457,6 +457,15 @@ pub struct EditorHistory {
     pub done: Vec<String>,
     /// The labels of the steps undone, the next to be done again first.
     pub undone: Vec<String>,
+    /// Who made each step of `done`, in its order; empty from an editor that kept no author.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub done_by: Vec<StepAuthors>,
+    /// Who made each step of `undone`, in its order; empty from an editor that kept no author.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undone_by: Vec<StepAuthors>,
+    /// The agents that `done_by` and `undone_by` name, each once ([`StepAuthor::agent`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<StepAgent>,
     /// What is selected, by persistent identity.
     pub selection: Vec<String>,
     /// How many entries of a journal that a crash, or a stop without writing, left the editor
@@ -467,6 +476,55 @@ pub struct EditorHistory {
     /// How many steps the level's file does not hold, as the editor counts them
     /// (`slime_editor::Editor::unwritten`).
     pub unwritten: u64,
+}
+
+/// Who made a step of an editor's history, and who undid it or did it again last.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct StepAuthors {
+    /// Who made it, and when.
+    pub made: StepAuthor,
+    /// Who undid it, or did it again after undoing it, last, and when; none for a step that was
+    /// never undone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<StepAuthor>,
+}
+
+/// Who made, undid or did again a step of an editor's, and when.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct StepAuthor {
+    /// `person`, the person at the editor; `agent`; or `unknown`, as for a step of a journal
+    /// written before journals named authors.
+    pub author: String,
+    /// The agent, by its place among the history's agents ([`EditorHistory::agents`]); none but
+    /// for an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<u32>,
+    /// When, in milliseconds since 1970-01-01, UTC, by the editor's machine's clock; none when it
+    /// is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+
+/// An agent that made, undid or did again a step of an editor's, as `uwui_agent::Agent` holds it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct StepAgent {
+    /// The agent's name, as it names itself, which nothing proves.
+    pub name: String,
+    /// The agent's version, as it writes it; empty when it gave none.
+    pub version: String,
+    /// The name of the program that carried its requests, as it names itself.
+    pub client: String,
+    /// That program's version, as it writes it; empty when it gave none.
+    pub client_version: String,
+    /// The executable of the process that connected, as the system names it; none where it names
+    /// none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executable: Option<String>,
+    /// The number of its session in the run of the editor that it drove.
+    pub session: u64,
 }
 
 /// A game's state, as a frame's start finds it.
@@ -942,6 +1000,34 @@ mod tests {
                     recovered: 4,
                     journal: text("/data/yard.journal"),
                     unwritten: 2,
+                    done_by: vec![StepAuthors {
+                        made: StepAuthor {
+                            author: text("agent"),
+                            agent: Some(0),
+                            at: Some(1_700_000_000_000),
+                        },
+                        moved: Some(StepAuthor {
+                            author: text("person"),
+                            agent: None,
+                            at: Some(1_700_000_001_000),
+                        }),
+                    }],
+                    undone_by: vec![StepAuthors {
+                        made: StepAuthor {
+                            author: text("unknown"),
+                            agent: None,
+                            at: None,
+                        },
+                        moved: None,
+                    }],
+                    agents: vec![StepAgent {
+                        name: text("an agent"),
+                        version: text("1.0"),
+                        client: text("slime-mcp"),
+                        client_version: text("0.6.0"),
+                        executable: Some(text("/usr/bin/agent")),
+                        session: 3,
+                    }],
                 },
             },
             Reply::Journal {

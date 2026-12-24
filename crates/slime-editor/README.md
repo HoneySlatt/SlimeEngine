@@ -35,13 +35,20 @@ editor's other panels come with Stage 6c's next milestones.
   again: what recovers an editor that crashed, with its history and its selection, and what
   replays a session of tests or of an agent. `Editor::keep_journal`'s documentation describes a
   journal's entries; its first line names its format's version (`Editor::JOURNAL_VERSION`), and
-  a later version is refused, and left as it is (`EditError::LaterJournal`). A level written
+  a later version is refused, and left as it is (`EditError::LaterJournal`). One of version 1,
+  which named no author, is recovered of unknown authors, and written again as version 2 before
+  the editor goes on with it (`docs/adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md`). A level written
   whose journal's `# written` entry a crash lost is recovered as written. A tool reads the
   journal by pages through the development channel (`slime_channel::Edit::Journal`), each read by
   seek on the editor's thread
   (`docs/adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md`),
   and waits at its end for the entries written next, which `Simulation::wait` answers without
   reading the file while none came.
+- `Signature`: who made a step, undid it or did it again, the person or an agent, and when; none
+  is guessed. Each change that `Editor` makes takes one, the history (`Editor::done`,
+  `Editor::undone`, each step a `HistoryStep`) and the journal keep it, and the history panel names
+  the agent beside its step
+  (`docs/adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md`).
 - `Editor::unwritten`: how many steps the level's file does not hold, which the window's title
   and status bar show.
 - `Editor::gesture`, `end_gesture` and `cancel_gesture`: the *open step* of a person's gesture,

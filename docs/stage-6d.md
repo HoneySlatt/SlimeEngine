@@ -4587,6 +4587,23 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
   of an agent's changes to a world and acts on an interface, with its agent.
 - **Done when.** An agent's step shows its author in the history and the journal, kept through a
   recovery; a journal of version 1 is read; CI is green.
+- **Result** ([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)):
+  - Each step of the editor has the signature of who made it and of who last undid it or did it
+    again. An agent signs whichever way it acts: a request, a value set, an act on the editor's
+    interface, an operation that the window runs later, a paste.
+  - The journal, version 2, holds the signatures; one of version 1 is recovered of unknown authors,
+    and goes on as version 2, its entries as they were.
+  - The history panel names agents alone; `editing/history` and `slime-mcp`'s `editor_history` give
+    every author and time.
+  - The log says what an agent changed, never a value nor a text.
+  - Tested: a journal of version 1, with and without its version's line, recovered, gone on with and
+    recovered again; one that cannot be written again, kept byte for byte; one with a rewrite
+    interrupted beside it; one of each version cut at every byte after its first step, refused as it
+    was or recovered without a wrong author; three authors in one frame; two pastes at once; the
+    panel's rows, as shown and as heard. The card, by `slime-mcp`'s `edit` test, through two
+    recoveries, and by its `edit_window` test in a headless Yuna, through the editor's interface.
+  - Fixed on the way, older: a file let go (`HeldFile`) stayed held while another thread started a
+    program.
 
 ### M6d.9a3b — Rights, and previews before applying
 
