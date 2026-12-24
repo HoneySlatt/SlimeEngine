@@ -62,7 +62,8 @@
   `slime-reflect` depends on `slime-color` to describe `LinearColor`, so that it is no longer the leaf
   that [0080](0080-reflection-and-serialization.md) and [0085](0085-reflection.md) made it, which
   this ADR amends so; `scripts/check.sh` checks that neither `slime-reflect` nor `slime-serialize`
-  is in uwui's tree until uwui leaves the repository
+  is in uwui's tree until uwui leaves the repository; superseded in part by
+  [0357](0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md) (when an edit keeps the rest of a text)
 - Date: 2026-11-11
 
 ## Context

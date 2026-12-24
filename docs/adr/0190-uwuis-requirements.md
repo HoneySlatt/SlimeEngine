@@ -25,7 +25,12 @@
   `subsecond` and `dx`, under `uwui dev`),
   [0213](0213-uwuis-reach-its-lead-its-themes-and-agents.md) (macOS's packages; porting a budget;
   one look in the core, the others official themes of their own; agents measured, and users' agents), [0218](0218-one-core-for-agents-in-uwui.md) (no channel of the engine kept apart), [0220](0220-the-roadmap-reshaped-by-the-market.md) (a stage of measures before Stage 6c resumes), [0222](0222-what-a-theme-is.md) (a theme builds a component differently through its parts, written as data), [0225](0225-layouts-written-in-kdl-reached-from-code-by-their-names.md) (the format of layouts decided) and [0226](0226-an-application-started-in-one-call-each-root-given-its-look.md) (uwui's own design system no longer the default; the system's preferences that a look follows), then by [0227](0227-the-time-that-motion-reads.md) (saving power halves lasting motion's rate; motion that follows input keeps the display's), then by [0234](0234-uwuis-colour-model-before-its-api-is-stable.md) (the colour model in uwui's first stage, HDR images and videos after it) and [0235](0235-content-from-outside-the-tree.md) (frames decoded by the GPU shown without a copy; the player the application's); superseded in part by
-  [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md) (Stages 6c and 7 no longer wait for uwui's 1.0)
+  [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md) (Stages 6c and 7 no longer wait for uwui's 1.0),
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (what uwui runs on and offers at its 1.0; its publication then),
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (the order of uwui's stages, and what its 1.0 promises to keep),
+  [0355](0355-a-heavy-component-built-by-the-program-that-asks-it-on-uwuis-public-contract.md) (one crate of uwui's for each heavy component),
+  [0356](0356-one-base-look-in-uwui-every-other-look-its-programs.md) (the themes that uwui ships),
+  [0357](0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md) (layouts in files for every application)
 - Date: 2026-11-06
 
 ## Context

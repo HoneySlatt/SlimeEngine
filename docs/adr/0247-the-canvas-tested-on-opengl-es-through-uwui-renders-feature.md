@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0016](0016-gpu-layer-with-wgpu.md) (wgpu's GL backend, for
   `uwui-render`'s tests alone) and
   [0243](0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md) (the store chosen
-  from the device's limits and a layout it accepts)
+  from the device's limits and a layout it accepts); superseded in part by
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (the canvas on WebGL2 and OpenGL ES)
 - Date: 2026-11-12
 
 ## Context

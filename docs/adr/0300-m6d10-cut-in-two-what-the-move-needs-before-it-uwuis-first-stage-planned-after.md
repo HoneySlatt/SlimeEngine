@@ -1,6 +1,7 @@
 # 0300. M6d.10 cut in two: what the move needs before it, uwui's first stage planned after
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (what is left to M6d.10b)
 - Date: 2026-11-17
 
 ## Context
