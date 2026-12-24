@@ -105,7 +105,8 @@ a program does not listen and a tool connects to none (`docs/debt.md`).
 - `Listener::open(token, door, grants, program, wake)`: the program's end; `Listener::round` and
   `Listener::next` take the requests, `Incoming::answer` answers one, `Listener::publish` leaves
   an event for those subscribed; `Incoming::session` numbers the session that a request came on,
-  from 1, which names its agent (`uwui::action::Origin::Agent`).
+  from 1, which names its agent (`uwui::action::Origin::Agent`), and `Incoming::agent` gives the
+  agent itself, the author of what the request changes.
 - `Listener::asked`, `Listener::attached`, `Listener::decide`, `Listener::set_asks`,
   `Listener::set_marked`: the person's consent.
 - `in_rounds`, `within`, `busy`: a host's rounds of requests within its budget of time, a page's
