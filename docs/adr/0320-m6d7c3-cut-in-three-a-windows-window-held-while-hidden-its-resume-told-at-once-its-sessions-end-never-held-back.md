@@ -6,6 +6,8 @@
   [0317](0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)
   (M6d.7c's third part); superseded in part by
   [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) (the cloak's hook, the run's)
+  and by [0341](0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)
+  (M6d.7c3b's frames just in time, and where they are measured)
 - Date: 2026-12-12
 
 ## Context
