@@ -30,8 +30,9 @@
 //!
 //! A program at rest leaves its waits for nothing: macOS counts each thread's time on the processor
 //! (`proc_pidinfo`), which reading does not wake. A worker thread of the system's that ends after
-//! its idle time runs once: a watch where something ran is made again, three times at most, a
-//! whole watch where nothing runs still asked.
+//! its idle time runs once, and macOS wakes a program's main thread by itself a few times in the
+//! minute after its launch, to measure that launch: a watch where something ran is made again, six
+//! times at most, a whole watch where nothing runs still asked.
 
 #![cfg(target_os = "macos")]
 #![expect(unsafe_code, reason = "macOS' calls, through objc2 and its C library")]
@@ -69,7 +70,7 @@ const REST: Duration = Duration::from_secs(10);
 /// How long it must be still to count as settled.
 const STILL: Duration = Duration::from_secs(1);
 /// How many watches where something ran are made again.
-const WATCHED_AGAIN: usize = 3;
+const WATCHED_AGAIN: usize = 6;
 /// How long what the example does may take.
 const PATIENCE: Duration = Duration::from_secs(10);
 /// The height of the example's content as it opens, in logical pixels.
@@ -811,6 +812,11 @@ fn a_window_closed_while_it_is_dragged_goes_and_the_other_draws_on() {
     example.command("close 1", "closing window 1");
     assert_eq!(example.line("the close"), "window 1 closed");
     std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        frames_of(example.pid).len(),
+        2,
+        "the window went while the person holds it"
+    );
     held.drag(20.0, 10);
     drop(held);
     assert!(

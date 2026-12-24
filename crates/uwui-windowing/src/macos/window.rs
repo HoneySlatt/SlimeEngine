@@ -343,6 +343,17 @@ impl Window {
         }
     }
 
+    /// Whether the person holds the window by the mouse, as they drag it: macOS may move it by
+    /// itself, no loop of AppKit's running, and would give the application no event of the mouse
+    /// any more if the window went meanwhile.
+    pub(super) fn held(&self) -> bool {
+        primary_held() && {
+            let (at, frame) = (NSEvent::mouseLocation(), self.ns.frame());
+            let (x, y) = (at.x - frame.origin.x, at.y - frame.origin.y);
+            (0.0..=frame.size.width).contains(&x) && (0.0..=frame.size.height).contains(&y)
+        }
+    }
+
     /// Whether a change of size by the person holds the thread within AppKit's own loop.
     pub(super) fn resizing(&self) -> bool {
         self.view.inLiveResize()
@@ -357,6 +368,11 @@ impl Window {
         }
         self.ns.setDelegate(None);
     }
+}
+
+/// Whether the mouse's primary button is held, wherever it was pressed.
+pub(super) fn primary_held() -> bool {
+    NSEvent::pressedMouseButtons() & 1 != 0
 }
 
 /// What a view of the layer's holds: its window's name, and the run that has the window.

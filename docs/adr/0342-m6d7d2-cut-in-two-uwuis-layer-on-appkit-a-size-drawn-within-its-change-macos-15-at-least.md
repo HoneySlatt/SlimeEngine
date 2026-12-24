@@ -59,8 +59,9 @@ what an older system lacks. The job stays one, the same crates' tests and the wi
   size. A turn never nests.
 - *What the host asks of AppKit* that may call the layer back or run a loop, a window shown or
   brought to the front, is done from a source of the run loop once the turn is off the stack. A
-  window that the host closes goes once no loop of AppKit's own runs on it: a person who drags it
-  lets go first.
+  window that the host closes goes once no loop of AppKit's own runs on it and the person does not
+  drag it: macOS moves a window by itself, and one closed meanwhile, tried on macOS 15, left the
+  application without any event of the mouse.
 - *A panic* in a call of AppKit's is held, the run ended, and the panic resumed after it.
 - *Ending* stops AppKit's run and posts an event, and lets go of the button that holds a resize
   or a drag.

@@ -1,11 +1,12 @@
 //! What the layer adds to the main thread's run loop, which AppKit runs: a source that a wake from
 //! any thread signals, a source that performs what a turn of the host asked of AppKit, once that
-//! turn is off the stack, another that closes the windows that it let go of, an observer that turns
+//! turn is off the stack, a timer that closes the windows that it let go of, an observer that turns
 //! the host as the loop is about to wait, and the deadline's timer.
 //!
-//! All of them but the closing's, which serves the default mode alone, serve the loop's common modes, which AppKit's own loops within an event run in, a
-//! live resize and a menu, and the private one in which it animates a window's zoom, which is not
-//! among them: every window would stop drawing for a third of a second otherwise.
+//! The closing's timer serves the default mode alone. The others serve the loop's common modes,
+//! which AppKit's own loops within an event run in, a live resize and a menu, and the private one
+//! in which it animates a window's zoom, which is not among them: every window would stop drawing
+//! for a third of a second otherwise.
 
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -36,9 +37,9 @@ pub(super) struct RunLoop {
     woken: CFRetained<CFRunLoopSource>,
     /// Signalled once a turn asked something of AppKit.
     asked: CFRetained<CFRunLoopSource>,
-    /// Signalled once a turn let go of a window: performed in the default mode alone, for AppKit's
-    /// own loops on a window, in the others, still use it.
-    closing: CFRetained<CFRunLoopSource>,
+    /// Comes once a turn let go of a window, and again while the person holds it: in the default mode
+    /// alone, for AppKit's own loops on a window, in the others, still use it.
+    closing: CFRetained<CFRunLoopTimer>,
     observer: CFRetained<CFRunLoopObserver>,
     timer: CFRetained<CFRunLoopTimer>,
 }
@@ -93,7 +94,6 @@ impl RunLoop {
         };
         let woken = source(on_woken)?;
         let asked = source(on_asked)?;
-        let closing = source(on_closing)?;
         let mut context = CFRunLoopObserverContext {
             version: 0,
             info,
@@ -115,26 +115,21 @@ impl RunLoop {
             )
         }
         .ok_or_else(|| refused("the run loop's observer"))?;
-        let mut context = CFRunLoopTimerContext {
-            version: 0,
-            info,
-            retain: None,
-            release: None,
-            copyDescription: None,
+        let timer = |fired| {
+            let mut context = CFRunLoopTimerContext {
+                version: 0,
+                info,
+                retain: None,
+                release: None,
+                copyDescription: None,
+            };
+            let never = CFAbsoluteTimeGetCurrent() + NEVER;
+            // SAFETY: as the sources'.
+            unsafe { CFRunLoopTimer::new(None, never, NEVER, 0, 0, Some(fired), &raw mut context) }
+                .ok_or_else(|| refused("a timer of the run loop"))
         };
-        // SAFETY: as the sources'.
-        let timer = unsafe {
-            CFRunLoopTimer::new(
-                None,
-                CFAbsoluteTimeGetCurrent() + NEVER,
-                NEVER,
-                0,
-                0,
-                Some(on_deadline),
-                &raw mut context,
-            )
-        }
-        .ok_or_else(|| refused("the deadlines' timer"))?;
+        let closing = timer(on_closing)?;
+        let timer = timer(on_deadline)?;
         let added = Self {
             main,
             woken,
@@ -154,7 +149,7 @@ impl RunLoop {
         }
         // SAFETY: as above.
         let default: Option<&CFRunLoopMode> = unsafe { kCFRunLoopDefaultMode };
-        added.main.add_source(Some(&added.closing), default);
+        added.main.add_timer(Some(&added.closing), default);
         Ok(added)
     }
 
@@ -177,17 +172,15 @@ impl RunLoop {
         self.main.wake_up();
     }
 
-    /// Has the loop close the windows that a turn let go of, once in its default mode.
-    pub(super) fn close(&self) {
-        self.closing.signal();
-        self.main.wake_up();
+    /// Has the loop close the windows that a turn let go of after `remains`, once in its default
+    /// mode.
+    pub(super) fn close(&self, remains: Duration) {
+        fire(&self.closing, Some(remains));
     }
 
     /// Arms the deadline's timer after `remains`, none to disarm it.
     pub(super) fn arm(&self, remains: Option<Duration>) {
-        let after = remains.map_or(NEVER, |remains| remains.as_secs_f64().min(NEVER));
-        self.timer
-            .set_next_fire_date(CFAbsoluteTimeGetCurrent() + after);
+        fire(&self.timer, remains);
     }
 }
 
@@ -200,6 +193,12 @@ impl RunLoop {
         self.observer.invalidate();
         self.timer.invalidate();
     }
+}
+
+/// Has `timer` fire after `remains`, none for never.
+fn fire(timer: &CFRunLoopTimer, remains: Option<Duration>) {
+    let after = remains.map_or(NEVER, |remains| remains.as_secs_f64().min(NEVER));
+    timer.set_next_fire_date(CFAbsoluteTimeGetCurrent() + after);
 }
 
 /// `act` on the run that `info` points to, held for the call, its panic held by the run.
@@ -229,7 +228,7 @@ unsafe extern "C-unwind" fn on_asked(info: *mut c_void) {
     unsafe { on_run(info, Run::perform) };
 }
 
-unsafe extern "C-unwind" fn on_closing(info: *mut c_void) {
+unsafe extern "C-unwind" fn on_closing(_: *mut CFRunLoopTimer, info: *mut c_void) {
     // SAFETY: as above.
     unsafe { on_run(info, |run| run.close_windows()) };
 }
