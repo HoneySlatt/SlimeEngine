@@ -11,7 +11,7 @@
 //! finds the row `sa` that *Add* then makes, which the example writes. A tap on *Add* through
 //! Windows' touch injection finds one row alone; where the runner refuses injection, the test
 //! writes `touch: not run, <the error>` and passes, but fails where `UWUI_TEST_EXPECTS_TOUCH=1`
-//! asks for touch, as CI does. It runs last, alone, as CI runs it: Windows starts its touch
+//! asks for touch, as CI does. The touch tests run last, apart, as CI runs them: Windows starts its touch
 //! keyboard, `TabTip.exe`, a second after a first touch, which then asks the window in the
 //! foreground through UI Automation, loading Windows' modules of accessibility into the example,
 //! a wake of the next test's example at its rest. F11, pressed by its scan code once the window
@@ -27,6 +27,18 @@
 //! click opens the system's menu, which Escape closes; the bar's buttons maximize, restore and
 //! minimize it; a drag of the caption moves it; its button of closing asks the application, which
 //! ends. The blank window, without a bar of uwui's, keeps Windows' caption.
+//!
+//! Another watches the bar's buttons, which answer Windows' own codes though uwui draws them and
+//! acts on them
+//! (`docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md`):
+//! the pointer that comes over one draws frames, as does its going to the caption or the content; a
+//! press dragged off one and a secondary click do nothing. The pointer resting on the button of
+//! maximizing brings Windows' Snap Layouts below it, a window of the shell's found by its class;
+//! they go as it leaves, and a click with them open maximizes the window. Where the shell shows
+//! none, it writes `snap layouts: not shown` and passes, but fails where
+//! `UWUI_TEST_EXPECTS_SNAP_LAYOUTS` is set, as in CI. A test run with the touch one taps the button
+//! of maximizing with an injected finger, which acts once, and not where it lifts elsewhere, then
+//! hovers and taps it with an injected pen, whose tap on the button of closing ends the example.
 //!
 //! Another shows the example's endless bar of progress, which draws as fast as the runner lets it, then
 //! tells its window that its session is locked, as Windows' `WM_WTSSESSION_CHANGE` does, then has

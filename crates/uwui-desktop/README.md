@@ -95,7 +95,9 @@ MIT OR Apache-2.0.
   application reads its content's, below the bar ([ADR-0326](../../docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md));
   on Windows, whose frame stays around the bar, what a point of the bar is answered to the layer
   from the interface's last layout (`Handler::point`), Windows moving and resizing the window by
-  the bar's caption and top edge itself ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)); a
+  the bar's caption and top edge itself ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)),
+  and showing its Snap Layouts on the button of maximizing, uwui's buttons still
+  ([ADR-0339](../../docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)); a
   lost device replaced and a surface given up made again, its window holding its frames meanwhile;
   each window's frame drawn when its pacing says so, its work counted from its own draw, the
   platform's signal asked just before its present, and an image drawn in part not presented, the
@@ -133,7 +135,7 @@ MIT OR Apache-2.0.
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
 (M6d.7c3b); macOS (M6d.7d), where `run` says that
-it has no layer and ends; Windows' own buttons on uwui's bar and Snap Layouts (M6d.7e2c2); the clipboard, input methods and screen readers (M6d.8).
+it has no layer and ends; the clipboard, input methods and screen readers (M6d.8).
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
 [`debt.md`](../../docs/debt.md) holds the rest.
@@ -233,7 +235,7 @@ the foreground, the keys `s` and `a` sent by scan codes, each let go however the
 the row `sa` that *Add* makes found; *Add* tapped through Windows' touch injection, where the
 runner allows it, its one row found and no second one, and where it does not, `touch: not run`
 and the error written, or a failure where `UWUI_TEST_EXPECTS_TOUCH=1` asks for touch, as on CI's
-runner, a test run last and alone, as Windows' touch keyboard, started after a first touch, asks
+runner, a test run last, apart from the others, as Windows' touch keyboard, started after a first touch, asks
 the foreground window through UI Automation; F11 pressed by its scan code, the window covering its display without a frame, then
 pressed again, the window back framed at its place and size; the example's endless bar of progress
 drawing, its frames stopped while its session is told locked and while it cloaks its own window,
@@ -249,8 +251,16 @@ window over its display's work area and restoring it, a secondary click showing 
 the buttons maximizing, restoring and minimizing it, a drag of the caption moving it and its
 button of closing ending the example; with the feature `agents`, *Agents* and the prompt's *Allow
 this time* clicked for a tool that attaches, and the mark's *Detach*, as `rest` does; the blank
-window keeping Windows' caption
-([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)). After the resize, the mouse moved off the border onto the
+window keeping Windows' caption; the bar's buttons, which answer Windows' codes, lit as the pointer
+comes and put out as it goes to the caption or the content, a press dragged off one and a secondary
+click acting not, Windows' Snap Layouts shown below the button of maximizing, gone as the pointer
+leaves, a click with them open maximizing still, where the shell shows them, and where it does not,
+`snap layouts: not shown` written, or a failure where `UWUI_TEST_EXPECTS_SNAP_LAYOUTS` asks for
+them, as on CI's runner; the button of maximizing tapped by an injected finger, which acts once and
+not when it lifts elsewhere, then hovered and tapped by an injected pen, which also closes the
+window, in a test run beside *Add*'s tap
+([ADR-0339](../../docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md),
+[ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)). After the resize, the mouse moved off the border onto the
 content finds the window's own arrow again. The resize needs Windows to show a window's content
 while it is dragged: the test turns that setting on for the session where
 `UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1` asks, as on CI's throwaway runner, and fails elsewhere where it
@@ -266,7 +276,7 @@ waits for wgpu's requests; `tracing`; with the feature `agents`, `uwui-agent`, t
 uwui's core for agents, and `uwui-channel`, which carries them; its tests, `slime-input`'s
 pointers and, on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,
-moves the mouse, sends keys, injects touch and sends the session's notices, and the `application`
+moves the mouse, sends keys, injects touch and the pen and sends the session's notices, and the `application`
 example cloaks its own window.
 
 ## Must not
