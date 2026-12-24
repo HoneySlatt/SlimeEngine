@@ -85,6 +85,8 @@ mod win32_cover;
 mod win32_keys;
 
 mod clock;
+#[cfg(windows)]
+pub use clock::performance_count;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "linux")]

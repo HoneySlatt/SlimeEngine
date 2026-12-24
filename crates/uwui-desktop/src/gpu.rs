@@ -27,7 +27,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 use uwui::display::DisplayList;
 use uwui::text::Fonts;
+use uwui::time::Instant;
 use uwui_render::{DrawContext, UiRenderer};
+
+use crate::statistics::{Reading, Statistics, Told};
 
 /// Why the device or the surface failed.
 #[derive(Debug)]
@@ -72,7 +75,8 @@ pub(crate) enum Loss {
     Surface,
 }
 
-/// A window's swap chain and the texture of the last image taken from it.
+/// A window's swap chain, the texture of the last image taken from it, and what tells when its
+/// images showed.
 ///
 /// wgpu 30 keeps an image taken when the device refused to present or discard it, lost before the
 /// host knew, and on Vulkan its discard does nothing: the image stays taken from the swap chain,
@@ -84,9 +88,79 @@ pub(crate) enum Loss {
 struct SwapChain {
     surface: wgpu::Surface<'static>,
     image: Option<wgpu::Texture>,
+    /// Of this swap chain alone: DXGI numbers each one's presents anew.
+    statistics: Statistics,
 }
 
+/// DXGI told no statistics: its refreshes' counts may start anew.
+struct Disjoint;
+
 impl SwapChain {
+    fn new(surface: wgpu::Surface<'static>) -> Self {
+        Self {
+            surface,
+            image: None,
+            statistics: Statistics::default(),
+        }
+    }
+
+    /// The number that DXGI gave the last present; none where the surface is not Direct3D 12's.
+    ///
+    /// Its types, as [`reading`](Self::reading)'s, are the `windows` crate's, which wgpu-hal shows:
+    /// used in these two functions alone, never named, so that no dependency of the host's own must
+    /// follow wgpu's version of it (ADR-0341).
+    #[cfg(windows)]
+    fn last_present(&self) -> Option<u32> {
+        #[expect(unsafe_code, reason = "wgpu's own swap chain, asked for a number")]
+        // SAFETY: `swap_chain` gives a counted reference, which keeps wgpu's swap chain alive for the
+        // call; the call reads it alone, and nothing here destroys or changes what wgpu owns.
+        let number = unsafe {
+            let chain = self
+                .surface
+                .as_hal::<wgpu::hal::api::Dx12>()?
+                .swap_chain()?;
+            chain.GetLastPresentCount()
+        };
+        number.ok()
+    }
+
+    /// What DXGI's statistics tell now, an error where they tell nothing, as at the first reading
+    /// and at a change of the display's mode; none where the surface is not Direct3D 12's.
+    #[cfg(windows)]
+    fn reading(&self) -> Option<Result<Reading, Disjoint>> {
+        #[expect(unsafe_code, reason = "wgpu's own swap chain, asked what it showed")]
+        // SAFETY: as in `last_present`; the pointer is to a live value of the type that the call
+        // fills.
+        let (read, told) = unsafe {
+            let chain = self
+                .surface
+                .as_hal::<wgpu::hal::api::Dx12>()?
+                .swap_chain()?;
+            let mut told = Default::default();
+            (chain.GetFrameStatistics(&raw mut told), told)
+        };
+        Some(read.map_err(|_| Disjoint).map(|()| Reading {
+            present: told.PresentCount,
+            refresh: told.PresentRefreshCount,
+            timed: (
+                told.SyncRefreshCount,
+                uwui_windowing::performance_count(u64::try_from(told.SyncQPCTime).unwrap_or(0)),
+            ),
+        }))
+    }
+
+    #[cfg(not(windows))]
+    #[expect(clippy::unused_self, reason = "Windows' reads its surface")]
+    fn last_present(&self) -> Option<u32> {
+        None
+    }
+
+    #[cfg(not(windows))]
+    #[expect(clippy::unused_self, reason = "Windows' reads its surface")]
+    fn reading(&self) -> Option<Result<Reading, Disjoint>> {
+        None
+    }
+
     /// Lets the swap chain go, or be configured again, with the last image taken.
     fn release_image(&mut self) {
         if let Some(image) = self.image.take() {
@@ -425,10 +499,7 @@ impl Device {
             return Err(error("the window's surface cannot be configured", refused));
         }
         Ok(Surface {
-            swap_chain: SwapChain {
-                surface: window,
-                image: None,
-            },
+            swap_chain: SwapChain::new(window),
             config,
             handles,
             given_up: None,
@@ -548,6 +619,26 @@ impl Device {
 }
 
 impl Surface {
+    /// The host presented the image that it numbers `image`, the present ended at `ended`: DXGI's
+    /// statistics tell later when it showed ([`Surface::told`]). Nothing on another API.
+    pub(crate) fn presented(&mut self, image: u64, ended: Instant) {
+        if let Some(number) = self.swap_chain.last_present() {
+            self.swap_chain.statistics.presented(number, image, ended);
+        }
+    }
+
+    /// The last image shown, where DXGI's statistics tell it and it was not told before; none on
+    /// another API.
+    pub(crate) fn told(&mut self) -> Option<Told> {
+        match self.swap_chain.reading()? {
+            Ok(reading) => self.swap_chain.statistics.told(reading),
+            Err(Disjoint) => {
+                self.swap_chain.statistics.disjoint();
+                None
+            }
+        }
+    }
+
     /// Whether the surface is given up, and must be made again ([`Surface::make_again`]).
     pub(crate) fn given_up(&self) -> bool {
         self.given_up.is_some()
@@ -623,10 +714,7 @@ impl Surface {
         // SAFETY: `Device::surface`'s caller keeps the handles live while this value lives, which
         // drops its swap chain first.
         let surface = unsafe { surface_of(&device.instance, self.handles) }?;
-        self.swap_chain = SwapChain {
-            surface,
-            image: None,
-        };
+        self.swap_chain = SwapChain::new(surface);
         self.unconfigured = true;
         Ok(())
     }

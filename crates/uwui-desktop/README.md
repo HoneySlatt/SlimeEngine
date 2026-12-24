@@ -51,6 +51,13 @@ MIT OR Apache-2.0.
     after a rest; where the layer tells none, on
     the grid of the signals (`FrameSource::OnGrid`), its period measured from their gaps
     ([ADR-0227](../../docs/adr/0227-the-time-that-motion-reads.md)).
+    On Windows, where the signal comes whatever became of the image, frames start on it, unless
+    `UWUI_JUST_IN_TIME`, set neither empty nor `0`, has them drawn just in time on the images' times
+    that DXGI tells, a miss then judged by the refresh that showed the image
+    ([ADR-0341](../../docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
+  - `statistics`: when Windows' images showed, from what DXGI tells of the swap chain: the present
+    that each image was, and the time of the refresh that showed it. Read at each signal and as a
+    frame starts, for the trace or for frames drawn just in time, and not at all otherwise.
   - `recovery`: the budgets within which it makes a lost device and a lost surface again, the
     engine's, adapted
     ([ADR-0264](../../docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
@@ -133,9 +140,7 @@ MIT OR Apache-2.0.
   tells it; `UWUI_COVERED_DRAWS`, set neither empty nor `0`, keeps such a window drawing
   ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
-What waits for its milestone: on Windows, the images' times and frames drawn just in time
-(M6d.7c3b); on macOS, what its platform layer
-leaves to M6d.7d2b and M6d.7d3
+What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d2b and M6d.7d3
 ([`uwui-windowing`](../uwui-windowing/README.md)); the clipboard, input methods and screen readers (M6d.8).
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
@@ -252,7 +257,10 @@ window over its display's work area and restoring it, a secondary click showing 
 the buttons maximizing, restoring and minimizing it, a drag of the caption moving it and its
 button of closing ending the example; with the feature `agents`, *Agents* and the prompt's *Allow
 this time* clicked for a tool that attaches, and the mark's *Detach*, as `rest` does; the blank
-window keeping Windows' caption; the bar's buttons, which answer Windows' codes, lit as the pointer
+window keeping Windows' caption; the images' times read from DXGI while the bar of
+progress draws, across a surface made again, where it gives them, and where it does not,
+`the images' times: not told by DXGI` written, or a failure where `UWUI_TEST_EXPECTS_SHOWN` asks for
+them, as on CI's `windows-2022`; the bar's buttons, which answer Windows' codes, lit as the pointer
 comes and put out as it goes to the caption or the content, a press dragged off one and a secondary
 click acting not, Windows' Snap Layouts shown below the button of maximizing, gone as the pointer
 leaves, a click with them open maximizing still, where the shell shows them, and where it does not,
@@ -304,4 +312,6 @@ test Apple's frameworks, through `objc2`'s bindings.
   of the platforms' libraries.
 - Show a type of a platform's library in its public API.
 - Run, poll or draw while nothing happens.
-- Use `unsafe` but where it gives wgpu the window's raw handles, with its `// SAFETY:`.
+- Use `unsafe` but where it gives wgpu the window's raw handles, or asks the swap chain that wgpu
+  lends what it showed, each with its `// SAFETY:`; nor name a type of the `windows` crate, which
+  that swap chain is ([ADR-0341](../../docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).

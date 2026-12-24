@@ -20,6 +20,17 @@
 //!   margin as wide as a period narrows back, but never as missed: its work may outlast a period.
 //!   The pointers' moves are held until the frame starts. Where the platform tells nothing, the
 //!   frame starts on the signal.
+//! - *Judged by when its image showed* ([`Judge::Shown`]), where the signal comes at each refresh
+//!   whatever became of the image, as Windows' does
+//!   (`docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md`):
+//!   a frame drawn just in time missed when its image showed more refreshes after the one that it
+//!   aimed at than a *prompt* image usually does. An image is prompt when its frame started at its
+//!   signal, which no margin would start sooner, and it was ready half a period or more before the
+//!   refresh aimed at; so is one shown sooner than usual. A frame that waited for its start never
+//!   teaches that images take longer: it may be late itself, however early it was ready. Frames are
+//!   drawn just in time once [`PROMPT_ENOUGH`] prompt images are known; until then, on the signal.
+//! - *Presentations that stop* are forgotten: after [`IN_FLIGHT`] images in a row that the platform
+//!   tells nothing of, frames start on the signal again, until it has told enough anew.
 //! - *The first frame after a rest* starts at once when that time has passed, as it has after a
 //!   rest longer than a period, so that an input at rest reaches the screen within one frame's
 //!   work; after a shorter rest, it starts just in time, which reaches the same refresh with
@@ -69,17 +80,20 @@ const GAPS: usize = 15;
 /// The shortest and the longest gap between two signals that counts as a period: shorter, two
 /// signals of one refresh; longer, a window that the compositor signals rarely, as niri a hidden
 /// one, once a second.
-const GAP_RANGE: (Duration, Duration) = (Duration::from_micros(500), Duration::from_millis(250));
+pub(crate) const GAP_RANGE: (Duration, Duration) =
+    (Duration::from_micros(500), Duration::from_millis(250));
 
 /// How many recent frames a frame's work, and the images' lag, are read over.
 const RECENT: usize = 16;
 
-/// How many images presented wait for their presentation's time at most: a platform that tells
-/// none for some loses the oldest.
+/// How many images presented wait for their presentation's time at most: one more, and the platform
+/// tells none any more.
 const IN_FLIGHT: usize = 8;
 
 /// The longest lag that an image counts, in periods: an image shown later, as a hidden window's
-/// shown again, says nothing of the next, and is left out of the lags and the misses.
+/// shown again, says nothing of the next, and is left out of the lags. So is a signal that late of
+/// the misses, and, where the images shown judge, an image shown more than twice as many refreshes
+/// after the one that it aimed at: a miss may come on top of a compositor's own lag.
 const MAX_LAG: u32 = 3;
 
 /// The margin that a frame drawn just in time keeps before the compositor composes: what the
@@ -92,6 +106,20 @@ const MARGIN_STEP: Duration = Duration::from_micros(500);
 /// How many frames drawn just in time and on time in a row narrow the margin by [`MARGIN_STEP`],
 /// down to [`MARGIN`]: a second at 240 Hz.
 const ON_TIME_TO_NARROW: u32 = 240;
+
+/// How many prompt images say how long after its refresh an image shows, before frames are drawn just
+/// in time where [`Judge::Shown`] judges them: so many that one shown late by chance does not.
+const PROMPT_ENOUGH: usize = 4;
+
+/// What tells whether a frame drawn just in time missed the refresh that it aimed at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Judge {
+    /// The signal that follows its image, late when a compositor composed it a refresh later.
+    #[default]
+    Signal,
+    /// The refresh at which its image showed, where the signal is the display's own.
+    Shown,
+}
 
 /// What the host does next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +135,8 @@ pub(crate) enum Next {
 /// The pacing of one window's frames.
 #[derive(Debug, Default)]
 pub(crate) struct Pacing {
+    /// What tells the frames drawn just in time that missed.
+    judge: Judge,
     /// When the host asked for the platform's signal with its last image, while it has not come.
     awaiting: Option<Instant>,
     /// Whether a frame ran while the signal was late, since it last came: the one frame that checks
@@ -148,12 +178,15 @@ pub(crate) struct Pacing {
     /// The refresh that the frame about to be drawn aims at, once it waited for its start or is
     /// drawn at its signal's own turn.
     aiming: Option<Aim>,
-    /// The image drawn just in time whose signal is awaited, and its aim.
+    /// The image drawn just in time whose signal is awaited, and its aim, where the signal judges.
     aimed: Option<(u64, Aim)>,
     /// What the frames drawn just in time that missed their refresh added to [`MARGIN`].
     widened: Duration,
     /// The frames drawn just in time on time in a row since the margin last changed.
     on_time: u32,
+    /// Where the images shown judge: how many refreshes after the one that it aimed at each of the
+    /// latest prompt images showed, oldest first.
+    prompt: VecDeque<u32>,
 }
 
 /// How a frame comes after the signal of the image before.
@@ -172,6 +205,8 @@ struct InFlight {
     /// When its present ended.
     ready: Instant,
     cadence: Cadence,
+    /// The refresh that its frame aimed at, where the images shown judge.
+    aim: Option<Aim>,
 }
 
 /// The refresh that a frame drawn just in time aims at, and whether missing it says something of
@@ -184,15 +219,16 @@ struct Aim {
 }
 
 /// A frame drawn just in time that missed the refresh that it aimed at: its image's signal came
-/// half a period or more after it.
+/// half a period or more after it, or its image showed a refresh or more after it should.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Missed {
     /// The frame's image.
     pub(crate) image: u64,
-    /// The refresh that it aimed at: the signal before it plus the period.
+    /// The refresh that it aimed at: the signal before it plus the period; or the one that should
+    /// have shown its image.
     pub(crate) aimed: Instant,
-    /// When its image's signal came.
-    pub(crate) signal: Instant,
+    /// When its image's signal came, or when its image showed.
+    pub(crate) came: Instant,
 }
 
 /// Pushes `value` at the back of `recent`, the oldest let go of past `RECENT`.
@@ -213,6 +249,14 @@ struct Signal {
 }
 
 impl Pacing {
+    /// A pacing whose frames drawn just in time `judge` judges.
+    pub(crate) fn judged_by(judge: Judge) -> Self {
+        Self {
+            judge,
+            ..Self::default()
+        }
+    }
+
     /// Something outside asked for a frame: an event of the window, a wake of another thread or the
     /// system's resume. It runs one even while the window holds its frames, once their signal is
     /// late.
@@ -307,24 +351,93 @@ impl Pacing {
             return None;
         }
         if late < period / 2 {
-            self.on_time += 1;
-            if self.on_time >= ON_TIME_TO_NARROW {
-                self.widened = self.widened.saturating_sub(MARGIN_STEP);
-                self.on_time = 0;
-            }
+            self.was_on_time();
             return None;
         }
         if !aim.may_miss {
             // No margin would have started it sooner than its signal.
             return None;
         }
-        self.widened = (self.widened + MARGIN_STEP).min(period);
-        self.on_time = 0;
+        self.missed(period);
         Some(Missed {
             image,
             aimed: aim.at,
-            signal: now,
+            came: now,
         })
+    }
+
+    /// Whether the frame of `flight`, whose image showed at `shown`, made the refresh that it aimed
+    /// at, where the images shown judge: against the refreshes that a prompt image usually takes.
+    fn judge_shown(
+        &mut self,
+        flight: InFlight,
+        shown: Instant,
+        period: Duration,
+    ) -> Option<Missed> {
+        let aim = flight.aim?;
+        let since = shown.saturating_duration_since(aim.at) + period / 2;
+        let refreshes = u32::try_from(since.as_nanos() / period.as_nanos().max(1)).ok()?;
+        if refreshes > 2 * MAX_LAG {
+            // Shown much later, as a hidden window's image: nothing of the margin.
+            return None;
+        }
+        let usual = self.prompt_lag();
+        // A frame that waited for its start may be early by half a period and late still, on a GPU
+        // that takes longer than that: taken for prompt, its miss would become the rule.
+        let prompt = !aim.may_miss && flight.ready + period / 2 <= aim.at;
+        if prompt || usual.is_some_and(|usual| refreshes < usual) {
+            keep_recent(&mut self.prompt, refreshes);
+            self.was_on_time();
+            return None;
+        }
+        let usual = usual?;
+        if refreshes == usual {
+            self.was_on_time();
+            return None;
+        }
+        if !aim.may_miss {
+            return None;
+        }
+        self.missed(period);
+        Some(Missed {
+            image: flight.image,
+            aimed: aim.at + period * usual,
+            came: shown,
+        })
+    }
+
+    /// How many refreshes after the one that it aimed at a prompt image usually shows, once enough
+    /// are known.
+    fn prompt_lag(&self) -> Option<u32> {
+        (self.prompt.len() >= PROMPT_ENOUGH)
+            .then(|| median(self.prompt.iter().copied()))
+            .flatten()
+    }
+
+    /// A frame drawn just in time made its refresh: enough in a row narrow the margin.
+    fn was_on_time(&mut self) {
+        self.on_time += 1;
+        if self.on_time >= ON_TIME_TO_NARROW {
+            self.widened = self.widened.saturating_sub(MARGIN_STEP);
+            self.on_time = 0;
+        }
+    }
+
+    /// A frame drawn just in time missed its refresh, at the display's `period`: the margin widens.
+    fn missed(&mut self, period: Duration) {
+        self.widened = (self.widened + MARGIN_STEP).min(period);
+        self.on_time = 0;
+    }
+
+    /// The platform stopped telling when the images show: what it told is forgotten.
+    fn forget_presentations(&mut self) {
+        self.last_shown = None;
+        self.refresh = None;
+        self.in_flight.clear();
+        self.prompt.clear();
+        for lags in &mut self.lags {
+            lags.clear();
+        }
     }
 
     /// What the host does next, at `now`: `wanted` when the interface or the program changed what
@@ -340,9 +453,11 @@ impl Pacing {
         // passed when the signal came and the frame is drawn at the signal's own turn, so that a
         // margin as wide as a period is still judged, and narrows.
         let waited = start.is_some() && self.waiting_start == start;
-        let at_its_signal = self
-            .signal
-            .is_some_and(|signal| !signal.waited && start.is_some_and(|start| start <= signal.at));
+        // Where the images shown judge, a frame drawn at its signal before any start is known has an
+        // aim too: it may be prompt, which the first start waits for.
+        let at_its_signal = self.signal.is_some_and(|signal| {
+            !signal.waited && start.map_or(self.judge == Judge::Shown, |start| start <= signal.at)
+        });
         let next = match (self.awaiting, self.redraw) {
             // A frame drawn in part is drawn again after its wait, none sooner.
             (_, Some((redraw, _))) if now < redraw => Next::WaitUntil(redraw),
@@ -387,9 +502,16 @@ impl Pacing {
 
     /// When the frame after the last signal starts, drawn just in time: the signal's time plus the
     /// period, less the longest of the latest frames' work and the margin; none where the platform
-    /// tells no presentation, or before a signal and a period.
+    /// tells no presentation, before a signal and a period, or, where the images shown judge,
+    /// before enough prompt images and a period that the platform told.
     pub(crate) fn just_in_time(&self) -> Option<Instant> {
         self.last_shown?;
+        if self.judge == Judge::Shown {
+            self.prompt_lag()?;
+            // The signals' gaps follow the frames there: a period read from them too long would
+            // start the frames late, whose signals would confirm it.
+            self.refresh?;
+        }
         let (signal, period) = (self.signal?, self.period()?);
         let lead = self.work() + self.margin(period);
         let lead = u64::try_from(lead.as_nanos()).unwrap_or(u64::MAX);
@@ -409,15 +531,21 @@ impl Pacing {
     pub(crate) fn drew(&mut self, now: Instant, ready: Instant, image: u64) {
         let from = self.woke.take().map_or(now, |woke| woke.min(now));
         keep_recent(&mut self.works, ready.saturating_duration_since(from));
-        self.aimed = self.aiming.take().map(|aimed| (image, aimed));
+        let aim = self.aiming.take();
+        let (by_signal, by_shown) = match self.judge {
+            Judge::Signal => (aim, None),
+            Judge::Shown => (None, aim),
+        };
+        self.aimed = by_signal.map(|aim| (image, aim));
         if let Some((_, cadence)) = self.given {
             if self.in_flight.len() == IN_FLIGHT {
-                self.in_flight.pop_front();
+                self.forget_presentations();
             }
             self.in_flight.push_back(InFlight {
                 image,
                 ready,
                 cadence,
+                aim: by_shown,
             });
         }
         if self.awaiting.is_some() {
@@ -438,13 +566,14 @@ impl Pacing {
     /// The platform told that the image numbered `image` showed at `shown`, none if it never
     /// did, the display's period then `refresh` where it gave one, a period of zero for none: the
     /// grid's anchor, the period and the lag of frames that came as this one. An image shown more
-    /// than [`MAX_LAG`] periods after it was ready teaches nothing.
+    /// than [`MAX_LAG`] periods after it was ready teaches no lag. The frame drawn just in time
+    /// whose image it was, if the images shown judge and that frame missed its refresh.
     pub(crate) fn presented(
         &mut self,
         image: u64,
         shown: Option<Instant>,
         refresh: Option<Duration>,
-    ) {
+    ) -> Option<Missed> {
         if let Some(refresh) = refresh.filter(|refresh| !refresh.is_zero()) {
             self.refresh = Some(refresh);
         }
@@ -464,18 +593,15 @@ impl Pacing {
         if flight.is_some() {
             self.in_flight.pop_front();
         }
-        let Some(shown) = shown else {
-            return;
-        };
+        let shown = shown?;
         self.last_shown = Some(self.last_shown.map_or(shown, |last| last.max(shown)));
-        let (Some(flight), Some(period)) = (flight, self.period()) else {
-            return;
-        };
+        let (flight, period) = (flight?, self.period()?);
         let lag =
             shown.saturating_duration_since(flight.ready).as_nanos() / period.as_nanos().max(1);
         if let Some(lag) = u32::try_from(lag).ok().filter(|lag| *lag <= MAX_LAG) {
             keep_recent(&mut self.lags[flight.cadence as usize], lag);
         }
+        self.judge_shown(flight, shown, period)
     }
 
     /// The display's period: the one that the platform gave with its last presentation, else the
@@ -1019,18 +1145,258 @@ mod tests {
             pacing.shown(at(image));
             pacing.drew(at(image), at(image), image);
         }
-        assert_eq!(pacing.in_flight.len(), IN_FLIGHT);
-        // The platform tells the 15th: those before it are let go of; a discarded image teaches
+        // Forgotten each time that they are too many: the 16th on wait.
+        assert_eq!(pacing.in_flight.len(), 20 % IN_FLIGHT);
+        // The platform tells the 18th: those before it are let go of; a discarded image teaches
         // nothing.
-        pacing.presented(15, None, Some(PERIOD));
+        pacing.presented(17, None, Some(PERIOD));
         assert_eq!(
             pacing.in_flight.front().map(|flight| flight.image),
-            Some(16)
+            Some(18)
         );
         assert_eq!(pacing.last_shown, None);
         // An image shown much later, as a hidden window's, teaches no lag.
-        pacing.presented(16, Some(at(10_000)), None);
+        pacing.presented(18, Some(at(10_000)), None);
         assert!(pacing.lags.iter().all(VecDeque::is_empty));
+    }
+
+    /// Windows' display and compositor, of the tests: a signal 0.1 ms after each refresh, whatever
+    /// became of the images; an image ready `needs` before a refresh is composed at it and shows
+    /// `lag` refreshes after, the statistics telling it at the first signal from then on.
+    struct Windows {
+        pacing: Pacing,
+        /// The refresh that the next frame's signal follows.
+        at: u64,
+        image: u64,
+        needs: Duration,
+        lag: u32,
+        /// The images presented not told yet, and when each shows.
+        flying: VecDeque<(u64, Instant)>,
+        /// How long after its signal each frame started, the last one's.
+        waited: Duration,
+        /// The images told missed.
+        missed: Vec<Missed>,
+    }
+
+    impl Windows {
+        fn new(needs: Duration, lag: u32) -> Self {
+            Self {
+                pacing: Pacing::judged_by(Judge::Shown),
+                at: 0,
+                image: 0,
+                needs,
+                lag,
+                flying: VecDeque::new(),
+                waited: Duration::ZERO,
+                missed: Vec::new(),
+            }
+        }
+
+        /// Tells what showed by `now`: the last such image alone, as DXGI does.
+        fn read(&mut self, now: Instant) {
+            let mut last = None;
+            while self.flying.front().is_some_and(|(_, shown)| *shown <= now) {
+                last = self.flying.pop_front();
+            }
+            if let Some((image, shown)) = last {
+                let missed = self.pacing.presented(image, Some(shown), Some(PERIOD));
+                self.missed.extend(missed);
+            }
+        }
+
+        /// `count` frames in motion, each of `work`, one a refresh: how many missed.
+        fn frames(&mut self, count: u32, work: Duration) -> usize {
+            let before = self.missed.len();
+            for _ in 0..count {
+                let signal = refresh(self.at) + Duration::from_micros(100);
+                self.read(signal);
+                assert_eq!(
+                    self.pacing.signalled(signal),
+                    None,
+                    "the signal judges nothing"
+                );
+                let start = match self.pacing.next(signal, true, None) {
+                    Next::WaitUntil(start) => start,
+                    Next::Frame => signal,
+                    Next::Wait => panic!("a frame is wanted"),
+                };
+                if start > signal {
+                    assert_eq!(self.pacing.next(start, true, None), Next::Frame);
+                }
+                self.waited = start - signal;
+                self.pacing.woke(start);
+                self.pacing.shown(start);
+                let ready = start + work;
+                self.pacing.drew(start, ready, self.image);
+                let composed = refresh_from(ready + self.needs);
+                self.flying
+                    .push_back((self.image, composed + PERIOD * self.lag));
+                self.image += 1;
+                // The next signal is the first refresh after the present, as the layer asks it.
+                while refresh(self.at) + Duration::from_micros(100) <= ready {
+                    self.at += 1;
+                }
+            }
+            self.missed.len() - before
+        }
+    }
+
+    #[test]
+    fn on_windows_frames_start_just_in_time_once_prompt_images_are_known() {
+        for lag in 0..3 {
+            let mut windows = Windows::new(Duration::ZERO, lag);
+            // On the signal, until the statistics told enough images.
+            windows.frames(4, WORK);
+            assert_eq!(windows.waited, Duration::ZERO);
+            assert_eq!(windows.pacing.just_in_time(), None);
+            assert_eq!(windows.frames(20, WORK), 0, "{lag}");
+            assert_eq!(windows.pacing.margin(PERIOD), MARGIN);
+            assert_eq!(windows.pacing.prompt_lag(), Some(lag));
+            // The period less the signal's 0.1 ms kept in it, the work and the margin.
+            assert_eq!(windows.waited, PERIOD - WORK - MARGIN);
+        }
+    }
+
+    #[test]
+    fn on_windows_a_margin_too_short_widens_by_the_refresh_that_showed_the_image() {
+        // The compositor takes an image 2 ms before the refresh, twice the margin: every signal
+        // comes on time, and only the images shown a refresh later tell it.
+        let mut windows = Windows::new(Duration::from_millis(2), 1);
+        let misses = windows.frames(40, WORK);
+        assert!((2..=6).contains(&misses), "{misses}");
+        let first = windows.missed[0];
+        assert_eq!(
+            first.came + Duration::from_micros(100),
+            first.aimed + PERIOD
+        );
+        // Wide enough: no frame misses, until the margin narrows a step, a second later, and finds
+        // it again.
+        let margin = windows.pacing.margin(PERIOD);
+        assert!(margin >= Duration::from_micros(2_100), "{margin:?}");
+        assert_eq!(windows.frames(ON_TIME_TO_NARROW / 2, WORK), 0);
+        assert!(windows.waited > Duration::ZERO);
+    }
+
+    #[test]
+    fn on_windows_a_compositor_that_shows_later_from_now_on_is_learned_again() {
+        let mut windows = Windows::new(Duration::ZERO, 1);
+        windows.frames(40, WORK);
+        // Its images show a refresh later from now on, as the window comes to a plane composed:
+        // each frame looks missed, until the margin is wide enough for prompt images again.
+        windows.lag = 2;
+        windows.frames(60, WORK);
+        assert_eq!(windows.pacing.prompt_lag(), Some(2));
+        assert_eq!(windows.frames(ON_TIME_TO_NARROW, WORK), 0);
+        // And sooner again: no frame missed.
+        windows.lag = 1;
+        assert_eq!(windows.frames(60, WORK), 0);
+        assert_eq!(windows.pacing.prompt_lag(), Some(1));
+        // So do frames that waited for their start, their margin narrow.
+        let mut windows = Windows::new(Duration::ZERO, 2);
+        windows.frames(40, WORK);
+        windows.lag = 1;
+        assert_eq!(windows.frames(60, WORK), 0);
+        assert_eq!(windows.pacing.prompt_lag(), Some(1));
+        assert_eq!(windows.pacing.margin(PERIOD), MARGIN);
+    }
+
+    #[test]
+    fn on_windows_frames_longer_than_half_a_period_stay_on_the_signal() {
+        // As on a processor that draws: no image is prompt, and nothing tells a margin.
+        let mut windows = Windows::new(Duration::ZERO, 1);
+        assert_eq!(windows.frames(100, Duration::from_millis(9)), 0);
+        assert_eq!(windows.pacing.just_in_time(), None);
+        assert_eq!(windows.waited, Duration::ZERO);
+    }
+
+    #[test]
+    fn on_windows_a_gpu_longer_than_half_a_period_costs_no_refresh() {
+        // An image ready 3 ms before its refresh is late no more, one ready half a period before is:
+        // its lateness is never taken for the compositor's own.
+        let mut windows = Windows::new(Duration::from_millis(3), 1);
+        windows.frames(2_000, WORK);
+        assert_eq!(windows.pacing.prompt_lag(), Some(1));
+        let margin = windows.pacing.margin(PERIOD);
+        assert!(margin >= Duration::from_millis(2), "{margin:?}");
+    }
+
+    #[test]
+    fn on_windows_frames_that_fit_in_a_refresh_again_are_drawn_at_each() {
+        let mut windows = Windows::new(Duration::ZERO, 1);
+        // Their work and the margin fit in one refresh, not in the two that the signals' gaps say.
+        let fits = Duration::from_micros(2_500);
+        windows.frames(20, PERIOD + Duration::from_millis(1));
+        windows.frames(500, fits);
+        let before = windows.at;
+        windows.frames(1_000, fits);
+        assert_eq!(windows.at - before, 1_000, "refreshes of 1,000 frames");
+        // Without a period told, the signals' gaps being the frames' own, on the signal.
+        windows.pacing.refresh = None;
+        assert_eq!(windows.pacing.just_in_time(), None);
+    }
+
+    #[test]
+    fn on_windows_a_margin_as_wide_as_a_period_narrows_back() {
+        let mut windows = Windows::new(Duration::ZERO, 1);
+        windows.frames(40, WORK);
+        windows.pacing.widened = PERIOD;
+        // At their signals first, then waiting for their start: on time both ways.
+        assert_eq!(windows.frames(ON_TIME_TO_NARROW * 10, WORK), 0);
+        assert_eq!(windows.pacing.margin(PERIOD), MARGIN);
+    }
+
+    #[test]
+    fn on_windows_neither_a_frame_at_its_signal_nor_an_image_shown_much_later_misses() {
+        let mut windows = Windows::new(Duration::ZERO, 1);
+        windows.frames(40, WORK);
+        // Longer than a period from now on: once that is known, no margin would start them sooner.
+        windows.frames(5, PERIOD + Duration::from_millis(1));
+        assert_eq!(
+            windows.frames(50, PERIOD + Duration::from_millis(1)),
+            0,
+            "drawn at their signals"
+        );
+        let mut windows = Windows::new(Duration::ZERO, 1);
+        windows.frames(40, WORK);
+        let (image, _) = windows.flying.pop_back().expect("an image is in flight");
+        let much_later = refresh(windows.at + u64::from(3 * MAX_LAG));
+        let missed = windows
+            .pacing
+            .presented(image, Some(much_later), Some(PERIOD));
+        assert_eq!(missed, None);
+        assert_eq!(windows.pacing.margin(PERIOD), MARGIN);
+    }
+
+    #[test]
+    fn one_prompt_image_shown_sooner_or_later_by_chance_is_not_the_usual() {
+        for odd in [0, 3] {
+            let pacing = Pacing {
+                prompt: [1, odd, 1, 1].into(),
+                ..Pacing::judged_by(Judge::Shown)
+            };
+            assert_eq!(pacing.prompt_lag(), Some(1), "{odd}");
+        }
+    }
+
+    #[test]
+    fn statistics_that_stop_are_forgotten_until_told_again() {
+        let mut windows = Windows::new(Duration::ZERO, 1);
+        windows.frames(40, WORK);
+        assert!(windows.pacing.just_in_time().is_some());
+        // The images show, and nothing tells it.
+        windows.lag = 1_000;
+        windows.frames(IN_FLIGHT as u32 + 2, WORK);
+        assert_eq!(windows.pacing.just_in_time(), None);
+        assert_eq!(windows.pacing.last_shown, None);
+        assert_eq!(windows.pacing.refresh, None);
+        assert_eq!(windows.pacing.prompt_lag(), None);
+        assert!(windows.pacing.lags.iter().all(VecDeque::is_empty));
+        assert_eq!(windows.waited, Duration::ZERO);
+        // Told again, they are drawn just in time again.
+        windows.lag = 1;
+        windows.flying.clear();
+        assert_eq!(windows.frames(20, WORK), 0);
+        assert!(windows.waited > Duration::ZERO);
     }
 
     #[test]

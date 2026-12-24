@@ -1,5 +1,5 @@
-- On Windows, uwui's desktop host tells no image's time, its frames starting on the display's
-  signal rather than just in time, until M6d.7c3b (ADR-0320).
+- On Windows, uwui's desktop host starts its frames on the display's signal rather than just in
+  time, unless `UWUI_JUST_IN_TIME=1` asks it, which no graphics card has measured yet (ADR-0341).
 - On Windows, a window of uwui's desktop host seen through a translucent window that Windows
   describes as opaque, or that another program captures while it is covered, stops drawing while
   covered; `UWUI_COVERED_DRAWS=1` keeps it drawing (ADR-0322).

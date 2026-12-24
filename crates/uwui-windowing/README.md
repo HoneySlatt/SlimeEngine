@@ -170,7 +170,8 @@ onto it.
   holds once two walks some time apart agree, releases at once on what can only uncover,
   walks again while held against a missed event, and answers seen where it cannot tell;
   `UWUI_COVERED_DRAWS`, set neither empty nor `0`, starts no such thread ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
-  The images' times come at M6d.7c3b.
+  It tells no image's time: the host above reads it from the swap chain, and places it on its clock
+  through `performance_count` ([ADR-0341](../../docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 - Holds macOS's layer (`macos`), on AppKit, from macOS 15
   ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)):
   one window, with AppKit's own title bar, at its display's scale; the layer's wait is AppKit's own
@@ -199,7 +200,7 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: Windows' images' times (M6d.7c3b); on macOS, full screen, the zoom
+What waits for its milestone: on macOS, full screen, the zoom
 and the minimized window asked by the host, a later window's place, the cursor's shapes and the menu
 bar (M6d.7d2b), the keyboard, the focus and the wake that the system tells (M6d.7d3); a stylus, through
 `zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard

@@ -432,9 +432,11 @@ as the box of what is selected ([ADR-0115](adr/0115-what-the-gpu-layer-gives-the
 **Drawn just in time (frame).** A frame of uwui's desktop host that starts as late as its measured
 work allows before the compositor takes its image, at the signal plus the period less its work and
 a margin, or at once when that time has passed: an input that comes before it reaches that image
-while frames run, and frames stay in step with the display
+while frames run, and frames stay in step with the display. On Windows, only where
+`UWUI_JUST_IN_TIME` asks it, and once enough *prompt images* are known
 ([ADR-0271](adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md),
-[ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
+[ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md),
+[ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 
 **Drag and drop (interface).** An element made draggable, pressed and moved past a few pixels, is
 carried onto another made a *target of drops*, which a release over it gives the element, and where
@@ -844,7 +846,7 @@ budget is the next image ([ADR-0189](adr/0189-first-measures-of-time.md),
 [ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
 
 **Input to shown.** The time from the same input to when its image showed, as the platform tells it
-(Wayland's `wp_presentation`): what *input to present* leaves out of the compositor's time, measured
+(Wayland's `wp_presentation`, DXGI's statistics on Windows): what *input to present* leaves out of the compositor's time, measured
 beside it where the platform tells it ([ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
 
 **Instance (render).** One thing the renderer draws: a *mesh*, a *material* and a transform from
@@ -1483,6 +1485,12 @@ executable as the system does: *Refuse*, which refuses that agent for the rest o
 this time*, or *Always allow this agent*, which gives a *grant*, in that order
 (`uwui::agents::consent::Prompt`,
 [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
+**Prompt image.** An image of uwui's desktop host whose frame started at the display's signal and was
+ready half a period or more before the refresh that it aimed at: no frame drawn sooner would have
+shown it sooner, so that it teaches how many refreshes the compositor itself takes, which a frame
+drawn just in time is judged against on Windows
+([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 
 **Property path.** Where a part of a reflected *value* is, as fields joined by `.` and indices in
 brackets: `color.r`, `ids[2]` (`slime_reflect::Path`). A field of an enum is one of the variant
