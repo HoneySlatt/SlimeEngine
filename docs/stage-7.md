@@ -19,7 +19,9 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
   ([ADR-0349](adr/0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md));
   what the genres ask
   ([ADR-0350](adr/0350-what-the-genres-ask-written-into-the-roadmap.md)).
-- Next: [M7.0a](#m70a--the-minutes-of-play).
+- Done: [M7.1](#m71--an-asset-kind-in-one-place).
+- Next: [M7.0a](#m70a--the-minutes-of-play), and beside the design
+  [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links).
 
 ## The order
 
@@ -117,16 +119,42 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
 ### M7.1 — An asset kind in one place
 
 - **Goal.** A new kind of asset, sound first, a skeleton or a clip next, is added in one place.
-- **Crates.** `slime-assets`, `slime-cook`; `slime-editor`'s `session.rs`, agreed with Track A
-  first.
-- **Delivers.** One registry that names each kind, its extensions, its importer and its version;
-  the lists written by hand today removed. An older runtime refuses a kind that it does not know as
-  of another version, not as damaged.
+- **Crates.** `slime-assets`, `slime-cook`. Where the kinds are named: `slime-world`'s library, the
+  benchmarks, *Hunna Wood*, `slime-render`'s tests, and `slime-editor`'s `session.rs`, agreed with
+  Track A first.
+- **Delivers.** One registry of importers, each naming its extensions, and the kind and the version
+  of each asset that it makes; the lists written by hand today removed. An older runtime refuses an
+  asset of a kind that it does not know by the kind's name, not as damaged, and loads the rest.
 - **Done when.** A test adds a kind from outside the crates and cooks, lists and loads it; the
   present kinds cook to the same bytes as before; CI is green.
 - **How to test.** `cargo test -p slime-assets -p slime-cook -p slime-editor`.
 - **Measured.** The zone's cooking time, before and after.
-- **Debt settled.** An asset kind added in five crates ([`debt.md`](debt.md)).
+- **Debt settled.** An asset kind added in five crates.
+- **Decided** at its start ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)),
+  the owner's choice of 2026-12-24: the manifest writes a kind by its name, and a program refuses
+  only the asset whose kind it does not know, where this card asked for a refusal as of another
+  version.
+- **Result.** Done on 2026-12-24
+  ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)):
+  - A kind of asset is a name. One type of the cooker's, its *importer*, holds all that the cooker
+    knows of a source: its extensions, how it cooks, and the kind, the version and the check of each
+    asset that it makes. `Cooker::with` adds one from any crate.
+  - The cook refuses what an importer gets wrong and would lose or mix assets: two under one ID, two
+    that nothing tells apart, one that needs an asset that nothing makes. The closing review found
+    these holes.
+  - The runtime's reader of a kind stays with who uses it: `CookedAssets::load` takes the kind and
+    the function that reads it, one for every kind.
+  - `slime-cook`'s `tests/outside.rs` adds a kind from outside, cooks it, lists it and loads it, and
+    opens the same directory as a program that does not know the kind.
+  - The kinds of today cook to the same bytes: the zone's 172 files and the examples' 27 were
+    compared with those of the cooker before. A test holds the names and the sizes of a small set.
+  - The zone cooks with the same work as before
+    ([figures](measurements.md#m71-an-asset-kind-in-one-place)).
+  - A source file that has an ID and that no importer reads is reported as such; before, the cooker
+    said that its metadata had lost its source, and advised to delete it, and the ID with it.
+  - Debt left ([`debt.md`](debt.md)): a game that adds a kind compiles a cooking program of its own,
+    and the engine derives no ID for the several assets that an importer from outside makes of one
+    source.
 
 ### M7.2 — The simulation's host apart
 
