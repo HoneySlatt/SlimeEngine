@@ -15,8 +15,8 @@
 //!    call it again ([`Control`]);
 //! 3. as a window closes, the host's request ([`Layer::close`]) or the run's end, it calls
 //!    [`Handler::closing`] for it, where the host lets go of what it made on its handles; at the
-//!    run's end, it then hands the host back; but as the session ends on Windows, which may end
-//!    the process at once, it calls [`Handler::session_ends`] instead, and ends the process
+//!    run's end, it then hands the host back; but as the session ends on Windows and macOS, which
+//!    may end the process at once, it calls [`Handler::session_ends`] instead, and ends the process
 //!    (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`);
 //! 4. on Windows, as the pointer moves over the bar that the host draws, it asks the host what a
 //!    point of it is ([`Handler::point`]), and Windows acts on the caption and edges that the host
@@ -32,7 +32,9 @@
 //! Windows has its own, on Win32 (`windows`), which shares the clock; its keyboard's translation
 //! (`win32_keys`) knows Win32 by its numbers alone, so that every platform tests it
 //! (`docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md`).
-//! macOS has its own at M6d.7d, and [`run`] there says that it has none.
+//! macOS has its own, on AppKit (`macos`), which shares the clock; its mouse's translation
+//! (`appkit_pointer`) knows AppKit by its numbers alone, tested on every platform too
+//! (`docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md`).
 //!
 //! Its name is provisional, until M6d.10a names uwui's crates. It is public nowhere but to
 //! `uwui-desktop`, which `scripts/check.sh` checks, with its other rule: it depends on neither
@@ -130,13 +132,13 @@ pub struct Opening {
     /// Its title.
     pub title: String,
     /// The application's identity, which the system groups its windows by: on Wayland and X11;
-    /// Windows groups them by their program, and takes none.
+    /// Windows groups them by their program and macOS by their bundle, and take none.
     pub app_id: String,
     /// Its size in logical pixels, until the platform chooses one.
     pub size: [u32; 2],
     /// The smallest that the person may make it, in logical pixels.
     pub min_size: Option<[u32; 2]>,
-    /// Whether it opens filling the screen, without borders.
+    /// Whether it opens filling the screen, without borders: not on macOS yet (M6d.7d2b).
     pub fullscreen: bool,
     /// The height, in logical pixels, of the bar that the host draws itself where the platform
     /// draws none, which the layer adds to `size` and `min_size` there, so that they stay the
@@ -168,7 +170,8 @@ pub enum Input {
     /// A pointer left the window, or a finger lifted. A finger, or on Windows the pen, that the
     /// platform cancels or that another window takes leaves without a release. On Windows, the
     /// mouse that another window takes while a button is held leaves, then its buttons are
-    /// released: nothing is clicked, and what was dragged drops nowhere.
+    /// released: nothing is clicked, and what was dragged drops nowhere. On macOS, a drag past the
+    /// window's edge leaves once its button is let go of outside.
     PointerLeft {
         /// Which pointer.
         pointer: Pointer,
@@ -182,7 +185,8 @@ pub enum Input {
         /// Down or up.
         state: ButtonState,
     },
-    /// The wheel scrolled, in the window's physical pixels where it gives pixels.
+    /// The wheel scrolled, in the window's physical pixels where it gives pixels, as on macOS a
+    /// trackpad and a wheel that scrolls smoothly do, the system's own momentum among them.
     Wheel(ScrollDelta),
     /// A key went down, up or repeated.
     Key(KeyEvent),
@@ -428,7 +432,8 @@ pub struct Happened {
     pub windows: Vec<(WindowId, WindowHappened)>,
     /// A termination signal came: SIGTERM, SIGINT or SIGHUP, or on Windows the console's Ctrl+C or
     /// Ctrl+Break; the first alone, a second that insists ending the process
-    /// ([`EXIT_TERMINATED`]). Closing the console is not asked reliably: Windows ends the process as
+    /// ([`EXIT_TERMINATED`]); on macOS, the application's Quit too, the Dock's, each time that it is
+    /// asked. Closing the console is not asked reliably: Windows ends the process as
     /// soon as the handler returns, without a clean end (`crates/slime-app/src/signal.rs`, ADR-0012).
     pub terminated: bool,
     /// Another thread woke the loop through [`Layer::waker`].
@@ -499,7 +504,7 @@ pub const EXIT_TERMINATED: i32 = 130;
 /// that the platform sized since, then [`turn`](Self::turn), then [`closing`](Self::closing) for
 /// each window that the host closed in those calls ([`Layer::close`]), each window destroyed once
 /// it returns. A platform whose own loop holds the thread, as Win32's while the person moves or
-/// sizes a window, calls it in the same order from within its wait
+/// sizes a window and AppKit's for the whole run, calls it in the same order from within its wait
 /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
 pub trait Handler {
     /// `window` is open and sized, its images drawn at `drawn`. The host makes what draws into it
@@ -530,12 +535,13 @@ pub trait Handler {
 
     /// The system's session ends, a restart, a shutdown or a log-off, and the system may end the
     /// process as soon as this returns: the host ends its application here, at once, and answers
-    /// the process's exit status. On Windows alone, within `WM_ENDSESSION`, with the windows still
-    /// open and no turn after it; the layer then ends the process at once with the status, without
+    /// the process's exit status. On Windows, within `WM_ENDSESSION`, and on macOS, within the quit
+    /// that the system asks as it restarts, shuts down or logs the person off, with the windows
+    /// still open and no turn after it; the layer then ends the process at once with the status, without
     /// [`closing`](Self::closing) nor the run's return. An installer's end of the program (Windows'
     /// Restart Manager), which leaves the process to end itself, makes no such call: the run ends
     /// as after a turn that answers [`Control::Exit`]. Not called while the host's own turn runs,
-    /// nor before the first wait: Windows then ends the process without it
+    /// nor before the first wait: the system then ends the process without it
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     fn session_ends(&mut self) -> i32;
 
@@ -620,14 +626,16 @@ impl Layer<'_> {
     }
 
     /// Sets the smallest that the person may make `window`, in logical pixels; none for no bound.
-    /// Whether an image must follow to apply it: on Wayland, the next image's commit does; on X11
-    /// and Windows, none needs to.
+    /// Whether an image must follow to apply it: on Wayland, the next image's commit does;
+    /// elsewhere, none needs to. On macOS, a window smaller than it keeps its size until the person
+    /// resizes it.
     #[must_use = "an image must follow where it says so"]
     pub fn set_min_size(&mut self, window: WindowId, size: Option<[u32; 2]>) -> bool {
         self.has(window) && self.platform.set_min_size(window, size)
     }
 
-    /// Asks the platform to fill the screen with `window`, without borders, or to stop.
+    /// Asks the platform to fill the screen with `window`, without borders, or to stop. Nothing on
+    /// macOS yet (M6d.7d2b).
     pub fn set_fullscreen(&mut self, window: WindowId, fullscreen: bool) {
         if self.has(window) {
             self.platform.set_fullscreen(window, fullscreen);
@@ -643,7 +651,8 @@ impl Layer<'_> {
         }
     }
 
-    /// Shows `shape` while a pointer lies in `window`, where the platform shows shapes.
+    /// Shows `shape` while a pointer lies in `window`, where the platform shows shapes: on macOS,
+    /// the arrow alone yet (M6d.7d2b).
     pub fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
         if self.has(window) {
             self.platform.set_cursor(window, shape);
@@ -653,7 +662,7 @@ impl Layer<'_> {
     /// Moves `window` with `pointer`, whose button or finger holds it on the host's bar, until it
     /// is let go: the platform takes the press, whose release the host then never sees; a finger
     /// leaves at once ([`Input::PointerLeft`]). Nothing where the pointer holds nothing on the
-    /// window, where the platform draws the bar, X11, or on Windows, which moves the window by the
+    /// window, where the platform draws the bar, X11 and macOS, or on Windows, which moves the window by the
     /// host's bar's caption itself ([`Configured::platform_frame`]).
     pub fn start_move(&mut self, window: WindowId, pointer: Pointer) {
         if self.has(window) {
@@ -677,7 +686,8 @@ impl Layer<'_> {
         }
     }
 
-    /// Maximizes `window`, or restores it: on Windows, after the host's turn.
+    /// Maximizes `window`, or restores it: on Windows, after the host's turn. Nothing on macOS yet
+    /// (M6d.7d2b).
     pub fn set_maximized(&mut self, window: WindowId, maximized: bool) {
         if self.has(window) {
             self.platform.set_maximized(window, maximized);
@@ -685,7 +695,7 @@ impl Layer<'_> {
     }
 
     /// Minimizes `window`, on Windows after the host's turn; the platform may not tell when it
-    /// shows again.
+    /// shows again. Nothing on macOS yet (M6d.7d2b).
     pub fn minimize(&mut self, window: WindowId) {
         if self.has(window) {
             self.platform.minimize(window);
@@ -694,7 +704,7 @@ impl Layer<'_> {
 
     /// Gives `window` the `shape` of the frame that the host draws, from its image presented next:
     /// how its images are drawn then, the margins included, rounded once at a fractional scale;
-    /// none on X11 and Windows, whose systems draw the windows' frames and whose images keep the
+    /// none on X11, Windows and macOS, whose systems draw the windows' frames and whose images keep the
     /// window's size, or for a window that is not open. Called before each image is drawn, the
     /// shape unchanged changing nothing; a host that draws no frame gives the default shape, the
     /// window filling its image. On Wayland, the window's geometry, its image's size and
@@ -750,7 +760,9 @@ impl std::error::Error for Error {}
 /// On Windows, it opens a window of Win32, and never returns when the session ends
 /// ([`Handler::session_ends`])
 /// (`docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md`).
-/// Elsewhere, it has no layer yet, and fails at once.
+/// On macOS, it opens a window of AppKit's, on the program's main thread alone, from macOS 15, and
+/// never returns when the session ends
+/// (`docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md`).
 ///
 /// # Errors
 ///

@@ -1,7 +1,8 @@
 # 0338. M6d.7d cut in four; uwui's crates tested on a hosted Mac and compiled for macOS from Linux; the channel's sockets in the user's folder of caches
 
 - Status: Accepted; supersedes in part
-  [0016](0016-gpu-layer-with-wgpu.md) (wgpu's features)
+  [0016](0016-gpu-layer-with-wgpu.md) (wgpu's features); superseded in part by
+  [0342](0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md) (the macOS that CI tests on)
 - Date: 2026-12-24
 
 ## Context

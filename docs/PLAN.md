@@ -27,7 +27,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows); after Track A's M6d.9a3a2d,
     [F1](stage-6d.md#f1--images-that-never-queue-up), then what is left of
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines).
-  - Track C, macOS, likewise: done to M6d.7d1; next, [M6d.7d2](stage-6d.md#m6d7d2--macoss-window-frames-and-pointer).
+  - Track C, macOS, likewise: done to M6d.7d2a; next, [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures and shared files: one session at a time.
@@ -187,4 +187,4 @@ keeps what they cannot tell.
 
 ## Known debt
 
-The open known debt, 258 items, is in [`debt.md`](debt.md).
+The open known debt, 260 items, is in [`debt.md`](debt.md).

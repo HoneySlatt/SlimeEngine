@@ -5,7 +5,7 @@ platform's signal and none at rest
 ([ADR-0270](../../docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
 [ADR-0271](../../docs/adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md)).
 It speaks each platform itself, not through winit, through its platform layer, `uwui-windowing`:
-Wayland, X11 and Windows yet.
+Wayland, X11, Windows and macOS.
 Its name is provisional, until M6d.10a names uwui's crates; it leaves with uwui at M6d.11, under
 MIT OR Apache-2.0.
 
@@ -134,8 +134,9 @@ MIT OR Apache-2.0.
   ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
-(M6d.7c3b); macOS (M6d.7d), where `run` says that
-it has no layer and ends; the clipboard, input methods and screen readers (M6d.8).
+(M6d.7c3b); on macOS, what its platform layer
+leaves to M6d.7d2b and M6d.7d3
+([`uwui-windowing`](../uwui-windowing/README.md)); the clipboard, input methods and screen readers (M6d.8).
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
 [`debt.md`](../../docs/debt.md) holds the rest.
@@ -268,6 +269,17 @@ while it is dragged: the test turns that setting on for the session where
 is off. Each run keeps its state in a directory of its own, which `LOCALAPPDATA` names. CI's
 `windows (host)` job runs it on its runner's desktop; `scripts/check.sh lint` lints it for
 Windows.
+
+On macOS, the `macos` test, `test = false`, runs the `application` example, built first, one test at
+a time, opened as a person opens an application, in a bundle of its own by the system's `open`: at
+rest after its start, by each thread's time on the processor; the mouse posted onto *Add*, its hover
+drawn, at rest again; the wheel over its list; closed by its window's button; its bar of progress
+at the display's rate, and while its border is dragged, held still and dragged past its smallest
+width; SIGTERM within such a drag, the button held; SIGTERM without a bundle, with status 0; the
+Dock's Quit, allowed, and refused twice by an application that keeps its window; its device then its
+surface lost; with the feature `agents`, a tool allowed by clicks on *Agents* and the prompt, then
+detached ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
+CI's `macos` job runs it; `scripts/check.sh lint` lints it for macOS.
 
 ## Dependencies
 
