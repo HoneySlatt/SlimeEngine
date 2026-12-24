@@ -1058,21 +1058,25 @@ impl<A: App> Host<A> {
             return;
         }
         let shown = &mut self.windows[at];
-        let Some((image, showed)) = shown.surface.as_mut().and_then(Surface::told) else {
+        let Some(told) = shown.surface.as_mut().and_then(Surface::told) else {
             return;
         };
         let (window, target) = (shown.window, shown.target);
         let missed = if self.judge == Judge::Shown {
-            shown.pacing.presented(image, Some(showed), None)
+            // The period is the display's own: the signals' gaps follow the frames, and a period read
+            // from them too long would keep the frames at that rate.
+            shown
+                .pacing
+                .presented(told.image, Some(told.shown), told.period)
         } else {
             None
         };
         self.presentations(
             window,
             &[uwui_windowing::Presentation {
-                image,
-                shown: Some(showed),
-                refresh: None,
+                image: told.image,
+                shown: Some(told.shown),
+                refresh: told.period,
             }],
         );
         if let Some(missed) = missed {

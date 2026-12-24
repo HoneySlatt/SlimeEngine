@@ -30,7 +30,7 @@ use uwui::text::Fonts;
 use uwui::time::Instant;
 use uwui_render::{DrawContext, UiRenderer};
 
-use crate::statistics::{Reading, Statistics};
+use crate::statistics::{Reading, Statistics, Told};
 
 /// Why the device or the surface failed.
 #[derive(Debug)]
@@ -80,6 +80,9 @@ struct SwapChain {
     statistics: Statistics,
 }
 
+/// DXGI told no statistics: its refreshes' counts may start anew.
+struct Disjoint;
+
 impl SwapChain {
     fn new(surface: wgpu::Surface<'static>) -> Self {
         Self {
@@ -89,44 +92,60 @@ impl SwapChain {
         }
     }
 
-    /// The number that DXGI gave the last present, and what its statistics tell now, none where they
-    /// tell nothing; none of both where the surface is not Direct3D 12's.
+    /// The number that DXGI gave the last present; none where the surface is not Direct3D 12's.
     ///
-    /// The types are the `windows` crate's, which wgpu-hal shows: used here alone, never named, so
-    /// that no dependency of the host's own must follow wgpu's version of it (ADR-0341).
+    /// Its types, as [`reading`](Self::reading)'s, are the `windows` crate's, which wgpu-hal shows:
+    /// used in these two functions alone, never named, so that no dependency of the host's own must
+    /// follow wgpu's version of it (ADR-0341).
     #[cfg(windows)]
-    fn dxgi(&self) -> Option<(u32, Option<Reading>)> {
-        #[expect(unsafe_code, reason = "wgpu's own swap chain, asked what it showed")]
-        // SAFETY: the swap chain is wgpu's, live while the guard and this counted reference are,
-        // both dropped at the end of this block, before wgpu configures or drops it: nothing here
-        // destroys or changes it.
-        let (number, statistics) = unsafe {
+    fn last_present(&self) -> Option<u32> {
+        #[expect(unsafe_code, reason = "wgpu's own swap chain, asked for a number")]
+        // SAFETY: `swap_chain` gives a counted reference, which keeps wgpu's swap chain alive for the
+        // call; the call reads it alone, and nothing here destroys or changes what wgpu owns.
+        let number = unsafe {
             let chain = self
                 .surface
                 .as_hal::<wgpu::hal::api::Dx12>()?
                 .swap_chain()?;
-            let mut statistics = Default::default();
-            // The pointer is to a live value of the type that the call fills.
-            let read = chain.GetFrameStatistics(&raw mut statistics);
-            (
-                chain.GetLastPresentCount().ok()?,
-                read.is_ok().then_some(statistics),
-            )
+            chain.GetLastPresentCount()
         };
-        let reading = statistics.map(|told| Reading {
+        number.ok()
+    }
+
+    /// What DXGI's statistics tell now, an error where they tell nothing, as at the first reading
+    /// and at a change of the display's mode; none where the surface is not Direct3D 12's.
+    #[cfg(windows)]
+    fn reading(&self) -> Option<Result<Reading, Disjoint>> {
+        #[expect(unsafe_code, reason = "wgpu's own swap chain, asked what it showed")]
+        // SAFETY: as in `last_present`; the pointer is to a live value of the type that the call
+        // fills.
+        let (read, told) = unsafe {
+            let chain = self
+                .surface
+                .as_hal::<wgpu::hal::api::Dx12>()?
+                .swap_chain()?;
+            let mut told = Default::default();
+            (chain.GetFrameStatistics(&raw mut told), told)
+        };
+        Some(read.map_err(|_| Disjoint).map(|()| Reading {
             present: told.PresentCount,
             refresh: told.PresentRefreshCount,
             timed: (
                 told.SyncRefreshCount,
                 uwui_windowing::performance_count(u64::try_from(told.SyncQPCTime).unwrap_or(0)),
             ),
-        });
-        Some((number, reading))
+        }))
     }
 
     #[cfg(not(windows))]
     #[expect(clippy::unused_self, reason = "Windows' reads its surface")]
-    fn dxgi(&self) -> Option<(u32, Option<Reading>)> {
+    fn last_present(&self) -> Option<u32> {
+        None
+    }
+
+    #[cfg(not(windows))]
+    #[expect(clippy::unused_self, reason = "Windows' reads its surface")]
+    fn reading(&self) -> Option<Result<Reading, Disjoint>> {
         None
     }
 
@@ -591,16 +610,21 @@ impl Surface {
     /// The host presented the image that it numbers `image`, the present ended at `ended`: DXGI's
     /// statistics tell later when it showed ([`Surface::told`]). Nothing on another API.
     pub(crate) fn presented(&mut self, image: u64, ended: Instant) {
-        if let Some((number, _)) = self.swap_chain.dxgi() {
+        if let Some(number) = self.swap_chain.last_present() {
             self.swap_chain.statistics.presented(number, image, ended);
         }
     }
 
-    /// The last image shown, by the host's number, and when, where DXGI's statistics tell it and it
-    /// was not told before; none on another API.
-    pub(crate) fn told(&mut self) -> Option<(u64, Instant)> {
-        let (_, reading) = self.swap_chain.dxgi()?;
-        self.swap_chain.statistics.told(reading?)
+    /// The last image shown, where DXGI's statistics tell it and it was not told before; none on
+    /// another API.
+    pub(crate) fn told(&mut self) -> Option<Told> {
+        match self.swap_chain.reading()? {
+            Ok(reading) => self.swap_chain.statistics.told(reading),
+            Err(Disjoint) => {
+                self.swap_chain.statistics.disjoint();
+                None
+            }
+        }
     }
 
     /// Whether the surface is given up, and must be made again ([`Surface::make_again`]).

@@ -41,7 +41,7 @@ the processor:
 The owner's decisions of 2026-12-24, one at a time.
 
 **The swap chain is borrowed from wgpu.** `uwui-desktop` reads the statistics through the swap chain
-that wgpu lends, in one function of `gpu.rs`, its types inferred: no dependency is added, and the
+that wgpu lends, in two functions of `gpu.rs`, its types inferred: no dependency is added, and the
 version is always wgpu's own. The rest of the host sees numbers and times. `windows-sys` still
 speaks Win32 everywhere else.
 
@@ -57,18 +57,24 @@ Then the lead's, within them:
   The numbers belong to the swap chain: one made again starts them anew, and its record with it.
 - **An image's time** is that of the refresh that showed it: the refresh timed where it is the same,
   else its place on the line of the last two refreshes timed. A time of zero, a time before the end
-  of the image's own present, and two refreshes whose gap is no display's period are not told.
+  of the image's own present, and two refreshes whose gap is no display's period are not told. A
+  reading that DXGI refuses, as at a change of the display's mode, starts the line anew.
+- **The display's period** is read from the same two refreshes, never from the gaps between signals
+  where the statistics pace the frames: Windows' signal is the first vertical blank after a present,
+  so that a period believed too long starts the frames late, whose signals come late and confirm it.
 - **They are read** at each signal, and as a frame starts, which finds the last image before a rest.
   Nothing wakes to read them.
 - **A miss is judged by the refresh that showed the image**, where the statistics pace the frames. A
-  *prompt* image, ready half a period or more before the refresh that its frame aimed at, is not
-  helped by any margin: how many refreshes after that one the latest prompt images usually showed is
-  what the compositor takes. A frame drawn just in time whose image took more missed, and widens the
-  margin, by ADR-0309's steps. Four prompt images are known before the first frame is drawn just in
-  time. Where the compositor takes longer from some moment on, every frame looks missed, the margin
-  widens until images are prompt again, and they teach the new count.
+  *prompt* image, whose frame started at its signal and which was ready half a period or more before
+  the refresh that its frame aimed at, is not helped by any margin: how many refreshes after that one
+  the latest prompt images usually showed is what the compositor takes, or fewer, if an image shows
+  sooner. A frame drawn just in time whose image took more missed, and widens the margin, by
+  ADR-0309's steps. Four prompt images are known before the first frame is drawn just in time. Where
+  the compositor takes longer from some moment on, every frame looks missed, the margin widens until
+  frames start at their signals, and their images teach the new count.
 - **Presentations that stop are forgotten,** on every platform: after eight images in a row that the
-  platform tells nothing of, frames start on the signal, until it tells one.
+  platform tells nothing of, all that it told is, and frames start on the signal, until it has told
+  enough anew: one image, or, where the images shown judge, four prompt ones.
 
 ## Alternatives considered
 
@@ -93,6 +99,9 @@ On the default:
 On a miss:
 
 - **The signal's lateness,** ADR-0309's rule: blind on Windows.
+- **A frame that waited for its start counted among the prompt images,** when its image was ready half
+  a period early: a graphics card that takes longer than that shows such an image a refresh late
+  still, the lateness becomes the rule, and every image stays a refresh late with no miss told.
 - **The soonest of the recent images as the reference:** where every frame misses from the start, it
   takes the miss for the rule, and stays a refresh late for good.
 
