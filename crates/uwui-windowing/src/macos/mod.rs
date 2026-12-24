@@ -7,12 +7,14 @@
 //!   as it is about to wait (`run_loop`), where something came or the deadline passed; and at once
 //!   by a window's new size. A turn never nests: what comes during one waits for the next.
 //! - *What the host asks of AppKit* that may call the layer back, or run a loop of its own, a window
-//!   shown, brought to the front or closed, is done once its turn is off the stack ([`Request`]).
+//!   shown or brought to the front, is done once its turn is off the stack; a window let go of
+//!   closes once no loop of AppKit's own runs on it either.
 //! - *The windows* (`window`): a window of AppKit's with its own title bar, whose view the host
 //!   draws into through a Metal layer; its size drawn within its change; its frames' signal, the
 //!   display's link, paused while no image waits for it; the mouse; its closing told to the host
 //!   rather than done.
-//! - *The application* (`application`): in the Dock and in front once launched; its Quit told to the
+//! - *The application* (`application`): in the Dock, unless its bundle says otherwise, and asking for
+//!   the front once launched, which macOS may refuse; its Quit told to the
 //!   host as a termination is; the session's end, a restart, a shutdown or a log-off, never refused:
 //!   the host's last call, [`Turn::session_ends`], then the process's end.
 //! - *A panic* in a call of AppKit's is held, the run ended, and the panic resumed once AppKit's run
@@ -64,15 +66,6 @@ use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, WindowId};
 
-/// What the host asked of AppKit, done once its turn is off the stack.
-enum Request {
-    /// The window takes the front as `Activation` says.
-    Activate(WindowId, Activation),
-    /// The window that the host let go of closes: alive until then, for the calls of AppKit's that
-    /// run on it, its view with it.
-    Close(Rc<Window>),
-}
-
 /// What belongs to the run, not to one window.
 struct Run {
     mtm: MainThreadMarker,
@@ -94,7 +87,11 @@ struct Run {
     quit: Cell<bool>,
     /// Whether AppKit launched the application: what the host asked of it waits until then.
     launched: Cell<bool>,
-    requests: RefCell<Vec<Request>>,
+    /// What the host asked of the front, by window, done once its turn is off the stack.
+    activations: RefCell<Vec<(WindowId, Activation)>>,
+    /// The windows that the host let go of, which close once no loop of AppKit's own, a resize's or
+    /// a drag's, may run on them: alive until then, their views with them.
+    closing: RefCell<Vec<Rc<Window>>>,
     deadline: Cell<Option<Instant>>,
     /// The host, lent by the layer's wait while it lasts.
     host: Cell<Option<NonNull<dyn Turn>>>,
@@ -122,7 +119,8 @@ impl Run {
             quit: Cell::new(false),
             // An earlier run of the process had it launched, which AppKit tells once.
             launched: Cell::new(NSRunningApplication::currentApplication().isFinishedLaunching()),
-            requests: RefCell::default(),
+            activations: RefCell::default(),
+            closing: RefCell::default(),
             deadline: Cell::new(None),
             host: Cell::new(None),
             turning: Cell::new(false),
@@ -251,14 +249,13 @@ impl Run {
         }
     }
 
-    /// The loop is about to wait: the host is turned if something came, or what ends the run asked
-    /// again, for a loop of AppKit's within an event that took it.
+    /// The loop is about to wait, and Core Animation to commit: the host is turned if something
+    /// came.
     fn before_waiting(self: &Rc<Self>) {
-        if self.ended.get() {
-            self.app.stop(None);
-            return;
-        }
         self.turn();
+        for window in self.windows() {
+            window.committing();
+        }
     }
 
     /// Turns the host, from within AppKit's run, where something came or the deadline passed; never
@@ -294,14 +291,8 @@ impl Run {
         }
     }
 
-    /// Asks AppKit something once the host's turn is off the stack.
-    fn ask(&self, request: Request) {
-        self.requests.borrow_mut().push(request);
-        self.on_loop(RunLoop::perform);
-    }
-
-    /// Does what the host asked of AppKit, in the order that it asked, then shows the windows whose
-    /// first image is drawn. Waits for the host's turn to end, which has the loop come back here,
+    /// Shows the windows whose first image is drawn, then does what the host asked of the front, in
+    /// the order that it asked. Waits for the host's turn to end, which has the loop come back here,
     /// and for AppKit to launch the application.
     fn perform(self: &Rc<Self>) {
         if !self.launched.get() {
@@ -310,17 +301,26 @@ impl Run {
         if self.turning.get() {
             return;
         }
-        let requests = std::mem::take(&mut *self.requests.borrow_mut());
-        for request in requests {
-            match request {
-                Request::Activate(window, activation) => self.activate(window, activation),
-                Request::Close(window) => close(&window.ns),
-            }
-        }
         for window in self.windows() {
             if window.to_show() {
                 window.show();
             }
+        }
+        let activations = std::mem::take(&mut *self.activations.borrow_mut());
+        for (window, activation) in activations {
+            self.activate(window, activation);
+        }
+    }
+
+    /// Closes the windows that the host let go of: called in the loop's default mode alone, which
+    /// no loop of AppKit's own on a window runs in, and never within a turn.
+    fn close_windows(&self) {
+        if self.turning.get() {
+            return;
+        }
+        let closing = std::mem::take(&mut *self.closing.borrow_mut());
+        for window in closing {
+            close(&window.ns);
         }
     }
 
@@ -332,7 +332,7 @@ impl Run {
         };
         match activation {
             Activation::Front => {
-                window.ns.makeKeyAndOrderFront(None);
+                window.to_front();
                 self.app.activate();
             }
             Activation::Attention => {
@@ -342,12 +342,15 @@ impl Run {
         }
     }
 
-    /// AppKit launched the application: it takes its place in the Dock and the front, as a program
-    /// without a bundle must ask, not before its launch, which would leave its menu bar dead; then
-    /// what the host asked meanwhile is done.
+    /// AppKit launched the application: it takes its place in the Dock, which a program without a
+    /// bundle must ask, and a bundle says itself, not before its launch, which would leave its menu
+    /// bar dead; it asks for the front, which macOS gives or not; then what the host asked
+    /// meanwhile is done.
     fn launched(&self) {
-        self.app
-            .setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        if self.app.activationPolicy() == NSApplicationActivationPolicy::Prohibited {
+            self.app
+                .setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        }
         self.app.activate();
         self.launched.set(true);
         self.on_loop(RunLoop::perform);
@@ -388,15 +391,19 @@ impl Run {
     }
 
     /// Ends the run: AppKit's returns once its current event is done, one posted here where none
-    /// is; the person's resize, which holds the thread until the button is let go of, by its
-    /// release.
+    /// is; the person's resize or drag of a window, which holds the thread until the button is let
+    /// go of, by its release.
     fn end(&self) {
         if self.ended.replace(true) {
             return;
         }
         self.app.stop(None);
-        for window in self.windows().iter().filter(|window| window.resizing()) {
-            self.let_go_of_resize(&window.ns);
+        // The primary button's bit.
+        let held = NSEvent::pressedMouseButtons() & 1 != 0;
+        for window in self.windows() {
+            if held || window.resizing() {
+                self.let_go_of_border(&window.ns);
+            }
         }
         let event = NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
             NSEventType::ApplicationDefined,
@@ -414,9 +421,9 @@ impl Run {
         }
     }
 
-    /// Ends the person's resize of `window`, by the release of the button that holds it, where the
-    /// pointer lies: anywhere else would size the window once more.
-    fn let_go_of_resize(&self, window: &NSWindow) {
+    /// Ends the person's resize or drag of `window`, by the release of the button that holds it,
+    /// where the pointer lies: anywhere else would size or move the window once more.
+    fn let_go_of_border(&self, window: &NSWindow) {
         let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
             NSEventType::LeftMouseUp,
             window.mouseLocationOutsideOfEventStream(),
@@ -442,8 +449,8 @@ impl Run {
         id
     }
 
-    /// Lets go of the window `id`: it leaves the run at once, and closes once no call of AppKit's
-    /// runs on it.
+    /// Lets go of the window `id`: it leaves the run at once, and closes once no call nor loop of
+    /// AppKit's runs on it, a resize ended at once, a drag of its title left to the person.
     fn destroy_window(&self, id: WindowId) {
         let window = {
             let mut windows = self.windows.borrow_mut();
@@ -454,9 +461,10 @@ impl Run {
         };
         window.let_go();
         if window.resizing() {
-            self.let_go_of_resize(&window.ns);
+            self.let_go_of_border(&window.ns);
         }
-        self.ask(Request::Close(window));
+        self.closing.borrow_mut().push(window);
+        self.on_loop(RunLoop::close);
     }
 }
 
@@ -473,8 +481,11 @@ impl Drop for Turning<'_> {
     fn drop(&mut self) {
         self.0.turning.set(false);
         // What the turn asked, which the loop may have come to do within it.
-        if !self.0.requests.borrow().is_empty() {
+        if !self.0.activations.borrow().is_empty() {
             self.0.on_loop(RunLoop::perform);
+        }
+        if !self.0.closing.borrow().is_empty() {
+            self.0.on_loop(RunLoop::close);
         }
     }
 }
@@ -559,7 +570,8 @@ impl running::Platform for View<'_> {
     }
 
     fn activate(&mut self, window: WindowId, activation: Activation) {
-        self.0.ask(Request::Activate(window, activation));
+        self.0.activations.borrow_mut().push((window, activation));
+        self.0.on_loop(RunLoop::perform);
     }
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {
@@ -719,7 +731,7 @@ impl running::Platform for Platform {
 
 impl Drop for Platform {
     /// Takes the layer out of AppKit's hands: its part of the run loop, the delegate, then the
-    /// windows, those still open and those asked closed.
+    /// windows, those still open and those that the host let go of.
     fn drop(&mut self) {
         let run = &self.run;
         run.on_loop(RunLoop::invalidate);
@@ -728,10 +740,6 @@ impl Drop for Platform {
             window.let_go();
             close(&window.ns);
         }
-        for request in run.requests.take() {
-            if let Request::Close(window) = request {
-                close(&window.ns);
-            }
-        }
+        run.close_windows();
     }
 }

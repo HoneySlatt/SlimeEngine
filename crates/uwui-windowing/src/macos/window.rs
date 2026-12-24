@@ -8,6 +8,11 @@
 //! wait for their transaction holds the thread for a second. Once it ends, the images go at once
 //! again, and one more is drawn. The window's first image is drawn the same way, before the window
 //! shows, so that it never shows empty.
+//!
+//! The images of one transaction wait for its commit, and the layer has three: a size draws at once
+//! only where no other did since the last commit, and the last of several that AppKit gives in a
+//! row is drawn just before the commit. More would wait for good, for wgpu waits for a free image
+//! without a limit.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -57,6 +62,8 @@ pub(super) struct Window {
     size: Cell<NSSize>,
     scale: Cell<f64>,
     change: Cell<Option<Change>>,
+    /// Whether a size drew at once since Core Animation last committed.
+    drew_at_once: Cell<bool>,
     /// Whether the window was asked to show, its first image drawn.
     shown: Cell<bool>,
     /// Whether some of the window shows on a display, as AppKit last told.
@@ -112,6 +119,7 @@ impl Window {
             link: RefCell::default(),
             size: Cell::new(content.size),
             change: Cell::new(None),
+            drew_at_once: Cell::new(false),
             shown: Cell::new(false),
             visible: Cell::new(false),
             asked: Cell::new(false),
@@ -286,14 +294,30 @@ impl Window {
     }
 
     /// The window's display has another scale, or the window went to one that has: whether it does.
+    /// Its image of that scale shows with it, as a size's does.
     fn rescaled(&self) -> bool {
         let scale = self.ns.backingScaleFactor();
         if self.scale.replace(scale) == scale {
             return false;
         }
+        if self.shown.get() {
+            self.change(Change::Sized(true));
+        }
         self.layer.setContentsScale(scale);
         self.sized();
         true
+    }
+
+    /// The person let go of the border: the change ends as the program's do, once a refresh comes
+    /// with no size since, for the last size's image may not be committed yet.
+    fn live_ended(&self) {
+        self.change.set(Some(Change::Sized(true)));
+        self.pace();
+    }
+
+    /// Core Animation is about to commit: the next size may draw at once.
+    pub(super) fn committing(&self) {
+        self.drew_at_once.set(false);
     }
 
     /// Whether some of the window shows on a display, or none of it, as AppKit tells: as it shows,
@@ -309,6 +333,14 @@ impl Window {
         }
         self.link_again();
         self.draw_again();
+    }
+
+    /// Shows the window in front, where its first image is drawn: one that waits for it comes in
+    /// front as it shows.
+    pub(super) fn to_front(&self) {
+        if self.shown.get() {
+            self.ns.makeKeyAndOrderFront(None);
+        }
     }
 
     /// Whether a change of size by the person holds the thread within AppKit's own loop.
@@ -391,12 +423,7 @@ define_class!(
         fn set_frame_size(&self, size: NSSize) {
             // SAFETY: `NSView`'s own method, as this one is called.
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
-            self.on_window(|run, window| {
-                if window.resized(size) {
-                    run.tell();
-                    run.turn();
-                }
-            });
+            self.at_once(|window| window.resized(size));
         }
 
         #[unsafe(method(viewWillStartLiveResize))]
@@ -410,17 +437,14 @@ define_class!(
         fn live_resize_ends(&self) {
             // SAFETY: as above.
             let _: () = unsafe { msg_send![super(self), viewDidEndLiveResize] };
-            self.told(|window| {
-                window.change_ended();
-                true
-            });
+            self.on_window(|_, window| window.live_ended());
         }
 
         #[unsafe(method(viewDidChangeBackingProperties))]
         fn backing_changed(&self) {
             // SAFETY: as above.
             let _: () = unsafe { msg_send![super(self), viewDidChangeBackingProperties] };
-            self.told(Window::rescaled);
+            self.at_once(Window::rescaled);
         }
 
         /// The display's refresh, asked by [`Window::pace`].
@@ -437,6 +461,10 @@ define_class!(
                 }
             });
         }
+
+        /// Taken, for AppKit sounds an alert at a key that nothing takes; read at M6d.7d3.
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, _: &NSEvent) {}
 
         #[unsafe(method(mouseEntered:))]
         fn mouse_entered(&self, event: &NSEvent) {
@@ -571,6 +599,20 @@ impl View {
         self.on_window(|run, window| {
             if act(window) {
                 run.tell();
+            }
+        });
+    }
+
+    /// Turns the host at once where `act` answers that the window's content changed its size or its
+    /// scale: once between two commits of Core Animation; the last change of several is drawn as
+    /// the loop is about to wait, before the commit.
+    fn at_once(&self, act: impl FnOnce(&Window) -> bool) {
+        self.on_window(|run, window| {
+            if act(window) {
+                run.tell();
+                if !window.drew_at_once.replace(true) {
+                    run.turn();
+                }
             }
         });
     }
