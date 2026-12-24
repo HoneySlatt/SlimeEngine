@@ -31,11 +31,11 @@
 //! A program at rest leaves its waits for nothing: macOS counts each thread's time on the processor
 //! (`proc_pidinfo`), which reading does not wake. macOS runs a timer of its own in a program that
 //! draws through Metal: once a second, for the 30 s after its launch, its framework `FramePacing`
-//! tells how the layer's images went. The watch starts once that ended. A worker thread of the system's that ends after
-//! its idle time runs once, and AppKit wakes a program's main thread a few times in the minute after
-//! its launch, for its own records: a watch where something ran is made again, three times at most,
-//! a whole watch where nothing runs still asked. So a program that woke by itself every 13 seconds
-//! or more could pass; one that wakes more often, or draws, does not.
+//! tells how the layer's images went. The watch starts once that ended. A worker thread of the
+//! system's that ends after its idle time runs once, and AppKit wakes a program's main thread a few
+//! times in the minute after its launch, for its own records: a watch where something ran is made
+//! again, three times at most, a whole watch where nothing runs still asked. So a program that woke
+//! by itself every 13 seconds or more could pass; one that wakes more often, or draws, does not.
 
 #![cfg(target_os = "macos")]
 #![expect(unsafe_code, reason = "macOS' calls, through objc2 and its C library")]
@@ -70,9 +70,10 @@ use common::{ADD, example, traced};
 const START: Duration = Duration::from_secs(30);
 /// How long what it does may go on drawing, before it is watched.
 const DRAWS: Duration = Duration::from_secs(3);
-/// How long it may take to be still: the 30 s that macOS's own timer runs for, and twice
-/// [`STILL`].
-const SETTLE: Duration = Duration::from_secs(45);
+/// How long after its launch macOS wakes it for its own records.
+const LAUNCHED: Duration = Duration::from_secs(60);
+/// How long it may take to be still, once launched for that long.
+const SETTLE: Duration = Duration::from_secs(30);
 /// How long it is watched at rest.
 const REST: Duration = Duration::from_secs(10);
 /// How long it must be still to count as settled: longer than a worker thread of the system's stays
@@ -434,6 +435,8 @@ struct Example {
     commands: File,
     /// The height of its window's title bar, in logical pixels.
     bar: f64,
+    /// When it was opened.
+    opened: Instant,
 }
 
 impl Example {
@@ -483,7 +486,8 @@ impl Example {
             .write(true)
             .open(&input)
             .expect("the named pipe opens");
-        let opened = Command::new("open")
+        let opened = Instant::now();
+        let started = Command::new("open")
             .arg("-n")
             .arg("--stdin")
             .arg(&input)
@@ -499,7 +503,7 @@ impl Example {
             .args(["--args", "--commands"])
             .status();
         assert!(
-            opened.is_ok_and(|status| status.success()),
+            started.is_ok_and(|status| status.success()),
             "the system did not open the example"
         );
         let mut pid = None;
@@ -521,6 +525,7 @@ impl Example {
             trace,
             commands,
             bar: 0.0,
+            opened,
         };
         let started = example.lines.recv_timeout(START);
         assert_eq!(
@@ -594,9 +599,10 @@ impl Example {
         fs::read_to_string(&self.trace).unwrap_or_default()
     }
 
-    /// Waits until it stays still for [`STILL`], for at most [`SETTLE`]: its threads then.
+    /// Waits until it stays still for [`STILL`], for at most [`SETTLE`], or until [`LAUNCHED`]
+    /// after its launch: its threads then.
     fn settled(&self) -> Threads {
-        let deadline = Instant::now() + SETTLE;
+        let deadline = (Instant::now() + SETTLE).max(self.opened + LAUNCHED);
         let mut before = threads(self.pid);
         loop {
             std::thread::sleep(STILL);
