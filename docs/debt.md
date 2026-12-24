@@ -46,7 +46,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **`uwui-channel` writes its files and reads their version itself** ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
   Its grants' documents are written whole by a writer of its own, the third beside `slime-files`' and `uwui-desktop`'s crash directory's, and their `version` node read by a reader of its own, the second beside `uwui`'s: it may depend on no crate of the engine's nor on `uwui`.
   Its writer syncs the file and, on Unix, its folder, and locks the document while it reads it again and writes it; it keeps no backup, which `slime-files` does not either for such small state.
-  Followed at uwui's first stage, which gives uwui one crate of files.
+  Followed at uwui's Stage 1, where one small crate of uwui's writes and reads such files for the others.
 - **Two measures still run in a headless sway, three others have no baseline in Yuna** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
   `scripts/input-to-present.sh` and `scripts/host-cost.py` start sway, and move to Yuna at their next measure, against a new baseline.
   `scripts/start-times.sh`, `scripts/resources.sh` and `slime-mcp`'s `answer` test, run by hand, run in Yuna; the figures in [`measurements.md`](measurements.md) were taken in Weston, and none compares across compositors: their new baselines are taken as the new machine is calibrated ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
@@ -859,7 +859,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   No device of CI or of the owner's machine refuses it: Vulkan, Direct3D 12 and Mesa's desktop GL accept it, and OpenGL ES 3.0 counts none.
   Nor do GL's own storage buffers run, which desktop GL and OpenGL ES 3.1 give: the tests on GL take WebGL2's limits.
   wgpu's GL backend on Windows is type-checked by clippy, neither built nor run; on a GPU's GL driver, it ran in M6d.4a's prototype alone.
-  Followed at uwui's trial on Android, whose devices of OpenGL ES 3.1 may count storage buffers in the fragment stage alone ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)).
+  Ends with the path of WebGL2 and OpenGL ES, removed before uwui's Stage 2 ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 - **The interface's budget is not measured where the device gives no timestamps** ([ADR-0245](adr/0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md)).
   ADR-0245 takes the difference there on the wall time of a loop that the GPU bounds; `render.canvas` and `ui.draw.menu` give what the interface adds only from timestamps, and on OpenGL ES nothing but its passes' count.
   Their frames with and without the interface alternate in blocks of three, the times of a block's second frame kept, rather than frame by frame as ADR-0245 writes: a frame's times come back at the next frame, so that a block reports a frame of its own kind.
@@ -1112,7 +1112,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The tooltip, the palette of commands, the notifications and the colour picker are containers that the look styles by their classes: without a look they draw no box, and their colors are their elements' kinds' alone.
   A field's selected text keeps the text's color, over the selection drawn at 40 % of the role `highlight`: under forced colours, whose selection is opaque, it would not show.
   The roles `canvas`, `button_text` and `link_text` are not declared, having no reader yet.
-  Followed at uwui's first stage, which writes these layers as parts and builds Plain and forced colours.
+  Followed at uwui's first stage, which writes these layers as parts and builds forced colours.
 - **Drawing an element again allocates for each element** ([ADR-0232](adr/0232-transitions-read-the-derives-colours-and-share-what-they-show.md)).
   An element drawn again makes the lists of its primitives anew, and a control copies its text's look; under the editor's look, each frame of a transition allocates some eight times for each element that it draws ([measurements](measurements.md#m6d2b2b1-transitions-and-the-frame-of-a-change-of-theme)).
   An element of no display, folded in a section, is drawn again while it moves, unseen: `paint` does not skip it, as gathering the display list does.

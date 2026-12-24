@@ -7,10 +7,10 @@
 //!   pointer, which Windows may give again once the finger lifted. A finger whose capture another
 //!   window took, or whose point Windows flags cancelled, leaves without lifting, so that it
 //!   presses nothing; its enters and leaves tell nothing that its contact does not.
-//! - *The pen* is the mouse, as on Wayland and X11, until uwui's first stage reads its pressure and
-//!   tilt: each of its points moves the mouse, its contact presses the primary button and its lift
-//!   releases it; its leave, its capture taken or its cancel let the mouse leave. Windows numbers
-//!   the pen anew each time it comes near: a point of another number than the pen followed lets
+//! - *The pen* is the mouse, as on Wayland and X11, its pressure and tilt not read: each
+//!   of its points moves the mouse, its contact presses the primary button and its lift releases
+//!   it; its leave, its capture taken or its cancel let the mouse leave. Windows numbers the pen
+//!   anew each time it comes near: a point of another number than the pen followed lets
 //!   that one leave first.
 //!
 //! Only the point of each message is read: those that Windows coalesced into it are not, as the
