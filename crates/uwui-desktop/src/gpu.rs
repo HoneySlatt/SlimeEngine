@@ -50,6 +50,18 @@ fn error(what: &str, cause: impl std::fmt::Display) -> GpuError {
 /// frame (`docs/adr/0025-giving-up-a-lost-surface.md`).
 const MAX_LOSSES_IN_A_ROW: u32 = 3;
 
+/// What the window's surface gives a frame to draw into.
+#[derive(Debug)]
+pub(crate) enum Acquired {
+    /// An image.
+    Image(wgpu::SurfaceTexture),
+    /// None now: it is late, tried again later.
+    Late,
+    /// None while no part of the window shows, as Metal tells on macOS: the platform's signal comes
+    /// once the window shows again.
+    Hidden,
+}
+
 /// What keeps a window from having an image now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Loss {
@@ -640,18 +652,15 @@ impl Surface {
         }
     }
 
-    /// Takes the window's next image on `device`: none when the surface gives none now, covered or
-    /// late, the frame then drawing nothing. A surface lost, or whose configuration the graphics
+    /// Takes the window's next image on `device`, if the surface gives one now ([`Acquired`]), the
+    /// frame drawing nothing otherwise. A surface lost, or whose configuration the graphics
     /// API refuses, is made again at once, and given up at its fourth loss in a row without an
     /// image between (`docs/adr/0025-giving-up-a-lost-surface.md`).
     ///
     /// # Errors
     ///
     /// When the device is lost, or the surface given up: the host makes them again.
-    pub(crate) fn acquire(
-        &mut self,
-        device: &Device,
-    ) -> Result<Option<wgpu::SurfaceTexture>, Loss> {
+    pub(crate) fn acquire(&mut self, device: &Device) -> Result<Acquired, Loss> {
         for _ in 0..2 {
             if device.lost() {
                 return Err(Loss::Device);
@@ -686,18 +695,19 @@ impl Surface {
                     self.lost(device, None);
                     continue;
                 }
-                wgpu::CurrentSurfaceTexture::Timeout
-                | wgpu::CurrentSurfaceTexture::Occluded
-                | wgpu::CurrentSurfaceTexture::Validation => break,
+                wgpu::CurrentSurfaceTexture::Occluded => return Ok(Acquired::Hidden),
+                wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Validation => {
+                    break;
+                }
             };
             self.losses_in_a_row = 0;
             self.swap_chain.image = Some(texture.texture.clone());
-            return Ok(Some(texture));
+            return Ok(Acquired::Image(texture));
         }
         if device.lost() {
             return Err(Loss::Device);
         }
-        Ok(None)
+        Ok(Acquired::Late)
     }
 
     /// The surface was lost, or its configuration `refused`: it is made again on `device`, or given

@@ -45,7 +45,7 @@ use uwui_windowing::{
 
 use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
 use crate::crash::{self, Crashes};
-use crate::gpu::{Device, Loss, Surface};
+use crate::gpu::{Acquired, Device, Loss, Surface};
 use crate::pacing::{Missed, Next, Pacing};
 use crate::recovery::{Budget, MAX_RECOVERIES, Remake, WINDOW};
 use crate::session::{Session, StartError, Unwound};
@@ -1054,17 +1054,21 @@ impl<A: App> Host<A> {
         }
         surface.set_translucent(shape.is_some_and(|shape| shape.translucent()));
         let image = match surface.acquire(device) {
-            Ok(image) => image,
+            Ok(Acquired::Image(image)) => image,
+            // No image now: tried again a signal's wait later, rather than at once.
+            Ok(Acquired::Late) => {
+                shown.pacing.no_image(now);
+                return Ok(());
+            }
+            Ok(Acquired::Hidden) => {
+                shown.pacing.hidden(now);
+                return Ok(());
+            }
             // Replaced or made again before the next frame, which the interface's changes wait for.
             Err(Loss::Device | Loss::Surface) => {
                 shown.pacing.host_changed();
                 return Ok(());
             }
-        };
-        let Some(image) = image else {
-            // No image now: tried again a signal's wait later, rather than at once.
-            shown.pacing.no_image(now);
-            return Ok(());
         };
         let (window, target) = (shown.window, shown.target);
         for (time, held) in std::mem::take(&mut shown.held_moves) {
