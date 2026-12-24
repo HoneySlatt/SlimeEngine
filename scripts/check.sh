@@ -127,6 +127,8 @@ if runs lint; then
     # (ADR-0338).
     CARGO_BUILD_WARNINGS=deny cargo clippy -p 'uwui*' -p slime-input -p slime-color --all-targets \
         --features uwui-desktop/agents --locked --target aarch64-apple-darwin -- -D warnings
+    # Left out of `--all-targets` by its `test = false`.
+    cargo clippy --locked -p uwui-desktop --features agents --test macos --target aarch64-apple-darwin -- -D warnings
 
     step "Rustdoc"
     # With uwui's desktop host's channel for agents, whose items it documents (ADR-0336).
