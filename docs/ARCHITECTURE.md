@@ -260,7 +260,7 @@ uwui-desktop ──▶ uwui (the application's interface, given its events and i
                  uwui-windowing (the platform layer that calls it back), uwui-render, wgpu (its
                  frames drawn on its own device), uwui-agent, uwui-channel (its channel for agents,
                  feature agents), slime-input (its tests' pointers), windows-sys (its Windows
-                 test's Win32 calls); no other engine crate, and no engine crate
+                 test's Win32 calls), libc and objc2's crates (its macOS test's calls); no other engine crate, and no engine crate
                  depends on it
 
 uwui-blank-winit ──▶ winit, wgpu (a blank window, the measure's reference); no crate of uwui's
@@ -268,8 +268,9 @@ uwui-blank-winit ──▶ winit, wgpu (a blank window, the measure's reference)
 
 uwui-windowing ──▶ slime-input, uwui-time (its events and their times), wayland-client,
                    wayland-protocols, xkbcommon-dl, x11rb, rustix (Wayland, X11, the keyboard and
-                   the loop, on Linux), windows-sys (Win32, on Windows), ctrlc (the termination
-                   signals); neither uwui, uwui-render nor wgpu,
+                   the loop, on Linux), windows-sys (Win32, on Windows), objc2 and its crates of
+                   Apple's frameworks, libc (AppKit and the clock, on macOS), ctrlc (the
+                   termination signals); neither uwui, uwui-render nor wgpu,
                    and no crate but uwui-desktop depends on it
 
 slime-cook ──▶ slime-assets, slime-reflect, slime-serialize (metadata files),

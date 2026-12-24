@@ -1246,14 +1246,14 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   The checks that wait are the "By hand" of [M6d.7d](stage-6d.md#m6d7d--macos)'s parts; followed once a Mac with Apple's chips is at hand.
 - **uwui's window on macOS is one window whole, and no more yet** ([ADR-0342](adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
   Full screen, the maximized and the minimized window and the cursor's shapes are asked in vain: the layer does nothing. A window opened after the first lies centred over it. Without a menu bar, ⌘Q, ⌘H and ⌘W do nothing; the Dock's Quit does. Followed at [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one).
-  A key pressed is not read, and a timer armed before the Mac sleeps ends late by the length of the sleep, its wake not told. Followed at M6d.7d3.
-  A window covered then shown again within the second while something moves in it may stay still up to a second: wgpu takes the image's wait for a window that is hidden ([wgpu's 11001](https://github.com/gfx-rs/wgpu/issues/11001)). Not seen; followed at M6d.7d3.
+  A key pressed is not read, nor sounds the system's alert. A timer armed before the Mac sleeps ends late by the length of the sleep, and the wake turns nothing by itself: the host learns of it at its next turn. Followed at M6d.7d3.
+  A window covered then shown again within the second while something moves in it may hold the main thread up to a second, the application's other windows with it: images given to a hidden window wait for a display ([wgpu's 11001](https://github.com/gfx-rs/wgpu/issues/11001)). Not seen; followed at M6d.7d3.
   macOS may slow a display of 120 Hz while a list scrolls at a steady speed, as it does for others whose frames are light: no hosted Mac has such a display. Checked by hand.
   Its crash reports and tallies are in `~/.local/state`, as on Linux, not in `~/Library/Application Support`, where macOS's own applications keep theirs (`crates/uwui-desktop/src/crash.rs`): a decision for uwui's packaging for macOS.
 - **CI's `macos` job may fail without having run** ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
   GitHub gives up a job that found no Mac in 15 minutes: of eight asked of `macos-15` on 2026-12-24, five.
   It is run again by hand (`CONTRIBUTING.md`, "Checks"), and a red that is expected may hide a real one.
-  Followed at M6d.7d2, which sees whether that day was an exception.
+  Asked again the same day for M6d.7d2a, the machines came after 1 to 20 minutes, or not at all: one day cannot say whether it was an exception. Followed at M6d.7d2b, a run of another day.
 - **The whole check needs Nix** ([ADR-0292](adr/0292-a-quick-check-without-nix-when-contributions-open.md)).
   `scripts/check.sh` stops without `SLIME_LAVAPIPE_ICD`; images of reference are strict for any adapter named llvmpipe (`examples/common/reference_image.rs`), so another Mesa's lavapipe may fail them (not tried); on macOS, the engine's examples draw only with `WGPU_BACKEND=metal`.
   A contributor without Nix runs cargo's commands by hand, as `CONTRIBUTING.md` says.
@@ -1295,6 +1295,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **A panic's message is read from its payload in two places** (`crates/slime-reflect/src/support.rs`, `crates/slime-app/src/error.rs`), and uwui's desktop host makes a third.
   The three crates share no dependency where one helper could live; the standard library gives none for a payload that `catch_unwind` caught.
   Followed by D1, which consolidates the rule on errors.
+- **Two layers lend the host to the system's callbacks, each by its own `unsafe`** (`crates/uwui-windowing/src/windows/mod.rs`, `crates/uwui-windowing/src/macos/mod.rs`).
+  Win32's modal loops and AppKit's run call the host back from within the layer's wait: both lend it by a pointer without its lifetime, refuse a turn within a turn, and hold a panic until the wait is over, written twice.
+  One type of the core's, checked on the fake platform, would hold the three rules. Followed by the next milestone that changes either: M6d.7d2b.
 - **uwui's crash reports hold no lines of the log.**
   uwui's desktop host keeps no log: it emits `tracing`'s events, which the application sends where it chooses (`crates/uwui-desktop/src/crash.rs`), so a report cannot say what came before the panic.
   The owner's choice ([ADR-0306](adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)); followed when uwui keeps a log ([`uwui-needs.md`](uwui-needs.md)).

@@ -102,7 +102,8 @@ time_of_a_clock! {
     /// a frame shows, at which an input event came, at which something waits.
     ///
     /// The host reads its platform's clock itself, one that counts the time the machine sleeps
-    /// (`CLOCK_BOOTTIME` on Linux, the performance counter on Windows), so that a platform's time
+    /// (`CLOCK_BOOTTIME` on Linux, the performance counter on Windows, `CLOCK_MONOTONIC_RAW` on
+    /// macOS), so that a platform's time
     /// converts by its unit alone. Not [`std::time::Instant`]: it cannot be made from a platform's
     /// time nor by a test, it panics on the web, and it stops during a suspend on Linux and macOS.
     Instant

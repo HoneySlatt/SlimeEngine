@@ -3,7 +3,8 @@
 //! The waker that the host gives its interface ([`crate::Layer::waker`]) and the handler of the
 //! termination signals, SIGTERM, SIGINT and SIGHUP, and on Windows the console's Ctrl+C and
 //! Ctrl+Break (`ctrlc`), set a flag and *notify* the loop once, the platform's way: an eventfd
-//! written on Linux, a message posted to the window on Windows. Wakes that come before the loop
+//! written on Linux, a message posted to the window on Windows, a source of the main run loop
+//! signalled on macOS. Wakes that come before the loop
 //! takes them notify it once, so that a thread that wakes it a thousand times while it draws costs
 //! one step. A second termination signal, half a second or more after the first, ends the process
 //! at once, with [`EXIT_TERMINATED`](crate::EXIT_TERMINATED).

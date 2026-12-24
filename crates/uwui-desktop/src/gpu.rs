@@ -57,7 +57,7 @@ pub(crate) enum Acquired {
     Image(wgpu::SurfaceTexture),
     /// None now: it is late, tried again later.
     Late,
-    /// None while no part of the window shows, as Metal tells on macOS: the platform's signal comes
+    /// None while no part of the window shows, as AppKit tells on macOS: the platform's signal comes
     /// once the window shows again.
     Hidden,
 }

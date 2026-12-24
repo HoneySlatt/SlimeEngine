@@ -25,7 +25,7 @@ MIT OR Apache-2.0.
   (`Ui::remove_target`). The run ends with its last window; a termination signal asks the
   application once, for every window
   ([ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
-  On Windows, the session's end, a restart, a shutdown or a log-off, gives the
+  On Windows and macOS, the session's end, a restart, a shutdown or a log-off, gives the
   application its `stop` with its windows still open, then ends the process, the application never
   dropped, the layer calling the host for it (`Handler::session_ends`); an installer's end of the
   program ends the run as a close allowed does ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
@@ -33,7 +33,7 @@ MIT OR Apache-2.0.
   back at each turn, and knows neither the interface nor the GPU
   ([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md),
   [ADR-0302](../../docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md)).
-  Wayland's window, X11's and Windows' yet; its input, its times, its scale and its signal of frames are the
+  Wayland's window, X11's, Windows' and macOS's; its input, its times, its scale and its signal of frames are the
   layer's ([its README](../uwui-windowing/README.md)). A window whose image the platform lost, as
   X11 does with a covered one where no compositor keeps it, is drawn again.
 - Holds a *core* that knows no platform, tested without a window on every platform:
@@ -287,14 +287,16 @@ CI's `macos` job runs it; `scripts/check.sh lint` lints it for macOS.
 wgpu, which draw it; `raw-window-handle`, the window's pointers given to wgpu; `pollster`, which
 waits for wgpu's requests; `tracing`; with the feature `agents`, `uwui-agent`, the messages of
 uwui's core for agents, and `uwui-channel`, which carries them; its tests, `slime-input`'s
-pointers and, on Windows,
+pointers; on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,
 moves the mouse, sends keys, injects touch and the pen and sends the session's notices, and the `application`
-example cloaks its own window.
+example cloaks its own window; and on macOS, `libc` and bindings to Apple's frameworks, `objc2`'s,
+through which its macOS test does the like: the threads, the window's place, the mouse, the quit.
 
 ## Must not
 
-These rules bind its library. Its Windows test calls Win32, through `windows-sys`.
+These rules bind its library. Its Windows test calls Win32, through `windows-sys`, and its macOS
+test Apple's frameworks, through `objc2`'s bindings.
 
 - Depend on an engine crate besides `slime-color` and `slime-input`, which leave with uwui, nor be
   depended on by one; `scripts/check.sh` checks both.

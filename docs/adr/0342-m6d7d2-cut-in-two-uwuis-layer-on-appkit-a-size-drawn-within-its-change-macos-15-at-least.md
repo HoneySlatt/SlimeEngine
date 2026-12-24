@@ -22,7 +22,8 @@ layers do there, then tried AppKit on hosted machines of macOS 15 and 26, on 202
   into, never took above 15 ms; with two, they waited for a second too.
 - `applicationShouldTerminate:`, refused, holds back the Mac's restart. The quit's own event says why
   the system asks it.
-- Of the Macs that install Homebrew's packages, 45 % run macOS 27, 37 % macOS 26, 13 % macOS 15 and
+- Of the Macs that install [Homebrew's packages](https://formulae.brew.sh/api/analytics/os-version/30d.json),
+  developers' alone, in the 30 days to 2026-12-24, 45 % run macOS 27, 37 % macOS 26, 13 % macOS 15 and
   2 % macOS 14. Every Mac with Apple's chips, the only ones that uwui supports
   ([ADR-0233](0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)), runs macOS 15. No hosted
   machine runs 14 any more.
@@ -56,19 +57,29 @@ what an older system lacks. The job stays one, the same crates' tests and the wi
 - *The host is turned* by an observer of the main run loop as it is about to wait, before Core
   Animation's own, where something came or the deadline passed; and at once from a window's new
   size. A turn never nests.
-- *What the host asks of AppKit* that may call the layer back or run a loop, a window shown, closed,
-  brought to the front, is done from a source of the run loop once the turn is off the stack.
+- *What the host asks of AppKit* that may call the layer back or run a loop, a window shown or
+  brought to the front, is done from a source of the run loop once the turn is off the stack. A
+  window that the host closes goes once no loop of AppKit's own runs on it: a person who drags it
+  lets go first.
 - *A panic* in a call of AppKit's is held, the run ended, and the panic resumed after it.
-- *Ending* stops AppKit's run and posts an event, and lets go of the button that holds a resize.
+- *Ending* stops AppKit's run and posts an event, and lets go of the button that holds a resize
+  or a drag.
 
 **A window's size is drawn within its change.** From a change's first notice to its end, a live
 resize's or the first refresh of the display without a new size, the view's own Metal layer presents
 within Core Animation's transactions, every image of the change, the refreshes' too; each size turns
 the host at once; one more image follows the end. The window's first image is drawn the same way,
-before the window shows. uwui's surfaces keep three images to draw into.
+before the window shows. uwui's surfaces keep three images to draw into, and wgpu waits for one
+without a limit: of several sizes that come before Core Animation commits, the first draws at once
+and the last just before the commit.
+
+**A frame that finds its window hidden draws nothing, and the window holds its frames at once,**
+until some of it shows again: wgpu answers so on macOS alone (`Acquired::Hidden`). Trying again a
+moment later, as for an image that is late, would wake a hidden window once for nothing.
 
 **The session's end is never refused.** A quit that the system asks as it restarts, shuts down or
-logs off gives the host its last call, `Handler::session_ends`, then ends the process, as on Windows
+logs off, or as it quits every application, gives the host its last call,
+`Handler::session_ends`, then ends the process, as on Windows
 ([ADR-0320](0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
 Any other quit, the Dock's, asks the application, which may keep its windows.
 
