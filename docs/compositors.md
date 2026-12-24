@@ -81,17 +81,15 @@ The rows:
   uwui's own layers, `uwui-windowing`'s Wayland's and, under Xvfb, X11's
   ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
   [ADR-0311](adr/0311-m6d7b-cut-in-three-x11s-window-frames-and-pointer-first-on-x11rb.md)):
-  an image presented and at rest after its start; where the compositor takes input, the pointer
-  put on its button *Add*, whose hover draws frames, and at rest again; then ended by SIGTERM
-  through its closing (its test `rest`); and whether the compositor took
+  an image presented and at rest after its start; the pointer put on its button *Add*, whose hover
+  draws frames, and at rest again; then ended by SIGTERM through its closing (its test `rest`); and whether the compositor took
   `zxdg_toplevel_decoration_v1`'s server side, in its log written with `WAYLAND_DEBUG=client`,
   else uwui draws the bar
   ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
   Xvfb has no window manager, which would draw the bar on X11. On X11, the example stays at rest
   too while `xdotool` clicks, scrolls and types Shift over the root window, far from its own
   ([ADR-0313](adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
-- **uwui's host's bar's parts**: where uwui draws the bar and the compositor takes input, the
-  same example's window, its frame's shadow forced on lavapipe (`UWUI_FRAME_SHADOW=1`), moved by
+- **uwui's host's bar's parts**: where uwui draws the bar, the same example's window, its frame's shadow forced on lavapipe (`UWUI_FRAME_SHADOW=1`), moved by
   its caption, resized by its bottom right corner from its margin, a click in its bottom margin
   beyond the edges' reach passing through to what lies behind, maximized without margins, its
   image opaque, and restored, then minimized, by its buttons, each by the request that the
@@ -107,7 +105,7 @@ The rows:
   tells whether any showed
   ([ADR-0309](adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
 - **uwui's host's keys**, **uwui's host's cursor** and **uwui's host's scale**: the same example,
-  where the compositor takes input, its field clicked, `s` and `a` typed through the compositor,
+  its field clicked, `s` and `a` typed through the compositor,
   and the row that *Add* makes named `sa`; its cursor set by `wp_cursor_shape_v1`'s shape, or left
   to the compositor; the scale that its window drew at on an output at 1.5, its
   image's width over its logical width
@@ -137,20 +135,20 @@ The rows:
 ## What differs
 
 - **Decorations.** Mutter draws none: winit's are drawn, without a title; uwui draws its host's
-  own bar there.
+  own bar there. Yuna takes the server's side of xdg-decoration and draws no bar, as a tiling
+  compositor may: a window there has none.
 - **Clipboard.** Mutter gives no protocol of the clipboard's managers, nor does Yuna on an agent's
   seat, the one that takes the series' input: the engine opens no clipboard there, and its fields
-  copy and paste nothing ([`debt.md`](debt.md)). sway and KWin
-  give `ext_data_control_v1`, X11 its selections. M6d.8 designs the desktop host's clipboard
-  across the series.
+  copy and paste nothing ([`debt.md`](debt.md)). sway and KWin give `ext_data_control_v1`, X11 its
+  selections. M6d.8 designs the desktop host's clipboard across the series.
 - **A minimized window.** sway minimizes nothing, and Xvfb, without a window manager, iconifies
   nothing: the window stays shown, and the game rightly draws its frames. Mutter configures a
   minimized window again about 3 s later, which wakes the game once, then leaves it at rest.
 - **Rates and clocks.** KWin's virtual output refreshes at 60 Hz: neither an option nor a custom
-  mode of its settings changes it. Xvfb gives no refresh rate: the engine's frames there follow its own schedule.
-  Its Present still notifies each refresh asked, on a timer of the server's own at 60 Hz, in
-  microseconds of `CLOCK_MONOTONIC`: uwui's host's frames follow them (read on 2026-11-19,
-  Xvfb 21.1.24). It refuses, about once, a connection made just as another closes: the X11
+  mode of its settings changes it. Xvfb gives no refresh rate: the engine's frames there follow its
+  own schedule. Its Present still notifies each refresh asked, on a timer of the server's own at
+  60 Hz, in microseconds of `CLOCK_MONOTONIC`: uwui's host's frames follow them (read on
+  2026-11-19, Xvfb 21.1.24). It refuses, about once, a connection made just as another closes: the X11
   layer's own tests wait a tenth of a second before each window.
 - **Presentation feedback.** No program of the engine asks for it today: uwui's desktop host reads it
   from M6d.7a2 ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md)).
@@ -161,10 +159,11 @@ The rows:
 
 - Variable refresh rates: no headless compositor emulates one; they are checked by hand on the
   owner's displays (ADR-0195).
-- A compositor that gives integer scales alone, or another presentation clock than
-  `CLOCK_MONOTONIC`: none of the five does ([`debt.md`](debt.md)).
+- A compositor that gives integer scales alone, another presentation clock than `CLOCK_MONOTONIC`,
+  no `wp_cursor_shape_v1` or no `xdg_activation_v1`: none of the four on Wayland is such
+  ([`debt.md`](debt.md)).
 - The shadow of uwui's frame on a screen: Mutter's headless output keeps no image to read, so
-  GNOME's is checked by hand, and Yuna draws the bar itself.
+  GNOME's is checked by hand, and uwui draws no frame in Yuna.
 - On X11, decorations, a window manager's minimizing and its cursors: Xvfb runs no window manager.
 - KWin at 240 Hz, which its virtual output does not give.
 - Windows and macOS, checked by hand in their virtual machines.

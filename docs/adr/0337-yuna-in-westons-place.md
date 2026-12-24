@@ -28,11 +28,11 @@ The facts, read or observed on 2026-12-24:
   trip did not run there, and uwui's bar needed Weston started again as a window of Xvfb's.
 - Weston is no desktop that people use: sway, KWin, Mutter and Xvfb already stand for the families
   that they do.
-- Weston alone of the series gave integer scales only, `CLOCK_MONOTONIC_RAW` as its presentation's
-  clock, and a screen that a test could read under uwui's own frame
-  ([ADR-0332](0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)).
-- Yuna lets programs copy its screen, but answers xdg-decoration with the server's side, always:
-  uwui never draws its frame there.
+- Weston alone of the series gave integer scales only and `CLOCK_MONOTONIC_RAW` as its
+  presentation's clock, lacked `wp_cursor_shape_v1` and `xdg_activation_v1`, and had a screen that a
+  test could read under uwui's own frame ([ADR-0332](0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)).
+- Yuna lets programs copy its screen, but answers xdg-decoration with the server's side, always,
+  and draws no bar: uwui never draws its frame there.
 - The project measures on a new machine, whose baselines are all still to be taken, as it is
   calibrated ([ADR-0335](0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
 
@@ -48,18 +48,18 @@ pointer and keyboard, as sway does.
 
 **The measures.** `scripts/start-times.sh` and `scripts/resources.sh` run in a headless Yuna of
 their own, on a seat whose windows float at the size that they ask, on outputs that keep Weston's
-sizes, scales and 60 Hz; with `--gpu`, Yuna draws on the machine's GPU too. `scripts/input-to-present.sh`
-and `scripts/host-cost.py` move from sway to Yuna at their next measure. No figure compares across
-compositors: each measure takes a new baseline in Yuna.
+sizes, scales and 60 Hz; with `--gpu`, Yuna draws on the machine's GPU too. No figure
+compares across compositors: each measure takes a new baseline in Yuna. The two measures that give
+a person's input stay in sway for now ([`debt.md`](../debt.md)).
 
 **uwui's own frame** is tested in the series under Mutter alone: its bar's parts, its margins,
 regions and alpha. Its shadow's pixels are tested where uwui draws them (`uwui-render`'s
-`drawing` test), and on no compositor's screen until Yuna offers a seat that leaves the frame to
+`drawing` test), and on no compositor's screen until Yuna offers an option that leaves the frame to
 the program. The variable `UWUI_FRAME_SHADOW` stays, as ADR-0332 decides it.
 
 ## Alternatives considered
 
-- **Weston kept in the series alone**: its three singular traits stay checked, for a compositor
+- **Weston kept in the series alone**: its singular traits stay checked, for a compositor
   that no one uses as a desktop, that takes no input and that needs a second start under Xvfb.
 - **The shadow's test moved to Mutter**: its headless output keeps no image to read.
 - **The measures' output at 240 Hz**, the owner's display: the time to a first image would then
@@ -71,8 +71,9 @@ the program. The variable `UWUI_FRAME_SHADOW` stays, as ADR-0332 decides it.
 
 - In the column that was Weston's, the series now observes the keys, the cursor, the clipboard and
   the fractional scale.
-- Nothing runs any more on a compositor of integer scales alone, nor on another presentation clock
-  than `CLOCK_MONOTONIC`, nor reads the shadow on a screen: [`debt.md`](../debt.md) says so.
+- Nothing runs any more on a compositor of integer scales alone, on another presentation clock than
+  `CLOCK_MONOTONIC`, or without the cursor's shapes or activation, nor reads the shadow on a screen:
+  [`debt.md`](../debt.md) says what is still tested, and how.
 - uwui's frame depends on Mutter alone in CI.
 - `png` leaves the tests of `uwui-desktop`, and Weston the development shell.
 - Reconsidered if a person reports a compositor whose behaviour only Weston showed.

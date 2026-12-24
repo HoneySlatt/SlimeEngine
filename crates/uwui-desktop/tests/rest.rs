@@ -16,7 +16,7 @@
 //!
 //! A third test, run in a compositor at another scale, finds the window drawn at the scale that
 //! the compositor prefers, its surface the window's geometry and its frame's margins, and the
-//! start's token of activation passed to the compositor where it gives `xdg_activation_v1`, then
+//! start's token of activation passed to the compositor through `xdg_activation_v1`, then
 //! ends it, and writes that scale, `scale: 1.5`, on its standard output.
 //!
 //! Three more, each in a state directory of its own. The first makes the example panic in its
@@ -40,7 +40,8 @@
 //! compositor with its images: the window within its surface's margins, its geometry, its input
 //! and opaque regions and its image's alpha; it writes `frame: margins, regions and alpha given`.
 //! The bar's, the frame's and the scale's tests force the frame's shadow on lavapipe
-//! (`UWUI_FRAME_SHADOW=1`). Yuna draws the bar itself: there the first two do not run.
+//! (`UWUI_FRAME_SHADOW=1`). Yuna takes the bar on its side, and draws none: there the first two do
+//! not run.
 //!
 //! Where the example is built with the feature `agents`, as this test then is, and the compositor
 //! takes a person's input, an agent attaches to it as the person allows it: a click on the
@@ -1211,14 +1212,12 @@ fn the_window_draws_at_the_scale_that_the_compositor_prefers() {
         example.log.display()
     );
     println!("scale: {scale:?}");
-    // The start's token activates the window, where the compositor gives activation.
-    if log.contains("\"xdg_activation_v1\"") {
-        assert!(
-            log.contains(&format!(".activate(\"{TOKEN}\", wl_surface#")),
-            "the start's token did not activate the window: {}",
-            example.log.display()
-        );
-    }
+    // The start's token activates the window.
+    assert!(
+        log.contains(&format!(".activate(\"{TOKEN}\", wl_surface#")),
+        "the start's token did not activate the window: {}",
+        example.log.display()
+    );
     assert_eq!(
         example.end_on_sigterm(),
         ["closing asked", "stopped", "dropped"]
@@ -1453,7 +1452,7 @@ fn requested(example: &Example, request: &str, before: usize) -> bool {
 /// series' scale of 1: the pointer put on points of the output in turn, the middle first, until
 /// one lies in the window, found where the compositor says that it lies in its surface, whose
 /// margins the window's geometry tells. The place is the compositor's choice: Yuna puts a first
-/// window in a column at the left.
+/// window in a column at the left, or in the middle with `--floating`.
 fn window_origin(example: &Example) -> [f64; 2] {
     let points = [
         [960, 540],

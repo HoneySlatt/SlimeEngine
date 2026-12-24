@@ -16,8 +16,8 @@ The facts, read on 2026-12-14:
 
 - The series and `scripts/check.sh` draw with lavapipe, an adapter on the processor: without the
   switch, no test sees the margins.
-- Yuna, where `scripts/check.sh` runs the windowed checks, draws the windows' bars itself
-  (xdg-decoration): uwui draws no frame there, and only Weston and Mutter show it.
+- Yuna, where `scripts/check.sh` runs the windowed checks, takes the windows' bars on its side
+  (xdg-decoration) and draws none: uwui draws no frame there, and only Weston and Mutter show it.
 - Weston 16's `weston-screenshooter` writes the screen to a PNG file where Weston runs with
   `--debug` and a renderer that keeps an image, pixman's; its desktop shell's background is a
   pattern. Mutter's headless output keeps no image to read.

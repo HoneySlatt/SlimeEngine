@@ -11,10 +11,10 @@
 # the compositor's protocols (`wayland-info`); traces the frames of the `window` example, at most
 # 240 a second; reads in the editor's log, written with WAYLAND_DEBUG, how it adapts: its
 # decorations, its cursor, its clipboard, and a round trip through the clipboard by a person's keys,
-# which scripts/compositor-input.py gives where the compositor takes input; runs the agents'
+# which scripts/compositor-input.py gives; runs the agents'
 # sessions of the editor and of the game, which find them at rest, and minimizes the game
 # (slime-mcp's `edit_window` and `drive`); runs uwui's desktop host's example, at rest, typed
-# into where the compositor takes input, and reads who draws its bar and how its cursor is set;
+# into, and reads who draws its bar and how its cursor is set;
 # where uwui draws the bar, moves, resizes, maximizes, restores, minimizes and closes the window
 # by it; then reads the window's scale, the engine's and the host's, on an output at a fractional
 # scale. What it observes must match the compositor's column of docs/compositors.md, or
@@ -124,7 +124,8 @@ start_compositor() {
         yuna)
             # Floating, a window opens at the size that it asks, as in Mutter, rather than in a
             # column that leaves the middle of the output, where the editor's session puts the
-            # pointer.
+            # pointer. Its Xwayland takes a display in the system's /tmp/.X11-unix, which no option
+            # turns off, and frees it as Yuna ends.
             yuna --headless --agent-seat --floating --output "1920x1080@240,$scale" >"$log" 2>&1 &
             ;;
         sway)
@@ -275,8 +276,7 @@ run timeout -k 10 300 cargo test --locked -p uwui-desktop --test rest -- --nocap
     2>"$report/application.log" | tee "$work/application.txt" ||
     { cat "$report/application.log"; exit 1; }
 observe "uwui's host at rest" "pass"
-observe "uwui's host's keys" "$(sed -n 's/^keys: //p' "$work/application.txt" |
-    grep . || echo "not run, no input")"
+observe "uwui's host's keys" "$(sed -n 's/^keys: //p' "$work/application.txt")"
 if [ "$name" = x11 ]; then
     # Xvfb has no window manager to draw a bar. Present tells each image shown where the driver
     # presents through it, which a software one does not, with RandR's period, which Xvfb does not

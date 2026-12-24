@@ -40,7 +40,7 @@ dependency licenses and security advisories), `lychee` (checks links in the docu
 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`, [ADR-0221](docs/adr/0221-compiling-within-its-budgets.md)),
 sway and `wlrctl` (a compositor without screen that takes virtual input, and the tool that gives
 it) and Yuna (a Wayland compositor without screen whose seat takes virtual input, in which the checks
-run the windowed samples and the games, and most measures run). It also puts the
+run the windowed samples and the games). It also puts the
 windowing libraries that the engine loads at run time on the loader path.
 [`flake.lock`](flake.lock) pins every input, so every contributor and CI get the same versions.
 Yuna has no binary cache: the first `nix develop`, and the first after Yuna or nixpkgs is raised,
@@ -226,19 +226,22 @@ The GPU layer uses Vulkan on Linux and Direct3D 12 on Windows
 The checks run the windowed samples in a headless Yuna. To see what such a window shows, start
 Yuna in a runtime directory of its own, start the sample in it, wait for its window, and copy
 Yuna's screen with [grim](https://gitlab.freedesktop.org/emersion/grim), which the shell does not
-hold and Nix fetches on the way:
+hold and Nix fetches first:
 
 ```sh
 cargo run -p slime-cook -- cook examples/assets target/cooked/examples   # what `scene` draws
 cargo build --example scene
+grim=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#grim)/bin/grim
 runtime=$(mktemp -d)
 XDG_RUNTIME_DIR=$runtime yuna --headless --agent-seat >"$runtime/yuna.env" 2>"$runtime/yuna.log" &
-until grep -q YUNA_SOCKET "$runtime/yuna.env"; do sleep 0.1; done
+until grep -q YUNA_SOCKET "$runtime/yuna.env"; do
+    kill -0 $! || { cat "$runtime/yuna.log"; break; }
+    sleep 0.1
+done
 (
     set -a && . "$runtime/yuna.env" && XDG_RUNTIME_DIR=$runtime && VK_DRIVER_FILES=$SLIME_LAVAPIPE_ICD
     target/debug/examples/scene --frames 600 &
-    yuna msg wait-window --pid $! --timeout 60 && sleep 5 &&
-        nix shell --inputs-from . nixpkgs#grim -c grim window.png
+    yuna msg wait-window --pid $! --timeout 60 && sleep 5 && "$grim" target/window.png
 )
 kill %%
 ```

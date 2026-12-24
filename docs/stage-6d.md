@@ -3427,7 +3427,7 @@ The second part of M6d.7e2b ([ADR-0328](adr/0328-the-frames-shape-decided-by-uwu
   - Tested: the regions and the rounding (2 tests of the layer), the shape given to the layer (1),
     the reach (in uwui's shape test); in the series, the geometry, regions and alpha read in the
     protocol, the window resized from its margin, a click beyond the reach passing through, nothing
-    outside a maximized window, the shadow's pixels on Weston's screen. Yuna draws the bar itself:
+    outside a maximized window, the shadow's pixels on Weston's screen. uwui draws no frame in Yuna:
     `scripts/check.sh` runs these tests, which say so and do not run.
   - Left for later ([`debt.md`](debt.md)): the compositor's cost of the margins and the power,
     unmeasured without a real display.

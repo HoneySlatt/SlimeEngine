@@ -47,12 +47,14 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Its grants' documents are written whole by a writer of its own, the third beside `slime-files`' and `uwui-desktop`'s crash directory's, and their `version` node read by a reader of its own, the second beside `uwui`'s: it may depend on no crate of the engine's nor on `uwui`.
   Its writer syncs the file and, on Unix, its folder, and locks the document while it reads it again and writes it; it keeps no backup, which `slime-files` does not either for such small state.
   Followed at uwui's first stage, which gives uwui one crate of files.
-- **Two measures still run in a headless sway, two others have no baseline in Yuna** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
+- **Two measures still run in a headless sway, three others have no baseline in Yuna** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
   `scripts/input-to-present.sh` and `scripts/host-cost.py` start sway, and move to Yuna at their next measure, against a new baseline.
-  `scripts/start-times.sh` and `scripts/resources.sh` run in Yuna; the figures in [`measurements.md`](measurements.md) were taken in Weston, and none compares across compositors: their new baselines are taken as the new machine is calibrated ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
-- **No compositor of the series gives integer scales alone, nor a presentation clock other than `CLOCK_MONOTONIC`** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
-  Weston, which left the series, did both. An image drawn at an integer scale, and a time of another clock placed on the host's, are tested in `uwui-windowing` without a compositor; the scale read from the outputs that a window lies on, where the compositor prefers none for its surface, is tested by nothing.
-  Followed when a compositor of the series gives them, or a person's report names one that does.
+  `scripts/start-times.sh`, `scripts/resources.sh` and `slime-mcp`'s `answer` test, run by hand, run in Yuna; the figures in [`measurements.md`](measurements.md) were taken in Weston, and none compares across compositors: their new baselines are taken as the new machine is calibrated ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
+- **No compositor of the series lacks the protocols that Weston lacked** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
+  Weston gave integer scales alone, `CLOCK_MONOTONIC_RAW` as its presentation's clock, and neither `wp_cursor_shape_v1` nor `xdg_activation_v1`.
+  An image drawn at an integer scale, and a time of that clock placed on the host's, are tested in `uwui-windowing` without a compositor.
+  Nothing tests the scale read from the outputs that a window lies on, where the compositor prefers none for its surface, nor the desktop host's start where either protocol is missing.
+  Followed when a compositor of the series lacks one of them, or a person's report names one that does.
 - **`uwui-windowing`'s X11 test is linted by no one**.
   It is declared `test = false`, which `--all-targets` leaves out, and `scripts/check.sh` names the others of its kind but not this one: clippy finds 66 faults there, nearly all an `unwrap`, which the workspace's lints refuse.
   Found at M6d.7c3a; it compiles and runs in the series' column of X11. Followed by its own change: the faults fixed, then the test named in `scripts/check.sh`.
@@ -148,7 +150,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Since M6d.7a1, `uwui-desktop`'s `application` example is checked at rest in Yuna, sway, KWin and Mutter, none of its threads waking in 10 s ([`compositors.md`](compositors.md)).
   Its rest is measured on Wayland since M6d.7a2c1: no frame, no wake-up, no time on the processor ([`measurements.md`](measurements.md#m6d7a2c1-uwuis-desktop-host-measured)); on X11, it is checked under Xvfb since M6d.7b1, not measured, and Xwayland is checked by hand alone; on Windows, it is checked on CI's runner since M6d.7c1, each thread's cycles unchanged in 10 s, not measured.
 - **uwui's desktop host shows the compositor's cursor where `wp_cursor_shape_v1` is missing** ([ADR-0273](adr/0273-m6d7a2-cut-in-three-waylands-keyboard-cursor-scale-and-activation.md)).
-  The interface's shapes, the I-beam over a field and the arrows over a splitter, show only through that protocol, which sway, KWin and Mutter give; elsewhere the cursor is whatever the compositor last showed.
+  The interface's shapes, the I-beam over a field and the arrows over a splitter, show only through that protocol, which every compositor of the series on Wayland gives; elsewhere the cursor is whatever the compositor last showed.
   Drawing a theme's images needs `wayland-cursor`, a dependency put to the owner once a compositor of the field lacks the protocol.
 - **On X11, uwui's desktop host's touch and layouts reach no test against a server, its scale is one for the screen, and a pointer grabbed elsewhere can leave it told focused** ([ADR-0313](adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
   Xvfb has no touch device and XTest makes none: XInput 2.2's touches are translated by tests without a server (`crates/uwui-windowing/src/x11/touch.rs`), and reach a window nowhere in CI.
@@ -204,9 +206,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Followed by the series, whose row of the period told reads the host's own from M6d.7e2's work on Wayland.
 - **uwui's bar is uwui's on Linux and Windows, its shadow unmeasured on a compositor** ([ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md), [ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md), [ADR-0332](adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)).
   The frame shows its margins, shadow and rounded corners on Wayland since M6d.7e2b2; a solid frame's edges are a band of four logical pixels of the window's own, which the content's border loses to the resize.
-  Yuna draws the windows' bars itself: `scripts/check.sh` never shows uwui's frame, which CI's series alone tests, under Mutter.
-  No test reads the shadow's pixels on a compositor's screen since Weston left the series ([ADR-0337](adr/0337-yuna-in-westons-place.md)): Mutter's headless output keeps no image to read, and Yuna draws the bar of every window that asks who draws it.
-  What uwui draws is tested without a compositor (`uwui-render`'s `drawing` test). Followed by Yuna, asked for a seat of tests that leaves the frame to the program.
+  Yuna takes the server's side of xdg-decoration and draws no bar: `scripts/check.sh` never shows uwui's frame, which CI's series alone tests, under Mutter.
+  No test reads the shadow's pixels on a compositor's screen since Weston left the series ([ADR-0337](adr/0337-yuna-in-westons-place.md)): Mutter's headless output keeps no image to read, and Yuna leaves no window its own frame: it answers xdg-decoration with the server's side always, tells every window that it is tiled on its four edges, and cuts a window to its geometry as it draws it.
+  What uwui draws is tested without a compositor (`uwui-render`'s `drawing` test). Followed by Yuna, asked for an option of tests that leaves the frame to the program.
   A tiled side has no margin, so no edge: a tiled window is resized from its shared side by the compositor's own means alone, where libadwaita keeps a transparent margin there.
   A floating panel's place is kept in the target's pixels, its margins included: it moves by the margins against the content as the window is maximized or restored.
   The minimal tier's machine keeps the shadow, unmeasured; what the compositor pays to blend the margins, and the power, are unmeasured: they need a compositor on a real display, the owner's machine, out of service since 2026-12-12, then GNOME's by hand ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
@@ -222,7 +224,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A finger that moves a window is tested on the layer's records alone, not in the series, which gives no touch: by hand on the Deck ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
 - **uwui's desktop host reads one Wayland seat** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The outputs and the seats that come or go during the run are followed since M6d.7e1a, but the layer reads one seat at a time, the first that the compositor names, another once it goes: a second seat's pointer and keyboard, as sway's several seats give, reach no window.
-  An output that comes or goes, a seat replaced, and the period read from the output that an image was in step with are not tested: their objects are a compositor's, which no unit test makes, and no compositor of the series adds an output during a run that the tests drive.
+  An output that comes or goes, a seat replaced, and the period read from the output that an image was in step with are not tested: their objects are a compositor's, which no unit test makes, and the series adds no output during a run; Yuna can, through `yuna msg request`.
   Followed at uwui's first stage, should a program read several seats.
 - **That uwui's desktop host lets go of a window's surface in `Handler::closing` is checked by the runs alone** ([ADR-0302](adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md), [ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   wgpu's surface stands on the layer's raw handles. The layer's side is tested: every layer runs through `crates/uwui-windowing/src/running.rs`, whose tests on a fake platform find each window told closing before it is destroyed, those that the host closes during the run and those left as it ends, and the handler dropped before the windows, a panic's unwinding included.
@@ -944,7 +946,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The clipboard holds text alone.
   A cut deletes what it wrote whether or not the host has a clipboard: uwui does not know; the undo gives it back.
   A paste of the platform's, with no field that holds the focus, is not given to the program: the web's and macOS's hosts, which give it, read it ([ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)).
-  On Wayland, the clipboard needs a compositor that gives the protocol of the clipboard's managers, wlroots', niri's and Hyprland's among them, and falls back on X11 through XWayland elsewhere: in Mutter, and Weston, without XWayland, fields copy and paste nothing ([`compositors.md`](compositors.md)).
+  On Wayland, the clipboard needs a compositor that gives the protocol of the clipboard's managers, wlroots', niri's and Hyprland's among them, and falls back on X11 through XWayland elsewhere: in Mutter without XWayland, and on an agent's seat of Yuna, fields copy and paste nothing ([`compositors.md`](compositors.md)).
   An agent sets a field's value whole, and does not type in it key by key.
 - **Widgets** ([ADR-0148](adr/0148-widgets.md)).
   A check box has no third state, mixed; M6c.5f gives it one.
