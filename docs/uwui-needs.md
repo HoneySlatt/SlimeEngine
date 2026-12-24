@@ -19,10 +19,13 @@ It comes from two sources:
   ([ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md) to
   [ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md)).
 
-It serves the question that [M6d.10b](stage-6d.md#m6d10b--uwuis-first-stage-planned) weighs: whether
-games' interfaces take uwui whole, its core with a layer of their own, or a framework of their own.
-ADR-0209 chose the core with a layer of the engine's, to be confirmed by a measure; [its section
-below](#for-m6d10b) says what the measure needs. Nothing here is measured yet.
+On 2026-12-24 each need was placed in one of uwui's stages, after the 1.0, or withdrawn
+([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md),
+[ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md));
+[uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages) says what each
+stage holds. Games' interfaces take uwui's core with a layer of the engine's (ADR-0209), confirmed at
+the end of uwui's Stage 2 by [the measure below](#the-measure-of-games-interfaces). Nothing here is
+measured yet.
 
 ## How to read it
 
@@ -32,8 +35,8 @@ below](#for-m6d10b) says what the measure needs. Nothing here is measured yet.
 - **Mark**: *indispensable* when the editor, a game or a decision of ADR-0207 to ADR-0220 cannot be
   met without it; *wished* otherwise. Each mark names the first stage that needs it: uwui's 1.0,
   when one of uwui's own promises that the engine relies on needs it; Stage 6c, when
-  the editor moves onto the stage of uwui's that delivers the element's contract; Stage 7, when games
-  draw their interfaces, before uwui's 1.0 ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)); Stage 9b, the
+  the editor moves onto uwui's Stage 1; Stage 7, when games draw their interfaces, on uwui's Stage 2
+  ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)); Stage 9b, the
   menus' timeline; Stage 11, the complete editor.
 - **In uwui's requirements**: whether [ADR-0190](adr/0190-uwuis-requirements.md),
   [ADR-0205](adr/0205-signals-change-uwuis-interface.md) and
@@ -65,7 +68,7 @@ The editor and games change their interfaces in two ways that applications rarel
 |---|---|---|---|
 | uwui embedded in a host that owns the loop, the engine's `slime-app`, which calls it at each frame it runs | The editor and every game | Indispensable: Stage 6c | Yes: embedded in a host |
 | Drawing into a target that the host gives, composited over or under the host's image, in the host's pass, at the host's rate: every frame in a game, on demand in the editor | The HUD over the 3D image; the editor's panels around its viewports | Indispensable: Stage 7 | Precision: the canvas on wgpu records into the host's encoder, which the host submits (M6d.4b1b); drawing at every frame into a pass of the host's is to say |
-| Both ways of drawing on a host's device kept, named and versioned: the host's device lent, uwui recording into the host's encoder ([ADR-0244](adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)), beside a hosted mode on uwui's own task, commands and image, as a compositor asks ([uwui#3](https://github.com/HoneySlatt/uwui/issues/3)) | The interface drawn in the game's frame and its render graph, with the game's materials; 3D within an interface; a HUD never a frame behind | Indispensable: Stage 7 | Precision: uwui#3 asks a hosted mode in place of lending; the engine asks both, decided together at M6d.10b, or before if the compositor's renderer needs it first |
+| Both ways of drawing on a host's device kept, named and versioned: the host's device lent, uwui recording into the host's encoder ([ADR-0244](adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)), beside a hosted mode on uwui's own task, commands and image, as a compositor asks ([uwui#3](https://github.com/HoneySlatt/uwui/issues/3)) | The interface drawn in the game's frame and its render graph, with the game's materials; 3D within an interface; a HUD never a frame behind | Indispensable: Stage 7 | Precision: uwui#3 asks a hosted mode in place of lending; both kept: the hosted mode's contract written now with Yuna, its code after uwui's Stage 1; drawing in the host's pass at Stage 2 ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)) |
 | A root that is not a window: its size, scale and safe area given by the host, several roots in one frame | A game's interface at its resolution, scaled for a television across the room; interfaces placed in the world | Indispensable: Stage 7 | Yes: roots that are not a window ([ADR-0132](adr/0132-the-engines-ui-framework.md)); met in uwui's core at M6d.5e2 for the size and scale, given for each target by its host, which its roots fill (`Ui::set_target_size`, [ADR-0268](adr/0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md)); the safe area waits for its reader |
 | A clock given by the host, for each root: motion and timers that follow the game's time, paused and slowed, or real time | Menus that run while the game is paused; a HUD that slows with it | Indispensable: Stage 7 | Yes: each root given its time and speed at each frame, the game's interpolated between its steps; the application's motion and timers follow it, hover, press, focus and uwui's own timings stay on the host's clock; what runs during a pause, a root of its own ([ADR-0227](adr/0227-the-time-that-motion-reads.md)); met in uwui's core at M6d.5b (`Ui::set_root_clock`), its tasks' timers with its executor ([ADR-0251](adr/0251-the-engines-host-clock-and-its-times.md)) |
 | What lies behind an element read from the host's image, for its backdrop: blur, tint, glass | A menu over the blurred game; the editor's floating panels | Wished: Stage 7 | Precision: backdrops over what uwui drew; over the host's image is to say |
@@ -77,7 +80,7 @@ The editor and games change their interfaces in two ways that applications rarel
 |---|---|---|---|
 | Input given by the host, which decides what reaches the interface and what the game keeps, and learns what the interface consumed | A click on a menu that does not fire the weapon | Indispensable: Stage 7 | Precision |
 | One model of focus for the keyboard, gamepads and accessibility; menus driven by a gamepad alone | Every game's menus; the couch density | Indispensable: Stage 7 | Yes |
-| The keyboard on screen driven by a gamepad | A name typed on the Steam Deck | Indispensable: Stage 7 | Yes |
+| The keyboard on screen driven by a gamepad | A name typed on the Steam Deck | Indispensable: Stage 7 | Yes: at uwui's Stage 3; Steam's own keyboard serves on the Deck until then |
 | Shortcuts remapped by the user, with chords, from files of keys; several sets laid over each other | The editor's `.keys.kdl` files, Blender's way among them ([ADR-0160](adr/0160-two-viewports-and-blenders-way.md)) | Indispensable: Stage 6c | Yes |
 | A primary modifier, Ctrl or Cmd, in the format of shortcuts, a menu's shortcut shown per platform | The editor's shortcuts on macOS, the files of keys migrated once ([ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md)) | Indispensable: Stage 6c | Yes: M6d.3 |
 | Actions declared once, which feed the menus, the system's native menus among them, the shortcuts, the palette of commands and agents | The editor's operations, each one declared once ([ADR-0218](adr/0218-one-core-for-agents-in-uwui.md)); a game's input actions | Indispensable: Stage 6c | Yes: declared once in uwui's core, read by the shortcuts, the palette, menus and agents, at M6d.9b ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)); the system's native menus with macOS's host |
@@ -89,7 +92,7 @@ The editor and games change their interfaces in two ways that applications rarel
 |---|---|---|---|
 | No allocation at a frame once an interface is steady, counted in CI | A HUD at 240 frames a second on the minimal tier | Indispensable: Stage 7 | Precision: counters in CI exist for the engine ([ADR-0186](adr/0186-counters-and-ratios-in-ci.md)); allocations per frame as uwui's budget is to say |
 | The interface's GPU time within 0.5 ms on each tier's machine, the minimal one included | Every game | Indispensable: Stage 7 | Precision: the engine's budget ([`ROADMAP.md`](ROADMAP.md#budgets)); uwui's own budgets do not name game tiers |
-| Transforms, masks, groups drawn apart, motion with curves and springs, interrupted without a jump | Menus of a strong identity, as the toon role-playing game's | Indispensable: Stage 7 | Yes: the first stage |
+| Transforms, masks, groups drawn apart, motion with curves and springs, interrupted without a jump | Menus of a strong identity, as the toon role-playing game's | Indispensable: Stage 7 | Yes: uwui's Stage 2 |
 | A timeline that animates an interface without code, written by designers and by agents | The menu of reference of games, its timeline at Stage 9b with the sequencer ([ADR-0215](adr/0215-the-engine-measured-against-the-market.md)); the engine's applications share it | Indispensable: Stage 9b | New |
 | Text styled by ranges, variable fonts whose axes move, colour emoji, right to left | Dialogue with names and emphasis; damage numbers | Indispensable: Stage 7 | Yes |
 | Lists and trees of 100,000 rows changed by key, the focus, selection and scroll kept | The editor's hierarchy and asset browser | Indispensable: Stage 6c | Yes: a list fed by its changes by key |
@@ -99,9 +102,9 @@ The editor and games change their interfaces in two ways that applications rarel
 
 | Need | The engine's use | Mark | In uwui's requirements |
 |---|---|---|---|
-| Themes and densities from files, the editor's dense look, a game's theme its own | The editor's look, in the official theme Pro ([ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)); each game's identity | Indispensable: Stage 6c | Yes |
-| Themes that change a component's structure, not only its values, and no colour hidden in a component's defaults | A game's menus that look like no other game's ([ADR-0215](adr/0215-the-engine-measured-against-the-market.md)); the editor's Pro | Indispensable: Stage 6c | Yes: a theme's parts as data, decided ([ADR-0222](adr/0222-what-a-theme-is.md)), built in uwui's first stage, with the part of a style that a theme adds ([ADR-0229](adr/0229-styles-typed-as-declarations.md)); no colour hidden, M6d.2b1 ([ADR-0230](adr/0230-the-cores-roles-and-each-kinds-defaults.md)) |
-| Translation through Fluent, the language changed live, and a fake language of test | The editor's texts through tables from Stage 6c's panels on ([ADR-0207](adr/0207-what-slimeengine-is-to-become.md)); every game | Indispensable: Stage 6c | Yes, but the fake language: Precision |
+| Themes and densities from files, the editor's dense look, a game's theme its own | The editor's look, its own, kept in the engine ([ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)); each game's identity | Indispensable: Stage 6c | Yes |
+| Themes that change a component's structure, not only its values, and no colour hidden in a component's defaults | A game's menus that look like no other game's ([ADR-0215](adr/0215-the-engine-measured-against-the-market.md)); the editor's look | Indispensable: Stage 6c | Yes: a component's parts, a tree built in Rust that a game replaces from its own crate, at uwui's Stage 1, in files before Stage 8 ([ADR-0222](adr/0222-what-a-theme-is.md), [ADR-0357](adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md)), with the part of a style that a theme adds ([ADR-0229](adr/0229-styles-typed-as-declarations.md)); no colour hidden, M6d.2b1 ([ADR-0230](adr/0230-the-cores-roles-and-each-kinds-defaults.md)) |
+| Translation through Fluent, the language changed live, and a fake language of test | The editor's texts through tables from Stage 6c's panels on ([ADR-0207](adr/0207-what-slimeengine-is-to-become.md)); every game | Indispensable: Stage 6c for messages, Stage 7 for Fluent | Yes: a text as a message and the fake language at uwui's Stage 1, which Stage 6c's panels are written with; Fluent and the language changed live at its Stage 3 |
 | The tree of what an interface means, for screen readers, from a root that is not a window | Games' menus read aloud ([ADR-0208](adr/0208-the-engines-promises-and-systems.md)) | Indispensable: Stage 7 | Precision: AccessKit from a window exists; from another root is to say |
 | Sizes of text that the user or the game chooses, honoured by every component | The guidelines that games follow | Indispensable: Stage 7 | Yes: the system's size honoured |
 | The system's preferences, light or dark, contrast and forced colours, less motion and transparency, the size of text and saving power, read by a crate of uwui's that the engine's platform layer calls too | The editor following them on Linux, where winit reads none; games' menus under forced colours and less motion | Indispensable: Stage 6c | Yes: a reader of the system's preferences, shared by uwui's hosts and the engine ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)) |
@@ -110,7 +113,7 @@ The editor and games change their interfaces in two ways that applications rarel
 
 | Need | The engine's use | Mark | In uwui's requirements |
 |---|---|---|---|
-| Layouts written back by a tool without losing the author's order and comments | Agents that write layouts, and the agent bench's screens from mock-ups ([ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)); the visual editor of games' interfaces later ([ADR-0209](adr/0209-platforms-the-editor-and-agents.md)) | Indispensable: uwui's 1.0 | Yes: KDL 2.0, decided; read, reloaded and written back with its order, formatting and comments kept by uwui's own reader, built in uwui's first stage ([ADR-0225](adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)) |
+| Layouts written back by a tool without losing the author's order and comments | Agents that write layouts, and the agent bench's screens from mock-ups ([ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)); the visual editor of games' interfaces later ([ADR-0209](adr/0209-platforms-the-editor-and-agents.md)) | Indispensable: Stage 11 | Yes: KDL 2.0 ([ADR-0225](adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)); games' screens read from files and reloaded at uwui's Stage 2, written back before Stage 11 ([ADR-0357](adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md)) |
 | Layouts from outside read within limits of size, memory and time, never crashing | Mods that bring interfaces ([ADR-0208](adr/0208-the-engines-promises-and-systems.md)) | Indispensable: Stage 8 | Yes: content from outside within limits; the layouts' reader bounded in depth and fuzzed ([ADR-0225](adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)) |
 | One core for agents: a protocol that no transport binds, the agent named with the person's consent, numbered requests and events, attaching to a program already running, rights, previews before applying, tools found by families, and families that the program adds | The engine's channel and MCP server built on it, with its families of the world, play and editing ([ADR-0218](adr/0218-one-core-for-agents-in-uwui.md)) | Indispensable: Stage 6c | Yes: M6d.9a, cut in five ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)) |
 | Commands, undo and their journal: whether uwui or the engine owns them | The editor's steps, each with its author and time; an agent's action undone as a person's | Indispensable: Stage 6c | Yes: the program's, behind an interface of undo of uwui's, the editor's journal behind it; an agent's action undone as a person's, at M6d.9b ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)) |
@@ -123,7 +126,7 @@ The editor and games change their interfaces in two ways that applications rarel
 |---|---|---|---|
 | The core built and run with fonts, files, the clipboard and threads all given by the host, none taken from the system; checked by a build that uses none | Consoles one day, through private layers ([ADR-0209](adr/0209-platforms-the-editor-and-agents.md)) | Wished: before consoles | New |
 | Linux and Windows first, the Steam Deck as a platform of the first rank | Every game | Indispensable: Stage 7 | Yes |
-| Services of files, settings, the network and long work, the same on every platform, the web and the phones included | The editor's and the tools' files and settings, and their long work, written once for every platform, as uwui's budget of porting asks ([ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)) | Indispensable: uwui's 1.0 | Yes: weighed at M6d.10b |
+| Services of files, settings, the network and long work, the same on every platform, the web and the phones included | The editor's and the tools' files and settings, and their long work, written once for every platform, as uwui's budget of porting asks ([ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)) | Wished | Withdrawn ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)): the editor and the tools keep their own files and settings |
 | A log kept by uwui's hosts, whose last lines a crash report holds | Crash reports that say what came before a panic, as the engine's will from M6c.Q4 ([ADR-0176](adr/0176-fuzzing-and-crash-reports.md)) | Wished: uwui's first stage | New: the desktop host writes reports without it ([ADR-0306](adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)) |
 | Semantic versioning kept strictly after uwui's 1.0 | The engine's façade, stable after its own 1.0 ([ADR-0207](adr/0207-what-slimeengine-is-to-become.md)) | Indispensable: the engine's 1.0 | Yes |
 
@@ -135,8 +138,9 @@ compositor Yuna draws itself. Kept here, beside the engine's, as uwui's general 
 Yuna's side is its ADR-0063, Hollow's [its own list](https://github.com/HoneySlatt/Hollow/blob/main/docs/needs.md). Hollow is one process, its
 bar, popups, notifications, launcher, on-screen displays, tray, dock, widgets, on-screen keyboard,
 lock screen and polkit agent; the greeter is a program of its own. Hollow writes no code before
-uwui's first stage, the owner's choice: none of its needs comes before uwui's plan (Yuna's
-ADR-0003).
+uwui's first stage, the owner's choice (Yuna's ADR-0003). **When:** Yuna's needs come right after
+uwui's Stage 1, their contract written before; Hollow's come after uwui's 1.0, Amane, the owner's
+present shell, serving meanwhile ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)).
 
 | Need | Its use | Mark | In uwui's requirements |
 |---|---|---|---|
@@ -157,8 +161,7 @@ ADR-0003).
 Hollow's services, D-Bus among them, run on a thread of their own and reach the interface through
 the channels that uwui gives other threads
 ([ADR-0211](adr/0211-the-executor-and-other-threads-through-channels.md)), as Hollow's ADR-0018
-decides: they ask nothing more of uwui's loop. Each need above is to be given the stage of uwui's
-that builds it at [M6d.10b](stage-6d.md#m6d10b--uwuis-first-stage-planned).
+decides: they ask nothing more of uwui's loop.
 
 Hollow's budget of memory follows uwui's rule of the lead: its own cost above a blank layer
 surface of uwui's, its PSS and its GPU memory, at most a third of the best rival of its class.
@@ -197,30 +200,33 @@ These stay in the engine. They ask uwui only for the general needs above.
 - **What an interface keeps in a game's save**, and its state rewound with the game
   ([ADR-0209](adr/0209-platforms-the-editor-and-agents.md)).
 
-## For M6d.10b
+## The measure of games' interfaces
 
 ADR-0209 confirms games' interfaces on uwui's core with a layer of the engine's, once a measure
-shows it holds. The engine proposes what the measure is, for M6d.10b to decide with the owner:
+shows it holds. It is the end of uwui's Stage 2, on a scene that stands for the game's in uwui's
+repository, then in the engine once its games draw their interfaces
+([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)):
 
 - **What is drawn**: a HUD of `games/open-world`'s
   ([ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md)) whose values change at each frame,
   health, stamina, a compass and damage rising; a menu of a strong identity, animated, with an
   inventory of 500 items and a character shown in 3D; a dialogue with text styled by ranges; all
-  driven by a gamepad alone.
+  driven by a gamepad alone. Stage 2 confirms on the HUD and the menu; the inventory comes with uwui's
+  Stage 3, the dialogue with its Stage 4, each held to the same criteria then.
 - **Where**: the owner's machine at 3840 × 2160 at 240 frames a second, and the Steam Deck at 1280 ×
   800.
 - **Criteria**: the interface's GPU time within its budget of each tier; its CPU time at each frame
-  within a share of the main thread that M6d.10b sets; no allocation at a frame once steady; nothing
+  within a share of the main thread, set at the end of uwui's Stage 1; no allocation at a frame once steady; nothing
   drawn while the game is paused and hidden; uwui's core built without the system's services.
 - **If it fails**, and uwui cannot take the fix as a general need, games' interfaces get a framework
   of their own, built on the lowest crates of text, layout and accessibility (ADR-0209).
 
 ## What Stage 6c's panels need first
 
-The editor moves onto uwui at the end of each of its stages; Stage 6c's milestones that draw panels
-wait for the one that delivers the element's contract, never for the 1.0
-([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)). They need, before anything else: the
-host and its frames on demand; an element drawn by the application with the pointer held; lists
-and trees of 100,000 rows; docking and floating panels; files of keys with sets laid over each
-other and the primary modifier; the editor's look in the theme Pro; translation tables for every
+Stage 6c's milestones that draw panels wait for uwui's Stage 1 and the editor's port to it, never for
+the 1.0 ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)). They need, before anything
+else: the host and its frames on demand; an element drawn by the application with the pointer held;
+lists and trees of 100,000 rows; docking and floating panels; files of keys with sets laid over each
+other and the primary modifier; the editor's look, reworked with the owner
+([ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)); translation tables for every
 text; and uwui's core for agents, with the editor's operations declared on it.

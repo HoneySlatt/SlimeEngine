@@ -262,9 +262,10 @@ in git.
 ## Stage 6d — uwui leaves the engine
 
 Exit criterion ([`ROADMAP.md`](ROADMAP.md#stage-6d--uwui-leaves-the-engine)): uwui's code in its
-repository, its CI green on Linux, Windows and macOS and its builds for the web, Android and iOS;
+repository, its CI green on Linux, Windows and macOS and its builds for the web and Android;
 the engine depending on it, the editor's and the game's checks and budgets unchanged; how an
-application is written decided; uwui's first stage planned.
+application is written decided; uwui's Stage 1 cut into milestones
+([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)).
 
 Each milestone:
 
@@ -289,10 +290,8 @@ by the engine's ports.
 
 Open risks:
 
-- The canvas on WebGL2: settled by M6d.4a's prototype, one shader reading its items from a
-  storage buffer or a texture
-  ([ADR-0243](adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)); not
-  measured on a GPU of WebGL2's class nor in a browser until the web's trial.
+- The canvas in a browser: not tried until the web's trial, after uwui's 1.0, through WebGPU alone
+  ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 - `slime-color` stays in the engine, uwui gets a colour of its own: the engine's lowest crate,
   `slime-reflect`, depends on nothing of uwui's
   ([ADR-0296](adr/0296-slime-color-stays-in-the-engine-uwui-its-own-colour-slime-input-leaves-with-uwui.md)).
@@ -3193,6 +3192,9 @@ The fifth part of M6d.7 ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-l
 - **Cut in four** at its start, on 2026-12-24, the owner's choice ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)): uwui tested on macOS and
   its channel there, first, since no machine of the project's runs macOS; then its window, frames and
   pointer; its keyboard and a window's life; its bar. The "Done when" above is met at M6d.7d4.
+- **After M6d.7d2, macOS waits** for uwui's 1.0, the owner's choice of 2026-12-24
+  ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)): M6d.7d3, M6d.7d4 and macOS's part of M6d.8. CI
+  keeps building and testing uwui there; Stage 6d closes without them.
 
 ### M6d.7d1 — uwui tested on macOS, its channel there
 
@@ -3256,6 +3258,7 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
 The third part of M6d.7d ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
 It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
+- **When.** After uwui's 1.0 ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 - **Goal.** A person types in an application on macOS, and one that nobody sees draws nothing.
 - **Delivers.** The keys, layouts, dead keys, modifiers and focus; a window minimized, hidden or
   covered whole holding its frames; the wake's notice; when each image showed.
@@ -3269,6 +3272,7 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
 The fourth part of M6d.7d ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
 It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
+- **When.** After uwui's 1.0 ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 - **Goal.** uwui's bar holds macOS's own buttons.
 - **Delivers.** The title bar given a place in uwui's layout, its three buttons, its moves and its
   double click the system's.
@@ -3757,8 +3761,9 @@ check no longer waits for the owner nor for a virtual machine.
 - **Done when.** Copy and paste are tested on each compositor, Mutter's included; CI is
   green.
 - **How to test.** The series' job.
-- **By hand.** Orca on the owner's desktop, Narrator in the Windows virtual machine, VoiceOver and
-  text input on macOS 26.
+- **By hand.** Orca on the owner's desktop, Narrator in the Windows virtual machine. macOS's part,
+  VoiceOver among it, comes with M6d.7d3, after uwui's 1.0
+  ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 
 ### M6d.9 — Agents reach an application
 
@@ -5195,6 +5200,11 @@ goes on ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-o
   - A prototype on four cases: a list of rows that a person edits, reordered while rows load; one
     indicator moving on the editor's tree; a canvas of a crate of its own, used by a screen reader
     and by an agent; a component that owns a layer, as the palette of commands.
+  - Five cases more, from uwui's design session of 2026-12-24
+    ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)): rows of any height, with a
+    selection that reaches rows not built; one view shown twice; two roots, each with its gamepad
+    and its focus; a group slanted and masked, which moves and is clicked; a chip in a field's line
+    while an input method composes there.
   - The contract's ADRs, put to the owner: a widget written outside uwui, measured, laid out,
     drawn, taking input and the focus, giving its meaning and actions, carrying a theme's parts and
     states; its kind registered for layouts and style sheets, its styles declared outside uwui;
@@ -5230,7 +5240,8 @@ change what left goes back to the owner first.
   colour, its type and first meaning, which M6d.11 builds
   ([ADR-0296](adr/0296-slime-color-stays-in-the-engine-uwui-its-own-colour-slime-input-leaves-with-uwui.md));
   a matrix of uwui's platforms and functions, each available, experimental, planned or not checked
-  ([ADR-0199](adr/0199-uwuis-targets-tools-and-references-narrowed.md)), which its CI follows;
+  ([ADR-0199](adr/0199-uwuis-targets-tools-and-references-narrowed.md)), which its CI follows, on the
+  platforms that [ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) keeps;
   which repository holds the interface's budgets; how the engine keeps a series of compositors for
   its platform layer; the least of uwui's `AGENTS.md` and roadmap that its first session needs.
 - **Done when.** The owner has validated these decisions; each is recorded in an ADR.
@@ -5239,43 +5250,37 @@ change what left goes back to the owner first.
 
 In uwui's repository, after M6d.11 and before M6d.12, its ADRs written there.
 
-- **Goal.** uwui's first stage is planned, Stage 6d's exit. Builds nothing.
-- **Delivers.** Put to the owner, then recorded: uwui's first stage, its milestones and their order,
-  the trials before the authoring API is built proposed; hover, press and capture kept for each
-  pointer, gestures and inertia, with touch, before the library of components
+- **Goal.** uwui's Stage 1 is cut into milestones on E1's figures, Stage 6d's exit. Builds nothing.
+- **Decided before it,** by uwui's design session of 2026-12-24, with the owner: uwui's stages, their
+  order, their exits and what the 1.0 freezes
+  ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)); its platforms, what waits and what is
+  withdrawn, the web's trial and the services of files, settings and the network among them
+  ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md));
+  where each heavy component and each look lives
+  ([ADR-0355](adr/0355-a-heavy-component-built-by-the-program-that-asks-it-on-uwuis-public-contract.md),
+  [ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)); who writes screens in
+  files ([ADR-0357](adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md));
+  the measure that confirms games' interfaces, at the end of uwui's Stage 2; what the engine, Opium,
+  Pluto's client, Slatty, Magnolia, Aerith, Hollow and Yuna ask, each placed in a stage of
+  [uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages).
+- **Delivers.** Put to the owner, then recorded: Stage 1's milestones and their order, the path of
+  [E1](#e1--the-elements-contract)'s contract first, uwui's widgets moved onto it, before its
+  components ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md));
+  among them hover, press and capture kept for each pointer, gestures and inertia, with touch
   ([ADR-0285](adr/0285-every-pointer-named-in-the-hosts-events-the-tree-following-each-with-touch.md));
-  the model of text in uwui's authoring API, a message or a literal, a locale and a fake language
-  of test ([ADR-0284](adr/0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md));
-  the milestones that build [E1](#e1--the-elements-contract)'s contract, before its library of
-  components, the first stage cut on E1's figures
-  ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md)),
-  and the one that lets a surface declare its actions
-  ([ADR-0283](adr/0283-uwuis-widgets-and-a-programs-on-one-public-path.md)); the milestone that
-  versions agents' families by major and minor
+  a text as a message or a literal, a locale and a fake language of test
+  ([ADR-0284](adr/0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md)); a
+  surface that declares its actions
+  ([ADR-0283](adr/0283-uwuis-widgets-and-a-programs-on-one-public-path.md)); agents' families
+  versioned by major and minor
   ([ADR-0278](adr/0278-families-versioned-by-major-and-minor-tools-speaking-several-majors.md)); the
-  engine's ports at the ends of uwui's stages, and which of them delivers what the engine's panels
-  and games' interfaces wait for ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)); what
-  stands for the engine in uwui, its benchmarks and a menu driven by a gamepad; the measure that
-  confirms games' interfaces on uwui's core with a layer of the engine's, or gives them a framework
-  of their own if it fails ([ADR-0209](adr/0209-platforms-the-editor-and-agents.md)), as the
-  engine's [`uwui-needs.md`](uwui-needs.md#for-m6d10b) proposes it. What the engine, Opium, Pluto's
-  client, Slatty, Magnolia and Aerith ask of uwui weighed for its first stage, each list's general
-  needs apart; the colour model, the Android trial's milestone on a television box and the trial of
-  content from outside placed among its milestones
-  ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md) to
-  [ADR-0236](adr/0236-one-trial-of-content-from-outside-for-aerith-and-magnolia.md)). MyGo read for
-  its contracts with the platforms and its delivery. Every decision of
-  [ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md) to
-  [ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md) weighed for uwui's first stage; among
-  them, the services of files, settings, the network and long work that the web and the phones
-  lack, with [ADR-0211](adr/0211-the-executor-and-other-threads-through-channels.md) amended for
-  the web. uwui's rule for its errors: derived with `thiserror` or written by hand
-  ([`debt.md`](debt.md)); whether its public structures are `#[non_exhaustive]`, which forbids a
-  program to build one by its fields. The stage of uwui's that builds each need of the owner's
-  shell and compositor ([`uwui-needs.md`](uwui-needs.md#what-the-owners-shell-and-compositor-ask)),
-  the secret field's clearing and its keeping out of dumps placed before uwui's API is declared
-  stable or said to come after. uwui's roadmap and plan updated.
-- **Done when.** The owner has validated uwui's documents; each decision is recorded in an ADR of
+  types of the colour model ([ADR-0234](adr/0234-uwuis-colour-model-before-its-api-is-stable.md)); the
+  removal of the path of WebGL2 and OpenGL ES. The figures of compiling for an application on uwui.
+  uwui's rule for its errors: derived with `thiserror` or written by hand ([`debt.md`](debt.md));
+  whether its public structures are `#[non_exhaustive]`, which forbids a program to build one by its
+  fields. MyGo read for its contracts with the platforms and its delivery. Each item of
+  [`debt.md`](debt.md) that says "uwui's first stage" given its stage. uwui's plan updated.
+- **Done when.** The owner has validated Stage 1's milestones; each decision is recorded in an ADR of
   uwui's repository.
 
 ### D1 — The decisions consolidated
@@ -5304,10 +5309,11 @@ Not a milestone of uwui's alone: every ADR of the repository, between M6d.10a an
   ([ADR-0214](adr/0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md)): `slime-input`
   among them, `slime-color` staying in the engine, uwui's own colour built first and the engine
   converting at its bridge ([ADR-0296](adr/0296-slime-color-stays-in-the-engine-uwui-its-own-colour-slime-input-leaves-with-uwui.md)); its CI on Linux,
-  Windows and macOS on Apple's chips, and its builds for the web, Android, iOS and tvOS
-  ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)); the editor's look moved into the
-  official theme Pro, a crate of its own in uwui's repository, its images of reference in uwui's CI
-  ([ADR-0213](adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)); the engine depending on it;
+  Windows and macOS on Apple's chips, and its builds for the web and Android
+  ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)); the editor's look, `uwui::look` and the
+  feature `editor-look`, moved into a crate of the engine's, which the editor, the dev overlay, the
+  benchmarks and the examples then name, uwui's own tests and its desktop host's example taking
+  a small style sheet of their own ([ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)); the engine depending on it;
   uwui's files removed here, every document updated, and the *Status* column of
   `docs/ARCHITECTURE.md`'s table of crates removed, each crate's status in its README alone
   ([ADR-0299](adr/0299-what-an-agent-reads-before-a-crate-the-crates-status-in-its-readme-alone.md)). The engine following uwui by one exact commit
@@ -5318,8 +5324,8 @@ Not a milestone of uwui's alone: every ADR of the repository, between M6d.10a an
   winit, by `cargo tree` as uwui's crates are; the quality bar's scenario of a new major version
   then names that check instead of review
   ([`ROADMAP.md`](ROADMAP.md#architecture-and-stability)).
-- **Done when.** Both repositories' CI are green; the editor draws as before on the theme Pro, in
-  its image tests; the engine's budgets are unchanged.
+- **Done when.** Both repositories' CI are green; the editor draws as before, in its image tests;
+  the engine's budgets are unchanged.
 - **Measured.** Both CIs' times; the engine's build time.
 
 ### M6d.12 — The audit of Stage 6d

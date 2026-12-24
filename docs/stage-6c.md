@@ -25,9 +25,12 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
   - M6c.6a is one of [Stage 7's foundations](stage-7.md#the-order), and may begin now, its changes to
     `slime-editor` agreed with Track A first;
   - M6c.Q3 and M6c.Q4 draw no new panel, and run beside Stage 7's systems;
-  - M6c.5f, M6c.6b, M6c.7 and M6c.8 draw panels: they wait for uwui's stage that delivers the
-    element's contract, focus driven by gamepads and drawing in the host's pass, and for the editor
-    ported to it;
+  - M6c.5f, M6c.6b, M6c.7 and M6c.8 draw panels: they wait for uwui's Stage 1, which delivers the
+    element's contract and ends with the editor ported to it
+    ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md));
+  - during that port, before M6c.5f, the owner and an agent rework the editor's look together: mock-ups
+    first, then the owner's choices. It is not carried over as it is, and it stays in the engine
+    ([ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md));
   - M6c.Q2f says at its start whether it waits for that port too.
 - After uwui's move *Hunna Wood* leaves this repository, at Stage 6e's first milestone; then `games/open-world`
   is the realistic test game, and its zone, the present one without *Hunna Wood*'s identity, is the

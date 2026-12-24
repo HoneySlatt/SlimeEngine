@@ -2,7 +2,8 @@
 
 - Status: Accepted; amends [0181](0181-uwuis-scope.md) (a fourth bounded trial before the API is
   declared stable, and a third milestone of Android's on a television box) and
-  [0213](0213-uwuis-reach-its-lead-its-themes-and-agents.md) (the order of the trials)
+  [0213](0213-uwuis-reach-its-lead-its-themes-and-agents.md) (the order of the trials); superseded in part by
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (when the trial comes and what it holds; the fifth screen of reference)
 - Date: 2026-11-11
 
 ## Context

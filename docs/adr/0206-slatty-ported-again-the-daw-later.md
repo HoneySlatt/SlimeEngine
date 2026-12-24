@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0203](0203-pilots-replaced-pluto-and-a-daw.md) (Slatty ported again,
   the DAW no longer a program of uwui's first stage) and
   [0205](0205-signals-change-uwuis-interface.md) (signals checked against Slatty's list once
-  written); the check done on 2026-11-07, no need left uncovered
+  written); the check done on 2026-11-07, no need left uncovered; superseded in part by
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (the programs of uwui's first stage and their order)
 - Date: 2026-11-07
 
 ## Context

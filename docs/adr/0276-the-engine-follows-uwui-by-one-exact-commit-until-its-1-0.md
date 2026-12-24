@@ -5,7 +5,8 @@
   [0277](0277-the-engine-ported-to-uwui-at-the-end-of-each-of-uwuis-stages.md) (the rhythm of its moves);
   superseded in part by
   [0296](0296-slime-color-stays-in-the-engine-uwui-its-own-colour-slime-input-leaves-with-uwui.md)
-  (`slime-color` among the re-exports, and the engine's lowest crate following uwui)
+  (`slime-color` among the re-exports, and the engine's lowest crate following uwui),
+  [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) (releases on crates.io, from the public launch)
 - Date: 2026-11-16
 
 ## Context
