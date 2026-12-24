@@ -2146,11 +2146,16 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
     );
     let at = maximize("maximized before a finger's drag");
     let mut finger = Finger::press([at[0] - 120, at[1]]).expect("the finger was not injected");
-    // As far as the button of maximizing, a point off the display being refused.
-    for step in 1..=30 {
-        std::thread::sleep(Duration::from_millis(20));
-        finger.at = [at[0] - 120 + step * 4, at[1] + step];
-        finger.hold().expect("the finger was not held");
+    // As far as the button of maximizing, a point off the display being refused; then back to its
+    // middle: let go of by the edge, Windows would snap the window there and offer others beside it.
+    let there = [at[0] - 120, at[1]];
+    let middle = [at[0] / 2, at[1] + 100];
+    for [from, to] in [[there, at], [at, middle]] {
+        for step in 1..=30 {
+            std::thread::sleep(Duration::from_millis(20));
+            finger.at = [0, 1].map(|side| from[side] + (to[side] - from[side]) * step / 30);
+            finger.hold().expect("the finger was not held");
+        }
     }
     std::thread::sleep(Duration::from_millis(50));
     finger.lift().expect("the finger was not lifted");
@@ -2170,6 +2175,15 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
 
     // A finger held on a button as F11 has the window fill its display, its bar gone, lifts for
     // uwui too: the mouse, which uwui does not follow while a finger touches, is heard after.
+    move_mouse(in_content(window, FIELD));
+    click();
+    // SAFETY: a plain read of the system's foreground window.
+    let foreground = within(FOREGROUND, || unsafe { GetForegroundWindow() } == window);
+    assert!(
+        foreground,
+        "the example's window does not hold the foreground {FOREGROUND:?} after the click on its \
+         field: F11 would reach another window"
+    );
     let at = maximize("dragged by a finger");
     let mut finger = Finger::press(at).expect("the finger was not injected");
     std::thread::sleep(Duration::from_millis(50));
@@ -2182,7 +2196,12 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
         bounds(window) == display_bounds(window)
     });
     finger.lift().expect("the finger was not lifted");
-    assert!(filled, "F11 did not fill the display: {:?}", bounds(window));
+    assert!(
+        filled,
+        "F11 did not fill the display: {:?}, the foreground {}",
+        bounds(window),
+        self::foreground()
+    );
     keys.tap(SCAN_F11);
     assert!(
         within_two_seconds(|| bounds(window) == framed),

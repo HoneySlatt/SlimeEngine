@@ -257,7 +257,8 @@ click acting not, Windows' Snap Layouts shown below the button of maximizing, go
 leaves, a click with them open maximizing still, where the shell shows them, and where it does not,
 `snap layouts: not shown` written, or a failure where `UWUI_TEST_EXPECTS_SNAP_LAYOUTS` asks for
 them, as on CI's runner; the button of maximizing tapped by an injected finger, which acts once and
-not when it lifts elsewhere, then hovered and tapped by an injected pen, which also closes the
+not when it lifts elsewhere, nor when it comes from the caption, whose drag brings the window, and
+which lifts still once F11 took the bar away, then hovered and tapped by an injected pen, which also closes the
 window, in a test run beside *Add*'s tap
 ([ADR-0339](../../docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md),
 [ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)). After the resize, the mouse moved off the border onto the
