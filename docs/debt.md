@@ -891,6 +891,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   `check (headless)` has the least room: the runners' speed varies by about 40 % from one day to the next, the same code included, which would take it near its limit on the slowest day seen ([ADR-0228](adr/0228-ci-split-again-each-job-within-20-minutes.md)).
   The cooked zone is cached, keyed on the packages that the cooker is built from: a change of the cooker's sources or packages cooks it again, which adds about 3 minutes to `check (game)`, `windows (game)` and `windows-release`.
   `check (game)` also runs the benchmarks' counters, about 2 minutes ([ADR-0186](adr/0186-counters-and-ratios-in-ci.md)).
+  `compositors (yuna)` passed it twice on 2026-12-24, by less than a minute, on a slow runner or with the zone to cook again ([`measurements.md`](measurements.md#m6d9a3a2d-the-author-kept)).
   Each milestone records its jobs' times in [`measurements.md`](measurements.md); a job that nears its limit again brings back the choice of ADR-0228: split again, or a cache of the compiled dependencies, rejected there.
   Run over the workspace, `--ignored` would also run the measurements that other crates ignore, meant for release builds.
   How the jobs grew and were split: [`history.md`](history.md#ci-and-its-limit-of-20-minutes).

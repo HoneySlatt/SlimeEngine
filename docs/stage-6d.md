@@ -4756,7 +4756,7 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
   of an agent's changes to a world and acts on an interface, with its agent.
 - **Done when.** An agent's step shows its author in the history and the journal, kept through a
   recovery; a journal of version 1 is read; CI is green.
-- **Result** ([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)):
+- **Result.** Done on 2026-12-24 ([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)):
   - Each step of the editor has the signature of who made it and of who last undid it or did it
     again. An agent signs whichever way it acts: a request, a value set, an act on the editor's
     interface, an operation that the window runs later, a paste.
