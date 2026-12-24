@@ -14,7 +14,8 @@ use super::consent::{
 };
 use super::{Answer, Waiting, Waits, answer, wait};
 use crate::action::{Action, ActionKind, FieldValue, Intent, Origin};
-use crate::host::{Event, Input, Person, TargetId, TargetSize};
+use crate::display::DisplayList;
+use crate::host::{Event, Input, Person, TargetId, TargetSize, WindowFrame};
 use crate::style::Dimension;
 use crate::text::Fonts;
 use crate::time::{EventTime, FrameShown, Instant};
@@ -1042,4 +1043,48 @@ fn the_prompt_s_buttons_are_disabled_for_its_half_second_refuse_first() {
         [true; 3],
         "disabled after the window's focus"
     );
+}
+
+/// What `list` draws, in text, to compare: a list holds shaped texts, which compare by what they
+/// draw.
+fn drawn(list: &DisplayList) -> String {
+    format!("{list:?}")
+}
+
+/// The program's frame leaves the prompt and the mark out, and the person's frame holds them
+/// alone, kept within the window that the program's draws; none where nothing shows.
+#[test]
+fn the_person_s_roots_are_drawn_apart() {
+    let (mut ui, _) = interface();
+    let (alone, _) = ui.frame(TargetId::MAIN);
+    assert!(ui.person_frame(TargetId::MAIN).is_none(), "nothing shows");
+    let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut mark = Mark::new();
+    let attached = [Attached {
+        agent: agent("other", 3),
+        granted: true,
+    }];
+    mark.show(&mut ui, TargetId::MAIN, &attached);
+    let (program, _) = ui.frame(TargetId::MAIN);
+    assert_eq!(drawn(&program), drawn(&alone), "the program's is the same");
+    let person = ui.person_frame(TargetId::MAIN).expect("the person's");
+    let text = drawn(&person);
+    assert!(!person.items().is_empty());
+    assert!(person.window().is_none(), "it draws no window");
+    assert_eq!(
+        person.within(),
+        None,
+        "no frame of the window is told: {text}"
+    );
+    ui.set_window_frame(TargetId::MAIN, Some(WindowFrame::new("a window")));
+    let (program, _) = ui.frame(TargetId::MAIN);
+    let person = ui.person_frame(TargetId::MAIN).expect("the person's");
+    let window = program.window().expect("uwui draws the window");
+    assert_eq!(
+        person.within(),
+        Some((window.rect, window.radii)),
+        "kept within the window's corners"
+    );
+    ui.remove_target(TargetId::MAIN);
+    assert!(ui.person_frame(TargetId::MAIN).is_none(), "no target");
 }

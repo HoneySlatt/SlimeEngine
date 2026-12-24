@@ -31,7 +31,9 @@ guarded door.
   view of the target without its encoding, which the target must allow; into `Rgba8Unorm` or
   `Bgra8Unorm`, they are written encoded the same way.
 - Turns a `uwui::display::DisplayList`, data that knows no GPU, into a canvas, and draws it: its
-  window first, if it has one, then boxes, shadows, gradients and images as they are, each text's
+  window first, if it has one, or the window that it is kept within, as the list of the person's
+  roots over a window drawn already
+  ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)), then boxes, shadows, gradients and images as they are, each text's
   glyphs as images of the atlas.
 - Keeps the glyphs' atlas: textures, pages of coverage for the glyphs of letters and pages of
   colors for emoji, in which etagere places each glyph's image, rasterized by
@@ -50,8 +52,9 @@ guarded door.
 - `canvas::Canvas::new()` starts what an interface draws in a frame: `draw_box` adds a
   `CanvasBox`, its corners rounded and its border inside its edges, `draw_shadow` the
   `CanvasShadow` that a box casts, `draw_window` a `CanvasWindow` first, its shadows in its
-  margins and what follows within it, `draw_gradient` a `CanvasGradient`, a box without a border
-  whose corners' colors mix across it
+  margins and what follows within it, `keep_within` keeping what follows within a window that
+  another canvas drew, which draws nothing itself, `draw_gradient` a `CanvasGradient`, a box
+  without a border whose corners' colors mix across it
   ([ADR-0152](../../docs/adr/0152-the-dev-overlay-on-the-engines-interface.md)), and `draw_image`
   an `ImageQuad`, a part (`ImagePart`) of the image that its `ImageId` names: the index of the
   image in the list given when the canvas is drawn. Each item has its clip, and coordinates are the

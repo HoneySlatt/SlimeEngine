@@ -39,6 +39,7 @@ use crate::text::TextLayout;
 pub struct DisplayList {
     items: Vec<DisplayItem>,
     window: Option<WindowPrimitive>,
+    within: Option<(Rect, [f32; 4])>,
 }
 
 impl DisplayList {
@@ -67,6 +68,19 @@ impl DisplayList {
     /// The window that it draws first, if it draws one.
     pub fn window(&self) -> Option<&WindowPrimitive> {
         self.window.as_ref()
+    }
+
+    /// Keeps its items within `rect` and its corners' `radii`, in pixels, top left, top right,
+    /// bottom right, bottom left, without drawing a window: for a list drawn over the image of a
+    /// window drawn before it. A list that draws a window keeps its items within that one.
+    pub fn keep_within(&mut self, rect: Rect, radii: [f32; 4]) {
+        self.within = Some((rect, radii));
+    }
+
+    /// What its items are kept within, where [`DisplayList::keep_within`] said so: a rectangle and
+    /// its corners' radii.
+    pub fn within(&self) -> Option<(Rect, [f32; 4])> {
+        self.within
     }
 
     /// Its items, in the order they are drawn.

@@ -2182,17 +2182,38 @@ impl Ui {
         }
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
-        stats.visited += self.gather(t, &mut list);
+        stats.visited += self.gather(t, false, &mut list);
         self.drew(t);
         stats.animating = self.animating(t) || self.next_frame_due(t).is_some();
         (list, stats)
     }
 
-    /// Gathers into `list` what the roots of `target` draw; gives the elements that it reached.
-    fn gather(&self, target: TargetId, list: &mut DisplayList) -> usize {
+    /// What the person's roots of `target` draw, the prompt that asks whether an agent may drive
+    /// the program and the mark that names the agents attached, as the last [`Ui::frame`] of the
+    /// target laid them out; none where it holds none. [`Ui::frame`]'s list leaves them out: the
+    /// host draws this list over the image that holds that one, in a pass of its own, once the
+    /// image was read for an agent that captures it, so that no capture shows them
+    /// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
+    /// It is kept within the window that the frame draws, its corners rounded
+    /// ([`DisplayList::within`]).
+    pub fn person_frame(&self, target: TargetId) -> Option<DisplayList> {
+        if self.interaction.is_removed(target) || !self.has_person_roots(target) {
+            return None;
+        }
+        let mut list = DisplayList::new();
+        if let Some(window) = self.window_primitive(target) {
+            list.keep_within(window.rect, window.radii);
+        }
+        self.gather(target, true, &mut list);
+        Some(list)
+    }
+
+    /// Gathers into `list` what the roots of `target` draw, the person's alone or the others, as
+    /// `persons` says; gives the elements that it reached.
+    fn gather(&self, target: TargetId, persons: bool, list: &mut DisplayList) -> usize {
         self.roots
             .iter()
-            .filter(|&&root| self.root_target(root) == target)
+            .filter(|&&root| self.root_target(root) == target && self.is_persons(root) == persons)
             .map(|&root| paint::gather(self, root, list))
             .sum()
     }

@@ -117,6 +117,14 @@ impl Ui {
         self.persons.roots.iter().find(|(each, _)| *each == root)
     }
 
+    /// Whether a person's root stands on `target`.
+    pub(super) fn has_person_roots(&self, target: TargetId) -> bool {
+        self.persons
+            .roots
+            .iter()
+            .any(|&(root, _)| self.root_target(root) == target)
+    }
+
     /// Whether a person's modal root stands on `target`, a prompt: while it does, an agent's act
     /// on that target is refused, and its host is to take none of an agent's input there, keys and
     /// pointer included.

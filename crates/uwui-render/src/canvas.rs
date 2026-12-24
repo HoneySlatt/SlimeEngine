@@ -257,8 +257,8 @@ pub struct Canvas {
     /// How many of the first items replace what lies under them rather than lie over it: the
     /// margins of a window drawn first ([`Canvas::draw_window`]).
     replacing: usize,
-    /// The window that the items added since [`Canvas::draw_window`] lie within: its edges and its
-    /// corners' radii.
+    /// The window that the items added since [`Canvas::draw_window`], or
+    /// [`Canvas::keep_within`], lie within: its edges and its corners' radii.
     window: Option<([f32; 4], [f32; 4])>,
 }
 
@@ -489,6 +489,15 @@ impl Canvas {
             self.draw_box(&fill);
         }
         self.window = Some((edges, corners));
+    }
+
+    /// Keeps every item added after it within `rect` and its corners of these `radii`, as
+    /// [`Canvas::draw_window`] keeps those of the window that it draws, rounded to the same whole
+    /// pixels, and draws nothing itself: for a canvas drawn over the image of a window that
+    /// another drew. Within a rectangle of no pixel, nothing is drawn.
+    pub fn keep_within(&mut self, rect: PixelRect, radii: Radii) {
+        let edges = inward(rect.edges());
+        self.window = Some((edges, whole_radii(radii, edges)));
     }
 
     /// Draws a part of an image, the one that `quad.image` names in the list that the canvas is

@@ -174,6 +174,8 @@ impl UiRenderer {
                 shadows: &[shadow(&window.shadow), shadow(&window.outline)],
                 bounds: pixel_rect(window.bounds),
             });
+        } else if let Some((rect, radii)) = list.within() {
+            canvas.keep_within(pixel_rect(rect), radii);
         }
         let mut given = HashMap::new();
         let mut places = places.into_iter();

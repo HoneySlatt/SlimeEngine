@@ -455,7 +455,7 @@ impl DevChannel {
             return;
         }
         if is_capture(incoming.request()) && windowed {
-            // The image would show the prompt, which is the person's alone.
+            // No agent takes anything of the window while the person is asked (ADR-0333).
             if presentation
                 .ui()
                 .is_some_and(|ui| ui.asks_person(TargetId::MAIN))
@@ -711,7 +711,8 @@ impl DevChannel {
 
     /// Answers the captures that wait with `target`, the frame's image, drawn and not yet shown, or
     /// with the part of it that one of `views` draws, or that an element of `ui` shows in; refuses
-    /// them while the prompt asks the person, which the image shows.
+    /// them while the prompt asks the person. The image holds neither the prompt nor the mark,
+    /// drawn over it afterwards (`crate::app::Frames::draw_person`).
     pub(crate) fn capture(
         &mut self,
         gpu: &Gpu,

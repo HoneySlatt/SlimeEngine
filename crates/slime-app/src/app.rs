@@ -3,10 +3,13 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::time::{Duration, Instant};
 
-use slime_gfx::{PresentMode, Surface};
+use slime_gfx::{GfxError, Gpu, PresentMode, RenderTarget, Surface, TextureFormat};
 use slime_platform::WindowConfig;
+use uwui::host::TargetId;
+use uwui::tree::Ui;
 
 use crate::diagnostics::{error_chain, init_diagnostics};
+use crate::drawing::InterfaceRenderer;
 use crate::error::RunError;
 use crate::game::{Presentation, Simulation};
 use crate::host::{Context, ExitReason, Host};
@@ -309,6 +312,9 @@ pub(crate) struct Frames {
     /// The development channel, when the environment gave a token.
     #[cfg(feature = "development")]
     channel: Option<crate::channel::DevChannel>,
+    /// What draws the person's roots over the frame's image, made with the run's device at the
+    /// first frame that shows one, and dropped once none does ([`Frames::draw_person`]).
+    person: Option<InterfaceRenderer>,
     /// What the window shows of the presentation's interface, and the clipboard it serves.
     pub(crate) shown: crate::interface::Shown,
     /// What screen readers read of the presentation's interface.
@@ -327,6 +333,7 @@ impl Frames {
             limit: config.frame_limit,
             #[cfg(feature = "development")]
             channel: crate::channel::DevChannel::open(ctx.waker(), config.window.is_some()),
+            person: None,
             shown: crate::interface::Shown::default(),
             #[cfg(feature = "accessibility")]
             screen_readers: crate::accessibility::ScreenReaders::new(
@@ -389,6 +396,46 @@ impl Frames {
         }
         #[cfg(not(feature = "development"))]
         let _ = presentation;
+    }
+
+    /// Draws the person's roots that `ui` holds, the prompt and the mark of the agents, over
+    /// `target`, the frame's image, of `format`, once the captures read it: what an agent sees of
+    /// the program is the program, without them
+    /// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
+    /// An error is logged, and the next frame tries again; a device lost is the run's to notice.
+    fn draw_person(
+        &mut self,
+        gpu: &Gpu,
+        target: &RenderTarget,
+        format: TextureFormat,
+        ui: Option<&Ui>,
+    ) {
+        let Some((ui, list)) = ui.and_then(|ui| Some((ui, ui.person_frame(TargetId::MAIN)?)))
+        else {
+            // Its atlas and its pipelines go with it: a run seldom shows the person anything.
+            self.person = None;
+            return;
+        };
+        let renderer = match self.person.take() {
+            Some(renderer) => Ok(renderer),
+            None => InterfaceRenderer::new(gpu, format),
+        };
+        let drawn = renderer.and_then(|mut renderer| {
+            renderer.draw(gpu, ui.fonts(), &list, |_| None, target)?;
+            Ok(renderer)
+        });
+        match drawn {
+            Ok(renderer) => self.person = Some(renderer),
+            Err(GfxError::DeviceLost { .. }) => {}
+            Err(error) => {
+                tracing::error!(%error, "the prompt and the mark of the agents are not drawn");
+            }
+        }
+    }
+
+    /// Drops what the frames made with the run's GPU device, before the run lets it go.
+    pub(crate) fn drop_gpu(&mut self) {
+        self.person = None;
     }
 
     /// Why no further frame must run, if that is the case. A termination signal received since the
@@ -496,6 +543,13 @@ impl Frames {
                 {
                     let views = presentation.views();
                     channel.capture(gpu, image.target(), &views, presentation.ui().as_deref());
+                }
+                // Over the image that the captures read.
+                if let (Some(gpu), Some(format)) =
+                    (host.context.gpu(), host.context.surface_format())
+                {
+                    let ui = presentation.ui();
+                    self.draw_person(gpu, image.target(), format, ui.as_deref());
                 }
                 let _span = tracing::trace_span!("present").entered();
                 // On Wayland, the window's next redraw then waits for the compositor's signal,
