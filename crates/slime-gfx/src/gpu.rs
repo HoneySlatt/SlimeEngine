@@ -415,27 +415,9 @@ impl Gpu {
         }
     }
 
-    /// Whether wgpu still holds the device valid. wgpu marks a device lost before it reports the
-    /// loss, and does not say so otherwise: every creation in between makes objects that cannot be
-    /// used, which wgpu then reports as a misuse, an error that panics (ADR-0022). It asks: a
-    /// buffer of 4 bytes created mapped can be written only on a valid device, or one whose memory
-    /// is full, which wgpu reports, where it says nothing of a lost device. It costs that buffer
-    /// and an error scope: in a release build on lavapipe, the question alone took 1.2 to 1.6 µs,
-    /// and creating a vertex buffer of 1 KiB 6.8 to 9.5 µs with it, 5.2 to 7.2 µs without, from one
-    /// run to the next.
+    /// Whether wgpu still holds the device valid ([`still_valid`]).
     pub(crate) fn still_valid(&self) -> bool {
-        // Its own scope, so that memory full is neither taken for the creation of a caller's
-        // object nor reported where no caller hears of it, which gives the device up (ADR-0044).
-        let scope = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-        let probe = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("SlimeEngine probe of the device"),
-            size: wgpu::COPY_BUFFER_ALIGNMENT,
-            usage: wgpu::BufferUsages::MAP_WRITE,
-            mapped_at_creation: true,
-        });
-        let mapped = probe.get_mapped_range_mut(..).is_ok();
-        let out_of_memory = pollster::block_on(scope.pop()).is_some();
-        mapped || out_of_memory
+        still_valid(&self.device)
     }
 
     /// The loss of the device that `what` found, an operation that fails only on a lost device:
@@ -610,6 +592,29 @@ impl Gpu {
                 .then_some(())
         })
     }
+}
+
+/// Whether wgpu still holds the device valid. wgpu marks a device lost before it reports the
+/// loss, and does not say so otherwise: every creation in between makes objects that cannot be
+/// used, which wgpu then reports as a misuse, an error that panics (ADR-0022). It asks: a
+/// buffer of 4 bytes created mapped can be written only on a valid device, or one whose memory
+/// is full, which wgpu reports, where it says nothing of a lost device. It costs that buffer
+/// and an error scope: in a release build on lavapipe, the question alone took 1.2 to 1.6 µs,
+/// and creating a vertex buffer of 1 KiB 6.8 to 9.5 µs with it, 5.2 to 7.2 µs without, from one
+/// run to the next.
+pub(crate) fn still_valid(device: &wgpu::Device) -> bool {
+    // Its own scope, so that memory full is neither taken for the creation of a caller's
+    // object nor reported where no caller hears of it, which gives the device up (ADR-0044).
+    let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let probe = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("SlimeEngine probe of the device"),
+        size: wgpu::COPY_BUFFER_ALIGNMENT,
+        usage: wgpu::BufferUsages::MAP_WRITE,
+        mapped_at_creation: true,
+    });
+    let mapped = probe.get_mapped_range_mut(..).is_ok();
+    let out_of_memory = pollster::block_on(scope.pop()).is_some();
+    mapped || out_of_memory
 }
 
 /// Submits `commands` to the queue of `gpu`, unless a surface of its device is being configured,
