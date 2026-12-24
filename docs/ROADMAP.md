@@ -46,7 +46,7 @@ The games the engine is weighed against, as profiles (ADR-0098). The games playe
 - A game of stealth, or one whose systems all react to each other, where enemies see by the light (ADR-0346).
 - A game of life and making: players create characters, build, decorate and share (ADR-0346).
 
-Three profiles lead the stages: the realistic open world, stylised action and the 2D game. Each stage is planned and checked against them; for the others, each ADR checks that its design does not block them, read against the *minute of play* written for each before Stage 7's contracts are decided (ADR-0346). Each leading profile has a small *test game*, a game made only to drive and check the engine, grown only by what the stage in progress needs: `games/open-world`, a realistic slice played in the first and the third person, changed at any moment, with a car simulated finely; `games/stylised`; `games/metroidvania`, a game in 2D. The competitive shooter's, `games/arena`, comes with Stage 10b. The 2D game has a free public demo right after Stage 7, at Stage 7b, and is the first game sold on the engine, around Stage 9b, which proves the chain from the store to updates: its code public, its content private (ADR-0346).
+Three profiles lead the stages: the realistic open world, stylised action and the 2D game. Each stage is planned and checked against them; for the others, each ADR checks that its design does not block them, read against the *minute of play* written for each in `docs/minutes-of-play.md` (ADR-0346). Each leading profile has a small *test game*, a game made only to drive and check the engine, grown only by what the stage in progress needs: `games/open-world`, a realistic slice played in the first and the third person, changed at any moment, with a car simulated finely; `games/stylised`; `games/metroidvania`, a game in 2D. The competitive shooter's, `games/arena`, comes with Stage 10b. The 2D game has a free public demo right after Stage 7, at Stage 7b, and is the first game sold on the engine, around Stage 9b, which proves the chain from the store to updates: its code public, its content private (ADR-0346).
 
 A system lives at one of three levels: the engine; an *official module*, an optional crate born in a game and extracted when a second needs it; or the game (ADR-0348).
 
@@ -520,7 +520,7 @@ Before its criteria are judged: the scenes rebuilt alike in Unreal for physics, 
 - Hooks per component type, messages read at fixed phases, and a queue of the changes that parallel systems defer, designed with physics, audio and the events of games (ADR-0108)
 - Memory: frame, arena and pool allocators where measurements justify them; allocation tracking
 - Visual profiler: CPU, jobs, memory, GPU, frames, from a trace stream
-- Physics behind an engine abstraction: bodies, colliders, constraints, queries (a ray or a segment against the world, ADR-0057), character controller; the backend chosen against vehicles (wheels and suspension, motorbikes, free flight), walking inside a moving vehicle, 2D, characters driven by physics, worlds in double precision and a simulation that runs the same way twice (ADR-0098)
+- Physics behind an engine abstraction: bodies, colliders, constraints, queries (a ray or a segment against the world, ADR-0057), character controller; the backend chosen against vehicles (wheels and suspension, motorbikes, free flight), walking inside a moving vehicle, 2D, characters driven by physics, worlds in double precision and a simulation that runs the same way twice (ADR-0098); colliders made, changed and removed while a game runs; a time and a pull for one body, slowed, held or kept in the air while the others go on (ADR-0352)
 - A car whole, its tyres, engine and gearbox, simulated faster than its world; "down" set by the place (ADR-0350)
 - Riding: a character attached to a mount or a seat, with its animations, input and camera (ADR-0098)
 - Cameras of play: a camera that follows and stays out of walls, locks on a target, and blends from one camera to another; riding's camera among them (ADR-0331); the first and the third person of one body, changed while playing, aim taken from the input, a camera worn on the body among the first person's settings (ADR-0346)
@@ -534,7 +534,7 @@ Before its criteria are judged: the scenes rebuilt alike in Unreal for physics, 
 - Several saves, and checkpoints, that a game offers (ADR-0081, ADR-0350); a game suspended, or its surface lost, a normal state (ADR-0350)
 - Each system with its format, its preview in the editor, its tools for agents and its check (ADR-0349)
 - Before its systems, its design session answers what ADR-0345 lists, on a trial thrown away and against the minutes of play (ADR-0346); and, from the review of the engine's architecture of 2026-11-17, what `update` may write that `fixed_step` reads, which identities stay the editor's random ones and which the simulation seeds, and how the process's pool of tasks, its lane of loads and its other threads end and bound their queues
-- The simulation on every core in a fixed order, replayed bit for bit on one build and one platform, checked in CI by a hash of the world at each step; across platforms as an option; time and random numbers from the engine, seeded (ADR-0208)
+- The simulation on every core in a fixed order, replayed bit for bit on one build and one platform, checked in CI by a hash of the world at each step; across platforms as an option; time and random numbers from the engine, seeded (ADR-0208); the world's hour, apart from the count of steps, kept in saves, which may leap (ADR-0352)
 - Rewinding while a game is played in a development build: its last seconds kept, stepped frame by frame, each value read (ADR-0209); in a shipped game, a return to a past step, exact and within a budget (ADR-0350)
 - Replays that drive recorded runs through the test games at each push, finding the commit that breaks or slows one (ADR-0208)
 
@@ -566,7 +566,7 @@ The stage has no release of its own: what it delivers is released with 0.9.
 - Plugin architecture for runtime and editor
 - Scripting (language decided here), bound through reflection, with reload and debugging
 - The world updated in place when its scenes change while a game runs, keeping the handles that the game's code holds, moved from Stage 6 (ADR-0089, ADR-0155)
-- Mods for every game that enables them: data first; code only in the sandbox that scripts share, with declared rights, limits of memory and time, a failing mod stopped alone; manifests and plugins signed; the editor as the modders' tool (ADR-0208); mods found and installed from within a game, through a store's workshop (ADR-0331)
+- Mods for every game that enables them: data first; code only in the sandbox that scripts share, with declared rights, limits of memory and time, a failing mod stopped alone; manifests and plugins signed; the editor as the modders' tool (ADR-0208); mods found and installed from within a game, through a store's workshop (ADR-0331); what players make in a game sent and received the same way, as data alone, read as files that may be hostile (ADR-0352)
 - A game's Rust code reloaded hot, its state kept, within the budget of section 4 (ADR-0208, ADR-0215)
 
 The C ABI and the C++ SDK moved to Stage 11, derived from the API that the editor and the game will have proven (ADR-0097).
@@ -609,6 +609,7 @@ Looks and subjects:
 - Stylised tools, as section 4's bar lists them, and the pieces for 2D and stylized games that no earlier stage needed (section 1, ADR-0215)
 - A photo mode that a game turns on: the game paused, a free camera, the look file's effects changed (ADR-0331)
 - A camera's lens and sensor, a camera worn on the body among them, from the stage's first milestone; surfaces painted, soiled or washed in play; views drawn in the world, mirrors and screens; how lit a place is, readable by the AI (ADR-0350)
+- Shapes to draw made and changed while a game runs: a wall raised by a player, a hill dug (ADR-0352)
 - Textures cooked in a format that phones read, and one phone measured when the GPU's floor is fixed (ADR-0350)
 - Materials' models beyond the base: clear coat, anisotropy, sheen, transmission and thin film (ADR-0330)
 - Realism, subject by subject (section 4): skin lit through subsurface scattering, eyes, hair; transparency, fog, ambient occlusion, decals; a day-night cycle; HDR output, and images of high range imported from OpenEXR (ADR-0098, ADR-0215, ADR-0239)
@@ -647,7 +648,7 @@ Characters, faces and AI:
 - Faces beyond blend shapes, with learned correctives; a face driven by its voice alone in each language, with its emotions; a performance captured with a plain camera; lip sync (ADR-0098, ADR-0215)
 - Hair, cloth and flesh simulated; reactions physical, blended with animation (ADR-0215)
 - A track of combat for each animation: a blow's frames, its zones that hit, its windows to cancel, its stops on impact (ADR-0208)
-- Navigation: navmesh, pathfinding, spatial queries; the AI of characters beside it (ADR-0098), classical and at the market's best: perception, behaviours edited as graphs, schedules, memory of the player's acts and factions saved with the story's state (ADR-0208, ADR-0217); characters' AI's criteria (section 4), and the distance within which no extra is hollow
+- Navigation: navmesh, pathfinding, spatial queries, a path that may wait its turn and is answered at a step that every machine shares (ADR-0352); the AI of characters beside it (ADR-0098), classical and at the market's best: perception, behaviours edited as graphs, schedules, memory of the player's acts and factions saved with the story's state (ADR-0208, ADR-0217); characters' AI's criteria (section 4), and the distance within which no extra is hollow
 - Language models in tools write variants of lines and reactions, which authors read and freeze; the optional module of language models in play is decided here (section 5, ADR-0217)
 
 Story, sequencer and effects:
@@ -697,10 +698,10 @@ Streaming and the data's foundations:
 
 Destruction, generation and the living world:
 
-- Destruction, on Stage 7's physics: what an artist cut beforehand, and what breaks where it is struck; the same everywhere, kept in saves, the same on every machine online, updating light and the AI's paths; judged blind against the rivals, with the lead's margins on its cost; no world of voxels (ADR-0217)
+- Destruction, on Stage 7's physics: what an artist cut beforehand, and what breaks where it is struck; the same everywhere, kept in saves, the same on every machine online, updating light and the AI's paths; judged blind against the rivals, with the lead's margins on its cost; no world of voxels (ADR-0217); a car's bodywork that bends where a blow lands, its parts that hang then fall, felt in the driving (ADR-0352)
 - Procedural generation. At creation: graphs of rules for terrain, rivers, roads, vegetation, villages and buildings, their result frozen, then changed by hand. In play: small details seeded on the GPU, the same each time; levels or worlds generated from a seed, as each game chooses, the same on every machine, in replays and online; a save keeps the seed and the changes; generation runs in the background within the budgets of frames. The space opera's planets stay made by hand (ADR-0098, ADR-0217)
 - Terrain, vegetation and their editing tools: maps made in the editor, never in Blender, which makes their pieces; a relief generated by a graph or imported from 16-bit PNG, OpenEXR or elevation data; rivers, roads and cliffs drawn as curves; zones painted, filled by graphs, their result frozen, then changed by hand; placements imported from OpenUSD (ADR-0217, ADR-0239)
-- Crowds and traffic, of thousands of characters, in the three levels of life of section 4 (ADR-0098, ADR-0215); roads with lanes, junctions and lights; animals; a million things simulated and saved, from Stage 7's contract (ADR-0350)
+- Crowds and traffic, of thousands of characters, in the three levels of life of section 4 (ADR-0098, ADR-0215); roads with lanes, junctions and lights; paths shared by thousands at once (ADR-0352); animals; a million things simulated and saved, from Stage 7's contract (ADR-0350)
 - Terrain that deforms, hair drawn strand by strand, simulated cloth (ADR-0098)
 - Water and weather (ADR-0098); fire, water, wind and electricity that react to each other (ADR-0350)
 - The test worlds of section 4, made with the tools of generation, their content mostly generated (ADR-0217)
@@ -716,7 +717,7 @@ Destruction, generation and the living world:
 - The threat model of ADR-0096 extended to the network (ADR-0098)
 - The data that servers keep for players converted from one version of a game to the next (ADR-0100)
 - Dedicated server build
-- Lobbies, invitations and leaderboards; a game watched, live or again; one step replayed when an input comes late, for fights between two players; orders alone sent for thousands of units (ADR-0350)
+- Lobbies, invitations and leaderboards, each time sent with its presses and its build, run again by a server that accepts or refuses it (ADR-0352); a game watched, live or again; one step replayed when an input comes late, for fights between two players; orders alone sent for thousands of units (ADR-0350)
 - `games/arena`, the competitive shooter's test game, begun with the stage (ADR-0346)
 - No anti-cheat in the kernel; Easy Anti-Cheat and BattlEye as optional crates; the delay felt from an input to its effect, budgeted; a simulator of networks in the editor and CI; a host that leaves replaced; players of different stores together; the relay and the server, their protocols published, run anywhere (ADR-0207, ADR-0208)
 - The network's criteria of section 4, against the rivals, the server's cost per player among them (ADR-0215)
@@ -770,7 +771,7 @@ Direction only. None of this is planned work until Stage 11 is reached.
 - **Online platform for MMO-scale games.** A closed, paid service of the owner's, the engine complete without it (ADR-0207). Distinct from the engine: gateway, authentication, persistence, world and instance services, chat, economy, group finding, anti-cheat, observability, deployment. The engine supplies serialization, replication, headless servers and world partitioning.
 - **Consoles.** Only with official SDK access, and hardware to test on. Built on the native backends of Stage 9c (ADR-0098), each a private layer, outside this repository, for approved studios (ADR-0209).
 - **Virtual reality** through OpenXR, after Stage 9c, when a game asks; **mobile and web games** for the engine's other users, after 1.0 (ADR-0209), phones kept possible from Stage 7 (ADR-0350).
-- **What some genres ask further** (ADR-0350): flight computed from a craft's shape; a whole planet streamed; players who make levels within a shipped game, beyond mods; a player's voice as an input; clips recorded in play. Nothing built before blocks them.
+- **What some genres ask further** (ADR-0350, ADR-0352): flight computed from a craft's shape; a whole planet streamed; players who make levels within a shipped game, beyond mods; a player's voice as an input; clips recorded in play; several screens for one view, the head followed, and a car's state sent to dashboards and moving seats, for driving simulations. Nothing built before blocks them.
 - **Large-team workflows.** Asset locking and distributed builds; editing at several moved to Stage 11 (ADR-0209); the shared cache of cooked data moved to Stage 9b, and cooking spread over machines to Stage 10a (ADR-0239).
 - **Ecosystem.** A store of plugins and assets after 0.14, its plugins checked and signed, 10 % of sales, none in a creator's first year (ADR-0207, ADR-0214); templates come with Stage 11.
 - **Products around the engine,** closed, outside this repository (ADR-0214): support for studios, maintenance extended, services of experts and licences made to measure, after 0.14; a paid programme of partners, from 0.14; a hosted assistant in the editor, beside the agents that people bring free through the MCP server; the online services, paid by use at first.

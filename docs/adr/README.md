@@ -432,6 +432,7 @@ the ADR linking to it.
 | [0348](0348-the-engine-its-official-modules-and-the-game.md) | The engine, its official modules and the game | Accepted |
 | [0349](0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md) | Each system arrives whole: its format, its preview, its tools for agents and its check | Accepted |
 | [0350](0350-what-the-genres-ask-written-into-the-roadmap.md) | What the genres ask, written into the roadmap | Accepted |
+| [0352](0352-the-needs-that-no-stage-served-found-by-the-minutes-of-play.md) | The needs that no stage served, found by the minutes of play | Accepted |
 | [0353](0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md) | uwui's 1.0 for the owner's projects, on Linux, Windows and Android phones; what waits, what is withdrawn | Accepted; supersedes in part 0181, 0190, 0197, 0199, 0213, 0214, 0233, 0243, 0247, 0276, 0279, 0289, 0292 and 0338 |
 | [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) | uwui's stages to its 1.0, each ended by a program; the core alone frozen | Accepted; supersedes in part 0190, 0206, 0209, 0234, 0235, 0236, 0300 and 0345 |
 | [0355](0355-a-heavy-component-built-by-the-program-that-asks-it-on-uwuis-public-contract.md) | A heavy component built by the program that asks it, on uwui's public contract | Accepted; supersedes in part 0190 |
