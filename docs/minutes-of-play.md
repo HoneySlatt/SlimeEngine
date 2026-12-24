@@ -32,7 +32,8 @@ Every figure says where it comes from:
 - *worked out*: arithmetic on the figures beside it.
 
 A *step* is a fixed step of the simulation, a *frame* an image. A *thing* is whatever the simulation
-holds: a person, a door, a wall. It is *awake* when the step looks at it.
+holds: a person, a door, a wall. It is *awake* when the step looks at it. A *pull* is gravity as one
+body feels it, its direction, "down", and its strength.
 
 ### What every game asks
 
@@ -63,10 +64,11 @@ first, fights off three men, gets off a horse and into a car taken from the traf
 - **Runs.** ~20,000 things loaded, ~2,000 awake. ~300 people who walk, ~60 with a full mind that
   decides ~2 to 10 times a second (a published crowd: 10,000 people, 40 full minds [15]); thousands
   farther, lighter, the quality bar's three levels of life. A fight as in stylised action, at one
-  speed for all. The rider's pose follows the horse's, which follows the ground, in one step. ~30 cars
-  in the traffic, simple; the player's simulated finely, 400 [1] to 1,000 [2] times a second. ~1 or 2
-  bodies that fall and catch themselves (published, a learned one: 0.34 ms each [18]). At 300 km/h,
-  83 m of street enter and leave each second (*worked out*).
+  speed for all. The rider's pose follows the horse's, which follows the ground, in one step. ~30
+  cars in the traffic, simple; the player's simulated finely, 400 times a second [1], some of its
+  parts 1,000 [2]. ~1 or 2 bodies that fall and catch themselves (published, one led by a trained
+  network: 0.34 ms each [18]). At 300 km/h, 83 m of street enter and leave each second (*worked
+  out*).
 - **Presses.** Walk, look, aim, throttle, all analog. The view changes at any step; the aim does not
   move with it. A blow asked ~150 ms early is kept.
 - **Kept.** A save written by itself ~2 times a minute, at 300 km/h too. ~10,000 facts of the story,
@@ -74,7 +76,7 @@ first, fights off three men, gets off a horse and into a car taken from the traf
   mission lost starts again from a save. The player waits for the evening: the hour leaps, and each
   person is where the new hour wants them.
 - **Shown.** A cockpit seen from inside, hands on the wheel, mirrors; the same body from outside. The
-  engine heard from what the fine car does between two steps. Music that follows the chase.
+  motor heard from what the fine car does between two steps. Music that follows the chase.
 - **Others.** Nothing.
 
 ### Stylised action
@@ -107,11 +109,11 @@ friend, whose great attack takes the camera.
 *Leads the stages.* Five rooms crossed at a run, a jump at the edge of a ledge, two enemies, a boss,
 a death, and the last place of rest again.
 
-- **Runs.** ~50 to 300 things awake in a room, ~300 rooms on the map. The hero is a box, moved exactly:
-  neither bounced nor pushed by a solver of forces. Lifts and boats carry it. Its pull is halved at
-  the top of a jump [16].
-- **Presses.** A jump still taken 0.1 s after the ledge, cut short within 0.2 s, a corner forgiven by
-  4 pixels [16]. The hero answers at the next frame.
+- **Runs.** ~50 to 300 things awake in a room, ~300 rooms on the map. The hero is a box, moved
+  exactly: neither bounced nor pushed by a solver of forces. Lifts and boats carry it. Its pull is
+  halved at the top of a jump [16].
+- **Presses.** A jump asked ~0.1 s before the ground, or still taken 0.1 s after the ledge, cut
+  short within 0.2 s, a corner forgiven by 4 pixels [16]. The hero answers at the next frame.
 - **Kept.** What is found, opened and beaten; the place of rest. After a death, play again in ~1 s.
 - **Shown.** ~5 to 10 layers of depth, ~20 lights, ~1,000 particles, images drawn by hand 12 or 24
   times a second, whose texels stay whole while the camera glides at 240 frames a second. The next
@@ -126,15 +128,16 @@ ship while it turns and comes down on another world, where a town that a choice 
 
 - **Runs.** A ship at ~3,000 m/s, 50 m a step (*worked out*), its inside of ~1,000 things, awake,
   that move with it; ~4 people who walk there, their "down" the ship's. Two planets ~10⁹ to 10¹² m
-  apart: at that speed, four days to ten years (*worked out*), so that a second pace takes over, at
-  least 280 km a step to cross the shortest in a minute, when nothing outside is struck. ~200 things
+  apart: at that speed, four days to ten years (*worked out*), so that the ship then travels in a
+  second way, at least 280 km a step to cross the shortest distance in a minute, and strikes nothing
+  meanwhile. ~200 things
   awake outside.
 - **Presses.** Six axes and a throttle at the controls; the controls of a walker a step later.
 - **Kept.** Where the ship is, and who stands where inside it, moving; who is dead, which places are
   closed. Saved during a landing too.
 - **Shown.** No loading noticed: at 50 MB/s read at most (*set*), the ~4 GB of a new place take 80 s
-  (*worked out*), which the descent must last or the place must do without. The ground seen from the
-  sky, the ship's inside and its instruments, the same outside through a window.
+  (*worked out*), so that the descent lasts that long, or the place holds less. The ground seen from
+  the sky, the ship's inside and its instruments, the same outside through a window.
 - **Others.** Nothing.
 
 ### The turn-based story
@@ -144,9 +147,9 @@ chooses.
 
 - **Runs.** ~10 characters. Nothing moves in the simulation while a menu waits. An action is worked
   out in one step, then shown during ~3 s.
-- **Presses.** ~4 choices to an order, each answered in the frame itself, with a gamepad alone. A press
-  in time with the blow, within ~100 to 300 ms, which softens it: the result waits for it, and what
-  is shown until then counts in steps. Everything shown can be skipped, or run ×3.
+- **Presses.** ~4 choices to an order, each answered in the frame itself, with a gamepad alone. A
+  press in time with the blow, within ~100 to 300 ms, which softens it: the result waits for it, and
+  what is shown until then counts in steps. Everything shown can be skipped, or run ×3.
 - **Kept.** Saves between fights. A lost fight started again from its first turn, the same dice or
   others, as the game chooses. ~5,000 facts, a calendar, the lines already read.
 - **Shown.** A camera placed by the scene, faces and mouths, 3D within the menus. A gauge falls when
@@ -172,8 +175,8 @@ the menu and the camera do not. Two orders are given, and the fight takes its sp
 A corridor walked for the tenth time, a torch in hand. Behind the player, a door has gone. It went
 while nobody looked.
 
-- **Runs.** ~1,000 things, ~10 that move, one presence with a mind. ~50 things ask at each step whether
-  the player sees them. The end of the corridor leads to its start.
+- **Runs.** ~1,000 things, ~10 that move, one presence with a mind. ~50 things ask at each step
+  whether the player sees them. The end of the corridor leads to its start.
 - **Presses.** Walk, look, push a door by degrees, hold one's breath.
 - **Kept.** The pass, and what was already shown, so that a fright is not played twice. Resumed at the
   start of the pass.
@@ -213,11 +216,12 @@ sound of footsteps gave away.
 - **Kept.** No save, but a round put back from a file after a server's fall. The match as states, any
   moment of it found within ~2 s, played again after an update. The last ~10 s of everyone, kept by
   the server and sent to one who dies, who sees that death from the other side while the match goes
-  on: ~1 to 13 MB (*worked out*, ~100 to 1,000 bytes a body).
-- **Shown.** The others in the past, oneself in the present. Two updates late: 100 ms where the server
-  sends 20 a second [7], 16 ms at 128 (*worked out*); one is aimed at, and 20 ms more or less are felt
-  by good players [24]. Footsteps heard with their direction and their floor; the team's voices. The
-  arms seen are not the body that is shot at.
+  on: ~1 to 13 MB (*worked out*, ~100 to 1,000 bytes a body),
+  there within ~2 s.
+- **Shown.** The others in the past, oneself in the present. Two updates late: 100 ms where the
+  server sends 20 a second [7], 16 ms at 128 (*worked out*); a published game aims at one update,
+  and its good players feel 20 ms more or less [24]. Footsteps heard with their direction and their
+  floor; the team's voices. The arms seen are not the body that is shot at.
 - **Others.** The server takes the others back to where the shooter saw them, their poses and the
   doors too, between two steps, among the last second that it keeps [7]; a published server works the
   poses out one step in four [6]. When a player's input has not come, it guesses one, and the guess
@@ -236,8 +240,8 @@ and fall off. Then the one who hosts goes to sleep.
 - **Presses.** Grab, throw, drive. One's own body answers at once, though it stands on a truck that
   another machine drives: run again, it needs the truck where it stood at each of these steps.
 - **Kept.** The host's save. A friend who comes back next week finds what they carried.
-- **Shown.** Voices from the mouths that speak, muffled by a wall. Bodies that stumble the same way for
-  all.
+- **Shown.** Voices from the mouths that speak, muffled by a wall. Bodies that stumble the same way
+  for all.
 - **Others.** ~1 Mbit/s to each player, the nearest things first; a friend who comes in the middle
   takes the whole state, 30 to 50 MB in a game where everything breaks [17]. At that pace, 10 MB take
   80 s (*worked out*): the nearest first, or a wider link for a moment. When the host leaves, or
@@ -289,9 +293,9 @@ night, a horde breaks forty pieces, and a roof falls. The others sleep, and it i
   whose ways change with each wall built or broken. ~10,000 slow things, a crop, a furnace, each due
   at a step known in advance. Whether a room is closed, worked out when a wall changes. A boat built
   of pieces, walked on while it moves.
-- **Presses.** ~5 pieces a second, a ghost of each shown at once. A hill dug by degrees, solid under
-  the feet ~100 ms later. Blows struck at others seen ~100 ms in the past, two updates (*worked out*).
-  A button held for minutes, or made a switch.
+- **Presses.** ~5 pieces a second, each shown at once, before it is set, as a see-through preview. A
+  hill dug by degrees, solid under the feet ~100 ms later. Blows struck at others seen ~100 ms in
+  the past, two updates (*worked out*). A button held for minutes, or made a switch.
 - **Kept.** What changed, by region, ~once a minute, without stopping; at most ~1 min lost if the
   server falls. The regions and what each player carries are of one same step: otherwise, a fall
   doubles or loses what went from one to the other, a known fault of a published game [10]. The
@@ -302,7 +306,8 @@ night, a horde breaks forty pieces, and a roof falls. The others sleep, and it i
 - **Shown.** Shapes that nobody modelled, made while the game runs: walls joined into one, a hill dug,
   the light that a new door lets in, a base of ~10,000 pieces seen from afar, ~100 to 500 lights set
   by the players.
-- **Others.** A base of ~10,000 pieces sent to one who arrives, within ~5 s, the nearest first; ground
+- **Others.** A player's machine runs 60 steps a second, for its own body alone; the rest is the
+  server's. A base of ~10,000 pieces sent to one who arrives, within ~5 s, the nearest first; ground
   that nobody touched is not sent. The server refuses what a player may not do. A piece set by a
   player bears a name of its own until the server gives the true one. The body of one who is away
   stays. A person visits another world with what they carry, and a building is set twice, each time
@@ -316,10 +321,11 @@ back, and the line.
 - **Runs.** ~120 to 240 steps a second for each of the 20 cars, the same rules for all. 83 m of track
   a second.
 - **Presses.** A wheel, triggers that push back, two gamepads, each its player's.
-- **Kept.** The last ~30 s, any moment of it: 20 cars, their drivers' minds, the marks and the debris,
-  ~11 MB (*worked out*: 300 bytes a car, 60 times a second). The best lap as a ghost, ~100 kB, four
-  states a second and curves between them, still raced against after years of updates. The race
-  watched again from any camera, ~11 MB for five minutes, six states a second (*worked out*).
+- **Kept.** The last ~30 s, any moment of it: 20 cars, their drivers' minds, the marks and the
+  debris, ~11 MB (*worked out*: 300 bytes a car, 60 times a second). The best lap as a *ghost*, a
+  car that passes through the others, ~100 kB for 90 s, four states a second and curves between
+  them, still raced against after years of updates. The race watched again from any camera, ~11 MB
+  for five minutes, six states a second (*worked out*).
 - **Shown.** The way back itself, played backwards, sound included. Two to four views. Bodywork that
   bends.
 - **Others.** Each machine right about its own car; two cars that touch agree on it. A lap that others
@@ -330,7 +336,8 @@ back, and the line.
 
 A wet lap in a cockpit, the hands on a wheel that pushes back.
 
-- **Runs.** The player's car 400 [1] to 1,000 [2] times a second, tyres, suspension, engine; ~30 others
+- **Runs.** The player's car 400 times a second [1], its dampers up to 1,000 [2], tyres, suspension,
+  motor; ~30 others
   at ~400. The track's own state, rubber, water and heat, ~240,000 cells (*worked out*: 5 km by 12 m,
   half a metre each), those under the cars at each step.
 - **Presses.** The wheel read, and its force written, 333 [1], 360 [3] or 400 [4] times a second,
@@ -338,7 +345,7 @@ A wet lap in a cockpit, the hands on a wheel that pushes back.
   within the step.
 - **Kept.** The lap timed to the millisecond, a sixteenth of a step. ~200 measures of the car, ~100
   times a second, compared with another lap's. Settings of a car, exchanged.
-- **Shown.** The true angle of the screen, three screens, mirrors, the head that turns. The engine and
+- **Shown.** The true angle of the screen, three screens, mirrors, the head that turns. The motor and
   the tyres heard at every sub-step.
 - **Others.** As the racing game. Dashboards and moving seats beside the machine read the car's state,
   by the network [20].
@@ -351,13 +358,13 @@ why on a curve.
 - **Runs.** ~1,000,000 things simulated, ~100,000 that move. 10 [11] to 60 [12] steps a second at ×1.
   Each thing looked at every ~1 to 30 s, a share at each step; published, a thirtieth of the people
   each day [21]. Paths asked by thousands, answered over many steps.
-- **Presses.** Build, cut, read. The interface answers while the simulation is at its limit: a published
-  game of this kind aims at 30 frames a second, and at an interface that never stutters [22]; the
-  quality bar's 60 are counted here.
+- **Presses.** Build, cut, read. The interface answers while the simulation is at its limit: a
+  published game of this kind aims at 30 frames a second, and at an interface that never stutters
+  [22]; the quality bar's 60 are counted here.
 - **Kept.** ~64 to 100 MB, by itself every ~5 min, without a stop. What was built can be taken back,
   the city having lived on.
-- **Shown.** From the whole city to one window. Tables of ~100,000 rows, curves, a colour over the map,
-  all of one same step.
+- **Shown.** From the whole city to one window. Tables of ~100,000 rows, curves, a colour over the
+  map, all of one same step.
 - **Others.** Nothing.
 
 ### Turn-based strategy
@@ -370,19 +377,20 @@ and ends the turn. The enemy thinks.
   the world, in ~2 s, with other dice than the real ones: with those, it would know who misses.
 - **Presses.** What an order would do shown as the pointer moves, within ~2 frames, as chances, never
   as the throw to come. Taken back at once.
-- **Kept.** ~30 orders of a turn, each taken back, dice included or the order refused, as the game
-  chooses. A save at each turn. A game played by letters: the state sent, the other's turn watched.
+- **Kept.** ~30 orders of a turn, each of which can be taken back: where dice were thrown, they come
+  back too, or taking it back is refused, as the game chooses. A save at each turn. A game played by
+  letters: the state sent, the other's turn watched.
 - **Shown.** The enemy's turn as it was decided, then skipped. The interface alive while the enemy
   thinks.
 - **Others.** The state or the orders, once a turn; the machines may differ.
 
 ### The precise platformer
 
-A tower of thirty rooms, and twenty deaths a minute. In one room, "down" is the wall; in the next, the centre of a
-small round world.
+A tower of thirty rooms, and twenty deaths a minute. In one room, "down" is the wall; in the next,
+the centre of a small round world.
 
-- **Runs.** ~300 things in a room. "Down" turns over ~0.3 s, or with each step around a world ~20 m
-  across. Two pulls meet at a border.
+- **Runs.** ~300 things in a room. "Down" turns over ~0.3 s, or little by little as one walks around
+  a world ~20 m across. Two pulls meet at a border.
 - **Presses.** As the 2D game's. "Left" stays what the player means while the camera rolls over.
 - **Kept.** The room as it was, put back within one frame at each death. The best run as a ghost.
 - **Shown.** At 240 frames a second, a hero whose jump shows at the next frame. A camera whose "up"
@@ -402,9 +410,9 @@ it. The story shows its tree, and the player goes back to a chapter.
 - **Shown.** Whatever is chosen follows without a wait: ~4 scenes read ahead in 8 s, 400 MB at the
   50 MB/s *set* (*worked out*).
 - **Others.** Nothing.
-- **Checked.** Every branch reached: ~10,000 ways through the choices and the facts alone, the scenes
-  not played. ~40 ways with their scenes, without a window, ~100 times faster than played: 6 min each
-  for a story of ten hours (*worked out*).
+- **Runs, without a player.** Every branch reached: ~10,000 ways through the choices and the facts
+  alone, the scenes not played. ~40 ways with their scenes, without a window, ~100 times faster than
+  played: 6 min each for a story of ten hours (*worked out*).
 
 ### The stealth and systems game
 
@@ -426,10 +434,10 @@ friends come. The player saves, tries, loads, tries again.
 The player makes a face, raises a house, wires its lamps, then lets a family live in it at ×3, and
 gives the house to a stranger.
 
-- **Runs.** ~8 people with needs, looked at ~once a second, who choose among what ~5,000 objects offer;
-  ~200 neighbours, coarser. Up to ×20 while all sleep: 30 steps in a frame at 40 a second (*worked
-  out*).
-- **Presses.** A wall drawn, an object turned, coloured, put back: ~100 steps taken back, the family
+- **Runs.** ~8 people with needs, looked at ~once a second, who choose among what ~5,000 objects
+  offer; ~200 neighbours, coarser. Up to ×20 while all sleep: 30 steps in a frame at 40 a second
+  (*worked out*).
+- **Presses.** A wall drawn, an object turned, coloured, put back: ~100 orders taken back, the family
   stopped or not. A face that follows a slider in the frame itself.
 - **Kept.** The house and each person, for years, through updates and packs of objects that come and
   go. A person as ~2 kB of parameters.
@@ -447,7 +455,7 @@ One table, cut in four to be read. *Every game* is what all ask; *as all* means 
 |---|---|---|---|---|---|
 | **Every game** | Systems on every core; what they create, destroy or move waits for one point of the step | The same walk at each run of one build | The same bits on one build and one platform | Drawn from the engine's seed, a stream for each use, so that a spark more never changes a drop; what a step makes again bears the same name | The replay check in CI |
 | Realistic open world | ~60 minds and ~30 cars at once; ~1,000 things of a street enter in one step | As all | As all | A street left and found again holds the same people | A day of the city lived in minutes, to find who gets stuck |
-| Stylised action | One body leaves and another enters within a step | Two blows in one step, or a blow and the dodge: who wins | As all | Critical blows and drops | Fights played by agents, to balance them |
+| Stylised action | A body enters within a step; the one it replaces leaves when its blow ends | Two blows in one step, or a blow and the dodge: who wins | As all | Critical blows and drops | Fights played by agents, to balance them |
 | 2D game | One thread is enough on the minimal tier: spreading the work may cost no more than it gains | Which lift carries the hero first | As the precise platformer, when a run is timed | Little: the same room each time | Rooms finished by recorded runs |
 | Space opera | ~1,000 things follow one ship | As all | As all | As all | As all |
 | Turn-based story | One thread | Order of the turns | As all | The dice of a fight, kept with its start | A fight in milliseconds, to balance |
@@ -460,7 +468,7 @@ One table, cut in four to be read. *Every game* is what all ask; *as all* means 
 | Strategy of thousands | ~5,000 units on every core; ~100 deaths and births in a step | The same walk on every machine: it decides who fires first | The same bits on every system | The same draws on every machine, whatever each one shows | A game replayed as fast as its steps allow, to find where two machines part |
 | Survival and building | ~10,000 pieces of a base enter; hundreds may leave as a roof falls | Which piece falls first | The ground from its seed: the same bits on every system, for years. The rest as the shooter | Names given by the server, kept for years | The server itself, for months |
 | Racing game | 20 cars on every core | Who hits whom in a crowd | As all for a ghost, which is states; as the precise platformer for a time compared | As all | Drivers trained and laps checked |
-| Driving simulation | 30 cars, each on one core, between two meetings with the track | As all | As all | Gusts and rain, from the race's seed | Laps driven alone, to check a car against real figures |
+| Driving simulation | 31 cars, each on one core, between two meetings with the track | As all | As the racing game | Gusts and rain, from the race's seed | Laps driven alone, to check a car against real figures |
 | Management | A million things in dense arrays, read by many, written once | Who takes the last job | As all; as strategy if played by several | A stream for each system | Ten years of a city in an hour |
 | Turn-based strategy | Copies of the world, one or more a core, each stepped alone | Order of the units | As all; the same on every system if orders alone are sent | In the copy: a move taken back throws the same dice, a try throws others | The enemy against itself, thousands of games |
 | Precise platformer | One thread | Which of two pulls wins | As all; the same on the server that proves a time | None, or the room's | Every room finished by a recorded run |
@@ -474,9 +482,9 @@ One table, cut in four to be read. *Every game* is what all ask; *as all* means 
 |---|---|---|---|---|
 | **Every game** | None | Minds and senses, a share at each step | Named actions, each with its player, its step and its place in it; *nothing came* is not *nothing pressed* | The feet and what strikes follow a pose worked out in the step, by the time of its body |
 | Realistic open world | One car, 400 to 1,000 a second; joined by a car of the traffic at full speed, left the same way | People and cars, coarser as they are farther | Where the player looks, though the view is not the simulation's | A horse, then its rider; a fall that catches itself, a body thrown by a bumper, a hand on a door |
-| Stylised action | None; but bodies slower than the step, or held | Who may attack, chosen among ~15 | Kept ~200 ms by the player's clock, though the body is held; cancels a blow | A blow's zones along its arc, its steps forward |
+| Stylised action | None; but bodies slower than the step, or held | Who may attack, chosen among ~15 | Kept ~200 ms by the player's clock, though the body is held; cancels a blow | A blow's zones along its arc, its strides |
 | 2D game | None | As all | Kept 0.1 s either way | A box; the blade's zone from the drawing whose number the simulation holds |
-| Space opera | The ship, if a step is too coarse for it near the ground | What is far below | Two sets of controls, for one player at once | A walk on a floor that turns |
+| Space opera | The ship, if a step is too coarse for it near the ground | What is far below | Two sets of controls, one after the other, changed at a step | A walk on a floor that turns |
 | Turn-based story | None | None | Kept while a sequence is shown; one in time with the blow changes it | None; the length of what is shown before the blow counts in steps |
 | Painted party | None | As all | Taken when no step comes for 333 ms | As stylised action |
 | Small horror | None | One mind | Where the player looks, and the shape of the screen | The body seen from its own eyes |
@@ -487,13 +495,13 @@ One table, cut in four to be read. *Every game* is what all ask; *as all* means 
 | Strategy of thousands | None | Targets and paths, a fixed count at each step | Orders, for a step to come | None in the simulation: a blow has its time |
 | Survival and building | None; the player's machine makes three steps for one of the server's | Crops and furnaces, each due at its step or its hour; the horde's ways, asked again when a wall changes | From ten machines, late or lost | A blow, a tool |
 | Racing game | Each car, if not the whole step | Drivers' minds, each few steps | Analog, two players on one machine | None but the drivers seen |
-| Driving simulation | 31 cars; the wheel's force leaves it 333 to 400 times a second | Track's heat and rubber | ~333 to 1,000 readings a second, each at its sub-step | Hands on the wheel, for the image alone |
+| Driving simulation | 31 cars; the wheel's force leaves it 333 to 400 times a second | Track's heat and rubber | 333 to 400 readings a second, each at its sub-step | Hands on the wheel, for the image alone |
 | Management | None | Nearly all: a million things, a share at each step | Orders; the speed is one | None |
 | Turn-based strategy | None | A turn's work, over many frames | Orders, each with what it would do shown first | None: as the turn-based story |
 | Precise platformer | None | None | As the 2D game; read against the camera's "up" | A box or a capsule |
 | Branching story | None | None | A choice and its moment; none is an answer too | Faces and hands, for the image alone |
 | Stealth and systems | None | Senses; cells only where something happens | By degrees | A guard knocked down, dragged, carried |
-| Life and making | None | Needs, once a second | Building while the family is stopped | A person sits on a chair made another day |
+| Life and making | None | Needs, once a second | Building, the family stopped or not | A person sits on a chair made another day |
 
 ### State
 
@@ -502,7 +510,7 @@ One table, cut in four to be read. *Every game* is what all ask; *as all* means 
 | **Every game** | A copy while playing, to write a save from, all of one step; put back at a load | Each sound, flash and vibration is an event with its step | Inputs, for tests, on one build |
 | Realistic open world | ~8 MB, ~2 times a minute, while driving | The crash's sounds, each at its moment | As all, with the step at which each street arrived |
 | Stylised action | A fight's start; the time of each body and its pull are in it | Hits, held steps, the camera taken and given back | As all |
-| 2D game | A room, at its door | Footsteps and blows on the image shown | As all; a timed run's presses, to prove it |
+| 2D game | A room, at its door | Footsteps and blows on the drawing whose number the step holds | As all; a timed run's presses, to prove it |
 | Space opera | As the open world, two places held while landing | The step at which one world replaces the other | As the open world |
 | Turn-based story | A fight's start | A result known at one step, shown ~1 s later | As all |
 | Painted party | As stylised action | A sound begun before the slowing | As all, with the speed |
@@ -512,9 +520,9 @@ One table, cut in four to be read. *Every game* is what all ask; *as all* means 
 | Co-op hosted | One's own body, ~6 to 10 steps, over a truck where it stood; the whole for one who comes in, and kept ahead by the next host | A crash foreseen that did not happen | As all |
 | Fighting game | ~100 kB, at each step; up to 8 steps again, then the present one, in one frame | Begun wrongly: stopped. Begun already: not again | Inputs of a fight, for players |
 | Strategy of thousands | The whole for one who joins, then thousands of steps at full speed | The unit's answer at once, outside the simulation | Orders, for players: states would weigh ~2.4 GB |
-| Survival and building | What changed, by region, with what the players carry, at one step; a body and a piece set ahead, ~3 steps | As all | None for players; the server's record of who built |
+| Survival and building | What changed, by region, with what the players carry, at one step; a body and a piece set ahead, ~10 steps of the player's machine | As all | None for players; the server's record of who built |
 | Racing game | States of ~30 s, any of them put back | Played backwards | States: a ghost and a race, across versions; the presses too, to prove a time |
-| Driving simulation | The start of the lap | Engine and tyres at each sub-step | States of the car, compared for years |
+| Driving simulation | The start of the lap | Engine and tyres at each sub-step | States of the car, compared for years; the presses too, to prove a time |
 | Management | ~64 to 100 MB: a whole copy does not fit in a frame | A table shows one single step | None for players |
 | Turn-based strategy | ~1 MB: at each order, and ~1,000 to 10,000 for one decision of the enemy | Nothing from a world only tried | Orders of a game, for players |
 | Precise platformer | ~200 kB, put back in one frame, ~20 a minute | The death's sound goes on over the new try | States: a ghost, across versions; the presses too, to prove a time |
@@ -535,7 +543,7 @@ One table, cut in four to be read. *Every game* is what all ask; *as all* means 
 | Painted party | As all | As all | The party | As stylised action | As all |
 | Small horror | As all | As all | As all | A body seen from inside | As all |
 | Massive online world | As all | A continent | Things that hundreds of thousands own, for ten years | Bodies made by players, clothes made later | As all |
-| Competitive shooter | As all | As all | None kept | One size of body for all: fair | As all |
+| Competitive shooter | As all | As all | Players and thrown things in a match's file, read by later versions | One size of body for all: fair | As all |
 | Co-op hosted | As all | As all | People who come back | Bodies pushed by motors at each joint | Forces that the hands can give |
 | Fighting game | As all | As all | A move keeps its name when its figures are tuned again | Two unlike bodies in one hold | The step as the unit of time |
 | Strategy of thousands | As all | A map ~5 km across | Units, small numbers sent often | Few bones | As all |
@@ -556,8 +564,10 @@ M7.0b writes its limits from this section, before its runs.
 What is assumed, and to be corrected here first:
 
 - A game's main thread has 70 % of a frame (*set*). Half of that is the simulation's, the rest the
-  image's and the interface's: **~35 % of a frame**. What is run again takes half of this share, the
-  present step the other.
+  image's and the interface's: **~35 % of a frame**. One body run again alone takes half of this
+  share, the present step the other. A whole world run again shares it equally between its steps and
+  the present one, less ~0.1 ms to be put back.
+- Loose bodies for the image alone are paid by the image's share, a tenth of a frame at most.
 - A server draws nothing, and a step run beside the frames hinders none: **~75 % of the time between
   two steps**, on every core.
 - A core of the handheld tier is ~half as fast as one of the Ryzen 7 5800X; the modest tier's are
@@ -585,7 +595,7 @@ over the steps that the fullest frame holds.
 | Co-op hosted, the host | 25 ms | 2 | 4.4 ms, what it sends included | ~10 MB, for one who comes in and for the next host | ~5 s, a host gone | None |
 | Co-op hosted, the others | 25 ms | 2 | 2.2 ms, and as much for what is run again | ~10 kB, at each step | At each correction | ~10 steps of one body and its vehicle: ~0.44 ms each |
 | Fighting game | 16.7 ms | 1, and 8 again | 0.63 ms, its copy included | ~100 kB, at each step | At each late input, in the frame | 8 steps [5], then the present one: 5.8 ms |
-| Strategy of thousands | 16.7 ms | 1, each 45 ms [8] | 5.8 ms in the frame, ~33 ms beside it, 15 ms to catch up soon | ~10 MB, for one who joins | At a load | None |
+| Strategy of thousands | 16.7 ms | 1, each 45 ms [8] | 5.8 ms in the frame, ~33 ms beside it, 15 ms to catch up soon | ~10 MB, for one who joins, between two steps, beside the frames | At a load | None |
 | Survival, its server | 50 ms [10] | 1 | ~37 ms | What changed, ~1 a minute | After a fall | None |
 | Survival, a player's machine | 25 ms | 2 | 2.2 ms, and as much for what is run again | ~10 kB, at each step | At each correction | ~10 steps of one body: ~0.44 ms each |
 | Racing game | 16.7 ms | 1, of 2 to 4 for each car | 5.8 ms for 20 cars | ~6 kB, 60 a second, ~30 s kept | At will, in ~2 frames | None, if every state is kept |
@@ -597,7 +607,7 @@ over the steps that the fullest frame holds.
 | Stealth and systems | 25 ms | 2 | 4.4 ms | ~8 MB, ~5 a minute | ~5 a minute, ~1 s | None |
 | Life and making, at ×3 | 25 ms | 5 | 1.8 ms | ~2 MB, at a save | At a load | None |
 | The same, at ×20 | 25 ms | 30, when a frame runs 8 at most | 0.3 ms | The same | The same | None |
-| Any game, in a development build | 25 ms | 2 | As above | The whole, ~once a second, ~10 s kept | At will, ~1 s | Up to 60 steps, ~1 s |
+| Any game, in a development build | 25 ms | 2 | As above | The whole, ~once a second, ~10 s kept; what changed, for a million things | At will, ~1 s | Up to 60 steps, ~1 s |
 
 ### The limits that come out
 
@@ -609,29 +619,32 @@ a time there passes for sure only with room to spare.
 | What | The minute that asks the most | Its time there | On the Ryzen 7 5800X |
 |---|---|---|---|
 | A step, a large world | Realistic open world, two in a frame | 4.4 ms | ~2.2 ms |
+| A step, a million things | Management, at ×3, modest tier | 1.9 ms | ~1.9 ms |
 | A step, while time runs faster | Life and making, at ×3 | 1.8 ms | ~0.9 ms |
 | A step, a small world, its copy included | Fighting game | 0.63 ms | ~0.3 ms |
 | Eight steps run again, then the present one, the world put back and the copies included | Fighting game | 5.8 ms | ~2.9 ms |
 | One body run again alone, a step | Competitive shooter, modest tier, 13 in a frame | ~0.09 ms | ~0.09 ms |
 | A copy, a small world, ~100 kB | Fighting game, nine in a frame, a tenth of each step | 0.06 ms | ~0.03 ms |
+| A copy, ~1 MB, for one try among thousands | Turn-based strategy | ~0.1 ms, 10 GB a second | ~0.1 ms |
 | A copy, a large world, ~8 MB | Realistic open world, a tenth of a frame: 25 ms on the handheld, 8.3 ms above it | 2.5 ms, 3.2 GB a second; 0.8 ms, 10 GB a second | 0.8 ms, out of its cache |
 | A copy, a million things | Management | No frame holds it whole: ~6 to 10 ms at 10 GB a second | It must cost what changed |
 | Put back, a small world | Fighting game, once in a frame | ~0.1 ms | ~0.05 ms |
 | Put back, a large world | Stealth and systems, before anything is drawn | ~50 ms of its ~1 s | ~25 ms, out of its cache |
+| Loose bodies for the image alone, a frame | Realistic open world | 2.5 ms; 0.8 ms at 120 frames a second | ~0.8 ms |
 | One step of a car | Driving simulation: 1.45 ms for ~217 | ~7 µs | ~7 µs |
 | The same, alone in its world | Realistic open world: 0.44 ms for 17 | ~26 µs | ~13 µs |
-| Memory of the copies kept, in a shipped game | Racing game, ~30 s | ~11 MB | The same |
-| The same, in a development build | Realistic open world, ~10 s, one a second | ~80 MB | The same |
+| Memory of the copies kept, in a shipped game | Turn-based strategy, ~30 orders | ~30 MB | The same |
+| The same, in a development build | Realistic open world, ~10 s, one a second | ~80 MB; ~1 GB for management if whole: what changed | The same |
 
 What the runs must settle or heed first:
 
 - **1,000 is no multiple of 60.** A group that runs a whole number of times in a step of 1/60 s runs
   960 or 1,020 times a second; 400 becomes 360 or 420. Either the world's step changes, or the
   car's rate does.
-- **A copy asks for memory, not for a core.** 8 MB read and 8 MB written fit in the last cache of the
-  Ryzen 7 5800X, 32 MB, and in the measuring machine's, 96 MB. They do not in the Steam Deck's, 4 MB,
-  whose processor was measured at 25 GB a second from memory [26]. A copy that passes on a desk may
-  miss there: measure one larger than the cache, and give its gigabytes a second.
+- **A copy asks for memory, not for a core.** 8 MB read and 8 MB written fit in the last cache of
+  the Ryzen 7 5800X, 32 MB, and in the measuring machine's, 96 MB [27]. They do not in the Steam
+  Deck's, 4 MB, whose processor was measured at 25 GB a second from memory [26]. A copy that passes
+  on a desk may miss there: measure one larger than the cache, and give its gigabytes a second.
 - **A copy of a large world falls beside a step.** At 40 frames a second, one frame in two holds a
   single step: the copy belongs there.
 - **×20 does not hold in steps.** 0.3 ms is a small world's step. A night is lived in steps that look
@@ -646,7 +659,7 @@ What the minutes ask and ADR-0345 does not list. M7.0c answers each, or says tha
 
 | Left out | The minutes that ask | Today, and why it matters |
 |---|---|---|
-| **A time of its own for one body**, *tried* | Stylised action | One speed for the whole game; [ADR-0107](adr/0107-the-execution-model.md) refuses shorter steps, so that a body at 0.2 of its speed takes one step in five, drawn between its own two. Physics libraries step a whole world by one duration. Whose time measures the hold and the force when a fast body strikes a slow one? Which time do its hair, its sounds and its timers read? |
+| **A time of its own for one body**, *tried* | Stylised action | One speed for the whole game; [ADR-0107](adr/0107-the-execution-model.md) refuses shorter steps, so that a body at 0.2 of its speed takes one step in five, drawn between its own two. Physics libraries step a whole world by one duration. Whose time measures the hold and the force when a fast body strikes a slow one? Which time do its sounds, its timers and what it threw read? |
 | **A step longer than a frame** | Strategy, management, the end of a turn | Steps run in the frame, before the drawing (`slime_app::Host::frame`). A step of 20 ms stops the image. May a step run beside the frames, while they read the last one finished? |
 | **How late the picture is** | Shooter, platformer, 2D, fighting, stylised action | Drawing between the last two steps shows the hero up to a whole step late: 16.7 ms at 60 a second, when a shooter's whole answer must take 6.9. Faster steps, a hero drawn ahead of the rest, or a camera that reads the input itself |
 | **What leaves a step for a device** | Driving simulation, racing | Sub-steps run in a burst, inside a frame; a wheel wants its force 333 to 400 times a second, evenly. Who keeps the pace, and how late is the force? |
@@ -663,10 +676,10 @@ What the minutes ask and ADR-0345 does not list. M7.0c answers each, or says tha
 | **What is simulated for the image alone**, *tried* | Every game with loose bodies | Casings, rubble and the fallen strike the walls; no rule reads them, and a tier has more of them than another. In the copied world, they weigh on each copy and give each tier its own hash; out of it, the library runs a second time against the same walls. Smoke that hides someone is not among them: the game draws the line |
 | **What a step must never read** | Stealth, small horror, life and making | The light drawn, the pixels seen, the sound that comes out, a tier's settings: they differ from one GPU to another. How lit a place is, or whether a door is in sight, is worked out by the simulation. The roadmap has the light read by the AI at Stage 9a |
 | **What lives outside the world** | Fighting, stealth, every restore | A physics library's contacts, a game's own fields beside its world (`slime_app::Simulation`). ADR-0121 lets them be, if they can be made again; run again after a restore, a step that makes them otherwise gives another result |
-| **Everything saved at one step** | Survival, massive online, co-op, open world | A save by region, written while the game runs, must hold regions, bags and people as they stood at one same step. Otherwise a fall doubles or loses what passed between two of them |
+| **Everything saved at one step** | Survival, massive online, co-op, open world | A save by region, written while the game runs, must hold regions, bags and people as they stood at one same step. Otherwise a fall doubles or loses what passed between two of them. A death written at once, or a region put back alone, is of another step: what passed between them then? |
 | **Motion in a save** | Stealth, space opera | No file holds a physics library's own state. Speeds, a fire's cells, a guard's suspicion are then the engine's or the game's, and saved |
 | **A thing that changes its grain** | Open world, life and making, management | A simple car becomes the fine one at 100 km/h, a passer-by becomes someone. The same name, the same speed, between two steps, both ways |
-| **Several worlds at once** | Turn-based strategy, branching story, shooter | Thousands of copies tried on every core: nothing shared by the whole process, other dice than the real ones, and an end after a count of tries, never after a time. Or a past world shown to one who died, while the present one goes on unseen (`slime_app::Host` owns one world) |
+| **Several worlds at once** | Turn-based strategy, branching story, shooter | Thousands of copies tried on every core: nothing shared by the whole process, other dice than the real ones, and an end after a count of tries, never after a time. Or a past world shown to one who died, while the present one goes on unseen: a sound then bears its world and its step (`slime_app::Host` owns one world) |
 | **One pose that follows another** | Open world, co-op, fighting | The rider after the horse, which follows the ground; someone on a truck; two bodies in one hold. In one step, in an order that is told |
 
 ### Machines and recordings
@@ -679,7 +692,7 @@ What the minutes ask and ADR-0345 does not list. M7.0c answers each, or says tha
 | **The same bits for a part of a game** | Survival, massive online, large worlds | The arithmetic is asked for a whole game. Ground made from a seed on each machine must be the same on every system, though the rest of the game may differ; a save says which version made it |
 | **What else enters a step** | All, online and replayed | A recording of inputs alone does not replay a street that arrived, a speed that changed, a command, where the player looked, a map of ways made again after a wall fell. Each enters at a step, and is recorded |
 | **What should not have been shown** | Fighting, co-op, shooter | The question asks that nothing plays twice. A step run again can also undo the cause: the sound and the vibration stop, the flash goes; and a body put elsewhere glides there on the image |
-| **A recording that proves** | Platformer, 2D, racing | A ghost kept as states can be written by hand. A time that others compare is proven by its presses, run again on the same build, on another system than the player's |
+| **A recording that proves** | Platformer, 2D, racing, driving simulation | A ghost kept as states can be written by hand. A time that others compare is proven by its presses, run again on the same build, on another system than the player's |
 | **A replay that players keep, too heavy as states** | Strategy, turn-based strategy, fighting | ADR-0345 keeps states for players, inputs for tests. Half an hour of strategy is ~2.4 GB as states, ~1.4 MB as orders that only the same version plays. Few states with orders between, or a replay that says it has expired |
 
 ### Figures
@@ -698,8 +711,8 @@ A stage serves these, in few words; the minutes say more.
 - **Stage 10a.** At 50 MB/s, a landing that hides 4 GB lasts 80 s. The people of a street left are
   found again. A building set twice bears new names, its inner links kept.
 - **Stage 10b.** Coming into a game in progress, and a host that vanishes, ask the same whole state;
-  the next host holds it beforehand. Under lockstep it is caught up at full speed. Time slowed for a
-  crowd is a choice that a game makes.
+  the next host holds it beforehand. Where orders alone are sent, one who joins catches up at full
+  speed. Time slowed for a crowd is a choice that a game makes.
 
 ## What no stage serves
 
@@ -714,17 +727,16 @@ Found by a later reading, a need goes to the owner the same way, one at a time.
 ## Sources
 
 Read on 2026-12-24. They describe other games: they tell what is possible or usual, never what the
-engine does. An address that names a game is left out, as this repository names none here.
+engine does. This repository names no game here, so that an address that names one, by its words, its
+number in a store or its page, is left out; what is said and its date find it. *Notes* are those that
+a game publishes with its updates.
 
-Below, *notes `N`* are the updates of the game number `N`, as its store gives them:
-`https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=N`.
-
-1. A driving simulation, notes `805550`: 400 steps a second (2021-11), the wheel read at 333
+1. A driving simulation, its notes: 400 steps a second (2021-11), the wheel read at 333
    (2019-09).
-2. The one that followed it, notes `3058630`: dampers at 1,000 steps a second (2025-09).
-3. Another driving simulation, notes `266410`: the wheel's force at 360 a second.
-4. A simulation of vehicles, notes `284160`: the wheel's force from up to 2,000 a second back to 400.
-5. A talk on a fighting game's network, 2018, <https://gdcvault.com/play/1025021>: up to eight steps
+2. The one that followed it, its notes: dampers at 1,000 steps a second (2025-09).
+3. Another driving simulation, its notes: the wheel's force at 360 a second.
+4. A simulation of vehicles, its notes: the wheel's force from up to 2,000 a second back to 400.
+5. A talk on a fighting game's network, at a conference of game developers, 2018: up to eight steps
    run again within 16 ms.
 6. A competitive shooter's developer, on its servers of 128 steps a second, 2020-08-31: 2.3 ms for a
    match, poses worked out one step in four.
@@ -738,16 +750,16 @@ Below, *notes `N`* are the updates of the game number `N`, as its store gives th
 12. Another game of factories, its developer, 2022-09-23: 60 steps a second aimed at.
 13. A cloud vendor, on an online world that ran on it, 2022.
 14. An online world's developer, 2011: time slowed for all under a crowd, down to a tenth.
-15. A talk on a game's crowds, 2015, <https://gdcvault.com/play/1022411>.
+15. A talk on a game's crowds, at the same conference, 2015.
 16. A precise platformer's published source code; its author, on positions held as whole numbers.
 17. The developer of a game where everything breaks, on playing it with others, 2026-03-13.
 18. A research paper on learned physical characters, 2019, one thread of a processor of 2014:
     <https://theorangeduck.com/media/uploads/other_stuff/DReCon.pdf>.
-19. A realistic open world, notes `1091500`, 2020-12-23.
+19. A realistic open world, its notes, 2020-12-23.
 20. A simulation of vehicles, its documentation: its state sent over UDP to dashboards and moving
     seats.
-21. A strategy game of people and dynasties, notes `1158310`, 2022-03-22 and 2025-10-15.
-22. A game of cities, notes `949230`.
+21. A strategy game of people and dynasties, its notes, 2022-03-22 and 2025-10-15.
+22. A game of cities, its notes.
 23. A writer on fighting games, 2017-05-17:
     <https://critpoints.net/2017/05/17/hitstophitfreezehitlaghitpausehitshit/>.
 24. The developer of [6], on its network: one update of delay aimed at, 20 ms felt, a missing input
@@ -755,3 +767,5 @@ Below, *notes `N`* are the updates of the game number `N`, as its store gives th
 25. A study of a racing game's replays: the presses saved with the race, and run again to validate it.
 26. Measures of the Steam Deck's processor, 2023-03-05:
     <https://chipsandcheese.com/p/van-gogh-amds-steam-deck-apu>.
+27. An encyclopedia, on the last caches of the Ryzen 7 5800X and 7800X3D:
+    <https://en.wikipedia.org/wiki/Zen_3>, <https://en.wikipedia.org/wiki/Zen_4>.

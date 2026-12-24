@@ -88,9 +88,10 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
     added since the copy;
   - what [the minutes of play](minutes-of-play.md#what-the-questions-leave-out) found missing here: a
     body whose time runs at a fifth of its neighbours', struck by a fast one, both held for some steps;
+    another struck upwards and kept in the air by a pull of its own;
     one body put back and run again alone, the others where they stood at each step; loose bodies for
-    the image alone, out of the world that is copied, against the same walls; the copy and the restore
-    again on a world of ~8 MB and on one of a million things, larger than the processor's cache;
+    the image alone, out of the world that is copied, against the same walls; a step, the
+    copy and the restore again on a world of ~8 MB and on one of a million things, larger than the processor's cache;
   - the same runs on Rapier and on Jolt, on the cases that the
     [roadmap](ROADMAP.md#stage-7--runtime-systems--08) lists: free flight, walking inside a moving
     vehicle, 2D, positions in double precision;
