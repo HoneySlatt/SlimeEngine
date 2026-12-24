@@ -55,7 +55,7 @@ fn each_role_that_the_themes_lack_is_warned_of_once() {
         ui.set_style(&[], std::slice::from_ref(&accent))
             .expect("a theme of one role");
         // Seven roles, one given; the prompt's and the mark's colors, as agents attach.
-        let lacking = if cfg!(feature = "agents") { 12 } else { 6 };
+        let lacking = if cfg!(feature = "agents") { 13 } else { 6 };
         assert_eq!(
             warnings.0.load(Ordering::Relaxed),
             lacking,
@@ -77,5 +77,15 @@ fn each_role_that_the_themes_lack_is_warned_of_once() {
             2 * lacking,
             "once for each interface"
         );
+        // Colors of the prompt given without the others are left too, and told so.
+        #[cfg(feature = "agents")]
+        {
+            let some = "color {\n accent \"#2BB673\"\n agents_panel \"#FFFFFF\"\n}\n";
+            Ui::new(Fonts::new())
+                .set_style(&[], &[Theme::from_text("some.theme", some)])
+                .expect("a theme of one of the prompt's colors");
+            let told = warnings.0.load(Ordering::Relaxed) - 2 * lacking;
+            assert_eq!(told, lacking, "the color left, as those lacking");
+        }
     });
 }
