@@ -64,6 +64,27 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# The macOS test's reads of the example's process and threads, its window's place, the mouse and
+# the wheel that it posts, and the Dock's Quit (ADR-0342).
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+libc.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "libc"] }
+objc2-core-foundation = { workspace = true, features = ["CFArray", "CFCGTypes"] }
+objc2-core-graphics = { workspace = true, features = [
+    "CGDirectDisplay",
+    "CGEvent",
+    "CGEventTypes",
+    "CGWindow",
+] }
+objc2-foundation = { workspace = true, features = [
+    "NSArray",
+    "NSDictionary",
+    "NSEnumerator",
+    "NSString",
+    "NSValue",
+] }
+
 # The example run in a compositor, at rest, then ended by a signal: `scripts/check.sh windowed`
 # and `scripts/compositors.sh` run it, in a compositor of their own.
 [[test]]
@@ -74,4 +95,10 @@ test = false
 # job of the host runs it, the examples built first.
 [[test]]
 name = "windows"
+test = false
+
+# The application on macOS' display, opened as a person opens one: CI's macOS job runs it, the
+# example built first, one test at a time.
+[[test]]
+name = "macos"
 test = false

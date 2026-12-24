@@ -98,20 +98,20 @@ pub(crate) trait Platform {
 /// ([`Handler`]).
 pub(crate) trait Turn {
     #[cfg_attr(
-        not(windows),
+        target_os = "linux",
         allow(
             dead_code,
-            reason = "only Win32's modal loop turns the host from within the layer's wait"
+            reason = "Win32's modal loop and AppKit's run alone turn the host from within a wait"
         )
     )]
     fn turn(&mut self, platform: &mut dyn Platform, happened: Happened) -> Control;
 
     /// [`Handler::session_ends`].
     #[cfg_attr(
-        not(windows),
+        target_os = "linux",
         allow(
             dead_code,
-            reason = "only Windows ends the process as its session ends"
+            reason = "Windows and macOS alone end the process as their session ends"
         )
     )]
     fn session_ends(&mut self) -> i32;

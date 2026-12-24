@@ -45,6 +45,49 @@ xkbcommon-dl.workspace = true
 # (ADR-0270, ADR-0311, ADR-0313).
 x11rb.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The host's clock, which counts sleep, against the one of AppKit's events, which does not
+# (ADR-0342).
+libc.workspace = true
+# AppKit spoken by the layer itself: its classes of a view and of the application's delegate, its
+# window and events, the reason of a quit, the main thread's run loop with its sources, observer
+# and timer, the display's link, and the view's Metal layer (ADR-0342).
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+    "NSApplication",
+    "NSEvent",
+    "NSGraphics",
+    "NSGraphicsContext",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSTrackingArea",
+    "NSView",
+    "NSWindow",
+    "NSWindowRestoration",
+    "bitflags",
+    "objc2-core-foundation",
+    "objc2-quartz-core",
+] }
+objc2-core-foundation = { workspace = true, features = ["CFDate", "CFRunLoop", "CFString"] }
+objc2-foundation = { workspace = true, features = [
+    "NSAppleEventDescriptor",
+    "NSAppleEventManager",
+    "NSDate",
+    "NSDictionary",
+    "NSGeometry",
+    "NSNotification",
+    "NSObjCRuntime",
+    "NSRunLoop",
+    "NSString",
+    "objc2-core-foundation",
+] }
+objc2-quartz-core = { workspace = true, features = [
+    "CADisplayLink",
+    "CALayer",
+    "CAMetalLayer",
+    "objc2-core-foundation",
+] }
+
 [target.'cfg(windows)'.dependencies]
 # Win32 spoken by the layer itself: its window, messages and threads' waits, each display's scale,
 # the mouse, touch and the pen through pointer messages, the keyboard and its layouts, DWM's period,

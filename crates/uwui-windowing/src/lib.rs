@@ -43,27 +43,26 @@
 // A public enumeration may gain cases without breaking its host (ADR-0282).
 #![warn(clippy::exhaustive_enums)]
 
-// The core, which Linux's layers and Windows' drive: elsewhere it is compiled and tested, and used
-// by no layer.
+// The core, which every layer drives, but for the anchor of the events' times and a touch screen's
+// fingers, which macOS has no use for: compiled and tested there, used by no layer.
 #[cfg_attr(
-    not(any(target_os = "linux", windows)),
-    allow(dead_code, reason = "no windowing layer drives the core here yet")
+    target_os = "macos",
+    allow(dead_code, reason = "AppKit's times need no anchor")
 )]
 mod anchor;
+// The mouse of macOS' layer, a translation that knows AppKit by its numbers: compiled and tested on
+// every platform, used by macOS' layer alone.
 #[cfg_attr(
-    not(any(target_os = "linux", windows)),
-    allow(dead_code, reason = "no windowing layer drives the core here yet")
+    not(target_os = "macos"),
+    allow(dead_code, reason = "macOS' layer alone gives AppKit's events")
+)]
+mod appkit_pointer;
+#[cfg_attr(
+    target_os = "macos",
+    allow(dead_code, reason = "no Mac has a touch screen")
 )]
 mod fingers;
-#[cfg_attr(
-    not(any(target_os = "linux", windows)),
-    allow(dead_code, reason = "no windowing layer drives the core here yet")
-)]
 mod running;
-#[cfg_attr(
-    not(any(target_os = "linux", windows)),
-    allow(dead_code, reason = "no windowing layer drives the core here yet")
-)]
 mod wake;
 // Whether other windows cover a window on Windows, by their rectangles: compiled and tested on
 // every platform, used by Windows' layer alone.
@@ -83,8 +82,9 @@ mod win32_cover;
 )]
 mod win32_keys;
 
-#[cfg(any(target_os = "linux", windows))]
 mod clock;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(target_os = "linux")]
 mod wait;
 #[cfg(target_os = "linux")]
@@ -110,8 +110,8 @@ use uwui_time::{EventTime, Instant};
 /// which `space` gives, as a dead key before it changes it; Enter's, Tab's, Backspace's and
 /// Escape's control characters; none for the others.
 #[cfg_attr(
-    not(any(target_os = "linux", windows)),
-    allow(dead_code, reason = "no windowing layer gives keys here yet")
+    target_os = "macos",
+    allow(dead_code, reason = "macOS' layer gives no key before M6d.7d3")
 )]
 fn named_text(named: NamedKey, space: impl FnOnce() -> Option<String>) -> Option<String> {
     match named {
@@ -221,12 +221,8 @@ pub struct Configured {
 }
 
 impl Configured {
-    /// The size and the state of fullscreen of a window whose bar the platform draws, X11's and
-    /// Windows': the platform tells nothing else that the host's bar would read.
-    #[cfg_attr(
-        not(any(target_os = "linux", windows)),
-        allow(dead_code, reason = "the layers of X11 and Windows make it")
-    )]
+    /// The size and the state of fullscreen of a window whose bar the platform draws, X11's,
+    /// Windows' and macOS': the platform tells nothing else that the host's bar would read.
     pub(crate) fn drawn_by_platform(size: [u32; 2], fullscreen: bool) -> Self {
         Self {
             size,
@@ -729,10 +725,6 @@ impl Layer<'_> {
 pub struct Error(String);
 
 impl Error {
-    #[cfg_attr(
-        not(any(target_os = "linux", windows)),
-        allow(dead_code, reason = "no windowing layer fails here yet")
-    )]
     fn new(what: &str, cause: impl fmt::Display) -> Self {
         Self(format!("{what}: {cause}"))
     }
@@ -801,12 +793,8 @@ pub fn run<H: Handler>(opening: Opening, handler: H) -> (H, Result<(), Error>) {
     {
         running::run(windows::Platform::open(opening), handler)
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(target_os = "macos")]
     {
-        drop(opening);
-        (
-            handler,
-            Err(Error("no windowing layer for this system yet".to_owned())),
-        )
+        running::run(macos::Platform::open(opening), handler)
     }
 }
