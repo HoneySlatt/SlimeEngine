@@ -3685,8 +3685,8 @@ before what is left of H1.
     and a run ends without waiting for the GPU.
   - Checked by `slime-app`'s test `gpu_behind`, on CI's Windows runner, which fails without them;
     a fast GPU loses no frame ([`measurements.md`](measurements.md#f1-images-that-never-queue-up)).
-  - Left for later ([`debt.md`](debt.md)): the same bound in uwui's desktop host, and a modest
-    graphics card, which none of the machines at hand has.
+  - Left for later ([`debt.md`](debt.md)): the same bound in uwui's desktop host, the
+    three rare waits left, and a modest graphics card on Windows.
 
 ### H1 — Windows' checks by hand, made on hosted machines
 
@@ -3718,7 +3718,7 @@ check no longer waits for the owner nor for a virtual machine.
   program; Microsoft's input method; Play's toolbar following the dev overlay, a frame stepped;
   attaching; `wait_for_elements`; the focus left mid-drag; a lost surface; a covered game; the
   cards' own lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, but what the owner keeps. [F1](#f1--images-that-never-queue-up)
-  took away their waits of 5 to 39 s a step; what must hold from then on becomes a test in CI.
+  bounds their waits, 5 to 39 s a step before it, to three images' time; what must hold from then on becomes a test in CI.
 - **The owner's.** What [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner) lists for a Windows PC.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility

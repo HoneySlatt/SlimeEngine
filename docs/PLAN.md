@@ -187,4 +187,4 @@ keeps what they cannot tell.
 
 ## Known debt
 
-The open known debt, 259 items, is in [`debt.md`](debt.md).
+The open known debt, 261 items, is in [`debt.md`](debt.md).

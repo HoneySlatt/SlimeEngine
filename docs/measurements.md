@@ -5957,8 +5957,9 @@ hosted machine's times say how far the images were behind, not how fast the engi
 ### The images that waited, on WARP
 
 GitHub's hosted `windows-2025`, Direct3D 12 on WARP, on 2026-12-24, before F1 (`bd2f3c1a`, with a
-count of the images presented that the GPU had not finished): each example ran for some seconds,
-was minimized for a quarter of a minute, the GPU drawing on what waited, then was closed.
+count of the images presented that the GPU had not finished): each example ran for ten
+seconds, was minimized for twelve, the GPU drawing on what waited, was shown again for five, its
+images queueing up again, then was closed.
 
 | Example | Present mode | An image took, median | Waits of 1 s in wgpu | Images unfinished, at most | Closed after |
 |---|---|---|---|---|---|
@@ -6003,3 +6004,10 @@ with each other alone, their runs taken in turn.
 |---|---|---|---|
 | 4 ms | as many as it can | 225 to 244 frames a second | 223 to 243 |
 | 2 ms | 240 frames a second | 240.3 | 239.9 to 240.1 |
+
+### A modest GPU
+
+The graphics inside the same Ryzen 7 7800X3D (RADV, `RAPHAEL_MENDOCINO`), which no display uses, a
+window in a headless Yuna drawn there too, Vulkan, a debug build, on 2026-12-24, **disturbed** as
+above. Images of 0.19 s: 33 came in 6 s with the bound, 35 without. Images of 0.75 s: the run ended
+1.06 s after its stop was asked, and the process at once.

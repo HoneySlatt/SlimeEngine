@@ -1,6 +1,7 @@
 # 0344. Images that never queue up: two at most for the GPU to finish, the wait in the loop
 
-- Status: Accepted
+- Status: Accepted; supersedes in part [0187](0187-a-hidden-window-at-rest.md) (what a frame asked
+  from outside draws while the GPU is behind)
 - Date: 2026-12-24
 
 ## Context
@@ -20,8 +21,8 @@ image had waited, on 2026-12-24:
   it takes the wait's end for a success. Each image acquired so is one more in the queue: it grew
   by one at each wait of a second, and at no other time.
 - **Only images that take the GPU more than a second meet it.** `widgets` in a small window, 0.5 to
-  0.7 s an image, never had more than two waiting; at 1920 × 1080, 1.3 s an image, it had 15 after
-  ten seconds, and took 19 s to close. Mailbox and Fifo did the same. uwui's desktop host asks the
+  0.7 s an image, never had more than two waiting; at 1920 × 1080, 1.3 s an image, they came to
+  15, and it took 19 s to close. Mailbox and Fifo did the same. uwui's desktop host asks the
   same of wgpu, and its example's images took 0.2 s.
 - **Each frame acquires one image**, and submits twice: the engine submits nothing besides.
 - **Vulkan holds.** There wgpu answers that no image came in time, and the frame is not drawn.
@@ -61,8 +62,8 @@ GPU busy meanwhile. The frame then starts with the latest input. Every frame wai
 something outside the loop asks for while the window is hidden included. At rest, nothing asks.
 
 **While the person resizes a window on Windows**, the system runs a loop of its own, where only a
-redraw runs a frame (`slime_platform::EventHandler`): a redraw that finds no room waits 1 ms and asks
-for another, so that the window's last size is drawn.
+redraw runs a frame (`slime_platform::EventHandler`): a redraw that finds no room waits as long as
+the loop would, 16 ms at most, and asks for another, so that the window's last size is drawn.
 
 **What waits for a frame gets one, undrawn.** While there is no room, a wake of the run's `Waker`,
 which a thread and the development channel give, or a request of the channel's that waits for more
@@ -77,9 +78,13 @@ once the GPU has finished them all, so that wgpu has nothing left to wait for.
 (`Surface::close`). Past it, the surface and the device are never dropped, and the system takes them
 back as the process ends, just after.
 
+**An image is counted until wgpu forgets it**, not only until wgpu tells that it is finished: when
+the graphics API refuses to configure the surface, wgpu 30 drops what would have told
+(`wgpu-core`'s `Device::configure_surface`). An image counted for ever would leave no room again.
+
 **Checked in CI.** `slime-app`'s test `gpu_behind` runs on the Windows runner, its images calibrated
-to take more than a second: an input shows, and a minimized window's GPU rests, within four images'
-time; the pointer's moves are heard within half a second, the window resized meanwhile; and with
+to take more than a second: an input shows, and a minimized window's GPU rests and stays so, within
+four images' time; the pointer's moves are heard within half a second, the window resized meanwhile; and with
 images of 4 s, the process of a run that a thread asks to stop ends within 2.5 s. It fails without
 these decisions.
 
@@ -106,8 +111,11 @@ these decisions.
 - While the GPU is behind, the loop wakes up to a thousand times a second, less as it waits longer.
 - The simulation runs with the frames: on such a GPU, it slows down once frames are further apart
   than `AppConfig::max_frame_delta`, as before.
-- A program that goes on after such a run keeps in memory what the GPU held; the engine's programs end
-  with their run.
+- The main thread still waits for the GPU, for the two images at most, in three rare places: a run
+  that ends with a device given up while it works, a surface made again after its loss, and a device
+  replaced ([`debt.md`](../debt.md)).
+- A program that goes on after such a run keeps in memory what the GPU held, and on Linux its window
+  stays on the screen; the engine's programs end with their run.
 - While the GPU is far behind and a tool or a thread wakes the run, the simulation advances in frames
   that nobody sees, ten a second at most.
 - uwui's desktop host keeps wgpu's limit alone, and its images would queue up past a second each
