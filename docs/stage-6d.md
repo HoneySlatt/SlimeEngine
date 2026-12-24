@@ -241,7 +241,8 @@ in git.
   [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout), cut in two on 2026-12-14
   ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)): done,
   [M6d.7e2c1](#m6d7e2c1--windows-frame-around-uwuis-bar), on 2026-12-14; then
-  [M6d.7e2c2](#m6d7e2c2--windows-buttons-and-snap-layouts), done on 2026-12-24; next, M6d.7c3b.
+  [M6d.7e2c2](#m6d7e2c2--windows-buttons-and-snap-layouts), then M6d.7c3b, done on 2026-12-24, and
+  with it M6d.7c and M6d.7e whole; what is left of M6d.7 is M6d.7d, on track C.
 - In progress on track C: [M6d.7d](#m6d7d--macos), macOS, cut in four on 2026-12-24
   ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)): done,
   [M6d.7d1](#m6d7d1--uwui-tested-on-macos-its-channel-there), that day; then
@@ -3102,8 +3103,26 @@ hosted machines, the owner's choice of 2026-12-24, not in a virtual machine of t
 - **Done when.** CI on Windows tells whether WARP gives the statistics, and tests their reading
   where it does; CI is green.
 - **Measured.** On a GPU: input to shown and frames missed, drawn on the signal and just in time.
-- **Open, for the owner at its start.** Where this is measured: the hosted machines have no GPU, and
-  draw through WARP, on the processor.
+- **Decided** at its start ([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)), the owner's choices of 2026-12-24: the
+  swap chain borrowed from wgpu, no dependency added; the measure on a GPU made later, in a virtual
+  machine that the owner gives the graphics card and starts alone, and until then frames on the
+  signal, just in time only where `UWUI_JUST_IN_TIME` asks it.
+- **Result.** Done on 2026-12-24 ([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)):
+  - Tried first on hosted machines: `windows-2025`, CI's, tells which present showed and no time;
+    `windows-2022` tells all. CI reads the times there, in a job of its own, `windows (times)`.
+  - `uwui-desktop`: DXGI's statistics tied to each image and turned into the time it showed
+    (`statistics`), read at each signal and as a frame starts, for the trace, and for the pacing
+    where it is asked; a miss judged by the refresh that showed the image, against what the images
+    ready early take (`pacing`); on every platform, presentations that stop forgotten after eight
+    images.
+  - Tested: the arithmetic and the pacing on a model of Windows' display, on every platform; on
+    `windows-2022`, the times of a real window, across a surface made again, on the signal and with
+    frames just in time asked. Each rule taken out fails a test, on the model or on the machine.
+  - Measured: nothing on a GPU. `scripts/windows-host-times.ps1` makes the measure, by hand
+    ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)); CI's times are in
+    [`measurements.md`](measurements.md#m6d7c3b-the-images-times-on-windows).
+  - Left for later ([`debt.md`](debt.md)): the gain on a graphics card and the default that it
+    decides; a frame just in time, which no Windows machine has shown yet.
 
 ### M6d.7c4 — A window covered by others on Windows
 
