@@ -12,9 +12,10 @@ use slime_world::{
     SceneLibrary, SetAside, World, WorldError,
 };
 
-use crate::history::{Held, History, Step};
+use crate::history::{Held, History, HistoryStep, Step};
 use crate::journal::{self, Entry, Journal};
 use crate::level::{self, Level};
+use crate::signature::Signature;
 
 /// The editor's core, without its interface: a level, a scene file opened into a world, changed
 /// through [`Command`]s grouped into steps, each done whole or not at all, undone and done again,
@@ -105,7 +106,7 @@ impl Editor {
     /// The version of the journal's format that this editor writes, and the last that it reads
     /// ([`Editor::keep_journal`]): a journal of a later version is refused
     /// ([`EditError::LaterJournal`]).
-    pub const JOURNAL_VERSION: u64 = 1;
+    pub const JOURNAL_VERSION: u64 = 2;
 
     /// Opens the level of the scene file `file` into `world`, its scene spawned under `key`, as the
     /// game that plays it spawns it, so that the identities that the editor gives are the game's.
@@ -223,7 +224,7 @@ impl Editor {
     /// any step, as the editor opened it or last wrote it; each entry is handed to the system as it
     /// is made, so that a crash of the editor loses none.
     ///
-    /// A journal is text: its first line names its format's version, `# journal 1`
+    /// A journal is text: its first line names its format's version, `# journal 2`
     /// ([`Editor::JOURNAL_VERSION`]); then entries, each a line that names it, then a document of
     /// the engine's notation, empty for some. The engine's writer writes no comment, so that each
     /// line that starts with `#` starts an entry. The version is a whole number from 1, alone on
@@ -234,16 +235,29 @@ impl Editor {
     ///
     /// - `# level`, the first entry: the level's `key`, its `file`, by its whole path, and the
     ///   `text` of the file;
-    /// - `# do`: a step, its `label`, and the `selection` after it, if it chose one; then each of
-    ///   its commands, a line `# command` and the command's text ([`Command::write`]);
-    /// - `# undo` and `# redo`: the last step done undone, and the last step undone done again;
+    /// - `# do`: a step, its `label`, its *signature*, and the `selection` after it, if it chose
+    ///   one; then each of its commands, a line `# command` and the command's text
+    ///   ([`Command::write`]);
+    /// - `# undo` and `# redo`: the last step done undone, and the last step undone done again,
+    ///   each with its signature;
     /// - `# select`: a `selection` made apart from a step ([`Editor::select`]);
     /// - `# written`: the level written back to its file ([`Editor::write`]).
+    ///
+    /// A signature ([`Signature`]) is who made the step, undid it or did it again, and when: `at`,
+    /// in milliseconds since 1970-01-01, UTC, unless it is not known; for an agent, `session`, the
+    /// number of its session in the run of the editor that wrote the entry, `agent` and
+    /// `agent_version`, `client` and `client_version`, as they name themselves, and `executable`,
+    /// where the system names it; then `author`, `"person"`, `"agent"` or `"unknown"`. The author
+    /// is last, so that a signature that a crash cut, a number shortened, holds none: it is then
+    /// read as unknown whole. Version 1 had no signature: its entries, read, are of unknown
+    /// authors, and stay so in the journal that recovers it; a step that holds any key of a
+    /// signature is refused there, as that version wrote none.
     ///
     /// # Errors
     ///
     /// [`EditError::Journal`] if the editor made a step since it opened the level, which a journal
-    /// that starts from the level could not undo, or if the file cannot be written.
+    /// that starts from the level could not undo; [`EditError::JournalFile`] if the file cannot be
+    /// written.
     pub fn keep_journal(&mut self, world: &World, file: HeldFile) -> Result<(), EditError> {
         if !self.history.is_empty() {
             return Err(EditError::Journal(
@@ -255,9 +269,9 @@ impl Editor {
         Ok(())
     }
 
-    /// Applies `commands` to `world` as one step named `label`, and selects `selection` after it,
-    /// if it is given: the step is done whole, or not at all ([`Editor`]). A new step forgets the
-    /// steps undone.
+    /// Applies `commands` to `world` as one step named `label`, made as `by` says, and selects
+    /// `selection` after it, if it is given: the step is done whole, or not at all ([`Editor`]). A
+    /// new step forgets the steps undone.
     ///
     /// # Errors
     ///
@@ -276,12 +290,15 @@ impl Editor {
     pub fn apply(
         &mut self,
         world: &mut World,
+        by: Signature,
         label: &str,
         commands: Vec<Command>,
         selection: Option<Vec<PersistentId>>,
     ) -> Result<(), EditError> {
         let mut commands = commands.into_iter();
-        self.make(world, label, selection, |_, _, _| commands.next().map(Ok))
+        self.make(world, by, label, selection, |_, _, _| {
+            commands.next().map(Ok)
+        })
     }
 
     /// Applies the commands that `texts` write ([`Command::write`]) as [`Editor::apply`] does, each
@@ -299,11 +316,12 @@ impl Editor {
     pub fn apply_text(
         &mut self,
         world: &mut World,
+        by: Signature,
         label: &str,
         texts: &[&str],
         selection: Option<Vec<PersistentId>>,
     ) -> Result<(), EditError> {
-        self.make(world, label, selection, |world, scenes, index| {
+        self.make(world, by, label, selection, |world, scenes, index| {
             let text = texts.get(index)?;
             Some(Command::read(text, world, scenes).map_err(|error| text_error(index, error)))
         })
@@ -315,7 +333,7 @@ impl Editor {
     /// a line `# do` that names the step `Copy` and selects `roots`, each command after a line
     /// `# command` (`docs/adr/0162-creating-copying-and-arranging.md`). Its first line names the
     /// journal's version, as a journal's does, so that an editor of another version tells a copy
-    /// it cannot read. [`Editor::paste`] reads it.
+    /// it cannot read. It names no author: a paste is who pastes'. [`Editor::paste`] reads it.
     ///
     /// # Errors
     ///
@@ -349,14 +367,14 @@ impl Editor {
                     .map_err(|error| text_error(index, error))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(journal::version_line() + &journal::step(world, "Copy", Some(roots), &texts)?)
+        Ok(journal::version_line() + &journal::step(world, None, "Copy", Some(roots), &texts)?)
     }
 
-    /// Pastes `text`, as [`Editor::copy`] writes it, as one step labelled `label`: each entity that
-    /// its commands create is created under a new identity of the level, through a [`Renaming`],
-    /// so that the references inside the copy point at the copy, a parent that the level does not
-    /// hold is the level's root, and what the copy selected is selected, renamed. Gives what is
-    /// selected after it.
+    /// Pastes `text`, as [`Editor::copy`] writes it, as one step labelled `label`, made as `by`
+    /// says: each entity that its commands create is created under a new identity of the level,
+    /// through a [`Renaming`], so that the references inside the copy point at the copy, a parent
+    /// that the level does not hold is the level's root, and what the copy selected is selected,
+    /// renamed. Gives what is selected after it.
     ///
     /// # Errors
     ///
@@ -371,6 +389,7 @@ impl Editor {
     pub fn paste(
         &mut self,
         world: &mut World,
+        by: Signature,
         label: &str,
         text: &str,
     ) -> Result<Vec<PersistentId>, EditError> {
@@ -399,6 +418,7 @@ impl Editor {
             .collect();
         self.make(
             world,
+            by,
             label,
             Some(selection.clone()),
             |world, scenes, index| {
@@ -455,9 +475,9 @@ impl Editor {
         self.gesture.is_some()
     }
 
-    /// Ends the gesture under way: what it applied last becomes one step labelled `label`, made as
-    /// [`Editor::apply`] makes it, journaled, what is selected kept. A gesture that applied nothing
-    /// makes no step; without a gesture, nothing is done.
+    /// Ends the gesture under way: what it applied last becomes one step labelled `label`, made by
+    /// `by` as [`Editor::apply`] makes it, journaled, what is selected kept. A gesture that applied
+    /// nothing makes no step; without a gesture, nothing is done.
     ///
     /// # Errors
     ///
@@ -467,7 +487,12 @@ impl Editor {
     /// # Panics
     ///
     /// As [`Editor::gesture`].
-    pub fn end_gesture(&mut self, world: &mut World, label: &str) -> Result<(), EditError> {
+    pub fn end_gesture(
+        &mut self,
+        world: &mut World,
+        by: Signature,
+        label: &str,
+    ) -> Result<(), EditError> {
         if self.gesture.is_none() {
             return Ok(());
         }
@@ -475,7 +500,7 @@ impl Editor {
         if commands.is_empty() {
             return Ok(());
         }
-        self.apply(world, label, commands, None)
+        self.apply(world, by, label, commands, None)
     }
 
     /// Cancels the gesture under way, as Escape does: what it applied is undone, and no step made.
@@ -539,11 +564,12 @@ impl Editor {
         Ok(())
     }
 
-    /// Makes a step of the commands that `next` gives, one at a time, by their indices, until it
-    /// gives none.
+    /// Makes a step, signed `by`, of the commands that `next` gives, one at a time, by their
+    /// indices, until it gives none.
     fn make(
         &mut self,
         world: &mut World,
+        by: Signature,
         label: &str,
         selection: Option<Vec<PersistentId>>,
         mut next: impl FnMut(&World, &mut SceneLibrary, usize) -> Option<Next>,
@@ -604,9 +630,12 @@ impl Editor {
         if let Some(selection) = &selection {
             self.selection.clone_from(selection);
         }
+        let signature = self.journal.is_some().then(|| by.clone());
         self.history.push_done(
             Step {
                 label: label.to_owned(),
+                made: by,
+                moved: None,
                 commands: undo,
                 before: before.clone(),
                 after: self.selection.clone(),
@@ -615,7 +644,13 @@ impl Editor {
         );
         self.written.made();
         self.journal(world, &before, || {
-            journal::step(world, label, selection.as_deref(), &texts)
+            journal::step(
+                world,
+                signature.as_ref(),
+                label,
+                selection.as_deref(),
+                &texts,
+            )
         })
     }
 
@@ -656,8 +691,8 @@ impl Editor {
         Ok(())
     }
 
-    /// Undoes the last step done, and selects what was selected before it; `false` if no step
-    /// is done.
+    /// Undoes the last step done, as `by` says, and selects what was selected before it; `false` if
+    /// no step is done. The step keeps who made it, and `by` as who undid it.
     ///
     /// # Errors
     ///
@@ -670,13 +705,15 @@ impl Editor {
     ///
     /// If a command's inverse no longer applies to put the world back after a refusal, which only
     /// a world changed apart from the editor brings.
-    pub fn undo(&mut self, world: &mut World) -> Result<bool, EditError> {
+    pub fn undo(&mut self, world: &mut World, by: Signature) -> Result<bool, EditError> {
         self.no_gesture()?;
         let Some(step) = self.history.pop_done() else {
             return Ok(false);
         };
         let Step {
             label,
+            made,
+            moved,
             commands,
             before,
             after,
@@ -688,12 +725,14 @@ impl Editor {
                 let current = std::mem::replace(&mut self.selection, before.clone());
                 self.history.push_undone(Step {
                     label,
+                    made,
+                    moved: Some(by.clone()),
                     commands: redo,
                     before,
                     after,
                 });
                 self.written.position -= 1;
-                self.journal(world, &current, || Ok("# undo\n".to_owned()))?;
+                self.journal(world, &current, || journal::moved(world, "undo", &by))?;
                 Ok(true)
             }
             Err(failed) => {
@@ -701,6 +740,8 @@ impl Editor {
                 self.history.push_done(
                     Step {
                         label,
+                        made,
+                        moved,
                         commands,
                         before,
                         after,
@@ -712,8 +753,8 @@ impl Editor {
         }
     }
 
-    /// Does again the last step undone, and selects what was selected after it; `false` if no
-    /// step is undone.
+    /// Does again the last step undone, as `by` says, and selects what was selected after it;
+    /// `false` if no step is undone. The step keeps who made it, and `by` as who did it again.
     ///
     /// # Errors
     ///
@@ -722,13 +763,15 @@ impl Editor {
     /// # Panics
     ///
     /// As [`Editor::undo`].
-    pub fn redo(&mut self, world: &mut World) -> Result<bool, EditError> {
+    pub fn redo(&mut self, world: &mut World, by: Signature) -> Result<bool, EditError> {
         self.no_gesture()?;
         let Some(step) = self.history.pop_undone() else {
             return Ok(false);
         };
         let Step {
             label,
+            made,
+            moved,
             commands,
             before,
             after,
@@ -741,6 +784,8 @@ impl Editor {
                 self.history.push_done(
                     Step {
                         label,
+                        made,
+                        moved: Some(by.clone()),
                         commands: undo,
                         before,
                         after,
@@ -748,13 +793,15 @@ impl Editor {
                     false,
                 );
                 self.written.position += 1;
-                self.journal(world, &current, || Ok("# redo\n".to_owned()))?;
+                self.journal(world, &current, || journal::moved(world, "redo", &by))?;
                 Ok(true)
             }
             Err(failed) => {
                 let (commands, error) = *failed;
                 self.history.push_undone(Step {
                     label,
+                    made,
+                    moved,
                     commands,
                     before,
                     after,
@@ -881,13 +928,15 @@ impl Editor {
         self.recovered
     }
 
-    /// The labels of the steps done, the oldest first: what [`Editor::undo`] undoes, from the last.
-    pub fn done(&self) -> impl ExactSizeIterator<Item = &str> {
+    /// The steps done, the oldest first, each with who made it: what [`Editor::undo`] undoes, from
+    /// the last.
+    pub fn done(&self) -> impl ExactSizeIterator<Item = HistoryStep<'_>> {
         self.history.done()
     }
 
-    /// The labels of the steps undone, the next that [`Editor::redo`] does again first.
-    pub fn undone(&self) -> impl ExactSizeIterator<Item = &str> {
+    /// The steps undone, the next that [`Editor::redo`] does again first, each with who made it and
+    /// who undid it.
+    pub fn undone(&self) -> impl ExactSizeIterator<Item = HistoryStep<'_>> {
         self.history.undone()
     }
 
@@ -936,11 +985,17 @@ impl Editor {
     /// two left it so. The level is taken as written, and the entry is added to the journal that
     /// the editor goes on with, written whole with it.
     ///
+    /// Each step keeps the signature that its entry gives, of an unknown author in a journal of
+    /// version 1. The journal that the editor goes on with is of this editor's version: one of
+    /// version 1 is written there whole under its new version's line, its entries as they were, or
+    /// left as it was when that cannot be done.
+    ///
     /// # Errors
     ///
     /// [`EditError::LaterJournal`] if `journal` is of a later version than this editor reads;
     /// [`EditError::Journal`] if `journal` is not a journal, does not start with the level's entry,
-    /// or is the journal of another key or of another file, or if `keep` cannot be written;
+    /// or is the journal of another key or of another file; [`EditError::JournalFile`] if `keep`
+    /// cannot be written, every entry played;
     /// [`EditError::Changed`] if the level's file is neither the text that the journal last wrote,
     /// or opened if it wrote none, nor what writing the level played again gives: the file changed
     /// apart from the editor; [`EditError::Replay`] for an entry that cannot be played, a step
@@ -1014,7 +1069,7 @@ impl Editor {
         if let Some(keep) = keep {
             // Written whole: the journal, ended by a line's end that a crash of the system may
             // have cut, then the mark lost, so that what follows starts on a line of its own.
-            let mut kept = journal.to_owned();
+            let mut kept = journal::of_this_version(journal)?;
             if !kept.is_empty() && !kept.ends_with('\n') {
                 kept.push('\n');
             }
@@ -1040,11 +1095,12 @@ impl Editor {
             )),
             Entry::Do {
                 label,
+                by,
                 selection,
                 commands,
-            } => self.apply_text(world, &label, &commands, selection),
-            Entry::Undo => held(self.undo(world)?, "undoes"),
-            Entry::Redo => held(self.redo(world)?, "does again"),
+            } => self.apply_text(world, by, &label, &commands, selection),
+            Entry::Undo(by) => held(self.undo(world, by)?, "undoes"),
+            Entry::Redo(by) => held(self.redo(world, by)?, "does again"),
             Entry::Select(selection) => {
                 self.select(selection);
                 Ok(())
@@ -1192,9 +1248,19 @@ pub enum EditError {
         /// The command's index in the step, from 0.
         index: usize,
     },
-    /// The journal cannot be written, or read as a journal of the level.
+    /// The journal cannot be read as a journal of the level, or a step cannot be added to it.
     #[error("the journal: {0}")]
     Journal(String),
+    /// The file that would keep the journal cannot be written as the journal starts or goes on:
+    /// nothing that it held is lost.
+    #[error("the journal {} cannot be written: {error}", path.display())]
+    JournalFile {
+        /// The journal's file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        error: io::Error,
+    },
     /// The journal is of a later version of its format than [`Editor::JOURNAL_VERSION`], the last
     /// that this editor reads: a later editor wrote it, and this one reads nothing more of it.
     #[error(

@@ -8,7 +8,7 @@
 //! `docs/adr/0159-picking-and-the-selection.md`); and the history panel
 //! (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -17,6 +17,7 @@ use slime_app::{
     AppConfig, AppError, Context, Host, InterfaceImage, InterfaceRenderer, PickAnswer,
     Presentation, Reflected, ShownView,
 };
+use slime_channel::Author;
 use slime_color::LinearColor;
 use slime_devui::WorldPanel;
 use slime_gfx::{Gpu, Image, RenderPassDescriptor, RenderTarget, TextureFormat};
@@ -25,10 +26,10 @@ use slime_render::glam::{DVec3, Vec2};
 use slime_render::{DebugMode, Pick, RenderError, Renderer};
 use slime_world::{Entity, Tick, World};
 use uwui::Rect;
-use uwui::action::{Action, ActionKind, FieldValue, SurfaceInput};
+use uwui::action::{Action, ActionKind, FieldValue, Origin, SurfaceInput};
 use uwui::display::{BoxPrimitive, DisplayList, ImageKey};
 use uwui::dock::{Dock, Target};
-use uwui::host::{TargetId, TargetSize};
+use uwui::host::{ReadId, TargetId, TargetSize};
 use uwui::look::{self, Colors, Density};
 use uwui::preferences::Preferences;
 use uwui::shortcuts::Shortcuts;
@@ -47,7 +48,7 @@ use crate::panels::{self, FLOAT, LayoutFile, PANELS, panel_move, title};
 use crate::picking::{self, Wanted};
 use crate::program::Program;
 use crate::session::Session;
-use crate::shared::{BuildMark, Notice, Playing, Request, Shared};
+use crate::shared::{Asked, BuildMark, Notice, Playing, Request, Shared, ShownStep};
 use crate::speeds;
 use crate::viewport::{self, Framing, Level, Marks, Viewport};
 
@@ -282,6 +283,10 @@ pub(crate) struct Model {
     agents_wanted: Option<bool>,
     /// How many copies the core made when the window last put one on the system's clipboard.
     copies: u64,
+    /// The reads of the system's clipboard that pastes wait for, each with who asked the paste, in
+    /// their order: a read answered lets those before it go, and uwui answers each of those that it
+    /// drops, so that none stays (`Ui::read_clipboard`).
+    pastes: VecDeque<(ReadId, Option<Author>)>,
     /// The history panel's box of rows, while it shows, and its rows, each with the count of steps
     /// done that it goes to (`edit.go_to_step`).
     history_slot: Option<ElementId>,
@@ -371,6 +376,7 @@ impl Model {
             agents_listening: false,
             agents_wanted: None,
             copies: 0,
+            pastes: VecDeque::new(),
             history_slot: None,
             hierarchy: Hierarchy::default(),
             hierarchy_slot: None,
@@ -441,23 +447,62 @@ impl Model {
 
     /// Turns what the user did since the last frame into the core's requests: the world panel's
     /// changes and selection, the menus' items, the shortcuts', the palette's and the
-    /// notifications' operations. Gives whether it took an action or made a request, which the
-    /// next frame shows or answers.
-    pub(crate) fn act(&mut self, world: &World) -> bool {
+    /// notifications' operations, each request with its author, whom `author` gives of the origin of
+    /// the action that made it ([`Context::author`]). Gives whether it took an action or made a
+    /// request, which the next frame shows or answers.
+    pub(crate) fn act(&mut self, world: &World, author: impl Fn(Origin) -> Option<Author>) -> bool {
         let mut actions = self.ui.take_actions();
         let took = !actions.is_empty();
         let selected = self.selected_entities(world);
         self.dock.act(&mut actions);
-        let mut requests =
-            self.hierarchy
-                .act(&mut self.ui, &mut actions, world, &selected, Instant::now());
+        let mut requests: Vec<Asked> = self
+            .hierarchy
+            .act(&mut self.ui, &mut actions, world, &selected, Instant::now())
+            .into_iter()
+            .map(|(origin, request)| Asked {
+                request,
+                by: author(origin),
+            })
+            .collect();
+        // What each did in its turn: the person and the agents may act in one frame. Once at least,
+        // for the panel's selection that the core does not have yet, which no action holds.
+        let mut left = actions.into_iter().peekable();
+        loop {
+            let origin = left.peek().map_or(Origin::Person, |first| first.origin);
+            let run = std::iter::from_fn(|| left.next_if(|next| next.origin == origin)).collect();
+            let by = author(origin);
+            for (request, paste) in self.requests_of(run, world) {
+                let by = match paste {
+                    Some(read) => self.paster(read),
+                    None => by.clone(),
+                };
+                requests.push(Asked { request, by });
+            }
+            if left.peek().is_none() {
+                break;
+            }
+        }
+        let made = !requests.is_empty();
+        self.shared.borrow_mut().requests.extend(requests);
+        took || made
+    }
+
+    /// The requests that `actions` make, those of one origin, after the panels that take their own;
+    /// a paste's with the read of the clipboard that it answers.
+    fn requests_of(
+        &mut self,
+        mut actions: Vec<Action>,
+        world: &World,
+    ) -> Vec<(Request, Option<ReadId>)> {
+        let mut requests = Vec::new();
         for command in self.panel.act(&mut actions) {
             let label = format!("{} {}", command.kind(), command.entity());
-            requests.push(Request::Apply {
+            let request = Request::Apply {
                 label,
                 commands: vec![command],
                 selection: None,
-            });
+            };
+            requests.push((request, None));
         }
         if self.panel.selected() != self.selected {
             self.selected = self.panel.selected();
@@ -466,7 +511,7 @@ impl Model {
                 .and_then(|entity| world.persistent_id(entity))
                 .into_iter()
                 .collect();
-            requests.push(Request::Select(selection));
+            requests.push((Request::Select(selection), None));
         }
         for action in actions {
             if let ActionKind::Surface(input) = action.kind {
@@ -480,7 +525,7 @@ impl Model {
                     }
                     // A handle dragged, or pressed, takes the pointer from the rest.
                     if let Some(request) = self.handle(pane, input, world) {
-                        requests.extend(request);
+                        requests.extend(request.into_iter().map(|request| (request, None)));
                         continue;
                     }
                     let ui = &self.ui;
@@ -492,13 +537,23 @@ impl Model {
                 }
                 continue;
             }
+            let read = match action.kind {
+                ActionKind::ClipboardText { read, .. } => Some(read),
+                _ => None,
+            };
             if let Some(request) = self.request_of(&action) {
-                requests.push(request);
+                requests.push((request, read));
             }
         }
-        let made = !requests.is_empty();
-        self.shared.borrow_mut().requests.extend(requests);
-        took || made
+        requests
+    }
+
+    /// Who asked the paste whose read of the clipboard is `read`, taken: the clipboard's text comes
+    /// back a frame or more later, as no one's act.
+    fn paster(&mut self, read: ReadId) -> Option<Author> {
+        let at = self.pastes.iter().position(|(asked, _)| *asked == read)?;
+        // The host answers the reads in their order: one before it is never answered.
+        self.pastes.drain(..=at).next_back()?.1
     }
 
     /// Selects what `found` holds, the entities that `wanted` found, the window having asked the
@@ -513,7 +568,7 @@ impl Model {
         self.shared
             .borrow_mut()
             .requests
-            .push_back(Request::Select(selection));
+            .push_back(Asked::by_person(Request::Select(selection)));
     }
 
     /// What of `found` may be picked: none that the user hid or locked
@@ -687,7 +742,7 @@ impl Model {
             self.shared
                 .borrow_mut()
                 .requests
-                .push_back(Request::CancelGesture);
+                .push_back(Asked::by_person(Request::CancelGesture));
         }
         dragged
     }
@@ -1166,10 +1221,10 @@ impl Model {
                 self.close_choosing();
                 let mut shared = self.shared.borrow_mut();
                 match file.into_os_string().into_string() {
-                    Ok(path) => shared.requests.push_back(Request::Run {
+                    Ok(path) => shared.requests.push_back(Asked::by_person(Request::Run {
                         name: "file.open".to_owned(),
                         arguments: vec![path],
-                    }),
+                    })),
                     Err(file) => shared.notices.push(Notice {
                         failure: true,
                         text: format!(
@@ -1193,7 +1248,7 @@ impl Model {
     /// logical pixels: the palette, the sheet of shortcuts, the system's dialog to open a level.
     fn run_window_operations(&mut self, size: [f32; 2], world: &World) {
         let operations = std::mem::take(&mut self.shared.borrow_mut().window_operations);
-        for (name, arguments) in operations {
+        for (name, arguments, by) in operations {
             let commands: Vec<PaletteCommand> = OPERATIONS
                 .iter()
                 .filter(|operation| operation.parameters.is_empty())
@@ -1286,6 +1341,10 @@ impl Model {
                     self.dock.show("hierarchy");
                     let selected = self.selected_entities(world);
                     if let Some(requests) = self.hierarchy.run(name, world, &selected) {
+                        let requests = requests.into_iter().map(|request| Asked {
+                            request,
+                            by: by.clone(),
+                        });
                         self.shared.borrow_mut().requests.extend(requests);
                     }
                 }
@@ -1304,7 +1363,8 @@ impl Model {
                 // written first, which the host writes before it reads.
                 "edit.paste" => {
                     self.put_copy();
-                    self.ui.read_clipboard();
+                    let read = self.ui.read_clipboard();
+                    self.pastes.push_back((read, by));
                 }
                 "view.keys_default" => self.choose_keys(false),
                 "view.keys_blender" => self.choose_keys(true),
@@ -1646,6 +1706,8 @@ impl Model {
     /// step kept, then a row for each step done, the oldest first, and for each step undone, the
     /// next to do again first, those dimmed, each going to the count of steps done that it shows;
     /// the row of the steps done marked (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
+    /// The row of a step that an agent made says so at its right, with the agent's name, and that
+    /// of a step whose author is not known says so; the person's say nothing.
     fn build_history(&mut self) {
         let Some(slot) = self.history_slot else {
             return;
@@ -1653,16 +1715,42 @@ impl Model {
         let shared = self.shared.borrow();
         let mut rows = None;
         self.ui.build(slot, shared.history, |steps| {
-            let labels = std::iter::once(("Before the first step kept", false))
-                .chain(shared.done.iter().map(|label| (label.as_str(), false)))
-                .chain(shared.undone.iter().map(|label| (label.as_str(), true)));
+            let shown = std::iter::once((None, false))
+                .chain(shared.done.iter().map(|step| (Some(step), false)))
+                .chain(shared.undone.iter().map(|step| (Some(step), true)));
             let mut built = Vec::new();
-            for (count, (label, undone)) in labels.enumerate() {
-                let mut row = Element::button(label).class("row");
+            for (count, (step, undone)) in shown.enumerate() {
+                let label = step.map_or("Before the first step kept".into(), ShownStep::name);
+                let label = label.as_str();
+                let by = step.and_then(ShownStep::by);
+                let by = by.as_deref();
+                let row = match by {
+                    None => Element::button(label),
+                    // One name for a screen reader, which the two texts show.
+                    Some(by) => Element::button("").named(format!("{label}, by {by}")),
+                };
+                let mut row = row.class("row");
                 if undone {
                     row = row.class("undone");
                 }
-                built.push((steps.add(count, row, |_| {}), count));
+                let row = steps.add(count, row, |row| {
+                    let Some(by) = by else {
+                        return;
+                    };
+                    let text = |text: &str| Element::label(text).role(Role::GenericContainer);
+                    // A row's look dims its own text alone, not those that it holds.
+                    // Never wider than the room that the author leaves.
+                    let mut name = text(label)
+                        .class("row-label")
+                        .style(|s| s.grow(1.0).min_width(Dimension::Pixels(0.0)));
+                    if undone {
+                        name = name.class("muted");
+                    }
+                    row.add("label", name, |_| {});
+                    let author = text(by).class("muted").class("row-end");
+                    row.add("author", author, |_| {});
+                });
+                built.push((row, count));
             }
             rows = Some(built);
         });
@@ -2067,7 +2155,7 @@ impl Offscreen {
     }
 
     /// Runs `operation`, an operation's name followed by its arguments, parted by spaces,
-    /// `view.move_panel console right`, as a tool asks it.
+    /// `view.move_panel console right`, as the person asks it.
     ///
     /// # Errors
     ///
@@ -2079,12 +2167,13 @@ impl Offscreen {
             arguments: words.collect(),
         };
         self.session
-            .handle(self.host.world_mut(), run)
+            .handle(self.host.world_mut(), run, Some(Author::Person))
             .map(drop)
             .map_err(|error| slime_app::error_chain(&*error))
     }
 
-    /// Selects the entities of `identities`, by their persistent identities, as a tool selects.
+    /// Selects the entities of `identities`, by their persistent identities, as the person
+    /// selects.
     ///
     /// # Errors
     ///
@@ -2099,7 +2188,11 @@ impl Offscreen {
             })
             .collect::<Result<_, String>>()?;
         self.session
-            .handle(self.host.world_mut(), Request::Select(identities))
+            .handle(
+                self.host.world_mut(),
+                Request::Select(identities),
+                Some(Author::Person),
+            )
             .map(drop)
             .map_err(|error| slime_app::error_chain(&*error))
     }
@@ -2120,10 +2213,11 @@ impl Offscreen {
     /// program does.
     pub fn frame(&mut self) -> InterfaceFrame {
         let world = self.host.world();
-        self.model.act(world);
+        let act = |model: &mut Model| model.act(world, |origin| self.host.context().author(origin));
+        act(&mut self.model);
         let (display, stats) = self.model.frame(world);
         // What the interface did as it laid out, a submenu opened by the pointer's rest.
-        self.model.act(world);
+        act(&mut self.model);
         let items = display.len();
         self.display = display;
         InterfaceFrame { stats, items }
@@ -2711,11 +2805,11 @@ impl Presentation for Window {
             return;
         };
         // What the user asked is answered, and what it opened shown, at the next frame.
-        let mut again = model.act(world);
+        let mut again = model.act(world, |origin| ctx.author(origin));
         if let Some(window) = ctx.window() {
             self.display = Some(model.frame(world).0);
             // What the interface did as it laid out, a submenu opened by the pointer's rest.
-            again |= model.act(world);
+            again |= model.act(world, |origin| ctx.author(origin));
             if let Some(choice) = model.dialog_wanted() {
                 model.dialog_opened(window.choose_file(choice), Instant::now());
             }
@@ -2906,7 +3000,6 @@ mod tests {
     use slime_platform::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
     use slime_reflect::Reflect;
     use slime_world::{Command, PersistentId};
-    use uwui::action::Origin;
     use uwui::display::Primitive;
     use uwui::host::Person;
     use uwui::text::{TextBounds, TextStyle};
@@ -2914,6 +3007,7 @@ mod tests {
     use super::*;
     use crate::operation::Changes;
     use crate::program::Lighting;
+    use crate::signature::tests::agent;
 
     /// The window's width and height, in pixels at scale 1.
     const SIZE: [u32; 2] = [1280, 800];
@@ -2943,6 +3037,18 @@ mod tests {
         }
         let mut model = Model::new(Shared::default());
         assert!(drawn_whole(model.ui.fonts_mut()));
+    }
+
+    /// The number of the session of the agent that acts in the tests.
+    const AGENT: u64 = 3;
+
+    /// Who made an action of `origin`, as the program's context says it of the one agent that acts.
+    fn who(origin: Origin) -> Option<Author> {
+        match origin {
+            Origin::Person => Some(Author::Person),
+            Origin::Agent(AGENT) => Some(Author::Agent(agent("claude-code", AGENT))),
+            _ => None,
+        }
     }
 
     /// A yard of its own, without prefabs, and empty cooked data, opened by a session whose window
@@ -3049,6 +3155,7 @@ mod tests {
             self.session.edit(
                 self.host.world_mut(),
                 edit,
+                &Author::Agent(agent("claude-code", AGENT)),
                 slime_channel::page::Page::new(1, usize::MAX),
                 &mut || false,
             )
@@ -3062,12 +3169,12 @@ mod tests {
                 .frame(&mut self.session, std::time::Duration::from_millis(16));
             let size = TargetSize::new(SIZE, 1.0).expect("a size");
             self.model.ui.set_target_size(TargetId::MAIN, size);
-            self.model.act(self.host.world());
+            self.model.act(self.host.world(), who);
             self.model.frame(self.host.world());
             let _ = self.model.ui.serve_clipboard(&mut self.board);
         }
 
-        /// A step that renames the well, made as an agent makes it.
+        /// A step that renames the well, given by its commands' texts, the person's.
         fn rename(&mut self, name: &str) {
             let command = format!(
                 "[SetProperty]\nentity = \"yard/well\"\ncomponent = \"Name\"\npath = \"0\"\nvalue = \"{name}\"\n"
@@ -3080,6 +3187,7 @@ mod tests {
                         commands: vec![command],
                         selection: None,
                     },
+                    Some(Author::Person),
                 )
                 .expect("made");
             self.frame();
@@ -3087,7 +3195,9 @@ mod tests {
 
         fn history(&self) -> (Vec<String>, Vec<String>) {
             let shared = self.shared.borrow();
-            (shared.done.clone(), shared.undone.clone())
+            let labels =
+                |steps: &[ShownStep]| steps.iter().map(|step| step.label.clone()).collect();
+            (labels(&shared.done), labels(&shared.undone))
         }
 
         fn key(&mut self, logical: Key, control: bool) {
@@ -3278,6 +3388,7 @@ mod tests {
                         name: name.to_owned(),
                         arguments: Vec::new(),
                     },
+                    Some(Author::Person),
                 )
                 .expect("run");
             yard.frame();
@@ -3389,7 +3500,7 @@ mod tests {
         yard.shared
             .borrow_mut()
             .requests
-            .push_back(Request::Select(vec![well.clone()]));
+            .push_back(Asked::by_person(Request::Select(vec![well.clone()])));
         yard.frame();
         yard.frame();
         let entity = yard.host.world().find(&well).expect("the well");
@@ -3474,6 +3585,7 @@ mod tests {
                         name: name.to_owned(),
                         arguments: Vec::new(),
                     },
+                    Some(Author::Person),
                 )
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
             // The window runs it; a paste's read, answered after that frame, reaches the window
@@ -3496,7 +3608,7 @@ mod tests {
         yard.shared
             .borrow_mut()
             .requests
-            .push_back(Request::Select(vec![well.clone()]));
+            .push_back(Asked::by_person(Request::Select(vec![well.clone()])));
         yard.frame();
         run(&mut yard, "edit.duplicate");
         let [copy] = selected(&yard).try_into().expect("the duplicate selected");
@@ -3509,7 +3621,10 @@ mod tests {
         yard.shared
             .borrow_mut()
             .requests
-            .push_back(Request::Select(vec![well.clone(), copy.clone()]));
+            .push_back(Asked::by_person(Request::Select(vec![
+                well.clone(),
+                copy.clone(),
+            ])));
         yard.frame();
         run(&mut yard, "edit.group");
         let [group] = selected(&yard).try_into().expect("the group selected");
@@ -3586,30 +3701,33 @@ mod tests {
             }
             .to_value()
         };
-        yard.shared.borrow_mut().requests.push_back(Request::Apply {
-            label: "A post on a base".to_owned(),
-            commands: vec![
-                Command::Create {
-                    entity: base.clone(),
-                    parent: Some(id("yard")),
-                    rank: None,
-                    components: vec![(
-                        "Transform".to_owned(),
-                        transform(DVec3::new(1.0, 0.0, 0.0), true, 2.0),
-                    )],
-                },
-                Command::Create {
-                    entity: post.clone(),
-                    parent: Some(base.clone()),
-                    rank: None,
-                    components: vec![(
-                        "Transform".to_owned(),
-                        transform(DVec3::new(1.0, 0.0, 0.0), false, 1.0),
-                    )],
-                },
-            ],
-            selection: Some(vec![post.clone(), well.clone()]),
-        });
+        yard.shared
+            .borrow_mut()
+            .requests
+            .push_back(Asked::by_person(Request::Apply {
+                label: "A post on a base".to_owned(),
+                commands: vec![
+                    Command::Create {
+                        entity: base.clone(),
+                        parent: Some(id("yard")),
+                        rank: None,
+                        components: vec![(
+                            "Transform".to_owned(),
+                            transform(DVec3::new(1.0, 0.0, 0.0), true, 2.0),
+                        )],
+                    },
+                    Command::Create {
+                        entity: post.clone(),
+                        parent: Some(base.clone()),
+                        rank: None,
+                        components: vec![(
+                            "Transform".to_owned(),
+                            transform(DVec3::new(1.0, 0.0, 0.0), false, 1.0),
+                        )],
+                    },
+                ],
+                selection: Some(vec![post.clone(), well.clone()]),
+            }));
         yard.frame();
         let (post_at, well_at) = (placed(&yard, &post), placed(&yard, &well));
         assert!(post_at.translation.distance(DVec3::new(1.0, 0.0, -2.0)) < 1e-6);
@@ -3636,7 +3754,7 @@ mod tests {
         yard.shared
             .borrow_mut()
             .requests
-            .push_back(Request::Select(vec![post.clone()]));
+            .push_back(Asked::by_person(Request::Select(vec![post.clone()])));
         yard.frame();
         run(&mut yard, "edit.nudge_right");
         assert!(near(
@@ -3659,7 +3777,7 @@ mod tests {
         yard.shared
             .borrow_mut()
             .requests
-            .push_back(Request::Select(vec![post.clone()]));
+            .push_back(Asked::by_person(Request::Select(vec![post.clone()])));
         yard.frame();
         for name in ["edit.copy", "edit.paste"] {
             yard.session
@@ -3669,6 +3787,7 @@ mod tests {
                         name: name.to_owned(),
                         arguments: Vec::new(),
                     },
+                    Some(Author::Person),
                 )
                 .expect(name);
         }
@@ -3681,7 +3800,7 @@ mod tests {
         assert!(
             yard.board
                 .as_deref()
-                .is_some_and(|text| text.starts_with("# journal 1\n# do")),
+                .is_some_and(|text| text.starts_with("# journal 2\n# do")),
             "the copy on the system's clipboard"
         );
     }
@@ -3734,6 +3853,7 @@ mod tests {
                         name: "edit.go_to_step".to_owned(),
                         arguments: vec!["3".to_owned()],
                     },
+                    Some(Author::Person)
                 )
                 .is_err(),
             "no third step"
@@ -3772,6 +3892,275 @@ mod tests {
         ));
     }
 
+    /// Who made each step, as the history panel shows it, by the step's name.
+    fn shown_authors(yard: &Yard) -> Vec<(String, Option<String>)> {
+        let shared = yard.shared.borrow();
+        shared
+            .done
+            .iter()
+            .chain(&shared.undone)
+            .map(|step| (step.label.clone(), step.by()))
+            .collect()
+    }
+
+    /// What an agent does through the window's interface is its own step, a paste included, which
+    /// the window runs later and whose text the system gives later still; what the person does
+    /// beside it is the person's, and what an agent no longer known did is no one's.
+    #[test]
+    fn an_agent_s_acts_on_the_window_are_its_steps_and_the_person_s_beside_them_the_person_s() {
+        let mut yard = Yard::new("agent acts");
+        let well: PersistentId = "yard/well".parse().expect("an identity");
+        let select = Asked::by_person(Request::Select(vec![well]));
+        yard.shared.borrow_mut().requests.push_back(select);
+        yard.frame();
+        let command = |yard: &mut Yard, name: &str, origin| {
+            yard.model.ui.act(Action {
+                element: None,
+                kind: ActionKind::Command(name.to_owned()),
+                origin,
+            });
+        };
+        // Three authors in one frame.
+        for origin in [
+            Origin::Agent(AGENT),
+            Origin::Person,
+            Origin::Agent(AGENT + 1),
+        ] {
+            command(&mut yard, "edit.nudge_right", origin);
+        }
+        yard.frame();
+        yard.frame();
+        let shown: Vec<Option<String>> =
+            shown_authors(&yard).into_iter().map(|(_, by)| by).collect();
+        let named = |name: &str| Some(name.to_owned());
+        assert_eq!(
+            shown,
+            [named("agent claude-code"), None, named("unknown author")]
+        );
+        // Pasted by the agent, then by the person before the agent's text came back.
+        command(&mut yard, "edit.copy", Origin::Agent(AGENT));
+        yard.frame();
+        yard.frame();
+        command(&mut yard, "edit.paste", Origin::Agent(AGENT));
+        command(&mut yard, "edit.paste", Origin::Person);
+        for _ in 0..4 {
+            yard.frame();
+        }
+        let pasted = |by| ("Paste".to_owned(), by);
+        assert_eq!(
+            shown_authors(&yard)[3..],
+            [pasted(named("agent claude-code")), pasted(None)]
+        );
+        assert!(yard.model.pastes.is_empty(), "each answered");
+        // The agent undoes the person's paste, which stays the person's.
+        command(&mut yard, "edit.undo", Origin::Agent(AGENT));
+        yard.frame();
+        yard.frame();
+        assert_eq!(shown_authors(&yard)[4], pasted(None));
+        let reply = yard
+            .ask(&slime_channel::Edit::History)
+            .expect("the history");
+        let slime_channel::Reply::History { history } = reply else {
+            panic!("{reply:?}");
+        };
+        let [undone] = &history.undone_by[..] else {
+            panic!("{history:?}");
+        };
+        assert_eq!(undone.made.author, "person");
+        let moved = undone.moved.as_ref().expect("undone");
+        assert_eq!((moved.author.as_str(), moved.agent), ("agent", Some(0)));
+        let sessions: Vec<u64> = history.agents.iter().map(|agent| agent.session).collect();
+        assert_eq!(sessions, [AGENT], "listed once");
+        assert_eq!(history.done_by[2].made.author, "unknown");
+        assert!(history.done_by.iter().all(|step| step.made.at.is_some()));
+    }
+
+    /// The history panel names the agent of a step at its row's right, and says that an author is
+    /// not known; the person's rows say nothing; a screen reader hears each row as one name.
+    #[test]
+    fn the_history_panel_names_the_agent_of_a_step_beside_it() {
+        let mut yard = Yard::new("panel authors");
+        let named = agent(&format!("claude\u{202e}-code{}", "e".repeat(200)), AGENT);
+        for (name, by) in [
+            ("a", Some(Author::Agent(named))),
+            ("b", Some(Author::Person)),
+            ("c", None),
+        ] {
+            let command = format!(
+                "[SetProperty]\nentity = \"yard/well\"\ncomponent = \"Name\"\npath = \"0\"\nvalue = \"{name}\"\n"
+            );
+            let step = Request::Step {
+                label: format!("Name the well {name}"),
+                commands: vec![command],
+                selection: None,
+            };
+            yard.session
+                .handle(yard.host.world_mut(), step, by)
+                .expect("made");
+        }
+        yard.frame();
+        yard.frame();
+        let shown = shown_authors(&yard)[0].1.clone().expect("the agent's");
+        assert_eq!(shown, format!("agent claude-code{}…", "e".repeat(13)));
+        let meaning = yard.model.ui.meaning();
+        let rows: Vec<&str> = yard
+            .model
+            .history
+            .iter()
+            .map(|&(row, _)| {
+                let one = meaning.iter().find(|meaning| meaning.id == row);
+                one.expect("a row that means something").name.as_str()
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                "Before the first step kept",
+                &format!("Name the well a, by {shown}"),
+                "Name the well b",
+                "Name the well c, by unknown author"
+            ]
+        );
+        // The texts within a row are the row's, told once.
+        for text in ["Name the well a", "unknown author"] {
+            assert!(
+                !meaning.iter().any(|meaning| meaning.name == text),
+                "{text}"
+            );
+        }
+        // Each step's name is written as the others, whoever made it, and each author stands clear
+        // of the bar that scrolls the rows.
+        let weight = |row: usize, child: Option<usize>| {
+            let (row, _) = yard.model.history[row];
+            let element = child.map_or(row, |child| yard.model.ui.children(row)[child]);
+            let style = yard.model.ui.style(element).expect("styled");
+            style.text.style.weight
+        };
+        assert_eq!(weight(1, Some(0)), weight(2, None));
+        assert_eq!(weight(3, Some(0)), weight(2, None));
+        for row in [1, 3] {
+            let (row, _) = yard.model.history[row];
+            let author = yard.model.ui.children(row)[1];
+            let (row, author) = (yard.model.ui.rect(row), yard.model.ui.rect(author));
+            let (row, author) = (row.expect("laid out"), author.expect("laid out"));
+            let clear = row.x + row.width - (author.x + author.width);
+            assert!(clear >= 10.0, "{clear} logical pixels");
+        }
+        // Undone, a step that names its author is dimmed as the person's are.
+        let color = |yard: &Yard, row: usize, child: Option<usize>| {
+            let (row, _) = yard.model.history[row];
+            let element = child.map_or(row, |child| yard.model.ui.children(row)[child]);
+            let style = yard.model.ui.style(element).expect("styled");
+            style.text.color
+        };
+        let author = color(&yard, 1, Some(1));
+        assert_ne!(color(&yard, 1, Some(0)), author, "its name stands out");
+        run_with(&mut yard, "edit.go_to_step", &["0"]);
+        for text in [
+            color(&yard, 1, Some(0)),
+            color(&yard, 2, None),
+            color(&yard, 3, Some(0)),
+        ] {
+            assert_eq!(text, author, "dimmed");
+        }
+    }
+
+    /// Whatever an agent calls its step, the panel shows who made it, at the right of its row.
+    #[test]
+    fn a_step_s_name_never_hides_who_made_it() {
+        let mut yard = Yard::new("long labels");
+        let labels = [
+            "Tidy up\nDelete the gate".to_owned(),
+            "W".repeat(400),
+            format!("Delete the gate{}", "\u{a0}".repeat(400)),
+            format!("Rename to {}", "gate_".repeat(80)),
+        ];
+        for (at, label) in labels.into_iter().enumerate() {
+            let command = format!(
+                "[SetProperty]\nentity = \"yard/well\"\ncomponent = \"Name\"\npath = \"0\"\nvalue = \"{at}\"\n"
+            );
+            let step = Request::Step {
+                label,
+                commands: vec![command],
+                selection: None,
+            };
+            let by = Some(Author::Agent(agent("claude-code", AGENT)));
+            yard.session
+                .handle(yard.host.world_mut(), step, by)
+                .expect("made");
+        }
+        // The window's whole width, then a narrow panel of its own.
+        for narrow in [false, true] {
+            if narrow {
+                run_with(&mut yard, "view.move_panel", &["history", "left"]);
+            }
+            yard.frame();
+            yard.frame();
+            let slot = yard.model.history_slot.expect("shown");
+            let list = yard.model.ui.rect(slot).expect("laid out");
+            assert_eq!(yard.model.history.len(), 5);
+            for &(row, _) in &yard.model.history[1..] {
+                let author = yard.model.ui.children(row)[1];
+                let author = yard.model.ui.rect(author).expect("laid out");
+                assert!(
+                    author.width > 0.0 && author.x + author.width <= list.x + list.width,
+                    "{author:?} in {list:?}"
+                );
+            }
+        }
+    }
+
+    /// A rename that an agent gives is its step, in the field in sight, and in one whose row the
+    /// search hid meanwhile, which renames once the focus goes elsewhere.
+    #[test]
+    fn a_rename_that_an_agent_gives_is_its_step() {
+        let mut yard = Yard::new("agent renames");
+        let named = |yard: &Yard, name: &str| {
+            let meaning = yard.model.ui.meaning();
+            let found = meaning.iter().find(|meaning| meaning.name == name);
+            found.map(|meaning| meaning.id)
+        };
+        for (hidden, name) in [(false, "pump"), (true, "tap")] {
+            let well: PersistentId = "yard/well".parse().expect("an identity");
+            let select = Asked::by_person(Request::Select(vec![well]));
+            yard.shared.borrow_mut().requests.push_back(select);
+            yard.frame();
+            run(&mut yard, "edit.rename");
+            yard.frame();
+            let field = named(&yard, "rename").expect("the field that renames");
+            if hidden {
+                let search = named(&yard, "search the hierarchy").expect("the search");
+                assert!(yard.model.ui.set_value(search, "nothing of that name"));
+                yard.frame();
+                std::thread::sleep(
+                    crate::hierarchy::SEARCH_PAUSE + std::time::Duration::from_millis(10),
+                );
+                yard.frame();
+                yard.frame();
+                assert_eq!(named(&yard, "rename"), None, "out of sight");
+            }
+            yard.model.ui.act(Action {
+                element: Some(field),
+                kind: ActionKind::Committed(FieldValue::Text(name.to_owned())),
+                origin: Origin::Agent(AGENT),
+            });
+            yard.frame();
+            if hidden {
+                let search = named(&yard, "search the hierarchy").expect("the search");
+                yard.model.ui.set_focus(Some(search));
+            }
+            yard.frame();
+            yard.frame();
+            assert_eq!(
+                shown_authors(&yard).last(),
+                Some(&(
+                    format!("Rename to {name}"),
+                    Some("agent claude-code".to_owned())
+                ))
+            );
+        }
+    }
+
     /// No agent turns the editor's listening for agents on or off through its interface: its
     /// command or its press of the menu's item does nothing, the person's does.
     #[test]
@@ -3801,6 +4190,7 @@ mod tests {
                         .map(|&argument| argument.to_owned())
                         .collect(),
                 },
+                Some(Author::Person),
             )
             .unwrap_or_else(|error| panic!("{name}: {error}"));
         // The window runs it; a paste's read, answered after that frame, reaches the window at
@@ -4008,7 +4398,7 @@ mod tests {
         // Not during a gesture, whose cancel would not reach the game.
         let world = yard.host.world_mut();
         yard.session
-            .handle(world, Request::Gesture(Vec::new()))
+            .handle(world, Request::Gesture(Vec::new()), Some(Author::Person))
             .expect("opened");
         let refused = yard.session.handle(
             yard.host.world_mut(),
@@ -4016,13 +4406,18 @@ mod tests {
                 name: "play.start".to_owned(),
                 arguments: Vec::new(),
             },
+            Some(Author::Person),
         );
         assert!(
             refused.is_err_and(|error| error.to_string().contains("gesture")),
             "refused"
         );
         yard.session
-            .handle(yard.host.world_mut(), Request::CancelGesture)
+            .handle(
+                yard.host.world_mut(),
+                Request::CancelGesture,
+                Some(Author::Person),
+            )
             .expect("cancelled");
         let pressed = button(&yard, "play.start");
         click(&mut yard, pressed);
@@ -4065,6 +4460,7 @@ mod tests {
                 name: "file.open".to_owned(),
                 arguments: vec![other.display().to_string()],
             },
+            Some(Author::Person),
         );
         assert!(
             refused.is_err_and(|error| error.to_string().contains("Stop it first")),
@@ -4076,6 +4472,7 @@ mod tests {
             .handle(
                 yard.host.world_mut(),
                 Request::Select(vec!["yard/well".parse().expect("an identity")]),
+                Some(Author::Person),
             )
             .expect("selected");
         run(&mut yard, "edit.delete");
@@ -4270,8 +4667,7 @@ mod tests {
                         "[Create]\nentity = \"yard/post-c3d4\"\nparent = \"yard/lamp-a1b2\"\n\n[Create.components]\nName = \"post\"\n".to_owned(),
                     ],
                     selection: None,
-                },
-            )
+                }, Some(Author::Person))
             .expect("made");
         yard.frame();
         yard.frame();
@@ -4358,6 +4754,7 @@ mod tests {
             .handle(
                 yard.host.world_mut(),
                 Request::Select(vec!["yard/post-c3d4".parse().expect("an identity")]),
+                Some(Author::Person),
             )
             .expect("selected");
         yard.frame();
@@ -4387,6 +4784,7 @@ mod tests {
             .handle(
                 yard.host.world_mut(),
                 Request::Select(vec!["yard/well".parse().expect("an identity")]),
+                Some(Author::Person),
             )
             .expect("selected");
         yard.frame();
@@ -4426,6 +4824,7 @@ mod tests {
                         commands: vec![command.to_owned()],
                         selection: None,
                     },
+                    Some(Author::Person),
                 )
                 .expect("made");
             yard.frame();
@@ -4467,6 +4866,7 @@ mod tests {
             .handle(
                 yard.host.world_mut(),
                 Request::Select(vec!["yard/lamp-a1b2".parse().expect("an identity")]),
+                Some(Author::Person),
             )
             .expect("selected");
         yard.frame();
@@ -4526,8 +4926,7 @@ mod tests {
                     label: "Grow".to_owned(),
                     commands: vec!["[Create]\nentity = \"yard/lamp-a1b2\"\nparent = \"yard\"\n\n[Create.components]\nName = \"lamp\"\n".to_owned()],
                     selection: None,
-                },
-            )
+                }, Some(Author::Person))
             .expect("made");
         yard.frame();
         yard.frame();
@@ -4548,6 +4947,7 @@ mod tests {
                 .handle(
                     yard.host.world_mut(),
                     Request::Select(vec!["yard/lamp-a1b2".parse().expect("an identity")]),
+                    Some(Author::Person),
                 )
                 .expect("selected");
             yard.frame();
@@ -4625,8 +5025,7 @@ mod tests {
                         "[Create]\nentity = \"yard/lamp-a1b2\"\nparent = \"yard\"\n\n[Create.components]\nName = \"lamp\"\n".to_owned(),
                     ],
                     selection: None,
-                },
-            )
+                }, Some(Author::Person))
             .expect("made");
         yard.frame();
         yard.frame();
@@ -4754,8 +5153,7 @@ mod tests {
                         "[Create]\nentity = \"yard/post-c3d4\"\nparent = \"yard\"\n\n[Create.components]\nName = \"post\"\nTransform = { translation = { x = 0.0, y = 1.0, z = 0.0 } }\n".to_owned(),
                     ],
                     selection: None,
-                },
-            )
+                }, Some(Author::Person))
             .expect("made");
         yard.frame();
         yard.frame();
@@ -4905,8 +5303,7 @@ mod tests {
                         "[Create]\nentity = \"yard/post-c3d4\"\nparent = \"yard/lamp-a1b2\"\n\n[Create.components]\nName = \"post\"\n".to_owned(),
                     ],
                     selection: None,
-                },
-            )
+                }, Some(Author::Person))
             .expect("made");
         yard.frame();
         yard.frame();
@@ -4973,8 +5370,7 @@ mod tests {
                         "[Create]\nentity = \"yard/wick-e5f6\"\nparent = \"yard/post-c3d4\"\n\n[Create.components]\nName = \"wick\"\n".to_owned(),
                     ],
                     selection: None,
-                },
-            )
+                }, Some(Author::Person))
             .expect("made");
         yard.frame();
         assert_eq!(pickable(&yard), ["well", "yard"]);
@@ -4982,6 +5378,7 @@ mod tests {
             .handle(
                 yard.host.world_mut(),
                 Request::Select(vec!["yard/lamp-a1b2".parse().expect("an identity")]),
+                Some(Author::Person),
             )
             .expect("selected");
         run(&mut yard, "edit.delete");
@@ -5135,6 +5532,7 @@ mod tests {
             .handle(
                 yard.host.world_mut(),
                 Request::Select(vec!["yard/well".parse().expect("an identity")]),
+                Some(Author::Person),
             )
             .expect("selected");
         run(&mut yard, "edit.rename");
@@ -5147,6 +5545,7 @@ mod tests {
                     name: "view.move_panel".to_owned(),
                     arguments: arguments.map(str::to_owned).to_vec(),
                 },
+                Some(Author::Person),
             );
             assert!(refused.is_err(), "{arguments:?}");
         }
@@ -5305,6 +5704,7 @@ mod tests {
                     name: name.to_owned(),
                     arguments: arguments.into_iter().map(str::to_owned).collect(),
                 },
+                Some(Author::Person),
             );
             assert!(refused.is_err(), "{name}");
         }
@@ -5510,6 +5910,7 @@ mod tests {
                         name: name.to_owned(),
                         arguments: Vec::new(),
                     },
+                    Some(Author::Person),
                 )
                 .expect("run");
             yard.frame();
@@ -5594,6 +5995,7 @@ mod tests {
                         name: name.to_owned(),
                         arguments: Vec::new(),
                     },
+                    Some(Author::Person),
                 )
                 .expect("run");
             yard.frame();
@@ -5638,6 +6040,7 @@ mod tests {
                     name: "view.palette".to_owned(),
                     arguments: Vec::new(),
                 },
+                Some(Author::Person),
             )
             .expect("opened");
         yard.frame();
@@ -5696,6 +6099,7 @@ mod tests {
             .handle(
                 yard.host.world_mut(),
                 Request::Select(vec!["yard/well".parse().expect("an identity")]),
+                Some(Author::Person),
             )
             .expect("selected");
         yard.frame();
@@ -5719,6 +6123,7 @@ mod tests {
                             .map(|(_, argument)| argument.to_owned())
                             .collect(),
                     },
+                    Some(Author::Person),
                 )
                 .unwrap_or_else(|error| panic!("{}: {error}", operation.name));
             yard.frame();
@@ -5743,16 +6148,19 @@ mod tests {
             .find(&"yard/well".parse().expect("an identity"))
             .expect("the well");
         yard.model.panel.select(well);
-        yard.shared.borrow_mut().requests.push_back(Request::Apply {
-            label: "Rename".to_owned(),
-            commands: vec![Command::SetProperty {
-                entity: "yard/well".parse().expect("an identity"),
-                component: "Name".to_owned(),
-                path: "0".parse::<slime_reflect::Path>().expect("a path"),
-                value: slime_reflect::Value::Text("old well".to_owned()),
-            }],
-            selection: None,
-        });
+        yard.shared
+            .borrow_mut()
+            .requests
+            .push_back(Asked::by_person(Request::Apply {
+                label: "Rename".to_owned(),
+                commands: vec![Command::SetProperty {
+                    entity: "yard/well".parse().expect("an identity"),
+                    component: "Name".to_owned(),
+                    path: "0".parse::<slime_reflect::Path>().expect("a path"),
+                    value: slime_reflect::Value::Text("old well".to_owned()),
+                }],
+                selection: None,
+            }));
         yard.frame();
         yard.frame();
         let (done, _) = yard.history();
@@ -5779,10 +6187,13 @@ mod tests {
         // Another level opened by its path, as a recent level's item opens it: the world is the
         // new level's, and the list of recent levels has both, the last first.
         let garden = yard.directory.join("garden.scene");
-        yard.shared.borrow_mut().requests.push_back(Request::Run {
-            name: "file.open".to_owned(),
-            arguments: vec![garden.display().to_string()],
-        });
+        yard.shared
+            .borrow_mut()
+            .requests
+            .push_back(Asked::by_person(Request::Run {
+                name: "file.open".to_owned(),
+                arguments: vec![garden.display().to_string()],
+            }));
         yard.frame();
         yard.frame();
         let shared = yard.shared.borrow();
@@ -5811,7 +6222,10 @@ mod tests {
             name: "file.open".to_owned(),
             arguments: vec![yard.directory.join("yard.scene").display().to_string()],
         };
-        yard.shared.borrow_mut().requests.push_back(reopen);
+        yard.shared
+            .borrow_mut()
+            .requests
+            .push_back(Asked::by_person(reopen));
         yard.frame();
         let reply = yard
             .ask(&slime_channel::Edit::History)
@@ -5829,10 +6243,13 @@ mod tests {
         /// Runs `file.choose`, as its shortcut or its item runs it: the layer that waits opens, and
         /// the window is to open the system's dialog, as the number `dialog`, at `opened`.
         fn choose(&mut self, dialog: u64, opened: Instant) -> FileChoice {
-            self.shared.borrow_mut().requests.push_back(Request::Run {
-                name: "file.choose".to_owned(),
-                arguments: Vec::new(),
-            });
+            self.shared
+                .borrow_mut()
+                .requests
+                .push_back(Asked::by_person(Request::Run {
+                    name: "file.choose".to_owned(),
+                    arguments: Vec::new(),
+                }));
             self.frame();
             let choice = self
                 .model

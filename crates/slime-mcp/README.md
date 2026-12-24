@@ -184,13 +184,14 @@ The tools, each described to the agent by the server itself, with its parameters
   (`docs/adr/0125-saves-per-scene.md`).
 - `edit`, `undo`, `redo`, `select`, `editor_history`, `editor_journal` and `write_level`: an
   editor's level, started with `start_game` as a game is, the `editor` example or a game's editor
-  package, on a copy of a level and with a journal of the agent's (`--level`, `--journal`), with
-  its window or without it (`--headless`): a step of commands given as text, whole or not at all,
-  undone and done again, entities selected, the steps done and undone, the selection and what the
-  editor recovered as it started, its journal, and the level written back, with what its file could
-  not hold (`docs/adr/0134-the-editors-core.md`). `editor_journal` gives the journal by pages of
-  some 32 KiB, or of the fewer `bytes` that the agent asks, each that more follow starting with its
-  `next`, which `cursor` takes; the level's entry, one line, may take many pages
+  package, on a copy of a level and with a journal of the agent's (`--level`, `--journal`), with its
+  window or without it (`--headless`): a step of commands given as text, whole or not at all, undone
+  and done again, entities selected, the steps done and undone, each with who made it and when, the
+  agents numbered, the selection and what the editor recovered as it started, its journal, and the
+  level written back, with what its file could not hold (`docs/adr/0134-the-editors-core.md`).
+  `editor_journal` gives the journal by pages of some 32 KiB, or of the fewer `bytes` that the agent
+  asks, each that more follow starting with its `next`, which `cursor` takes; the level's entry, one
+  line, may take many pages
   (`docs/adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md`).
   The last page starts with `end`, which `cursor` takes with `wait`, in seconds, at most 50, to
   wait for the entries that the editor writes next, each seen once: the editor holds the request,

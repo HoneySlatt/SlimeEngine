@@ -13,7 +13,7 @@ pub use uwui_channel::{
 
 pub use message::{
     ComponentText, Edit, EditorHistory, EntitySummary, Event, GameState, GameTime, LogLine,
-    OperationSummary, Reply, Request, ViewSummary,
+    OperationSummary, Reply, Request, StepAgent, StepAuthor, StepAuthors, ViewSummary,
 };
 /// Why a request failed, with its code: what [`Reply::Failed`] carries.
 pub use uwui_agent::Fault;
@@ -25,7 +25,7 @@ pub use uwui_agent::json_size;
 /// A long list read by pages: what bounds a page, its cursor, texts cut to fit
 /// ([`Incoming::page`]).
 pub use uwui_agent::page;
-pub use uwui_agent::{Agent, Attached, Decision, Door, Named};
+pub use uwui_agent::{Agent, Attached, Author, Decision, Door, Named};
 /// A family that a tool spoke and the game does not serve, with the game's reason and the version
 /// that it serves, if any ([`Client::refused`]), and the family and version that it names.
 pub use uwui_agent::{Family, Refusal};

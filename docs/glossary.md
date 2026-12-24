@@ -884,9 +884,9 @@ weighted by the cosine of its incidence, in *lux*: a matte surface of albedo c r
 c × irradiance / π. The roughest of the *prefiltered levels* holds the irradiance divided by π.
 
 **Journal (editor).** The editor's *steps*, as text, written to a file as they are made, undone and
-done again, each *command* naming entities by their *persistent identities*, after the text of the
-level as it was when the journal started: an editor that crashed is recovered from it, with its
-history, and a test or an agent replays an editing session
+done again, each with its *signature*, each *command* naming entities by their *persistent
+identities*, after the text of the level as it was when the journal started: an editor that crashed
+is recovered from it, with its history, and a test or an agent replays an editing session
 ([ADR-0109](adr/0109-stable-references-and-undo.md), [ADR-0134](adr/0134-the-editors-core.md)).
 The *editor's program* keeps one per level's file, and recovers by itself, as it starts, a journal
 that holds steps that the level's file does not, which a crash or a stop without writing leaves
@@ -1789,6 +1789,11 @@ the editor reads what each button does over its viewport (`Ui::button_command`,
 **Signal.** In uwui, a value whose readers are tracked: a closure that reads it, given where an
 element takes a value, runs again when it changes, and changes that part of its element alone
 ([ADR-0205](adr/0205-signals-change-uwuis-interface.md)).
+
+**Signature (editor).** Who made a *step*, undid it or did it again, the person or an agent, and
+when (`slime_editor::Signature`): the history and the *journal* keep it, and an author that is not
+known is said so, never taken for the person
+([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)).
 
 **Simulated time.** Frame deltas supplied as a constant duration instead of being measured, so
 that a run gives the same results on every machine. Headless runs use it.

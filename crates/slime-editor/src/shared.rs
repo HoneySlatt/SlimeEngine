@@ -8,9 +8,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use slime_assets::{AssetId, CookedAssets};
+use slime_channel::Author;
 use slime_world::{Command, PersistentId};
 
 use crate::eyes::Eyes;
+use crate::history::HistoryStep;
 use crate::program::Lighting;
 
 /// The value that the core and the window share, on the thread that runs both.
@@ -37,10 +39,9 @@ pub(crate) struct State {
     /// How many levels were opened in place of the first, each in a world of its own, which the
     /// window's world panel follows.
     pub(crate) opened: u64,
-    /// The labels of the steps done, the oldest first, and of the steps undone, the next to do
-    /// again first.
-    pub(crate) done: Vec<String>,
-    pub(crate) undone: Vec<String>,
+    /// The steps done, the oldest first, and the steps undone, the next to do again first.
+    pub(crate) done: Vec<ShownStep>,
+    pub(crate) undone: Vec<ShownStep>,
     /// How many steps the level's file does not hold ([`Editor::unwritten`](crate::Editor::unwritten)).
     pub(crate) unwritten: usize,
     /// What is selected.
@@ -70,8 +71,9 @@ pub(crate) struct State {
     /// What the window tells the user, as the core said it: the first run's hint, a request that
     /// failed.
     pub(crate) notices: Vec<Notice>,
-    /// The window's operations that the core was asked to run, which the window runs.
-    pub(crate) window_operations: VecDeque<(&'static str, Vec<String>)>,
+    /// The window's operations that the core was asked to run, which the window runs, each with its
+    /// arguments and who asked it.
+    pub(crate) window_operations: VecDeque<(&'static str, Vec<String>, Option<Author>)>,
     /// The prefabs that the level can place, the cooked data's scenes but the level, each by its
     /// asset ID and its name, the source file that it was cooked from, in their order, listed as
     /// the level opens (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
@@ -98,7 +100,7 @@ pub(crate) struct State {
     /// system's clipboard once.
     pub(crate) copies: u64,
     /// What the window asks of the core, which the core answers at its next update.
-    pub(crate) requests: VecDeque<Request>,
+    pub(crate) requests: VecDeque<Asked>,
     /// What the user hid and locked in the level open, forgotten when another opens
     /// (`docs/adr/0169-the-eye-and-the-lock.md`).
     pub(crate) eyes: Eyes,
@@ -140,6 +142,98 @@ pub(crate) struct Notice {
     /// Whether it tells of a failure, which stays until the user closes it.
     pub(crate) failure: bool,
     pub(crate) text: String,
+}
+
+/// The most characters of an agent's name that the history panel shows, which leaves the step's
+/// name its room.
+const AGENT_NAME: usize = 24;
+
+/// A step of the history as its panel shows it.
+#[derive(Clone, Debug)]
+pub(crate) struct ShownStep {
+    /// Its name.
+    pub(crate) label: String,
+    /// Who made it; none when it is not known.
+    pub(crate) author: Option<Author>,
+}
+
+impl ShownStep {
+    /// Makes `shown` show `steps`, in their order, and says whether it changed: the first of them
+    /// that it shows already stay, and those past them alone are copied, as the core asks after
+    /// each request, however long the history.
+    pub(crate) fn follow<'h>(
+        shown: &mut Vec<Self>,
+        steps: impl Iterator<Item = HistoryStep<'h>>,
+    ) -> bool {
+        let mut steps = steps.peekable();
+        let mut kept = 0;
+        while let (Some(shown), Some(step)) = (shown.get(kept), steps.peek())
+            && shown.label == step.label
+            && shown.author == step.made.author
+        {
+            kept += 1;
+            steps.next();
+        }
+        if kept == shown.len() && steps.peek().is_none() {
+            return false;
+        }
+        shown.truncate(kept);
+        shown.extend(steps.map(Self::from));
+        true
+    }
+
+    /// Its name as the panel shows it: on one line where it fits, cleaned and cut as an agent's
+    /// name is, since an agent chooses it as freely, and must not push out of sight who made the
+    /// step nor draw a row of its own.
+    pub(crate) fn name(&self) -> String {
+        let words: Vec<&str> = self.label.split_whitespace().collect();
+        uwui::agents::consent::shown_name(&words.join(" "))
+    }
+
+    /// What the panel says of its author: `agent claude-code`, an agent's name, cleaned and cut to
+    /// [`AGENT_NAME`] characters, after a word that tells it from what it may say, as it may say
+    /// anything; or that the author is not known; nothing for the person, whose steps the panel
+    /// leaves bare.
+    pub(crate) fn by(&self) -> Option<String> {
+        match &self.author {
+            Some(Author::Person) => None,
+            Some(Author::Agent(agent)) => {
+                let name = uwui::agents::consent::shown_name(&agent.agent.name);
+                Some(match name.char_indices().nth(AGENT_NAME) {
+                    Some((end, _)) => format!("agent {}…", name[..end].trim_end()),
+                    None => format!("agent {name}"),
+                })
+            }
+            Some(_) | None => Some("unknown author".to_owned()),
+        }
+    }
+}
+
+impl From<HistoryStep<'_>> for ShownStep {
+    fn from(step: HistoryStep<'_>) -> Self {
+        Self {
+            label: step.label.to_owned(),
+            author: step.made.author.clone(),
+        }
+    }
+}
+
+/// What the window asks of the core, and for whom: the person, or an agent that acts on the
+/// window's interface or asked it to run an operation; none for an agent that is no longer known.
+#[derive(Debug)]
+pub(crate) struct Asked {
+    pub(crate) request: Request,
+    pub(crate) by: Option<Author>,
+}
+
+impl Asked {
+    /// `request`, which the person makes.
+    pub(crate) fn by_person(request: Request) -> Self {
+        Self {
+            request,
+            by: Some(Author::Person),
+        }
+    }
 }
 
 /// What a person, through the window, or an agent, through the development channel, asks of the
@@ -202,4 +296,92 @@ pub(crate) enum Request {
     EndGesture(String),
     /// The gesture cancelled, as Escape cancels it.
     CancelGesture,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::signature::Signature;
+    use crate::signature::tests::agent;
+
+    /// An agent cannot name itself so that its steps pass for the person's, or for steps of an
+    /// unknown author.
+    #[test]
+    fn an_agent_s_steps_are_told_as_an_agent_s_whatever_it_names_itself() {
+        let by = |name: &str| {
+            let step = ShownStep {
+                label: "Move".to_owned(),
+                author: Some(Author::Agent(agent(name, 1))),
+            };
+            step.by().expect("an agent's")
+        };
+        // Braille's blank, which draws nothing.
+        for name in ["", "\u{2800}\u{200b}"] {
+            assert_eq!(by(name), "agent (no name)");
+        }
+        assert_eq!(by("unknown author"), "agent unknown author");
+    }
+
+    /// A step's name takes one line of bounded length, whatever an agent calls it.
+    #[test]
+    fn a_step_s_name_is_shown_on_one_line_and_cut() {
+        let name = |label: &str| {
+            let step = ShownStep {
+                label: label.to_owned(),
+                author: None,
+            };
+            step.name()
+        };
+        assert_eq!(name("Name the well a"), "Name the well a");
+        assert_eq!(
+            name("Tidy up\n\u{a0}\u{a0} \u{2028}Delete\u{202e} the gate"),
+            "Tidy up Delete the gate"
+        );
+        let long = name(&"W".repeat(400));
+        assert_eq!(long.chars().count(), uwui::agents::consent::SHOWN_NAME);
+        assert_eq!(name("\n"), "(no name)");
+    }
+
+    /// The steps shown follow the history: those shown already stay as they are, not copied, and a
+    /// step of the same name by another author is shown again.
+    #[test]
+    fn the_steps_shown_follow_the_history_and_keep_those_that_stay() {
+        let person = Signature::person();
+        let agent = Signature::now(Some(Author::Agent(agent("claude-code", 1))));
+        let mut shown: Vec<ShownStep> = Vec::new();
+        let first = |shown: &[ShownStep]| shown.first().map(|step| step.label.as_ptr());
+        // Each history, whether it changes what is shown, and whether the first step shown stays,
+        // its text where it was.
+        for (now, changes, stays) in [
+            (vec![], false, true),
+            (vec![("a", &person), ("b", &person)], true, false),
+            (vec![("a", &person), ("b", &person)], false, true),
+            (
+                vec![("a", &person), ("b", &person), ("c", &agent)],
+                true,
+                true,
+            ),
+            (vec![("a", &person), ("b", &agent)], true, true),
+            (vec![("a", &person)], true, true),
+            (vec![("a", &agent)], true, false),
+            (vec![], true, false),
+        ] {
+            let before = first(&shown);
+            let steps = now.iter().map(|&(label, made)| HistoryStep {
+                label,
+                made,
+                moved: None,
+            });
+            assert_eq!(ShownStep::follow(&mut shown, steps), changes, "{now:?}");
+            if stays {
+                assert_eq!(first(&shown), before, "{now:?}");
+            }
+            assert!(
+                shown
+                    .iter()
+                    .map(|step| (step.label.as_str(), &step.author))
+                    .eq(now.iter().map(|&(label, by)| (label, &by.author)))
+            );
+        }
+    }
 }

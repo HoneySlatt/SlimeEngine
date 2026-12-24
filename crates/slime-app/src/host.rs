@@ -1,6 +1,8 @@
 //! The host: what runs a game's simulation, and owns its world, its times, its input and the
 //! commands queued for it (`docs/adr/0107-the-execution-model.md`).
 
+#[cfg(feature = "development")]
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use slime_gfx::{GfxError, Gpu, TextureFormat};
@@ -149,7 +151,10 @@ impl Host {
         context.refused.clear();
         for command in std::mem::take(&mut context.commands) {
             if let Err(error) = simulation.apply(&mut self.world, &command) {
-                tracing::warn!(?command, "a command is refused: {error}");
+                // Neither the value that it gives nor the error, which may quote it, as every agent
+                // reads the log: `Context::refused` says why.
+                let (kind, entity) = (command.kind(), command.entity());
+                tracing::warn!(kind, %entity, "a command is refused");
                 context.refused.push((command, error));
             }
         }
@@ -248,7 +253,17 @@ pub struct Context {
     /// Whether the run's channel asks the person about the agents that come.
     #[cfg(feature = "development")]
     agents_listening: bool,
+    /// The last agents that acted on the presentation's interface, the latest last, each once, at
+    /// most [`ACTING_AGENTS`].
+    #[cfg(feature = "development")]
+    acting: VecDeque<slime_channel::Agent>,
 }
+
+/// How many agents that acted on the interface the context keeps the names of. An act is read by
+/// the presentation in the frame that takes it, or soon after, and a run has a few agents at once:
+/// far more than can wait to be named.
+#[cfg(feature = "development")]
+const ACTING_AGENTS: usize = 64;
 
 impl Context {
     fn new(clock: GameClock, on_demand: bool) -> Self {
@@ -270,6 +285,8 @@ impl Context {
             agents_asked: None,
             #[cfg(feature = "development")]
             agents_listening: false,
+            #[cfg(feature = "development")]
+            acting: VecDeque::new(),
         }
     }
 
@@ -354,6 +371,42 @@ impl Context {
     #[cfg(feature = "development")]
     pub(crate) fn set_agents_listening(&mut self, listening: bool) {
         self.agents_listening = listening;
+    }
+
+    /// Who made an action that the presentation's interface emitted, by its
+    /// [`origin`](uwui::action::Action::origin): the person, or the agent that acted through the
+    /// development channel, by its name; none for a session that the run does not know, or no longer,
+    /// whose action is then no one's rather than the person's.
+    #[cfg(feature = "development")]
+    pub fn author(&self, origin: uwui::action::Origin) -> Option<slime_channel::Author> {
+        match origin {
+            uwui::action::Origin::Person => Some(slime_channel::Author::Person),
+            uwui::action::Origin::Agent(session) => self
+                .acting
+                .iter()
+                .find(|agent| agent.session == session)
+                .cloned()
+                .map(slime_channel::Author::Agent),
+            // An origin that uwui gained.
+            _ => None,
+        }
+    }
+
+    /// Keeps the name of `agent`, which acts on the presentation's interface, for
+    /// [`Context::author`].
+    #[cfg(feature = "development")]
+    pub(crate) fn acts(&mut self, agent: &slime_channel::Agent) {
+        let known = self
+            .acting
+            .iter()
+            .position(|each| each.session == agent.session);
+        let agent = known
+            .and_then(|at| self.acting.remove(at))
+            .unwrap_or_else(|| agent.clone());
+        if self.acting.len() == ACTING_AGENTS {
+            self.acting.pop_front();
+        }
+        self.acting.push_back(agent);
     }
 
     /// Gives the window's surface up at the end of this frame, as a loss that comes again each
