@@ -72,29 +72,16 @@ cargo build --locked --release -p hunnawood -p hunnawood-editor -p slime-mcp
 cargo test --locked --release -p slime-mcp --test resources --no-run
 
 work=$(mktemp -d)
-yuna_pid=
+runtime=$work
+started=()
 # Stops what runs, by its own pid, never by its name.
-trap 'if [ -n "$yuna_pid" ]; then kill "$yuna_pid" 2>/dev/null || true; fi; rm -rf "$work"' EXIT
+trap 'kill "${started[@]}" 2>/dev/null || true; rm -rf "$work"' EXIT
+. scripts/yuna.sh
 draw=()
 [ "$gpu" = 1 ] && draw=(--gpu)
-: >"$work/yuna.env"
-XDG_RUNTIME_DIR="$work" yuna --headless --agent-seat --floating --output 3840x2160@60,3 \
-    "${draw[@]}" >"$work/yuna.env" 2>"$work/yuna.log" &
-yuna_pid=$!
-# Yuna chooses its socket, and prints its name once it accepts clients.
-socket=
-for _ in $(seq 100); do
-    socket=$(sed -n 's/^WAYLAND_DISPLAY=//p' "$work/yuna.env")
-    [ -n "$socket" ] && break
-    kill -0 "$yuna_pid" 2>/dev/null || break
-    sleep 0.1
-done
-[ -n "$socket" ] || {
-    cat "$work/yuna.log"
-    exit 1
-}
+start_yuna yuna "3840x2160@60,3" --floating "${draw[@]}"
 
-export XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY=$socket
+export XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY=$yuna
 unset DISPLAY DBUS_SESSION_BUS_ADDRESS SLIME_LOG SLIME_TRACE
 # The loader's own choices would hide the driver named.
 unset VK_LOADER_DRIVERS_SELECT VK_LOADER_DRIVERS_DISABLE

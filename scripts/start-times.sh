@@ -53,33 +53,20 @@ cargo build --locked --release -p hunnawood -p hunnawood-editor
 cargo run --locked --release -p slime-cook -- cook examples/assets target/cooked/examples
 
 work=$(mktemp -d)
-yuna_pid=
+runtime=$work
+started=()
 program_pid=
 # Stops what runs, each by its own pid, never by its name.
-trap 'for pid in $program_pid $yuna_pid; do kill "$pid" 2>/dev/null || true; done; rm -rf "$work"' EXIT
+trap 'kill $program_pid "${started[@]}" 2>/dev/null || true; rm -rf "$work"' EXIT
+. scripts/yuna.sh
 cp examples/assets/yard.scene examples/assets/yard.scene.meta "$work/"
 cp games/hunnawood/assets/zone/zone.scene games/hunnawood/assets/zone/zone.scene.meta "$work/"
 
 draw=()
 [ "$gpu" = 1 ] && draw=(--gpu)
-: >"$work/yuna.env"
-XDG_RUNTIME_DIR="$work" yuna --headless --agent-seat --floating --output 1024x640@60,1 \
-    "${draw[@]}" >"$work/yuna.env" 2>"$work/yuna.log" &
-yuna_pid=$!
-# Yuna chooses its socket, and prints its name once it accepts clients.
-socket=
-for _ in $(seq 100); do
-    socket=$(sed -n 's/^WAYLAND_DISPLAY=//p' "$work/yuna.env")
-    [ -n "$socket" ] && break
-    kill -0 "$yuna_pid" 2>/dev/null || break
-    sleep 0.1
-done
-[ -n "$socket" ] || {
-    cat "$work/yuna.log"
-    exit 1
-}
+start_yuna yuna "1024x640@60,1" --floating "${draw[@]}"
 
-export XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY=$socket
+export XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY=$yuna
 export XDG_STATE_HOME="$work/state" XDG_DATA_HOME="$work/data"
 unset DISPLAY DBUS_SESSION_BUS_ADDRESS SLIME_LOG SLIME_TRACE
 # The loader's own choices would hide the driver named.
