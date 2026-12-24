@@ -5813,3 +5813,38 @@ try.
 | `windows (game)` | 4 min 47 s |
 | `windows (host)` | 7 min 6 s |
 | `windows-release` | 17 min 43 s |
+
+## M6d.9a3a2c2b, uwui's desktop host serving agents
+
+The machine of 2026-12-18, an RX 9070 XT and a Ryzen 7 7800X3D, is not calibrated yet
+([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)),
+and another session built on it: no time was measured for this milestone. Its counters, which no
+load changes, are checked by CI (`benches/counters.txt`).
+
+| Counter | Before | After | Why |
+|---|---|---|---|
+| `editor.hierarchy.100k`, elements that the waits read after a scroll by a row, the agents' mark shown | 16 | 17 | the pointer measured clear of the mark, whose buttons are higher |
+| `ui.tree.look`, allocations of reading the look's documents | 3579 | 3651 | the eight colors of the prompt and the mark |
+
+How long CI's jobs took for M6d.9a3a2c2b, on GitHub's hosted runners, on 2026-12-24, on `25dbdbf5`:
+CI's run 51540738655 and the compositors' 51540738491, every job green at its first try. On
+`e97ee731`, the same day, `check (headless)` took 19 min 12 s and `compositors (sway)` 19 min 44 s,
+near the 20 minutes that a job of CI may take.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 9 min 9 s |
+| `check (headless)` | 13 min 30 s |
+| `check (windowed)` | 15 min 7 s |
+| `check (game)` | 12 min 50 s |
+| `check (gles)` | 3 min 54 s |
+| `windows (tests)` | 16 min 57 s |
+| `windows (render)` | 7 min 3 s |
+| `windows (game)` | 7 min 46 s |
+| `windows (host)` | 8 min 48 s |
+| `windows-release` | 16 min 57 s |
+| `compositors (sway)` | 14 min 41 s |
+| `compositors (weston)` | 14 min 32 s |
+| `compositors (mutter)` | 13 min 34 s |
+| `compositors (kwin)` | 17 min 33 s |
+| `compositors (x11)` | 15 min 53 s |

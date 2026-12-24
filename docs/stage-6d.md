@@ -4574,6 +4574,8 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
     `slime-mcp`'s `attach` test, two captures of the engine's window alike under two marks.
   - Left for later ([`debt.md`](debt.md)): captures of an application on uwui alone, a tool that
     starts one, and a test that reads the prompt's pixels there, at uwui's first stage.
+  - CI green at its first try on `25dbdbf5`, the fixes in: its times in
+    [`measurements.md`](measurements.md#m6d9a3a2c2b-uwuis-desktop-host-serving-agents).
 
 ### M6d.9a3a2d — The author kept
 
