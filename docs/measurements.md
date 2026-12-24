@@ -5920,3 +5920,35 @@ Every job stays within its limit of 20 minutes, `compositors (x11)` the closest,
 milestone does not touch: it took 23 min 19 s, and `compositors (yuna)` 20 min 5 s, on
 `5c86a27d`, whose runs shared the runners with others. In `windows (host)`, the 21 tests of the desktop took
 293 s, then the two of touch, the pen's among them, 19 s.
+
+## M6d.7c3b, the images' times on Windows
+
+How long CI's jobs took for M6d.7c3b, on GitHub's hosted runners, on 2026-12-24, on `740f8e6d`,
+the code that its closing review read: CI's run 51591799782 and Compositors' run 51591799724.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 30 s |
+| `check (headless)` | 13 min 51 s |
+| `check (windowed)` | 16 min 22 s |
+| `check (game)` | 10 min 54 s |
+| `check (gles)` | 4 min 29 s |
+| `windows (tests)` | 14 min 49 s |
+| `windows (render)` | 7 min 38 s |
+| `windows (game)` | 7 min 47 s |
+| `windows (host)` | 10 min 20 s |
+| `windows (times)` | 3 min 54 s |
+| `windows-release` | 16 min 46 s |
+| `compositors (yuna)` | 14 min 24 s |
+| `compositors (sway)` | 14 min 31 s |
+| `compositors (mutter)` | 13 min 49 s |
+| `compositors (kwin)` | 15 min 52 s |
+| `compositors (x11)` | 15 min 29 s |
+
+Every job stays within its limit of 20 minutes. `check (lint)` failed there on the link to this
+section alone, which this section adds, and `macos` found no machine in 18 minutes. In
+`windows (times)`, new here, the test of the images' times takes 4 to 5 s, each of its two runs.
+
+No figure of a frame is kept: a hosted machine draws on its processor, where an image shows hundreds
+of milliseconds after its present. `scripts/windows-host-times.ps1` measures them on a graphics card
+([checks by hand](PLAN.md#checks-by-hand-waiting-for-the-owner)).

@@ -92,14 +92,15 @@ made leaves the list, its result in its milestone, then in [`history.md`](histor
 runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, a check naming
 *Hunna Wood* runs on `games/open-world` ([ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md)).
 
-No virtual machine for Windows but for that measure (the owner, 2026-12-24): hosted machines make its checks,
+No virtual machine for Windows (the owner, 2026-12-24), but for the first measure below: hosted machines make its checks,
 [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) saying which are made and which
 are left. Where a line below or a card names the Windows virtual machine, H1 answers it. The owner
 keeps what they cannot tell.
 
-- **Frames just in time on Windows** (M6d.7c3b): `scripts/windows-host-times.ps1`, on a graphics card,
-  in the virtual machine that the owner offered on 2026-12-24 to give it to, and starts alone, the
-  other sessions' work pushed first: `times.txt` decides the default
+- **Frames just in time on Windows** (M6d.7c3b): on a graphics card, in the virtual machine that the
+  owner offered on 2026-12-24 to give it to, and starts alone, the other sessions' work pushed first.
+  From the artifact `slime-examples-windows` of `main`'s last CI run, unpacked in one folder:
+  `powershell -ExecutionPolicy Bypass -File windows-host-times.ps1`; its `times.txt` decides the default
   ([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 - **A Windows PC with a graphics card, where there is one** (H1): speed and a real driver, sixteen
   passes to a submission included; the raw motion and the cursor held; displays of two scales and

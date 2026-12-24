@@ -3115,9 +3115,14 @@ hosted machines, the owner's choice of 2026-12-24, not in a virtual machine of t
     where it is asked; a miss judged by the refresh that showed the image, against what the images
     ready early take (`pacing`); on every platform, presentations that stop forgotten after eight
     images.
-  - Tested: the arithmetic and the pacing on a model of Windows' display, on every platform; on
-    `windows-2022`, the times of a real window, across a surface made again, on the signal and with
-    frames just in time asked. Each rule taken out fails a test, on the model or on the machine.
+  - Tested: the arithmetic and the pacing on a model of Windows' display, on every platform, each of
+    32 rules taken out in turn failing a test; on `windows-2022`, the times of a real window,
+    across a surface made again, on the signal and with frames just in time asked.
+  - One closing review, five important findings, each proved: just in time, a graphics card that
+    takes more than half a refresh settled a refresh late for good, and a period read from the
+    signals could keep the frames at half the display's rate; the measure's program did not start
+    on a Windows just installed, and its table told no miss on the signal; eleven rules had no test.
+    All mended, with eight minor ones.
   - Measured: nothing on a GPU. `scripts/windows-host-times.ps1` makes the measure, by hand
     ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)); CI's times are in
     [`measurements.md`](measurements.md#m6d7c3b-the-images-times-on-windows).
