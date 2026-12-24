@@ -315,6 +315,8 @@ pub(crate) struct Frames {
     /// What draws the person's roots over the frame's image, made with the run's device at the
     /// first frame that shows one, and dropped once none does ([`Frames::draw_person`]).
     person: Option<InterfaceRenderer>,
+    /// Whether the last frame failed to draw them.
+    person_failed: bool,
     /// What the window shows of the presentation's interface, and the clipboard it serves.
     pub(crate) shown: crate::interface::Shown,
     /// What screen readers read of the presentation's interface.
@@ -334,6 +336,7 @@ impl Frames {
             #[cfg(feature = "development")]
             channel: crate::channel::DevChannel::open(ctx.waker(), config.window.is_some()),
             person: None,
+            person_failed: false,
             shown: crate::interface::Shown::default(),
             #[cfg(feature = "accessibility")]
             screen_readers: crate::accessibility::ScreenReaders::new(
@@ -403,18 +406,21 @@ impl Frames {
     /// the program is the program, without them
     /// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
     /// An error is logged, and the next frame tries again; a device lost is the run's to notice.
+    /// Whether another frame is to run for it, in a run at rest: once after a failure, so that one
+    /// that lasts runs no frame after frame.
     fn draw_person(
         &mut self,
         gpu: &Gpu,
         target: &RenderTarget,
         format: TextureFormat,
         ui: Option<&Ui>,
-    ) {
+    ) -> bool {
         let Some((ui, list)) = ui.and_then(|ui| Some((ui, ui.person_frame(TargetId::MAIN)?)))
         else {
             // Its atlas and its pipelines go with it: a run seldom shows the person anything.
             self.person = None;
-            return;
+            self.person_failed = false;
+            return false;
         };
         let renderer = match self.person.take() {
             Some(renderer) => Ok(renderer),
@@ -424,12 +430,66 @@ impl Frames {
             renderer.draw(gpu, ui.fonts(), &list, |_| None, target)?;
             Ok(renderer)
         });
+        self.person_drawn(drawn)
+    }
+
+    /// Keeps what `drawn` the person's roots, or tells why they are not, and gives whether another
+    /// frame is to run for them ([`Frames::draw_person`]).
+    fn person_drawn(&mut self, drawn: Result<InterfaceRenderer, GfxError>) -> bool {
+        let failed_before = std::mem::replace(&mut self.person_failed, false);
         match drawn {
-            Ok(renderer) => self.person = Some(renderer),
-            Err(GfxError::DeviceLost { .. }) => {}
+            Ok(renderer) => {
+                self.person = Some(renderer);
+                false
+            }
+            Err(GfxError::DeviceLost { .. }) => false,
             Err(error) => {
                 tracing::error!(%error, "the prompt and the mark of the agents are not drawn");
+                self.person_failed = true;
+                !failed_before
             }
+        }
+    }
+
+    /// Renders the frame into `target`, its image, of the window's format: the presentation, what the tools'
+    /// captures read of it, then the person's roots over it.
+    fn render(
+        &mut self,
+        host: &mut Host,
+        presentation: &mut impl Presentation,
+        target: &RenderTarget,
+    ) {
+        {
+            let _span = tracing::trace_span!("render").entered();
+            presentation.render(&mut host.context, target);
+        }
+        // Again once it drew, where an overlay frames its interface.
+        #[cfg(feature = "development")]
+        if let Some(channel) = &mut self.channel {
+            channel.check_interface(presentation);
+        }
+        // What changed in what the interface means, while a screen reader reads the window.
+        #[cfg(feature = "accessibility")]
+        if let Some(window) = host.context.window() {
+            self.screen_readers.update(window, presentation.ui());
+        }
+        #[cfg(feature = "development")]
+        if let (Some(channel), Some(gpu)) = (&mut self.channel, host.context.gpu())
+            && channel.wants_capture()
+        {
+            let views = presentation.views();
+            channel.capture(gpu, target, &views, presentation.ui().as_deref());
+        }
+        // Over the image that the captures read.
+        let again = match (host.context.gpu(), host.context.surface_format()) {
+            (Some(gpu), Some(format)) => {
+                let ui = presentation.ui();
+                self.draw_person(gpu, target, format, ui.as_deref())
+            }
+            _ => false,
+        };
+        if again {
+            host.context.request_frame();
         }
     }
 
@@ -522,35 +582,7 @@ impl Frames {
                 surface.acquire(&format!("window, frame {index}"))
             };
             if let Some(image) = image {
-                {
-                    let _span = tracing::trace_span!("render").entered();
-                    presentation.render(&mut host.context, image.target());
-                }
-                // Again once it drew, where an overlay frames its interface.
-                #[cfg(feature = "development")]
-                if let Some(channel) = &mut self.channel {
-                    channel.check_interface(presentation);
-                }
-                // What changed in what the interface means, while a screen reader reads the
-                // window.
-                #[cfg(feature = "accessibility")]
-                if let Some(window) = host.context.window() {
-                    self.screen_readers.update(window, presentation.ui());
-                }
-                #[cfg(feature = "development")]
-                if let (Some(channel), Some(gpu)) = (&mut self.channel, host.context.gpu())
-                    && channel.wants_capture()
-                {
-                    let views = presentation.views();
-                    channel.capture(gpu, image.target(), &views, presentation.ui().as_deref());
-                }
-                // Over the image that the captures read.
-                if let (Some(gpu), Some(format)) =
-                    (host.context.gpu(), host.context.surface_format())
-                {
-                    let ui = presentation.ui();
-                    self.draw_person(gpu, image.target(), format, ui.as_deref());
-                }
+                self.render(host, presentation, image.target());
                 let _span = tracing::trace_span!("present").entered();
                 // On Wayland, the window's next redraw then waits for the compositor's signal,
                 // which a hidden window does not get (`docs/adr/0187-a-hidden-window-at-rest.md`).
@@ -576,6 +608,11 @@ impl Frames {
 
 #[cfg(all(test, feature = "development"))]
 mod tests {
+    use slime_channel::{Agent, Attached, Named};
+    use uwui::agents::consent::Person;
+    use uwui::host::TargetSize;
+    use uwui::text::Fonts;
+
     use super::*;
 
     /// A run that listens to no one opens its channel for the person once the program asks it to
@@ -605,41 +642,30 @@ mod tests {
         assert!(!host.context.listens_for_agents());
     }
 
-    /// The person's roots are drawn over the frame's image once the captures read it: the mark of
-    /// an agent attached changes the pixels where it shows, and none elsewhere; gone, nothing is
-    /// drawn, and its renderer goes with it.
-    #[test]
-    fn the_mark_is_drawn_over_the_image_that_captures_read() {
-        use slime_channel::{Agent, Attached, Named};
-        use uwui::agents::consent::Person;
-        use uwui::host::TargetSize;
-        use uwui::text::Fonts;
+    /// A presentation of an interface alone, which draws nothing in the frame's image.
+    struct Shown(Ui);
 
-        const SIDE: u32 = 256;
+    impl Presentation for Shown {
+        fn ui(&mut self) -> Option<&mut Ui> {
+            Some(&mut self.0)
+        }
+    }
+
+    const SIDE: u32 = 256;
+
+    /// A frame's image and a host that draws in it, with the interface that a presentation shows
+    /// and an agent attached to mark on it.
+    fn marked() -> (Host, Shown, Person, [Attached; 1]) {
         let gpu =
             Gpu::new().expect("a GPU adapter must be available; CONTRIBUTING.md lists the drivers");
-        let format = TextureFormat::Rgba8UnormSrgb;
-        let image = gpu
-            .create_render_target("a frame", SIDE, SIDE, format)
-            .expect("an image");
-        let read = || {
-            let image = gpu.read_render_target(&image).expect("read");
-            image.pixels
-        };
-        let config = AppConfig::default();
-        let mut frames = Frames::new(&config, &Host::new(&config).context);
+        let mut host = Host::new(&AppConfig::default());
+        host.context
+            .set_gpu(Some(gpu), Some(TextureFormat::Rgba8UnormSrgb));
         let mut ui = Ui::new(Fonts::new());
         let size = TargetSize::new([SIDE, SIDE], 1.0).expect("a size");
         ui.set_target_size(TargetId::MAIN, size);
-        let captured = read();
-        ui.frame(TargetId::MAIN);
-        frames.draw_person(&gpu, &image, format, Some(&ui));
-        assert_eq!(read(), captured, "nothing shows");
-        assert!(frames.person.is_none());
-
-        let mut person = Person::new("a game");
         let named = Named::new("claude", "1");
-        let attached = [Attached {
+        let attached = Attached {
             agent: Agent {
                 agent: named.clone(),
                 client: named,
@@ -647,22 +673,50 @@ mod tests {
                 session: 1,
             },
             granted: false,
-        }];
-        person.show(&mut ui, &[TargetId::MAIN], None, &attached);
-        ui.frame(TargetId::MAIN);
-        assert_eq!(read(), captured, "what the captures read holds no mark");
-        frames.draw_person(&gpu, &image, format, Some(&ui));
-        let shown = read();
-        let panel = ui
+        };
+        (host, Shown(ui), Person::new("a game"), [attached])
+    }
+
+    fn image(host: &Host, format: TextureFormat) -> RenderTarget {
+        let gpu = host.context.gpu().expect("a GPU");
+        gpu.create_render_target("a frame", SIDE, SIDE, format)
+            .expect("an image")
+    }
+
+    /// The frame rendered holds the mark of an agent attached, over what the presentation drew:
+    /// its pixels change where the mark lies, and none elsewhere; gone, nothing is drawn, and its
+    /// renderer goes with it. That the captures read the image before it, `slime-mcp`'s `attach`
+    /// test checks.
+    #[test]
+    fn the_frame_rendered_holds_the_mark() {
+        let (mut host, mut shown, mut person, attached) = marked();
+        let mut frames = Frames::new(&AppConfig::default(), &host.context);
+        let target = image(&host, TextureFormat::Rgba8UnormSrgb);
+        let read = |host: &Host| {
+            let gpu = host.context.gpu().expect("a GPU");
+            gpu.read_render_target(&target).expect("read").pixels
+        };
+        let blank = read(&host);
+        shown.0.frame(TargetId::MAIN);
+        frames.render(&mut host, &mut shown, &target);
+        assert_eq!(read(&host), blank, "nothing shows");
+        assert!(frames.person.is_none());
+
+        person.show(&mut shown.0, &[TargetId::MAIN], None, &attached);
+        shown.0.frame(TargetId::MAIN);
+        frames.render(&mut host, &mut shown, &target);
+        let marked = read(&host);
+        let panel = shown
+            .0
             .element_by_path("agents-mark/panel")
-            .and_then(|panel| ui.rect(panel))
+            .and_then(|panel| shown.0.rect(panel))
             .expect("laid out");
         let mut changed = 0;
-        for (at, (before, after)) in captured
+        for (at, (before, after)) in blank
             .as_chunks::<4>()
             .0
             .iter()
-            .zip(shown.as_chunks::<4>().0)
+            .zip(marked.as_chunks::<4>().0)
             .enumerate()
         {
             let (x, y) = (at as u32 % SIDE, at as u32 / SIDE);
@@ -673,10 +727,28 @@ mod tests {
             changed += u32::from(before != after);
         }
         assert!(changed > 1000, "the mark shows: {changed} pixels");
+        assert!(!host.context.take_frame_request(), "drawn: no other frame");
 
-        person.show(&mut ui, &[TargetId::MAIN], None, &[]);
-        ui.frame(TargetId::MAIN);
-        frames.draw_person(&gpu, &image, format, Some(&ui));
+        person.show(&mut shown.0, &[TargetId::MAIN], None, &[]);
+        shown.0.frame(TargetId::MAIN);
+        frames.render(&mut host, &mut shown, &target);
         assert!(frames.person.is_none(), "its renderer goes with the mark");
+    }
+
+    /// A frame that fails to draw the mark asks for another, which a run at rest would not run,
+    /// and once alone while it keeps failing; not for a lost device, which the run replaces.
+    #[test]
+    fn a_mark_not_drawn_asks_for_one_frame_more() {
+        let config = AppConfig::default();
+        let mut frames = Frames::new(&config, &Host::new(&config).context);
+        let failed = || Err(GfxError::SurfaceWithoutEncoding);
+        assert!(frames.person_drawn(failed()));
+        assert!(!frames.person_drawn(failed()), "once");
+        let lost = GfxError::DeviceLost {
+            kind: slime_gfx::LossKind::Driver,
+            message: "a test's".to_owned(),
+        };
+        assert!(!frames.person_drawn(Err(lost)));
+        assert!(frames.person_drawn(failed()), "failed anew");
     }
 }

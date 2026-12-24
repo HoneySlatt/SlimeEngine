@@ -54,9 +54,11 @@ pub(crate) fn tool_ended() -> bool {
     TOOL_ENDED.load(Ordering::Relaxed)
 }
 
-/// What an agent's key or capture is refused with while the prompt asks the person.
+/// What an agent's key, capture or minimizing of the window is refused with while the prompt asks
+/// the person.
 const ASKS_PERSON: &str = "the program asks the person whether an agent may drive it: no agent's \
-                           key nor capture is taken until the person answered";
+                           key nor capture is taken, nor the window minimized, until the person \
+                           answered";
 
 /// A run's development channel, open when the environment gave a token or the person turned
 /// listening on.
@@ -463,10 +465,7 @@ impl DevChannel {
         }
         if is_capture(incoming.request()) && windowed {
             // No agent takes anything of the window while the person is asked (ADR-0333).
-            if presentation
-                .ui()
-                .is_some_and(|ui| ui.asks_person(TargetId::MAIN))
-            {
+            if asks_person(presentation) {
                 incoming.answer(failed(ASKS_PERSON));
             } else {
                 self.captures.push(incoming);
@@ -838,6 +837,8 @@ impl DevChannel {
                 ctx.request_exit();
                 Reply::Done
             }
+            // It would hide the question from the person.
+            Request::Minimize if asks_person(presentation) => failed(ASKS_PERSON),
             Request::Minimize => match ctx.window() {
                 Some(window) => {
                     window.minimize();
@@ -866,13 +867,7 @@ impl DevChannel {
                 value,
             } => set_property(simulation, host.world_mut(), entity, component, path, value)
                 .map_or_else(failed, |()| Reply::Done),
-            Request::Press { .. }
-                if presentation
-                    .ui()
-                    .is_some_and(|ui| ui.asks_person(TargetId::MAIN)) =>
-            {
-                failed(ASKS_PERSON)
-            }
+            Request::Press { .. } if asks_person(presentation) => failed(ASKS_PERSON),
             Request::Press { key } | Request::Release { key } => {
                 let Some(code) = KeyCode::from_name(key) else {
                     return failed(format!(
@@ -995,6 +990,13 @@ fn waits(edit: &Edit) -> bool {
 /// cannot answer.
 fn waited(answered: Result<Option<Reply>, crate::AppError>) -> Option<Reply> {
     answered.unwrap_or_else(|error| Some(failed(crate::error_chain(&*error))))
+}
+
+/// Whether the prompt asks the person on the window's interface.
+fn asks_person(presentation: &mut dyn Presentation) -> bool {
+    presentation
+        .ui()
+        .is_some_and(|ui| ui.asks_person(TargetId::MAIN))
 }
 
 /// The reply that says why the game refused a request.
@@ -2477,14 +2479,22 @@ mod tests {
         assert!(panel.ui.asks_person(TargetId::MAIN), "the prompt shows");
         // The tool that started the program, driving it, is refused its keys meanwhile, and its
         // `Accept` answers nothing.
-        let press = bench.tool.send(&Request::Press {
+        // Nor is the window that asks minimized under the person's eyes.
+        let press = Request::Press {
             key: "KeyW".to_owned(),
-        });
-
-        bench.take(&mut Journal, &mut panel);
-        match press.expect("sent").wait() {
-            Ok((Reply::Failed { message, .. }, _)) => assert!(message.contains("asks the person")),
-            other => panic!("refused, not {other:?}"),
+        };
+        for request in [press, Request::Minimize] {
+            let sent = bench.tool.send(&request).expect("sent");
+            bench.take(&mut Journal, &mut panel);
+            match sent.wait() {
+                Ok((Reply::Failed { message, .. }, _)) => {
+                    assert!(
+                        message.contains("asks the person"),
+                        "{request:?}: {message}"
+                    );
+                }
+                other => panic!("refused, not {other:?}"),
+            }
         }
         let params = r#"{ "element": "", "action": { "kind": "accept" } }"#
             .parse()

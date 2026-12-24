@@ -2491,8 +2491,9 @@ Client::attach(address, grant or none) ────────▶ judged by the
                                                  the host, each turn: Person::show, the Prompt
                                                  on the window used last; the person's press,
                                                  Person::decisions → Listener::decide;
-                                                 meanwhile an agent's keys, captures and, on
-                                                 uwui's desktop host, acts refused
+                                                 meanwhile an agent's keys and captures are
+                                                 refused, and its acts on the prompt's window,
+                                                 on every window under uwui's desktop host
 welcome, with a grant for Always ◀────────────── the grant's hash kept with the executable;
 Keys::keep(program, agent, grant)                the Mark names Listener::attached; Detach and
                                                  Forget are decisions too
