@@ -1274,6 +1274,10 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   The program receives the text in its actions, which a `Debug` print would show.
   Screen readers cannot follow its caret nor tell each character typed: it gives them no runs, as ADR-0319 chose, where AccessKit's adapters read the runs of a text, here of its mask, for both.
   Followed at uwui's first stage ([`uwui-needs.md`](uwui-needs.md)).
+- **`slime-mcp`'s `edit` test fails now and then on a loaded machine.**
+  It asks a read while 600 steps run, and checks that the read is answered first: where the server is late to send it, the steps have all run (`crates/slime-mcp/tests/edit.rs`).
+  On 2026-12-24, at a load of about 30 on 16 threads, 1 run of 11 failed so on `809dd453`, and 1 of 18 on the milestone after it.
+  Followed at M6d.12: the read sent once the game says that its steps started.
 - **An agent's levels have limits** ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
   The person has no way to choose or change an agent's level yet: one let in acts. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).
   The pass into the game that an editor plays names no agent, and holds as long as that game runs. An agent that got one keeps the pass's level in the game, entered later or not, though the person lowers it in the editor; lowered in the game, it comes back under another name at the pass's level. `slime-mcp` keeps the pass from its agent, another client may not. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).

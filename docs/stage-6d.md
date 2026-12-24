@@ -180,8 +180,9 @@ in git.
   [M6d.9a3a2c2a](#m6d9a3a2c2a--attaching-to-the-engines-programs), then, on 2026-12-24,
   [M6d.9a3a2c2b](#m6d9a3a2c2b--uwuis-desktop-host-serves-agents) and
   [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then M6d.9a3b, cut in three on the same day
-  ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)): next,
-  [M6d.9a3b1](#m6d9a3b1--an-agent-looks-or-acts).
+  ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)): done,
+  [M6d.9a3b1](#m6d9a3b1--an-agent-looks-or-acts); next,
+  [M6d.9a3b2](#m6d9a3b2--the-persons-choice).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
   compiling within its budgets ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
 - The bench's branch, `m6d1b-bench`, waits for the owner's go to be deleted: uwui's measurements
@@ -4828,6 +4829,24 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
   Nothing changes on screen: an agent that the person lets in acts.
 - **Done when.** A request outside an agent's level is refused; an agent without the widest level
   sends no command by name; CI is green.
+- **Result.** Done on 2026-12-24 ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)):
+  - Each request of each family asks a level, and the listener refuses one past its session's as
+    the program would take it. An agent that the person lets look alone stops at once, in all its
+    sessions, for the rest of the run; `slime-app` lets go the edits, the steps and the keys that a
+    session lowered or gone still holds.
+  - The token draws passes: the editor's Play drives its game by the one for the person, which the
+    mark leaves out and the log keeps at `DEBUG`, and an agent enters that game at the level that it
+    has in the editor.
+  - Tested: each request of the engine's families at each level, each action of the interface's, an
+    agent lowered with requests queued or held, its return by the token, two agents' steps dropped
+    and kept. The card, by `slime-mcp`'s `attach` test in a headless Yuna: a command by its name, a
+    save and a minimize refused to an agent that the person let in.
+  - The closing review found no way past a level. It found a run ended by a panic as an agent left
+    with steps not run, an agent let in to look that the person could not let act, and nine
+    behaviours that no test held: all fixed (`.delegation/m6d9a3b1-closing-review/`). Three older
+    tests that failed now and then no longer do.
+  - Left for later ([`debt.md`](debt.md)): a pass into the played game outlives a lowering in the
+    editor, until M6d.9a3b2.
 
 ### M6d.9a3b2 — The person's choice
 
