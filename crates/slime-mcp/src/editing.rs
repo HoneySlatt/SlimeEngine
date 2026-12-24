@@ -126,8 +126,9 @@ impl Server {
     }
 
     #[tool(
-        description = "An editor's level, its steps done and undone, what is selected, and what it \
-                       recovered of a journal as it started."
+        description = "An editor's level, its steps done and undone, each with who made it, the \
+                       person or an agent, and when, what is selected, and what it recovered of a \
+                       journal as it started."
     )]
     async fn editor_history(
         &self,

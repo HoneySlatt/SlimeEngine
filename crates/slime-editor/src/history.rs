@@ -6,6 +6,8 @@ use std::mem;
 
 use slime_world::{Deleted, PersistentId};
 
+use crate::signature::Signature;
+
 /// The bytes of memory that an editor's history takes at most, unless the editor is given another
 /// bound ([`Editor::set_history_budget`](crate::Editor::set_history_budget)): 256 MiB. Past it, the
 /// steps undone furthest from the present are forgotten first, then the oldest steps done, but the
@@ -33,9 +35,12 @@ impl Held {
 }
 
 /// A step of the history: the commands that move the world across it, in the order in which they
-/// are applied, and the selections before and after it.
+/// are applied, the selections before and after it, who made it, and who undid it or did it again
+/// last, if it was undone.
 pub(crate) struct Step {
     pub(crate) label: String,
+    pub(crate) made: Signature,
+    pub(crate) moved: Option<Signature>,
     pub(crate) commands: Vec<Held>,
     pub(crate) before: Vec<PersistentId>,
     pub(crate) after: Vec<PersistentId>,
@@ -51,9 +56,34 @@ impl Step {
         };
         mem::size_of::<Self>()
             + self.label.len()
+            + self.made.heap()
+            + self.moved.as_ref().map_or(0, Signature::heap)
             + self.commands.iter().map(Held::size).sum::<usize>()
             + selection(&self.before)
             + selection(&self.after)
+    }
+}
+
+/// A step of the editor's history, as [`Editor::done`](crate::Editor::done) and
+/// [`Editor::undone`](crate::Editor::undone) give it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HistoryStep<'h> {
+    /// Its name.
+    pub label: &'h str,
+    /// Who made it, and when.
+    pub made: &'h Signature,
+    /// Who undid it, or did it again after undoing it, last, and when; none for a step never
+    /// undone.
+    pub moved: Option<&'h Signature>,
+}
+
+impl<'h> From<&'h Step> for HistoryStep<'h> {
+    fn from(step: &'h Step) -> Self {
+        Self {
+            label: &step.label,
+            made: &step.made,
+            moved: step.moved.as_ref(),
+        }
     }
 }
 
@@ -116,17 +146,14 @@ impl History {
         self.done.is_empty() && self.undone.is_empty()
     }
 
-    /// The labels of the steps done, the oldest first.
-    pub(crate) fn done(&self) -> impl ExactSizeIterator<Item = &str> {
-        self.done.iter().map(|(step, _)| step.label.as_str())
+    /// The steps done, the oldest first.
+    pub(crate) fn done(&self) -> impl ExactSizeIterator<Item = HistoryStep<'_>> {
+        self.done.iter().map(|(step, _)| step.into())
     }
 
-    /// The labels of the steps undone, the next to be done again first.
-    pub(crate) fn undone(&self) -> impl ExactSizeIterator<Item = &str> {
-        self.undone
-            .iter()
-            .rev()
-            .map(|(step, _)| step.label.as_str())
+    /// The steps undone, the next to be done again first.
+    pub(crate) fn undone(&self) -> impl ExactSizeIterator<Item = HistoryStep<'_>> {
+        self.undone.iter().rev().map(|(step, _)| step.into())
     }
 
     /// Sets the bound, and forgets what goes past it.

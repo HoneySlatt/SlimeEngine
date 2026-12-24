@@ -5920,3 +5920,31 @@ Every job stays within its limit of 20 minutes, `compositors (x11)` the closest,
 milestone does not touch: it took 23 min 19 s, and `compositors (yuna)` 20 min 5 s, on
 `5c86a27d`, whose runs shared the runners with others. In `windows (host)`, the 21 tests of the desktop took
 293 s, then the two of touch, the pen's among them, 19 s.
+
+## M6d.9a3a2d, the author kept
+
+How long CI's jobs took for M6d.9a3a2d, on GitHub's hosted runners, on 2026-12-24, on `51448e9d`:
+CI's runs 51588851218 and 51588851253, the series'.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 38 s |
+| `check (headless)` | 13 min 47 s |
+| `check (windowed)` | 12 min 11 s |
+| `check (game)` | 10 min 28 s |
+| `check (gles)` | 3 min 51 s |
+| `windows (tests)` | 17 min 25 s |
+| `windows (render)` | 5 min 1 s |
+| `windows (game)` | 7 min 31 s |
+| `windows (host)` | 10 min 14 s |
+| `windows-release` | 13 min 39 s |
+| `macos` | 4 min 51 s |
+| `compositors (yuna)` | 20 min 48 s |
+| `compositors (sway)` | 16 min 21 s |
+| `compositors (mutter)` | 15 min 55 s |
+| `compositors (kwin)` | 17 min 9 s |
+| `compositors (x11)` | 17 min 53 s |
+
+`compositors (yuna)` passed the limit of 20 minutes. Its series took 1,165 s, against 714 s on
+`main` the same day (run 51581176943): the same builds took about 1.5 times as long on that runner,
+and the zone, which no cache held, was cooked again, in 163 s. No other job passed it.

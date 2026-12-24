@@ -692,6 +692,18 @@ drop-into {
     }
 }
 
+// The texts that a row holds in place of its own: its name, written as a row's own text is, and
+// what stands at its end, clear of the bar of the box that scrolls it.
+row-label {
+    select kind=Label { classes row-label }
+    text { style weight=$weight_control }
+}
+
+row-end {
+    select kind=Label { classes row-end }
+    layout shrink=0 { margin start=$space_m end=$space_m }
+}
+
 // A row of what is undone, as the editor's history shows a step undone.
 row-undone {
     select kind=Button { classes row undone }

@@ -87,8 +87,8 @@ tells how game time stands to a connection that subscribed to it. Only programs 
 use std::thread;
 use slime_channel::{Client, Door, Grants, Listener, Named, Reply, Request, Token};
 
-# // The channel listens in the user's runtime folder, on Linux and Windows alone.
-# if cfg!(not(any(target_os = "linux", windows)))
+# // The channel listens in the user's own folder, on Linux, macOS and Windows alone.
+# if cfg!(not(any(target_os = "linux", target_os = "macos", windows)))
 #     || (cfg!(target_os = "linux") && std::env::var_os("XDG_RUNTIME_DIR").is_none())
 # {
 #     return;

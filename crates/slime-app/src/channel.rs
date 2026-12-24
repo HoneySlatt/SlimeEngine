@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use slime_channel::page::{Listing, Page, Pager, cut};
 use slime_channel::{
-    AGENTS_ENV_VAR, AGENTS_LISTEN, ANNOUNCEMENT, ComponentText, Door, Edit, EntitySummary, Event,
-    Fault, GameState, GameTime, Grants, Incoming, Listener, MAX_WAITS, Reply, Request,
+    AGENTS_ENV_VAR, AGENTS_LISTEN, ANNOUNCEMENT, Author, ComponentText, Door, Edit, EntitySummary,
+    Event, Fault, GameState, GameTime, Grants, Incoming, Listener, MAX_WAITS, Reply, Request,
     TOKEN_ENV_VAR, Token, ViewSummary, busy, in_rounds, interface, within,
 };
 use slime_gfx::{Gpu, Image, RenderTarget};
@@ -865,8 +865,24 @@ impl DevChannel {
                 component,
                 path,
                 value,
-            } => set_property(simulation, host.world_mut(), entity, component, path, value)
-                .map_or_else(failed, |()| Reply::Done),
+            } => {
+                let set = set_property(
+                    simulation,
+                    host.world_mut(),
+                    &author(incoming),
+                    entity,
+                    component,
+                    path,
+                    value,
+                );
+                if set.is_ok() {
+                    self.log(
+                        incoming,
+                        format_args!("set `{path}` of `{component}` of {entity:?}"),
+                    );
+                }
+                set.map_or_else(failed, |()| Reply::Done)
+            }
             Request::Press { .. } if asks_person(presentation) => failed(ASKS_PERSON),
             Request::Press { key } | Request::Release { key } => {
                 let Some(code) = KeyCode::from_name(key) else {
@@ -896,13 +912,25 @@ impl DevChannel {
                 debug_assert!(!windowed, "a windowed run's capture waits for its image");
                 failed("a run without a window shows no image")
             }
-            Request::Interface { request } => answer_interface(
-                presentation,
-                request,
-                incoming.session(),
-                incoming.page(),
-                within(share),
-            ),
+            Request::Interface { request } => {
+                let act = act(request);
+                if act.is_some() {
+                    ctx.acts(incoming.agent());
+                }
+                let reply = answer_interface(
+                    presentation,
+                    request,
+                    incoming.session(),
+                    incoming.page(),
+                    within(share),
+                );
+                if let Some(act) = act
+                    && !matches!(reply, Reply::Failed { .. })
+                {
+                    self.log(incoming, format_args!("{act} in the interface"));
+                }
+                reply
+            }
             Request::Pick { .. } => unreachable!("`answer` asks the presentation to pick"),
             Request::Logs {
                 after,
@@ -919,16 +947,65 @@ impl DevChannel {
                     |error| failed(crate::error_chain(&*error)),
                     |()| Reply::Done,
                 ),
-            Request::Load { file } => simulation
-                .load(host.world_mut(), std::path::Path::new(file))
-                .map_or_else(
-                    |error| failed(crate::error_chain(&*error)),
-                    |()| Reply::Done,
-                ),
-            Request::Edit { edit } => simulation
-                .edit(host.world_mut(), edit, incoming.page(), &mut within(share))
-                .unwrap_or_else(|error| failed(crate::error_chain(&*error))),
-            Request::Apply { commands } => apply(host.world_mut(), simulation, commands),
+            Request::Load { file } => {
+                match simulation.load(host.world_mut(), std::path::Path::new(file)) {
+                    Ok(()) => {
+                        self.log(incoming, format_args!("loaded a save into the world"));
+                        Reply::Done
+                    }
+                    Err(error) => failed(crate::error_chain(&*error)),
+                }
+            }
+            Request::Edit { edit } => {
+                let reply = simulation
+                    .edit(
+                        host.world_mut(),
+                        edit,
+                        &author(incoming),
+                        incoming.page(),
+                        &mut within(share),
+                    )
+                    .unwrap_or_else(|error| failed(crate::error_chain(&*error)));
+                if let Some(edited) = edited(edit)
+                    && !matches!(reply, Reply::Failed { .. })
+                {
+                    self.log(incoming, format_args!("{edited}"));
+                }
+                reply
+            }
+            Request::Apply { commands } => {
+                let (applied, reply) =
+                    apply(host.world_mut(), simulation, &author(incoming), commands);
+                if applied > 0 {
+                    self.log(
+                        incoming,
+                        format_args!("applied {applied} commands to the world"),
+                    );
+                }
+                reply
+            }
+        }
+    }
+
+    /// Says in the engine's log what the agent of `incoming` did, once it is done: a change to the
+    /// world or an act on the interface, by what it reached and never by the values or the text
+    /// that it gave, as the log is read by every agent. The log says less of the tool that drives
+    /// the program for the person, as an editor its played game: at the level `DEBUG`.
+    fn log(&self, incoming: &Incoming, what: std::fmt::Arguments<'_>) {
+        let agent = incoming.agent();
+        let session = agent.session;
+        let for_the_person = agent.agent.name == agent.client.name
+            && !self
+                .listener
+                .attached()
+                .iter()
+                .any(|attached| attached.agent.session == session);
+        // Escaped, as the channel logs them: what an agent says it is must not make lines of the log.
+        let (agent, client) = (agent.agent.to_string(), agent.client.to_string());
+        if for_the_person {
+            tracing::debug!(?agent, session, "the tool that drives the program {what}");
+        } else {
+            tracing::info!(?agent, ?client, session, "an agent {what}");
         }
     }
 
@@ -978,6 +1055,54 @@ impl DevChannel {
                 .collect(),
         }
     }
+}
+
+/// The author of what `incoming` changes: its agent.
+fn author(incoming: &Incoming) -> Author {
+    Author::Agent(incoming.agent().clone())
+}
+
+/// What `request` does in the interface, as the log says it: none when it only reads.
+fn act(request: &interface::Request) -> Option<String> {
+    let interface::Request::Act { element, action } = request else {
+        return None;
+    };
+    let done = match action {
+        interface::Action::Press => "pressed",
+        interface::Action::Focus => "focused",
+        interface::Action::Scroll { .. } => "scrolled",
+        interface::Action::SetValue { .. } => "set the value of",
+        interface::Action::Drop { onto, .. } => {
+            return Some(format!("dropped {element:?} on {onto:?}"));
+        }
+        // Not its name, any text that an agent chooses, as no program declares its commands yet.
+        interface::Action::Command { .. } => return Some("gave a command".to_owned()),
+        // The navigation, which names no element.
+        interface::Action::Next => return Some("moved to the next element".to_owned()),
+        interface::Action::Previous => return Some("moved to the previous element".to_owned()),
+        interface::Action::Up => return Some("moved up".to_owned()),
+        interface::Action::Down => return Some("moved down".to_owned()),
+        interface::Action::Left => return Some("moved left".to_owned()),
+        interface::Action::Right => return Some("moved right".to_owned()),
+        interface::Action::Accept => return Some("accepted".to_owned()),
+        interface::Action::Cancel => return Some("cancelled".to_owned()),
+        // One that the family gains later, whose fields may hold a text.
+        _ => return Some("made an act".to_owned()),
+    };
+    Some(format!("{done} {element:?}"))
+}
+
+/// What `edit` does to an editor, as the log says it: none when it only reads.
+fn edited(edit: &Edit) -> Option<String> {
+    Some(match edit {
+        Edit::Step { commands, .. } => format!("made a step of {} commands", commands.len()),
+        Edit::Undo => "undid a step".to_owned(),
+        Edit::Redo => "did a step again".to_owned(),
+        Edit::Select { selection } => format!("selected {} entities", selection.len()),
+        Edit::Write => "wrote the level".to_owned(),
+        Edit::Run { name, .. } => format!("ran the operation {name:?}"),
+        Edit::History | Edit::Journal { .. } | Edit::Operations | Edit::Played => return None,
+    })
 }
 
 /// Whether `edit` waits for a change rather than being answered at once: a page of the journal
@@ -1360,11 +1485,12 @@ fn entity_text(world: &World, identity: &str) -> Result<Reply, String> {
 }
 
 /// Sets the part at `path` of the component of `world`'s entity `identity` to `text`, a value in the
-/// engine's notation, as a command does at the start of a frame, through `simulation`
-/// ([`Simulation::apply`]).
+/// engine's notation, as a command of `author` does at the start of a frame, through `simulation`
+/// ([`Simulation::apply_for`]).
 fn set_property(
     simulation: &mut dyn Simulation,
     world: &mut World,
+    author: &Author,
     identity: &str,
     component: &str,
     path: &str,
@@ -1393,7 +1519,7 @@ fn set_property(
         value,
     };
     simulation
-        .apply(world, &command)
+        .apply_for(world, &command, author)
         .map_err(|error| crate::error_chain(&*error))
 }
 
@@ -1431,20 +1557,23 @@ fn read_value(
 /// values set and commands applied, which an editor makes steps of.
 fn changes_an_editor(request: &Request) -> bool {
     match request {
-        Request::Edit { edit } => !matches!(
-            edit,
-            Edit::History | Edit::Journal { .. } | Edit::Operations | Edit::Played
-        ),
+        Request::Edit { edit } => edited(edit).is_some(),
         Request::SetProperty { .. } | Request::Apply { .. } => true,
         _ => false,
     }
 }
 
-/// Applies `commands`, the texts of the world's commands, each read as `world` is when it comes,
-/// through `simulation`'s library of scenes for those that place a prefab, and applied through its
-/// rules ([`Simulation::apply`]), in their order (`docs/adr/0165-editing-while-playing.md`): it
-/// fails at the first that cannot be read or that the rules refuse, those after it not applied.
-fn apply(world: &mut World, simulation: &mut dyn Simulation, commands: &[String]) -> Reply {
+/// Applies `commands` of `author`, the texts of the world's commands, each read as `world` is when
+/// it comes, through `simulation`'s library of scenes for those that place a prefab, and applied
+/// through its rules ([`Simulation::apply_for`]), in their order
+/// (`docs/adr/0165-editing-while-playing.md`): it fails at the first that cannot be read or that the
+/// rules refuse, those after it not applied. Also how many were applied.
+fn apply(
+    world: &mut World,
+    simulation: &mut dyn Simulation,
+    author: &Author,
+    commands: &[String],
+) -> (usize, Reply) {
     for (index, text) in commands.iter().enumerate() {
         let read = {
             let mut none = SceneLibrary::new();
@@ -1453,17 +1582,16 @@ fn apply(world: &mut World, simulation: &mut dyn Simulation, commands: &[String]
         };
         let applied = read.map_err(|error| error.to_string()).and_then(|command| {
             simulation
-                .apply(world, &command)
+                .apply_for(world, &command, author)
                 .map_err(|error| crate::error_chain(&*error))
         });
         if let Err(why) = applied {
             let left = commands.len() - index - 1;
-            return failed(format!(
-                "command {index}: {why}; the commands after it, {left}, not applied"
-            ));
+            let why = format!("command {index}: {why}; the commands after it, {left}, not applied");
+            return (index, failed(why));
         }
     }
-    Reply::Done
+    (commands.len(), Reply::Done)
 }
 
 #[cfg(test)]
@@ -2180,6 +2308,229 @@ mod tests {
     /// Whether `ui` gives as many readers of meaning as an interface holds: none is left by waits.
     fn readers_free(ui: &mut Ui) -> bool {
         (0..uwui::tree::MEANING_READERS).all(|_| ui.add_meaning_reader(TargetId::MAIN).is_some())
+    }
+
+    /// What the log says of an act holds the element and the action, never what was typed, nor a
+    /// command's name, which may be any text.
+    #[test]
+    fn an_act_is_said_without_the_text_that_it_gave() {
+        let said = |element: &str, action| {
+            act(&interface::Request::Act {
+                element: element.to_owned(),
+                action,
+            })
+        };
+        let value = "a password".to_owned();
+        assert_eq!(
+            said("form/key\n", interface::Action::SetValue { value }).as_deref(),
+            Some(r#"set the value of "form/key\n""#)
+        );
+        let onto = "list/b".to_owned();
+        assert_eq!(
+            said("list/a", interface::Action::Drop { onto, at: 0.5 }).as_deref(),
+            Some(r#"dropped "list/a" on "list/b""#)
+        );
+        let name = "a password".to_owned();
+        assert_eq!(
+            said("", interface::Action::Command { name }).as_deref(),
+            Some("gave a command")
+        );
+        assert_eq!(
+            said("", interface::Action::Accept).as_deref(),
+            Some("accepted")
+        );
+        let read = interface::Request::Style {
+            element: "main".to_owned(),
+        };
+        assert_eq!(act(&read), None, "it reads alone");
+    }
+
+    /// What is logged on the test's thread while `run` runs, a line an event.
+    fn logged(run: impl FnOnce()) -> Vec<String> {
+        #[derive(Clone, Default)]
+        struct Lines(Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Lines {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().expect("whole").extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let lines = Lines::default();
+        let writer = lines.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_ansi(false)
+            .without_time()
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, run);
+        let bytes = lines.0.lock().expect("whole").clone();
+        let text = String::from_utf8(bytes).expect("text");
+        text.lines().map(str::to_owned).collect()
+    }
+
+    /// A command that the world refuses for its value is logged without it: the program is told why
+    /// by [`Context::refused`](crate::Context::refused).
+    #[test]
+    fn a_command_refused_for_its_value_is_logged_without_it() {
+        let mut host = Host::new(&crate::AppConfig::default());
+        host.start(&mut ()).expect("started");
+        let entity = host.world_mut().spawn_keyed("hero").expect("spawned");
+        host.world_mut()
+            .insert(entity, slime_world::Transform::IDENTITY);
+        host.context_mut().send(slime_world::Command::SetProperty {
+            entity: "hero".parse().expect("an identity"),
+            component: "Transform".to_owned(),
+            path: "rotation.x".parse().expect("a path"),
+            value: slime_reflect::Value::F32(4321.0),
+        });
+        let lines = logged(|| host.frame(&mut (), Duration::from_millis(16)));
+        let refused = lines
+            .iter()
+            .find(|line| line.contains("a command is refused"));
+        assert!(
+            refused.is_some_and(|line| line.contains("hero")),
+            "{lines:?}"
+        );
+        assert!(!lines.iter().any(|line| line.contains("4321")), "{lines:?}");
+        let [(_, why)] = host.context().refused() else {
+            panic!("one command refused");
+        };
+        assert!(why.to_string().contains("4321"), "{why}");
+    }
+
+    /// A save loaded, an edit and an act are logged once they are done, and none that is refused.
+    #[test]
+    fn what_a_tool_changes_is_logged_and_what_is_refused_is_not() {
+        /// Loads any save but `none`, and undoes a step but does none again.
+        struct Changing;
+        impl Simulation for Changing {
+            fn load(
+                &mut self,
+                _world: &mut World,
+                file: &std::path::Path,
+            ) -> Result<(), crate::AppError> {
+                match file.to_str() {
+                    Some("none") => Err("no such save".into()),
+                    _ => Ok(()),
+                }
+            }
+
+            fn edit(
+                &mut self,
+                _world: &mut World,
+                edit: &Edit,
+                _author: &Author,
+                _page: Page,
+                _time_up: &mut dyn FnMut() -> bool,
+            ) -> Result<Reply, crate::AppError> {
+                match edit {
+                    Edit::Undo => Ok(Reply::Done),
+                    _ => Err("no step is undone".into()),
+                }
+            }
+        }
+
+        let (mut bench, mut panel) = (Bench::new(), Panel::new());
+        let load = |file: &str| Request::Load {
+            file: file.to_owned(),
+        };
+        let edit = |edit| Request::Edit { edit };
+        for (request, line) in [
+            (load("a save"), Some("loaded a save into the world")),
+            (load("none"), None),
+            (edit(Edit::Undo), Some("undid a step")),
+            (edit(Edit::Redo), None),
+        ] {
+            let sent = bench.tool.send(&request).expect("sent");
+            let lines = logged(|| bench.take(&mut Changing, &mut panel));
+            match (replied(sent).expect("answered"), line) {
+                (Reply::Done, Some(line)) => {
+                    assert!(lines.iter().any(|said| said.contains(line)), "{lines:?}");
+                }
+                (Reply::Failed { .. }, None) => {
+                    assert!(
+                        !lines
+                            .iter()
+                            .any(|said| said.contains("the tool that drives")),
+                        "{lines:?}"
+                    );
+                }
+                (reply, _) => panic!("{request:?}: {reply:?}"),
+            }
+        }
+        for (element, line) in [
+            ("main/open", Some(r#"pressed "main/open" in the interface"#)),
+            ("main/none", None),
+        ] {
+            let params = format!(r#"{{"element": "{element}", "action": {{"kind": "press"}}}}"#);
+            let params = params.parse().expect("JSON");
+            let sent = bench.tool.send_call("interface/act", params).expect("sent");
+            let lines = logged(|| bench.take(&mut (), &mut panel));
+            let said = lines.iter().any(|said| said.contains("in the interface"));
+            assert_eq!(said, line.is_some(), "{lines:?}");
+            if let Some(line) = line {
+                assert!(lines.iter().any(|said| said.contains(line)), "{lines:?}");
+            }
+            drop(replied(sent));
+        }
+    }
+
+    /// An action that an agent's act makes on the interface names the agent's session, of which the
+    /// context gives the author; a session that did nothing there is no one's, never the person's.
+    #[test]
+    fn the_author_of_an_agent_s_act_on_the_interface_is_known_from_its_action() {
+        use uwui::action::{ActionKind, Origin};
+
+        let (mut bench, mut panel) = (Bench::new(), Panel::new());
+        let params = r#"{"element": "main/open", "action": {"kind": "press"}}"#;
+        let params = params.parse().expect("JSON");
+        let pressed = bench.tool.send_call("interface/act", params).expect("sent");
+        bench.take(&mut (), &mut panel);
+        assert_eq!(replied(pressed).expect("done"), Reply::Done);
+        let actions = panel.ui.take_actions();
+        let action = actions
+            .iter()
+            .find(|action| action.kind == ActionKind::Press)
+            .expect("pressed");
+        let Origin::Agent(session) = action.origin else {
+            panic!("{:?}", action.origin);
+        };
+        let ctx = bench.host.context();
+        let Some(Author::Agent(agent)) = ctx.author(action.origin) else {
+            panic!("the agent known");
+        };
+        assert_eq!(agent.session, session);
+        assert_eq!(agent.agent.name, "slime-app's tests");
+        assert_eq!(ctx.author(Origin::Person), Some(Author::Person));
+        assert_eq!(ctx.author(Origin::Agent(session + 1)), None);
+    }
+
+    /// The context keeps the names of the agents that acted last alone.
+    #[test]
+    fn the_agents_that_acted_last_are_known_and_the_first_forgotten_past_the_bound() {
+        use uwui::action::Origin;
+
+        let mut host = Host::new(&crate::AppConfig::default());
+        let agent = |session| slime_channel::Agent {
+            agent: slime_channel::Named::new("claude", "1"),
+            client: slime_channel::Named::new("an MCP server", "1"),
+            executable: None,
+            session,
+        };
+        let ctx = host.context_mut();
+        for session in 1..=64 {
+            ctx.acts(&agent(session));
+        }
+        // The first acts again: the second is then the one that acted the longest ago.
+        ctx.acts(&agent(1));
+        ctx.acts(&agent(65));
+        let known =
+            |session| ctx.author(Origin::Agent(session)) == Some(Author::Agent(agent(session)));
+        assert!(known(1) && !known(2) && known(3) && known(65));
     }
 
     /// A wait on the window's interface is held by uwui while what it waits for has not come, a

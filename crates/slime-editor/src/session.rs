@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use slime_app::{AppError, Simulation, SimulationContext, Waker};
 use slime_assets::{AssetId, AssetKind, CookedAssets};
 use slime_channel::page::Page;
-use slime_channel::{Edit, EditorHistory, OperationSummary, Reply};
+use slime_channel::{
+    Author, Edit, EditorHistory, OperationSummary, Reply, StepAgent, StepAuthor, StepAuthors,
+};
 use slime_files::HeldFile;
 use slime_reflect::Reflect;
 use slime_render::glam::DVec3;
@@ -23,10 +25,12 @@ use slime_world_render::Picker;
 
 use crate::editor::{EditError, Editor};
 use crate::eyes::Eyes;
+use crate::history::HistoryStep;
 use crate::operation::{self, Changes, OPERATIONS};
 use crate::play::{Control, Event, Game, Player};
 use crate::program::{Options, Program};
-use crate::shared::{BuildMark, CONSOLE_LINES, Notice, Playing, Request, Shared};
+use crate::shared::{Asked, BuildMark, CONSOLE_LINES, Notice, Playing, Request, Shared, ShownStep};
+use crate::signature::Signature;
 use crate::{arrange, handles};
 use crate::{journal, level, panels, recent};
 
@@ -256,6 +260,13 @@ impl Session {
                             discard_it()
                         )
                     }
+                    // A disk without room, or a folder that cannot be written: nothing is wrong
+                    // with the journal, which is not to be set aside.
+                    EditError::JournalFile { error, .. } => format!(
+                        "the journal {shown} holds what the level's file does not, and cannot be \
+                         written to go on from it: {error}; it is as it was, and nothing is lost: \
+                         start again once it can be written"
+                    ),
                     error => format!("the journal {shown} cannot be played again: {error}"),
                 })?;
                 tracing::info!(
@@ -336,23 +347,22 @@ impl Session {
         let mut shared = self.shared.borrow_mut();
         if let Some(editor) = &self.editor {
             shared.level = Some(editor.file().to_owned());
-            let done: Vec<String> = editor.done().map(str::to_owned).collect();
-            let undone: Vec<String> = editor.undone().map(str::to_owned).collect();
-            if done != shared.done || undone != shared.undone {
+            let done = ShownStep::follow(&mut shared.done, editor.done());
+            let undone = ShownStep::follow(&mut shared.undone, editor.undone());
+            if done || undone {
                 shared.history += 1;
             }
-            shared.done = done;
-            shared.undone = undone;
             shared.unwritten = editor.unwritten();
             shared.selection = editor.selection().to_vec();
         }
         shared.revision += 1;
     }
 
-    /// Answers `request`, whether the window or the development channel made it: the one handler
-    /// of the core (`docs/adr/0156-the-editors-window-and-its-operations.md`), but for a page of
-    /// the journal, which [`Simulation::edit`] reads apart, as it changes nothing. A journal that
-    /// cannot be written once the change is made stops the program, as [`Session::broke`] says.
+    /// Answers `request`, made by `by`, whether the window or the development channel made it, and
+    /// signs so the steps that it makes, undoes or does again: the one handler of the core
+    /// (`docs/adr/0156-the-editors-window-and-its-operations.md`), but for a page of the journal,
+    /// which [`Simulation::edit`] reads apart, as it changes nothing. A journal that cannot be
+    /// written once the change is made stops the program, as [`Session::broke`] says.
     ///
     /// # Errors
     ///
@@ -362,14 +372,20 @@ impl Session {
         &mut self,
         world: &mut World,
         request: Request,
+        by: Option<Author>,
     ) -> Result<Reply, AppError> {
-        let answered = self.answer(world, request);
+        let answered = self.answer(world, request, &Signature::now(by));
         self.send_applied();
         self.publish();
         answered
     }
 
-    fn answer(&mut self, world: &mut World, request: Request) -> Result<Reply, AppError> {
+    fn answer(
+        &mut self,
+        world: &mut World,
+        request: Request,
+        by: &Signature,
+    ) -> Result<Reply, AppError> {
         let journal = self.journal.clone();
         let reply = match request {
             Request::Step {
@@ -379,7 +395,7 @@ impl Session {
             } => {
                 let texts: Vec<&str> = commands.iter().map(String::as_str).collect();
                 self.editor()?
-                    .apply_text(world, &label, &texts, selection)
+                    .apply_text(world, by.clone(), &label, &texts, selection)
                     .map(|()| Reply::Done)
             }
             Request::Gesture(commands) => self
@@ -388,7 +404,7 @@ impl Session {
                 .map(|()| Reply::Done),
             Request::EndGesture(label) => self
                 .editor()?
-                .end_gesture(world, &label)
+                .end_gesture(world, by.clone(), &label)
                 .map(|()| Reply::Done),
             Request::CancelGesture => {
                 self.editor()?.cancel_gesture(world);
@@ -400,17 +416,17 @@ impl Session {
                 selection,
             } => self
                 .editor()?
-                .apply(world, &label, commands, selection)
+                .apply(world, by.clone(), &label, commands, selection)
                 .map(|()| Reply::Done),
             Request::Paste { label, text } => self
                 .editor()?
-                .paste(world, &label, &text)
+                .paste(world, by.clone(), &label, &text)
                 .map(|_| Reply::Done),
-            Request::Undo => match self.editor()?.undo(world) {
+            Request::Undo => match self.editor()?.undo(world, by.clone()) {
                 Ok(false) => return Err("no step is done".into()),
                 undone => undone.map(|_| Reply::Done),
             },
-            Request::Redo => match self.editor()?.redo(world) {
+            Request::Redo => match self.editor()?.redo(world, by.clone()) {
                 Ok(false) => return Err("no step is undone".into()),
                 redone => redone.map(|_| Reply::Done),
             },
@@ -423,11 +439,23 @@ impl Session {
             }
             Request::History => {
                 let editor = self.editor()?;
+                let mut agents = Vec::new();
+                let done_by = editor
+                    .done()
+                    .map(|step| authors(step, &mut agents))
+                    .collect();
+                let undone_by = editor
+                    .undone()
+                    .map(|step| authors(step, &mut agents))
+                    .collect();
                 Ok(Reply::History {
                     history: EditorHistory {
                         level: editor.file().display().to_string(),
-                        done: editor.done().map(str::to_owned).collect(),
-                        undone: editor.undone().map(str::to_owned).collect(),
+                        done: editor.done().map(|step| step.label.to_owned()).collect(),
+                        undone: editor.undone().map(|step| step.label.to_owned()).collect(),
+                        done_by,
+                        undone_by,
+                        agents,
                         selection: editor.selection().iter().map(ToString::to_string).collect(),
                         recovered: editor.recovered() as u64,
                         journal: journal.display().to_string(),
@@ -473,7 +501,7 @@ impl Session {
                     })
                     .collect(),
             }),
-            Request::Run { name, arguments } => return self.run(world, &name, arguments),
+            Request::Run { name, arguments } => return self.run(world, &name, arguments, by),
         };
         match reply {
             // What was asked is made: the program stops, as `broke` says.
@@ -482,12 +510,13 @@ impl Session {
         }
     }
 
-    /// Runs the operation `name` with `arguments`, as [`Session::handle`] says.
+    /// Runs the operation `name` with `arguments`, asked as `by` says, as [`Session::handle`] says.
     fn run(
         &mut self,
         world: &mut World,
         name: &str,
         arguments: Vec<String>,
+        by: &Signature,
     ) -> Result<Reply, AppError> {
         let Some(operation) = operation::operation(name) else {
             return Err(format!("the editor has no operation `{name}`").into());
@@ -517,7 +546,7 @@ impl Session {
             }
             shared
                 .window_operations
-                .push_back((operation.name, arguments));
+                .push_back((operation.name, arguments, by.author.clone()));
             return Ok(Reply::Done);
         }
         let request = match operation.name {
@@ -583,14 +612,14 @@ impl Session {
                 selection: None,
             },
             "edit.place" => self.placed(world, &arguments[0])?,
-            "edit.go_to_step" => return self.go_to_step(world, &arguments[0]),
+            "edit.go_to_step" => return self.go_to_step(world, &arguments[0], by),
             "play.start" => return self.play(world),
             "play.pause" | "play.step" | "play.speed" | "play.stop" => {
                 return self.control(operation.name, &arguments);
             }
             "edit.repeat" => {
                 let (name, arguments) = self.last.clone().ok_or("no operation made a step yet")?;
-                return self.run(world, name, arguments);
+                return self.run(world, name, arguments, by);
             }
             name if name.starts_with("edit.nudge_") => {
                 let direction = match name {
@@ -609,7 +638,7 @@ impl Session {
             }
             name => unreachable!("the operation `{name}` has no request"),
         };
-        let reply = self.answer(world, request)?;
+        let reply = self.answer(world, request, by)?;
         if operation.changes == Changes::Level {
             self.last = Some((operation.name, arguments));
         }
@@ -1169,15 +1198,20 @@ impl Session {
     }
 
     /// Undoes or does again the steps that bring the level to where `steps`, a count of steps done
-    /// after the first kept, puts it, each journaled as an undo or a redo: what a row of the
-    /// history panel goes to (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
+    /// after the first kept, puts it, each journaled as an undo or a redo signed `by`: what a row of
+    /// the history panel goes to (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
     ///
     /// # Errors
     ///
     /// Without a level open, for a count that is not a number or that is more than the steps done
     /// and undone, and as an undo or a redo fails: the level then stays at the step reached, the
     /// undos and redos before journaled.
-    fn go_to_step(&mut self, world: &mut World, steps: &str) -> Result<Reply, AppError> {
+    fn go_to_step(
+        &mut self,
+        world: &mut World,
+        steps: &str,
+        by: &Signature,
+    ) -> Result<Reply, AppError> {
         let editor = self.editor.as_ref().ok_or("no level is open")?;
         let (done, undone) = (editor.done().count(), editor.undone().count());
         let steps: usize = steps
@@ -1191,10 +1225,10 @@ impl Session {
             .into());
         }
         for _ in steps..done {
-            self.answer(world, Request::Undo)?;
+            self.answer(world, Request::Undo, by)?;
         }
         for _ in done..steps {
-            self.answer(world, Request::Redo)?;
+            self.answer(world, Request::Redo, by)?;
         }
         Ok(Reply::Done)
     }
@@ -1330,6 +1364,42 @@ pub(crate) fn journal_in(
         }
     }
     unreachable!("a journal's name is free past every journal")
+}
+
+/// Who made `step`, and who undid it or did it again last, as the development channel says it: its
+/// agents by their places in `agents`, where each is added once.
+fn authors(step: HistoryStep<'_>, agents: &mut Vec<StepAgent>) -> StepAuthors {
+    let mut author = |by: &Signature| {
+        let agent = by.agent().map(|agent| {
+            let agent = StepAgent {
+                name: agent.agent.name.clone(),
+                version: agent.agent.version.clone(),
+                client: agent.client.name.clone(),
+                client_version: agent.client.version.clone(),
+                executable: agent.executable.clone(),
+                session: agent.session,
+            };
+            let place = agents.iter().position(|each| *each == agent);
+            place.unwrap_or_else(|| {
+                agents.push(agent);
+                agents.len() - 1
+            }) as u32
+        });
+        StepAuthor {
+            author: match by.author {
+                Some(Author::Person) => "person",
+                Some(Author::Agent(_)) => "agent",
+                Some(_) | None => "unknown",
+            }
+            .to_owned(),
+            agent,
+            at: by.at,
+        }
+    };
+    StepAuthors {
+        made: author(step.made),
+        moved: step.moved.map(author),
+    }
 }
 
 /// The request that the development channel's `edit` makes.
@@ -1470,8 +1540,8 @@ impl Simulation for Session {
     fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
         self.follow_play(world);
         let requests = std::mem::take(&mut self.shared.borrow_mut().requests);
-        for request in requests {
-            if let Err(error) = self.handle(world, request) {
+        for Asked { request, by } in requests {
+            if let Err(error) = self.handle(world, request, by) {
                 self.tell(true, error.to_string());
             }
             // What follows would go unjournaled: the program stops instead.
@@ -1490,16 +1560,26 @@ impl Simulation for Session {
         }
     }
 
-    /// A command that a tool sends, or the presentation through `Context::send`, is a step of the
-    /// editor's history.
+    /// A command that the presentation sends through `Context::send` is a step of the editor's
+    /// history, the person's.
     fn apply(&mut self, world: &mut World, command: &Command) -> Result<(), AppError> {
+        self.apply_for(world, command, &Author::Person)
+    }
+
+    /// A command that a tool sends is a step of the editor's history, its author's.
+    fn apply_for(
+        &mut self,
+        world: &mut World,
+        command: &Command,
+        author: &Author,
+    ) -> Result<(), AppError> {
         let label = format!("{} {}", command.kind(), command.entity());
         let request = Request::Apply {
             label,
             commands: vec![command.clone()],
             selection: None,
         };
-        match self.handle(world, request) {
+        match self.handle(world, request, Some(author.clone())) {
             // The step is made: the program stops, as `broke` says.
             Err(_) if self.broken.is_some() => Ok(()),
             made => made.map(|_| ()),
@@ -1516,13 +1596,14 @@ impl Simulation for Session {
                 .borrow()
                 .requests
                 .iter()
-                .any(|request| matches!(request, Request::Gesture(_)))
+                .any(|asked| matches!(asked.request, Request::Gesture(_)))
     }
 
     fn edit(
         &mut self,
         world: &mut World,
         edit: &Edit,
+        author: &Author,
         page: Page,
         time_up: &mut dyn FnMut() -> bool,
     ) -> Result<Reply, AppError> {
@@ -1532,7 +1613,7 @@ impl Simulation for Session {
             return self.journal_page(cursor.as_deref(), *bytes, page, time_up);
         }
         let request = request_of(edit)?;
-        self.handle(world, request)
+        self.handle(world, request, Some(author.clone()))
     }
 
     /// A page of the journal from its end with `wait` is answered once the editor wrote past it,
@@ -1609,6 +1690,7 @@ mod tests {
     use slime_app::{AppConfig, Host};
 
     use super::*;
+    use crate::signature::tests::agent;
 
     /// No agent turns the editor's listening for agents on or off by the operation's name: the
     /// person alone does, from the menu.
@@ -1768,6 +1850,7 @@ mod tests {
         session.edit(
             host.world_mut(),
             edit,
+            &Author::Agent(agent("claude-code", 1)),
             Page::new(1, usize::MAX),
             &mut || false,
         )
@@ -1937,13 +2020,94 @@ mod tests {
         assert_eq!(done(&mut host, &mut session), (Vec::new(), 0));
     }
 
+    /// Who did what each step's label names, and who moved it last, in the words and by the
+    /// sessions of the reply.
+    fn authors_of(
+        host: &mut Host,
+        session: &mut Session,
+    ) -> Vec<(String, Option<u64>, Option<u64>)> {
+        let Reply::History { history } = edit(host, session, &Edit::History).expect("the history")
+        else {
+            panic!("not the history");
+        };
+        let session_of =
+            |by: &StepAuthor| by.agent.map(|place| history.agents[place as usize].session);
+        history
+            .done_by
+            .iter()
+            .chain(&history.undone_by)
+            .map(|by| {
+                let moved = by.moved.as_ref().and_then(session_of);
+                (by.made.author.clone(), session_of(&by.made), moved)
+            })
+            .collect()
+    }
+
+    /// The steps that an operation makes, undoes or does again through others are of who ran it, each
+    /// agent under its own session: a step gone to, an operation repeated.
+    #[test]
+    fn what_an_operation_does_through_others_is_of_who_ran_it() {
+        let yard = Yard::new("operations by agents");
+        let (mut host, mut session) = yard.start(&[]).expect("started");
+        let by = |number: u64| Author::Agent(agent("claude-code", number));
+        let mut run = |session: &mut Session, name: &str, arguments: &[&str], by: &Author| {
+            let run = Edit::Run {
+                name: name.to_owned(),
+                arguments: arguments.iter().map(|&text| text.to_owned()).collect(),
+            };
+            let page = Page::new(1, usize::MAX);
+            session
+                .edit(host.world_mut(), &run, by, page, &mut || false)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        };
+        run(&mut session, "edit.create", &[], &by(1));
+        run(&mut session, "edit.repeat", &[], &by(2));
+        run(&mut session, "edit.repeat", &[], &by(3));
+        run(&mut session, "edit.go_to_step", &["0"], &by(4));
+        run(&mut session, "edit.go_to_step", &["1"], &by(5));
+        let made = |by: u64, moved: u64| ("agent".to_owned(), Some(by), Some(moved));
+        assert_eq!(
+            authors_of(&mut host, &mut session),
+            [made(1, 5), made(2, 4), made(3, 4)]
+        );
+    }
+
+    /// A journal of version 1, sound, that the disk has no room to write again: the person is told
+    /// that nothing is lost, not to set it aside.
+    #[cfg(unix)]
+    #[test]
+    fn a_journal_that_cannot_be_written_again_is_not_told_as_one_to_discard() {
+        use std::os::unix::fs::PermissionsExt;
+        let yard = Yard::new("unwritable");
+        drop(yard.start(&[]).expect("started"));
+        let level = fs::read_to_string(yard.journal()).expect("the journal");
+        let kept = level.replace("# journal 2\n", "# journal 1\n")
+            + "# do\nlabel = \"Rename\"\n# command\n[SetProperty]\nentity = \"yard/well\"\n\
+               component = \"Name\"\npath = \"0\"\nvalue = \"old well\"\n";
+        fs::write(yard.journal(), &kept).expect("a journal of version 1");
+        let mode = |mode| fs::set_permissions(&yard.directory, fs::Permissions::from_mode(mode));
+        // No file beside the journal can be made, as on a full disk.
+        mode(0o555).expect("set");
+        let started = yard.start(&[]).map(|_| ());
+        mode(0o755).expect("given back");
+        let why = started.expect_err("it cannot be written again");
+        assert!(why.contains("nothing is lost"), "{why}");
+        assert!(!why.contains("--discard"), "{why}");
+        assert_eq!(fs::read_to_string(yard.journal()).expect("kept"), kept);
+        let (mut host, mut session) = yard.start(&[]).expect("once it can");
+        assert_eq!(
+            done(&mut host, &mut session),
+            (vec!["Rename".to_owned()], 1)
+        );
+    }
+
     #[test]
     fn a_journal_of_a_later_version_stops_the_start_and_stays_as_it_was() {
         let yard = Yard::new("later");
         // Whatever a later editor writes after its version, all of it written, or bytes that are
         // not UTF-8.
-        let later: &[u8] = b"# journal 2 more\n# level\nkey = \"yard\"\n# written\n";
-        let not_text: &[u8] = b"# journal 2\n\xC3";
+        let later: &[u8] = b"# journal 3 more\n# level\nkey = \"yard\"\n# written\n";
+        let not_text: &[u8] = b"# journal 3\n\xC3";
         for (later, journal, arguments) in [
             (later, yard.journal(), None),
             (later, yard.journal_in_journals(), Some(Vec::new())),
@@ -1967,7 +2131,7 @@ mod tests {
                 panic!("a later journal started");
             };
             assert!(
-                why.contains("version 2, later than 1") && why.contains("--discard"),
+                why.contains("version 3, later than 2") && why.contains("--discard"),
                 "{why}"
             );
             assert_eq!(fs::read(&journal).expect("kept"), later);
@@ -1996,7 +2160,7 @@ mod tests {
         // The yard's journal second among its asset ID's, a later editor's journal of a copy first.
         let own = yard.journal_in_journals().with_extension("2.journal");
         fs::rename(yard.journal_in_journals(), &own).expect("moved");
-        let later = "# journal 2\n# level\n";
+        let later = "# journal 3\n# level\n";
         fs::write(yard.journal_in_journals(), later).expect("a later journal");
         let journal = fs::read(&own).expect("the yard's");
         let (mut host, mut session) = yard.start_with(Vec::new()).expect("recovered");
@@ -2042,6 +2206,7 @@ mod tests {
                     bytes: None,
                     wait: false,
                 },
+                &Author::Agent(agent("claude-code", 1)),
                 page,
                 &mut || false,
             )
@@ -2353,7 +2518,11 @@ mod tests {
             value: slime_reflect::Value::Text("dragged".to_owned()),
         };
         session
-            .handle(host.world_mut(), Request::Gesture(vec![rename]))
+            .handle(
+                host.world_mut(),
+                Request::Gesture(vec![rename]),
+                Some(Author::Person),
+            )
             .expect("under way");
         let small = Page::new(1, usize::MAX).within(None, Some(32));
         let Reply::Journal {
@@ -2365,7 +2534,11 @@ mod tests {
             panic!("a first page");
         };
         session
-            .handle(host.world_mut(), Request::EndGesture("Drag".to_owned()))
+            .handle(
+                host.world_mut(),
+                Request::EndGesture("Drag".to_owned()),
+                Some(Author::Person),
+            )
             .expect("ended");
         let (rest, _) = journal_from(&mut host, &mut session, Some(cursor), small);
         let mut joined = text.into_bytes();
@@ -2462,6 +2635,7 @@ mod tests {
                                     bytes: None,
                                     wait: false,
                                 },
+                                &Author::Agent(agent("claude-code", 1)),
                                 page,
                                 &mut || std::time::Instant::now() >= until,
                             )

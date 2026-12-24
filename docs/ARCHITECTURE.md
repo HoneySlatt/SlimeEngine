@@ -1552,7 +1552,8 @@ Editor::open(world, scenes, file, key)
 ├── scenes.insert_file(id, name, text)               the level's text, its prefabs cooked
 └── world.spawn_scene(key, resolved)                 the key that the game spawns it under
 
-editor.apply(world, label, commands, selection)      a step, whole or not at all
+editor.apply(world, by, label, commands, selection)  a step, whole or not at all, signed by who
+│                                                    makes it (Signature: an author and a time)
 └── for each command, in order                       read as the world is when it comes
     ├── command.write(world)                         its text, for the journal: entities by
     │                                                persistent identity
@@ -1561,7 +1562,7 @@ editor.apply(world, label, commands, selection)      a step, whole or not at all
     └── undo held as text, or as Deleted             a refusal undoes the commands before it
                                                      and makes no step
 
-editor.undo(world) / editor.redo(world)              the step's commands applied, those that they
+editor.undo(world, by) / editor.redo(world, by)      the step's commands applied, those that they
                                                      give back kept to go the other way; the
                                                      selection before or after it restored
 editor.write(world)
@@ -1573,12 +1574,15 @@ editor.write(world)
 Before a command of a step is applied, the editor refuses it if it would change what is not under
 the level's root. The journal, when the editor keeps one, starts with the line that names its
 format's version, then the level's entry, its key, its file's whole path and its text, then holds
-each step as made, undone and done again, each selection made apart from a step, and each writing
-of the level; `Editor::recover` refuses a later version, opens the level from the journal's text
-and plays every entry again, the writings without writing, then checks that the file is what the
-journal last wrote, or what writing the level played again gives, a writing whose entry a crash
-lost. The editor writes its level only while the file is the text
-that it read or last wrote, and never over another program's changes. A tool reads the journal by
+each step as made, undone and done again, each signed by the person or the agent who did it, each
+selection made apart from a step, and each writing of the level; `Editor::recover` refuses a later
+version, opens the level from the journal's text and plays every entry again, the writings without
+writing, then checks that the file is what the journal last wrote, or what writing the level played
+again gives, a writing whose entry a crash lost. A journal of version 1, which holds no author,
+comes back with authors unknown and is written again as version 2
+([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)).
+The editor writes its level only while the file is the text that it read or last wrote, and never
+over another program's changes. A tool reads the journal by
 pages of whole lines, each read from the file by seek on the editor's thread, within the entries
 that the journal wrote whole; each journal made or resumed draws a number of the process that binds its
 cursors, so that a level opened makes them stale
@@ -1609,6 +1613,10 @@ frame: reads shared ◀───────────────────
 ├── the hierarchy, its rows made again as the structure, the folds, the search or the eyes change
 └── the world panel, built from the world
 ```
+
+Each request goes with its author, who signs the steps that it makes: the person for the window's
+own, an agent for one that comes through the channel, or through an act on the window's interface,
+whose action names the agent's session, from which `Context::author` gives the agent.
 
 A page of the journal is the one request that `Simulation::edit` answers apart from `handle`: it
 changes nothing, publishes nothing, and reads the clock of its request
@@ -1789,7 +1797,7 @@ a step made, undone or done again (Editor::apply, undo, redo), a gesture's once 
 Session::handle, at the end of each request answered, once the game runs
 └── Control::Apply(each step's texts) → Play's thread → a Request::Apply { commands } per step
     └── the game's channel: Command::read(text, world, Simulation::scenes) and
-        Simulation::apply, each in its order; the first refused fails the request
+        Simulation::apply_for, each in its order; the first refused fails the request
         → Event::Refused → a notification and the editor's log
 the MCP server's drive_played_game(true)
 ├── Edit::Played → the editor: the game's address and token, once it runs
@@ -2431,7 +2439,9 @@ Client::send(request), from any thread, ───────▶ the connection'
                                                  │   with the host's
                                                  │   world, clocks and input, a save or a load, a
                                                  │   value set and an editor's request by the
-                                                 │   simulation (Simulation::apply, edit), those
+                                                 │   simulation (Simulation::apply_for, edit),
+                                                 │   given its agent (Incoming::agent), what an
+                                                 │   agent changed said in the log (ADR-0340), those
                                                  │   that change an editor's level or selection
                                                  │   kept while Simulation::edits_wait says, a view's
                                                  │   settings and the reports by the presentation

@@ -135,9 +135,9 @@ pub trait Simulation {
         Err("the game does not save its runs".into())
     }
 
-    /// Applies `command`, which the presentation, the dev overlay or a tool sent, at the start of a
-    /// frame, before the commands that follow it: by default, to the world ([`World::apply`]). An
-    /// editor makes it a step of its history, which undoes
+    /// Applies `command`, which the presentation or the dev overlay sent, or a tool (`apply_for`),
+    /// at the start of a frame, before the commands that follow it: by default, to the world
+    /// ([`World::apply`]). An editor makes it a step of its history, which undoes
     /// (`docs/adr/0135-the-editors-program.md`).
     ///
     /// # Errors
@@ -148,11 +148,30 @@ pub trait Simulation {
         world.apply(command).map(drop).map_err(Into::into)
     }
 
-    /// Answers what a tool asks of an editor through the development channel, at the start of a
-    /// frame (`docs/adr/0135-the-editors-program.md`). A page of a list that it gives, the
-    /// journal's, is bounded by `page`, the request's, and by `time_up`, which says whether the
-    /// page's share of the frame's start has passed (`slime_channel::page::Pager`). A fault that
-    /// keeps its code, as a stale cursor, is answered as [`Reply::Failed`](slime_channel::Reply).
+    /// Applies `command`, which a tool sent through the development channel, made by `author`: by
+    /// default, as [`apply`](Self::apply), whose rules hold for all. An editor keeps the author with
+    /// the step.
+    ///
+    /// # Errors
+    ///
+    /// As [`apply`](Self::apply).
+    #[cfg(feature = "development")]
+    fn apply_for(
+        &mut self,
+        world: &mut World,
+        command: &Command,
+        author: &slime_channel::Author,
+    ) -> Result<(), AppError> {
+        let _ = author;
+        self.apply(world, command)
+    }
+
+    /// Answers what a tool asks of an editor through the development channel, `author` the agent
+    /// that asks, at the start of a frame (`docs/adr/0135-the-editors-program.md`). A page of a list
+    /// that it gives, the journal's, is bounded by `page`, the request's, and by `time_up`, which
+    /// says whether the page's share of the frame's start has passed (`slime_channel::page::Pager`).
+    /// A fault that keeps its code, as a stale cursor, is answered as
+    /// [`Reply::Failed`](slime_channel::Reply).
     ///
     /// # Errors
     ///
@@ -163,10 +182,11 @@ pub trait Simulation {
         &mut self,
         world: &mut World,
         edit: &slime_channel::Edit,
+        author: &slime_channel::Author,
         page: slime_channel::page::Page,
         time_up: &mut dyn FnMut() -> bool,
     ) -> Result<slime_channel::Reply, AppError> {
-        let _ = (world, edit, page, time_up);
+        let _ = (world, edit, author, page, time_up);
         Err(NOT_AN_EDITOR.into())
     }
 
@@ -210,7 +230,7 @@ pub trait Simulation {
     /// editor's requests but those that read its history, its journal, its operations or the game
     /// that it plays, and the values set and commands applied, in their order, and answers them at
     /// the first frame at which it no longer does, through [`edit`](Self::edit) and
-    /// [`apply`](Self::apply); the tool waits meanwhile. What a tool reads is answered at once. By
+    /// [`apply_for`](Self::apply_for); the tool waits meanwhile. What a tool reads is answered at once. By
     /// default, never.
     #[cfg(feature = "development")]
     fn edits_wait(&self) -> bool {
@@ -585,6 +605,7 @@ mod tests {
         let refused = ().edit(
             &mut world,
             &slime_channel::Edit::Undo,
+            &slime_channel::Author::Person,
             slime_channel::page::Page::new(1, usize::MAX),
             &mut || false,
         );
