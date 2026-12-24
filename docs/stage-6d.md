@@ -227,7 +227,7 @@ in git.
   2026-12-12 ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)): done,
   [M6d.7c3a](#m6d7c3a--a-windows-life-on-windows), on 2026-12-12, and
   [M6d.7c4](#m6d7c4--a-window-covered-by-others-on-windows), on 2026-12-13; then M6d.7e, before
-  [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), which waits for the Windows virtual machine,
+  [M6d.7c3b](#m6d7c3b--the-images-times-on-windows), put after it,
   the owner's choice of 2026-12-13, cut in three that day ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
   [M6d.7e1a](#m6d7e1a--several-windows-on-linux) and
   [M6d.7e1b](#m6d7e1b--several-windows-on-windows) done on 2026-12-13, then M6d.7e2, cut in three
@@ -241,8 +241,7 @@ in git.
   [M6d.7e2c](#m6d7e2c--windows-bar-in-uwuis-layout), cut in two on 2026-12-14
   ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)): done,
   [M6d.7e2c1](#m6d7e2c1--windows-frame-around-uwuis-bar), on 2026-12-14; then
-  [M6d.7e2c2](#m6d7e2c2--windows-buttons-and-snap-layouts), once the Windows virtual machine is
-  back.
+  [M6d.7e2c2](#m6d7e2c2--windows-buttons-and-snap-layouts), done on 2026-12-24; next, M6d.7c3b.
 - In progress on track C: [M6d.7d](#m6d7d--macos), macOS, cut in four on 2026-12-24
   ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)): done,
   [M6d.7d1](#m6d7d1--uwui-tested-on-macos-its-channel-there), that day; then
@@ -3089,8 +3088,8 @@ choice ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidd
 ### M6d.7c3b — The images' times on Windows
 
 The fourth part of M6d.7c ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)). It follows the rules of
-[every milestone of the stage](#stage-6d--uwui-leaves-the-engine). It waits for the owner's Windows
-virtual machine, which its measure needs.
+[every milestone of the stage](#stage-6d--uwui-leaves-the-engine). Windows is checked on GitHub's
+hosted machines, the owner's choice of 2026-12-24, not in a virtual machine of the owner's.
 
 - **Goal.** uwui's desktop host on Windows tells when its images showed, and draws its frames just
   in time there.
@@ -3102,8 +3101,9 @@ virtual machine, which its measure needs.
   rule on Windows; whether wgpu-hal's `windows` types may be used, put to the owner at its start.
 - **Done when.** CI on Windows tells whether WARP gives the statistics, and tests their reading
   where it does; CI is green.
-- **Measured.** By hand, in the Windows virtual machine on a GPU: input to shown and frames missed,
-  drawn on the signal and just in time.
+- **Measured.** On a GPU: input to shown and frames missed, drawn on the signal and just in time.
+- **Open, for the owner at its start.** Where this is measured: the hosted machines have no GPU, and
+  draw through WARP, on the processor.
 
 ### M6d.7c4 — A window covered by others on Windows
 
@@ -3115,8 +3115,7 @@ The fifth part of M6d.7c ([ADR-0320](adr/0320-m6d7c3-cut-in-three-a-windows-wind
 - **Delivers.** The window's geometry against the windows above it, computed on a thread of its
   own from Windows' events, as Chromium does; which windows cover, designed at its start.
 - **Done when.** In CI on Windows, a window of the test's own covering the example stops its
-  frames, and moving it away draws them again; CI is green. It may come before M6d.7c3b, which
-  waits for the virtual machine.
+  frames, and moving it away draws them again; CI is green. It may come before M6d.7c3b.
 - **By hand.** The Windows virtual machine: the window covered, partly and whole, by ordinary,
   transparent and topmost windows; by a borderless game or video filling the display, Windows
   Terminal at an opacity, Game Bar, the views of the tasks and Alt+Tab, whose previews live; on two
@@ -3624,15 +3623,42 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
 ### M6d.7e2c2 — Windows' buttons and Snap Layouts
 
 The second part of M6d.7e2c ([ADR-0334](adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)),
-once the Windows virtual machine is back. It follows the rules of
+checked on GitHub's hosted machines, the owner's choice of 2026-12-24. It follows the rules of
 [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
 - **Goal.** Windows 11 shows Snap Layouts on uwui's button of maximizing.
+- **Crates.** `uwui-windowing`, `uwui-desktop`, their tests.
 - **Delivers.** The bar's buttons answered `HTMINBUTTON`, `HTMAXBUTTON` and `HTCLOSE`; their
   non-client mouse messages, their leaving and double clicks, and touch's and the pen's non-client
   pointer messages, translated into uwui's input and answered, the capture held from a press.
-- **Done when.** In CI on Windows, the buttons hover, press and act as before; by hand in the
-  Windows virtual machine, Snap Layouts, touch and the pen on the buttons; CI is green.
+- **Done when.** In CI on Windows, the buttons hover, press and act as before, and Snap Layouts,
+  an injected finger and an injected pen on them; CI is green.
+- **By hand.** On devices of the owner's, where there are some: Snap Layouts on Windows 11 itself; a
+  real touch screen and a real pen on the buttons.
+- **Result.** Done on 2026-12-24 ([ADR-0339](adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)):
+  - Tried first on hosted machines: `windows-2025` shows Snap Layouts, on a pointer moved through
+    `SendInput` alone, so that CI checks what the card left to the owner; the field surveyed again
+    (Microsoft's documents, Windows Terminal, Chromium, gpui, Firefox).
+  - `uwui-windowing`: `Region::Button`; the buttons' codes; the mouse's non-client messages told
+    as the client area's, a press holding the capture, the leaving told once whichever way the
+    pointer goes; a finger's and the pen's contact that starts there followed until it lifts.
+  - Mended with it: a capture that another window took clicked the button held; the pointer now
+    leaves first.
+  - Tested: the codes, the messages, the leaving's order, the capture lost and the contacts (4 unit
+    tests); on CI's runner, the buttons lit and put out, a press dragged off and a secondary click
+    without effect, Snap Layouts shown, gone, shown again and clicked through, a finger and the pen
+    maximizing and restoring once each, the pen closing, a finger's drag from the caption across
+    the buttons, one lifted as the window fills its display. In a trial, the first of the layouts
+    clicked put the window on the left half of the display.
+  - One closing review, three important findings, all in what interrupts a pointer: a capture lost
+    during a drag left the hover lit; a finger held on a button as the bar went never lifted; a
+    contact of the caption's was read over a button. All mended, with nine minor ones. Without its
+    mending, the held finger fails the test on CI's runner; the contact's shows in the unit tests
+    alone, Windows keeping to itself there a finger that it moves the window with.
+  - Measured ([`measurements.md`](measurements.md#m6d7e2c2-windows-buttons-and-snap-layouts)): every
+    CI job within its 20 minutes.
+  - Left for later ([`debt.md`](debt.md)): a finger held on the button of maximizing, and the checks
+    by hand.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility
 

@@ -19,10 +19,12 @@
 use slime_input::{ButtonState, MouseButton, Pointer};
 use uwui_time::{EventTime, Instant};
 use windows_sys::Win32::Foundation::WPARAM;
-use windows_sys::Win32::UI::Input::Pointer::{POINTER_FLAG_CANCELED, POINTER_FLAGS};
+use windows_sys::Win32::UI::Input::Pointer::{
+    POINTER_FLAG_CANCELED, POINTER_FLAG_INCONTACT, POINTER_FLAGS,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, WM_POINTERDOWN, WM_POINTERLEAVE, WM_POINTERUP,
-    WM_POINTERUPDATE,
+    POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, WM_NCPOINTERDOWN, WM_NCPOINTERUP, WM_NCPOINTERUPDATE,
+    WM_POINTERDOWN, WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE,
 };
 
 use crate::Input;
@@ -48,6 +50,31 @@ pub(super) fn device(kind: POINTER_INPUT_TYPE) -> Option<Device> {
 /// The number of the pointer that a pointer message's `wparam` names, its low word.
 pub(super) fn pointer_id(wparam: WPARAM) -> u32 {
     (wparam & 0xFFFF) as u32
+}
+
+/// Windows' hit test of the point of a non-client pointer message, whose first parameter is
+/// `wparam`: its high word.
+pub(super) fn hit_code(wparam: WPARAM) -> u32 {
+    ((wparam >> 16) & 0xFFFF) as u32
+}
+
+/// The client area's pointer message that says what its non-client `message` does, for a point that
+/// the host takes as its own, a button of its bar; none for another message.
+pub(super) fn in_client(message: u32) -> Option<u32> {
+    Some(match message {
+        WM_NCPOINTERDOWN => WM_POINTERDOWN,
+        WM_NCPOINTERUPDATE => WM_POINTERUPDATE,
+        WM_NCPOINTERUP => WM_POINTERUP,
+        _ => return None,
+    })
+}
+
+/// Whether the point of the client area's message `message`, with `flags`, on a button of the
+/// host's bar, starts what the host then follows: a contact that goes down there, or the pen that
+/// hovers it. A contact that crosses it went down elsewhere, on the caption, and is Windows' to its
+/// lift: Microsoft calls undefined what comes of a pointer's messages read in part.
+pub(super) fn begins(message: u32, flags: POINTER_FLAGS) -> bool {
+    message == WM_POINTERDOWN || message == WM_POINTERUPDATE && flags & POINTER_FLAG_INCONTACT == 0
 }
 
 /// When a point came, on the host's clock: at `counted`, its performance counter's time where
@@ -126,6 +153,12 @@ impl Pointers {
         self.pen.is_some()
     }
 
+    /// Whether the pointer `id` touches, its contact told to the host, which then hears of it
+    /// until it lifts, wherever it goes.
+    pub(super) fn touching(&self, id: u32) -> bool {
+        self.fingers.touches(id) || self.pen.is_some_and(|pen| pen.id == id && pen.touching)
+    }
+
     fn finger(&mut self, message: u32, &Point { id, at, .. }: &Point) -> Inputs {
         match message {
             WM_POINTERDOWN => {
@@ -190,8 +223,8 @@ impl Pointers {
 mod tests {
     use slime_input::PointerId;
     use windows_sys::Win32::UI::Input::Pointer::{
-        POINTER_FLAG_DOWN, POINTER_FLAG_FIRSTBUTTON, POINTER_FLAG_INCONTACT, POINTER_FLAG_INRANGE,
-        POINTER_FLAG_UP, POINTER_FLAG_UPDATE,
+        POINTER_FLAG_DOWN, POINTER_FLAG_FIRSTBUTTON, POINTER_FLAG_INRANGE, POINTER_FLAG_UP,
+        POINTER_FLAG_UPDATE,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{PT_MOUSE, PT_TOUCHPAD, WM_POINTERENTER};
 
@@ -248,6 +281,39 @@ mod tests {
         assert_eq!(device(PT_TOUCHPAD), None);
         // The pointer's number is the low word; the high word holds the message's flags.
         assert_eq!(pointer_id(0x0006_0123), 0x0123);
+    }
+
+    #[test]
+    fn a_point_outside_the_client_area_is_the_clients_its_contact_followed_until_it_lifts() {
+        for (outside, inside) in [
+            (WM_NCPOINTERDOWN, WM_POINTERDOWN),
+            (WM_NCPOINTERUPDATE, WM_POINTERUPDATE),
+            (WM_NCPOINTERUP, WM_POINTERUP),
+        ] {
+            assert_eq!(in_client(outside), Some(inside), "{outside:#x}");
+            assert_eq!(in_client(inside), None, "{inside:#x}");
+        }
+        // The hit test lies in the high word, the pointer's number in the low one.
+        assert_eq!(hit_code(0x0009_0123), 9);
+        // On a button: a contact down there, the pen near; not one that comes from the caption.
+        assert!(begins(WM_POINTERDOWN, TOUCHING | POINTER_FLAG_DOWN));
+        assert!(begins(WM_POINTERUPDATE, POINTER_FLAG_INRANGE));
+        assert!(!begins(WM_POINTERUPDATE, TOUCHING | POINTER_FLAG_UPDATE));
+        assert!(!begins(
+            WM_POINTERUP,
+            POINTER_FLAG_INRANGE | POINTER_FLAG_UP
+        ));
+        let mut pointers = Pointers::default();
+        assert!(!pointers.touching(7));
+        for device in [Device::Finger, Device::Pen] {
+            let at = |flags| point(device, 7, flags, [1.0, 2.0]);
+            pointers.point(WM_POINTERDOWN, &at(TOUCHING | POINTER_FLAG_DOWN));
+            assert!(pointers.touching(7) && !pointers.touching(8), "{device:?}");
+            pointers.point(WM_POINTERUP, &at(POINTER_FLAG_INRANGE | POINTER_FLAG_UP));
+            assert!(!pointers.touching(7), "{device:?}");
+        }
+        // The pen lifted hovers still, and touches nothing.
+        assert!(pointers.pen_near());
     }
 
     #[test]

@@ -5892,3 +5892,30 @@ Every job stays within its limit of 20 minutes. `macos`, on macOS 15.8.3 and wit
 1,057 tests and left 3 aside, measures run by hand; the same command on `macos-26`, macOS 26.7.3, on
 a throwaway branch that day, gave the same counts in 6 min 18 s. Both had waited 10 minutes for a
 machine, and five other jobs asked of `macos-15` that day found none in 15 minutes.
+
+## M6d.7e2c2, Windows' buttons and Snap Layouts
+
+How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,
+the code that its closing review read: CI's runs 51564003351 and 51564003367, the series'.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 20 s |
+| `check (headless)` | 16 min 1 s |
+| `check (windowed)` | 13 min 33 s |
+| `check (game)` | 10 min 19 s |
+| `check (gles)` | 3 min 47 s |
+| `windows (tests)` | 11 min 42 s |
+| `windows (render)` | 5 min 22 s |
+| `windows (game)` | 7 min 40 s |
+| `windows (host)` | 10 min 12 s |
+| `windows-release` | 16 min 39 s |
+| `compositors (yuna)` | 13 min 22 s |
+| `compositors (sway)` | 14 min 38 s |
+| `compositors (mutter)` | 17 min 11 s |
+| `compositors (kwin)` | 14 min 42 s |
+| `compositors (x11)` | 19 min 2 s |
+
+Every job stays within its limit of 20 minutes, `compositors (x11)` the closest, which this
+milestone does not touch. In `windows (host)`, the 21 tests of the desktop took 293 s, then the two
+of touch, the pen's among them, 19 s.

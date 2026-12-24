@@ -3,7 +3,8 @@
 //!
 //! While a button is held, the window holds the mouse's capture, so that a drag that leaves the
 //! window keeps its moves and its release, as Wayland's and X11's implicit grabs give them; a
-//! capture taken by another window releases what the window held.
+//! capture taken by another window lets the pointer leave, then releases what the window held, so
+//! that nothing is clicked by it.
 //!
 //! Windows makes mouse messages of touch and the pen too, for programs that read no pointer
 //! message: the layer reads their own (`super::touch`), and drops a mouse message that Windows
@@ -13,8 +14,10 @@ use slime_input::{ButtonState, MouseButton, Pointer, ScrollDelta};
 use windows_sys::Win32::Foundation::{LPARAM, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     WHEEL_DELTA, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
-    XBUTTON1, XBUTTON2,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP,
+    WM_NCMBUTTONDBLCLK, WM_NCMBUTTONDOWN, WM_NCMBUTTONUP, WM_NCMOUSEMOVE, WM_NCRBUTTONDBLCLK,
+    WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_NCXBUTTONDBLCLK, WM_NCXBUTTONDOWN, WM_NCXBUTTONUP,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
 };
 
 use crate::Input;
@@ -36,6 +39,25 @@ pub(super) fn made_of_touch_or_pen(extra: LPARAM) -> bool {
     const SIGNATURE: usize = 0xFF51_5700;
     // Its low 32 bits alone: the value may come sign-extended where LPARAM has 64.
     (extra as usize & 0xFFFF_FF00) == SIGNATURE
+}
+
+/// The client area's message of the mouse that says what its non-client `message` does, for a point
+/// that the host takes as its own, a button of its bar; none for another message. The second press
+/// of a double click, which Windows tells apart outside the client area alone, is a press; the
+/// high word of its first parameter, a side button's name, is the same in both.
+pub(super) fn in_client(message: u32) -> Option<u32> {
+    Some(match message {
+        WM_NCMOUSEMOVE => WM_MOUSEMOVE,
+        WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => WM_LBUTTONDOWN,
+        WM_NCLBUTTONUP => WM_LBUTTONUP,
+        WM_NCRBUTTONDOWN | WM_NCRBUTTONDBLCLK => WM_RBUTTONDOWN,
+        WM_NCRBUTTONUP => WM_RBUTTONUP,
+        WM_NCMBUTTONDOWN | WM_NCMBUTTONDBLCLK => WM_MBUTTONDOWN,
+        WM_NCMBUTTONUP => WM_MBUTTONUP,
+        WM_NCXBUTTONDOWN | WM_NCXBUTTONDBLCLK => WM_XBUTTONDOWN,
+        WM_NCXBUTTONUP => WM_XBUTTONUP,
+        _ => return None,
+    })
 }
 
 /// The mouse's message `message`, with its parameters, as the host's input; none for another
@@ -187,6 +209,26 @@ mod tests {
             })
         );
         assert_eq!(translate(WM_XBUTTONDOWN, 3 << 16, 0), None);
+    }
+
+    #[test]
+    fn a_message_outside_the_client_area_is_the_clients_a_double_click_a_press() {
+        for (outside, inside) in [
+            (WM_NCMOUSEMOVE, WM_MOUSEMOVE),
+            (WM_NCLBUTTONDOWN, WM_LBUTTONDOWN),
+            (WM_NCLBUTTONDBLCLK, WM_LBUTTONDOWN),
+            (WM_NCLBUTTONUP, WM_LBUTTONUP),
+            (WM_NCRBUTTONDOWN, WM_RBUTTONDOWN),
+            (WM_NCRBUTTONUP, WM_RBUTTONUP),
+            (WM_NCMBUTTONDOWN, WM_MBUTTONDOWN),
+            (WM_NCMBUTTONUP, WM_MBUTTONUP),
+            (WM_NCXBUTTONDOWN, WM_XBUTTONDOWN),
+            (WM_NCXBUTTONUP, WM_XBUTTONUP),
+        ] {
+            assert_eq!(in_client(outside), Some(inside), "{outside:#x}");
+            assert!(translate(inside, (XBUTTON1 as usize) << 16, 0).is_some());
+            assert_eq!(in_client(inside), None, "{inside:#x}");
+        }
     }
 
     #[test]

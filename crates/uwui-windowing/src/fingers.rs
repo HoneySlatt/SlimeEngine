@@ -76,6 +76,18 @@ impl<K: Eq + Hash + Copy> Fingers<K> {
         })
     }
 
+    /// Whether the finger of `key` touches.
+    #[cfg_attr(
+        not(windows),
+        allow(
+            dead_code,
+            reason = "Windows' layer asks it of a finger off the client area"
+        )
+    )]
+    pub(crate) fn touches(&self, key: K) -> bool {
+        self.named.contains_key(&key)
+    }
+
     /// The finger of `key` lifted: it releases the button, then leaves; nothing for a key that
     /// touches nothing.
     pub(crate) fn up(&mut self, key: K) -> Option<[Input; 2]> {

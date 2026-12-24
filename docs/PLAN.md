@@ -24,7 +24,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.9a3a2d; next, [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
-    [M6d.7e2c2](stage-6d.md#m6d7e2c2--windows-buttons-and-snap-layouts), then M6d.7c3b.
+    [M6d.7c3b](stage-6d.md#m6d7c3b--the-images-times-on-windows).
   - Track C, macOS, likewise: done to M6d.7d1; next, [M6d.7d2](stage-6d.md#m6d7d2--macoss-window-frames-and-pointer).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
@@ -41,8 +41,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 |---|---|
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
-| [M6d.7a1 to M6d.7e2c1 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
-| [M6d.7c3b to M6d.7e2c2 — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
+| [M6d.7a1 to M6d.7e2c2, but M6d.7c3b — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
+| [M6d.7c3b, M6d.7d — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3a2d — The wire to authors](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3b — Rights and previews](stage-6d.md#m6d9a3b--rights-and-previews-before-applying) | Planned |
@@ -111,8 +111,8 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   not through a key of the window.
 - **Creating and arranging** (M6c.3b): creating, duplicating, copying between the yard and the
   zone, grouping and nudging, on Linux and in the Windows virtual machine.
-- **Placing prefabs and the history panel** (M6c.3c, M6d.9a3a2d): in the yard and the zone, and in
-  the Windows virtual machine; an agent's step named there.
+- **Placing prefabs and the history panel** (M6c.3c), with agents' names: in the yard and the zone,
+  and in the Windows virtual machine.
 - **Play, and edits while playing** (M6c.4a, M6c.4b): Play, Pause, Step and Stop with *Hunna
   Wood* and the yard, on Linux and in the Windows virtual machine.
 - **Building the game again** (M6c.4c): a change of *Hunna Wood*'s rules built and started again,
@@ -167,7 +167,7 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 - **Each window's size and scale** (M6d.5e2): the editor in the Windows virtual machine moved
   between screens of two scales, and its scale changed while it runs: laid out again at once,
   sharp; minimized and restored as it was.
-- **An application on uwui's desktop host** (M6d.7a1 to M6d.7e2c1): `UWUI_TRACE=<file> cargo run
+- **An application on uwui's desktop host** (M6d.7a1 to M6d.7e2c2): `UWUI_TRACE=<file> cargo run
   -p uwui-desktop --example application -- --commands` on the owner's desktop: its window and bar,
   pointer on its buttons, list and dialog, rest; two windows, the bar:
   [M6d.7e1a](stage-6d.md#m6d7e1a--several-windows-on-linux)'s and
@@ -182,6 +182,7 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   [M6d.7c1 to M6d.7c4](stage-6d.md#m6d7c1--windows-window-frames-and-pointer)'s, in their cards;
   [M6d.7e1b](stage-6d.md#m6d7e1b--several-windows-on-windows)'s and
   [M6d.7e2c1](stage-6d.md#m6d7e2c1--windows-frame-around-uwuis-bar)'s, in their cards.
+  On the owner's Windows devices, [M6d.7e2c2](stage-6d.md#m6d7e2c2--windows-buttons-and-snap-layouts)'s.
 - **Attaching** (M6d.9a3a2c2a, M6d.9a3a2c2b): in the Windows virtual machine, the `interface`
   example, `UWUI_AGENTS=listen`, and `application`, `--features agents`, *Agents* clicked:
   `attach_program`, the prompt legible, clicked, *Detach*.

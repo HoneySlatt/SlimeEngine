@@ -156,6 +156,8 @@ const PUT_OFF: usize = 1;
 /// The mouse left the window, as `TrackMouseEvent` asked: `windows-sys` declares it among the
 /// common controls, a feature the layer needs nothing else of.
 const WM_MOUSELEAVE: u32 = 0x02A3;
+/// The mouse left what of the window lies outside its client area, asked likewise.
+const WM_NCMOUSELEAVE: u32 = 0x02A2;
 
 /// The scale of a window at 96 dots an inch, Windows' scale of 1.
 const DPI_OF_ONE: f64 = 96.0;
@@ -1239,7 +1241,7 @@ impl running::Platform for View<'_> {
             return;
         }
         window.cursor.set(cursor);
-        if window.inside.get() {
+        if window.inside.get().is_some() {
             // SAFETY: a cursor of the system's, which lives as the process does.
             unsafe { SetCursor(cursor) };
         }
@@ -1545,27 +1547,35 @@ impl Drop for Platform {
 mod tests {
     use std::time::Duration;
 
+    use slime_input::{ButtonState, MouseButton, Pointer};
     use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, SIZE_MINIMIZED,
-        WM_ENDSESSION, WM_POINTERENTER, WM_POINTERLEAVE, WM_POWERBROADCAST, WM_QUERYENDSESSION,
-        WM_SIZE, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+        HTCAPTION, HTMAXBUTTON, HTMINBUTTON, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+        PBT_POWERSETTINGCHANGE, SIZE_MINIMIZED, WM_CAPTURECHANGED, WM_ENDSESSION, WM_LBUTTONUP,
+        WM_MOUSEMOVE, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE, WM_POINTERENTER,
+        WM_POINTERLEAVE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SIZE, WM_WTSSESSION_CHANGE,
+        WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
     };
 
     use super::touch::{self, Point};
-    use super::window::{logical_size, pixels_at};
+    use super::window::{Area, logical_size, pixels_at};
     use super::*;
 
     /// A run without a window of messages, a thread or a window made, and a window of it, none
     /// made either, in its windows.
     fn a_run() -> (Rc<Run>, Rc<Window>) {
+        a_run_with_bar(0)
+    }
+
+    /// As [`a_run`], the host's bar `bar` logical pixels high.
+    fn a_run_with_bar(bar: u32) -> (Rc<Run>, Rc<Window>) {
         let run = Rc::new(Run::new(std::ptr::null_mut()));
         let window = Rc::new(Window::new(
             Rc::clone(&run),
             WindowId::FIRST,
             None,
             std::ptr::null_mut(),
-            0,
+            bar,
         ));
         run.windows.borrow_mut().push(Rc::clone(&window));
         (run, window)
@@ -1655,19 +1665,104 @@ mod tests {
         // The pen comes near, moving the system's cursor: the mouse's leaving that Windows tells
         // then tells nothing, the pen's pointer being the mouse's.
         pen(WM_POINTERENTER);
-        window.inside.set(true);
+        window.inside.set(Some(Area::Client));
         assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
         assert!(
-            !window.inside.get(),
+            window.inside.get().is_none(),
             "the mouse's leaving is followed again"
         );
         assert_eq!(leaves(), 0);
         // The pen gone, the mouse alone: its leaving is told, of its window.
         pen(WM_POINTERLEAVE);
+        window.inside.set(Some(Area::Client));
         assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
         assert_eq!(leaves(), 1);
         assert_eq!(run.inputs.borrow()[0].1, WindowId::FIRST);
         assert!(run.pending.get());
+    }
+
+    #[test]
+    fn a_button_of_the_hosts_bar_gives_the_mouse_to_the_host_and_its_leaving_once() {
+        let (run, window) = a_run_with_bar(36);
+        let told = || -> Vec<Input> {
+            std::mem::take(&mut *run.inputs.borrow_mut())
+                .into_iter()
+                .map(|(_, _, input)| input)
+                .collect()
+        };
+        let pointer = Pointer::MOUSE;
+        let left = || Input::PointerLeft { pointer };
+        let moved = |x, y| Input::PointerMoved { pointer, x, y };
+        let button = |state| Input::PointerButton {
+            pointer,
+            button: MouseButton::Left,
+            state,
+        };
+        // No window made: the screen's pixels are the client's.
+        let at = |x: usize, y: usize| (x | y << 16) as LPARAM;
+        let [minimize, maximize, caption] =
+            [HTMINBUTTON, HTMAXBUTTON, HTCAPTION].map(|code| code as WPARAM);
+        // From the client area onto a button: the client's leaving, told late, tells nothing.
+        window.inside.set(Some(Area::Client));
+        assert_eq!(
+            window.message(WM_NCMOUSEMOVE, maximize, at(700, 10)),
+            Some(0)
+        );
+        assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
+        assert_eq!(told(), [moved(700.0, 10.0)]);
+        // Onto the caption, Windows': left once, whatever Windows tells after.
+        assert_eq!(window.message(WM_NCMOUSEMOVE, caption, at(300, 10)), None);
+        assert_eq!(window.message(WM_NCMOUSELEAVE, 0, 0), None);
+        assert_eq!(told(), [left()]);
+        // A press, then a second one, which Windows calls a double click; dragged off the button,
+        // its messages the client area's, it is held until it is let go of.
+        for message in [WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK] {
+            assert_eq!(window.message(message, minimize, at(650, 10)), Some(0));
+            assert_eq!(window.message(WM_NCMOUSELEAVE, 0, 0), None);
+            assert_eq!(window.message(WM_MOUSEMOVE, 0, at(300, 200)), Some(0));
+            assert_eq!(window.message(WM_LBUTTONUP, 0, at(300, 200)), Some(0));
+            assert_eq!(
+                told(),
+                [
+                    button(ButtonState::Pressed),
+                    moved(300.0, 200.0),
+                    button(ButtonState::Released)
+                ]
+            );
+        }
+        assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
+        assert_eq!(told(), [left()]);
+        // Another window takes the capture from a press held on the button, then dragged into the
+        // content: it is released with the pointer gone, so that it presses nothing, and the
+        // pointer that comes back is followed again, its leaving told once.
+        assert_eq!(
+            window.message(WM_NCLBUTTONDOWN, minimize, at(650, 10)),
+            Some(0)
+        );
+        assert_eq!(window.message(WM_MOUSEMOVE, 0, at(300, 200)), Some(0));
+        assert_eq!(window.message(WM_CAPTURECHANGED, 0, 1), Some(0));
+        assert_eq!(window.inside.get(), None);
+        assert_eq!(window.message(WM_MOUSELEAVE, 0, 0), Some(0));
+        assert_eq!(
+            told(),
+            [
+                button(ButtonState::Pressed),
+                moved(300.0, 200.0),
+                left(),
+                button(ButtonState::Released)
+            ]
+        );
+        // The capture that the window gives back itself: nothing held, nothing told.
+        assert_eq!(window.message(WM_CAPTURECHANGED, 0, 0), Some(0));
+        assert_eq!(told(), []);
+        // A window whose bar Windows draws keeps its buttons Windows'.
+        let (run, window) = a_run();
+        assert_eq!(window.message(WM_NCMOUSEMOVE, maximize, at(700, 10)), None);
+        assert_eq!(
+            window.message(WM_NCLBUTTONDOWN, maximize, at(700, 10)),
+            None
+        );
+        assert!(run.inputs.borrow().is_empty());
     }
 
     /// A host that counts its turns and its session's ends, and panics in each turn where

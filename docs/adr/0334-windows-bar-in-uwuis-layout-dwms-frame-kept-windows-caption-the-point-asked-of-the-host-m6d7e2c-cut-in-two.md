@@ -4,7 +4,9 @@
   [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)
   (what M6d.7e2c delivers, Windows' layer doing nothing of the frame's requests) and
   [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)
-  (Windows' system drawing its own frame)
+  (Windows' system drawing its own frame); superseded in part by
+  [0339](0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)
+  (the hit test of the bar's buttons, and how Snap Layouts are checked)
 - Date: 2026-12-14
 
 ## Context
