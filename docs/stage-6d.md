@@ -3542,21 +3542,32 @@ checked on GitHub's hosted machines, the owner's choice of 2026-12-24. It follow
   pointer messages, translated into uwui's input and answered, the capture held from a press.
 - **Done when.** In CI on Windows, the buttons hover, press and act as before, and Snap Layouts,
   an injected finger and an injected pen on them; CI is green.
-- **By hand.** A real touch screen and a real pen on the buttons, where the owner has one.
+- **By hand.** On devices of the owner's, where there are some: Snap Layouts on Windows 11 itself; a
+  real touch screen and a real pen on the buttons.
 - **Result.** Done on 2026-12-24 ([ADR-0339](adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)):
   - Tried first on hosted machines: `windows-2025` shows Snap Layouts, on a pointer moved through
     `SendInput` alone, so that CI checks what the card left to the owner; the field surveyed again
     (Microsoft's documents, Windows Terminal, Chromium, gpui, Firefox).
   - `uwui-windowing`: `Region::Button`; the buttons' codes; the mouse's non-client messages told
     as the client area's, a press holding the capture, the leaving told once whichever way the
-    pointer goes; a finger's and the pen's contact there followed until it lifts.
+    pointer goes; a finger's and the pen's contact that starts there followed until it lifts.
   - Mended with it: a capture that another window took clicked the button held; the pointer now
     leaves first.
   - Tested: the codes, the messages, the leaving's order, the capture lost and the contacts (4 unit
     tests); on CI's runner, the buttons lit and put out, a press dragged off and a secondary click
     without effect, Snap Layouts shown, gone, shown again and clicked through, a finger and the pen
-    maximizing and restoring once each, the pen closing. In a trial, the first of the layouts
+    maximizing and restoring once each, the pen closing, a finger's drag from the caption across
+    the buttons, one lifted as the window fills its display. In a trial, the first of the layouts
     clicked put the window on the left half of the display.
+  - One closing review, three important findings, all in what interrupts a pointer: a capture lost
+    during a drag left the hover lit; a finger held on a button as the bar went never lifted; a
+    contact of the caption's was read over a button. All mended, with nine minor ones. Without its
+    mending, the held finger fails the test on CI's runner; the contact's shows in the unit tests
+    alone, Windows keeping to itself there a finger that it moves the window with.
+  - Measured ([`measurements.md`](measurements.md#m6d7e2c2-windows-buttons-and-snap-layouts)): every
+    CI job within its 20 minutes.
+  - Left for later ([`debt.md`](debt.md)): a finger held on the button of maximizing, and the checks
+    by hand.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility
 

@@ -5868,3 +5868,30 @@ Weston's stayed within 0.1 ms. On the machine of 2026-12-18, another session bui
 `scripts/start-times.sh` and `scripts/resources.sh` ran whole in Yuna that day, with few runs, on the
 processor and, `--gpu`, on the RX 9070 XT for the first, on the RX 9070 XT alone for the second: no
 figure of theirs is kept, the machine being neither calibrated nor at rest.
+
+## M6d.7e2c2, Windows' buttons and Snap Layouts
+
+How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,
+the code that its closing review read: CI's runs 51564003351 and 51564003367, the series'.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 20 s |
+| `check (headless)` | 16 min 1 s |
+| `check (windowed)` | 13 min 33 s |
+| `check (game)` | 10 min 19 s |
+| `check (gles)` | 3 min 47 s |
+| `windows (tests)` | 11 min 42 s |
+| `windows (render)` | 5 min 22 s |
+| `windows (game)` | 7 min 40 s |
+| `windows (host)` | 10 min 12 s |
+| `windows-release` | 16 min 39 s |
+| `compositors (yuna)` | 13 min 22 s |
+| `compositors (sway)` | 14 min 38 s |
+| `compositors (mutter)` | 17 min 11 s |
+| `compositors (kwin)` | 14 min 42 s |
+| `compositors (x11)` | 19 min 2 s |
+
+Every job stays within its limit of 20 minutes, `compositors (x11)` the closest, which this
+milestone does not touch. In `windows (host)`, the 21 tests of the desktop took 293 s, then the two
+of touch, the pen's among them, 19 s.

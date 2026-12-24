@@ -181,7 +181,8 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   In the Windows virtual machine,
   [M6d.7c1 to M6d.7c4](stage-6d.md#m6d7c1--windows-window-frames-and-pointer)'s, in their cards;
   [M6d.7e1b](stage-6d.md#m6d7e1b--several-windows-on-windows)'s and
-  [M6d.7e2c1 and M6d.7e2c2](stage-6d.md#m6d7e2c1--windows-frame-around-uwuis-bar)'s, in their cards.
+  [M6d.7e2c1](stage-6d.md#m6d7e2c1--windows-frame-around-uwuis-bar)'s, in their cards.
+  On the owner's Windows devices, [M6d.7e2c2](stage-6d.md#m6d7e2c2--windows-buttons-and-snap-layouts)'s.
 - **Attaching** (M6d.9a3a2c2a, M6d.9a3a2c2b): in the Windows virtual machine, the `interface`
   example, `UWUI_AGENTS=listen`, and `application`, `--features agents`, *Agents* clicked:
   `attach_program`, the prompt legible, clicked, *Detach*.

@@ -2,7 +2,9 @@
 
 - Status: Accepted; supersedes in part
   [0334](0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)
-  (the hit test of the bar's buttons, and how Snap Layouts are checked)
+  (the hit test of the bar's buttons, and how Snap Layouts are checked) and
+  [0318](0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md)
+  (the pointer messages outside the client area)
 - Date: 2026-12-24
 
 ## Context
@@ -51,11 +53,14 @@ nothing of its own:
 - *Its leaving.* The layer keeps which of the two the mouse lies in, the client area or the buttons:
   a leaving of the one that it is no longer in tells nothing, and a move on the caption after a
   button tells that it left.
-- *Touch and the pen.* A contact that starts on a button is the host's until it lifts, wherever it
-  goes; elsewhere on the bar a pointer stays Windows', and a pen that hovered leaves.
+- *Touch and the pen.* `WM_NCPOINTERDOWN`, `WM_NCPOINTERUPDATE` and `WM_NCPOINTERUP` are read for a
+  contact that starts on a button, the host's until it lifts, wherever it goes and whatever becomes
+  of the bar, and for the pen that hovers one. Elsewhere on the bar they stay Windows', where the
+  contact crosses a button too; a pen that hovered the window leaves it there.
 
 **A capture taken by another window** lets the pointer leave, then releases what was held, in the
-client area too: the release alone clicked the button held, closing among them.
+client area too: the release alone clicked the button held, closing among them. What was dragged
+then drops nowhere, where it dropped on what lay under the pointer.
 
 **Snap Layouts are checked in CI**, on the hosted Windows, by uwui-desktop's `windows` test, with an
 injected finger and pen on the buttons. Where a shell shows no Snap Layouts, the test says so and
