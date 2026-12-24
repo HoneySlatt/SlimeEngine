@@ -6043,3 +6043,31 @@ The graphics inside the same Ryzen 7 7800X3D (RADV, `RAPHAEL_MENDOCINO`), which 
 window in a headless Yuna drawn there too, Vulkan, a debug build, on 2026-12-24, **disturbed** as
 above. Images of 0.19 s: 33 came in 6 s with the bound, 35 without. Images of 0.75 s: the run ended
 1.06 s after its stop was asked, and the process at once.
+
+### CI's jobs
+
+On GitHub's hosted runners, on 2026-12-24, on `9ec445f3`, the code of this milestone: CI's run
+51623398028 and Compositors' run 51623397921.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 40 s |
+| `check (headless)` | 18 min 55 s |
+| `check (windowed)` | 12 min 55 s |
+| `check (game)` | 10 min 15 s |
+| `check (gles)` | 4 min 28 s |
+| `windows (tests)` | 12 min 58 s |
+| `windows (render)` | 6 min 6 s |
+| `windows (game)` | 8 min 16 s |
+| `windows (host)` | 10 min 10 s |
+| `windows (times)` | 3 min 36 s |
+| `windows-release` | 10 min 49 s |
+| `compositors (yuna)` | 15 min 5 s |
+| `compositors (sway)` | 19 min 17 s |
+| `compositors (mutter)` | 13 min 57 s |
+| `compositors (kwin)` | 13 min 49 s |
+| `compositors (x11)` | 20 min 58 s |
+
+`compositors (x11)` passed the limit of 20 minutes, as other jobs of the series did on days of slow
+runners; it runs uwui's host, which this milestone does not touch. No other job passed it. `macos`
+had found no machine when these were read.
