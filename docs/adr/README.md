@@ -270,7 +270,7 @@ the ADR linking to it.
 | [0184](0184-the-engines-logo.md) | The engine's logo | Accepted |
 | [0185](0185-rest-checked-in-ci.md) | Rest, checked in CI | Accepted; superseded in part by 0321 and 0329; amends 0021, 0156 and 0175; amended by 0195 |
 | [0186](0186-counters-and-ratios-in-ci.md) | Counters and ratios in CI | Accepted; amends 0005, 0104 and 0175; amended by 0189 |
-| [0187](0187-a-hidden-window-at-rest.md) | A hidden window at rest | Accepted; superseded in part by 0321; amends 0021; amended by 0227, 0264 and 0271 |
+| [0187](0187-a-hidden-window-at-rest.md) | A hidden window at rest | Accepted; superseded in part by 0321 and 0344; amends 0021; amended by 0227, 0264 and 0271 |
 | [0188](0188-a-light-check-for-documentation.md) | A light check for documentation | Accepted; amends 0007 |
 | [0189](0189-first-measures-of-time.md) | First measures of time | Accepted; superseded in part by 0309 and 0337; amends 0104, 0175 and 0186; amended by 0191 and 0215 |
 | [0190](0190-uwuis-requirements.md) | uwui's requirements | Accepted; superseded in part by 0345; amends 0170, 0171, 0173, 0175 and 0181; amended by 0194, 0197, 0199, 0202, 0203, 0205, 0209, 0211, 0212, 0213, 0218, 0220, 0222, 0225, 0226, 0227, 0234 and 0235 |
@@ -425,6 +425,7 @@ the ADR linking to it.
 | [0339](0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md) | Windows' buttons' codes on uwui's bar, their messages told as the window's input; Snap Layouts checked on the hosted machine | Accepted; supersedes in part 0318 and 0334 |
 | [0340](0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md) | The authors of an editor's steps, kept: the time a number, agents alone named in the panel, the log without values | Accepted |
 | [0341](0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md) | Windows' images' times from DXGI's statistics, borrowed from wgpu; frames just in time there asked for until measured on a graphics card | Accepted; supersedes in part 0309, 0317 and 0320 |
+| [0344](0344-images-that-never-queue-up.md) | Images that never queue up: two at most for the GPU to finish, the wait in the loop | Accepted; supersedes in part 0187 |
 | [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md) | The engine's runtime beside uwui's stages, its design and a trial first | Accepted; supersedes 0287 and 0301; supersedes in part 0190 and 0220 |
 | [0346](0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md) | Three games lead: realistic in two views, stylised action, 2D; a minute of play for the others | Accepted; supersedes in part 0207 and 0219 |
 | [0347](0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md) | One performance system for every style: characters made in Blender, acted and retouched in the engine | Accepted; supersedes in part 0209 and 0239 |

@@ -26,6 +26,13 @@ const RESTORE_WINDOW: Duration = Duration::from_secs(5 * 60);
 /// window shown keeps its frames in step with it, and short enough that a request to a hidden
 /// game, an agent's, is answered at once.
 const SIGNAL_WAIT: Duration = Duration::from_millis(100);
+/// The shortest wait before the loop asks again whether the GPU keeps up
+/// (`docs/adr/0344-images-that-never-queue-up.md`).
+const SHORTEST_ROOM_WAIT: Duration = Duration::from_millis(1);
+/// The longest.
+const LONGEST_ROOM_WAIT: Duration = Duration::from_millis(16);
+/// The longest that the end of a run waits for the GPU to finish the images presented.
+const EXIT_WAIT: Duration = Duration::from_secs(1);
 /// The shortest time suspended that the log tells: what parts the two clocks while the machine is
 /// awake is far below it.
 const SUSPEND_TOLD: Duration = Duration::from_secs(1);
@@ -64,6 +71,8 @@ pub(crate) fn run_windowed(
         redraw_asked: None,
         asked_from_outside: false,
         checked_hold: false,
+        behind_since: None,
+        woken: false,
         resting: false,
         inputs: InputWait::default(),
         input: crate::interface::WindowInput::default(),
@@ -118,6 +127,12 @@ struct WindowedDriver<'a, S, P> {
     /// Whether the window, holding its frames since its last redraw, ran the one frame that checks
     /// that the image before reached the compositor (`held`).
     checked_hold: bool,
+    /// Since when a frame that is due waits for the GPU, which has not finished the images before
+    /// (`Surface::has_room`).
+    behind_since: Option<Instant>,
+    /// Whether the run's waker woke the loop since the last frame ran: a thread, the development
+    /// channel or the interface waits for a frame, drawn or not.
+    woken: bool,
     /// Whether the loop waits, frames running on demand, with no frame asked for: the frame that
     /// ends the wait represents the time since what asked for it, not the wait, so that what
     /// moves at real time does not jump by the frame's longest time.
@@ -183,6 +198,22 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         }
     }
 
+    /// Whether the GPU keeps up, so that a frame draws an image (`Surface::has_room`).
+    fn has_room(&self) -> bool {
+        self.surface.as_ref().is_none_or(Surface::has_room)
+    }
+
+    /// How long a frame that is due at `now` waits before it asks again whether the GPU keeps up;
+    /// none when it does, and the frame may start.
+    fn wait_for_room(&mut self, now: Instant) -> Option<Duration> {
+        if self.has_room() {
+            self.behind_since = None;
+            return None;
+        }
+        let since = *self.behind_since.get_or_insert(now);
+        Some(room_wait(now.saturating_duration_since(since)))
+    }
+
     /// Runs a frame, unless the run is stopping, or ends with this frame: the redraw that the loop
     /// asked for, one that the windowing system asked for, or one that something outside the loop
     /// asked for while the window holds its frames.
@@ -192,6 +223,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         }
         self.redraw_asked = None;
         self.asked_from_outside = false;
+        self.woken = false;
         if self.started {
             self.follow_surface(Instant::now());
         }
@@ -230,12 +262,14 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
                 ui.set_waker(self.ui_waker.clone());
             }
         }
+        let room = self.has_room();
         let presented = self.frames.run_one(
             &mut self.host,
             self.simulation,
             self.presentation,
             now - self.last_frame,
             self.surface.as_mut(),
+            room,
         );
         if self.host.context.take_lose_surface()
             && let Some(surface) = &mut self.surface
@@ -270,7 +304,9 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             (Some(interface), Some(asked)) => Some(interface.min(asked)),
             (due, None) | (None, due) => due,
         };
-        self.wanted = answered
+        // What a frame could not draw, the next one does.
+        self.wanted = !room
+            || answered
             || ui.is_some_and(|ui| interface_asks(ui, presented))
             || self.host.context.take_frame_request()
             || self.frames.waiting()
@@ -416,6 +452,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         let now = Instant::now();
         let woken = self.host.context.waker().take();
         self.asked_from_outside |= woken;
+        self.woken |= woken;
         if self.host.context.on_demand() {
             self.wanted |= woken
                 | self.host.context.take_frame_request()
@@ -434,6 +471,17 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         if self.redraw_asked.is_none() && !holds {
             if now < self.next_frame {
                 return LoopControl::WaitUntil(self.next_frame);
+            }
+            // Events and a stop wake the loop meanwhile.
+            if let Some(wait) = self.wait_for_room(now) {
+                // What waits for a frame, as a tool's request to stop the game, gets one that
+                // draws nothing, at the pace of a window that holds its frames.
+                if (self.woken || self.frames.waiting()) && now >= self.last_frame + SIGNAL_WAIT {
+                    self.frame();
+                    // The loop looks again at once: the frame may have asked it to stop.
+                    return LoopControl::WaitUntil(Instant::now());
+                }
+                return LoopControl::WaitUntil(now + wait);
             }
             // The frame runs when the redraw arrives, which wakes the loop. Nothing else needs a
             // deadline: a termination signal, the tool's end and the development channel wake it.
@@ -659,6 +707,22 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         {
             self.end_hold(now);
         }
+        // Another redraw than the loop's own, which it asks for once the GPU keeps up.
+        if self.started
+            && let Some(wait) = self.wait_for_room(now)
+        {
+            self.redraw_asked = None;
+            self.wanted = true;
+            // While the person resizes the window on Windows, only another redraw runs a frame
+            // (`EventHandler::redraw_requested`).
+            if cfg!(windows)
+                && let Some(window) = self.host.context.window()
+            {
+                std::thread::sleep(wait);
+                window.request_redraw();
+            }
+            return;
+        }
         self.frame();
     }
 
@@ -720,10 +784,12 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
     }
 
     /// Releases the surface, the GPU and the window while the connection to the windowing system
-    /// is still open: the surface keeps the window alive.
+    /// is still open: the surface keeps the window alive. A GPU far behind is not waited for.
     fn release(&mut self) {
-        self.surface = None;
         self.frames.drop_gpu();
+        if let (Some(surface), Some(gpu)) = (self.surface.take(), self.host.context.take_gpu()) {
+            surface.close(gpu, EXIT_WAIT);
+        }
         self.host.context.set_gpu(None, None);
         self.host.context.set_window(None);
     }
@@ -957,6 +1023,14 @@ fn interface_asks(ui: &uwui::tree::Ui, presented: bool) -> bool {
     }
 }
 
+/// How long a frame that has waited for the GPU for `waited` waits before it asks again: a
+/// sixteenth of it, within bounds. The GPU still has an image to draw behind the one that it
+/// finishes, so a wake that much late leaves it none the less busy, and a long wait wakes the loop
+/// seldom.
+fn room_wait(waited: Duration) -> Duration {
+    (waited / 16).clamp(SHORTEST_ROOM_WAIT, LONGEST_ROOM_WAIT)
+}
+
 /// When a frame runs while the window holds its frames, if something asks for one: once it is due
 /// (`next_frame`), and `SIGNAL_WAIT` after `since`, when the loop asked for the redraw that waits
 /// for the compositor's signal, or when the last frame ran for a window without area; `None` while
@@ -989,6 +1063,17 @@ mod tests {
         inputs.arrived(at(20));
         inputs.forget();
         assert_eq!(inputs.presented(), Presented::Alone);
+    }
+
+    /// A frame that waits for the GPU asks again within a sixteenth of what it waited, at least each
+    /// millisecond at first, never more than 16 ms late.
+    #[test]
+    fn a_frame_that_waits_for_the_gpu_asks_again_less_and_less_often() {
+        let millis = Duration::from_millis;
+        assert_eq!(room_wait(Duration::ZERO), millis(1));
+        assert_eq!(room_wait(millis(16)), millis(1));
+        assert_eq!(room_wait(millis(80)), millis(5));
+        assert_eq!(room_wait(millis(2000)), millis(16));
     }
 
     #[test]
