@@ -18,7 +18,16 @@ use crate::{beside, write};
 pub struct HeldFile {
     path: PathBuf,
     /// The lock file, locked while this program holds the file.
-    _lock: File,
+    lock: File,
+}
+
+/// Lets the lock go now, not once the lock file is closed everywhere: a program that this one is
+/// starting on another thread holds a copy of the lock file until it runs, and with it the lock.
+impl Drop for HeldFile {
+    fn drop(&mut self) {
+        // Closing the file lets it go otherwise.
+        let _ = self.lock.unlock();
+    }
 }
 
 impl HeldFile {
@@ -43,7 +52,7 @@ impl HeldFile {
             .open(beside(&path, "lock"))
             .map_err(cannot)?;
         match lock.try_lock() {
-            Ok(()) => Ok(Self { path, _lock: lock }),
+            Ok(()) => Ok(Self { path, lock }),
             Err(TryLockError::WouldBlock) => Err(HoldError::Held { path }),
             Err(TryLockError::Error(source)) => Err(cannot(source)),
         }
@@ -113,6 +122,19 @@ mod tests {
         HeldFile::hold(directory.join("other.toml")).expect("held");
         drop(held);
         HeldFile::hold(file).expect("held once let go");
+        std::fs::remove_dir_all(&directory).expect("removed");
+    }
+
+    #[test]
+    fn a_file_let_go_is_held_again_while_a_copy_of_its_lock_file_stays_open() {
+        let directory = crate::test_directory("held-copied");
+        let file = directory.join("save.toml");
+        let held = HeldFile::hold(file.clone()).expect("held");
+        // As a program being started has it, until it runs.
+        let copy = held.lock.try_clone().expect("copied");
+        drop(held);
+        HeldFile::hold(file).expect("held once let go");
+        drop(copy);
         std::fs::remove_dir_all(&directory).expect("removed");
     }
 
