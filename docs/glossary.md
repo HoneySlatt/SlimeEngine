@@ -1133,7 +1133,8 @@ numbered `M<stage>.<n>`, for example M1.3; those of a *pass*, `P<n>`.
 
 **Minute of play.** One minute of a kind of game, written as what the engine must do in it: what
 runs and how often, what the player presses, what is saved, replayed, drawn and heard. The contracts
-of Stage 7 are read against one for each profile of the roadmap ([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md)).
+of Stage 7 are read against one for each profile of the roadmap, all in
+[`minutes-of-play.md`](minutes-of-play.md) ([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md)).
 
 **Mipmaps.** Copies of a texture at half, a quarter, ... of its size, down to one pixel: the
 *levels of detail* among which a *sampler* chooses by the size the texture is drawn at, so that a
