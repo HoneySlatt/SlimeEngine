@@ -62,6 +62,11 @@ makes a new cache with the new renderer and the requests of the old one
 its source, so that it stays the same when the file is moved or renamed. A *sub-asset*'s ID is
 derived from its file's ([ADR-0069](adr/0069-the-asset-pipeline.md)).
 
+**Asset kind.** What an *asset* is, a texture, a mesh, a theme, by a name that the *manifest* writes
+(`slime_assets::AssetKind`): bare for the engine's, after the crate's name for another's. An
+*importer* makes its assets, and the crate that uses them reads them
+([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
+
 **Asset request.** Asking the *asset cache* for assets, with a priority (*now*, *soon* or *later*),
 which returns a request handle: while a request handle lives, its assets stay in memory or keep
 loading; once none does, a load not done is cancelled and a loaded asset is *releasable*, dropped
@@ -829,8 +834,10 @@ does not create: the output, which may be a window's image that changes every fr
 *shadow atlases*, the sun's cascades' and the spot lights'. It holds what it held before the frame,
 so a pass may sample it without an earlier pass drawing into it ([ADR-0041](adr/0041-render-graph.md)).
 
-**Importer.** The part of *cooking* that reads one kind of source file, glTF or an image, into the
-engine's types.
+**Importer.** What cooks the source files of some extensions, glTF files or images, into assets of
+the *kinds* it makes, at a version of its own (`slime_cook::Importer`). A cooker holds the
+engine's, and those that a game or another crate adds (`slime_cook::Cooker`,
+[ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
 
 **Index buffer.** A buffer of indices into a vertex buffer, so that the triangles of a mesh share
 vertices (`slime_gfx::IndexBuffer`).
@@ -1141,7 +1148,8 @@ numbered `M<stage>.<n>`, for example M1.3; those of a *pass*, `P<n>`.
 
 **Minute of play.** One minute of a kind of game, written as what the engine must do in it: what
 runs and how often, what the player presses, what is saved, replayed, drawn and heard. The contracts
-of Stage 7 are read against one for each profile of the roadmap ([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md)).
+of Stage 7 are read against one for each profile of the roadmap, all in
+[`minutes-of-play.md`](minutes-of-play.md) ([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md)).
 
 **Mipmaps.** Copies of a texture at half, a quarter, ... of its size, down to one pixel: the
 *levels of detail* among which a *sampler* chooses by the size the texture is drawn at, so that a
@@ -1857,8 +1865,9 @@ world's grid of a quarter of a metre in the world's axes, by quarters of a metre
 turns by fifteen degrees, scales by tenths, while *Edit* > *Snap* is ticked; the user's, never the level's, and never undone
 ([ADR-0161](adr/0161-the-open-step-and-the-handles.md)).
 
-**Source asset.** A file that people make or download and that *cooking* imports: a glTF scene, a
-PNG or JPEG image, or a *scene file*. Its *metadata file* is committed beside it; the file itself
+**Source asset.** A file that people make or download and that an *importer* cooks: a glTF scene, a
+PNG or JPEG image, a document of the interface, a *scene file*, or a file of a kind that a game adds.
+Its *metadata file* is committed beside it; the file itself
 is committed too, or fetched from the *mirror* ([ADR-0069](adr/0069-the-asset-pipeline.md),
 [ADR-0070](adr/0070-the-sample-games-source-assets.md)).
 

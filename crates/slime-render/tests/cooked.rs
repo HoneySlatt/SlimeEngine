@@ -104,28 +104,28 @@ fn cooked(name: &str, light_scale: Vec3) -> PathBuf {
     let assets: Vec<Written> = vec![
         (
             TEXTURE,
-            AssetKind::Texture,
+            AssetKind::TEXTURE,
             "texture.ktx2".to_owned(),
             texture.to_ktx2(),
             vec![],
         ),
         (
             MATERIAL,
-            AssetKind::Material,
+            AssetKind::MATERIAL,
             "red.material".to_owned(),
             material.to_bytes(),
             vec![TEXTURE],
         ),
         (
             MESH,
-            AssetKind::Mesh,
+            AssetKind::MESH,
             "square.mesh".to_owned(),
             mesh.to_bytes(),
             vec![MATERIAL],
         ),
         (
             SCENE,
-            AssetKind::Scene,
+            AssetKind::SCENE,
             "squares.scene".to_owned(),
             scene.to_bytes(),
             vec![MESH],

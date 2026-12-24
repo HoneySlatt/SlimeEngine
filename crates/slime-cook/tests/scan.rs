@@ -108,6 +108,50 @@ fn a_file_moved_without_its_metadata_leaves_it_behind_and_gets_a_new_id() {
     assert_ne!(after.sources[0].id, before);
 }
 
+/// A file of a kind that this cooker has no importer for is no file without its source, whose
+/// metadata would be deleted with its ID.
+#[test]
+fn a_file_with_metadata_that_no_importer_reads_is_reported_and_kept() {
+    let root = directory("no-importer");
+    write(&root.join("bell.sound"), "a bell");
+    let id = slime_assets::AssetId::from_u128(1);
+    write(
+        &root.join("bell.sound.meta"),
+        &slime_cook::metadata::write(id),
+    );
+    let result = scan(&root, Mode::GiveIds).expect("the scan succeeds");
+    let problem = Problem::NoImporter {
+        source: root.join("bell.sound"),
+        id,
+    };
+    assert!(problem.to_string().contains("no importer"), "{problem}");
+    assert_eq!(result.problems, [problem]);
+    assert!(result.sources.is_empty() && result.created.is_empty());
+    // Its ID counts with the others: a source that has it too is a copy.
+    write(&root.join("rock.png"), "a rock");
+    write(&root.join("rock.png.meta"), &metadata::write(id));
+    let result = scan(&root, Mode::GiveIds).expect("the scan succeeds");
+    let same = |problem: &Problem| matches!(problem, Problem::SameId { id: its, .. } if *its == id);
+    assert!(result.problems.iter().any(same), "{:?}", result.problems);
+}
+
+/// The metadata file of a metadata file, as a scan that took one for a source would leave, is one
+/// without its source: it is to be deleted.
+#[test]
+fn a_metadata_file_of_a_metadata_file_has_no_source() {
+    let root = directory("meta-meta");
+    let extra = root.join("rock.png.meta.meta");
+    write(&root.join("rock.png"), "a rock");
+    scan(&root, Mode::GiveIds).expect("the scan succeeds");
+    write(
+        &extra,
+        &metadata::write(slime_assets::AssetId::from_u128(1)),
+    );
+    let result = scan(&root, Mode::GiveIds).expect("the scan succeeds");
+    assert_eq!(result.problems, [Problem::NoSource { metadata: extra }]);
+    assert_eq!(result.sources.len(), 1);
+}
+
 #[test]
 fn a_file_copied_with_its_metadata_is_reported() {
     let root = directory("copied");
@@ -172,22 +216,33 @@ fn a_directory_that_does_not_exist_fails_the_scan() {
 }
 
 #[test]
-fn an_extension_may_hold_a_dot_and_the_longest_that_a_name_ends_with_is_its_own() {
-    use slime_cook::scan::source_extension;
-    for (name, extension) in [
-        ("dark.theme.kdl", Some("theme.kdl")),
-        ("Dark.THEME.Kdl", Some("theme.kdl")),
-        ("dark.theme", Some("theme")),
-        ("rock.png", Some("png")),
-        ("été.theme.kdl", Some("theme.kdl")),
-        ("notes.kdl", None),
-        ("theme.kdl", None),
-        (".theme.kdl", None),
-        ("darktheme.kdl", None),
-        ("dark.theme.kdl.meta", None),
-    ] {
-        assert_eq!(source_extension(Path::new(name)), extension, "{name}");
+fn a_source_is_a_file_whose_name_ends_with_an_extension_after_something_else() {
+    let root = directory("extensions");
+    // In the order of their paths.
+    let sources = [
+        "Light.THEME.Kdl",
+        "dark.theme",
+        "dark.theme.kdl",
+        "rock.png",
+        "été.theme.kdl",
+    ];
+    let others = [
+        "notes.kdl",
+        "theme.kdl",
+        ".theme.kdl",
+        "darktheme.kdl",
+        "png",
+    ];
+    for name in sources.iter().chain(&others) {
+        write(&root.join(name), "");
     }
+    let scanned = scan(&root, Mode::GiveIds).expect("scanned");
+    let names: Vec<_> = scanned
+        .sources
+        .iter()
+        .map(|source| source.path.file_name())
+        .collect();
+    assert_eq!(names, sources.map(|name| Some(name.as_ref())));
     // A theme of KDL's metadata file is found beside it, by its whole name.
     let root = directory("two-part");
     fs::write(root.join("dark.theme.kdl"), "color {\n}\n").expect("written");
@@ -202,10 +257,8 @@ fn an_extension_may_hold_a_dot_and_the_longest_that_a_name_ends_with_is_its_own(
 #[cfg(unix)]
 #[test]
 fn a_source_whose_name_is_not_utf8_is_found() {
-    use slime_cook::scan::source_extension;
     use std::os::unix::ffi::OsStrExt;
     let name = std::ffi::OsStr::from_bytes(b"\xffrock.png");
-    assert_eq!(source_extension(Path::new(name)), Some("png"));
     let root = directory("not-utf8");
     fs::write(root.join(name), b"").expect("written");
     let scanned = scan(&root, Mode::GiveIds).expect("scanned");

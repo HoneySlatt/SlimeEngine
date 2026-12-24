@@ -21,7 +21,10 @@ tasks of the engine's pool.
 - Names every asset, a texture, a mesh, a material, a scene, a scene file, a style sheet, a theme or
   a table of shortcuts, by an ID that stays the same when its source file is moved or renamed:
   cooked data refers to assets by ID, never by path.
-- Holds the cooked formats, written by the cooker and read by games: each format is read and
+- Names the engine's kinds of asset. A game or another crate names its own, which the manifest holds
+  as it does the engine's
+  ([ADR-0351](../../docs/adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
+- Holds the engine's cooked formats, written by the cooker and read by games: each format is read and
   written here, in one place.
 - Reads a directory of cooked data for a game, on the thread that calls it.
 
@@ -41,6 +44,9 @@ tasks of the engine's pool.
   (`slime_world::SceneLibrary`). `CookedAssets::style_sheet`, `CookedAssets::theme` and
   `CookedAssets::shortcuts` read those of an interface's style sheet, theme and table of shortcuts,
   which `uwui` reads.
+- `CookedAssets::load` reads an asset of any kind: a crate that has a kind of its own, named by
+  `AssetKind::named`, gives it what reads the bytes. A program opens cooked data that holds kinds it
+  does not know, lists them by their names, and is refused those assets alone.
 - `ManifestWatch` tells a game that hot-reloads when the manifest of its cooked data changed, and
   gives the cooked data again ([ADR-0076](../../docs/adr/0076-hot-reload-of-cooked-data.md)).
 - `CookedTexture` and its KTX2 file (`to_ktx2`, `from_ktx2`), up to `MAX_SIDE` texels on a side;

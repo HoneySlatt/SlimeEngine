@@ -318,11 +318,11 @@ fn a_cooked_file_deleted_emptied_or_cut_short_is_cooked_again() {
     // A file of each kind, and the image's texture.
     let mut damaged = Vec::new();
     for (index, kind) in [
-        AssetKind::Mesh,
-        AssetKind::SceneFile,
-        AssetKind::Scene,
-        AssetKind::Material,
-        AssetKind::Texture,
+        AssetKind::MESH,
+        AssetKind::SCENE_FILE,
+        AssetKind::SCENE,
+        AssetKind::MATERIAL,
+        AssetKind::TEXTURE,
     ]
     .into_iter()
     .enumerate()
@@ -331,7 +331,7 @@ fn a_cooked_file_deleted_emptied_or_cut_short_is_cooked_again() {
             .manifest()
             .iter()
             .find(|(_, entry)| {
-                entry.kind == kind && (kind != AssetKind::Texture || entry.source == "rock.png")
+                entry.kind == kind && (kind != AssetKind::TEXTURE || entry.source == "rock.png")
             })
             .expect("one is cooked");
         let path = output.join(&entry.file);
@@ -355,22 +355,37 @@ fn a_cooked_file_deleted_emptied_or_cut_short_is_cooked_again() {
     }
     let assets = CookedAssets::open(&output).expect("the manifest is read");
     for (id, entry) in assets.manifest().iter() {
-        let read = match entry.kind {
-            AssetKind::Texture => assets.texture(id).map(drop),
-            AssetKind::Mesh => assets.mesh(id).map(drop),
-            AssetKind::Material => assets.material(id).map(drop),
-            AssetKind::Scene => assets.scene(id).map(drop),
-            _ => assets.scene_file(id).map(drop),
+        let kind = &entry.kind;
+        let read = if *kind == AssetKind::TEXTURE {
+            assets.texture(id).map(drop)
+        } else if *kind == AssetKind::MESH {
+            assets.mesh(id).map(drop)
+        } else if *kind == AssetKind::MATERIAL {
+            assets.material(id).map(drop)
+        } else if *kind == AssetKind::SCENE {
+            assets.scene(id).map(drop)
+        } else {
+            assets.scene_file(id).map(drop)
         };
         read.unwrap_or_else(|error| panic!("{id}, {}: {error}", entry.source));
     }
+    // One file alone of those that the glTF file gave, damaged at the size that the record of its
+    // import says.
+    let (mesh, entry) = assets
+        .manifest()
+        .iter()
+        .find(|(_, entry)| entry.kind == AssetKind::MESH)
+        .expect("a mesh");
+    fs::write(output.join(&entry.file), vec![0; entry.size as usize]).expect("overwritten");
+    let again = cook(&root, &output).expect("cooked again");
+    assert!(again.cooked.contains(&mesh), "{again:?}");
     // A file that never ends in place of a scene file, which a read whole would never finish.
     #[cfg(unix)]
     {
         let (id, entry) = assets
             .manifest()
             .iter()
-            .find(|(_, entry)| entry.kind == AssetKind::SceneFile)
+            .find(|(_, entry)| entry.kind == AssetKind::SCENE_FILE)
             .expect("a scene file");
         let path = output.join(&entry.file);
         fs::remove_file(&path).expect("removed");
@@ -385,6 +400,44 @@ fn a_cooked_file_deleted_emptied_or_cut_short_is_cooked_again() {
             started.elapsed()
         );
     }
+}
+
+/// The kinds of the engine cook into the files that they always did: each named by what made it, on
+/// every platform, so that cooked data is reused from one version of the cooker to the next. A name
+/// that changes cooks every asset of its kind again: change `tests/fixtures/cooked.txt` with the
+/// version of its importer, on purpose. The names of the files that a glTF file gives follow the
+/// version of the images' importer too.
+#[test]
+fn the_engine_s_kinds_keep_the_names_and_sizes_of_their_files() {
+    let root = directory("names").join("sources");
+    fs::create_dir_all(&root).expect("the directory can be created");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/assets");
+    for file in [
+        "scene.glb",
+        "lamp.scene",
+        "yard.scene",
+        "ui/interface.style.kdl",
+        "ui/dark.theme.kdl",
+        "ui/interface.keys.kdl",
+    ] {
+        for file in [file.to_owned(), format!("{file}.meta")] {
+            let name = file.trim_prefix("ui/");
+            fs::copy(examples.join(&file), root.join(name)).expect("copied");
+        }
+    }
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let blue = fs::read(fixtures.join("blue.jpg")).expect("read");
+    source(&root, "blue.jpg", ROCK, &blue);
+    let output = root.with_file_name("cooked");
+    cook(&root, &output).expect("cooked");
+    let assets = CookedAssets::open(&output).expect("the manifest is read");
+    let listed: String = assets
+        .manifest()
+        .iter()
+        .map(|(id, entry)| format!("{id} {} {} {}\n", entry.file, entry.size, entry.kind))
+        .collect();
+    let expected = fs::read_to_string(fixtures.join("cooked.txt")).expect("read");
+    assert_eq!(listed, expected.replace("\r\n", "\n"), "cooked:\n{listed}");
 }
 
 /// The IDs that the tests give their scene files, and an image.
@@ -433,7 +486,7 @@ fn scene_files_are_cooked_into_their_binary_encoding_and_need_the_assets_of_thei
     assert!(cooked.warnings.is_empty(), "{:?}", cooked.warnings);
     let assets = CookedAssets::open(&output).expect("cooked data");
     let entry = assets.manifest().get(YARD).expect("the yard is listed");
-    assert_eq!(entry.kind, AssetKind::SceneFile);
+    assert_eq!(entry.kind, AssetKind::SCENE_FILE);
     assert_eq!(entry.needs, [LAMP]);
     assert_eq!(entry.source, "yard.scene");
     let text = fs::read_to_string(root.join("yard.scene")).expect("the source is read");
@@ -532,7 +585,7 @@ fn scene_files_that_say_something_wrong_are_refused_with_their_file_and_line() {
         let error = cook(&root, &root.with_file_name("cooked")).expect_err(yard);
         let text = error.to_string();
         assert!(
-            matches!(error, CookError::Scene { .. })
+            matches!(error, CookError::Refused { .. })
                 && text.contains("yard.scene")
                 && text.contains(line)
                 && text.contains(reason),
@@ -662,12 +715,12 @@ fn the_interface_s_documents_are_cooked_as_their_text_their_syntax_checked() {
     cook(&root, &output).expect("cooked");
     let assets = CookedAssets::open(&output).expect("cooked data");
     for (id, kind, path) in [
-        (SHEET, AssetKind::StyleSheet, "interface.style.kdl"),
-        (THEME, AssetKind::Theme, "dark.theme.kdl"),
-        (KEYS, AssetKind::Shortcuts, "editor.keys.kdl"),
+        (SHEET, AssetKind::STYLE_SHEET, "interface.style.kdl"),
+        (THEME, AssetKind::THEME, "dark.theme.kdl"),
+        (KEYS, AssetKind::SHORTCUTS, "editor.keys.kdl"),
     ] {
         let entry = assets.manifest().get(id).expect("listed");
-        assert_eq!((entry.kind, entry.source.as_str()), (kind, path));
+        assert_eq!((&entry.kind, entry.source.as_str()), (&kind, path));
         assert!(entry.needs.is_empty());
     }
     assert_eq!(assets.manifest().len(), 3, "the notes left aside");

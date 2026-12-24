@@ -1,97 +1,20 @@
 //! The manifest: the list of what was cooked for a game, which the game reads first.
 
 use std::collections::BTreeMap;
-use std::fmt;
 
 use crate::AssetId;
 use crate::bytes::{Reader, Writer};
 use crate::error::CookedError;
+use crate::kind::AssetKind;
 
 /// The name of the manifest's file, in a directory of cooked data.
 pub const MANIFEST_FILE: &str = "manifest";
 
 /// The four bytes a manifest starts with, then the version of its format.
 const MAGIC: &[u8; 4] = b"SLMF";
-/// The version of the manifest's format; a change of format changes it.
-const VERSION: u32 = 1;
-
-/// The kinds of cooked asset.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum AssetKind {
-    /// A texture, in a KTX2 file ([`CookedTexture`](crate::CookedTexture)).
-    Texture,
-    /// A mesh ([`CookedMesh`](crate::CookedMesh)).
-    Mesh,
-    /// A material ([`CookedMaterial`](crate::CookedMaterial)).
-    Material,
-    /// A scene of a glTF file ([`CookedScene`](crate::CookedScene)).
-    Scene,
-    /// A scene file, in the engine's binary encoding of documents, which a world reads
-    /// (`docs/adr/0095-cooked-scene-files.md`).
-    SceneFile,
-    /// A style sheet of the interface, its text, a document of KDL, which `uwui` reads
-    /// (`docs/adr/0141-style-sheets-and-themes.md`,
-    /// `docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
-    StyleSheet,
-    /// A theme of the interface, its text, a document of KDL, which `uwui` reads
-    /// (`docs/adr/0141-style-sheets-and-themes.md`,
-    /// `docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
-    Theme,
-    /// A table of the interface's shortcuts, in the engine's binary encoding of documents, which
-    /// `uwui` reads (`docs/adr/0142-input-and-focus.md`).
-    Shortcuts,
-}
-
-impl AssetKind {
-    /// The byte that stands for the kind in the manifest. Never changed.
-    fn tag(self) -> u8 {
-        match self {
-            Self::Texture => 1,
-            Self::Mesh => 2,
-            Self::Material => 3,
-            Self::Scene => 4,
-            Self::SceneFile => 5,
-            Self::StyleSheet => 6,
-            Self::Theme => 7,
-            Self::Shortcuts => 8,
-        }
-    }
-
-    fn from_tag(tag: u8) -> Option<Self> {
-        match tag {
-            1 => Some(Self::Texture),
-            2 => Some(Self::Mesh),
-            3 => Some(Self::Material),
-            4 => Some(Self::Scene),
-            5 => Some(Self::SceneFile),
-            6 => Some(Self::StyleSheet),
-            7 => Some(Self::Theme),
-            8 => Some(Self::Shortcuts),
-            _ => None,
-        }
-    }
-
-    /// The kind's name, in messages.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Texture => "texture",
-            Self::Mesh => "mesh",
-            Self::Material => "material",
-            Self::Scene => "scene",
-            Self::SceneFile => "scene file",
-            Self::StyleSheet => "style sheet",
-            Self::Theme => "theme",
-            Self::Shortcuts => "table of shortcuts",
-        }
-    }
-}
-
-impl fmt::Display for AssetKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
-    }
-}
+/// The version of the manifest's format; a change of format changes it. A new kind of asset does not:
+/// the format writes the kinds by their names.
+const VERSION: u32 = 2;
 
 /// What the manifest says of one cooked asset.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,12 +35,25 @@ pub struct ManifestEntry {
     pub source: String,
 }
 
+impl ManifestEntry {
+    /// Whether `name` may be the name of a cooked file, as [`ManifestEntry::file`] says.
+    pub fn is_file_name(name: &str) -> bool {
+        !name.starts_with('.')
+            && !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    }
+}
+
 /// The list of what was cooked for a game: every cooked asset by its ID, in the order of the IDs.
 ///
-/// Its file, [`MANIFEST_FILE`], is binary: four bytes, `SLMF`, and the version of the format, then
-/// the count of entries and each entry, its ID (16 bytes), its kind (1 byte), its size (8 bytes),
-/// its file and its source (each a length of 4 bytes and as many bytes of UTF-8), and the IDs it
-/// needs (a count of 4 bytes and 16 bytes each); every number little-endian.
+/// Its file, [`MANIFEST_FILE`], is binary: four bytes, `SLMF`, and the version of the format (4
+/// bytes), then the count of its kinds (4 bytes) and the name of each, in the order of their bytes,
+/// then the count of entries (4 bytes) and each entry, its ID (16 bytes), the index of its kind among
+/// those names (4 bytes), its size (8 bytes), its file and its source, and the IDs it needs (a count
+/// of 4 bytes and 16 bytes each). A text is a length of 4 bytes and as many bytes of UTF-8; every
+/// number is little-endian.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Manifest {
     entries: BTreeMap<AssetId, ManifestEntry>,
@@ -157,11 +93,24 @@ impl Manifest {
     /// The manifest's file, which [`Manifest::from_bytes`] reads back: the same manifest always
     /// gives the same bytes.
     pub fn to_bytes(&self) -> Vec<u8> {
+        // The kinds in the order of their names, each with its index.
+        let mut kinds: BTreeMap<&str, usize> = self
+            .entries
+            .values()
+            .map(|entry| (entry.kind.name(), 0))
+            .collect();
+        for (index, kind) in kinds.values_mut().enumerate() {
+            *kind = index;
+        }
         let mut writer = Writer::new(MAGIC, VERSION);
+        writer.count(kinds.len());
+        for kind in kinds.keys() {
+            writer.text(kind);
+        }
         writer.count(self.entries.len());
         for (&id, entry) in &self.entries {
             writer.id(id);
-            writer.u8(entry.kind.tag());
+            writer.count(kinds[entry.kind.name()]);
             writer.u64(entry.size);
             writer.text(&entry.file);
             writer.text(&entry.source);
@@ -178,21 +127,37 @@ impl Manifest {
     /// # Errors
     ///
     /// [`CookedError::Version`] if another version of the format wrote it, and
-    /// [`CookedError::Malformed`] if it is not a manifest, is cut short, or names a cooked file by
-    /// what is not the name of a file of its directory ([`ManifestEntry::file`]).
+    /// [`CookedError::Malformed`] if it is not a manifest, is cut short, names a kind by what is not a
+    /// kind's name ([`AssetKind::named`]), or a cooked file by what is not the name of a file of its
+    /// directory ([`ManifestEntry::file`]). A kind that the program does not know is no error.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, CookedError> {
         let mut reader = Reader::open(bytes, MAGIC, VERSION, "manifest")?;
+        let mut kinds: Vec<AssetKind> = Vec::new();
+        // A name takes at least 5 bytes.
+        for _ in 0..reader.count(5)? {
+            let kind = AssetKind::read(&reader.text()?).ok_or_else(|| {
+                reader.malformed(&format!("its kind {} has no kind's name", kinds.len()))
+            })?;
+            if kinds.last().is_some_and(|last| last.name() >= kind.name()) {
+                return Err(reader.malformed(&format!("the kind `{kind}` is out of its order")));
+            }
+            kinds.push(kind);
+        }
         let mut manifest = Self::new();
-        // An entry takes at least 45 bytes.
-        for _ in 0..reader.count(45)? {
+        // An entry takes at least 41 bytes: its file's name has one byte or more, its source may have
+        // none.
+        for _ in 0..reader.count(41)? {
             let id = reader.id()?;
-            let tag = reader.u8()?;
-            let kind = AssetKind::from_tag(tag).ok_or_else(|| {
-                reader.malformed(&format!("asset {id} is of an unknown kind, {tag}"))
+            let index = reader.u32()?;
+            let kind = kinds.get(index as usize).cloned().ok_or_else(|| {
+                reader.malformed(&format!(
+                    "asset {id} is of its kind {index}, and it names {}",
+                    kinds.len()
+                ))
             })?;
             let size = reader.u64()?;
             let file = reader.text()?;
-            if !is_file_name(&file) {
+            if !ManifestEntry::is_file_name(&file) {
                 return Err(reader.malformed(&format!(
                     "asset {id} is in `{file}`, which is not the name of a file of its directory"
                 )));
@@ -217,26 +182,21 @@ impl Manifest {
     }
 }
 
-/// Whether `name` is the name of a cooked file, as [`ManifestEntry::file`] says.
-fn is_file_name(name: &str) -> bool {
-    !name.starts_with('.')
-        && !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn manifest() -> Manifest {
         let mut manifest = Manifest::new();
-        for (id, file) in [(7, "b.ktx2"), (3, "a.ktx2")] {
+        for (id, file, kind) in [
+            (7, "b.ktx2", AssetKind::TEXTURE),
+            (3, "a.ktx2", AssetKind::TEXTURE),
+            (5, "c.sound", AssetKind::named("a_game::sound")),
+        ] {
             manifest.insert(
                 AssetId::from_u128(id),
                 ManifestEntry {
-                    kind: AssetKind::Texture,
+                    kind,
                     file: file.to_owned(),
                     size: 1000 + id as u64,
                     needs: vec![AssetId::from_u128(id + 1)],
@@ -253,7 +213,7 @@ mod tests {
         let bytes = manifest.to_bytes();
         assert_eq!(Manifest::from_bytes(&bytes), Ok(manifest.clone()));
         let ids: Vec<u128> = manifest.iter().map(|(id, _)| id.as_u128()).collect();
-        assert_eq!(ids, [3, 7]);
+        assert_eq!(ids, [3, 5, 7]);
         assert_eq!(
             manifest.get(AssetId::from_u128(7)).map(|e| e.size),
             Some(1007)
@@ -264,13 +224,13 @@ mod tests {
     #[test]
     fn another_version_or_damaged_bytes_are_refused() {
         let mut bytes = manifest().to_bytes();
-        bytes[4] = 2;
+        bytes[4] = 1;
         assert_eq!(
             Manifest::from_bytes(&bytes),
             Err(CookedError::Version {
-                what: "manifest",
-                found: 2,
-                expected: 1
+                what: "manifest".into(),
+                found: 1,
+                expected: 2
             })
         );
         let bytes = manifest().to_bytes();
@@ -284,5 +244,64 @@ mod tests {
             Manifest::from_bytes(&Manifest::new().to_bytes()),
             Ok(Manifest::new())
         );
+    }
+
+    /// The least that an entry takes: a file of one letter, no source, no need.
+    #[test]
+    fn the_smallest_entry_is_read_back() {
+        let mut manifest = Manifest::new();
+        manifest.insert(
+            AssetId::from_u128(1),
+            ManifestEntry {
+                kind: AssetKind::MESH,
+                file: "a".to_owned(),
+                size: 0,
+                needs: Vec::new(),
+                source: String::new(),
+            },
+        );
+        assert_eq!(Manifest::from_bytes(&manifest.to_bytes()), Ok(manifest));
+    }
+
+    /// A manifest's bytes: its kinds, then one entry of the kind `index`.
+    fn bytes(kinds: &[&str], index: u32) -> Vec<u8> {
+        let mut writer = Writer::new(MAGIC, VERSION);
+        writer.count(kinds.len());
+        for kind in kinds {
+            writer.text(kind);
+        }
+        writer.count(1);
+        writer.id(AssetId::from_u128(1));
+        writer.u32(index);
+        writer.u64(0);
+        writer.text("a.cooked");
+        writer.text("a");
+        writer.count(0);
+        writer.finish()
+    }
+
+    #[test]
+    fn the_names_of_kinds_are_checked() {
+        let kind = |kinds: &[&str], index| {
+            Manifest::from_bytes(&bytes(kinds, index)).map(|manifest| {
+                let (_, entry) = manifest.iter().next().expect("one entry");
+                entry.kind.clone()
+            })
+        };
+        // A kind that no code of the program declares is listed as any other.
+        assert_eq!(
+            kind(&["a_game::sound", "mesh"], 0),
+            Ok(AssetKind::named("a_game::sound"))
+        );
+        assert_eq!(kind(&["a_game::sound", "mesh"], 1), Ok(AssetKind::MESH));
+        for (kinds, index, reason) in [
+            (&["mesh"][..], 1, "is of its kind 1, and it names 1"),
+            (&["mesh\n"], 0, "its kind 0 has no kind's name"),
+            (&["mesh", "mesh"], 0, "out of its order"),
+            (&["mesh", "a"], 0, "out of its order"),
+        ] {
+            let error = kind(kinds, index).expect_err(reason).to_string();
+            assert!(error.contains(reason), "{error}");
+        }
     }
 }

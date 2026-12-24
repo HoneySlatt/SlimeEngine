@@ -1495,7 +1495,7 @@ pub(crate) mod tests {
         let scene = AssetId::from_u128(2);
         write(
             material,
-            AssetKind::Material,
+            AssetKind::MATERIAL,
             "square.material".to_owned(),
             CookedMaterial::default().to_bytes(),
             Vec::new(),
@@ -1516,7 +1516,7 @@ pub(crate) mod tests {
             };
             write(
                 id,
-                AssetKind::Mesh,
+                AssetKind::MESH,
                 format!("{index}.mesh"),
                 mesh.to_bytes(),
                 vec![material],
@@ -1537,7 +1537,7 @@ pub(crate) mod tests {
         };
         write(
             scene,
-            AssetKind::Scene,
+            AssetKind::SCENE,
             "squares.scene".to_owned(),
             cooked.to_bytes(),
             Vec::new(),

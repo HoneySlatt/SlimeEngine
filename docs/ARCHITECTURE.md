@@ -1073,12 +1073,16 @@ receives them in every build ([ADR-0016](adr/0016-gpu-layer-with-wgpu.md)).
 
 The asset pipeline ([ADR-0069](adr/0069-the-asset-pipeline.md),
 [ADR-0071](adr/0071-cooked-textures.md)) runs in two programs: the cooker before the game, the
-game after it. Nothing passes between them but files.
+game after it. Nothing passes between them but files. A kind of asset is a name, made by one importer
+and read by the crate that uses it, which may be a game's
+([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
 
 ```text
 slime-cook cook <sources> <output>                     the cooker's program, before the game runs
                                                        (watch: cooks again at each change)
-└── slime_cook::cook(sources, output)
+└── slime_cook::Cooker::cook(sources, output)          its importers, each on the files of its
+    │                                                  extensions: those that a program adds
+    │                                                  (Cooker::with), then the engine's, below
     ├── scan(sources, GiveIds)                         every source file and its ID, from the
     │                                                  `.meta` beside it, given if it has none
     ├── for each glTF file: GltfFile::open(path, ..)   parsed, validated, its buffers read from
@@ -1104,6 +1108,9 @@ slime-cook cook <sources> <output>                     the cooker's program, bef
     │                                                  tasks of the engine's pool; written
     │                                                  under a temporary name of the process's,
     │                                                  forced to the disk, then renamed
+    ├── for each style sheet, theme and table of       its text, its syntax and limits checked
+    │   shortcuts (.style.kdl, .theme.kdl, .keys.kdl)  by uwui-kdl (ADR-0141, ADR-0142,
+    │                                                  ADR-0241); one of TOML refused by name
     ├── for each scene file: slime_world::outline      its layout, without its values' types;
     │   │                                              refused, by line, for an asset that no
     │   │                                              source makes, a prefab that is not a
@@ -1112,11 +1119,9 @@ slime-cook cook <sources> <output>                     the cooker's program, bef
     │                                                  output/<name>.scenefile unless the file
     │                                                  there holds it; it needs the assets of
     │                                                  its table
-    ├── for each style sheet, theme and table of       its text, its syntax and limits checked
-    │   shortcuts (.style.kdl, .theme.kdl, .keys.kdl)  by uwui-kdl (ADR-0141, ADR-0142,
-    │                                                  ADR-0241); one of TOML refused by name
-    └── Manifest::to_bytes ──▶ output/manifest         each asset's kind, file, size, source;
-                                                       written only if it changed
+    └── Manifest::to_bytes ──▶ output/manifest         each asset's kind, by its name, its file,
+                                                       size and source; written only if it
+                                                       changed
 
 a game that draws a cooked scene itself, as the `scene` example does (a world reads its scenes
 through a `SceneLibrary` and loads their meshes through an `AssetCache`: see "The world" and "Scenes
@@ -2689,8 +2694,8 @@ The rules every change keeps; each links to where it is enforced or told whole.
 
 The changes known to cost most today, each an item of
 [`debt.md`](debt.md#left-by-the-review-of-the-architecture-before-m6d10): the simulation's contract,
-written for one thread; the lists that a new asset kind, render pass, interface element or editor
-operation must be added to; `slime-app`, which always builds a window, the GPU and uwui;
+written for one thread; the lists that a new render pass, interface element or editor operation
+must be added to; `slime-app`, which always builds a window, the GPU and uwui;
 two windowing layers until the engine moves onto uwui's
 ([ADR-0279](adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md)); and uwui's boundary with the engine, followed by one exact commit after the move
 ([ADR-0276](adr/0276-the-engine-follows-uwui-by-one-exact-commit-until-its-1-0.md)), its other questions M6d.10a's and M6d.10b's. The scenarios that check these, and where
