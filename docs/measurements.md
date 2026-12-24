@@ -5891,4 +5891,4 @@ run 51566258763.
 Every job stays within its limit of 20 minutes. `macos`, on macOS 15.8.3 and without a cache, passed
 1,057 tests and left 3 aside, measures run by hand; the same command on `macos-26`, macOS 26.7.3, on
 a throwaway branch that day, gave the same counts in 6 min 18 s. Both had waited 10 minutes for a
-machine, and four other jobs asked of `macos-15` that day found none in 15 minutes.
+machine, and five other jobs asked of `macos-15` that day found none in 15 minutes.

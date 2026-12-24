@@ -1233,7 +1233,7 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   CI's hosted Macs are the only ones that run it: they tell neither its speed, nor how it feels, nor a real display's scale and rate.
   The checks that wait are the "By hand" of [M6d.7d](stage-6d.md#m6d7d--macos)'s parts; followed once a Mac with Apple's chips is at hand.
 - **CI's `macos` job may fail without having run** ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
-  GitHub gives up a job that found no Mac in 15 minutes: of five asked of `macos-15` on 2026-12-24, one ran.
+  GitHub gives up a job that found no Mac in 15 minutes: of eight asked of `macos-15` on 2026-12-24, five.
   It is run again by hand (`CONTRIBUTING.md`, "Checks"), and a red that is expected may hide a real one.
   Followed at M6d.7d2, which sees whether that day was an exception.
 - **The whole check needs Nix** ([ADR-0292](adr/0292-a-quick-check-without-nix-when-contributions-open.md)).
