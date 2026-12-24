@@ -947,8 +947,8 @@ impl<F: Families> Drop for Listener<F> {
     /// Answers every request that the program did not take that it has stopped, and every one that
     /// comes on a connection welcomed; ends the thread that accepts the connections, through a
     /// connection of its own, then removes the socket's name. Waits for the answers left to be
-    /// written, [`LAST_ANSWERS`] at most: the program may end as this returns, and its writers
-    /// with it.
+    /// written, half a second at most: the program may end as this returns, and its writers with
+    /// it.
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.closing.store(true, Ordering::Relaxed);
