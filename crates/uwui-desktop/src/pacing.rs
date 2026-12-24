@@ -1314,10 +1314,12 @@ mod tests {
     #[test]
     fn on_windows_frames_that_fit_in_a_refresh_again_are_drawn_at_each() {
         let mut windows = Windows::new(Duration::ZERO, 1);
+        // Their work and the margin fit in one refresh, not in the two that the signals' gaps say.
+        let fits = Duration::from_micros(2_500);
         windows.frames(20, PERIOD + Duration::from_millis(1));
-        windows.frames(100, WORK);
+        windows.frames(500, fits);
         let before = windows.at;
-        windows.frames(1_000, WORK);
+        windows.frames(1_000, fits);
         assert_eq!(windows.at - before, 1_000, "refreshes of 1,000 frames");
         // Without a period told, the signals' gaps being the frames' own, on the signal.
         windows.pacing.refresh = None;
