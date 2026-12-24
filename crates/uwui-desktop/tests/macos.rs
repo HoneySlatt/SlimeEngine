@@ -100,6 +100,27 @@ fn threads(pid: i32) -> Threads {
         .collect()
 }
 
+/// The threads that ran between `before` and `after`, each with the nanoseconds that it took: none
+/// for one that ended. A number is given again to a later thread, whose time starts again.
+fn ran(before: &Threads, after: &Threads) -> Vec<(u64, Option<u64>)> {
+    before
+        .iter()
+        .filter(|(id, time)| after.get(id) != Some(time))
+        .map(|(id, time)| (*id, after.get(id).map(|after| after.saturating_sub(*time))))
+        .collect()
+}
+
+/// What the threads of the process `pid` do for two seconds, as the system's `sample` tells: what
+/// keeps the example from resting.
+fn sampled(pid: i32) -> String {
+    Command::new("sample")
+        .args([&pid.to_string(), "2", "-mayDie"])
+        .stderr(Stdio::null())
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default()
+}
+
 /// The process whose executable is `path`, if it runs.
 fn process_of(path: &Path) -> Option<i32> {
     let mut pids = [0_i32; 4096];
@@ -376,10 +397,10 @@ impl Example {
             if after == before {
                 return before;
             }
-            assert!(
-                Instant::now() < deadline,
-                "never still: {before:?} then {after:?}"
-            );
+            if Instant::now() >= deadline {
+                let ran = ran(&before, &after);
+                panic!("never still, {ran:?} ran:\n{}", sampled(self.pid));
+            }
             before = after;
         }
     }
@@ -396,14 +417,10 @@ impl Example {
                 println!("at rest {when}: {} threads watched", before.len());
                 return;
             }
-            let ran: Vec<_> = before
-                .iter()
-                .filter(|(id, time)| after.get(id) != Some(time))
-                .map(|(id, time)| (id, after.get(id).map(|after| after - time)))
-                .collect();
+            let ran = ran(&before, &after);
             println!("watch {watch} {when}: {ran:?} ran, {} threads", after.len());
         }
-        panic!("the example is not at rest {when}");
+        panic!("the example is not at rest {when}:\n{}", sampled(self.pid));
     }
 
     /// Waits until its trace holds more frames than `before`: how long it took.
@@ -548,7 +565,12 @@ fn it_draws_at_the_displays_rate_and_while_its_window_is_resized() {
     held.drag(120.0, 60);
     let drew = example.frames() - before;
     let rate = drew as f64 / start.elapsed().as_secs_f64();
-    let resized = example.frame();
+    // The window server tells its last size a little after the drag.
+    let mut resized = opened;
+    let narrower = within_patience(|| {
+        resized = example.frame();
+        (resized.width - (opened.width - 40.0)).abs() < 1.0
+    });
     println!("resizing: {drew} frames, {rate:.1} a second, {opened:?} then {resized:?}");
     // The button held still, the bar of progress goes on.
     std::thread::sleep(Duration::from_millis(500));
@@ -559,7 +581,7 @@ fn it_draws_at_the_displays_rate_and_while_its_window_is_resized() {
     let least = example.frame();
     drop(held);
     assert!(
-        (resized.width - (opened.width - 40.0)).abs() < 2.0,
+        narrower,
         "the drag did not resize the window: {opened:?} then {resized:?}"
     );
     assert!(rate > 30.0, "{rate:.1} frames a second as it is resized");
@@ -670,7 +692,10 @@ fn an_agent_attaches_as_the_person_allows_it() {
         .expect("the person allowed it");
     assert!(grant.is_none(), "this time alone gives no grant");
     agents::drives(&client, &example.lines);
-    click(place(&mut example, "the mark", DETACH));
+    let detach = place(&mut example, "the mark", DETACH);
+    // The mark takes no press in the half second after it shows (`PERSON_ROOT_DELAY`).
+    example.rests("with an agent attached");
+    click(detach);
     agents::detached(&client);
     println!("agents: allowed, attached, detached");
     signal(example.pid, libc::SIGTERM);
