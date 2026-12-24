@@ -278,6 +278,15 @@ impl Pacing {
         self.checked = false;
     }
 
+    /// The host found the window hidden as it started a frame at `now`, and drew nothing: the window
+    /// holds its frames at once, checked by that frame, until the signal that the platform gives as
+    /// it shows again, or something from outside asks one.
+    pub(crate) fn hidden(&mut self, now: Instant) {
+        self.awaiting = Some(now);
+        self.checked = true;
+        self.outside = false;
+    }
+
     /// The frame started at `now` was drawn in part and its image not presented, the GPU's memory
     /// short: the frame is drawn again after a wait that doubles at each such frame, from
     /// [`SIGNAL_WAIT`] to [`LONGEST_REDRAW_WAIT`], and none sooner, so that the window neither
@@ -1591,6 +1600,24 @@ mod tests {
         assert_eq!(pacing.next(at(100), true, None), Next::Frame);
         pacing.no_image(at(100));
         assert_eq!(pacing.next(at(200), true, None), Next::Frame);
+    }
+
+    #[test]
+    fn a_window_found_hidden_holds_its_frame_with_no_deadline_until_it_shows() {
+        let mut pacing = Pacing::default();
+        pacing.host_changed();
+        assert_eq!(pacing.next(at(0), true, None), Next::Frame);
+        pacing.hidden(at(0));
+        assert_eq!(pacing.next(at(0), true, Some(at(50))), Next::Wait);
+        assert_eq!(pacing.next(at(900), true, None), Next::Wait);
+        // A wake from outside tries a frame, which finds the window hidden still.
+        pacing.asked_from_outside();
+        assert_eq!(pacing.next(at(900), true, None), Next::Frame);
+        pacing.hidden(at(900));
+        assert_eq!(pacing.next(at(2000), true, None), Next::Wait);
+        // Shown, the frame owed is drawn at once.
+        pacing.signalled(at(3000));
+        assert_eq!(pacing.next(at(3000), false, None), Next::Frame);
     }
 
     #[test]

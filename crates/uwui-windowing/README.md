@@ -5,10 +5,11 @@ platform's signal of frames, given to the host above it, `uwui-desktop`. It know
 interface nor the GPU
 ([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md)).
 It speaks each platform itself, not through winit: Wayland through `wayland-client`, X11
-through `x11rb`, and Win32 through `windows-sys`
+through `x11rb`, Win32 through `windows-sys`, and AppKit through `objc2`'s bindings
 ([ADR-0270](../../docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
 [ADR-0311](../../docs/adr/0311-m6d7b-cut-in-three-x11s-window-frames-and-pointer-first-on-x11rb.md),
-[ADR-0317](../../docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md)).
+[ADR-0317](../../docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md),
+[ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
 Its name is provisional, until M6d.10a names uwui's crates; it leaves with uwui at M6d.11, under
 MIT OR Apache-2.0, and becomes a crate that others use after uwui's 1.0, when the engine moves
 onto it.
@@ -48,7 +49,7 @@ onto it.
   the run that every layer shares, which tells the host each window opened before its turn and
   each window closed after it, drops the host before the windows, so that what it made on a
   window's handles goes first, and calls `Handler::closing` however the run ends but by a
-  panic or by Windows' session's end, which calls `Handler::session_ends` instead and ends the
+  panic or by the session's end on Windows and macOS, which calls `Handler::session_ends` instead and ends the
   process, checked on a fake platform; `anchor`, the
   platform's times of events placed on the host's clock by the fastest reception of a sliding
   window ([ADR-0227](../../docs/adr/0227-the-time-that-motion-reads.md)); `wake`, the waker that
@@ -57,7 +58,7 @@ onto it.
   the first, ends the process at once with `EXIT_TERMINATED`, for a host that no longer ends
   ([ADR-0306](../../docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)).
   A platform whose system holds the thread in a loop of its own, as Win32 while the person moves or
-  resizes a window, turns the host from within its wait.
+  resizes a window, and AppKit for the whole run, turns the host from within its wait.
 - Chooses its layer on Linux as it starts: Wayland's where `WAYLAND_DISPLAY` or `WAYLAND_SOCKET`
   names a compositor that opens the window, else X11's where `DISPLAY` names a server.
 - Holds Wayland's layer, on Linux (`wayland`): its loop on `rustix`, one `poll` on the compositor's
@@ -171,6 +172,24 @@ onto it.
   `UWUI_COVERED_DRAWS`, set neither empty nor `0`, starts no such thread ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
   It tells no image's time: the host above reads it from the swap chain, and places it on its clock
   through `performance_count` ([ADR-0341](../../docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
+- Holds macOS's layer (`macos`), on AppKit, from macOS 15
+  ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)):
+  one window, with AppKit's own title bar, at its display's scale; the layer's wait is AppKit's own
+  run, `NSApplication`'s, and an observer of the main run loop turns the host as the loop is about
+  to wait, within AppKit's loops of a resize or a menu too; a wake and the deadline come to that
+  loop. What the host asks of AppKit that may call the layer back, a window shown or brought to the
+  front, is done once its turn is off the stack; a window closed goes once no loop of AppKit's own
+  runs either, and the person holds no button of the mouse's. Its frames follow the display's link of
+  the view, paused while no image waits for it, made again as the window shows. A window's size is
+  drawn within its change: each size turns the host at once, its image presented within the same
+  Core Animation transaction as the window's new edge, and so is the first image, before the
+  window shows. The mouse's moves, buttons, Control's among them, and wheel, by lines or pixels,
+  each at AppKit's time on the host's clock. Its closing told to the host; the Dock's Quit told as
+  a termination; the session's end, a restart, a shutdown or a log-off, never refused:
+  `Handler::session_ends`, then the process's end. A panic in a call of AppKit's ends the run, then
+  is resumed.
+- Holds the translation of macOS's mouse (`appkit_pointer`), which knows AppKit by its numbers
+  alone, so that every platform compiles and tests it.
 - Holds the rules of a window covered by others on Windows (`win32_cover`), which know Win32 by its
   numbers alone, so that every platform compiles and tests them: which windows cover, what is
   left seen of the window, what Windows' events mean for it, and when it is held.
@@ -182,10 +201,11 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: macOS (M6d.7d), where `run` says that it has no layer; a stylus, through
-`zwp_tablet_v2`, and the pressure and tilt of Windows' pen, with uwui's first stage; the clipboard
-and input methods (M6d.8), an input method's text reaching Windows' layer meanwhile as an unnamed
-key's ([`debt.md`](../../docs/debt.md)).
+What waits for its milestone: on macOS, full screen, the zoom and the minimized window asked by the
+host, a later window's place, the cursor's shapes and the menu bar (M6d.7d2b), the keyboard, the
+focus and the wake that the system tells (M6d.7d3); the clipboard and input methods (M6d.8), an
+input method's text reaching Windows' layer meanwhile as an unnamed key's
+([`debt.md`](../../docs/debt.md)).
 
 ## Entry points
 
@@ -201,7 +221,8 @@ the events' meaning, the hold confirmed, released and walked again), and the tra
 Windows' keyboard, on layouts that the tests write: dead keys, AltGr and its Control, both Shift
 keys, the repeats, the scan codes' exceptions, a program's characters and their surrogates, the
 keys that Windows tells by their release alone, text without a press, Alt+Space and Alt+F4, the
-focus, the modifiers, and the keys found up at a turn. On Linux, it runs the
+focus, the modifiers, and the keys found up at a turn; and the translation of macOS's mouse, a drag
+past the window's edge, a release that never came, Control's button. On Linux, it runs the
 keyboard's, on layouts that libxkbcommon compiles from its rules, and the translation of the
 compositor's pointer, touch and keyboard events, without a compositor, each given to its window,
 a configure's states and the compositor's capabilities read, a frame's regions and its image
@@ -243,8 +264,8 @@ placement given back, no unit test makes: a touch screen, a pen and a display's 
 checked by hand ([`PLAN.md`](../../docs/PLAN.md#checks-by-hand-waiting-for-the-owner)).
 
 The window itself is tested through the host above it, by `uwui-desktop`'s `rest` tests in the
-series of compositors, X11's under Xvfb, and by its `windows` test on the desktop of CI's Windows
-runner. There too, `env -u WAYLAND_DISPLAY cargo test -p
+series of compositors, X11's under Xvfb, and by its `windows` and `macos` tests on the desktops of
+CI's Windows and macOS runners. There too, `env -u WAYLAND_DISPLAY cargo test -p
 uwui-windowing --test x11 -- --test-threads=1`, with `XCOMPOSEFILE` naming `tests/compose/Compose`
 and `DESKTOP_STARTUP_ID` a start's id that holds a quote and a backslash, watches X11's window as
 another client sees it. It needs an X server of its own that `DISPLAY` names, never the person's:
@@ -280,7 +301,10 @@ layouts, DWM's period, the display driver's vertical blank and the clock; the cl
 `DWMWA_CLOAKED`, the session's lock, the display's state and the suspend's and resume's notices,
 and the reason that the session's end shows; other programs' window events, the windows' order,
 rectangles, styles, regions and frames, which tell a window covered; the frame's metrics, DWM's
-visible border and the shell's auto-hidden taskbars, around the host's bar.
+visible border and the shell's auto-hidden taskbars, around the host's bar. On macOS, `objc2`,
+`objc2-app-kit`, `objc2-foundation`, `objc2-core-foundation` and `objc2-quartz-core`: AppKit's
+application, window, view and events, the run loop, the display's link and Metal's layer; and `libc`,
+the clocks.
 
 ## Must not
 
@@ -291,5 +315,5 @@ visible border and the shell's auto-hidden taskbars, around the host's bar.
 - Run, poll or wake while nothing happens.
 - Use `unsafe` but where it calls libxkbcommon and libxkbcommon-x11, and Win32, and where
   Windows' layer lends the host to its windows' procedures and shares the run's and each window's
-  state with them,
+  state with them, and where macOS's calls AppKit, answers it and lends the host to its run loop,
   each with its `// SAFETY:`; libxcb is reached through `x11rb`'s safe interface.

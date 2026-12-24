@@ -1,0 +1,1167 @@
+//! The `application` example on macOS, on the display that the session shows, opened as a person
+//! opens an application: in a bundle of its own, by the system's `open`, its main thread at the
+//! priority of an application in front, which a program started by a shell in the background, as
+//! CI's, does not have.
+//!
+//! - It starts, draws and rests, none of its threads running for 10 s
+//!   (`docs/adr/0185-rest-checked-in-ci.md`); the mouse put on its button *Add* hovers it, which
+//!   draws frames, and it rests again; its wheel scrolls the list; a click on the window's close
+//!   button asks it to close, which ends it.
+//! - Its endless bar of progress draws at the display's rate, and it draws while its window is
+//!   resized by its border, the button held, down to its smallest size and no smaller, never still
+//!   for long; the screen itself, captured, shows the interface up to the border held.
+//! - macOS's own buttons zoom the window and back, minimize it, and give it the whole display: it
+//!   draws after each.
+//! - A window closed while the person drags it by its title goes once they let go; the other draws
+//!   on.
+//! - SIGTERM ends it with success, as a program without a bundle too, and while the person holds
+//!   its border or its title; the Dock's Quit asks it, and an application that keeps its window
+//!   stays, asked twice; a quit that the system asks as it restarts, sent here by the test, stops
+//!   it and ends its process at once; a panic in its step ends it with 101.
+//! - Its GPU device lost on purpose, then its surface, it draws again after each, then rests.
+//! - Where it is built with the feature `agents`, as this test then is, as CI builds both, an agent
+//!   attaches to it as the person allows it, by the mouse.
+//!
+//! The example is built first, `cargo build -p uwui-desktop --features agents --example
+//! application`, and the tests run one at a time, `-- --test-threads=1`: they share the mouse. They
+//! click where the example's window lies on the session's display, in whatever lies over it then:
+//! for a hosted machine, or a session where nothing else is touched meanwhile. Each run keeps its
+//! state and its trace in a directory of the test's own.
+//!
+//! A program at rest leaves its waits for nothing: macOS counts each thread's time on the processor
+//! (`proc_pidinfo`), which reading does not wake. macOS runs a timer of its own in a program that
+//! draws through Metal: once a second, for the 30 s after its launch, its framework `FramePacing`
+//! tells how the layer's images went. The watch starts once that ended. A worker thread of the
+//! system's that ends after its idle time runs once, and AppKit wakes a program's main thread a few
+//! times in the minute after its launch, for its own records: a watch where something ran is made
+//! again, three times at most, a whole watch where nothing runs still asked. So a program that woke
+//! by itself every 13 seconds or more could pass; one that wakes more often, or draws, does not.
+
+#![cfg(target_os = "macos")]
+#![expect(unsafe_code, reason = "macOS' calls, through objc2 and its C library")]
+
+use std::collections::BTreeMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{ClassType, msg_send};
+use objc2_app_kit::NSRunningApplication;
+use objc2_core_foundation::{CFArray, CFRetained, CGPoint};
+use objc2_core_graphics::{
+    CGDisplayBounds, CGDisplayCopyDisplayMode, CGDisplayMode, CGEvent, CGEventFlags,
+    CGEventTapLocation, CGEventType, CGMainDisplayID, CGMouseButton, CGScrollEventUnit,
+    CGWindowListCopyWindowInfo, CGWindowListOption,
+};
+use objc2_foundation::{
+    NSAppleEventDescriptor, NSArray, NSDictionary, NSError, NSNumber, NSString,
+};
+
+mod common;
+
+use common::{ADD, example, traced};
+
+/// How long the example may take to start.
+const START: Duration = Duration::from_secs(30);
+/// How long what it does may go on drawing, before it is watched.
+const DRAWS: Duration = Duration::from_secs(3);
+/// How long after its launch macOS wakes it for its own records.
+const LAUNCHED: Duration = Duration::from_secs(60);
+/// How long it may take to be still, once launched for that long.
+const SETTLE: Duration = Duration::from_secs(30);
+/// How long it is watched at rest.
+const REST: Duration = Duration::from_secs(10);
+/// How long it must be still to count as settled: longer than a worker thread of the system's stays
+/// idle before it ends.
+const STILL: Duration = Duration::from_secs(6);
+/// How many watches where something ran are made again.
+const WATCHED_AGAIN: usize = 3;
+/// How long what the example does may take.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// The height of the example's content as it opens, in logical pixels.
+const HEIGHT: f64 = 480.0;
+/// The middle of the menu bar, from the display's top, in logical pixels.
+const MENU_BAR: f64 = 12.0;
+/// The smallest width that the example takes, in logical pixels.
+const SMALLEST: f64 = 480.0;
+/// The longest that it may stay without an image while it draws at each refresh: a wait for an image
+/// that Core Animation holds lasts a second.
+const LONGEST_GAP: Duration = Duration::from_millis(500);
+/// What the example writes as it ends, asked to close.
+const ENDED: [&str; 3] = ["closing asked", "stopped", "dropped"];
+
+/// Each thread's time on the processor, by its number, in nanoseconds.
+type Threads = BTreeMap<u64, u64>;
+
+/// What `proc_pidinfo` tells of `about` in the process `pid`, as the `flavor` asks: none for a
+/// process or a thread that went.
+fn process_info<T>(pid: i32, flavor: i32, about: u64) -> Option<T> {
+    // SAFETY: the structures asked are numbers and arrays of numbers, for which zero is a value.
+    let mut info: T = unsafe { std::mem::zeroed() };
+    let size = size_of::<T>() as i32;
+    // SAFETY: a live structure of the size given, which the call writes.
+    let read = unsafe { libc::proc_pidinfo(pid, flavor, about, (&raw mut info).cast(), size) };
+    (read > 0).then_some(info)
+}
+
+/// The threads of the process `pid`, each with its numbers.
+fn threads_info(pid: i32) -> Vec<(u64, libc::proc_threadinfo)> {
+    /// `PROC_PIDLISTTHREADS`, which the `libc` crate does not declare.
+    const LIST: i32 = 6;
+    let ids: [u64; 256] = process_info(pid, LIST, 0).unwrap_or([0; 256]);
+    ids.into_iter()
+        .filter(|id| *id != 0)
+        .filter_map(|id| Some((id, process_info(pid, libc::PROC_PIDTHREADINFO, id)?)))
+        .collect()
+}
+
+fn threads(pid: i32) -> Threads {
+    threads_info(pid)
+        .into_iter()
+        .map(|(id, info)| (id, info.pth_user_time + info.pth_system_time))
+        .collect()
+}
+
+/// The threads that ran between `before` and `after`, each with the nanoseconds that it took: none
+/// for one that ended. A number is given again to a later thread, whose time starts again.
+fn ran(before: &Threads, after: &Threads) -> Vec<(u64, Option<u64>)> {
+    before
+        .iter()
+        .filter(|(id, time)| after.get(id) != Some(time))
+        .map(|(id, time)| (*id, after.get(id).map(|after| after.saturating_sub(*time))))
+        .collect()
+}
+
+/// What the threads of the process `pid` do for two seconds, as the system's `sample` tells: what
+/// keeps the example from resting.
+fn sampled(pid: i32) -> String {
+    Command::new("sample")
+        .args([&pid.to_string(), "2", "-mayDie"])
+        .stderr(Stdio::null())
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+/// The process whose executable is `path`, if it runs.
+fn process_of(path: &Path) -> Option<i32> {
+    let mut pids = [0_i32; 4096];
+    // SAFETY: a live array of the size given, which the call writes.
+    let count =
+        unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), size_of_val(&pids) as i32) };
+    let count = usize::try_from(count).unwrap_or(0).min(pids.len());
+    pids[..count].iter().copied().find(|&pid| {
+        let mut name = [0_u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        // SAFETY: a live array of the size given, which the call writes.
+        let read = unsafe { libc::proc_pidpath(pid, name.as_mut_ptr().cast(), name.len() as u32) };
+        let read = usize::try_from(read).unwrap_or(0);
+        std::str::from_utf8(&name[..read]).is_ok_and(|name| Path::new(name) == path)
+    })
+}
+
+/// Whether the process `pid` runs, a zombie apart.
+fn runs(pid: i32) -> bool {
+    process_info::<libc::proc_bsdinfo>(pid, libc::PROC_PIDTBSDINFO, 0)
+        .is_some_and(|info| info.pbi_status != libc::SZOMB)
+}
+
+fn signal(pid: i32, signal: i32) {
+    // SAFETY: a call without pointers, to a process that the test started.
+    unsafe { libc::kill(pid, signal) };
+}
+
+/// The physical pixels of a logical one on the main display.
+fn scale() -> f64 {
+    let mode = CGDisplayCopyDisplayMode(CGMainDisplayID()).expect("the display's mode");
+    let mode = Some(&*mode);
+    CGDisplayMode::pixel_width(mode) as f64 / CGDisplayMode::width(mode) as f64
+}
+
+/// A window's frame, its title bar included, in logical pixels from the main display's top left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Frame {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl Frame {
+    /// Whether it holds the point `at` of the display.
+    fn holds(&self, at: [f64; 2]) -> bool {
+        (self.x..self.x + self.width).contains(&at[0])
+            && (self.y..self.y + self.height).contains(&at[1])
+    }
+}
+
+/// The frame of the frontmost window of the process `pid` that is on the display, if it has one.
+fn frame_of(pid: i32) -> Option<Frame> {
+    frames_of(pid).first().copied()
+}
+
+/// The frames of the windows of the process `pid` that are on the display, the frontmost first: its
+/// own, not those that AppKit gives it above, a menu or a tooltip.
+fn frames_of(pid: i32) -> Vec<Frame> {
+    let own = |shown: &Shown| shown.pid == pid && shown.layer == 0;
+    let shown = windows_shown().into_iter().filter(own);
+    shown.map(|shown| shown.frame).collect()
+}
+
+/// A window on the display.
+struct Shown {
+    pid: i32,
+    /// The name of the program that it belongs to.
+    program: String,
+    /// The layer that it lies in, 0 for an application's windows, above it for the system's.
+    layer: i32,
+    frame: Frame,
+}
+
+/// Every program's windows that are on the display, the frontmost first.
+fn windows_shown() -> Vec<Shown> {
+    let Some(list) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0) else {
+        return Vec::new();
+    };
+    let list: CFRetained<CFArray> = list;
+    // SAFETY: Core Foundation's array and Foundation's are one class, and this list's elements
+    // are dictionaries whose keys are strings, as Core Graphics documents.
+    let list: &NSArray<NSDictionary<NSString, AnyObject>> =
+        unsafe { &*CFRetained::as_ptr(&list).as_ptr().cast() };
+    let number = |of: &NSDictionary<NSString, AnyObject>, key: &str| {
+        of.objectForKey(&NSString::from_str(key))?
+            .downcast::<NSNumber>()
+            .ok()
+            .map(|number| number.doubleValue())
+    };
+    let shown = |window: Retained<NSDictionary<NSString, AnyObject>>| {
+        let bounds = window.objectForKey(&NSString::from_str("kCGWindowBounds"))?;
+        // SAFETY: a dictionary whose keys are strings, as Core Graphics documents.
+        let bounds: Retained<NSDictionary<NSString, AnyObject>> =
+            unsafe { Retained::cast_unchecked(bounds) };
+        let program = window
+            .objectForKey(&NSString::from_str("kCGWindowOwnerName"))
+            .and_then(|name| name.downcast::<NSString>().ok());
+        Some(Shown {
+            pid: number(&window, "kCGWindowOwnerPID")? as i32,
+            program: program.map(|name| name.to_string()).unwrap_or_default(),
+            layer: number(&window, "kCGWindowLayer")? as i32,
+            frame: Frame {
+                x: number(&bounds, "X")?,
+                y: number(&bounds, "Y")?,
+                width: number(&bounds, "Width")?,
+                height: number(&bounds, "Height")?,
+            },
+        })
+    };
+    list.iter().filter_map(shown).collect()
+}
+
+/// Part of what the display shows, as the system's `screencapture` writes it.
+struct Captured {
+    frame: Frame,
+    size: [usize; 2],
+    /// Each pixel's blue, green and red, by row from the top.
+    pixels: Vec<[u8; 3]>,
+}
+
+impl Captured {
+    /// What the display shows within `frame`, through the file at `path`: a bitmap, whose header
+    /// says its size and how each pixel is written.
+    fn of(frame: Frame, path: &Path) -> Self {
+        let Frame {
+            x,
+            y,
+            width,
+            height,
+        } = frame;
+        let done = Command::new("screencapture")
+            .args(["-x", "-t", "bmp", "-R"])
+            .arg(format!("{x},{y},{width},{height}"))
+            .arg(path)
+            .status();
+        assert!(done.is_ok_and(|status| status.success()), "no capture");
+        let bitmap = fs::read(path).expect("the capture reads");
+        let number = |at: usize| i32::from_le_bytes(bitmap[at..at + 4].try_into().expect("four"));
+        let (start, wide, high) = (number(10) as usize, number(18) as usize, number(22));
+        let bytes = usize::from(bitmap[28]) / 8;
+        assert!(bytes == 3 || bytes == 4, "{bytes} bytes a pixel");
+        let row = (wide * bytes).next_multiple_of(4);
+        let rows = high.unsigned_abs() as usize;
+        let pixels = (0..rows)
+            // From the bottom, but where the height is below zero.
+            .map(|at| if high < 0 { at } else { rows - 1 - at })
+            .flat_map(|at| bitmap[start + at * row..][..wide * bytes].chunks_exact(bytes))
+            .map(|pixel| [pixel[0], pixel[1], pixel[2]])
+            .collect();
+        Self {
+            frame,
+            size: [wide, rows],
+            pixels,
+        }
+    }
+
+    /// The pixel at `at`, in logical pixels from its top left.
+    fn at(&self, at: [f64; 2]) -> [u8; 3] {
+        let scale = self.size[0] as f64 / self.frame.width;
+        let [x, y] = at.map(|side| (side * scale) as usize);
+        self.pixels[y * self.size[0] + x]
+    }
+
+    /// Whether the interface shows, under a title bar `bar` high: its rows' texts, bright, on its
+    /// dark ground, which reaches the window's right edge. A window without its image is light or
+    /// black there, and one whose image is late shows what lies behind.
+    fn shows_the_interface(&self, bar: f64) -> Result<(), String> {
+        let dark = |pixel: [u8; 3]| pixel.iter().all(|side| (12..90).contains(side));
+        for from_edge in [4.0, 60.0, 200.0] {
+            let at = [self.frame.width - from_edge, bar + 300.0];
+            let pixel = self.at(at);
+            if !dark(pixel) {
+                return Err(format!("{pixel:?} at {at:?}"));
+            }
+        }
+        let bright = (0..100 * 300)
+            .map(|at| [f64::from(at % 100) + 15.0, bar + 60.0 + f64::from(at / 100)])
+            .filter(|&at| self.at(at).iter().all(|side| *side > 140))
+            .count();
+        if bright < 200 {
+            return Err(format!("no texts: {bright} bright pixels"));
+        }
+        Ok(())
+    }
+}
+
+fn post(kind: CGEventType, at: [f64; 2]) {
+    post_with(kind, at, CGEventFlags::empty());
+}
+
+/// Posts the mouse's event with the modifiers of `flags` held.
+fn post_with(kind: CGEventType, at: [f64; 2], flags: CGEventFlags) {
+    let at = CGPoint::new(at[0], at[1]);
+    let event = CGEvent::new_mouse_event(None, kind, at, CGMouseButton::Left);
+    CGEvent::set_flags(event.as_deref(), flags);
+    CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+}
+
+fn click(at: [f64; 2]) {
+    click_with(at, CGEventFlags::empty());
+}
+
+fn click_with(at: [f64; 2], flags: CGEventFlags) {
+    post_with(CGEventType::MouseMoved, at, flags);
+    std::thread::sleep(Duration::from_millis(200));
+    post_with(CGEventType::LeftMouseDown, at, flags);
+    std::thread::sleep(Duration::from_millis(80));
+    post_with(CGEventType::LeftMouseUp, at, flags);
+}
+
+/// The mouse's button held on a window's border or title, let go of as this is dropped.
+struct Held {
+    at: [f64; 2],
+}
+
+impl Held {
+    /// Presses the button on the right border of the window at `frame`, halfway down.
+    fn right_border(frame: Frame) -> Self {
+        Self::press([frame.x + frame.width, frame.y + frame.height / 2.0])
+    }
+
+    /// Presses the button on the title bar, `bar` high, of the window at `frame`, right of its
+    /// title.
+    fn title(frame: Frame, bar: f64) -> Self {
+        Self::press([frame.x + frame.width * 0.9, frame.y + bar / 2.0])
+    }
+
+    fn press(at: [f64; 2]) -> Self {
+        post(CGEventType::MouseMoved, at);
+        std::thread::sleep(Duration::from_millis(500));
+        post(CGEventType::LeftMouseDown, at);
+        std::thread::sleep(Duration::from_millis(100));
+        Self { at }
+    }
+
+    /// Drags it `by` logical pixels across, in `steps`, one each 8 ms.
+    fn drag(&mut self, by: f64, steps: u32) {
+        let from = self.at[0];
+        for step in 1..=steps {
+            self.at[0] = from + by * f64::from(step) / f64::from(steps);
+            post(CGEventType::LeftMouseDragged, self.at);
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    }
+
+    /// Drags it up into the menu bar, as [`Held::drag`] does.
+    fn drag_to_menu_bar(&mut self) {
+        let from = self.at[1];
+        for step in 1..=20 {
+            self.at[1] = from + (MENU_BAR - from) * f64::from(step) / 20.0;
+            post(CGEventType::LeftMouseDragged, self.at);
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        post(CGEventType::LeftMouseUp, self.at);
+    }
+}
+
+/// Waits for `done`, for at most [`PATIENCE`].
+fn within_patience(mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + PATIENCE;
+    while !done() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
+}
+
+/// The example running as an application, its output's lines as they come.
+struct Example {
+    pid: i32,
+    /// Where it runs: its bundle, its state and what it writes.
+    directory: PathBuf,
+    bundle: PathBuf,
+    lines: mpsc::Receiver<String>,
+    trace: PathBuf,
+    /// Its standard input, a named pipe that the test holds open.
+    commands: File,
+    /// The height of its window's title bar, in logical pixels.
+    bar: f64,
+    /// When it was opened.
+    opened: Instant,
+}
+
+impl Example {
+    /// Opens the example, which takes commands, as the application of a bundle named after `run`,
+    /// and waits for its first line and its window.
+    fn open(run: &str) -> Self {
+        let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("macos-{run}"));
+        let _ = fs::remove_dir_all(&directory);
+        let contents = directory.join(format!("uwui {run}.app")).join("Contents");
+        fs::create_dir_all(contents.join("MacOS")).expect("the bundle's directory");
+        // The paths that the system gives back hold no link.
+        let directory = directory.canonicalize().expect("the test's directory");
+        let bundle = directory.join(format!("uwui {run}.app"));
+        let program = bundle.join("Contents/MacOS/application");
+        fs::copy(example("application"), &program).expect("the example is copied");
+        fs::write(
+            contents.join("Info.plist"),
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>application</string>
+<key>CFBundleIdentifier</key><string>dev.uwui.test.{run}</string>
+<key>CFBundleName</key><string>uwui {run}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+"#
+            ),
+        )
+        .expect("the bundle's description");
+        let state = directory.join("state");
+        fs::create_dir_all(&state).expect("the state's directory");
+        let trace = directory.join("trace.json");
+        let (input, output, errors) = (
+            directory.join("input"),
+            directory.join("output"),
+            directory.join("errors"),
+        );
+        fs::write(&output, "").expect("the output's file");
+        fs::write(&errors, "").expect("the errors' file");
+        let made = Command::new("mkfifo").arg(&input).status();
+        assert!(made.is_ok_and(|status| status.success()), "no named pipe");
+        // Read too, so that opening it waits for no reader.
+        let commands = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&input)
+            .expect("the named pipe opens");
+        let opened = Instant::now();
+        let started = Command::new("open")
+            .arg("-n")
+            .arg("--stdin")
+            .arg(&input)
+            .arg("--stdout")
+            .arg(&output)
+            .arg("--stderr")
+            .arg(&errors)
+            .arg("--env")
+            .arg(format!("UWUI_TRACE={}", trace.display()))
+            .arg("--env")
+            .arg(format!("XDG_STATE_HOME={}", state.display()))
+            .arg(&bundle)
+            .args(["--args", "--commands"])
+            .status();
+        assert!(
+            started.is_ok_and(|status| status.success()),
+            "the system did not open the example"
+        );
+        let mut pid = None;
+        assert!(
+            within_patience(|| {
+                pid = process_of(&program);
+                pid.is_some()
+            }),
+            "the example's process never showed: {}",
+            fs::read_to_string(&errors).unwrap_or_default()
+        );
+        let pid = pid.expect("found above");
+        let lines = lines_of(&output, pid);
+        let mut example = Self {
+            pid,
+            directory,
+            bundle,
+            lines,
+            trace,
+            commands,
+            bar: 0.0,
+            opened,
+        };
+        let started = example.lines.recv_timeout(START);
+        assert_eq!(
+            started.as_deref(),
+            Ok("started"),
+            "the example did not start: {}",
+            fs::read_to_string(&errors).unwrap_or_default()
+        );
+        example.bar = example.frame().height - HEIGHT;
+        example
+    }
+
+    /// The frame of its window, waited for.
+    fn frame(&self) -> Frame {
+        let mut frame = None;
+        within_patience(|| {
+            frame = frame_of(self.pid);
+            frame.is_some()
+        });
+        frame.expect("the example shows a window")
+    }
+
+    /// The point `at` of its window's content, in logical pixels, on the display.
+    fn on_display(&self, at: [f64; 2]) -> [f64; 2] {
+        let frame = self.frame();
+        [frame.x + at[0], frame.y + self.bar + at[1]]
+    }
+
+    fn frames(&self) -> usize {
+        traced(&self.read_trace(), "frame")
+    }
+
+    /// The longest time between two of its frames that follow each other, from its frame numbered
+    /// `first`.
+    fn longest_gap(&self, first: usize) -> Duration {
+        let trace = self.read_trace();
+        let times: Vec<f64> = trace
+            .lines()
+            .filter(|line| line.contains(r#""name":"frame","#))
+            .filter_map(|line| {
+                line.split_once(r#""ts":"#)?
+                    .1
+                    .split(',')
+                    .next()?
+                    .parse()
+                    .ok()
+            })
+            .skip(first)
+            .collect();
+        let gaps = times.windows(2).map(|pair| pair[1] - pair[0]);
+        Duration::from_secs_f64(gaps.fold(0.0, f64::max) / 1e6)
+    }
+
+    /// Checks that the display shows its interface in its window, whole.
+    fn shows_its_interface(&self, when: &str) {
+        let captured = Captured::of(self.frame(), &self.directory.join("captured.bmp"));
+        if let Err(why) = captured.shows_the_interface(self.bar) {
+            panic!("the window does not show the interface {when}: {why}");
+        }
+    }
+
+    /// Puts the mouse on its button *Add* then away, and waits for the frames that this draws.
+    fn answers_the_mouse(&self, when: &str) {
+        let before = self.frames();
+        post(CGEventType::MouseMoved, self.on_display(ADD));
+        self.drawn_after(before, when);
+        park_mouse();
+    }
+
+    fn read_trace(&self) -> String {
+        fs::read_to_string(&self.trace).unwrap_or_default()
+    }
+
+    /// Waits until it stays still for [`STILL`], for at most [`SETTLE`], or until [`LAUNCHED`]
+    /// after its launch: its threads then.
+    fn settled(&self) -> Threads {
+        let deadline = (Instant::now() + SETTLE).max(self.opened + LAUNCHED);
+        let mut before = threads(self.pid);
+        loop {
+            std::thread::sleep(STILL);
+            let after = threads(self.pid);
+            if after == before {
+                return before;
+            }
+            if Instant::now() >= deadline {
+                let ran = ran(&before, &after);
+                panic!("never still, {ran:?} ran:\n{}", sampled(self.pid));
+            }
+            before = after;
+        }
+    }
+
+    /// Waits until it settles, then watches it for [`REST`]: nothing of it runs, and it draws no
+    /// frame from [`DRAWS`] after what it did.
+    fn rests(&self, when: &str) {
+        std::thread::sleep(DRAWS);
+        let frames = self.frames();
+        for watch in 0..=WATCHED_AGAIN {
+            let start = Instant::now();
+            let before = self.settled();
+            assert!(!before.is_empty(), "the example ended {when}");
+            println!("still {when} after {:.0?}", start.elapsed());
+            std::thread::sleep(REST);
+            let after = threads(self.pid);
+            assert_eq!(self.frames(), frames, "it draws {when}");
+            if after == before {
+                println!("at rest {when}: {} threads watched", before.len());
+                return;
+            }
+            let ran = ran(&before, &after);
+            println!("watch {watch} {when}: {ran:?} ran, {} threads", after.len());
+        }
+        panic!("the example is not at rest {when}:\n{}", sampled(self.pid));
+    }
+
+    /// Waits until its trace holds more frames than `before`: how long it took.
+    fn drawn_after(&self, before: usize, what: &str) -> Duration {
+        let start = Instant::now();
+        assert!(
+            within_patience(|| self.frames() > before),
+            "{what} drew no frame"
+        );
+        start.elapsed()
+    }
+
+    /// Gives it `command` on its input: the line that it writes as it takes it.
+    fn asked(&mut self, command: &str) -> String {
+        writeln!(self.commands, "{command}").expect("the command is written");
+        self.line(command)
+    }
+
+    fn command(&mut self, command: &str, taken: &str) {
+        assert_eq!(self.asked(command), taken, "{command:?} not taken");
+    }
+
+    /// Its next line, waited for after `what`.
+    fn line(&self, what: &str) -> String {
+        self.lines
+            .recv_timeout(PATIENCE)
+            .unwrap_or_else(|_| panic!("the example wrote nothing after {what:?}"))
+    }
+
+    /// Waits for it to end: its last lines.
+    fn ended(self) -> Vec<String> {
+        assert!(
+            within_patience(|| !runs(self.pid)),
+            "the example did not end: {:?}",
+            self.lines.try_iter().collect::<Vec<_>>()
+        );
+        self.lines.iter().collect()
+    }
+
+    /// Asks it to quit, as the Dock does.
+    fn quit(&self) {
+        let application = NSRunningApplication::runningApplicationWithProcessIdentifier(self.pid)
+            .expect("the example is an application");
+        assert!(application.terminate(), "the quit was not sent");
+    }
+}
+
+impl Drop for Example {
+    /// Ends the example if the test fails before it does.
+    fn drop(&mut self) {
+        if runs(self.pid) {
+            signal(self.pid, libc::SIGKILL);
+        }
+    }
+}
+
+/// The lines that the process `pid` writes in the file at `path`, as they come, until it ends.
+fn lines_of(path: &Path, pid: i32) -> mpsc::Receiver<String> {
+    let (send, lines) = mpsc::channel();
+    let mut output = BufReader::new(File::open(path).expect("the output opens"));
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        loop {
+            // Read before the file's end is, so that nothing written before its end is lost.
+            let running = runs(pid);
+            while output.read_line(&mut line).is_ok_and(|read| read > 0) {
+                // A line cut in its middle waits for its end.
+                if line.ends_with('\n') {
+                    if send.send(line.trim_end().to_owned()).is_err() {
+                        return;
+                    }
+                    line.clear();
+                }
+            }
+            if !running {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    lines
+}
+
+/// The mouse away from every window of the example's.
+fn park_mouse() {
+    post(CGEventType::MouseMoved, [5.0, 400.0]);
+}
+
+#[test]
+fn the_application_rests_wakes_for_the_mouse_and_closes_by_its_button() {
+    park_mouse();
+    let example = Example::open("rest");
+    let main = threads_info(example.pid);
+    let priority = main.iter().map(|(_, info)| info.pth_priority).max();
+    assert!(
+        priority >= Some(31),
+        "the example does not run as an application in front: {priority:?}"
+    );
+    example.rests("after its start");
+    assert!(example.frames() > 0, "no frame in the example's trace");
+    example.shows_its_interface("at rest");
+
+    let before = example.frames();
+    post(CGEventType::MouseMoved, example.on_display(ADD));
+    let hovered = example.drawn_after(before, "the mouse on the button");
+    println!("hover: drawn in {} ms", hovered.as_millis());
+    example.rests("after the hover");
+    assert!(
+        traced(&example.read_trace(), "input to present") > 0,
+        "no input to present in the trace"
+    );
+
+    post(CGEventType::MouseMoved, example.on_display([300.0, 300.0]));
+    example.settled();
+    let before = example.frames();
+    let wheel = CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, -3, 0, 0);
+    CGEvent::post(CGEventTapLocation::HIDEventTap, wheel.as_deref());
+    example.drawn_after(before, "the wheel over the list");
+    park_mouse();
+    example.rests("after the wheel");
+
+    let frame = example.frame();
+    click([frame.x + 14.0, frame.y + example.bar / 2.0]);
+    assert_eq!(example.ended(), ENDED);
+}
+
+#[test]
+fn it_draws_at_the_displays_rate_and_while_its_window_is_resized() {
+    park_mouse();
+    let mut example = Example::open("resize");
+    example.command("spin", "spinning");
+    std::thread::sleep(Duration::from_secs(1));
+    let (before, start) = (example.frames(), Instant::now());
+    std::thread::sleep(Duration::from_secs(2));
+    let rate = (example.frames() - before) as f64 / start.elapsed().as_secs_f64();
+    println!("spinning: {rate:.1} frames a second");
+    assert!(rate > 45.0, "{rate:.1} frames a second");
+
+    let spinning = example.frames();
+    let opened = example.frame();
+    let mut held = Held::right_border(opened);
+    let (before, start) = (example.frames(), Instant::now());
+    held.drag(-160.0, 60);
+    held.drag(120.0, 60);
+    let drew = example.frames() - before;
+    let rate = drew as f64 / start.elapsed().as_secs_f64();
+    // The window server tells its last size a little after the drag.
+    let mut resized = opened;
+    let narrower = within_patience(|| {
+        resized = example.frame();
+        (resized.width - (opened.width - 40.0)).abs() < 1.0
+    });
+    println!("resizing: {drew} frames, {rate:.1} a second, {opened:?} then {resized:?}");
+    // The button held still, the bar of progress goes on.
+    std::thread::sleep(Duration::from_millis(500));
+    let before = example.frames();
+    example.drawn_after(before, "the border held still");
+    example.shows_its_interface("as its border is held");
+    held.drag(-500.0, 40);
+    let narrowest = within_patience(|| example.frame().width == SMALLEST);
+    let least = example.frame();
+    drop(held);
+    assert!(
+        narrower,
+        "the drag did not resize the window: {opened:?} then {resized:?}"
+    );
+    assert!(rate > 45.0, "{rate:.1} frames a second as it is resized");
+    assert!(narrowest, "the window is not at its smallest: {least:?}");
+    // A stall as the resize ends shows within a second.
+    std::thread::sleep(Duration::from_secs(2));
+    let gap = example.longest_gap(spinning);
+    println!(
+        "resizing: {} ms at most between two frames",
+        gap.as_millis()
+    );
+    assert!(gap < LONGEST_GAP, "no frame for {gap:?}");
+    signal(example.pid, libc::SIGTERM);
+    assert_eq!(example.ended(), ENDED);
+}
+
+#[test]
+fn sigterm_ends_the_run_within_a_resize_with_the_border_still_held() {
+    let example = Example::open("sigterm-in-resize");
+    let opened = example.frame();
+    let mut held = Held::right_border(opened);
+    held.drag(-60.0, 20);
+    assert!(
+        within_patience(|| example.frame().width < opened.width),
+        "the drag did not resize the window"
+    );
+    signal(example.pid, libc::SIGTERM);
+    let ended = example.ended();
+    drop(held);
+    assert_eq!(ended, ENDED);
+}
+
+#[test]
+fn sigterm_ends_the_run_while_the_person_holds_the_title() {
+    let example = Example::open("sigterm-in-drag");
+    let opened = example.frame();
+    let mut held = Held::title(opened, example.bar);
+    held.drag(-60.0, 20);
+    assert!(
+        within_patience(|| example.frame().x < opened.x),
+        "the drag did not move the window"
+    );
+    signal(example.pid, libc::SIGTERM);
+    let ended = example.ended();
+    drop(held);
+    assert_eq!(ended, ENDED);
+}
+
+#[test]
+fn a_window_closed_while_it_is_dragged_goes_and_the_other_draws_on() {
+    park_mouse();
+    let mut example = Example::open("close-in-drag");
+    let first = example.frame();
+    example.command("window", "opened window 1");
+    assert!(
+        within_patience(|| frames_of(example.pid).len() == 2),
+        "the second window did not show"
+    );
+    let second = example.frame();
+    assert_ne!(second, first, "the second window is not in front");
+    let mut held = Held::title(second, example.bar);
+    held.drag(60.0, 20);
+    assert!(
+        within_patience(|| example.frame().x > second.x),
+        "the drag did not move the window"
+    );
+    example.command("close 1", "closing window 1");
+    assert_eq!(example.line("the close"), "window 1 closed");
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        frames_of(example.pid).len(),
+        2,
+        "the window went while the person holds it"
+    );
+    held.drag(20.0, 10);
+    // Into the menu bar, where the window does not follow the pointer.
+    held.drag_to_menu_bar();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        frames_of(example.pid).len(),
+        2,
+        "the window went while the person holds it, the pointer in the menu bar"
+    );
+    drop(held);
+    assert!(
+        within_patience(|| frames_of(example.pid) == [first]),
+        "the window closed stays on the display: {:?}",
+        frames_of(example.pid)
+    );
+    example.answers_the_mouse("the mouse, a window closed");
+    signal(example.pid, libc::SIGTERM);
+    assert_eq!(example.ended(), ENDED);
+}
+
+#[test]
+fn the_systems_buttons_zoom_minimize_and_fill_the_display() {
+    park_mouse();
+    let mut example = Example::open("buttons");
+    example.command("spin", "spinning");
+    let opened = example.frame();
+    // Farther apart on macOS 26, whose title bar is higher.
+    let apart = if example.bar > 30.0 { 23.0 } else { 20.0 };
+    let button =
+        |frame: Frame, number: f64| [frame.x + 16.0 + number * apart, frame.y + example.bar / 2.0];
+    let started = example.frames();
+
+    let mut zoomed = opened;
+    for (what, wider) in [("zoomed", true), ("back", false)] {
+        click_with(button(zoomed, 2.0), CGEventFlags::MaskAlternate);
+        park_mouse();
+        let sized = within_patience(|| {
+            zoomed = example.frame();
+            (zoomed.width > opened.width) == wider
+        });
+        assert!(sized, "not {what}: {zoomed:?}");
+        std::thread::sleep(Duration::from_secs(1));
+        zoomed = example.frame();
+        println!("{what}: {zoomed:?}");
+        example.shows_its_interface(what);
+    }
+    let gap = example.longest_gap(started);
+    println!("zoomed: {} ms at most between two frames", gap.as_millis());
+    assert!(gap < LONGEST_GAP, "no frame for {gap:?} as it is zoomed");
+
+    click(button(example.frame(), 1.0));
+    park_mouse();
+    let gone = within_patience(|| frames_of(example.pid).is_empty());
+    assert!(gone, "not minimized: {:?}", frames_of(example.pid));
+    // As a click on its icon in the Dock.
+    let opened_again = Command::new("open").arg(&example.bundle).status();
+    assert!(opened_again.is_ok_and(|status| status.success()));
+    assert!(
+        within_patience(|| !frames_of(example.pid).is_empty()),
+        "the window minimized does not come back"
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    let before = example.frames();
+    example.drawn_after(before, "the window come back");
+    example.shows_its_interface("come back");
+
+    let display = CGDisplayBounds(CGMainDisplayID()).size;
+    click(button(example.frame(), 2.0));
+    park_mouse();
+    let filled = within_patience(|| {
+        let frame = example.frame();
+        frame.width == display.width && frame.height == display.height
+    });
+    println!("filling the display: {:?}", example.frame());
+    std::thread::sleep(Duration::from_secs(2));
+    let before = example.frames();
+    example.drawn_after(before, "the window that fills the display");
+    signal(example.pid, libc::SIGTERM);
+    assert_eq!(example.ended(), ENDED);
+    assert!(filled, "the window does not fill the display");
+}
+
+/// The example started without a bundle, as `cargo run` starts it, whose exit status a test reads:
+/// killed as this is dropped.
+struct Child(std::process::Child);
+
+impl Drop for Child {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Child {
+    /// Starts it, its state in a directory named after `run`; waits for its window, has it end by
+    /// `end`, and gives its last lines and its status.
+    fn ended_by(run: &str, end: impl FnOnce(i32, &mut dyn Write)) -> (Vec<String>, Option<i32>) {
+        let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("macos-{run}"));
+        let _ = fs::remove_dir_all(&state);
+        let mut child = Self(
+            Command::new(example("application"))
+                .arg("--commands")
+                .env("XDG_STATE_HOME", &state)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("the example starts"),
+        );
+        let output = BufReader::new(child.0.stdout.take().expect("its output"));
+        let (send, lines) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in output.lines().map_while(Result::ok) {
+                let _ = send.send(line);
+            }
+        });
+        assert_eq!(lines.recv_timeout(START).as_deref(), Ok("started"));
+        let pid = child.0.id().cast_signed();
+        assert!(within_patience(|| frame_of(pid).is_some()), "no window");
+        let mut input = child.0.stdin.take().expect("its input");
+        end(pid, &mut input);
+        let mut status = None;
+        let ended = within_patience(|| {
+            status = child.0.try_wait().expect("the example's status");
+            status.is_some()
+        });
+        assert!(ended, "the example did not end");
+        (
+            lines.iter().collect(),
+            status.and_then(|status| status.code()),
+        )
+    }
+}
+
+#[test]
+fn sigterm_ends_a_program_without_a_bundle_with_success() {
+    let (last, status) = Child::ended_by("no-bundle", |pid, _| signal(pid, libc::SIGTERM));
+    assert_eq!(last, ENDED);
+    assert_eq!(status, Some(0));
+}
+
+/// The step runs within a call of AppKit's, which the panic must not unwind through.
+#[test]
+fn a_panic_in_the_step_ends_the_program_with_101() {
+    let (last, status) = Child::ended_by("panic", |_, input| {
+        writeln!(input, "panic").expect("the command is written");
+    });
+    assert_eq!(last, ["panicking"], "called after its panic");
+    assert_eq!(status, Some(101));
+}
+
+/// The quit that the system sends every application as it restarts: here only to the example.
+#[test]
+fn the_sessions_end_stops_the_application_and_ends_the_process() {
+    let mut example = Example::open("session-end");
+    example.command("keep", "keeping its window");
+    // Declared here: the binding asks for the whole crate of Core Services, for the names of the
+    // codes' types.
+    let class = NSAppleEventDescriptor::class();
+    let code = u32::from_be_bytes;
+    // SAFETY: the method takes a process's number, and answers a descriptor.
+    let target: Retained<NSAppleEventDescriptor> =
+        unsafe { msg_send![class, descriptorWithProcessIdentifier: example.pid] };
+    // SAFETY: the method takes two codes of four characters, a descriptor and two numbers, and
+    // answers a descriptor.
+    let event: Retained<NSAppleEventDescriptor> = unsafe {
+        msg_send![
+            class,
+            appleEventWithEventClass: code(*b"aevt"),
+            eventID: code(*b"quit"),
+            targetDescriptor: &*target,
+            returnID: -1_i16,
+            transactionID: 0_i32,
+        ]
+    };
+    let reason = NSAppleEventDescriptor::descriptorWithEnumCode(code(*b"rrst"));
+    // SAFETY: the method takes a descriptor and a code.
+    let _: () =
+        unsafe { msg_send![&*event, setAttributeDescriptor: &*reason, forKeyword: code(*b"why?")] };
+    /// `NSAppleEventSendNoReply`.
+    const NO_REPLY: usize = 1;
+    // SAFETY: the method takes the options, a time in seconds and a place for its error, and
+    // answers a descriptor, or none with the error.
+    let sent: Result<Retained<NSAppleEventDescriptor>, Retained<NSError>> =
+        unsafe { msg_send![&*event, sendEventWithOptions: NO_REPLY, timeout: 10.0_f64, error: _] };
+    if let Err(error) = sent {
+        panic!("the quit was not sent: {error}");
+    }
+    let crashes = example.directory.join("state/dev.uwui.Application/crashes");
+    assert_eq!(
+        example.ended(),
+        ["stopped"],
+        "the application was not stopped alone, without being asked nor dropped"
+    );
+    let hours = fs::read_to_string(crashes.join("hours")).expect("the tally reads");
+    assert!(
+        hours.ends_with("sessions 1\ncrashes 0\n"),
+        "the session's end was not counted as a clean run: {hours}"
+    );
+}
+
+#[test]
+fn a_quit_asks_the_application_which_may_keep_its_window() {
+    let mut example = Example::open("quit");
+    example.command("keep", "keeping its window");
+    for _ in 0..2 {
+        example.quit();
+        assert_eq!(example.line("a quit"), "closing asked");
+        // As long as a second termination signal that insists.
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    assert!(runs(example.pid), "a second quit ended the application");
+    signal(example.pid, libc::SIGKILL);
+
+    let example = Example::open("quit-allowed");
+    example.quit();
+    assert_eq!(example.ended(), ENDED);
+}
+
+#[test]
+fn it_draws_again_after_its_device_and_its_surface_are_lost() {
+    let mut example = Example::open("losses");
+    example.settled();
+    for (command, taken) in [
+        ("lose device", "losing the device"),
+        ("lose surface", "losing the surface"),
+    ] {
+        let before = example.frames();
+        example.command(command, taken);
+        let took = example.drawn_after(before, command);
+        println!("{command}: drawn again in {} ms", took.as_millis());
+    }
+    example.rests("after its losses");
+    signal(example.pid, libc::SIGTERM);
+    assert_eq!(example.ended(), ENDED);
+}
+
+/// An agent, a program of its own, finds the example and attaches once the person allows it.
+#[cfg(feature = "agents")]
+#[test]
+fn an_agent_attaches_as_the_person_allows_it() {
+    use common::agents::{self, ALLOW_ONCE, DETACH, LISTEN};
+
+    let mut example = Example::open("agents");
+    let scale = scale();
+    // The middle of the element at `path`, on the display, once it takes the person's input.
+    let place = |example: &mut Example, what: &str, path: &str| {
+        let at = agents::enabled(what, || {
+            agents::placed(&example.asked(&format!("where {path}")))
+        });
+        example.on_display(at.map(|side| side / scale))
+    };
+    click(place(&mut example, "the button Agents", LISTEN));
+    assert_eq!(example.line("the click"), "listening for agents");
+    let attaching = agents::attaching(example.pid.cast_unsigned());
+    let allow = place(&mut example, "the prompt", ALLOW_ONCE);
+    click(allow);
+    // The channel itself would wait ten minutes for the person.
+    if !within_patience(|| attaching.is_finished()) {
+        let over: Vec<_> = windows_shown()
+            .into_iter()
+            .filter(|shown| shown.frame.holds(allow))
+            .map(|shown| (shown.program, shown.layer, shown.frame))
+            .collect();
+        let front = windows_shown().into_iter().find(|shown| shown.layer == 0);
+        let front = front.map(|shown| shown.program);
+        let prompt = example.asked(&format!("where {ALLOW_ONCE}"));
+        let trace = example.read_trace();
+        let last: Vec<&str> = trace.lines().rev().take(8).collect();
+        panic!(
+            "a click at {allow:?} did not allow it: the prompt {prompt}, there {over:?}, in front \
+             {front:?}, last traced {last:#?}"
+        );
+    }
+    let (client, grant) = attaching
+        .join()
+        .expect("the attachment ends")
+        .expect("the person allowed it");
+    assert!(grant.is_none(), "this time alone gives no grant");
+    agents::drives(&client, &example.lines);
+    let detach = place(&mut example, "the mark", DETACH);
+    // The mark takes no press in the half second after it shows (`PERSON_ROOT_DELAY`).
+    example.rests("with an agent attached");
+    click(detach);
+    agents::detached(&client);
+    println!("agents: allowed, attached, detached");
+    signal(example.pid, libc::SIGTERM);
+    assert_eq!(example.ended(), ENDED);
+}

@@ -127,6 +127,8 @@ if runs lint; then
     # (ADR-0338).
     CARGO_BUILD_WARNINGS=deny cargo clippy -p 'uwui*' -p slime-input -p slime-color --all-targets \
         --features uwui-desktop/agents --locked --target aarch64-apple-darwin -- -D warnings
+    # Left out of `--all-targets` by its `test = false`.
+    cargo clippy --locked -p uwui-desktop --features agents --test macos --target aarch64-apple-darwin -- -D warnings
 
     step "Rustdoc"
     # With uwui's desktop host's channel for agents, whose items it documents (ADR-0336).
@@ -315,7 +317,7 @@ if runs lint; then
     fi
     # The host speaks no platform itself: its layer does.
     host_direct=$(cargo tree --locked -p uwui-desktop -e normal --target all --depth 1 --prefix none)
-    if grep -E '^(wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|rustix|ctrlc|x11rb|windows-sys|objc2|objc2-app-kit) ' \
+    if grep -E '^(wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|rustix|ctrlc|x11rb|windows-sys|objc2|objc2-[a-z-]+) ' \
         <<< "$host_direct"; then
         echo "uwui-desktop speaks a platform through the crates above: only its layer may"
         exit 1

@@ -113,6 +113,7 @@ nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11  #
 XDG_STATE_HOME=<a directory> cargo run -p uwui-desktop --example application  # an application on uwui alone, on uwui's desktop host, on Wayland; it keeps its crash directory, and the person's grants to agents, in that state directory, else the user's; with --features agents, its button Agents lets agents ask to attach (ADR-0270, ADR-0306, ADR-0336)
 cargo test -p uwui-desktop --test windows -- --test-threads=1 --skip _through_touch_  # on Windows, the examples on the session's desktop, at rest, under the mouse, resized, closed, their losses, hidden, covered, resumed, the session's end, several windows; one test at a time, the mouse being one; build the examples first and put DXC beside them (scripts/fetch-dxc.sh target/debug/examples) (ADR-0317, ADR-0320, ADR-0325)
 cargo test -p uwui-desktop --test windows -- --test-threads=1 _through_touch_  # then the touch tests, last: the touch keyboard that Windows starts after a first touch wakes the next tests' examples
+cargo test -p uwui-desktop --features agents --test macos -- --test-threads=1  # on macOS, the example opened as an application: at rest, under the mouse, resized, closed, quit, its losses, an agent attached; build it first, with the same feature (ADR-0342)
 cargo test -p uwui-desktop --test rest                    # that example at rest, its losses, its panics and its ends, in the Wayland compositor that WAYLAND_DISPLAY names, each run in a state directory of its own; build the examples `application` and `blank` first; with --features agents on both commands, an agent attached by a click too (ADR-0271, ADR-0336)
 env -u WAYLAND_DISPLAY XCOMPOSEFILE=$PWD/crates/uwui-windowing/tests/compose/Compose DESKTOP_STARTUP_ID='a "quote" and a \backslash' cargo test -p uwui-windowing --test x11 -- --test-threads=1  # X11's layer as another client sees it, under an X server of its own that DISPLAY names, never the person's: it sets the server's keymap, focus, pointer and X resources; without WAYLAND_DISPLAY, else the layer opens on Wayland (ADR-0311, ADR-0313)
 scripts/host-cost.py [--gpu] [--starts <count>] [--keep <directory>]  # measure uwui's desktop host above a blank window on its layer and one on winit: start, memory, binary, rest, input to present and to shown, in a headless sway at 240 Hz (ADR-0307, ADR-0309)
@@ -652,9 +653,11 @@ the images that the failing image tests rendered on WARP, as an artifact named
 `hello`, `headless`, `window`, `offscreen`, `interface`, `widgets`, `scene`, `world` and `application` examples and
 the `hunnawood` game built for Windows, with the sample cooked for `scene` and `world`, the zone
 cooked for the game and `scripts/windows-host-times.ps1`, as an artifact named `slime-examples-windows`, to run by hand on a Windows
-machine. One macOS job, `macos`, runs beside them the tests of uwui's crates, its desktop host with its channel for agents among them, on
-a hosted Mac whose GPU is paravirtual
-([ADR-0338](docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
+machine. One macOS job, `macos`, runs beside them the tests of uwui's crates, its desktop host with its channel for agents among them, then
+the host's example in a window, on a hosted Mac whose GPU is paravirtual, of macOS 26, and of
+macOS 15 in the weekly run
+([ADR-0338](docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md),
+[ADR-0342](docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
 GitHub sometimes has no Mac free: after 15 minutes it gives up the job, which fails without having
 run ("not acquired by Runner"); `gh run rerun <id> --failed` asks again.
 Each job that cooks the zone, `check (game)`, `windows (game)` and `windows-release`, keeps

@@ -5,7 +5,7 @@ platform's signal and none at rest
 ([ADR-0270](../../docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
 [ADR-0271](../../docs/adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md)).
 It speaks each platform itself, not through winit, through its platform layer, `uwui-windowing`:
-Wayland, X11 and Windows yet.
+Wayland, X11, Windows and macOS.
 Its name is provisional, until M6d.10a names uwui's crates; it leaves with uwui at M6d.11, under
 MIT OR Apache-2.0.
 
@@ -25,7 +25,7 @@ MIT OR Apache-2.0.
   (`Ui::remove_target`). The run ends with its last window; a termination signal asks the
   application once, for every window
   ([ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
-  On Windows, the session's end, a restart, a shutdown or a log-off, gives the
+  On Windows and macOS, the session's end, a restart, a shutdown or a log-off, gives the
   application its `stop` with its windows still open, then ends the process, the application never
   dropped, the layer calling the host for it (`Handler::session_ends`); an installer's end of the
   program ends the run as a close allowed does ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
@@ -33,7 +33,7 @@ MIT OR Apache-2.0.
   back at each turn, and knows neither the interface nor the GPU
   ([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md),
   [ADR-0302](../../docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md)).
-  Wayland's window, X11's and Windows' yet; its input, its times, its scale and its signal of frames are the
+  Wayland's window, X11's, Windows' and macOS's; its input, its times, its scale and its signal of frames are the
   layer's ([its README](../uwui-windowing/README.md)). A window whose image the platform lost, as
   X11 does with a covered one where no compositor keeps it, is drawn again.
 - Holds a *core* that knows no platform, tested without a window on every platform:
@@ -140,8 +140,8 @@ MIT OR Apache-2.0.
   tells it; `UWUI_COVERED_DRAWS`, set neither empty nor `0`, keeps such a window drawing
   ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
-What waits for its milestone: macOS (M6d.7d), where `run` says that
-it has no layer and ends; the clipboard, input methods and screen readers (M6d.8).
+What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d2b and M6d.7d3
+([`uwui-windowing`](../uwui-windowing/README.md)); the clipboard, input methods and screen readers (M6d.8).
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
 [`debt.md`](../../docs/debt.md) holds the rest.
@@ -278,20 +278,35 @@ is off. Each run keeps its state in a directory of its own, which `LOCALAPPDATA`
 `windows (host)` job runs it on its runner's desktop; `scripts/check.sh lint` lints it for
 Windows.
 
+On macOS, the `macos` test, `test = false`, runs the `application` example, built first, one test at
+a time, opened as a person opens an application, in a bundle of its own by the system's `open`: at
+rest after its start, by each thread's time on the processor; the mouse posted onto *Add*, its hover
+drawn, at rest again; the wheel over its list; closed by its window's button; its bar of progress
+at the display's rate, and while its border is dragged, held still and dragged past its smallest
+width, the display captured meanwhile; its buttons that zoom it, minimize it and fill the display;
+a second window closed while its title is dragged; SIGTERM within a drag of the border or the title,
+the button held; SIGTERM without a bundle, with status 0; the Dock's Quit, allowed, and refused
+twice by an application that keeps its window; the session's end; a panic in the application's step;
+its device then its surface lost; with the feature `agents`, a tool allowed by clicks on *Agents* and the prompt, then
+detached ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
+CI's `macos` job runs it; `scripts/check.sh lint` lints it for macOS.
+
 ## Dependencies
 
 `uwui`, the interface it hosts; `uwui-windowing`, the platform layer below it; `uwui-render` and
 wgpu, which draw it; `raw-window-handle`, the window's pointers given to wgpu; `pollster`, which
 waits for wgpu's requests; `tracing`; with the feature `agents`, `uwui-agent`, the messages of
 uwui's core for agents, and `uwui-channel`, which carries them; its tests, `slime-input`'s
-pointers and, on Windows,
+pointers; on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,
 moves the mouse, sends keys, injects touch and the pen and sends the session's notices, and the `application`
-example cloaks its own window.
+example cloaks its own window; and on macOS, `libc` and bindings to Apple's frameworks, `objc2`'s,
+through which its macOS test does the like: the threads, the window's place, the mouse, the quit.
 
 ## Must not
 
-These rules bind its library. Its Windows test calls Win32, through `windows-sys`.
+These rules bind its library. Its Windows test calls Win32, through `windows-sys`, and its macOS
+test Apple's frameworks, through `objc2`'s bindings.
 
 - Depend on an engine crate besides `slime-color` and `slime-input`, which leave with uwui, nor be
   depended on by one; `scripts/check.sh` checks both.

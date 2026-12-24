@@ -51,9 +51,19 @@ nu-ansi-term = "0.50.3"
 rustix = { version = "1.1.6", default-features = false, features = ["std", "time"] }
 windows-sys = { version = "0.61.2", features = ["Win32_System_Performance", "Win32_System_WindowsProgramming"] }
 # What macOS alone gives a program through its C library, for uwui's channel for agents: a socket's
-# peer, a process's executable, the user's folder (ADR-0338). Already built, for most of the
-# workspace's dependencies.
+# peer, a process's executable, the user's folder (ADR-0338); for uwui's desktop host, its two
+# clocks (ADR-0342). Already built, for most of the workspace's dependencies.
 libc = "0.2.190"
+# macOS only: uwui's desktop host's layer on AppKit (ADR-0342), through the bindings that wgpu's
+# Metal already builds, but `objc2-app-kit`'s at this version: the Objective-C runtime, AppKit's
+# application, windows and events, the main thread's run loop, the display's link and Metal's
+# layer. Each builds only the classes that a crate names.
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std"] }
 # Reads PNG files: the source images of the asset pipeline's cooker; the examples and tests write
 # and read them too (reference images, the offscreen example).
 png = "0.18.1"

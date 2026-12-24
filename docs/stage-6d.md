@@ -248,7 +248,9 @@ in git.
 - In progress on track C: [M6d.7d](#m6d7d--macos), macOS, cut in four on 2026-12-24
   ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)): done,
   [M6d.7d1](#m6d7d1--uwui-tested-on-macos-its-channel-there), that day; then
-  [M6d.7d2](#m6d7d2--macoss-window-frames-and-pointer).
+  [M6d.7d2](#m6d7d2--macoss-window-frames-and-pointer), cut in two that day
+  ([ADR-0342](adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)): its first part is
+  [M6d.7d2a](#m6d7d2a--one-whole-window-on-macos).
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md), with what each milestone left waits for
   ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
@@ -3228,30 +3230,68 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
 
 ### M6d.7d2 — macOS's window, frames and pointer
 
-The second part of M6d.7d ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
+The second part of M6d.7d ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)),
+cut in two at its design, on 2026-12-24, the owner's choice ([ADR-0342](adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)):
+one whole window, then what the window and the application do beyond it.
+
+### M6d.7d2a — One whole window on macOS
+
+The first part of [M6d.7d2](#m6d7d2--macoss-window-frames-and-pointer).
 It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
 
-- **Goal.** An application on uwui's desktop host opens its windows on macOS and rests there.
+- **Goal.** An application on uwui's desktop host opens its window on macOS and rests there.
 - **Crates.** `uwui-windowing`; `uwui-desktop`; CI's macOS job.
-- **Delivers.** The layer on AppKit: the windows and their requests, their scale, AppKit's run loop
-  turning the host, during a resize too, the host's clock, `mach_continuous_time`, frames on the
-  view's display link, the mouse, the wheel and the trackpad with their times, the cursor's shapes,
-  a close asked, the termination signals; a panic in one of AppKit's callbacks ending the run.
-- **For the owner, at its design.** The crates that reach AppKit; the oldest macOS supported, where the
-  view's display link asks for macOS 14; whether a program stays open without a window, as macOS's
-  custom is ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
-- **Read at its design.**
-  AppKit's own `run` rather than a loop that takes the events itself, which macOS 27 is reported to
-  refuse a resize to ([emacs-mac's 157](https://github.com/jdtsmith/emacs-mac/pull/157)); a display
-  link that stops for good once an external display slept, which Zed makes again as the window shows
-  ([GPUI's November 2026](https://zed.dev/blog/this-month-in-gpui-2026-11)).
-- **Done when.** In CI on macOS, the example rests, is hovered by the mouse and rests again, draws
-  while it is resized, ends when asked to close and on SIGTERM, and draws again after its device and
-  surface are lost; an example of two windows closes one and draws on in the other; a tool in a
-  process of its own finds the example, and attaches once its prompt is clicked; CI is green.
+- **Delivers.** The layer on AppKit: a window and its scale, AppKit's run turning the host, during a
+  resize too, the host's clock, frames on the view's display link, the mouse and the wheel with
+  their times, a close asked, the termination signals, the application's quit and the session's end;
+  a panic in one of AppKit's calls ending the run.
+- **Done when.** In CI on macOS, the example, opened as an application, rests, is hovered by the
+  mouse and rests again, draws while it is resized, ends when asked to close, on SIGTERM and at the
+  Dock's Quit, and draws again after its device and surface are lost; a tool in a process of its
+  own finds the example, and attaches once its prompt is clicked; CI is green.
+- **Measured.** The macOS job within 20 minutes; the time without an image while the window is
+  resized; the hover's.
+- **Result.** Done on 2026-12-24 ([ADR-0342](adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)):
+  - Designed first: how other layers use AppKit surveyed, AppKit tried on hosted Macs, the design
+    challenged; four decisions put to the owner: Apple's bindings, the oldest macOS, an application
+    without a window, the cut.
+  - `uwui-windowing`: the layer on AppKit, `macos`, whose wait is AppKit's own run.
+  - `uwui-desktop`: images within Core Animation's transactions through a change of size, three
+    images to draw into, the session's end.
+  - The test `macos` of `uwui-desktop`, twelve checks of the example opened as an application, on
+    the hosted Mac's display; what the display shows read by a capture.
+  - Found on the hosted Macs: a window closed while the person drags it left the application without
+    the mouse; its close now waits for the release. The mouse's entry, told late, could cancel a
+    click; it no longer says that a button was let go of.
+  - Measured ([`measurements.md`](measurements.md#m6d7d2a-one-whole-window-on-macos)).
+  - One closing review, then a check of its fixes: every finding fixed, or written as debt.
+  - Left for later ([`debt.md`](debt.md)): images that stay queued after a stall, what macOS runs by
+    itself in the first 30 s, rare clicks left unanswered on one hosted Mac, a real Mac.
 - **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)):
   the window at rest, dragged and resized while it draws, moved between displays of two scales and
-  two rates.
+  two rates; the list scrolled steadily on a display of 120 Hz, which macOS may slow; the Mac
+  restarted with the example open.
+
+### M6d.7d2b — macOS's sizes, several windows, and an application without one
+
+The second part of [M6d.7d2](#m6d7d2--macoss-window-frames-and-pointer).
+It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
+
+- **Goal.** A window does on macOS all that it does elsewhere, and an application lives there as
+  macOS's own do.
+- **Crates.** `uwui-windowing`; `uwui-desktop`; CI's macOS job.
+- **Delivers.** Full screen, the zoom and the minimized window, asked by the person or the
+  application, each change of size drawn within itself and checked on the screen; several windows,
+  each later one placed below and right of the one in use; the trackpad's gestures and their
+  momentum; the cursor's shapes; the menu bar with Quit, Hide and Close; an application that stays
+  open without a window, its own choice (the owner, 2026-12-24), opened again from the Dock; the
+  cause of the clicks left unanswered on one hosted Mac, looked for ([`debt.md`](debt.md)); the
+  whole tried on macOS 27, whose hosted machine is the label `xcode-27`.
+- **Done when.** In CI on macOS, the example fills the display and comes back, is zoomed and
+  minimized, its image whole on the screen meanwhile; an example of two windows closes one and draws
+  on in the other; one that stays open without a window opens another from the Dock; CI is green.
+- **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)):
+  the trackpad, full screen's animation, ⌘Q, ⌘H and ⌘W.
 
 ### M6d.7d3 — macOS's keyboard, and a window's life
 

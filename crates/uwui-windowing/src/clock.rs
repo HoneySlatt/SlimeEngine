@@ -13,6 +13,8 @@
 //!   resume and the clocks part by less than [`RESUMED`], as perhaps on Modern Standby, where the
 //!   machine never leaves its working state, the time since Windows' notice of the suspend is told
 //!   instead (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
+//! - macOS: `CLOCK_MONOTONIC_RAW`, against `CLOCK_UPTIME_RAW`, which stops, and which AppKit stamps
+//!   its events and its display's refreshes with: [`Uptime`] places those on the host's clock.
 
 use std::time::Duration;
 
@@ -130,6 +132,76 @@ mod platform {
     }
 }
 
+#[cfg(target_os = "macos")]
+mod platform {
+    /// The clock `id`, in nanoseconds: both count from the machine's start, never below zero.
+    fn read(id: libc::clockid_t) -> u64 {
+        let mut time = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        #[expect(unsafe_code, reason = "a call of macOS' C library")]
+        // SAFETY: the pointer is to a live, aligned `timespec` that the call writes; it fails, and
+        // leaves it at zero, for a clock that the system lacks alone, and macOS has both.
+        unsafe {
+            libc::clock_gettime(id, &raw mut time);
+        }
+        let seconds = u64::try_from(time.tv_sec).unwrap_or(0);
+        let nanos = u64::try_from(time.tv_nsec).unwrap_or(0);
+        seconds.saturating_mul(1_000_000_000).saturating_add(nanos)
+    }
+
+    /// `CLOCK_MONOTONIC_RAW`, which counts sleep.
+    pub(super) fn host() -> u64 {
+        read(libc::CLOCK_MONOTONIC_RAW)
+    }
+
+    /// `CLOCK_UPTIME_RAW`, which stops during sleep.
+    pub(super) fn running() -> u64 {
+        read(libc::CLOCK_UPTIME_RAW)
+    }
+}
+
+/// How far the host's clock runs ahead of the one that stops during a sleep, by which a time that
+/// macOS gives on the latter is placed on the former.
+///
+/// Both count the same ticks, so that only a sleep moves one from the other: the distance is kept
+/// from one reading to the next, and a thread put aside between the two readings moves no time.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Default)]
+pub(crate) struct Uptime {
+    /// In nanoseconds.
+    ahead: u64,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Uptime {
+    /// The time `seconds` of the clock that stops during a sleep, on the host's; none for one
+    /// that is no time, as an event that a program made without one.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn on_host(&mut self, seconds: f64) -> Option<Instant> {
+        let uptime = Duration::try_from_secs_f64(seconds)
+            .ok()
+            .filter(|uptime| !uptime.is_zero())?;
+        self.read(platform::running(), platform::host(), platform::running());
+        let nanos = u64::try_from(uptime.as_nanos()).unwrap_or(u64::MAX);
+        Some(Instant::from_nanos(nanos.saturating_add(self.ahead)))
+    }
+
+    /// Reads the distance from the host's clock, read at `host` between two readings of the other,
+    /// `before` and `after`: moved only where it no longer lies between what they allow, or within
+    /// a microsecond of it, for the clocks' rounding.
+    fn read(&mut self, before: u64, host: u64, after: u64) {
+        const ROUNDING: u64 = 1_000;
+        let least = host.saturating_sub(after);
+        let most = host.saturating_sub(before);
+        let allowed = least.saturating_sub(ROUNDING)..=most.saturating_add(ROUNDING);
+        if !allowed.contains(&self.ahead) {
+            self.ahead = least.midpoint(most);
+        }
+    }
+}
+
 /// A platform's clock, by Linux's number of it, as `wp_presentation` names the one of its times.
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,7 +241,7 @@ impl Suspends {
     /// The system told that it suspends, now.
     #[cfg_attr(
         not(windows),
-        allow(dead_code, reason = "Linux's notice tells no suspend")
+        allow(dead_code, reason = "Windows' notices alone tell a suspend")
     )]
     pub(crate) fn suspending(&mut self) {
         self.suspending = Some(platform::host());
@@ -179,7 +251,10 @@ impl Suspends {
     /// time since its notice of the suspend.
     #[cfg_attr(
         not(windows),
-        allow(dead_code, reason = "Linux's notice turns the loop alone")
+        allow(
+            dead_code,
+            reason = "Linux's notice turns the loop alone, and macOS' layer reads none yet"
+        )
     )]
     pub(crate) fn notified(&mut self) {
         self.notified = true;
@@ -290,6 +365,42 @@ mod tests {
         // A suspend told without its resume is no resume, at any later turn.
         suspends.suspending = Some(20_000_000_100);
         assert_eq!(suspends.resumed_at((60_000_000_100, 52_000_000_100)), None);
+    }
+
+    #[test]
+    fn the_distance_of_the_two_clocks_moves_with_a_sleep_alone() {
+        let mut uptime = Uptime::default();
+        // Never slept: both alike, the readings 40 ns apart.
+        uptime.read(1_000_000, 1_000_020, 1_000_040);
+        assert_eq!(uptime.ahead, 0);
+        // The thread put aside for 5 ms between the readings: the distance told could be anything
+        // within, and stays.
+        uptime.read(2_000_000, 7_000_000, 7_000_100);
+        assert_eq!(uptime.ahead, 0);
+        // An hour asleep.
+        let hour = 3_600_000_000_000;
+        uptime.read(8_000_000, 8_000_020 + hour, 8_000_040);
+        assert!(uptime.ahead.abs_diff(hour) <= 20, "{}", uptime.ahead);
+        // Kept, exactly, from then on.
+        let ahead = uptime.ahead;
+        uptime.read(9_000_000, 9_000_035 + hour, 9_000_060);
+        assert_eq!(uptime.ahead, ahead);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_time_of_the_uptimes_clock_is_placed_on_the_hosts() {
+        let mut uptime = Uptime::default();
+        let then = (platform::running() - 3_000_000) as f64 / 1e9;
+        let ago = now() - uptime.on_host(then).expect("a time");
+        assert!(
+            ago >= Duration::from_micros(2_990) && ago < Duration::from_millis(50),
+            "{ago:?}"
+        );
+        // What an event made without a time says, and what no clock gives.
+        assert_eq!(uptime.on_host(0.0), None);
+        assert_eq!(uptime.on_host(-1.0), None);
+        assert_eq!(uptime.on_host(f64::NAN), None);
     }
 
     #[cfg(target_os = "linux")]

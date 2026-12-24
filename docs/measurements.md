@@ -5893,6 +5893,55 @@ Every job stays within its limit of 20 minutes. `macos`, on macOS 15.8.3 and wit
 a throwaway branch that day, gave the same counts in 6 min 18 s. Both had waited 10 minutes for a
 machine, and five other jobs asked of `macos-15` that day found none in 15 minutes.
 
+## M6d.7d2a, one whole window on macOS
+
+What the test `macos` of `uwui-desktop` wrote on GitHub's hosted Macs on 2026-12-24, twice on each
+system, on a throwaway branch: macOS 15.8.3 and 26.7.3, virtual machines whose display is of 60 Hz at
+a scale of 1, the example in a debug build. They tell that nothing holds the window, not how fast a
+Mac is.
+
+| What | macOS 15 | macOS 26 |
+|---|---|---|
+| Frames a second, a bar of progress moving | 60 | 60 |
+| Frames a second while the border is dragged | 93 to 95 | 89 to 93 |
+| Longest time without a frame while it is dragged | 27 ms | 33 ms |
+| Longest time without a frame in the whole test | 27 ms | 179 to 196 ms |
+| From the mouse over *Add* to its hover drawn | 23 to 53 ms | 39 to 41 ms |
+| Drawn again after the device is lost | 0 to 36 ms | 39 to 48 ms |
+| Drawn again after the surface is lost, tried again after one second by design | 1.0 s | 1.0 s |
+
+On macOS 26, one stall of two frames comes each time about a second after the border is let go of; its
+cause is not known ([`debt.md`](debt.md)). While the border is dragged, the display's ticks and the
+window's new sizes both ask for a frame: hence more frames than refreshes.
+
+How long CI's jobs took on GitHub's hosted runners, on 2026-12-24, on `459f4ecb`: CI's runs
+51656588989 and 51656588975, the series'.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 50 s |
+| `check (headless)` | 18 min 39 s |
+| `check (windowed)` | 12 min 26 s |
+| `check (game)` | 12 min 27 s |
+| `check (gles)` | 3 min 9 s |
+| `windows (tests)` | 17 min 13 s |
+| `windows (render)` | 6 min 9 s |
+| `windows (game)` | 7 min 13 s |
+| `windows (host)` | 10 min 57 s |
+| `windows (times)` | 4 min 31 s |
+| `windows-release` | 10 min 48 s |
+| `macos` | 10 min 49 s |
+| `compositors (yuna)` | 13 min 35 s |
+| `compositors (sway)` | 14 min 28 s |
+| `compositors (mutter)` | 15 min 9 s |
+| `compositors (kwin)` | 13 min 43 s |
+| `compositors (x11)` | 17 min 18 s |
+
+Every job stays within its limit of 20 minutes. In `macos`, the window's twelve tests took 400 s, one at
+a time. The times of `macos` and `windows (host)` are those of their second attempt: no Mac was found
+for the first within 19 minutes, and `windows (host)` failed once on a menu that this milestone does
+not touch ([`debt.md`](debt.md)).
+
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
 How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,
