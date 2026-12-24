@@ -4845,6 +4845,8 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
     tests that failed now and then no longer do.
   - Left for later ([`debt.md`](debt.md)): a pass into the played game outlives a lowering in the
     editor, until M6d.9a3b2.
+  - CI's times are in
+    [`measurements.md`](measurements.md#m6d9a3b1-an-agent-looks-or-acts).
 
 ### M6d.9a3b2 — The person's choice
 

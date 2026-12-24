@@ -5980,3 +5980,29 @@ section alone, which this section adds, and `macos` found no machine in 18 minut
 No figure of a frame is kept: a hosted machine draws on its processor, where an image shows hundreds
 of milliseconds after its present. `scripts/windows-host-times.ps1` measures them on a graphics card
 ([checks by hand](PLAN.md#checks-by-hand-waiting-for-the-owner)).
+
+## M6d.9a3b1, an agent looks or acts
+
+How long CI's jobs took for M6d.9a3b1, on GitHub's hosted runners, on 2026-12-24, on `511a42b5`:
+CI's run 51624418522 and Compositors' run 51624418657.
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 9 min 25 s |
+| `check (headless)` | 16 min 7 s |
+| `check (windowed)` | 16 min 27 s |
+| `check (game)` | 10 min 13 s |
+| `check (gles)` | 3 min 45 s |
+| `windows (tests)` | 15 min 3 s |
+| `windows (render)` | 6 min 20 s |
+| `windows (game)` | 8 min 1 s |
+| `windows (host)` | 10 min 13 s |
+| `windows (times)` | 4 min 21 s |
+| `windows-release` | 11 min 10 s |
+| `compositors (yuna)` | 17 min 10 s |
+| `compositors (sway)` | 19 min 34 s |
+| `compositors (mutter)` | 18 min 36 s |
+| `compositors (kwin)` | 13 min 47 s |
+| `compositors (x11)` | 15 min 44 s |
+
+Every job stays within its limit of 20 minutes. `macos` found no machine in 37 minutes.
