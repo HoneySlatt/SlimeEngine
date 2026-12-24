@@ -1031,7 +1031,10 @@ exposed in the scene pass (ADR-0037), tone mapped (ADR-0034), then encoded by th
 
 ### Rendering in a window
 
-The same objects draw into a window. Each frame of a windowed run, `Frames::run_one` asks the
+The same objects draw into a window. A frame starts once the GPU has one image at most left to
+finish (`Surface::has_room`): until then the windowed run stays in its loop, which hands on the
+window's events, and what a thread or a tool asks runs a frame without an image
+([ADR-0344](adr/0344-images-that-never-queue-up.md)). Then `Frames::run_one` asks the
 surface for the window's image (`Surface::acquire`), lets the presentation draw into its target
 (`Presentation::render`, with `Renderer::render` through its views, or `Gpu::render`), then
 presents it (`SurfaceFrame::present`).
@@ -2607,9 +2610,9 @@ The engine targets Linux (`x86_64-unknown-linux-gnu`) and Windows (`x86_64-pc-wi
   `crates/slime-app/src/diagnostics.rs`): Windows Terminal interprets them already, and the older
   console host once asked.
 - Tests that cannot run on a platform are compiled out with `#[cfg]`, and their file says why: the
-  signal tests run on Unix only, and the two windowed test programs of `slime-app`
-  (`windowed_errors.rs` and `windowed_lifecycle.rs`) on Linux only; having no test harness, they
-  keep a `main` that does nothing elsewhere.
+  signal tests run on Unix only, and of the windowed test programs of `slime-app`,
+  `windowed_errors.rs` and `windowed_lifecycle.rs` run on Linux only, `gpu_behind.rs` on Windows
+  only; having no test harness, they keep a `main` that does nothing elsewhere.
 
 `scripts/check.sh` compiles the whole workspace for Windows on Linux, and uwui's crates for macOS;
 CI runs the tests and the headless samples on a Windows runner, and the tests of uwui's crates on a
