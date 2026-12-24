@@ -8,6 +8,8 @@
   layer of the engine's); with [ADR-0207](0207-what-slimeengine-is-to-become.md) and
   [ADR-0208](0208-the-engines-promises-and-systems.md), the record of one interview; amended by
   [0214](0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md) (a paid hosted assistant beside the agent one brings), then by [0215](0215-the-engine-measured-against-the-market.md) (the editor and agents measured against rivals) and [0218](0218-one-core-for-agents-in-uwui.md) (agents' protections built once), by [0239](0239-content-made-outside-and-maps-in-the-editor.md) (its importers and Blender's live link placed in stages), and by [0269](0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md) (tools found on demand by the agent's client); superseded in part by
+  [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)
+  (what an agent's rights are),
   [0347](0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md) (a performance retouched in the editor),
   [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (when games' interfaces on uwui's core are confirmed)
 - Date: 2026-11-07

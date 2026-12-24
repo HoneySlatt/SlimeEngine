@@ -3,14 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use uwui_agent::page::Page;
 use uwui_agent::{
-    Agent, Attached, Decision, Door, Fault, FromTool, InFlight, Limits, Named, ProgramSession,
-    Proof, Reader, Value,
+    Agent, Attached, Decision, Door, Fault, FromTool, InFlight, Level, Limits, Named,
+    ProgramSession, Proof, Reader, Value,
 };
 
 use crate::address::Address;
@@ -18,7 +18,7 @@ use crate::error::ChannelError;
 use crate::families::Families;
 use crate::grants::{Granted, Grants};
 use crate::sys::{Place, Socket, Stream, User};
-use crate::token::Token;
+use crate::token::{Holder, Token};
 use crate::wire::{MAX_REQUEST, receive, send, why};
 use crate::{locked, waited};
 
@@ -48,6 +48,10 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// How long a listener dropped waits for its own pipe to take the connection that ends its thread
 /// of accepts, while every instance is taken.
 const WAKE_TIMEOUT: Duration = Duration::from_secs(1);
+/// How long a listener dropped waits, for every connection together, for the answers left to be
+/// written: far more than a tool that reads needs on a loaded machine, and little for a person who
+/// closes a program whose tool reads no more.
+const LAST_ANSWERS: Duration = Duration::from_millis(500);
 /// What a request that reaches no program is answered.
 const STOPPED: &str = "the program has stopped";
 
@@ -111,7 +115,8 @@ struct Shared<F: Families> {
     /// The token of the tool that started the program, if one did.
     token: Option<Token>,
     /// What the program decides of each hello: whether it asks the person, and the agents that the
-    /// person refused in this run. Locked before `grants` where both are.
+    /// person refused, or lets look alone, in this run. Locked before `grants` and `connections`
+    /// where both are.
     door: Mutex<Door>,
     /// The grants that the person gave.
     grants: Mutex<Grants>,
@@ -155,8 +160,12 @@ struct Connection<F: Families> {
     reads: Limits,
     /// Its agent, as it names itself and as the system names its process's executable.
     agent: Agent,
-    /// Whether the token let it in: the session of the tool that started the program.
-    by_token: bool,
+    /// Whom its hello's secret let in.
+    holder: Holder,
+    /// The level of its session now: the one that let it in, until the person changes it.
+    level: Mutex<Level>,
+    /// Whether it asked for more than its level, which the log says once.
+    asked_more: AtomicBool,
     /// The grant that let it in, or that the person gave it.
     granted: Mutex<Option<Granted>>,
     /// Its place among the connections served, which it holds until it closes.
@@ -276,7 +285,8 @@ pub struct Incoming<F: Families> {
 impl<F: Families> Listener<F> {
     /// Listens at a socket or a pipe named after `program` and its process, in a place of the
     /// user's own ([`Address`]), for connections whose hello speaks `uwui_agent::CORE_VERSION`
-    /// and gives `token`, the token of the tool that started the program, or a grant that
+    /// and gives `token`, the token of the tool that started the program, or a pass drawn from it, or
+    /// a grant that
     /// `grants` keeps, given by the executable that it was granted to; `door` decides of the
     /// others: one that asks no one refuses them, one that asks holds each until the person answers
     /// ([`Listener::asked`]). `program` names the program to those welcomed. A connection of
@@ -303,7 +313,9 @@ impl<F: Families> Listener<F> {
     /// up, and when a subscription starts: a program that waits for something to do runs a frame
     /// then, which takes the request or publishes the subscription's first value.
     ///
-    /// Dropped, it removes its socket and its lock; its pipe goes with its instances.
+    /// Dropped, it removes its socket and its lock; its pipe goes with its instances. It first waits
+    /// for the answers left to be written, half a second at most, for every connection together: a
+    /// program asked to stop answers before it ends.
     ///
     /// # Errors
     ///
@@ -408,7 +420,8 @@ impl<F: Families> Listener<F> {
     /// one; empty when none waits. The first connection of a round is the one after the first of
     /// the last, so that each comes first in turn. A connection whose writer is behind gives none
     /// ([`Listener::open`]). A request that its tool cancelled before the program took it is answered
-    /// so, and not given.
+    /// so, and not given; so is one that asks more than its session's level now
+    /// ([`Families::asks`]), refused [`Fault::NOT_ALLOWED`].
     pub fn round(&self) -> Vec<Incoming<F>> {
         self.take(usize::MAX)
     }
@@ -593,7 +606,7 @@ impl<F: Families> Listener<F> {
             "{how}"
         );
         connection.attached.store(true, Ordering::Relaxed);
-        locked(&self.shared.connections).push(connection);
+        self.shared.serve(connection);
         true
     }
 
@@ -659,7 +672,10 @@ impl<F: Families> Listener<F> {
     /// the grant's secret, unless the system named no executable for it, which a grant needs, or
     /// the grants cannot be written, which the log says; a refusal holds for that agent and client
     /// for the rest of the run, their other hellos that wait included; an agent detached has its
-    /// requests cancelled.
+    /// requests cancelled; one that looks alone is refused, at once, the requests that change
+    /// something, those that wait for the program to take them included, and so are the other
+    /// sessions of that agent and client, now and for the rest of the run, whatever lets them in,
+    /// until the person lets each act again.
     pub fn decide(&self, decision: Decision) -> bool {
         match decision {
             Decision::AllowOnce(session) => self.allow(session, false),
@@ -667,24 +683,82 @@ impl<F: Families> Listener<F> {
             Decision::Refuse(session) => self.refuse(session),
             Decision::Detach(session) => self.detach(session),
             Decision::Forget(session) => self.forget(session),
+            Decision::LookOnly(session) => self.set_looks_only(session, true),
+            Decision::LetAct(session) => self.set_looks_only(session, false),
             // A decision that the core gained: it lets no one in.
             _ => false,
         }
     }
 
+    /// The level of `session` now; none once it closed, or for a session that the listener does
+    /// not know: what a program reads again before it goes on with what the session asked, as a key
+    /// that it holds down.
+    pub fn level(&self, session: u64) -> Option<Level> {
+        locked(&self.shared.connections)
+            .iter()
+            .find(|connection| connection.number == session)
+            .filter(|connection| !locked(&connection.state).closed)
+            .map(|connection| connection.level())
+    }
+
+    /// Lets the agent of `session` look alone, with every session of that agent and client, or act,
+    /// that session alone, at the level that let it in if that one is wider. Whether it was
+    /// attached, and is not the person's own tool.
+    fn set_looks_only(&self, session: u64, looks: bool) -> bool {
+        let mut door = locked(&self.shared.door);
+        let connections = locked(&self.shared.connections);
+        // One that closed is none of the agent's sessions any more, though no frame dropped it yet.
+        let agents = || {
+            connections.iter().filter_map(|connection| {
+                let Holder::Agent(let_in) = connection.holder else {
+                    return None;
+                };
+                (!locked(&connection.state).closed).then_some((connection, let_in))
+            })
+        };
+        let Some((lowered, let_in)) = agents().find(|(connection, _)| connection.number == session)
+        else {
+            return false;
+        };
+        let agent = &lowered.agent;
+        let same = || {
+            agents()
+                .map(|(connection, _)| connection)
+                .filter(|connection| {
+                    connection.agent.agent.name == agent.agent.name
+                        && connection.agent.client.name == agent.client.name
+                })
+        };
+        if looks {
+            for connection in same() {
+                *locked(&connection.level) = Level::Look;
+            }
+        } else {
+            *locked(&lowered.level) = let_in.max(Level::Act);
+        }
+        // Kept while one of theirs still looks alone, so that none acts again by coming back.
+        let kept = looks
+            || (door.looks_only(&agent.agent, &agent.client)
+                && same().any(|connection| connection.level() == Level::Look));
+        door.set_looks_only(&agent.agent, &agent.client, kept);
+        tracing::info!(
+            agent = ?agent.agent.to_string(),
+            session,
+            "the person lets an agent {} on the channel for agents",
+            if looks { "look alone" } else { "act" }
+        );
+        true
+    }
+
     /// The agents attached that the mark names, in the order they came: every connection welcomed
-    /// and not closed, but the one of the tool that started the program driving it for the person,
-    /// which the token let in and whose agent and client give one name, as an editor its played
-    /// game; each that comes or goes wakes the program
+    /// and not closed, but the one of the tool that drives the program for the person
+    /// ([`Incoming::for_the_person`]); each that comes or goes wakes the program
     /// (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`).
     pub fn attached(&self) -> Vec<Attached> {
         locked(&self.shared.connections)
             .iter()
             .filter(|connection| !locked(&connection.state).closed)
-            .filter(|connection| {
-                !(connection.by_token
-                    && connection.agent.agent.name == connection.agent.client.name)
-            })
+            .filter(|connection| connection.holder != Holder::Person)
             .map(|connection| Attached {
                 agent: connection.agent.clone(),
                 granted: locked(&connection.granted).is_some(),
@@ -767,6 +841,17 @@ impl<F: Families> Listener<F> {
                     );
                     continue;
                 }
+                let (asks, level) = (F::asks(&request), connection.level());
+                if asks > level {
+                    connection.refused(asks, level);
+                    post(
+                        connection,
+                        &self.shared,
+                        &mut state,
+                        Outgoing::answer(id, Err(not_allowed(asks, level)), Arc::default()),
+                    );
+                    continue;
+                }
                 if taken.is_empty() {
                     self.turn.store((first + at + 1) % count, Ordering::Relaxed);
                 }
@@ -785,6 +870,19 @@ impl<F: Families> Listener<F> {
 }
 
 impl<F: Families> Shared<F> {
+    /// Adds `connection`, welcomed, to those served; its agent looks alone if the person lets it
+    /// look alone in this run, read with the door locked, so that a decision of the person's
+    /// meanwhile finds the connection or is found by it.
+    fn serve(&self, connection: Arc<Connection<F>>) {
+        let door = locked(&self.door);
+        if connection.holder != Holder::Person
+            && door.looks_only(&connection.agent.agent, &connection.agent.client)
+        {
+            *locked(&connection.level) = Level::Look;
+        }
+        locked(&self.connections).push(connection);
+    }
+
     /// Starts the subscriptions of `state`'s connection to `events`, each with an empty cell, so
     /// that a second subscription writes the current value again; then raises the count of
     /// subscriptions started, after the counts of subscribers, with `Release`, so that a program that
@@ -848,7 +946,9 @@ impl<F: Families> Shared<F> {
 impl<F: Families> Drop for Listener<F> {
     /// Answers every request that the program did not take that it has stopped, and every one that
     /// comes on a connection welcomed; ends the thread that accepts the connections, through a
-    /// connection of its own, then removes the socket's name.
+    /// connection of its own, then removes the socket's name. Waits for the answers left to be
+    /// written, half a second at most: the program may end as this returns, and its writers with
+    /// it.
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.closing.store(true, Ordering::Relaxed);
@@ -858,7 +958,9 @@ impl<F: Families> Drop for Listener<F> {
         for asked in locked(&self.shared.asks).drain(..) {
             asked.connection.shutdown();
         }
-        for connection in locked(&self.shared.connections).iter() {
+        // Copied out of the lock, which a connection that ends takes.
+        let connections = locked(&self.shared.connections).clone();
+        for connection in &connections {
             let mut state = locked(&connection.state);
             while let Some((id, _)) = state.inbox.pop_front() {
                 post(
@@ -869,6 +971,21 @@ impl<F: Families> Drop for Listener<F> {
                 );
             }
         }
+        let until = Instant::now() + LAST_ANSWERS;
+        for connection in &connections {
+            let mut state = locked(&connection.state);
+            while !state.closed && connection.unwritten.load(Ordering::Relaxed) > 0 {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                state = connection
+                    .changed
+                    .wait_timeout(state, left)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
+            }
+        }
     }
 }
 
@@ -877,6 +994,26 @@ fn cancelled() -> Fault {
     Fault::new(
         Fault::CANCELLED,
         "the tool cancelled the request before the program did it",
+    )
+}
+
+/// The refusal of a request that asks the level `asks` of a session of the level `level`
+/// ([`Fault::NOT_ALLOWED`]): what a program answers one that it held while the person lowered its
+/// session.
+pub fn not_allowed(asks: Level, level: Level) -> Fault {
+    Fault::new(
+        Fault::NOT_ALLOWED,
+        if asks > Level::Act {
+            format!(
+                "the program does this for the tool that started it alone (it asks {asks}, and \
+                 this agent's level is {level})"
+            )
+        } else {
+            format!(
+                "the person lets this agent look, not change anything (it asks {asks}, and this \
+                 agent's level is {level})"
+            )
+        },
     )
 }
 
@@ -935,6 +1072,18 @@ impl<F: Families> Incoming<F> {
     /// the program names as the author of what the request does.
     pub fn agent(&self) -> &Agent {
         &self.connection.agent
+    }
+
+    /// Whether its secret is the pass that the tool that started the program drew for itself, to
+    /// drive it for the person ([`Token::for_the_person`]), as an editor its played game: what it
+    /// asks is the person's doing, and the mark does not name it.
+    pub fn for_the_person(&self) -> bool {
+        self.connection.holder == Holder::Person
+    }
+
+    /// The level of its session now, which the person may have lowered since the program took it.
+    pub fn level(&self) -> Level {
+        self.connection.level()
     }
 
     /// Whether `other` came on the same connection: what a program counts the requests that it holds
@@ -1104,7 +1253,9 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
         unwritten: AtomicU64::new(0),
         reads: judged.reads,
         agent,
-        by_token: judged.by_token,
+        holder: judged.holder,
+        level: Mutex::new(judged.holder.level()),
+        asked_more: AtomicBool::new(false),
         granted: Mutex::new(judged.granted),
         place: Mutex::new(Some(judged.place)),
         stream: Mutex::new(Some(shutting)),
@@ -1123,7 +1274,7 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
                 "an agent connected to the channel for agents",
             );
             connection.attached.store(true, Ordering::Relaxed);
-            locked(&shared.connections).push(Arc::clone(&connection));
+            shared.serve(Arc::clone(&connection));
             (shared.wake)();
             let mut state = locked(&connection.state);
             post(&connection, shared, &mut state, Outgoing::Line(welcomed));
@@ -1217,8 +1368,8 @@ struct Judged {
     reads: Limits,
     /// Its place among the connections served.
     place: Counted,
-    /// Whether the token let it in.
-    by_token: bool,
+    /// Whom its secret lets in, or would once the person allows it.
+    holder: Holder,
     /// The grant that let it in.
     granted: Option<Granted>,
     /// The grant that its hello gave while the program showed no mark.
@@ -1241,18 +1392,15 @@ fn judge<F: Families>(
         uwui_agent::Message::Request { id, .. } => Some(*id),
         _ => None,
     };
-    let mut by_token = false;
+    // An agent that the person lets in acts, as the person could.
+    let mut holder = Holder::Agent(Level::Act);
     let mut granted = None;
     let mut waiting_grant = None;
     let received = {
         let door = locked(&shared.door);
         session.receive(frame, &door, |secret| {
-            if shared
-                .token
-                .as_ref()
-                .is_some_and(|token| token.matches(secret))
-            {
-                by_token = true;
+            if let Some(proved) = shared.token.as_ref().and_then(|token| token.proves(secret)) {
+                holder = proved;
                 return Proof::Token;
             }
             let proved = locked(&shared.grants).proves(secret, executable).cloned();
@@ -1305,7 +1453,7 @@ fn judge<F: Families>(
         client,
         reads,
         place: Counted(Arc::clone(&shared.welcomed)),
-        by_token,
+        holder,
         granted,
         waiting_grant,
         welcome,
@@ -1424,6 +1572,25 @@ fn wait_for_room<F: Families>(connection: &Connection<F>) -> bool {
 }
 
 impl<F: Families> Connection<F> {
+    /// The level of its session now.
+    fn level(&self) -> Level {
+        *locked(&self.level)
+    }
+
+    /// Says in the log, the first time, that its agent asked `asks`, past its `level`: an agent
+    /// that asks again and again fills no log.
+    fn refused(&self, asks: Level, level: Level) {
+        if !self.asked_more.swap(true, Ordering::Relaxed) {
+            tracing::info!(
+                agent = ?self.agent.agent.to_string(),
+                session = self.number,
+                %asks,
+                %level,
+                "an agent asked more than its level on the channel for agents"
+            );
+        }
+    }
+
     /// Shuts its stream, which ends its threads' reads and writes, if it has not ended yet.
     fn shutdown(&self) {
         if let Some(stream) = locked(&self.stream).as_ref() {

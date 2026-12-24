@@ -9,7 +9,7 @@ use schemars::{JsonSchema, schema_for};
 
 use crate::description::{Description, Kind, WRITE_VARIABLE, check};
 use crate::session::{Cancel, Subscription};
-use crate::{CORE_VERSION, Fault, Hello, Welcome, interface};
+use crate::{CORE_VERSION, Fault, Hello, Level, Welcome, interface};
 
 /// Where the families' descriptions are kept.
 fn directory() -> &'static Path {
@@ -63,8 +63,8 @@ fn the_core_is_described() {
         .unwrap_or_else(|error| panic!("{error}"));
 }
 
-#[test]
-fn the_interface_s_family_is_described() {
+/// The requests of the interface's family.
+fn interface_requests() -> Description {
     let mut family = Description::new();
     family
         .tagged(
@@ -75,6 +75,12 @@ fn the_interface_s_family_is_described() {
             |_| true,
         )
         .expect("described");
+    family
+}
+
+#[test]
+fn the_interface_s_family_is_described() {
+    let mut family = interface_requests();
     family
         .tagged(
             Kind::Reply,
@@ -92,4 +98,65 @@ fn the_interface_s_family_is_described() {
         write(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// Every request of the interface's family asks its level: those that read, to look; each action,
+/// to act, but a command by its name, which no agent that the person let in may give. An action or
+/// a request added without its line here fails.
+#[test]
+fn every_request_of_the_interface_asks_its_level() {
+    let reads = [
+        ("interface/elements", r#"{"role": "", "name": ""}"#),
+        ("interface/element_at", r#"{"x": 1, "y": 1}"#),
+        ("interface/capture_element", r#"{"element": "a"}"#),
+        ("interface/style", r#"{"element": "a"}"#),
+        ("interface/wait", r#"{"target": 0, "role": "", "name": ""}"#),
+    ];
+    let actions = [
+        ("press", ""),
+        ("focus", ""),
+        ("scroll", r#", "x": 0, "y": 0"#),
+        ("set_value", r#", "value": "1""#),
+        ("drop", r#", "onto": "b", "at": 0.5"#),
+        ("next", ""),
+        ("previous", ""),
+        ("up", ""),
+        ("down", ""),
+        ("left", ""),
+        ("right", ""),
+        ("accept", ""),
+        ("cancel", ""),
+        ("command", r#", "name": "undo""#),
+    ];
+    let level = |method: &str, params: &str| {
+        crate::read_call::<interface::Request>(method, params.parse().expect("JSON"))
+            .unwrap_or_else(|fault| panic!("{method} {params}: {fault:?}"))
+            .asks()
+    };
+    for (method, params) in reads {
+        assert_eq!(level(method, params), Level::Look, "{method}");
+    }
+    for (kind, rest) in actions {
+        let params = format!(r#"{{"element": "a", "action": {{"kind": "{kind}"{rest}}}}}"#);
+        let asks = if kind == "command" {
+            Level::Everything
+        } else {
+            Level::Act
+        };
+        assert_eq!(level("interface/act", &params), asks, "{kind}");
+    }
+    for line in interface_requests().lines() {
+        let method = line.split(' ').nth(1).expect("a method");
+        assert!(
+            method == "interface/act" || reads.iter().any(|(read, _)| *read == method),
+            "{method} has no level here"
+        );
+        if let Some((_, kind)) = line.split_once("action<kind=\"") {
+            let (kind, _) = kind.split_once('"').expect("a kind");
+            assert!(
+                actions.iter().any(|(action, _)| *action == kind),
+                "{kind} has no level here"
+            );
+        }
+    }
 }

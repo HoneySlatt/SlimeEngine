@@ -248,7 +248,7 @@ the ADR linking to it.
 | [0162](0162-creating-copying-and-arranging.md) | Creating, copying and arranging | Accepted; amends 0155 |
 | [0163](0163-placing-prefabs-and-the-history-panel.md) | Placing prefabs and the history panel | Accepted |
 | [0164](0164-play.md) | Play | Accepted; amended by 0254 |
-| [0165](0165-editing-while-playing.md) | Editing while playing | Accepted |
+| [0165](0165-editing-while-playing.md) | Editing while playing | Accepted; superseded in part by 0343 |
 | [0166](0166-building-the-game-again.md) | Building the game again | Accepted |
 | [0167](0167-the-hierarchy.md) | The hierarchy | Accepted; amends 0108 |
 | [0168](0168-rearranging-the-hierarchy.md) | Rearranging the hierarchy | Accepted |
@@ -292,7 +292,7 @@ the ADR linking to it.
 | [0206](0206-slatty-ported-again-the-daw-later.md) | Slatty ported again; the DAW later | Accepted; superseded in part by 0354; amends 0203 and 0205 |
 | [0207](0207-what-slimeengine-is-to-become.md) | What SlimeEngine is to become | Accepted; superseded in part by 0288 and 0346; amends 0098; amended by 0214, 0215, 0219 and 0220 |
 | [0208](0208-the-engines-promises-and-systems.md) | The engine's promises and systems | Accepted; amends 0098, 0107 and 0114; amended by 0215, 0216 and 0217 |
-| [0209](0209-platforms-the-editor-and-agents.md) | Platforms, the editor and agents | Accepted; superseded in part by 0347 and 0354; amends 0098, 0099, 0122 and 0190; amended by 0214, 0215, 0218, 0239 and 0269 |
+| [0209](0209-platforms-the-editor-and-agents.md) | Platforms, the editor and agents | Accepted; superseded in part by 0343, 0347 and 0354; amends 0098, 0099, 0122 and 0190; amended by 0214, 0215, 0218, 0239 and 0269 |
 | [0210](0210-signals-named-for-a-reload.md) | Signals named for a reload, through serde | Accepted; amends 0202 and 0205; amended by 0211, 0212 and 0225 |
 | [0211](0211-the-executor-and-other-threads-through-channels.md) | The interface's executor, and other threads through channels | Accepted; amends 0190, 0205 and 0210; amended by 0227 |
 | [0212](0212-a-functions-body-reloaded-through-subsecond-and-dx.md) | A function's body reloaded through subsecond and dx | Accepted; amends 0190, 0202 and 0210; amended by 0224 |
@@ -416,16 +416,17 @@ the ADR linking to it.
 | [0330](0330-reflections-materials-models-motion-vectors-and-haptics-written-into-the-roadmap.md) | Reflections, materials' models, motion vectors and haptics written into the roadmap | Accepted |
 | [0331](0331-local-play-2d-levels-cameras-video-and-what-a-shipped-game-needs-written-into-the-roadmap.md) | Local play, 2D levels, cameras, video and what a shipped game needs, written into the roadmap | Accepted |
 | [0332](0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md) | The frame's shadow forced by a variable of the environment; its pixels read on Weston's screen | Accepted; superseded in part by 0337 |
-| [0333](0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md) | M6d.9a3a2c2 cut in two; grants hashed by BLAKE3, kept in KDL; *Refuse* first; the person's actions the host's | Accepted; amends 0321 |
+| [0333](0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md) | M6d.9a3a2c2 cut in two; grants hashed by BLAKE3, kept in KDL; *Refuse* first; the person's actions the host's | Accepted; superseded in part by 0343; amends 0321 |
 | [0334](0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md) | Windows' bar in uwui's layout: DWM's frame kept, Windows' caption, the point asked of the host; M6d.7e2c cut in two | Accepted; supersedes in part 0326 and 0328; superseded in part by 0339 |
 | [0335](0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md) | Budgets kept on the RX 6900 XT, checked on the measuring machine through ratios measured on the engine's own benchmarks | Accepted; supersedes in part 0114 |
 | [0336](0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md) | M6d.9a3a2c2b: the person's roots drawn apart, one consent for both hosts, in the look's colors | Accepted |
 | [0337](0337-yuna-in-westons-place.md) | Yuna in Weston's place: a compositor of the series, and the one that starts and resources are measured in | Accepted; supersedes in part 0189, 0193, 0195, 0321, 0326, 0328 and 0332 |
 | [0338](0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md) | M6d.7d cut in four; uwui's crates tested on a hosted Mac and compiled for macOS from Linux; the channel's sockets in the user's folder of caches | Accepted; supersedes in part 0016; superseded in part by 0342 and 0353 |
 | [0339](0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md) | Windows' buttons' codes on uwui's bar, their messages told as the window's input; Snap Layouts checked on the hosted machine | Accepted; supersedes in part 0318 and 0334 |
-| [0340](0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md) | The authors of an editor's steps, kept: the time a number, agents alone named in the panel, the log without values | Accepted |
+| [0340](0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md) | The authors of an editor's steps, kept: the time a number, agents alone named in the panel, the log without values | Accepted; superseded in part by 0343 |
 | [0341](0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md) | Windows' images' times from DXGI's statistics, borrowed from wgpu; frames just in time there asked for until measured on a graphics card | Accepted; supersedes in part 0309, 0317 and 0320 |
 | [0342](0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md) | M6d.7d2 cut in two; uwui's layer on AppKit, through objc2; a window's size drawn within its change; macOS 15 at least, CI on macOS 26 | Accepted; supersedes in part 0338 |
+| [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md) | M6d.9a3b cut in three; an agent looks or acts, the rest is the starting tool's; passes drawn from its token | Accepted; supersedes in part 0165, 0209, 0333 and 0340 |
 | [0344](0344-images-that-never-queue-up.md) | Images that never queue up: two at most for the GPU to finish, the wait in the loop | Accepted; supersedes in part 0187 |
 | [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md) | The engine's runtime beside uwui's stages, its design and a trial first | Accepted; supersedes 0287 and 0301; supersedes in part 0190 and 0220; superseded in part by 0354 |
 | [0346](0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md) | Three games lead: realistic in two views, stylised action, 2D; a minute of play for the others | Accepted; supersedes in part 0207 and 0219 |

@@ -171,8 +171,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Puts a key down, as the player would, until `release_key`: the game reads it \
-                       held from its next frame on."
+        description = "Puts a key down, as the player would, until `release_key`, or the server's \
+                       connection to the game ends: the game reads it held from its next frame on."
     )]
     async fn press_key(
         &self,

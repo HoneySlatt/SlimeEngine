@@ -371,14 +371,15 @@ fn an_agent_s_changes_to_the_world_are_logged_by_its_name_without_their_values()
         Duration::from_secs(60),
     )
     .expect("the run listens");
-    let connect = |agent: Named, client: Named| {
-        Client::connect(&launched.address, &launched.token, &agent, &client).expect("accepted")
+    let connect = |token: &Token, agent: Named, client: Named| {
+        Client::connect(&launched.address, token, &agent, &client).expect("accepted")
     };
     let agent = connect(
+        &launched.token,
         Named::new("an \"agent\"", "2.1"),
         Named::new("slime-mcp", "0.6.0"),
     );
-    let driver = connect(tester(), tester());
+    let driver = connect(&launched.token.for_the_person(), tester(), tester());
     let dim = |value: &str| Request::SetProperty {
         entity: "lantern".to_owned(),
         component: "Light".to_owned(),
@@ -444,6 +445,56 @@ fn an_agent_s_changes_to_the_world_are_logged_by_its_name_without_their_values()
         assert!(!said.iter().any(|line| line.contains(value)), "{value}");
     }
     assert_eq!(ask(&driver, Request::Stop), Reply::Done);
+    let status = launched.child.wait().expect("the run ends");
+    assert!(status.success(), "{status}");
+}
+
+/// A run that two agents drive goes on as one of them leaves, whatever both asked of game
+/// time. The second sends three requests one after the other, as an MCP client that makes its calls
+/// side by side: now and then the run takes the three in one frame.
+#[test]
+fn a_run_goes_on_as_an_agent_leaves() {
+    if std::env::var_os(CHILD_ENV).is_some() {
+        return child();
+    }
+    let mut launched = launch(
+        command("a_run_goes_on_as_an_agent_leaves").stderr(Stdio::inherit()),
+        Duration::from_secs(60),
+    )
+    .expect("the run listens");
+    let connect = |name: &str| {
+        let server = Named::new("slime-mcp", "0.6.0");
+        Client::connect(
+            &launched.address,
+            &launched.token,
+            &Named::new(name, "1"),
+            &server,
+        )
+    };
+    let one = connect("one").expect("accepted");
+    for attempt in 1..=50 {
+        one.request(&Request::Pause).expect("answered");
+        let waits = one.send(&Request::Step { steps: 36_000 }).expect("sent");
+        let two = connect("two").expect("accepted");
+        let asked = [
+            Request::Resume,
+            Request::Pause,
+            Request::Step { steps: 1_000 },
+        ];
+        let sent: Vec<Pending> = asked
+            .iter()
+            .map(|request| two.send(request).expect("sent"))
+            .collect();
+        thread::sleep(Duration::from_millis(10));
+        drop((sent, two));
+        thread::sleep(Duration::from_millis(10));
+        if let Err(error) = one.request(&Request::Resume) {
+            let status = launched.child.wait().expect("the run ends");
+            panic!("the run ended as the second agent left, try {attempt}: {status}; {error}");
+        }
+        drop(waits);
+    }
+    assert_eq!(ask(&one, Request::Stop), Reply::Done);
     let status = launched.child.wait().expect("the run ends");
     assert!(status.success(), "{status}");
 }
@@ -538,6 +589,8 @@ fn a_tool_s_edits_wait_while_the_simulation_says_so() {
     assert_eq!(x(&reader), 1.0);
     let w = || "KeyW".to_owned();
     assert_eq!(ask(&reader, Request::Press { key: w() }), Reply::Done);
+    // The gesture is under way once the press's frame ran.
+    next_frame(&reader);
     // Two edits, the second asked once the first waits.
     let edits: Vec<_> = ["2", "3"]
         .into_iter()
@@ -647,6 +700,8 @@ fn a_read_passes_a_waiting_edit_and_a_cancelled_edit_is_never_applied() {
         ),
         Reply::Done
     );
+    // The drag is under way once the press's frame ran.
+    next_frame(&client);
     let edit = client.send(&step("2")).expect("sent");
     thread::sleep(Duration::from_millis(100));
     // A read on the same connection, answered while the edit waits.
@@ -679,9 +734,9 @@ fn a_read_passes_a_waiting_edit_and_a_cancelled_edit_is_never_applied() {
         ),
         Reply::Done
     );
-    // Each answered at a frame's start: what waited would be applied by the second.
+    // What waited would be applied by the second frame's start.
     for _ in 0..2 {
-        ask(&client, Request::State);
+        next_frame(&client);
     }
     assert_eq!(x(&client), 1.0, "neither edit applied");
     assert_eq!(ask(&client, Request::Stop), Reply::Done);
@@ -882,6 +937,13 @@ fn frame(client: &Client) -> u64 {
         panic!("a state");
     };
     state.frame
+}
+
+/// Waits until the run that `client` drives is past the frame of its last answer: a frame takes the
+/// requests that come while its budget of time lasts, so that two asked in turn may share it.
+fn next_frame(client: &Client) {
+    let at = frame(client);
+    while frame(client) == at {}
 }
 
 /// A run whose frames run on demand tells each connection subscribed to `play/time` how game time
@@ -1111,6 +1173,8 @@ fn a_page_that_waits_holds_its_place_at_rest_until_the_step_after_it() {
             .expect("a number")
     };
     let first = asked();
+    // The frame of the first count asks the page after it; the second is of a frame of its own.
+    thread::sleep(Duration::from_millis(300));
     assert_eq!(asked(), first + 1, "one page asked a frame");
     let _ = std::fs::remove_file(&counts);
     // A step made in the update answers every wait in its frame, once the simulation ran: a

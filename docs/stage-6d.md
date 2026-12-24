@@ -179,8 +179,10 @@ in git.
   ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)),
   [M6d.9a3a2c2a](#m6d9a3a2c2a--attaching-to-the-engines-programs), then, on 2026-12-24,
   [M6d.9a3a2c2b](#m6d9a3a2c2b--uwuis-desktop-host-serves-agents) and
-  [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); next,
-  [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
+  [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then M6d.9a3b, cut in three on the same day
+  ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)): done,
+  [M6d.9a3b1](#m6d9a3b1--an-agent-looks-or-acts); next,
+  [M6d.9a3b2](#m6d9a3b2--the-persons-choice).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
   compiling within its budgets ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
 - The bench's branch, `m6d1b-bench`, waits for the owner's go to be deleted: uwui's measurements
@@ -4861,17 +4863,75 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
 
 ### M6d.9a3b — Rights, and previews before applying
 
-- **Goal.** Each agent's rights, and a change seen before it is applied.
-- **Crates.** `uwui-agent`, uwui's MCP library, `slime-channel`, `slime-editor`, `slime-mcp`.
-- **Delivers.** Rights for each agent, by family, checked by the program; a preview before
-  applying, the editor's steps first. An agent's command by name, which no declaration checks until
-  M6d.9b ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)),
-  asks the widest right. The tool that drives a program for the person told from an agent by the
-  token that let it in, which `uwui_channel::Incoming` says, where the log guesses it by its names
-  ([`debt.md`](debt.md)).
-- **Done when.** A request outside an agent's rights is refused, and one asked with a preview
-  changes nothing until applied; an agent without the widest right sends no command by name; CI is
-  green, closing M6d.9a.
+Each agent's rights, and a change seen before it is applied. Cut in three on 2026-12-24
+([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)), each part of use alone, in its session.
+
+### M6d.9a3b1 — An agent looks or acts
+
+- **Goal.** What each agent may ask, checked by the program.
+- **Crates.** `uwui-agent`, `uwui-channel`, `slime-channel`, `slime-app`, `slime-editor`, `slime-mcp`.
+- **Delivers.** Three levels, *look*, *act* and *everything*, which each request of each family asks
+  one of; the listener refusing one past its session's, at once when the person lowers it; the
+  widest kept to the tool that started the program, commands by name with it, until M6d.9b
+  ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md));
+  passes drawn from the token, one for the tool that drives a program for the person, which
+  `uwui_channel::Incoming` says, one for the agent that an editor lets into the game that it plays.
+  Nothing changes on screen: an agent that the person lets in acts.
+- **Done when.** A request outside an agent's level is refused; an agent without the widest level
+  sends no command by name; CI is green.
+- **Result.** Done on 2026-12-24 ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)):
+  - Each request of each family asks a level, and the listener refuses one past its session's as
+    the program would take it. An agent that the person lets look alone stops at once, in all its
+    sessions, for the rest of the run; `slime-app` lets go the edits, the steps and the keys that a
+    session lowered or gone still holds.
+  - The token draws passes: the editor's Play drives its game by the one for the person, which the
+    mark leaves out and the log keeps at `DEBUG`, and an agent enters that game at the level that it
+    has in the editor.
+  - Tested: each request of the engine's families at each level, each action of the interface's, an
+    agent lowered with requests queued or held, its return by the token, two agents' steps dropped
+    and kept. The card, by `slime-mcp`'s `attach` test in a headless Yuna: a command by its name, a
+    save and a minimize refused to an agent that the person let in.
+  - The closing review found no way past a level. It found a run ended by a panic as an agent left
+    with steps not run, an agent let in to look that the person could not let act, and nine
+    behaviours that no test held: all fixed (`.delegation/m6d9a3b1-closing-review/`). Three older
+    tests that failed now and then no longer do.
+  - Left for later ([`debt.md`](debt.md)): a pass into the played game outlives a lowering in the
+    editor, until M6d.9a3b2.
+  - CI's times are in
+    [`measurements.md`](measurements.md#m6d9a3b1-an-agent-looks-or-acts).
+
+### M6d.9a3b2 — The person's choice
+
+- **Goal.** The person chooses what an agent may do, and changes it at any time.
+- **Crates.** `uwui`, `uwui-agent`, `uwui-channel`, `slime-app`, `uwui-desktop`, `slime-mcp`.
+- **Delivers.** The prompt's row of two choices, *Look*, chosen beforehand, and *Act*, its three
+  buttons unchanged, *Refuse* still first in the order of Tab; in the mark, each agent's level and
+  a button that changes it at once, *Let it act* or *Only look*, and *asked to act* beside an agent
+  refused for its level, no dialog opening; the level kept with the grant by *Always*, the grants'
+  document at version 2, one of version 1 read; the tool told its level as it attaches.
+  Lowering an agent in an editor lowers it in the game that the editor plays, and a pass into that
+  game holds for the names of the agent that asked for it alone ([`debt.md`](debt.md)).
+- **To settle at its start.** What a grant of version 1 allows; a level that a later version wrote,
+  read as *Look*; an agent that the person detached and that comes back by the program's token; the
+  pause or the speed that an agent set, which stays as it is lowered.
+- **Collides with.** M6d.7d2: `crates/uwui-desktop/tests/macos.rs` clicks the prompt's *Allow this
+  time* by its place in the tree.
+- **Done when.** An agent let in to look changes nothing until the person lets it act from the mark,
+  in a headless Yuna; a grant given with a level gives it back in the next run; CI is green.
+
+### M6d.9a3b3 — Previews in the editor
+
+- **Goal.** A change that an agent proposes, seen before it is applied.
+- **Crates.** `slime-channel`, `slime-editor`, `slime-mcp`.
+- **Delivers.** A step proposed by an agent, of the level *look* too: checked as a step is, shown in
+  the scene, applied or refused by the person, and nothing of the level, the history, the journal
+  nor the played game changed until then; the agent told what became of it; the step applied signed
+  by the agent.
+- **To settle at its start**, with the owner: where proposals are listed, and what applies one that
+  the level has changed under. The preview is a state of its own in `Editor`, never the open
+  gesture's, and is taken away before the person edits, saves, undoes or plays; proposals are
+  bounded, and gone with their session or their level.
+- **Done when.** A step proposed changes nothing until applied; CI is green, closing M6d.9a.
 
 ### M6d.9b — Actions declared once
 

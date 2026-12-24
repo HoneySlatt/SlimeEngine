@@ -1,6 +1,8 @@
 # 0340. The authors of an editor's steps, kept: the time a number, agents alone named in the panel, the log without values
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)
+  (how the log tells the tool that drives for the person)
 - Date: 2026-12-24
 
 ## Context

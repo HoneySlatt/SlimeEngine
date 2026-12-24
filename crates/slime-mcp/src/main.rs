@@ -910,7 +910,9 @@ impl Server {
                        may drive it, and the call waits for the answer, ten minutes at most; a \
                        grant that the person gave this agent before (*Always allow this agent*) \
                        lets it in at once. Once attached, the game's tools drive it as one that \
-                       `start_game` started; `stop_game` detaches, leaving it running. The server \
+                       `start_game` started, but the program does for this agent only what a person could \
+                       do in its window: it refuses commands by name, `save_game`, `load_game` and \
+                       `minimize_game`. `stop_game` detaches, leaving it running. The server \
                        never attaches again by itself: once the connection is lost, attach again. \
                        One program at a time."
     )]
@@ -991,7 +993,9 @@ impl Server {
                        the game's tools, those of the world and of the interface with them, at \
                        the game that it plays, `played: true`, or back at the editor, \
                        `played: false`; the last call wins. The editor's tools always reach the \
-                       editor, and `stop_game` stops the editor, `play.stop` the game. A step that \
+                       editor, and `stop_game` stops the editor, `play.stop` the game. Pointed elsewhere, \
+                       the keys that the agent holds in the game come up, and its steps not run yet \
+                       are dropped. A step that \
                        the editor makes reaches the game a moment after the editor answers. The \
                        server connects to the game with what the editor gives of it."
     )]

@@ -24,7 +24,9 @@ M6d.9a2c4a: the interface's wait, `interface` 4
 ([ADR-0314](../../docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
 M6d.9a3a2c1: the person's consent, asked or granted, and the author of what a session does
 ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-Attaching to a program already running, rights and previews come with M6d.9a's later parts
+M6d.9a3b1: the level of a session, and the one that each request asks
+([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+The person's choice of a level, and previews before applying, come with M6d.9a's last parts
 ([`stage-6d.md`](../../docs/stage-6d.md#m6d9a--one-core-for-agents-and-its-mcp-server)).
 
 ## Role
@@ -66,6 +68,12 @@ Attaching to a program already running, rights and previews come with M6d.9a's l
   of a session, and `Attached` an agent that the mark names: data that the interface which shows
   them and the carrier share, neither knowing the other
   ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
+- **Levels.** A session has a `Level`, *look*, *act* or *everything*, each holding those before it,
+  and each request of a family asks one, which its host's type says, as `interface::Request::asks`
+  does for uwui's own. The carrier refuses a request past its session's level, `NOT_ALLOWED`; the
+  session itself, which reads no request's meaning, does not. The person's `Decision` lets an agent
+  look alone or act again, and the door keeps for the run the agents and clients that only look
+  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
 - `ToolSession` numbers the requests, refuses to send one of a family not served, and matches each
   answer to the request that waits for it.
 - A request is *in flight* from when the tool sends it until its answer comes: several may be, the

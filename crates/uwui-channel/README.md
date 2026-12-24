@@ -10,7 +10,7 @@ Its name is provisional: the names of uwui's crates are settled at M6d.10a
 
 ## Status
 
-M6d.9a3a2c2b: the transport, on Unix sockets and Windows' named pipes, generic over the families
+M6d.9a3b1: the transport, on Unix sockets and Windows' named pipes, generic over the families
 that a host serves (`Families`); the person's consent: a door that asks, one hello at a time, the
 person's grants kept hashed, the agents attached for the mark, a tool that attaches with a grant
 or none. `slime-app` serves the engine's families through it, and `uwui-desktop`, with its feature
@@ -47,7 +47,18 @@ elsewhere, a program does not listen and a tool connects to none.
   the program's environment alone (`TOKEN_ENV_VAR`), never on its command line nor in a file; the
   program says where it listens on its standard output (`ANNOUNCEMENT`), and welcomes a hello
   that gives the token. `launch` removes `AGENTS_ENV_VAR` from the program's environment, so that
-  it listens to its tool alone.
+  it listens to its tool alone. The token draws *passes*, each a hash of its purpose keyed by the
+  token, from which neither the token nor another pass is found: `Token::for_the_person`, for a tool
+  that drives the program in the person's stead, and `Token::for_agent`, which lets an agent in at a
+  level.
+- **The levels.** Each session has a level, *look*, *act* or *everything* (`uwui_agent::Level`): the
+  token gives the widest, a pass its own, the person's yes and a grant *act*. `Families::asks` says
+  the level that each request asks, and the listener refuses one past its session's as the program
+  would take it, so that one queued before the level fell is refused too. The person lets an agent
+  look alone, with every session of that agent and client for the rest of the run, whatever lets
+  them in, or lets one session act again. A host looks at what it holds again, by
+  `Listener::level`
+  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
 - **The person's consent.** A host listens without a token where the person turned it on
   (`AGENTS_ENV_VAR`, `UWUI_AGENTS=listen`, or a command of the program), its door asking
   (`uwui_agent::Door::asking`). A hello without the token or a grant waits, and keeps its place
@@ -60,11 +71,11 @@ elsewhere, a program does not listen and a tool connects to none.
   with the executable that the system named (`Grants`): a later hello that gives it, from that
   executable, is welcomed without a question. The tool keeps the grant whole (`Keys`). Both are KDL documents,
   `version 1`, written whole, of mode 0600 on Unix; the host says where they lie.
-- **The mark.** `Listener::attached` gives the agents attached that the mark names, all but the
-  tool that started the program driving it for the person, its agent and client of one name. While
-  the program shows no mark (`Listener::set_marked`), a grant lets no agent in: its hello waits for
-  the person. The person detaches an agent, or detaches it and forgets its grant. Every attach,
-  answer and detach is logged.
+- **The mark.** `Listener::attached` gives the agents attached that the mark names, all but the tool
+  that drives the program for the person, let in by the pass for it. While the program shows no mark
+  (`Listener::set_marked`), a grant lets no agent in: its hello waits for the person. The person
+  detaches an agent, or detaches it and forgets its grant. Every attach, answer and detach is
+  logged.
 - **The person's decisions.** The host shows the prompt and the mark, and gives the listener what
   the person decided there, as data of the core's (`Listener::decide`, `uwui_agent::Decision`): this
   crate knows no interface, and uwui's interface no carrier
@@ -102,6 +113,9 @@ elsewhere, a program does not listen and a tool connects to none.
   (`Listener::round`) and answers them (`Incoming::answer`) without waiting on a connection, nor on
   a lock that a connection's thread holds while it does. A client has a thread that reads the
   answers and events, and is used from any thread.
+- **The end.** A listener dropped waits for the answers left to be written, for a bounded time
+  that every connection shares: a tool that asks a program to stop reads its answer, and one that
+  reads nothing hardly holds up the end (`Listener::open`'s rustdoc).
 - **Finding programs.** `find` lists the programs of the user's that listen, removing on Linux and
   macOS the sockets left behind.
 
@@ -113,7 +127,8 @@ elsewhere, a program does not listen and a tool connects to none.
   `Listener::next` take the requests, `Incoming::answer` answers one, `Listener::publish` leaves
   an event for those subscribed; `Incoming::session` numbers the session that a request came on,
   from 1, which names its agent (`uwui::action::Origin::Agent`), and `Incoming::agent` gives the
-  agent itself, the author of what the request changes.
+  agent itself, the author of what the request changes; `Incoming::level` its level, and
+  `Incoming::for_the_person` whether the person's own tool asks.
 - `Listener::asked`, `Listener::attached`, `Listener::decide`, `Listener::set_asks`,
   `Listener::set_marked`: the person's consent.
 - `in_rounds`, `within`, `busy`: a host's rounds of requests within its budget of time, a page's
@@ -132,7 +147,7 @@ The rustdoc holds the contracts: each item's behaviour, the limits, the errors.
 
 - `uwui-agent`: the session that the channel carries.
 - `uwui-kdl`: the grants' documents, KDL as every document of uwui's.
-- `blake3`: the hash of each grant that a program keeps.
+- `blake3`: the hash of each grant that a program keeps, and the token's passes.
 - `getrandom`: the token's random bits, and the number that binds a list's cursors to its
   program, which the standard library does not give.
 - `rustix`, on Linux: the peer's user and process, and the program's own user, which the standard

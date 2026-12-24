@@ -140,8 +140,8 @@ pub struct Hello {
     pub agent: Named,
     /// The program that carries the agent's requests, an MCP server.
     pub client: Named,
-    /// What the carrier asks of each connection: the token of the tool that started the program,
-    /// or the grant that the person gave the agent ([`Welcome::grant`]); empty for neither, which
+    /// What the carrier asks of each connection: the token of the tool that started the program or
+    /// a pass drawn from it, or the grant that the person gave the agent ([`Welcome::grant`]); empty for neither, which
     /// asks the person where the program asks ([`Door`]).
     pub secret: String,
     /// The families that the tool speaks, each at its version.

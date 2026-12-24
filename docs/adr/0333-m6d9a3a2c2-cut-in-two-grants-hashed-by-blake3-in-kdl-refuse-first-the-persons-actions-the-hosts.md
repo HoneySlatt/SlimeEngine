@@ -1,7 +1,9 @@
 # 0333. M6d.9a3a2c2 cut in two; grants hashed by BLAKE3, kept in KDL; *Refuse* first; the person's actions the host's
 
 - Status: Accepted; amends [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)
-  (M6d.9a3a2c2 in two parts; the prompt's order; how a grant is hashed and kept)
+  (M6d.9a3a2c2 in two parts; the prompt's order; how a grant is hashed and kept); superseded in
+  part by [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)
+  (whom the mark leaves out)
 - Date: 2026-12-14
 
 ## Context

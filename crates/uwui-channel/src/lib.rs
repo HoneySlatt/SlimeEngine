@@ -16,7 +16,7 @@ pub use client::{Canceller, Client, Launched, Notice, Outcome, Pending, launch, 
 pub use error::ChannelError;
 pub use families::{Families, Interface, NoEvent};
 pub use grants::{GRANTS_VERSION, Granted, Grants, Keys, MAX_GRANTS};
-pub use listener::{Incoming, Listener, MAX_WAITS};
+pub use listener::{Incoming, Listener, MAX_WAITS, not_allowed};
 pub use rounds::{busy, in_rounds, within};
 pub use token::Token;
 pub use wire::why;

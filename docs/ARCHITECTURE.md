@@ -241,7 +241,7 @@ uwui-agent ──▶ serde, serde_json (the messages, JSON-RPC, the interface's 
                uwui's text and layout
 
 uwui-channel ──▶ uwui-agent (the session that it carries), uwui-kdl (the grants' documents),
-                 getrandom (the token), blake3 (the grants' hashes), rustix (Linux: the peer's
+                 getrandom (the token), blake3 (the grants' hashes, the token's passes), rustix (Linux: the peer's
                  user and process), libc (macOS: the same, a process's executable, the
                  user's folder), windows-sys (Windows: named pipes, their peer), and no other
                  crate of uwui's nor of the engine's
@@ -1813,7 +1813,8 @@ Session::handle, at the end of each request answered, once the game runs
         Simulation::apply_for, each in its order; the first refused fails the request
         → Event::Refused → a notification and the editor's log
 the MCP server's drive_played_game(true)
-├── Edit::Played → the editor: the game's address and token, once it runs
+├── Edit::Played → the editor: the game's address and a pass drawn from its token, of the level
+│   that the agent has in the editor, once it runs
 └── a Client of the game's own: the game's tools reach the game, the editor's the editor;
     drive_played_game(false), or the game gone, points them back at the editor
 ```
@@ -2437,6 +2438,10 @@ Client::send(request), from any thread, ───────▶ the connection'
   Pending::cancel cancels)                       marks it; at the start of the next frame,
                                                  DevChannel::answer(host, simulation,
                                                  presentation):
+                                                 ├── what the sessions lowered or gone still do,
+                                                 │   let go: their edits that wait refused, their
+                                                 │   keys up, their steps not run dropped
+                                                 │   (ADR-0343)
                                                  ├── the steps asked for that have all run: Done
                                                  ├── what waits and changed nothing yet, and its
                                                  │   tool cancelled: CANCELLED, never done; of a
@@ -2451,8 +2456,9 @@ Client::send(request), from any thread, ───────▶ the connection'
                                                  ├── each request queued, one of each connection
                                                  │   in turn, in rounds within a budget of time,
                                                  │   none of a connection whose writer is behind,
-                                                 │   the rest left for the next frame; answered
-                                                 │   with the host's
+                                                 │   the rest left for the next frame; one past
+                                                 │   its session's level refused by the listener,
+                                                 │   NOT_ALLOWED; answered with the host's
                                                  │   world, clocks and input, a save or a load, a
                                                  │   value set and an editor's request by the
                                                  │   simulation (Simulation::apply_for, edit),
@@ -2525,7 +2531,8 @@ Client::attach(address, grant or none) ────────▶ judged by the
                                                  meanwhile an agent's keys and captures are
                                                  refused, and its acts on the prompt's window,
                                                  on every window under uwui's desktop host
-welcome, with a grant for Always ◀────────────── the grant's hash kept with the executable;
+welcome, with a grant for Always ◀────────────── at the level Act (ADR-0343);
+                                                 the grant's hash kept with the executable;
 Keys::keep(program, agent, grant)                the Mark names Listener::attached; Detach and
                                                  Forget are decisions too
 a capture ◀───────────────────────────────────── the image of Ui::frame, read before the host draws

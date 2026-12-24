@@ -8,7 +8,7 @@ use uwui_agent::{AgentError, Value};
 pub use uwui_channel::{
     AGENTS_ENV_VAR, AGENTS_LISTEN, ANNOUNCEMENT, Address, Canceller, ChannelError, Families, Found,
     Grants, Keys, Launched, MAX_WAITS, Outcome, TOKEN_ENV_VAR, Token, busy, find, in_rounds,
-    launch, launch_unless, why, within,
+    launch, launch_unless, not_allowed, why, within,
 };
 
 pub use message::{
@@ -25,7 +25,7 @@ pub use uwui_agent::json_size;
 /// A long list read by pages: what bounds a page, its cursor, texts cut to fit
 /// ([`Incoming::page`]).
 pub use uwui_agent::page;
-pub use uwui_agent::{Agent, Attached, Author, Decision, Door, Named};
+pub use uwui_agent::{Agent, Attached, Author, Decision, Door, Level, Named};
 /// A family that a tool spoke and the game does not serve, with the game's reason and the version
 /// that it serves, if any ([`Client::refused`]), and the family and version that it names.
 pub use uwui_agent::{Family, Refusal};
@@ -54,6 +54,10 @@ impl Families for Engine {
 
     fn read_request(family: &str, method: &str, params: Value) -> Result<Request, Fault> {
         Request::read(family, method, params)
+    }
+
+    fn asks(request: &Request) -> Level {
+        request.asks()
     }
 
     fn write_request(request: &Request) -> Result<(String, Value), ChannelError> {
