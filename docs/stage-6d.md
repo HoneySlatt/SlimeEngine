@@ -3660,6 +3660,25 @@ checked on GitHub's hosted machines, the owner's choice of 2026-12-24. It follow
   - Left for later ([`debt.md`](debt.md)): a finger held on the button of maximizing, and the checks
     by hand.
 
+### F1 — Images that never queue up
+
+Not a milestone of uwui's: a fault of the engine that H1 found
+([issue 38](https://github.com/HoneySlatt/SlimeEngine/issues/38)), the owner's choice of 2026-12-24
+to mend it in a milestone of its own, once M6d.9a3a2d is done, which works in the same crates, and
+before what is left of H1.
+
+- **Goal.** On a GPU slower than the frames asked of it, the screen follows the person: fewer frames
+  a second, never images that wait behind others.
+- **Crates.** `slime-gfx`, `slime-app`; `uwui-desktop`, whose surface asks for the same bound, to
+  check.
+- **Delivers.** The cause, found first: how many submissions wait at each present, on Direct3D 12
+  and on Vulkan, with Mailbox and with Fifo; then a bound on them that holds, the wait placed where
+  it delays neither the system's events nor a stop.
+- **Done when.** A test that fails before the fix, on CI's runner: under a load heavier than the GPU
+  bears, an input shows within a bounded number of images, a minimized window rests within as many,
+  and a game that Play stops ends by itself; a fast GPU loses no frame; CI is green.
+- **Open.** The bound and where the wait lies, for an ADR at its start.
+
 ### H1 — Windows' checks by hand, made on hosted machines
 
 Not a milestone of uwui's: the owner's choice of 2026-12-24, so that what a hosted machine can
@@ -3689,9 +3708,8 @@ check no longer waits for the owner nor for a virtual machine.
   tabs moved, panels floated and closed, layouts kept and migrated; the clipboard with another
   program; Microsoft's input method; Play's toolbar following the dev overlay, a frame stepped;
   attaching; `wait_for_elements`; the focus left mid-drag; a lost surface; a covered game; the
-  cards' own lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, but what the owner keeps. Best
-  after [issue 38](https://github.com/HoneySlatt/SlimeEngine/issues/38), which makes each step wait
-  5 to 39 s; what must hold from then on becomes a test in CI.
+  cards' own lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, but what the owner keeps. After
+  [F1](#f1--images-that-never-queue-up), without which each step waits 5 to 39 s; what must hold from then on becomes a test in CI.
 - **The owner's.** What [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner) lists for a Windows PC.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility
