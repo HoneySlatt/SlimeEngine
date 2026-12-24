@@ -5948,3 +5948,58 @@ CI's runs 51588851218 and 51588851253, the series'.
 `compositors (yuna)` passed the limit of 20 minutes. Its series took 1,165 s, against 714 s on
 `main` the same day (run 51581176943): the same builds took about 1.5 times as long on that runner,
 and the zone, which no cache held, was cooked again, in 163 s. No other job passed it.
+
+## F1, images that never queue up
+
+What issue 38 was, then what [ADR-0344](adr/0344-images-that-never-queue-up.md) made of it. A
+hosted machine's times say how far the images were behind, not how fast the engine is.
+
+### The images that waited, on WARP
+
+GitHub's hosted `windows-2025`, Direct3D 12 on WARP, on 2026-12-24, before F1 (`bd2f3c1a`, with a
+count of the images presented that the GPU had not finished): each example ran for some seconds,
+was minimized for a quarter of a minute, the GPU drawing on what waited, then was closed.
+
+| Example | Present mode | An image took, median | Waits of 1 s in wgpu | Images unfinished, at most | Closed after |
+|---|---|---|---|---|---|
+| `widgets`, small window | Mailbox | 0.47 s | 0 | 2 | 1.1 s |
+| `widgets`, small window | Fifo | 0.65 s | 0 | 2 | 1.5 s |
+| `widgets`, 1920 × 1080 | Mailbox | 1.27 s | 13 | 15 | 19.1 s |
+| `widgets`, 1920 × 1080 | Fifo | 1.28 s | 13 | 15 | 18.8 s |
+| `interface`, small window | Mailbox | 1.12 s | 14 | 16 | 17.6 s |
+| `interface`, small window | Fifo | 1.28 s | 13 | 15 | 19.0 s |
+| `interface`, 1920 × 1080 | Mailbox | 3.48 s | 6 | 8 | 26.4 s |
+| `interface`, 1920 × 1080 | Fifo | 2.32 s | 8 | 10 | 7.7 s |
+
+The same day, on Linux, Lavapipe had finished each image as its present returned.
+
+### `gpu_behind`, before and after
+
+The test's three scenarios on the same kind of machine, two runs each; "before" is the test on the
+engine of `main`.
+
+| Scenario | Limit | Before | After |
+|---|---|---|---|
+| `input`, images of 1.43 to 1.50 s | 4 images' time | 9.3 and 9.0 s | 3.0 and 3.2 s |
+| `minimized`, images of 1.42 to 1.61 s | 4 images' time | 13.6 and 13.4 s | 3.1 and 2.9 s |
+| `stopped`, images of 3.76 to 3.90 s | 2.5 s | 43.0 and 42.0 s | 1.1 and 1.0 s |
+
+The pointer's moves were heard within 11 ms at most after F1, the window resized meanwhile. The
+three scenarios take 48 s.
+
+*Hunna Wood* there, one image of its zone taking 14 s, closed 25 s after it was asked, and within
+1.1 s since; stopped by the editor's Play, it was ended by force after 12 s, and ends by itself in
+3 s since, its run saved.
+
+### A fast GPU
+
+An RX 9070 XT and a Ryzen 7 7800X3D, not calibrated yet
+([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)),
+a window in a headless Yuna, Vulkan, a release build, on 2026-12-24, **disturbed**: other sessions
+built on the machine, its load average between 24 and 34. No reference: the two columns compare
+with each other alone, their runs taken in turn.
+
+| Each image on the GPU | Asked | Without the bound | With it |
+|---|---|---|---|
+| 4 ms | as many as it can | 225 to 244 frames a second | 223 to 243 |
+| 2 ms | 240 frames a second | 240.3 | 239.9 to 240.1 |
