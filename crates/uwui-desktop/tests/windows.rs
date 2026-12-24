@@ -2256,15 +2256,11 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
     // The pen's tap on the button of closing asks the application, which ends.
     let close = buttons_laid_out(window, &from_right).expect("the bar's buttons, restored")[2];
     pen.tap(close).expect("the pen was not injected");
-    assert_eq!(
-        example.ended(),
-        (
-            true,
-            ["closing asked", "stopped", "dropped"]
-                .map(str::to_owned)
-                .to_vec()
-        ),
-        "the pen's tap at {close:?} did not ask the example to close"
+    // The example says its window's sizes before it.
+    let (well, said) = example.ended();
+    assert!(
+        well && said.ends_with(&["closing asked", "stopped", "dropped"].map(str::to_owned)),
+        "the pen's tap at {close:?} did not ask the example to close: {said:?}, well {well}"
     );
 }
 
