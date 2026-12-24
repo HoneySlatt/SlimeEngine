@@ -11,19 +11,19 @@
 //! - `user`, the program's own user, `executable`, the path of a process's executable, and
 //!   `find`, the programs of the user's that listen.
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-pub(crate) use linux::{Place, Socket, Stream, User, executable, find, user};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod unix;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) use unix::{Place, Socket, Stream, User, executable, find, user};
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub(crate) use windows::{Place, Socket, Stream, User, executable, find, user};
 
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod unsupported;
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub(crate) use unsupported::{Place, Socket, Stream, User, executable, find, user};
 
 /// The other end of a connection, as the system names it: its user, and its process.
@@ -41,7 +41,8 @@ pub(crate) struct Listening {
 }
 
 /// The most bytes of a program's name in its socket's or its pipe's name, fewer where a Unix
-/// socket's path, at most 107 bytes on Linux, leaves less room after the user's runtime folder.
+/// socket's path leaves less room after the user's folder: at most 107 bytes on Linux, 103 on
+/// macOS.
 const MOST_NAME: usize = 40;
 
 /// How many listeners a process may open at once, each at a name of its own.

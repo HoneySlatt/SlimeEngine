@@ -29,6 +29,12 @@ uwui-kdl.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { workspace = true, features = ["net", "process"] }
 
+# The peer's user and process, the program's own user, the path of a process's executable and the
+# folder that the system keeps for the user's caches, which neither the standard library nor rustix
+# gives (ADR-0338).
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
+
 # Named pipes, their access list and their peer's process (ADR-0321).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [

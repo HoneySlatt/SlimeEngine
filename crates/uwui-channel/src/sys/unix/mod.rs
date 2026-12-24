@@ -1,5 +1,10 @@
-//! The channel on Linux: a Unix socket for each program, in a folder of the user's own under the
-//! user's runtime folder, told left behind by a lock that the system lets go as its program ends.
+//! The channel on Linux and macOS: a Unix socket for each program, in a folder of the user's own,
+//! told left behind by a lock that the system lets go as its program ends.
+//!
+//! What differs between the two is in `platform`, `linux` or `macos`, which gives the same items:
+//! `MOST_PATH`, a socket's longest path; `place`, the folder of the user's that holds the
+//! channel's; `own_user`; `peer`, whom the system names at the other end of a socket;
+//! `executable`; and `set_read_timeout`.
 
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, Read, Write};
@@ -10,11 +15,18 @@ use std::time::Duration;
 
 use super::{Listening, MOST_LISTENERS, Peer, read_stem, stem};
 
-/// The folder of the channel's sockets, in the user's runtime folder.
-const FOLDER: &str = "uwui-agents";
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod platform;
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod platform;
 
-/// The most bytes of a Unix socket's path on Linux: `sun_path`'s 108, its last a zero.
-const MOST_PATH: usize = 107;
+use platform::MOST_PATH;
+pub(crate) use platform::executable;
+
+/// The folder of the channel's sockets, in the user's folder that `platform::place` gives.
+const FOLDER: &str = "uwui-agents";
 
 /// A user, by the number that the system gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,36 +44,19 @@ impl User {
 /// system gives as a socket's peer.
 #[expect(clippy::unnecessary_wraps, reason = "Windows' may fail")]
 pub(crate) fn user() -> io::Result<User> {
-    Ok(User(rustix::process::geteuid().as_raw()))
+    Ok(User(platform::own_user()))
 }
 
-/// The path of the executable that runs as the process `process`, as the system names it
-/// (`/proc/<process>/exe`); none where the system does not, as for a process that ended.
-pub(crate) fn executable(process: u32) -> Option<String> {
-    let path = std::fs::read_link(format!("/proc/{process}/exe")).ok()?;
-    Some(path.to_string_lossy().into_owned())
-}
-
-/// The folder of the channel's sockets, `$XDG_RUNTIME_DIR/uwui-agents`, made if it is not, and
+/// The folder of the channel's sockets, `uwui-agents` in the user's folder, made if it is not, and
 /// checked to be a folder of the user's alone, mode 0700: one that is not is never used, so that
 /// no other user can place a socket where a tool looks, nor reach one placed there.
 fn folder() -> io::Result<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|runtime| runtime.is_absolute())
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "XDG_RUNTIME_DIR names no folder: the channel's sockets are in the user's runtime \
-                 folder alone",
-            )
-        })?;
-    folder_in(&runtime)
+    folder_in(&platform::place()?)
 }
 
-/// The folder of the channel's sockets in the runtime folder `runtime`, as [`folder`] says.
-fn folder_in(runtime: &Path) -> io::Result<PathBuf> {
-    let folder = runtime.join(FOLDER);
+/// The folder of the channel's sockets in the user's folder `place`, as [`folder`] says.
+fn folder_in(place: &Path) -> io::Result<PathBuf> {
+    let folder = place.join(FOLDER);
     match DirBuilder::new().mode(0o700).create(&folder) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -109,15 +104,15 @@ impl Stream {
     }
 
     pub(crate) fn set_read_timeout(&mut self, timeout: Option<Duration>) -> io::Result<()> {
-        self.0.set_read_timeout(timeout)
+        platform::set_read_timeout(&self.0, timeout)
     }
 
-    /// The peer's user and process, as the system gave them as it connected (`SO_PEERCRED`).
+    /// The peer's user and process, as the system names them.
     pub(crate) fn peer(&self) -> io::Result<Peer> {
-        let credentials = rustix::net::sockopt::socket_peercred(&self.0)?;
+        let (user, process) = platform::peer(&self.0)?;
         Ok(Peer {
-            user: User(credentials.uid.as_raw()),
-            process: credentials.pid.as_raw_pid().cast_unsigned(),
+            user: User(user),
+            process,
         })
     }
 }
@@ -408,9 +403,10 @@ mod tests {
     #[test]
     fn a_name_is_cut_to_the_room_that_a_long_runtime_folder_leaves() {
         let runtime = Runtime::new("long");
+        // A dozen bytes left for a name, once the channel's folder is in it.
         let long = runtime
             .0
-            .join("a".repeat(78 - runtime.0.as_os_str().len() - 1));
+            .join("a".repeat(MOST_PATH - 29 - runtime.0.as_os_str().len() - 1));
         DirBuilder::new()
             .mode(0o700)
             .create(&long)
