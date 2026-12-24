@@ -1,8 +1,9 @@
 # 0346. Three games lead: realistic in two views, stylised action, 2D; a minute of play for the others
 
 - Status: Accepted; supersedes in part [0207](0207-what-slimeengine-is-to-become.md) (the profiles
-  that lead, and when the first game is sold) and
-  [0219](0219-test-games-in-place-of-hunna-wood.md) (the test games, and the first game sold)
+  that lead, and a demo before the first game sold) and
+  [0219](0219-test-games-in-place-of-hunna-wood.md) (the test games, and a demo of
+  the 2D one before it is sold)
 - Date: 2026-12-24
 
 ## Context
