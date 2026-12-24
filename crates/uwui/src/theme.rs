@@ -45,7 +45,7 @@
 //! code that `uwui-macros`'s derives generate, which the cascade applies in order
 //! (`docs/adr/0229-styles-typed-as-declarations.md`). A rule that names a kind
 //! sets only what that kind reads of a style: its layout, its paint and its transition, which every
-//! kind reads but for a layer's backdrop, which a container alone reads, as a layer's root; and the
+//! kind reads but for a backdrop, which a container alone reads, as a layer's root or a person's; and the
 //! parts of a style that it draws, a check box its control's colors and its tick, a label its text.
 //! A rule that sets more is refused.
 //!
@@ -59,7 +59,10 @@
 //! [`CANVAS_TEXT`] for text and the marks beside it, [`GRAY_TEXT`] for a placeholder and a
 //! shortcut, [`BUTTON_FACE`] for what a control is drawn on, [`ACCENT`] for what it is filled with,
 //! [`HIGHLIGHT`] for a field's selection, [`HIGHLIGHT_TEXT`] for a tick over the accent, [`FOCUS`]
-//! for a ring that a component draws itself. Each kind's defaults take them, under every rule.
+//! for a ring that a component draws itself. Each kind's defaults take them, under every rule. With
+//! the feature `agents`, it declares six more, the colors of the prompt and the mark of
+//! `crate::agents::consent`, `agents_panel` the first, which a theme that lacks them leaves to
+//! their fallbacks.
 //!
 //! A color may be computed by a function, in OKLCH, where equal steps look equal
 //! (`docs/adr/0149-the-looks-foundations.md`): `mix($a, $b, 20%)`, the color a fifth of the way
@@ -360,6 +363,19 @@ pub(crate) const ROLES: Tokens = Tokens::new(&[
     &FOCUS,
 ]);
 
+/// The tokens that the core declares to every interface: its roles, and with the feature `agents`
+/// the colors of the prompt and the mark, which a look gives with the roles.
+pub(crate) fn core_tokens() -> Vec<Erased> {
+    #[cfg_attr(
+        not(feature = "agents"),
+        expect(unused_mut, reason = "the roles alone")
+    )]
+    let mut tokens: Vec<Erased> = ROLES.each().collect();
+    #[cfg(feature = "agents")]
+    tokens.extend(crate::agents::consent::AGENTS_TOKENS.each());
+    tokens
+}
+
 /// How opaque a field's selection is drawn over its text: a share of [`HIGHLIGHT`]'s alpha, so
 /// that the text, drawn in its own color, still shows through it.
 pub(crate) const SELECTION_OPACITY: f32 = 0.4;
@@ -463,7 +479,7 @@ pub(crate) fn base(kind: KindName, tokens: &TokenValues) -> Style {
 }
 
 /// The fields of a style that an element of `kind` reads, beyond its layout, its paint and its
-/// transition, which every kind reads, and a layer's backdrop, which a layer's root reads, always a
+/// transition, which every kind reads, and a backdrop, which a layer's root and a person's read, always a
 /// container: `text` for its text's style and color, then each of the selection's, the control's
 /// and the icons' that it draws, in some of its states. A rule that names the kind and sets another
 /// is refused. Each color among them holds the role that the kind's defaults give it ([`base`]),

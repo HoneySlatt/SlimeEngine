@@ -8,14 +8,14 @@ use std::time::{Duration, Instant};
 use slime_editor::{Hierarchy, InterfaceFrame, Offscreen};
 use slime_gfx::Gpu;
 use slime_world::{Name, World};
-use uwui::agents::consent::{Attached, Mark};
+use uwui::agents::consent::Mark;
 use uwui::agents::{Condition, Presence, Waited, Waits};
 use uwui::host::{Person, TargetId, TargetSize};
 use uwui::look::{self, Colors, Density};
 use uwui::style::{Dimension, FlexDirection};
 use uwui::text::Fonts;
 use uwui::tree::{Role, RootSettings, Ui};
-use uwui_agent::{Agent, Named};
+use uwui_agent::{Agent, Attached, Named};
 
 use crate::allocations::counted;
 use crate::measure::{Context, Row, timed};

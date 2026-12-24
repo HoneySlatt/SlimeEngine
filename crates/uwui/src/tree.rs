@@ -1431,6 +1431,7 @@ impl Ui {
     /// An interface without roots, whose texts are laid out with `fonts`, and kept within
     /// [`TEXT_CACHE_BUDGET`].
     pub fn new(fonts: Fonts) -> Self {
+        let declared = theme::core_tokens();
         let mut ui = Self {
             slots: Vec::new(),
             free: Vec::new(),
@@ -1445,8 +1446,8 @@ impl Ui {
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
             rules: Vec::new(),
-            declared: theme::ROLES.each().collect(),
-            tokens: TokenValues::fallbacks(&theme::ROLES.each().collect::<Vec<_>>()),
+            tokens: TokenValues::fallbacks(&declared),
+            declared,
             spare_tokens: TokenValues::default(),
             bases: Vec::new(),
             base_of: [0; KindName::ALL.len()],

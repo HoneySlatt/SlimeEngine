@@ -1,6 +1,6 @@
 //! The families that a host serves, read into its own types.
 
-use uwui_agent::{AgentError, Family, Fault, Value};
+use uwui_agent::{AgentError, Family, Fault, Value, interface};
 
 use crate::error::ChannelError;
 
@@ -91,6 +91,73 @@ pub trait Families: 'static {
                 events.iter().map(move |name| format!("{family}/{name}"))
             })
             .collect()
+    }
+}
+
+/// The interface's family alone, `uwui_agent::interface`: what a program on uwui alone serves, and
+/// what a tool that drives only interfaces speaks. A reply is the family's, or the fault that
+/// refuses the request; the family declares no event.
+#[derive(Debug)]
+#[allow(clippy::exhaustive_structs, reason = "a name, which nothing makes")]
+pub struct Interface;
+
+/// The events of [`Interface`]: none.
+#[derive(Debug)]
+#[allow(clippy::exhaustive_enums, reason = "the family declares no event")]
+pub enum NoEvent {}
+
+impl Families for Interface {
+    type Request = interface::Request;
+    type Reply = Result<interface::Reply, Fault>;
+    type Event = NoEvent;
+
+    const FAMILIES: &'static [(&'static str, u32, &'static [&'static str])] =
+        &[(interface::FAMILY, interface::VERSION, interface::EVENTS)];
+
+    fn read_request(
+        _family: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<interface::Request, Fault> {
+        uwui_agent::read_call(method, params)
+    }
+
+    fn write_request(request: &interface::Request) -> Result<(String, Value), ChannelError> {
+        Ok(uwui_agent::call(request)?)
+    }
+
+    fn write_reply(reply: &Self::Reply) -> Result<Result<Value, Fault>, AgentError> {
+        match reply {
+            Ok(reply) => uwui_agent::write(reply).map(Ok),
+            Err(fault) => Ok(Err(fault.clone())),
+        }
+    }
+
+    fn reply_size(reply: &Self::Reply) -> usize {
+        match reply {
+            Ok(reply) => uwui_agent::json_size(reply),
+            Err(fault) => fault.message.len(),
+        }
+    }
+
+    fn read_reply(outcome: Result<Value, Fault>) -> Result<Self::Reply, ChannelError> {
+        match outcome {
+            Ok(value) => uwui_agent::read(value).map(Ok).map_err(|fault| {
+                ChannelError::Malformed(format!("a reply that does not read: {}", fault.message))
+            }),
+            Err(fault) => Ok(Err(fault)),
+        }
+    }
+
+    fn write_event(event: &NoEvent) -> Result<(String, Value), AgentError> {
+        match *event {}
+    }
+
+    fn read_event(method: &str, _params: Value) -> Result<NoEvent, Fault> {
+        Err(Fault::new(
+            Fault::NO_METHOD,
+            format!("the interface's family declares no event, `{method}` neither"),
+        ))
     }
 }
 
@@ -263,5 +330,35 @@ pub(crate) mod testing {
         fn read_event(method: &str, params: Value) -> Result<Event, Fault> {
             uwui_agent::read_call(method, params)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program on uwui alone serves the interface's family alone; its requests, its replies and
+    /// its faults read back as they were written, a request of another family refused.
+    #[test]
+    fn the_interface_s_family_reads_back_what_it_writes() {
+        assert_eq!(Interface::families().len(), 1);
+        assert_eq!(Interface::events(), Vec::<String>::new());
+        let request = interface::Request::CaptureElement {
+            element: "main/open".to_owned(),
+        };
+        let (method, params) = Interface::write_request(&request).expect("written");
+        let read = Interface::read_request(interface::FAMILY, &method, params.clone());
+        assert_eq!(read, Ok(request));
+        assert!(Interface::read_request("play", "play/pause", params).is_err());
+
+        for reply in [
+            Ok(interface::Reply::Done),
+            Err(Fault::new(Fault::REFUSED, "no")),
+        ] {
+            let written = Interface::write_reply(&reply).expect("written");
+            let read = Interface::read_reply(written).expect("read");
+            assert_eq!(read, reply);
+        }
+        assert!(Interface::read_event("interface/none", Value::Null).is_err());
     }
 }

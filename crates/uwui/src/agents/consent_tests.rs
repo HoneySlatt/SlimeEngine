@@ -7,17 +7,18 @@ use slime_color::LinearColor;
 use slime_input::{ButtonState, MouseButton};
 use uwui_agent::interface::{Action as AgentAction, Reply, Request};
 use uwui_agent::page::Page;
-use uwui_agent::{Agent, Fault, Named};
+use uwui_agent::{Agent, Attached, Decision, Fault, Named};
 
 use super::consent::{
-    Attached, Consent, Mark, MarkChoice, Prompt, SHOWN_NAME, shown_name, shown_path,
+    Consent, Mark, MarkChoice, Person as Shown, Prompt, SHOWN_NAME, shown_name, shown_path,
 };
 use super::{Answer, Waiting, Waits, answer, wait};
 use crate::action::{Action, ActionKind, FieldValue, Intent, Origin};
-use crate::display::DisplayList;
+use crate::display::{DisplayList, Primitive};
 use crate::host::{Event, Input, Person, TargetId, TargetSize, WindowFrame};
 use crate::style::Dimension;
 use crate::text::Fonts;
+use crate::theme::StyleSheet;
 use crate::time::{EventTime, FrameShown, Instant};
 use crate::tree::{Element, ElementId, Layer, PERSON_ROOT_DELAY, Place, Role, RootSettings, Ui};
 
@@ -1087,4 +1088,129 @@ fn the_person_s_roots_are_drawn_apart() {
     );
     ui.remove_target(TargetId::MAIN);
     assert!(ui.person_frame(TargetId::MAIN).is_none(), "no target");
+}
+
+/// No rule of the program's changes how the prompt is drawn, whichever state it names.
+#[test]
+fn no_rule_of_the_program_s_draws_the_prompt() {
+    let prompt = |sheets: &[StyleSheet]| {
+        let (mut ui, _) = interface();
+        ui.set_style(sheets, &[]).expect("a sheet");
+        let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+        ui.frame(TargetId::MAIN);
+        later(&mut ui, PERSON_ROOT_DELAY);
+        let rect = ui.rect(prompt_button(&ui, "allow-once")).expect("laid out");
+        ui.pointer_moved(rect.x + 4.0, rect.y + 4.0);
+        ui.frame(TargetId::MAIN);
+        drawn(&ui.person_frame(TargetId::MAIN).expect("the prompt"))
+    };
+    let hiding = r##"
+buttons { select kind=Button; paint background="#FF0000" opacity=0; text color="#FF0000" }
+hovered { select kind=Button { states Hovered }; paint background="#FF0000" opacity=0 }
+labels { select kind=Label; paint opacity=0; text color="#FF0000" }
+all { select; paint opacity=0 }
+panel { select { classes agents-prompt-panel }; paint background="#FF0000" opacity=0 }
+"##;
+    let hiding = [StyleSheet::from_text("hiding.style", hiding)];
+    assert_eq!(prompt(&hiding), prompt(&[]));
+}
+
+/// What lies below the prompt is dimmed by the backdrop that a style sheet gives the class `modal`,
+/// over the whole target, as below a modal layer; the mark dims nothing.
+#[test]
+fn the_prompt_dims_what_lies_below_it() {
+    let (mut ui, _) = interface();
+    let dimmed = r##"modal { select { classes modal }; paint backdrop="#00000080" }"##;
+    ui.set_style(&[StyleSheet::from_text("dimmed.style", dimmed)], &[])
+        .expect("a sheet");
+    let first = |ui: &Ui| {
+        let list = ui.person_frame(TargetId::MAIN).expect("the person's");
+        match &list.items()[0].primitive {
+            Primitive::Box(first) => (first.rect.width, first.rect.height, first.fill.a),
+            other => panic!("a box first, not {other:?}"),
+        }
+    };
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
+    let (width, height, alpha) = first(&ui);
+    assert_eq!((width, height), (800.0, 600.0));
+    assert!((alpha - 0.5).abs() < 0.01, "{alpha}");
+    prompt.close(&mut ui);
+    let attached = [Attached {
+        agent: agent("other", 3),
+        granted: false,
+    }];
+    Mark::new().show(&mut ui, TargetId::MAIN, &attached);
+    ui.frame(TargetId::MAIN);
+    let (width, _, alpha) = first(&ui);
+    assert!(
+        width < 800.0 && (alpha - 1.0).abs() < 0.01,
+        "its panel first"
+    );
+}
+
+/// What a host holds of the prompt and the marks: the prompt on the first window that it gives, one
+/// at a time, the marks on each; each decision given once, an answered prompt gone; the prompt of a
+/// window that goes opens again on another.
+#[test]
+fn a_host_shows_the_person_and_reads_its_decisions() {
+    let (mut ui, _) = interface();
+    let side = TargetId(2);
+    ui.set_target_size(side, TargetSize::new([800, 600], 1.0).expect("a size"));
+    let both = [TargetId::MAIN, side];
+    let mut person = Shown::new("a program");
+    let (first, second) = (agent("claude", 3), agent("other", 4));
+    assert_eq!(person.show(&mut ui, &[], Some(&first), &[]), None);
+    assert!(!person.asks(), "no window, no prompt");
+
+    // On the first window, once; it stays there though the other comes first later.
+    assert_eq!(
+        person.show(&mut ui, &both, Some(&first), &[]),
+        Some(both[0])
+    );
+    assert!(person.asks());
+    let turned = [side, TargetId::MAIN];
+    assert_eq!(person.show(&mut ui, &turned, Some(&first), &[]), None);
+    assert!(ui.asks_person(TargetId::MAIN) && !ui.asks_person(side));
+    // Its window gone, it asks on the other.
+    assert_eq!(person.show(&mut ui, &[side], Some(&first), &[]), Some(side));
+    assert!(!ui.asks_person(TargetId::MAIN) && ui.asks_person(side));
+    // The agent left: the next one's prompt, on the window that comes first.
+    assert_eq!(
+        person.show(&mut ui, &both, Some(&second), &[]),
+        Some(TargetId::MAIN)
+    );
+    later(&mut ui, Duration::ZERO);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    let once = prompt_button(&ui, "allow-once");
+    click(&mut ui, once);
+    assert_eq!(person.decisions(&mut ui), [Decision::AllowOnce(4)]);
+    assert!(!person.asks(), "answered");
+    assert_eq!(person.decisions(&mut ui), [], "once");
+
+    // A mark on each window; its *Forget* decides, then its *Detach*.
+    let attached = [Attached {
+        agent: second,
+        granted: true,
+    }];
+    assert_eq!(person.show(&mut ui, &both, None, &attached), None);
+    let marks = ui.roots().iter().filter(|&&root| ui.is_persons(root));
+    assert_eq!(marks.count(), 2);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    later(&mut ui, PERSON_ROOT_DELAY * 2);
+    for (button, decision) in [
+        ("forget", Decision::Forget(4)),
+        ("detach", Decision::Detach(4)),
+    ] {
+        let id = ui
+            .element_by_path(&format!("agents-mark/panel/#4/{button}"))
+            .expect("its button");
+        click(&mut ui, id);
+        assert_eq!(person.decisions(&mut ui), [decision]);
+    }
+    person.show(&mut ui, &both, None, &[]);
+    assert!(
+        ui.roots().iter().all(|&root| !ui.is_persons(root)),
+        "the marks go with the last agent"
+    );
 }

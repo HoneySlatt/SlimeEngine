@@ -178,9 +178,12 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   focus (`PERSON_ROOT_DELAY`), a modal one's buttons disabled meanwhile, `Ui::next_frame_due`
   asking for the frame that enables them; `Ui::asks_person` says whether a modal one stands on a
   target. The person's actions on it are its host's (`Ui::take_person_actions`), never in the
-  program's queue
+  program's queue. `Ui::frame` leaves these roots out of the list that it gives; the host draws them
+  from `Ui::person_frame` over the image, once an agent's captures read it, kept within the window's
+  rounded shape (`DisplayList::keep_within`)
   ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
-  [ADR-0333](../../docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)). An element's
+  [ADR-0333](../../docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md),
+  [ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)). An element's
   description, its tooltip, and whether a press opens a layer beside it, are part of what it means.
 - `shortcuts::Shortcuts` is a table of shortcuts, a document of KDL: chords of the keys' meaning
   that name commands, in scopes, the classes of the elements around the focus; `Ui::set_shortcuts`
@@ -245,8 +248,9 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   (`Ui::open_layer`, `tree::Layer`, `tree::Place`), beside an element, at a point or floating, kept
   within the window, closed as the user leaves them, which the program reads
   (`action::ActionKind::Dismissed`); a modal layer's root, of the class `modal`, lays the backdrop
-  that its style gives (`style::PaintStyle::backdrop`) over the window below it, which the editor's
-  look dims (`docs/adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md`). Menus (`Element::menu`, `Element::menu_item`, `tree::ItemMark`)
+  that its style gives (`style::PaintStyle::backdrop`) over the window below it, as the prompt of
+  the person's root does, which the editor's look dims
+  (`docs/adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md`). Menus (`Element::menu`, `Element::menu_item`, `tree::ItemMark`)
   and a bar of menus (`Element::menu_bar`) that the keys move through, whose items' presses the
   program reads to open their submenus or do their commands; context menus that the pointer's second
   button and Shift+F10 ask for (`action::ActionKind::ContextMenu`); lists to choose from
@@ -384,8 +388,12 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   each agent attached while one is, numbered where two give one name, with *Detach*, and *Forget
   this agent* for one granted always. Each reads a person's press of its buttons alone, which the
   host takes (`Prompt::answer`, `Mark::answer`); names are shown cut and cleaned of what controls lines and
-  directions (`consent::shown_name`). Their own styles lay them out, the host's look colours them
-  by their classes.
+  directions (`consent::shown_name`). `consent::Person` is what a host holds of both: it shows the
+  prompt on the window that the person used last and a mark on each window, and gives the person's
+  decisions, which the host hands to its channel. Their own styles lay them out and draw them, over
+  any rule of the program's that colors or fades them, in six tokens that the core declares with the
+  feature, `consent::AGENTS_PANEL` and those beside it, which a look gives
+  ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
   A build for shipping leaves the feature out.
 
 ## Depends on

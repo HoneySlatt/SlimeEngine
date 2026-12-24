@@ -2199,16 +2199,15 @@ fn a_hello_without_a_token_waits_for_the_person_s_answer() {
         assert_eq!(agent.executable.as_deref(), Some(own.as_str()));
     }
     assert!(listener.attached().is_empty(), "not attached while asked");
-    let before = listener.attachments();
-    assert!(listener.allow(agent.session, false));
-    assert!(!listener.allow(agent.session, false), "answered once");
+    let allow = Decision::AllowOnce(agent.session);
+    assert!(listener.decide(allow));
+    assert!(!listener.decide(allow), "answered once");
     let (connection, grant) = attach.join().expect("joined").expect("welcomed");
     assert!(grant.is_none(), "allowed this time");
     assert!(listener.asked().is_none());
-    assert_ne!(listener.attachments(), before);
     assert_eq!(
         listener.attached(),
-        [Attachment {
+        [Attached {
             agent: agent.clone(),
             granted: false
         }]

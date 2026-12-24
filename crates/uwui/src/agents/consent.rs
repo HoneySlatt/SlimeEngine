@@ -11,21 +11,64 @@
 //! an agent names
 //! itself is shown as text cut and cleaned ([`shown_name`]): it may say anything.
 //!
-//! Their own styles lay them out; the host's look gives them their colours by their classes,
-//! `agents-prompt`, `agents-prompt-panel`, `agents-mark` and `agents-mark-panel`.
+//! [`Person`] is what a host holds of both: it shows them, and gives the person's decisions, which
+//! the host's channel does.
+//!
+//! Their own styles lay them out and draw them, over any rule of the program's that colors or fades
+//! them, in the font that the program's rules give and the look's colors: the tokens of this module, which the core declares with the feature `agents`
+//! ([`AGENTS_PANEL`], [`AGENTS_BORDER`], [`AGENTS_TEXT`], [`AGENTS_MUTED`], [`AGENTS_BUTTON`],
+//! [`AGENTS_BUTTON_HOVER`]). Themes that lack them, as an application's own, leave them to their
+//! fallbacks, light text on a dark opaque panel, legible over anything
+//! (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
+//! The class `modal` lets a style sheet dim what lies below the prompt, as below a modal layer.
 
 use icu_properties::CodePointSetData;
 use icu_properties::props::DefaultIgnorableCodePoint;
-use uwui_agent::{Agent, Named};
+use uwui_agent::{Agent, Attached, Decision, Named};
 
 use crate::action::{Action, ActionKind, Origin};
 use crate::host::TargetId;
-use crate::style::{Align, Dimension, FlexDirection, Justify, StyleBuilder};
+use crate::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder};
+use crate::theme::{Color, FOCUS, Fallback, Token, Tokens};
 use crate::tree::{Element, ElementId, Role, Ui};
 
 /// The most characters of a name that the prompt and the mark show; a longer one is cut, and
 /// marked so.
 pub const SHOWN_NAME: usize = 64;
+
+/// The panel that the prompt and the mark are drawn on: the look's panel; a near black when the
+/// themes lack it.
+pub const AGENTS_PANEL: Token<Color> = Token::new("agents_panel", Fallback::Srgb(0x1E_1F_24));
+
+/// The border of the prompt's and the mark's panels and of their buttons; a grey when the themes
+/// lack it.
+pub const AGENTS_BORDER: Token<Color> = Token::new("agents_border", Fallback::Srgb(0x5A_5F_6B));
+
+/// The text of the prompt and of the mark; near white when the themes lack it.
+pub const AGENTS_TEXT: Token<Color> = Token::new("agents_text", Fallback::Srgb(0xE6_E7_EB));
+
+/// The text of the prompt's buttons while they take no action yet; a grey when the themes lack
+/// it.
+pub const AGENTS_MUTED: Token<Color> = Token::new("agents_muted", Fallback::Srgb(0x9A_9E_A8));
+
+/// What the prompt's and the mark's buttons are drawn on; a dark grey when the themes lack it.
+pub const AGENTS_BUTTON: Token<Color> = Token::new("agents_button", Fallback::Srgb(0x2F_32_39));
+
+/// What a button of the prompt or of the mark is drawn on under the pointer; a grey when the themes
+/// lack it.
+pub const AGENTS_BUTTON_HOVER: Token<Color> =
+    Token::new("agents_button_hover", Fallback::Srgb(0x40_44_4D));
+
+/// The tokens of the prompt and the mark, which every interface declares with the feature
+/// `agents`, as it does the roles.
+pub(crate) const AGENTS_TOKENS: Tokens = Tokens::new(&[
+    &AGENTS_PANEL,
+    &AGENTS_BORDER,
+    &AGENTS_TEXT,
+    &AGENTS_MUTED,
+    &AGENTS_BUTTON,
+    &AGENTS_BUTTON_HOVER,
+]);
 
 /// The person's answer to the prompt ([`Prompt::answer`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,8 +106,8 @@ impl Prompt {
     /// If `target` was removed ([`Ui::remove_target`]), as [`Ui::add_root`] does.
     #[must_use = "the prompt reads the person's answer, and closes"]
     pub fn open(ui: &mut Ui, target: TargetId, program: &str, agent: &Agent) -> Self {
-        // What lies below the prompt takes no input: the class `modal` lets a style sheet dim it,
-        // as below a modal layer.
+        // What lies below the prompt takes no input: the class `modal` lets a style sheet dim it
+        // by a backdrop, as below a modal layer.
         let element = Element::container()
             .class("modal")
             .class("agents-prompt")
@@ -72,6 +115,7 @@ impl Prompt {
                 s.direction(FlexDirection::Column)
                     .justify(Justify::Center)
                     .align_items(Align::Center)
+                    .opacity(1.0)
             });
         let root = ui.add_person_root("agents-prompt", true, target, element);
         let executable = agent
@@ -93,7 +137,8 @@ impl Prompt {
             let panel = Element::container()
                 .class("agents-prompt-panel")
                 .style(|s| {
-                    s.direction(FlexDirection::Column)
+                    drawn_panel(s)
+                        .direction(FlexDirection::Column)
                         .padding(16.0)
                         .gap(8.0)
                         .max_width(Dimension::Pixels(560.0))
@@ -105,16 +150,17 @@ impl Prompt {
             children.add("panel", panel, |children| {
                 let keys = ["title", "agent", "client", "executable", "note"];
                 for (key, line) in keys.into_iter().zip(lines) {
-                    children.add(key, Element::label(line), |_| {});
+                    children.add(key, Element::label(line).style(drawn_text), |_| {});
                 }
                 let row = Element::container().style(|s| {
                     s.direction(FlexDirection::Row)
                         .justify(Justify::End)
                         .gap(8.0)
+                        .opacity(1.0)
                 });
                 children.add("buttons", row, |children| {
                     let mut button = |key: &str, label: &str| {
-                        children.add(key, Element::button(label).style(target_size), |_| {})
+                        children.add(key, Element::button(label).style(drawn_button), |_| {})
                     };
                     // *Refuse* first, on screen and to Tab: a key pressed by habit refuses
                     // (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`).
@@ -158,15 +204,6 @@ impl Prompt {
     pub fn close(self, ui: &mut Ui) {
         ui.remove(self.root);
     }
-}
-
-/// An agent attached, as the mark names it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Attached {
-    /// The agent.
-    pub agent: Agent,
-    /// Whether the person granted it always ([`Consent::Always`]): the mark offers to forget it.
-    pub granted: bool,
 }
 
 /// What the person asks of the mark ([`Mark::answer`]).
@@ -229,6 +266,8 @@ impl Mark {
                     s.direction(FlexDirection::Column)
                         .align_items(Align::End)
                         .justify(Justify::Start)
+                        .padding(8.0)
+                        .opacity(1.0)
                 });
                 let root = ui.add_person_root("agents-mark", false, target, element);
                 self.root = Some(root);
@@ -239,9 +278,12 @@ impl Mark {
         let mut rows = Vec::new();
         self.revision += 1;
         ui.build(root, self.revision, |children| {
-            let panel = Element::container()
-                .class("agents-mark-panel")
-                .style(|s| s.direction(FlexDirection::Column).padding(8.0).gap(4.0));
+            let panel = Element::container().class("agents-mark-panel").style(|s| {
+                drawn_panel(s)
+                    .direction(FlexDirection::Column)
+                    .padding(8.0)
+                    .gap(4.0)
+            });
             // Read politely by screen readers as an agent attaches.
             let panel = panel.role(Role::Status).named("Agents attached");
             children.add("panel", panel, |children| {
@@ -250,19 +292,20 @@ impl Mark {
                         s.direction(FlexDirection::Row)
                             .gap(8.0)
                             .align_items(Align::Center)
+                            .opacity(1.0)
                     });
                     let session = each.agent.session;
                     children.add(session, row, |children| {
                         children.add(
                             "name",
-                            Element::label(format!("Agent attached: {name}")),
+                            Element::label(format!("Agent attached: {name}")).style(drawn_text),
                             |_| {},
                         );
                         let detach = children.add(
                             "detach",
                             Element::button("Detach")
                                 .named(format!("Detach {name}"))
-                                .style(target_size),
+                                .style(drawn_button),
                             |_| {},
                         );
                         let forget = each.granted.then(|| {
@@ -270,7 +313,7 @@ impl Mark {
                                 "forget",
                                 Element::button("Forget this agent")
                                     .named(format!("Forget {name}"))
-                                    .style(target_size),
+                                    .style(drawn_button),
                                 |_| {},
                             )
                         });
@@ -307,11 +350,177 @@ impl Mark {
     }
 }
 
-/// A button's smallest size, whatever its label: a target that a pointer or a finger reaches at
-/// once, as large as the platforms' guides ask, 32 logical pixels high.
-fn target_size(s: StyleBuilder) -> StyleBuilder {
-    s.min_width(Dimension::Pixels(96.0))
+/// What a host shows the person of its channel for agents: one prompt at a time, for the agent that
+/// has waited longest, and a mark on each window while an agent is attached. The host shows them
+/// at each of its turns ([`Person::show`]) and gives its channel what the person decided
+/// ([`Person::decisions`]).
+#[derive(Debug)]
+pub struct Person {
+    /// The program's name, as the prompt shows it.
+    program: String,
+    /// The prompt that shows, its target, and the session of the agent that it asks about.
+    prompt: Option<(u64, TargetId, Prompt)>,
+    /// The mark of each target that shows one.
+    marks: Vec<(TargetId, Mark)>,
+}
+
+impl Person {
+    /// Shows the person nothing yet, for the program named `program`.
+    pub fn new(program: impl Into<String>) -> Self {
+        Self {
+            program: program.into(),
+            prompt: None,
+            marks: Vec::new(),
+        }
+    }
+
+    /// What the person decided since the last call, in order: `ui`'s actions on the person's roots,
+    /// taken ([`Ui::take_person_actions`]), read by the prompt and the marks. An answer takes the
+    /// prompt away. The host gives each to its channel, whose listener does it.
+    #[must_use = "the person's decisions are the host's to do"]
+    pub fn decisions(&mut self, ui: &mut Ui) -> Vec<Decision> {
+        let mut decisions = Vec::new();
+        for action in ui.take_person_actions() {
+            let answered = self
+                .prompt
+                .as_ref()
+                .and_then(|(session, _, prompt)| Some((*session, prompt.answer(&action)?)));
+            if let Some((session, consent)) = answered {
+                decisions.push(match consent {
+                    Consent::Once => Decision::AllowOnce(session),
+                    Consent::Always => Decision::AllowAlways(session),
+                    Consent::Refused => Decision::Refuse(session),
+                });
+                self.close(ui);
+                continue;
+            }
+            decisions.extend(
+                self.marks
+                    .iter()
+                    .find_map(|(_, mark)| mark.answer(&action))
+                    .map(|choice| match choice {
+                        MarkChoice::Detach(session) => Decision::Detach(session),
+                        MarkChoice::Forget(session) => Decision::Forget(session),
+                    }),
+            );
+        }
+        decisions
+    }
+
+    /// Shows the person on `targets`, the host's windows, the one that the person looks at first:
+    /// the prompt for `asked`, the agent that has waited longest, on the first of them, or takes it
+    /// away once its agent left; it stays on its window while that one is among them, and opens
+    /// again on another once it is not, its half second counted again. And on each a mark that
+    /// names `attached`, while an agent is. The target that a prompt opened on, if one did: the
+    /// host asks the system for the person's attention there. Shows nothing without a target,
+    /// where the agents wait.
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        targets: &[TargetId],
+        asked: Option<&Agent>,
+        attached: &[Attached],
+    ) -> Option<TargetId> {
+        if let Some((session, target, _)) = &self.prompt
+            && (asked.is_none_or(|agent| agent.session != *session) || !targets.contains(target))
+        {
+            self.close(ui);
+        }
+        let mut opened = None;
+        if self.prompt.is_none()
+            && let (Some(agent), Some(&target)) = (asked, targets.first())
+        {
+            tracing::info!(
+                session = agent.session,
+                "the program asks the person whether an agent may drive it"
+            );
+            let prompt = Prompt::open(ui, target, &self.program, agent);
+            self.prompt = Some((agent.session, target, prompt));
+            opened = Some(target);
+        }
+        self.marks.retain_mut(|(target, mark)| {
+            let shows = targets.contains(target) && !attached.is_empty();
+            if !shows {
+                mark.show(ui, *target, &[]);
+            }
+            shows
+        });
+        if !attached.is_empty() {
+            for &target in targets {
+                let at = match self.marks.iter().position(|(on, _)| *on == target) {
+                    Some(at) => at,
+                    None => {
+                        self.marks.push((target, Mark::new()));
+                        self.marks.len() - 1
+                    }
+                };
+                self.marks[at].1.show(ui, target, attached);
+            }
+        }
+        opened
+    }
+
+    /// Whether the prompt shows on one of the targets: while it does, the host does nothing that an
+    /// agent asks of any of its windows but reads.
+    pub fn asks(&self) -> bool {
+        self.prompt.is_some()
+    }
+
+    /// Takes the prompt away.
+    fn close(&mut self, ui: &mut Ui) {
+        if let Some((.., prompt)) = self.prompt.take() {
+            prompt.close(ui);
+        }
+    }
+}
+
+/// How the prompt's and the mark's panels are drawn, in the look's colors.
+fn drawn_panel(s: StyleBuilder) -> StyleBuilder {
+    s.background(AGENTS_PANEL)
+        .border_width(1.0)
+        .border_color(AGENTS_BORDER)
+        .radius(8.0)
+        .opacity(1.0)
+}
+
+/// How their texts are drawn.
+fn drawn_text(s: StyleBuilder) -> StyleBuilder {
+    s.text_color(AGENTS_TEXT).opacity(1.0)
+}
+
+/// How their buttons are laid out and drawn; at least 32 logical pixels high, whatever the label: a
+/// target that a pointer or a finger reaches at once, as large as the platforms' guides ask. Each
+/// of its states gives its colors again: a rule of the program's that names a state passes over
+/// what the button's own style gives without one ([`Ui::set_style`]).
+fn drawn_button(s: StyleBuilder) -> StyleBuilder {
+    colored(s, AGENTS_BUTTON, AGENTS_BORDER, AGENTS_TEXT)
+        .min_width(Dimension::Pixels(96.0))
         .min_height(Dimension::Pixels(32.0))
+        .padding(Sides {
+            start: 10.0,
+            end: 10.0,
+            top: 4.0,
+            bottom: 4.0,
+        })
+        .border_width(1.0)
+        .radius(5.0)
+        .hover(|s| colored(s, AGENTS_BUTTON_HOVER, AGENTS_BORDER, AGENTS_TEXT))
+        .focus_visible(|s| colored(s, AGENTS_BUTTON_HOVER, FOCUS, AGENTS_TEXT))
+        .press(|s| colored(s, AGENTS_BORDER, AGENTS_BORDER, AGENTS_TEXT))
+        .disabled(|s| colored(s, AGENTS_PANEL, AGENTS_BORDER, AGENTS_MUTED))
+}
+
+/// The colors of a button, or of one of its states.
+fn colored<S>(
+    s: StyleBuilder<S>,
+    background: Token<Color>,
+    border: Token<Color>,
+    text: Token<Color>,
+) -> StyleBuilder<S> {
+    s.background(background)
+        .border_color(border)
+        .text_color(text)
+        .opacity(1.0)
 }
 
 /// `named` as the prompt shows it: its name, then its version where it gives one, each cleaned

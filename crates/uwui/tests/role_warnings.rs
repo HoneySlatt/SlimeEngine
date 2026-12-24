@@ -54,18 +54,27 @@ fn each_role_that_the_themes_lack_is_warned_of_once() {
         );
         ui.set_style(&[], std::slice::from_ref(&accent))
             .expect("a theme of one role");
-        // Seven roles, one given.
-        assert_eq!(warnings.0.load(Ordering::Relaxed), 6, "each role lacking");
+        // Seven roles, one given; the prompt's and the mark's colors, as agents attach.
+        let lacking = if cfg!(feature = "agents") { 12 } else { 6 };
+        assert_eq!(
+            warnings.0.load(Ordering::Relaxed),
+            lacking,
+            "each role lacking"
+        );
         ui.set_style(&[], std::slice::from_ref(&accent))
             .expect("the same theme");
-        assert_eq!(warnings.0.load(Ordering::Relaxed), 6, "not told again");
+        assert_eq!(
+            warnings.0.load(Ordering::Relaxed),
+            lacking,
+            "not told again"
+        );
         let mut other = Ui::new(Fonts::new());
         other
             .set_style(&[], &[accent])
             .expect("the theme, to another interface");
         assert_eq!(
             warnings.0.load(Ordering::Relaxed),
-            12,
+            2 * lacking,
             "once for each interface"
         );
     });

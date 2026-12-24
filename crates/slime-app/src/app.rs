@@ -604,4 +604,79 @@ mod tests {
         frames.listen_as_asked(&mut host.context);
         assert!(!host.context.listens_for_agents());
     }
+
+    /// The person's roots are drawn over the frame's image once the captures read it: the mark of
+    /// an agent attached changes the pixels where it shows, and none elsewhere; gone, nothing is
+    /// drawn, and its renderer goes with it.
+    #[test]
+    fn the_mark_is_drawn_over_the_image_that_captures_read() {
+        use slime_channel::{Agent, Attached, Named};
+        use uwui::agents::consent::Person;
+        use uwui::host::TargetSize;
+        use uwui::text::Fonts;
+
+        const SIDE: u32 = 256;
+        let gpu =
+            Gpu::new().expect("a GPU adapter must be available; CONTRIBUTING.md lists the drivers");
+        let format = TextureFormat::Rgba8UnormSrgb;
+        let image = gpu
+            .create_render_target("a frame", SIDE, SIDE, format)
+            .expect("an image");
+        let read = || {
+            let image = gpu.read_render_target(&image).expect("read");
+            image.pixels
+        };
+        let config = AppConfig::default();
+        let mut frames = Frames::new(&config, &Host::new(&config).context);
+        let mut ui = Ui::new(Fonts::new());
+        let size = TargetSize::new([SIDE, SIDE], 1.0).expect("a size");
+        ui.set_target_size(TargetId::MAIN, size);
+        let captured = read();
+        ui.frame(TargetId::MAIN);
+        frames.draw_person(&gpu, &image, format, Some(&ui));
+        assert_eq!(read(), captured, "nothing shows");
+        assert!(frames.person.is_none());
+
+        let mut person = Person::new("a game");
+        let named = Named::new("claude", "1");
+        let attached = [Attached {
+            agent: Agent {
+                agent: named.clone(),
+                client: named,
+                executable: None,
+                session: 1,
+            },
+            granted: false,
+        }];
+        person.show(&mut ui, &[TargetId::MAIN], None, &attached);
+        ui.frame(TargetId::MAIN);
+        assert_eq!(read(), captured, "what the captures read holds no mark");
+        frames.draw_person(&gpu, &image, format, Some(&ui));
+        let shown = read();
+        let panel = ui
+            .element_by_path("agents-mark/panel")
+            .and_then(|panel| ui.rect(panel))
+            .expect("laid out");
+        let mut changed = 0;
+        for (at, (before, after)) in captured
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(shown.as_chunks::<4>().0)
+            .enumerate()
+        {
+            let (x, y) = (at as u32 % SIDE, at as u32 / SIDE);
+            let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+            let within = (panel.x - 1.0..panel.x + panel.width + 1.0).contains(&x)
+                && (panel.y - 1.0..panel.y + panel.height + 1.0).contains(&y);
+            assert!(within || before == after, "({x}, {y}) lies past the mark");
+            changed += u32::from(before != after);
+        }
+        assert!(changed > 1000, "the mark shows: {changed} pixels");
+
+        person.show(&mut ui, &[TargetId::MAIN], None, &[]);
+        ui.frame(TargetId::MAIN);
+        frames.draw_person(&gpu, &image, format, Some(&ui));
+        assert!(frames.person.is_none(), "its renderer goes with the mark");
+    }
 }

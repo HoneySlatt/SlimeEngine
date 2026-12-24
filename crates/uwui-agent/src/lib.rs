@@ -12,7 +12,7 @@ pub mod page;
 mod session;
 mod typed;
 
-pub use consent::{Admission, Agent, Author, Door, Proof};
+pub use consent::{Admission, Agent, Attached, Author, Decision, Door, Proof};
 pub use error::AgentError;
 pub use message::{Fault, Frame, Limits, MAX_EXACT_INTEGER, Message, Reader, encode};
 /// The JSON that a message holds, which a family reads into its own types.
