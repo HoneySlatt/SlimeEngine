@@ -310,6 +310,13 @@ pub struct Windows {
     opening: Vec<TargetId>,
     /// The number of the next window's target: never one given before.
     next: u32,
+    /// Whether the application asked the host to listen for agents, or to stop, since the host
+    /// last took it.
+    #[cfg(feature = "agents")]
+    agents_asked: Option<bool>,
+    /// Whether the host listens for agents, as it last said.
+    #[cfg(feature = "agents")]
+    agents_listening: bool,
 }
 
 impl Windows {
@@ -319,7 +326,47 @@ impl Windows {
             windows: vec![Window::new(TargetId::MAIN, first)],
             opening: Vec::new(),
             next: TargetId::MAIN.0 + 1,
+            #[cfg(feature = "agents")]
+            agents_asked: None,
+            #[cfg(feature = "agents")]
+            agents_listening: false,
         }
+    }
+
+    /// Listens for agents from the end of this call of the application's, or stops, as the person
+    /// chose in the program: `UWUI_AGENTS=listen` in the environment does so as the program starts.
+    /// Each agent that comes waits until the person allows it at the prompt that the host shows,
+    /// or lets it in with a grant given before; a mark names those attached on each window, from
+    /// which the person detaches them. Once stopped, no agent comes in, and those attached stay.
+    /// An agent attached reads and drives the interface of every window, as `uwui::agents` says,
+    /// as the person does, but the prompt and the marks
+    /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    ///
+    /// Only the person turns it on: an application calls it for a command of theirs, a button or a
+    /// menu, never by itself.
+    #[cfg(feature = "agents")]
+    pub fn listen_for_agents(&mut self, listen: bool) {
+        self.agents_asked = Some(listen);
+    }
+
+    /// Whether the program listens for agents: what [`Windows::listen_for_agents`] asked last, or
+    /// the environment, once the host did it; not where the host cannot listen, which its log
+    /// says.
+    #[cfg(feature = "agents")]
+    pub fn listens_for_agents(&self) -> bool {
+        self.agents_asked.unwrap_or(self.agents_listening)
+    }
+
+    /// What the application asked of listening since the last call.
+    #[cfg(feature = "agents")]
+    pub(crate) fn take_agents_asked(&mut self) -> Option<bool> {
+        self.agents_asked.take()
+    }
+
+    /// Tells the application whether the host listens for agents.
+    #[cfg(feature = "agents")]
+    pub(crate) fn set_agents_listening(&mut self, listening: bool) {
+        self.agents_listening = listening;
     }
 
     /// Opens a window as `settings` say, after this call of the application's: its target, a

@@ -46,6 +46,14 @@
 //! tests force the frame's shadow on lavapipe (`UWUI_FRAME_SHADOW=1`). Yuna draws the bar itself:
 //! there the first three do not run.
 //!
+//! Where the example is built with the feature `agents`, as this test then is, and the compositor
+//! takes a person's input, an agent attaches to it as the person allows it: a click on the
+//! example's button *Agents* has it listen; the prompt that the agent's request opens takes no
+//! click in its first half second, then a click on *Allow this time* lets the agent in, which finds
+//! the example's elements, presses *Add*, waits for a dialog and is refused a capture; the mark
+//! shown, the example rests; a click on the mark's *Detach* ends the connection. It writes `agents:
+//! allowed, attached, detached`, or why it did not run.
+//!
 //! A last test runs the blank window, `examples/blank.rs`, which `scripts/host-cost.py` measures
 //! the host above: it presents its first image, writes it in its trace, and ends on SIGTERM with
 //! status 0.
@@ -67,8 +75,8 @@
 //! the first test reads for its frames, an image shown, and, where the compositor takes input, an
 //! input to present.
 //!
-//! The examples are built first, `cargo build -p uwui-desktop --example application --example
-//! blank`;
+//! The examples are built first, `cargo build -p uwui-desktop --features agents --example application
+//! --example blank`, and this test with the same feature, or both without it;
 //! `scripts/check.sh windowed` runs this test in a headless Yuna, and `scripts/compositors.sh` in
 //! each compositor of the series; their input reaches it through `scripts/compositor-input.py`'s
 //! socket, which `SLIME_COMPOSITOR_INPUT` names.
@@ -559,14 +567,27 @@ impl Example {
 
     /// Gives it `command` on its input, then waits for the line that it writes as it takes it.
     fn command(&mut self, command: &str, taken: &str) {
+        assert_eq!(
+            self.asked(command),
+            taken,
+            "the example did not take {command:?}"
+        );
+    }
+
+    /// Gives it `command` on its input: the line that it writes as it takes it.
+    fn asked(&mut self, command: &str) -> String {
         let input = self.commands.as_mut().expect("started with its commands");
         writeln!(input, "{command}").expect("the command is written");
         input.flush().expect("the command is sent");
-        let line = self
-            .lines
+        self.lines
             .recv_timeout(Duration::from_secs(10))
-            .unwrap_or_else(|_| panic!("the example did not take {command:?}"));
-        assert_eq!(line, taken, "the example did not take {command:?}");
+            .unwrap_or_else(|_| panic!("the example did not take {command:?}"))
+    }
+
+    /// Where the element at `path` lies in its window's image, and whether it takes input.
+    #[cfg(feature = "agents")]
+    fn place(&mut self, path: &str) -> Option<([f64; 2], bool)> {
+        common::agents::placed(&self.asked(&format!("where {path}")))
     }
 
     fn pid(&self) -> u32 {
@@ -1519,6 +1540,71 @@ fn bar_button(origin: [f64; 2], width: f64, place: f64) -> [f64; 2] {
         origin[0] + width - 4.0 - 14.0 - place * 30.0,
         origin[1] + bar / 2.0,
     ]
+}
+
+/// An agent attaches to the example once the person clicked its button *Agents* and answered the
+/// prompt, drives it, and is let go by the person's click on the mark
+/// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
+#[cfg(feature = "agents")]
+#[test]
+fn an_agent_attaches_as_the_person_allows_it() {
+    use common::agents::{self, ALLOW_ONCE, DETACH, LISTEN};
+
+    if display() == Display::X11 {
+        println!("agents: not run, the window's place is read in Wayland's protocol");
+        return;
+    }
+    let mut example = Example::start_with("agents-application.log", "", true);
+    if let Err(error) = settled(&example) {
+        panic!("the example never settled: {error}");
+    }
+    if !move_pointer(960, 540) {
+        println!("agents: not run, the compositor takes no input");
+        return;
+    }
+    // The window's image starts at its margins, where uwui draws its frame.
+    let [x, y] = window_origin(&example);
+    let [left, top, _, _] = geometry(&example.read_log()).unwrap_or_default();
+    let on_output = |at: [f64; 2]| [x - left + at[0], y - top + at[1]];
+
+    let listen = agents::enabled("the button Agents", || example.place(LISTEN));
+    click_at(on_output(listen));
+    assert_eq!(
+        example.next_line("the click on Agents"),
+        "listening for agents"
+    );
+    let attaching = agents::attaching(example.pid());
+    let allow = agents::enabled("the prompt", || example.place(ALLOW_ONCE));
+    assert!(
+        !attaching.is_finished(),
+        "let in before the person answered"
+    );
+    click_at(on_output(allow));
+    let (client, grant) = attaching
+        .join()
+        .expect("joined")
+        .expect("let in by the person");
+    assert!(grant.is_none(), "this time alone");
+    assert_eq!(example.place(ALLOW_ONCE), None, "the prompt is answered");
+
+    agents::drives(&client, &example.lines);
+    let detach = agents::enabled("the mark", || example.place(DETACH));
+    if let Err(error) = at_rest(&example) {
+        panic!("the example is not at rest with an agent attached: {error}");
+    }
+    click_at(on_output(detach));
+    agents::detached(&client);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while example.place(DETACH).is_some() {
+        assert!(Instant::now() < deadline, "the mark stayed");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    println!("agents: allowed, attached, detached");
+    assert_eq!(
+        example.end_on_sigterm(),
+        ["closing asked", "stopped", "dropped"],
+        "the example was not asked to close, then stopped"
+    );
 }
 
 /// Where the compositor draws no bar but takes a person's input, uwui's bar moves the window by

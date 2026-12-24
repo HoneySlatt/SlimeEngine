@@ -2,6 +2,9 @@
 
 use std::path::PathBuf;
 
+#[cfg(feature = "agents")]
+pub mod agents;
+
 /// The example named `name`, built in this test's profile. Cargo puts it in `<profile>/examples/`,
 /// as its book documents, and, with its default build directory, this test below the same
 /// `<profile>` directory, in a layout that Cargo keeps internal: the example is in the test's
@@ -15,8 +18,8 @@ pub fn example(name: &str) -> PathBuf {
         .find(|example| example.is_file())
         .unwrap_or_else(|| {
             panic!(
-                "no {name} above {}: cargo build -p uwui-desktop --example application --example \
-                 blank",
+                "no {name} above {}: cargo build -p uwui-desktop --features agents --example \
+                 application --example blank",
                 test.display()
             )
         })

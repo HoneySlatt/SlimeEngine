@@ -5,6 +5,7 @@
 //! ```sh
 //! cargo run -p uwui-desktop --example application
 //! cargo run -p uwui-desktop --example application -- --commands  # takes commands on its input
+//! cargo run -p uwui-desktop --example application --features agents  # agents may ask to drive it
 //! ```
 //!
 //! *Add* puts the field's name, or a numbered one, at the end of the list, which its wheel
@@ -19,6 +20,12 @@
 //! as a window closes while another stays, `stopped` as it ends and `dropped` as its value goes,
 //! which `crates/uwui-desktop/tests/rest.rs` reads; and `resumed after <seconds> s` when the system
 //! resumes from a suspend.
+//!
+//! Built with the feature `agents`, its bar holds one button more, *Agents*, which has the program
+//! listen for the agents that the person allows (`Windows::listen_for_agents`): it writes
+//! `listening for agents`, and pressed again, `no longer listening for agents`. An agent that
+//! attaches then opens the prompt that asks the person; once allowed, a mark names it, and it
+//! drives the example.
 //!
 //! The keys write `asking for the front` or `asking for attention` as the window asks, and, once
 //! `F11` was pressed, `window <w>x<h> filling the display` or `window <w>x<h> windowed` each time
@@ -43,6 +50,9 @@
 //!   moves at each frame: `spinning`. Frames then run until each window holds them.
 //! - `slow` makes each step last [`SLOW`] at least from then on, longer than a refresh at 20 Hz
 //!   and above, as a turn on a slow processor's GPU does: `slowing`.
+//! - `where <path>` finds the element at a path of the interface, the prompt's buttons and the
+//!   mark's among them: `at <x> <y> enabled`, or `disabled`, its middle in pixels of its window's
+//!   image, or `nowhere`.
 //! - On Windows, `cloak` hides its window as Windows hides one on another virtual desktop, and
 //!   `uncloak` shows it again (`DWMWA_CLOAK`): `cloaking`, `uncloaking`.
 //!
@@ -150,6 +160,9 @@ struct Buttons {
     add: Option<ElementId>,
     remove: Option<ElementId>,
     about: Option<ElementId>,
+    /// Turns listening for agents on, or off.
+    #[cfg(feature = "agents")]
+    agents: Option<ElementId>,
 }
 
 impl App for Application {
@@ -217,6 +230,9 @@ impl App for Application {
                         None => eprintln!("no such window: {command:?}"),
                     }
                 }
+                command if command.starts_with("where ") => {
+                    println!("{}", place(ui, command["where ".len()..].trim()));
+                }
                 "panic" => {
                     println!("panicking");
                     panic!("the application was made to panic by its command");
@@ -262,6 +278,8 @@ impl App for Application {
         }
         let mut changed = false;
         let mut closing = Vec::new();
+        #[cfg(feature = "agents")]
+        let mut agents_pressed = false;
         for action in ui.take_actions() {
             let element = action.element;
             match action.kind {
@@ -281,6 +299,10 @@ impl App for Application {
                 }
                 ActionKind::Press if element.is_some() && element == self.buttons.about => {
                     self.open_dialog(ui);
+                }
+                #[cfg(feature = "agents")]
+                ActionKind::Press if element.is_some() && element == self.buttons.agents => {
+                    agents_pressed = true;
                 }
                 ActionKind::Press
                     if element.is_some() && element == self.dialog.map(|(_, close)| close) =>
@@ -317,6 +339,17 @@ impl App for Application {
         }
         self.build(ui);
         self.tell_window(window);
+        #[cfg(feature = "agents")]
+        if agents_pressed {
+            let listen = !windows.listens_for_agents();
+            windows.listen_for_agents(listen);
+            let told = if listen {
+                "listening for agents"
+            } else {
+                "no longer listening for agents"
+            };
+            println!("{told}");
+        }
         for target in closing {
             if let Some(window) = windows.get_mut(target) {
                 println!("closing window {}", target.0);
@@ -569,6 +602,10 @@ fn build(
                 .named("name");
             children.add("name", field, |_| {});
             buttons.about = Some(children.add("about", button("About"), |_| {}));
+            #[cfg(feature = "agents")]
+            {
+                buttons.agents = Some(children.add("agents", button("Agents"), |_| {}));
+            }
             if spinning {
                 let progress = Element::progress(None).style(|s| sized(s, 88.0, 4.0));
                 children.add("progress", progress, |_| {});
@@ -582,6 +619,27 @@ fn build(
             *list = Some(children.add_slot("list", element));
         });
     });
+}
+
+/// Where the middle of the element at `path` lies in its window's image, in pixels, and whether it
+/// takes the person's input, as the last frame laid it out; `nowhere` where no such element shows.
+fn place(ui: &Ui, path: &str) -> String {
+    let found = ui
+        .element_by_path(path)
+        .and_then(|element| Some((ui.rect(element)?, ui.meaning_of(element)?)));
+    let Some((rect, meaning)) = found else {
+        return "nowhere".to_owned();
+    };
+    let taken = if meaning.state.disabled {
+        "disabled"
+    } else {
+        "enabled"
+    };
+    format!(
+        "at {:.0} {:.0} {taken}",
+        rect.x + rect.width / 2.0,
+        rect.y + rect.height / 2.0
+    )
 }
 
 /// Cloaks the window of this thread, or shows it again, as Windows does to a window on another

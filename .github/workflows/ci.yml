@@ -105,8 +105,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each part's packages, which its tests and its DXC step name alike, so that cargo builds
-        # the same programs for both.
+        # Each part's packages and features, which its tests and its DXC step name alike, so that
+        # cargo builds the same programs for both.
         include:
           - part: tests
             packages: --workspace --exclude slime-render
@@ -115,7 +115,7 @@ jobs:
           - part: game
             packages: -p hunnawood -p hunnawood-editor
           - part: host
-            packages: -p uwui-desktop
+            packages: -p uwui-desktop --features agents
     name: windows (${{ matrix.part }})
     runs-on: windows-2025
     timeout-minutes: 45
@@ -161,18 +161,21 @@ jobs:
           cargo run --locked --example widgets -- --output target/widgets.png
       # The host's examples on the runner's desktop, a console session that DWM composes, presented
       # by WARP: at rest, hovered by the mouse through SendInput, resized by a border, closed, their
-      # device and surface lost (crates/uwui-desktop/tests/windows.rs). The touch test runs last,
-      # alone: Windows starts its touch keyboard a second after the first touch, which then asks
-      # the window in the foreground through UI Automation, a wake of the test's next example.
+      # device and surface lost, an agent let in by the person's click
+      # (crates/uwui-desktop/tests/windows.rs). The touch test runs last, alone: Windows starts its
+      # touch keyboard a second after the first touch, which then asks the window in the foreground
+      # through UI Automation, a wake of the test's next example.
       - name: uwui's desktop host on the runner's desktop
         if: matrix.part == 'host'
         run: |
-          cargo build --locked -p uwui-desktop --example application --example blank
+          cargo build --locked ${{ matrix.packages }} --example application --example blank
           # The touch test runs whatever the others gave, and must be found: the step fails if
-          # either run failed, or if no test bears the touch test's name.
+          # any run failed, or if no test bears the touch test's name.
           failed=0
-          cargo test --locked -p uwui-desktop --test windows -- --nocapture --test-threads=1 --skip "${TOUCH:?}" || failed=1
-          cargo test --locked -p uwui-desktop --test windows -- --nocapture --exact "$TOUCH" | tee "$RUNNER_TEMP/touch.out" || failed=1
+          # The host's core with its channel for agents, whose windowed test is below.
+          cargo test --locked ${{ matrix.packages }} --lib || failed=1
+          cargo test --locked ${{ matrix.packages }} --test windows -- --nocapture --test-threads=1 --skip "${TOUCH:?}" || failed=1
+          cargo test --locked ${{ matrix.packages }} --test windows -- --nocapture --exact "$TOUCH" | tee "$RUNNER_TEMP/touch.out" || failed=1
           grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/touch.out" || failed=1
           exit "$failed"
         # Where the runner drags an outline rather than the window, the resize test turns the

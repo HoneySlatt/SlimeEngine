@@ -56,6 +56,8 @@
 // it is not marked (ADR-0282).
 #![warn(clippy::exhaustive_enums)]
 
+#[cfg(feature = "agents")]
+mod agents;
 mod app;
 mod crash;
 mod gpu;

@@ -451,7 +451,11 @@ impl Device {
     }
 
     /// Draws `list`, laid out with `fonts`, into `image` over a clear one, and submits it: cleared
-    /// black, or with its window's color by the canvas where the list draws a window.
+    /// black, or with its window's color by the canvas where the list draws a window; then
+    /// `person`, what the person's roots draw ([`Ui::person_frame`]), over it, in a pass and a
+    /// submission of its own, after which alone the image holds them.
+    ///
+    /// [`Ui::person_frame`]: uwui::tree::Ui::person_frame
     ///
     /// # Errors
     ///
@@ -463,17 +467,36 @@ impl Device {
         image: wgpu::SurfaceTexture,
         fonts: &Fonts,
         list: &DisplayList,
+        person: Option<&DisplayList>,
     ) -> (Drawn, Result<(), GpuError>) {
+        let mut drawn = self.draw_over(&image.texture, fonts, list, true);
+        if let Some(person) = person
+            && !self.lost()
+        {
+            drawn = drawn.and(self.draw_over(&image.texture, fonts, person, false));
+        }
+        (Drawn(image), drawn)
+    }
+
+    /// Draws `list` into `target`, cleared first where it is the `first` drawn there and does not
+    /// clear it itself, and submits it; the device lost before the submission where the tests
+    /// asked it. A submission of its own for each list: the renderer draws again only once its
+    /// encoder was submitted.
+    fn draw_over(
+        &mut self,
+        target: &wgpu::Texture,
+        fonts: &Fonts,
+        list: &DisplayList,
+        first: bool,
+    ) -> Result<(), GpuError> {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("uwui-desktop frame"),
             });
         // The canvas clears it itself with the window's color: no pass of its own then.
-        if list.window().is_none() {
-            let view = image
-                .texture
-                .create_view(&wgpu::TextureViewDescriptor::default());
+        if first && list.window().is_none() {
+            let view = target.create_view(&wgpu::TextureViewDescriptor::default());
             encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("uwui-desktop clear"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -495,7 +518,7 @@ impl Device {
         };
         let drawn = self
             .renderer
-            .draw(&mut context, fonts, list, |_| None, &image.texture)
+            .draw(&mut context, fonts, list, |_| None, target)
             .map(|_| ())
             .map_err(|cause| error("the frame cannot be drawn whole", cause));
         if std::mem::take(&mut self.lose_at_draw) {
@@ -503,7 +526,7 @@ impl Device {
             self.device.destroy();
         }
         self.queue.submit([encoder.finish()]);
-        (Drawn(image), drawn)
+        drawn
     }
 
     /// Presents a frame's image: on Wayland, the driver commits the window's surface.

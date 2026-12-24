@@ -3869,6 +3869,8 @@ dependencies = [
  "slime-input",
  "tracing",
  "uwui",
+ "uwui-agent",
+ "uwui-channel",
  "uwui-render",
  "uwui-windowing",
  "wgpu",

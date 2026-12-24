@@ -67,6 +67,16 @@ MIT OR Apache-2.0.
     a crash report written by its panic hook for a panic on the host's thread; a session's marker
     that each run holds by a file's lock and removes at its end, which the next start finds when
     the run did not end and tells; the hours of use, the runs and the crashes counted.
+  - `agents`, with the feature `agents` alone: the program's channel for agents, the listener that
+    `uwui-channel` gives, on the interface's family. It listens once the person turned it on,
+    `UWUI_AGENTS=listen` as the program starts or `Windows::listen_for_agents`; takes the agents'
+    requests within a budget of each turn; refuses their acts while the *prompt* asks the person
+    whether an agent may drive the program, and their captures always; holds their waits until a
+    frame meets them, their tool cancels them or their window closes; and gives the listener what the
+    person decided at the prompt and at the *mark*, which names the agents attached on each window.
+    The person's grants lie in `agent-grants.kdl`, beside the crash directory
+    ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+    [ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
 - A panic in any call of its layer to it, the application's code, uwui's or its own, and in
   `stop`, is caught before it leaves the call: the application is called no more and never
   dropped, the device and the windows still let go of, and the process ends with `EXIT_PANICKED`
@@ -76,7 +86,8 @@ MIT OR Apache-2.0.
   resume told to the program, logged and counted as asked from outside of every window
   ([ADR-0315](../../docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
   the person's input given to the interface on its window's target, each window's pointers' moves
-  gathered, each event's time the layer's; the application's step, once; the windows that it
+  gathered, each event's time the layer's; the agents' requests, with the feature `agents`; the
+  application's step, once; the windows that it
   opened asked of the layer, those that close told to it and closed; each window's requests made;
   where the platform draws no bar, each window's frame told to the interface, which draws it, and
   what the frame asks served, a move, a resize, the window's menu, a maximize or a minimize on the
@@ -88,7 +99,8 @@ MIT OR Apache-2.0.
   lost device replaced and a surface given up made again, its window holding its frames meanwhile;
   each window's frame drawn when its pacing says so, its work counted from its own draw, the
   platform's signal asked just before its present, and an image drawn in part not presented, the
-  frame drawn again after a wait that doubles.
+  frame drawn again after a wait that doubles. The interface's list without the person's roots is
+  drawn first, then theirs over it in a pass of its own, where one stands (`Ui::person_frame`).
 - Opens its own device (`gpu`) on the first window's raw handles, which draws every window, each
   window a surface of its own on it, with wgpu's hint
   `MemoryHints::MemoryUsage`, Direct3D 12 on Windows, as the engine's
@@ -122,6 +134,8 @@ MIT OR Apache-2.0.
 What waits for its milestone: on Windows, the images' times and frames drawn just in time
 (M6d.7c3b); macOS (M6d.7d), where `run` says that
 it has no layer and ends; Windows' own buttons on uwui's bar and Snap Layouts (M6d.7e2c2); the clipboard, input methods and screen readers (M6d.8).
+With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
+application with a token of its own.
 [`debt.md`](../../docs/debt.md) holds the rest.
 
 ## Entry points
@@ -131,9 +145,10 @@ it has no layer and ends; Windows' own buttons on uwui's bar and Snap Layouts (M
   it holds.
 - `App`, `Asked`, `Close`; `Look`; `WindowSettings`, how a window opens and the application's
   version; `Windows`, the application's windows, which `open` opens; `Window`, a window's target,
-  its state and the
-  application's requests, `bring_to_front` and `request_attention` among them, and the doors of
-  the tests `lose_device` and `lose_surface`.
+  its state and the application's requests, `bring_to_front` and `request_attention` among them,
+  and the doors of the tests `lose_device` and `lose_surface`.
+- With the feature `agents`, off by default: `Windows::listen_for_agents`, which the application
+  calls for a command of the person's, never by itself, and `Windows::listens_for_agents`.
 - `examples/application.rs`: buttons, a field, a list and a dialog, at rest between inputs, which
   writes `resumed after <seconds> s` when the system resumes; `F11` fills the display and leaves
   it, `F8` and `F9` ask for the front and for attention five seconds later, so that another
@@ -141,8 +156,10 @@ it has no layer and ends; Windows' own buttons on uwui's bar and Snap Layouts (M
   and state once `F11` was pressed; with `--commands`, the losses, a panic, a window kept open, an
   endless bar of progress (`spin`), each step made longer than a refresh (`slow`), another window
   opened (`window`) and a window closed
-  (`close <n>`), and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
-  input.
+  (`close <n>`), an element's place by its path, the prompt's buttons among them (`where <path>`),
+  and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
+  input. Built with the feature `agents`, its bar holds *Agents*, which has it listen for agents,
+  or stop.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its
   window and presents it again at each input, and nothing at rest; it writes the same trace, with
   the host's `trace.rs`; with `--fullscreen`, it opens filling its display.
@@ -151,7 +168,9 @@ it has no layer and ends; Windows' own buttons on uwui's bar and Snap Layouts (M
 
 ## Tests
 
-`cargo test -p uwui-desktop` runs the core's tests, on every platform, without a window. The
+`cargo test -p uwui-desktop` runs the core's tests, on every platform, without a window; with
+`--features agents`, its channel's too, a tool of the test's own attached, driving, waiting and
+refused. The
 `rest` tests, `test = false`, run the example on the display that the environment names, the Wayland
 compositor of `WAYLAND_DISPLAY`, else the X server of `DISPLAY`. The first:
 an image presented, in its trace too with when it showed, and at rest after its start; where the compositor takes input,
@@ -177,7 +196,11 @@ ending with status 0; where uwui draws the bar, the first test's points lie belo
 where uwui draws the frame: the window's geometry, input and opaque regions and alpha read in its
 protocol; under Weston alone, the shadow's pixels on its screen, taken before and after the
 window opens. These, the bar's and the scale's force the frame's shadow on lavapipe
-(`UWUI_FRAME_SHADOW=1`). The last:
+(`UWUI_FRAME_SHADOW=1`). One
+more, built with the feature `agents`, where the compositor takes input: *Agents* clicked, a tool
+that attaches, the prompt's *Allow this time* clicked, the tool then finding and pressing *Add*, a
+capture refused, at rest with the mark shown, and the mark's *Detach* clicked, which ends the
+tool's connection. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
 Yuna, whose seat's virtual pointer and keyboard click and type as a person, and `scripts/compositors.sh` the first three and the two of several windows in Weston,
@@ -225,7 +248,9 @@ top at the window's, Windows' hit test read at its border, the bar's top edge, c
 and the content, three buttons found along the bar, a double click on the caption maximizing the
 window over its display's work area and restoring it, a secondary click showing the system menu,
 the buttons maximizing, restoring and minimizing it, a drag of the caption moving it and its
-button of closing ending the example; the blank window keeping Windows' caption
+button of closing ending the example; with the feature `agents`, *Agents* and the prompt's *Allow
+this time* clicked for a tool that attaches, and the mark's *Detach*, as `rest` does; the blank
+window keeping Windows' caption
 ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)). After the resize, the mouse moved off the border onto the
 content finds the window's own arrow again. The resize needs Windows to show a window's content
 while it is dragged: the test turns that setting on for the session where
@@ -238,7 +263,9 @@ Windows.
 
 `uwui`, the interface it hosts; `uwui-windowing`, the platform layer below it; `uwui-render` and
 wgpu, which draw it; `raw-window-handle`, the window's pointers given to wgpu; `pollster`, which
-waits for wgpu's requests; `tracing`; its tests, `slime-input`'s pointers and, on Windows,
+waits for wgpu's requests; `tracing`; with the feature `agents`, `uwui-agent`, the messages of
+uwui's core for agents, and `uwui-channel`, which carries them; its tests, `slime-input`'s
+pointers and, on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,
 moves the mouse, sends keys, injects touch and sends the session's notices, and the `application`
 example cloaks its own window.
