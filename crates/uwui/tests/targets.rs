@@ -17,6 +17,7 @@ use uwui::host::{
     Answer, Event, Input, InputMethod, PointKind, TargetId, TargetSize, TextQuery, TextUnit,
 };
 use uwui::preferences::Preferences;
+use uwui::shortcuts::Platform;
 use uwui::style::{Dimension, FlexDirection, Sides, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
@@ -43,7 +44,7 @@ fn settings(target: TargetId) -> RootSettings {
 }
 
 /// An interface of the tests' Noto Sans without roots, its targets, the main one, `a` and `b`, each
-/// 400 by 300 logical pixels at scale 1.
+/// 400 by 300 logical pixels at scale 1, its keys Linux's on every platform.
 fn ui() -> Ui {
     let mut fonts = Fonts::new();
     let path = format!("{}/tests/fonts/NotoSans.ttf", env!("CARGO_MANIFEST_DIR"));
@@ -51,6 +52,7 @@ fn ui() -> Ui {
         .register(std::fs::read(path).expect("the test font"))
         .expect("a font");
     let mut ui = Ui::new(fonts);
+    ui.set_platform(Platform::Linux);
     for target in [TargetId::MAIN, A, B] {
         ui.set_target_size(target, TargetSize::new([400, 300], 1.0).expect("a size"));
     }
@@ -415,7 +417,7 @@ fn a_paste_waits_on_its_own_target_and_lands_whatever_target_answers() {
     assert_eq!(ui.outputs(A).clipboard_write.as_deref(), Some("program"));
 }
 
-/// Control held, the primary modifier of the tests' platform on Linux and Windows.
+/// Control held, the primary modifier of the tests' platform.
 fn control() -> slime_input::Modifiers {
     let mut modifiers = slime_input::Modifiers::default();
     modifiers.control = true;
