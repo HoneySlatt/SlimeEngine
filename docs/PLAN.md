@@ -18,15 +18,14 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 - Stage 6d, uwui leaving the engine, for 0.7: [`stage-6d.md`](stage-6d.md), its whole plan.
 - The radar ([ADR-0323](adr/0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md)):
   read on [2026-12-13](radar/2026-12-13.md); next, before 2027-02-13.
-- Two tracks at most, the owner's choice of 2026-11-11, each milestone in its own session:
+- As many tracks as can advance at once (the owner, 2026-12-24), each milestone in its session:
   - Track A, uwui's core, in the main checkout: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
     done to M6d.9a3a2c2b; next, [M6d.9a3a2d](stage-6d.md#m6d9a3a2d--the-author-kept);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
-  - Track B, in a worktree: done to
-    [M6d.7e2c1](stage-6d.md#m6d7e2c1--windows-frame-around-uwuis-bar); next, once the Windows
-    virtual machine is back, M6d.7c3b and
-    [M6d.7e2c2](stage-6d.md#m6d7e2c2--windows-buttons-and-snap-layouts), then M6d.7d.
+  - Track B, Windows, in a worktree, checked on hosted machines:
+    [M6d.7e2c2](stage-6d.md#m6d7e2c2--windows-buttons-and-snap-layouts), then M6d.7c3b.
+  - Track C, macOS, in a worktree: [M6d.7d](stage-6d.md#m6d7d--macos).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures, and edits of shared files, one session at a time.
