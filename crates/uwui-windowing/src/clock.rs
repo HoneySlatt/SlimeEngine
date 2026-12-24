@@ -45,9 +45,11 @@ pub(crate) fn now() -> Instant {
     Instant::from_nanos(platform::host())
 }
 
-/// The performance counter's `ticks`, as Windows stamps a pointer's point, on the host's clock.
+/// Windows' performance counter's `ticks`, as it stamps a pointer's point or DXGI a refresh, on the
+/// host's clock.
 #[cfg(windows)]
-pub(crate) fn performance_count(ticks: u64) -> Instant {
+#[must_use]
+pub fn performance_count(ticks: u64) -> Instant {
     Instant::from_nanos(platform::nanos(i64::try_from(ticks).unwrap_or(i64::MAX)))
 }
 

@@ -48,8 +48,9 @@
 //!   no modal loop turns the host. A window that the host closes is destroyed at once, from within its own modal loop too,
 //!   that loop ended first: each procedure holds its window's state for the call.
 //! - *The frames' signal*: the vertical blank of the display that holds each window, one thread for
-//!   each display in use (`signal`). Windows tells no image's time to this layer yet: the host
-//!   measures the period from the signals.
+//!   each display in use (`signal`). Windows tells no image's time to this layer: the host
+//!   measures the period from the signals, or reads both from its swap chain
+//!   (`docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md`).
 //! - *The pointer*: the mouse's moves, buttons and wheel (`pointer`), each with its message's time,
 //!   milliseconds of the system's tick, anchored on the host's clock (`crate::anchor`); its leaving
 //!   told through `TrackMouseEvent`; its shapes, the system's cursors. Touch and the pen from their

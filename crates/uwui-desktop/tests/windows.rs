@@ -62,6 +62,13 @@
 //! event, those walks find it seen; opaque again, hidden then shown, the cover stops its frames;
 //! hidden, it lets them run, as soon; shown, it stops them; closed, it lets them run, as soon.
 //!
+//! Another reads when the bar's images showed, which DXGI's statistics tell in the trace
+//! (`docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md`):
+//! each image once, in order, after its present; still so once the surface is made again. Where DXGI
+//! tells no time, as on Windows Server 2025 without a graphics card, it writes `the images' times: not
+//! told by DXGI` and passes, but fails where `UWUI_TEST_EXPECTS_SHOWN` is set, as in CI on
+//! `windows-2022`.
+//!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
 //! long each took, `lose device: drawn again in 120 ms`.
@@ -2467,6 +2474,123 @@ fn ctrl_break_asks_the_application_to_close() {
                 .to_vec()
         ),
         "the example was not asked to close by Ctrl+Break"
+    );
+}
+
+/// An image that a trace tells shown, its times in microseconds.
+#[derive(Debug)]
+struct ImageShown {
+    image: u64,
+    at: f64,
+    /// When its own present ended.
+    presented: f64,
+    /// How many images were presented after it, before it showed.
+    behind: usize,
+}
+
+/// The images that `trace` tells shown, in its order.
+fn images_shown(trace: &str) -> Vec<ImageShown> {
+    let number = |line: &str, key: &str| -> Option<f64> {
+        let (_, rest) = line.split_once(key)?;
+        let end = rest.find([',', '}'])?;
+        rest[..end].parse().ok()
+    };
+    // Each event named `name`: its image, and its end.
+    let events = |name: &str| {
+        let start = format!("{{\"name\":\"{name}\",");
+        trace
+            .lines()
+            .filter(|line| line.starts_with(&start) && line.contains("\"args\""))
+            .filter_map(|line| {
+                let image = number(line, "\"image\":")? as u64;
+                let at = number(line, "\"ts\":")?;
+                Some((image, at + number(line, "\"dur\":").unwrap_or(0.0)))
+            })
+            .collect::<Vec<_>>()
+    };
+    let frames: BTreeMap<u64, f64> = events("frame").into_iter().collect();
+    events("shown")
+        .into_iter()
+        .map(|(image, at)| ImageShown {
+            image,
+            at,
+            presented: *frames
+                .get(&image)
+                .unwrap_or_else(|| panic!("image {image} showed without a frame")),
+            behind: frames
+                .iter()
+                .filter(|(later, ended)| **later > image && **ended < at)
+                .count(),
+        })
+        .collect()
+}
+
+#[test]
+fn the_images_times_are_told_where_dxgi_gives_them() {
+    let mut example = Example::start("shown", &["--commands"]);
+    example.command("spin", "spinning");
+    // Whether it tells `count` images' times before it draws `ENOUGH` frames more: the statistics
+    // run a few images behind.
+    const ENOUGH: usize = 25;
+    let told = |example: &Example, count: usize| {
+        let before = example.frames();
+        within(Duration::from_secs(20), || {
+            images_shown(&example.read_trace()).len() >= count
+                || example.frames() >= before + ENOUGH
+        });
+        images_shown(&example.read_trace()).len() >= count
+    };
+    if !told(&example, 5) {
+        assert!(
+            example.frames() >= ENOUGH,
+            "too few frames to tell an image's time"
+        );
+        println!("the images' times: not told by DXGI");
+        assert!(
+            std::env::var_os("UWUI_TEST_EXPECTS_SHOWN").is_none(),
+            "DXGI told no image's time, which UWUI_TEST_EXPECTS_SHOWN asks"
+        );
+        return;
+    }
+    // A swap chain made again numbers its presents anew: its images are told still.
+    let before = images_shown(&example.read_trace()).len();
+    example.command("lose surface", "losing the surface");
+    assert!(
+        told(&example, before + 5),
+        "no image's time told once the surface was made again"
+    );
+    example.close();
+    let trace = example.read_trace();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+    let images = images_shown(&trace);
+    for pair in images.windows(2) {
+        assert!(
+            pair[0].image < pair[1].image && pair[0].at <= pair[1].at,
+            "images told out of order, or twice: {pair:?}"
+        );
+    }
+    for image in &images {
+        // The host asks two images at most to wait (`desired_maximum_frame_latency`), and one more
+        // is being shown: far more, and another image's time was told for this one's, as with the
+        // numbers of a swap chain that is gone.
+        assert!(
+            image.at >= image.presented && image.behind <= 5,
+            "an image told at a time that is not its own: {image:?}"
+        );
+    }
+    let mut after: Vec<f64> = images
+        .iter()
+        .map(|image| (image.at - image.presented) / 1000.0)
+        .collect();
+    after.sort_by(f64::total_cmp);
+    println!(
+        "the images' times: {} of {} images told, each {:.1} ms after its present at the median, \
+         {:.1} ms at most",
+        images.len(),
+        traced(&trace, "frame"),
+        after[after.len() / 2],
+        after[after.len() - 1]
     );
 }
 

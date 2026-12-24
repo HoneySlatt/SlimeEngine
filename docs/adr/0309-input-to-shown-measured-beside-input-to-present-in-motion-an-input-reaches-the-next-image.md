@@ -3,7 +3,9 @@
 - Status: Accepted; supersedes in part [0175](0175-the-quality-bar.md) and
   [0189](0189-first-measures-of-time.md) (the editor's and applications' input to present), and
   [0271](0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md) (frames drawn just
-  in time, and the first frame after a rest)
+  in time, and the first frame after a rest); superseded in part by
+  [0341](0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)
+  (on Windows, what judges a frame that missed; everywhere, presentations that stop)
 - Date: 2026-11-18
 
 ## Context

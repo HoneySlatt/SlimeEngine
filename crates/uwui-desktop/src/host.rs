@@ -46,7 +46,7 @@ use uwui_windowing::{
 use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
 use crate::crash::{self, Crashes};
 use crate::gpu::{Device, Loss, Surface};
-use crate::pacing::{Missed, Next, Pacing};
+use crate::pacing::{Judge, Missed, Next, Pacing};
 use crate::recovery::{Budget, MAX_RECOVERIES, Remake, WINDOW};
 use crate::session::{Session, StartError, Unwound};
 use crate::trace::Trace;
@@ -58,6 +58,12 @@ use crate::{EXIT_HOST_FAILED, EXIT_PANICKED, EXIT_START_FAILED};
 /// (`docs/adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md`).
 pub(crate) const FRAME_SHADOW: &str = "UWUI_FRAME_SHADOW";
 
+/// The variable of the environment that has Windows' frames drawn just in time, set to a value
+/// neither empty nor `0`, their pacing told by DXGI's statistics: they start on the signal
+/// otherwise, until a measure on a graphics card says which is better
+/// (`docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md`).
+const JUST_IN_TIME: &str = "UWUI_JUST_IN_TIME";
+
 /// Whether the environment forces the frame's shadow ([`FRAME_SHADOW`]), told in the log.
 fn shadow_forced() -> bool {
     let forced =
@@ -66,6 +72,20 @@ fn shadow_forced() -> bool {
         tracing::info!("{FRAME_SHADOW} is set: uwui's frame casts its shadow on any adapter");
     }
     forced
+}
+
+/// What judges the frames drawn just in time: the images that DXGI's statistics tell shown where the
+/// environment asks such frames of Windows ([`JUST_IN_TIME`]), told in the log; else the signal, as
+/// on every other platform, whose layer tells what paces them.
+fn judge() -> Judge {
+    let asked = cfg!(windows)
+        && std::env::var_os(JUST_IN_TIME).is_some_and(|value| !value.is_empty() && value != "0");
+    if asked {
+        tracing::info!("{JUST_IN_TIME} is set: frames are drawn just in time");
+        Judge::Shown
+    } else {
+        Judge::Signal
+    }
 }
 
 /// Why the host stopped.
@@ -122,19 +142,21 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
         crash::install_hook();
     }
     let opening = opening_of(first);
+    let judge = judge();
     let host = Host {
         waiting: Some(Unwound::new((look, windows, app))),
         session: None,
         #[cfg(feature = "agents")]
         agents: None,
         crashes,
-        windows: vec![Shown::new(WindowId::FIRST, TargetId::MAIN)],
+        windows: vec![Shown::new(WindowId::FIRST, TargetId::MAIN, judge)],
         device: None,
         devices: Budget::default(),
         trace: None,
         failure: None,
         ended: None,
         shadow_forced: shadow_forced(),
+        judge,
     };
     let (mut host, ran) = uwui_windowing::run(opening, host);
     host.end_application(ran, true)
@@ -284,12 +306,12 @@ struct Shown {
 }
 
 impl Shown {
-    fn new(window: WindowId, target: TargetId) -> Self {
+    fn new(window: WindowId, target: TargetId, judge: Judge) -> Self {
         Self {
             window,
             target,
             surface: None,
-            pacing: Pacing::default(),
+            pacing: Pacing::judged_by(judge),
             drawn: Drawn {
                 pixels: [1, 1],
                 scale: 1.0,
@@ -337,6 +359,9 @@ struct Host<A> {
     /// Whether the frame's shadow is drawn on an adapter that draws on the processor too
     /// ([`FRAME_SHADOW`]).
     shadow_forced: bool,
+    /// What judges the frames drawn just in time: where the images shown do, DXGI's statistics pace
+    /// them ([`JUST_IN_TIME`]).
+    judge: Judge,
 }
 
 impl<A: App> Handler for Host<A> {
@@ -564,7 +589,8 @@ impl<A: App> Host<A> {
             };
             // Before the signal, so that the frames that it lets run predict from the latest.
             for presentation in &part.presentations {
-                shown.pacing.presented(
+                // Nothing missed here: where the layer tells these, the signal judges, below.
+                let _ = shown.pacing.presented(
                     presentation.image,
                     presentation.shown,
                     presentation.refresh,
@@ -581,6 +607,14 @@ impl<A: App> Host<A> {
         }
         for (window, part) in &told {
             self.presentations(*window, &part.presentations);
+            if part.signal.is_some()
+                && let Some(at) = self
+                    .windows
+                    .iter()
+                    .position(|shown| shown.window == *window)
+            {
+                self.read_statistics(at);
+            }
             if let Some(at) = part.signal
                 && let Some(shown) = self.shown_mut(*window)
                 && let Some(missed) = shown.pacing.signalled(at)
@@ -779,6 +813,8 @@ impl<A: App> Host<A> {
                     shown.pacing.woke(now);
                 }
                 let started = if drew { now } else { woke };
+                // The last image before a rest, which no signal followed closely enough.
+                self.read_statistics(at);
                 self.frame(layer, at, now, started)?;
                 drew = true;
                 let (Some(session), Some(shown)) = (&self.session, self.windows.get_mut(at)) else {
@@ -882,7 +918,7 @@ impl<A: App> Host<A> {
                     continue;
                 };
                 match layer.open(opening_of(window)) {
-                    Ok(window) => self.windows.push(Shown::new(window, target)),
+                    Ok(window) => self.windows.push(Shown::new(window, target, self.judge)),
                     Err(error) => {
                         tracing::warn!(%error, target = target.0, "a window cannot open");
                         session.window_failed(target);
@@ -1009,17 +1045,56 @@ impl<A: App> Host<A> {
         }
     }
 
+    /// Whether something asks when the images showed: the trace, or the frames drawn just in time.
+    fn reads_statistics(&self) -> bool {
+        self.trace.is_some() || self.judge == Judge::Shown
+    }
+
+    /// The image that DXGI's statistics tell shown on the window at `at` since they were last read:
+    /// to the trace, and to the pacing where frames are drawn just in time on them. Nothing where
+    /// neither asks, nor on another platform, whose layer tells it.
+    fn read_statistics(&mut self, at: usize) {
+        if !self.reads_statistics() {
+            return;
+        }
+        let shown = &mut self.windows[at];
+        let Some(told) = shown.surface.as_mut().and_then(Surface::told) else {
+            return;
+        };
+        let (window, target) = (shown.window, shown.target);
+        let missed = if self.judge == Judge::Shown {
+            // The period is the display's own: the signals' gaps follow the frames, and a period read
+            // from them too long would keep the frames at that rate.
+            shown
+                .pacing
+                .presented(told.image, Some(told.shown), told.period)
+        } else {
+            None
+        };
+        self.presentations(
+            window,
+            &[uwui_windowing::Presentation {
+                image: told.image,
+                shown: Some(told.shown),
+                refresh: told.period,
+            }],
+        );
+        if let Some(missed) = missed {
+            self.missed(target, missed);
+        }
+    }
+
     /// A frame of the window of `target`, drawn just in time, missed the refresh that it aimed at:
     /// in the log and the trace.
     fn missed(&mut self, target: TargetId, missed: Missed) {
         tracing::debug!(
             target = target.0,
             image = missed.image,
-            late = ?missed.signal.saturating_duration_since(missed.aimed),
+            late = ?missed.came.saturating_duration_since(missed.aimed),
             "a frame drawn just in time missed the refresh that it aimed at"
         );
         if let Some(trace) = &mut self.trace
-            && let Err(error) = trace.missed(target.0, missed.image, missed.aimed, missed.signal)
+            && let Err(error) = trace.missed(target.0, missed.image, missed.aimed, missed.came)
         {
             tell_trace_stopped("the trace stops: its file refuses its writes", &error);
             self.trace = None;
@@ -1035,6 +1110,7 @@ impl<A: App> Host<A> {
         now: Instant,
         started: Instant,
     ) -> Result<(), HostError> {
+        let reads_statistics = self.reads_statistics();
         let (Some(session), Some(device)) = (&mut self.session, &mut self.device) else {
             return Ok(());
         };
@@ -1110,6 +1186,9 @@ impl<A: App> Host<A> {
         device.present(drawn);
         let ready = layer.now();
         shown.pacing.drew(now, ready, image);
+        if reads_statistics {
+            surface.presented(image, ready);
+        }
         if let Some(trace) = &mut self.trace
             && let Err(error) = trace.presented(target.0, started, ready, image)
         {
@@ -1457,6 +1536,7 @@ mod tests {
             failure: None,
             ended: None,
             shadow_forced: false,
+            judge: Judge::Signal,
         }
     }
 
@@ -1590,7 +1670,7 @@ mod tests {
                 pointer: Pointer::MOUSE,
             },
         );
-        let mut windows = [Shown::new(FIRST, TargetId::MAIN)];
+        let mut windows = [Shown::new(FIRST, TargetId::MAIN, Judge::Signal)];
         // Two moves then the pointer leaving: the last move before it, the first dropped.
         let given = gather(
             vec![moved(1, 1.0), moved(2, 2.0), left],
@@ -1631,7 +1711,7 @@ mod tests {
                 },
             )
         };
-        let mut windows = [Shown::new(FIRST, TargetId::MAIN)];
+        let mut windows = [Shown::new(FIRST, TargetId::MAIN, Judge::Signal)];
         // One frame of touch: both fingers move, then the mouse; each keeps its last move.
         let given = gather(
             vec![
@@ -1662,8 +1742,8 @@ mod tests {
     fn each_windows_moves_are_held_apart_and_given_by_their_own_window() {
         let second = FIRST.next();
         let mut windows = [
-            Shown::new(FIRST, TargetId::MAIN),
-            Shown::new(second, TargetId(1)),
+            Shown::new(FIRST, TargetId::MAIN, Judge::Signal),
+            Shown::new(second, TargetId(1), Judge::Signal),
         ];
         let in_second = (
             EventTime::received(Instant::from_nanos(2)),

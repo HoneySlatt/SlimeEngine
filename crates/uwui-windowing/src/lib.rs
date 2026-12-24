@@ -85,6 +85,8 @@ mod win32_keys;
 
 #[cfg(any(target_os = "linux", windows))]
 mod clock;
+#[cfg(windows)]
+pub use clock::performance_count;
 #[cfg(target_os = "linux")]
 mod wait;
 #[cfg(target_os = "linux")]
