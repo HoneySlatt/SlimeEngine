@@ -37,7 +37,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Followed at uwui's first stage, whose MCP library starts what it drives.
 - **No test reads the pixels of the prompt and the mark on uwui's desktop host** ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
   `uwui-desktop`'s tests click the prompt and the mark in a headless Yuna and on Windows' CI, where they find them in the interface's layout; that they show was seen by eye, on images of Yuna's screen, on 2026-12-24.
-  `slime-app`'s test reads the engine's own pixels, `the_mark_is_drawn_over_the_image_that_captures_read`.
+  `slime-app`'s test reads the engine's own pixels, `the_frame_rendered_holds_the_mark`.
+  Nor does a test see that a host calls its channel where it must as a window closes, takes the focus or loses its device: the parts are tested without a window, their calls in `host.rs` and `windowed.rs` read alone.
   Followed at uwui's first stage.
 - **A cancelled `attach_program` leaves its prompt up** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
   `slime-mcp` gives the call up at once, but the thread that attaches waits on until the person answers or the client's ten minutes pass, its hello still asking; an agent that tries again meanwhile is asked about behind it.

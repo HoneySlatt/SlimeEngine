@@ -4549,8 +4549,8 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
   - `uwui::agents::consent::Person` shows the prompt and the marks for either host, and gives what
     the person decided as `uwui_agent::Decision`, which `Listener::decide` takes: `slime-app`'s own
     copy of it is gone. The prompt opens on the window used last, and a mark stands on each window.
-    Both take six colors of their own, tokens that the editor's look gives, with fallbacks legible
-    alone; no rule of the program's recolors or fades them.
+    Both take seven colors of their own, tokens that the editor's look gives, with fallbacks legible
+    alone; a program's rules give them their fonts and nothing else.
   - `uwui-desktop`, built with its feature `agents`, off by default, listens on
     `UWUI_AGENTS=listen` or `Windows::listen_for_agents`, answers the interface's family
     (`uwui_channel::Interface`), holds its waits, keeps the person's grants beside its crash
@@ -4558,13 +4558,19 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
     `application` example's *Agents* turns it on.
   - Two defects found and fixed: a program's rule that names a state, `hover` say, repainted the
     prompt's buttons; and the prompt never dimmed what lay below it, though the look asked for it.
-  - Tested: the two lists, the prompt under a program's own sheet and what it dims, the host's
-    decisions, in `uwui`; a canvas kept within a window that another drew, in `uwui-render`; the
-    engine's image that captures read against its window's, in `slime-app`; `uwui-desktop`'s
-    channel attached, refused while the prompt shows, waiting, its window closed. The card, by
+  - The closing review found no way for an agent to answer, read or pass the prompt, and defects
+    fixed since: a program's ordinary rules still painted the prompt and the mark, or left them
+    without words; a small window cut *Refuse* before *Allow this time*; an agent's press of
+    *Agents* reopened the door that the person closed; requests that a turn left waited on a hidden
+    window; and, older, the engine let an agent minimize the window that asks.
+  - Tested: the two lists, the prompt and the mark under a program's rule of each field, their
+    contrast, small windows, what the prompt dims, the host's decisions, in `uwui`; a canvas kept
+    within a window that another drew, in `uwui-render`; the mark in the image that the engine's
+    frame renders, in `slime-app`; `uwui-desktop`'s channel attached, refused while the prompt
+    shows, waiting, bounded, cancelled, a grant kept out unmarked, its window closed. The card, by
     `uwui-desktop`'s `rest` test in a headless Yuna and its `windows` test on Windows' CI: *Agents*
-    clicked, a tool attached by a click on *Allow this time*, *Add* pressed, a wait answered, a
-    capture refused, *Detach* clicked, at rest with the mark shown under Yuna; and by
+    clicked, a tool attached by a click on *Allow this time*, its press of *Agents* without effect,
+    *Add* pressed, a wait answered, a capture refused, *Detach* clicked, at rest with the mark shown under Yuna; and by
     `slime-mcp`'s `attach` test, two captures of the engine's window alike under two marks.
   - Left for later ([`debt.md`](debt.md)): captures of an application on uwui alone, a tool that
     starts one, and a test that reads the prompt's pixels there, at uwui's first stage.
