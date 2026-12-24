@@ -6,7 +6,7 @@ use std::str::FromStr;
 use crate::error::ChannelError;
 use crate::sys;
 
-/// Where a program listens: on Linux, its Unix socket's path,
+/// Where a program listens: on Linux and macOS, its Unix socket's path, as
 /// `/run/user/1000/uwui-agents/my-game-4242.sock`; on Windows, its named pipe's name,
 /// `\\.\pipe\uwui-agents-S-1-5-21-…-my-game-4242`. Each is named after the program and its
 /// process, in a place of the user's own (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
@@ -72,17 +72,19 @@ pub struct Found {
     pub process: u32,
 }
 
-/// The programs of the user's that listen, by their process's number. On Linux, it reads the
-/// folder `$XDG_RUNTIME_DIR/uwui-agents`, which it refuses unless it is the user's alone, of mode
-/// 0700, and removes each socket that a program left behind as it ended, told by its lock, which
-/// the system let go; on Windows, the pipes whose names begin with `uwui-agents-` and the user's
-/// identifier. A program that starts or ends meanwhile may be found or not. A program found is not
-/// proven yet: [`Client::connect`](crate::Client::connect) checks that it runs as the user.
+/// The programs of the user's that listen, by their process's number. On Linux and macOS, it reads
+/// the folder `uwui-agents`, in `$XDG_RUNTIME_DIR` on Linux and in the system's folder of the user's
+/// caches on macOS, which it refuses unless it is the user's alone, of mode 0700, and removes each
+/// socket that a program left behind as it ended, told by its lock, which the system let go; on
+/// Windows, the pipes whose names begin with `uwui-agents-` and the user's identifier. A program
+/// that starts or ends meanwhile may be found or not. A program found is not proven yet:
+/// [`Client::connect`](crate::Client::connect) checks that it runs as the user.
 ///
 /// # Errors
 ///
-/// [`ChannelError::Io`] when the folder cannot be read or is not the user's alone, as without
-/// `XDG_RUNTIME_DIR`, `NotFound`, and on a system where the channel is not written, `Unsupported`.
+/// [`ChannelError::Io`] when the folder cannot be read or is not the user's alone, as on Linux
+/// without `XDG_RUNTIME_DIR`, `NotFound`, and on a system where the channel is not written,
+/// `Unsupported`.
 pub fn find() -> Result<Vec<Found>, ChannelError> {
     Ok(sys::find()?
         .into_iter()

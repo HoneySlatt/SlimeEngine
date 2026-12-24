@@ -1,5 +1,4 @@
-//! The channel where it is not written yet, macOS included: no program listens, and no tool
-//! connects. macOS's comes with its job of CI (`docs/debt.md`).
+//! The channel where it is not written: no program listens, and no tool connects.
 
 use std::io::{self, Read, Write};
 use std::time::Duration;
@@ -9,7 +8,7 @@ use super::{Listening, Peer};
 fn unsupported() -> io::Error {
     io::Error::new(
         io::ErrorKind::Unsupported,
-        "the channel for agents runs on Linux and Windows alone",
+        "the channel for agents runs on Linux, macOS and Windows alone",
     )
 }
 

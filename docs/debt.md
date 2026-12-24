@@ -27,10 +27,10 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The values of events waiting to be written are not counted in the bytes unwritten: one of each event subscribed to, on each connection ([ADR-0254](adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)).
   An event waits behind the message being written on its connection, which may be an image of 1 GiB.
   Followed at uwui's first stage, whose carrier of `uwui dev` is the second to keep the bounds, and which moves them into the core.
-- **The channel for agents runs on Linux and Windows alone** ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-  Elsewhere, macOS included, `uwui-channel` neither listens nor connects, and says so: no machine builds or runs macOS's code yet.
-  macOS's would place its sockets in the user's own temporary folder, `$TMPDIR`, short enough for a socket's 104 bytes, and name the peer by `getpeereid` and `LOCAL_PEERPID`, which rustix does not give.
-  Followed at M6d.7d, with macOS's job of CI, the owner's choice of 2026-12-14.
+- **An agent's tool does not find an application in Apple's sandbox** ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
+  Such an application, as every one of the Mac App Store, gets from macOS a folder of caches of its own, where it listens and no tool looks; with a long identifier, the path leaves no room for a socket's name, and it does not listen.
+  Read in Apple's sources of OS X 10.9, the last published, and not tried.
+  Followed at uwui's packaging for macOS.
 - **An application on uwui alone gives agents no capture, and no tool starts one** ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
   `uwui-desktop` answers the interface's family but `interface/capture_element`, which it refuses: it has no path that reads its window's image back from the GPU.
   An agent reaches such an application once the person started it and turned listening on; no tool starts one with a token, as `slime-mcp` starts a game.
@@ -1081,7 +1081,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **Shortcuts on macOS are written in part by Apple's rules, and checked by no machine** ([ADR-0241](adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
   A chord's modifiers, and Escape, Tab, Delete, Return and the arrows, show as Apple's symbols; Apple's pages give none for Forward Delete, Page Up and Down, Home, End, Space and the function keys, which show by their names, `⌘PageUp`.
   A text field reads macOS's keys of ⌘ and Option, not those of Control, as Control and A to a line's start.
-  CI runs no macOS; followed by the owner's check on macOS ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
+  CI's Mac runs their tests, which press no key of a window; followed by the owner's check on macOS ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
 - **A build for the web holds the paths of the machine that built it.**
   The probe's module holds some 160 absolute paths, of `cargo`'s registry under the home folder and of the repository, where a panic's place is written: a package for the web built on a person's machine would publish their user name.
   Nothing remaps them (`--remap-path-prefix`); followed at uwui's packaging for the web, before a package is published.
@@ -1229,8 +1229,15 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
 - **An `expect` on what comes from outside is found by review alone** ([ADR-0291](adr/0291-a-panic-says-why-no-bare-unwrap-outside-tests.md)).
   `clippy::unwrap_used` refuses a bare `unwrap()` outside tests; an `expect("…")` names its invariant, and no lint tells an invariant from an input.
   The tests of damaged files catch what review misses ([ADR-0102](adr/0102-a-damaged-file-gives-an-error.md)).
+- **No Mac checks uwui by hand** ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)).
+  CI's hosted Macs are the only ones that run it: they tell neither its speed, nor how it feels, nor a real display's scale and rate.
+  The checks that wait are the "By hand" of [M6d.7d](stage-6d.md#m6d7d--macos)'s parts; followed once a Mac with Apple's chips is at hand.
+- **CI's `macos` job may fail without having run** ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
+  GitHub gives up a job that found no Mac in 15 minutes: of five asked of `macos-15` on 2026-12-24, one ran.
+  It is run again by hand (`CONTRIBUTING.md`, "Checks"), and a red that is expected may hide a real one.
+  Followed at M6d.7d2, which sees whether that day was an exception.
 - **The whole check needs Nix** ([ADR-0292](adr/0292-a-quick-check-without-nix-when-contributions-open.md)).
-  `scripts/check.sh` stops without `SLIME_LAVAPIPE_ICD`; images of reference are strict for any adapter named llvmpipe (`examples/common/reference_image.rs`), so another Mesa's lavapipe may fail them (not tried); wgpu is built without Metal, so nothing draws on macOS.
+  `scripts/check.sh` stops without `SLIME_LAVAPIPE_ICD`; images of reference are strict for any adapter named llvmpipe (`examples/common/reference_image.rs`), so another Mesa's lavapipe may fail them (not tried); on macOS, the engine's examples draw only with `WGPU_BACKEND=metal`.
   A contributor without Nix runs cargo's commands by hand, as `CONTRIBUTING.md` says.
   A quick check with rustup alone, and images strict for the pinned lavapipe alone, come when contributions open.
 - **Outside contributors have no files of their own** ([ADR-0289](adr/0289-a-private-channel-for-vulnerabilities-now-the-rest-when-contributions-open.md)).
@@ -1266,7 +1273,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   `slime-app`'s windowed driver catches a panic in each call that the event loop makes of it (`crates/slime-app/src/windowed.rs`); `windowed_lifecycle.rs` checks it in a headless Yuna.
   On Windows, while the user resizes or moves the window, the loop does not ask the driver whether to end until the user lets go: a panic then leaves the window on screen, undrawn, until that moment, which nobody has seen.
   No program makes a windowed run panic, so no check by hand covers Windows or macOS.
-  Followed by M6d.7c and M6d.7d, which catch the panics of Win32's and AppKit's callbacks in uwui's layer, onto which the engine moves.
+  Followed by M6d.7c and M6d.7d2, which catch the panics of Win32's and AppKit's callbacks in uwui's layer, onto which the engine moves.
 - **A panic's message is read from its payload in two places** (`crates/slime-reflect/src/support.rs`, `crates/slime-app/src/error.rs`), and uwui's desktop host makes a third.
   The three crates share no dependency where one helper could live; the standard library gives none for a payload that `catch_unwind` caught.
   Followed by D1, which consolidates the rule on errors.

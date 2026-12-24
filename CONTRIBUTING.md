@@ -16,12 +16,13 @@ apply to every contributor.
 
 The engine supports Linux and Windows, both on x86_64
 ([ADR-0015](docs/adr/0015-platforms-and-ci.md)); macOS comes later
-([ADR-0014](docs/adr/0014-amend-roadmap-for-stage-2-and-windows.md)). Development happens mostly
-on Linux, with Nix.
+([ADR-0014](docs/adr/0014-amend-roadmap-for-stage-2-and-windows.md)), where uwui's crates alone are
+built and tested, by CI ([ADR-0338](docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
+Development happens mostly on Linux, with Nix.
 
 The Rust toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml): an exact stable
-version with clippy, rustfmt, the standard library sources, rust-analyzer, and the Windows
-standard library so that the code can be checked for Windows from Linux.
+version with clippy, rustfmt, the standard library sources, rust-analyzer, and the standard
+libraries of Windows and macOS so that the code can be checked for them from Linux.
 [ADR-0003](docs/adr/0003-toolchain-edition-and-msrv.md) explains why and how it is bumped.
 
 ### On Linux, with Nix (recommended)
@@ -609,8 +610,8 @@ the repository's Actions tab turns it on again. Five Linux jobs run the same scr
 ([ADR-0123](docs/adr/0123-the-linux-checks-in-two-jobs.md),
 [ADR-0155](docs/adr/0155-the-editors-design.md),
 [ADR-0228](docs/adr/0228-ci-split-again-each-job-within-20-minutes.md)): `scripts/check.sh lint`,
-the checks that read the code without running it, formatting, clippy for Linux and for Windows,
-rustdoc, the dependencies and the documentation's links, `scripts/check.sh headless`, the build,
+the checks that read the code without running it, formatting, clippy for Linux, for
+Windows and, on uwui's crates, for macOS, rustdoc, the dependencies and the documentation's links, `scripts/check.sh headless`, the build,
 the tests and every run that needs neither a compositor nor the sample game's zone,
 `scripts/check.sh windowed`, the examples and
 the windowed lifecycle test run in headless Yuna compositors, which cooks first what they draw,
@@ -639,7 +640,12 @@ the images that the failing image tests rendered on WARP, as an artifact named
 `hello`, `headless`, `window`, `offscreen`, `interface`, `widgets`, `scene` and `world` examples and
 the `hunnawood` game built for Windows, with the sample cooked for `scene` and `world` and the zone
 cooked for the game, as an artifact named `slime-examples-windows`, to run by hand on a Windows
-machine. Each job that cooks the zone, `check (game)`, `windows (game)` and `windows-release`, keeps
+machine. One macOS job, `macos`, runs beside them the tests of uwui's crates, its desktop host with its channel for agents among them, on
+a hosted Mac whose GPU is paravirtual
+([ADR-0338](docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
+GitHub sometimes has no Mac free: after 15 minutes it gives up the job, which fails without having
+run ("not acquired by Runner"); `gh run rerun <id> --failed` asks again.
+Each job that cooks the zone, `check (game)`, `windows (game)` and `windows-release`, keeps
 it in its cache, keyed on what makes its bytes.
 [ADR-0007](docs/adr/0007-documentation-tooling-and-ci.md) and
 [ADR-0015](docs/adr/0015-platforms-and-ci.md) explain the setup.

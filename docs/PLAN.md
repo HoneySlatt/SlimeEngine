@@ -25,7 +25,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
     [M6d.7e2c2](stage-6d.md#m6d7e2c2--windows-buttons-and-snap-layouts), then M6d.7c3b.
-  - Track C, macOS, likewise: [M6d.7d](stage-6d.md#m6d7d--macos).
+  - Track C, macOS, likewise: done to M6d.7d1; next, [M6d.7d2](stage-6d.md#m6d7d2--macoss-window-frames-and-pointer).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures and shared files: one session at a time.
@@ -195,4 +195,4 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 
 ## Known debt
 
-The open known debt, 254 items, is in [`debt.md`](debt.md).
+The open known debt, 256 items, is in [`debt.md`](debt.md).
