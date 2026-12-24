@@ -491,11 +491,12 @@ input to shown, to when that image showed, inputs apart, in a row and in motion.
 column is what the example adds above the blank window; a program that other work disturbed is
 marked so. It builds what it runs, in release, and keeps the traces in `target/host-cost/`.
 [`scripts/windows-host-times.ps1`](scripts/windows-host-times.ps1) compares the same host's frames on
-Windows, drawn on the display's signal and just in time, on a machine with a graphics card: about a
-minute and a half, the pointer left alone. It runs the example `application` built in release
-(`cargo build --release -p uwui-desktop --example application`), DXC beside it
-(`scripts/fetch-dxc.sh target/release/examples`), and needs neither Rust nor this repository on the
-machine: the program, `dxcompiler.dll` and the script are enough in one folder
+Windows, drawn on the display's signal and just in time, on a machine with a graphics card: about two
+minutes, the pointer left alone. It needs neither Rust nor this repository there: the artifact
+`slime-examples-windows` of a CI run holds it, with the example `application` that it runs, built to
+start on a Windows just installed, and DXC. Built by hand, that program needs
+`RUSTFLAGS="-C target-feature=+crt-static"` to start without the Visual C++ Redistributable, and
+`dxcompiler.dll` beside it (`scripts/fetch-dxc.sh`)
 ([ADR-0341](docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 
 A windowed run measured on the machine's GPU, kept off the desktop in a headless Yuna, needs
@@ -648,9 +649,9 @@ WARP's shader compiler crashes the process, now and then, when several threads c
 once. They do not stop at the first test program that fails, and when a step fails, each publishes
 the images that the failing image tests rendered on WARP, as an artifact named
 `image-test-failures-windows-<part>`. The sixth, `windows-release`, runs clippy, builds in release and runs the headless samples, and publishes the
-`hello`, `headless`, `window`, `offscreen`, `interface`, `widgets`, `scene` and `world` examples and
-the `hunnawood` game built for Windows, with the sample cooked for `scene` and `world` and the zone
-cooked for the game, as an artifact named `slime-examples-windows`, to run by hand on a Windows
+`hello`, `headless`, `window`, `offscreen`, `interface`, `widgets`, `scene`, `world` and `application` examples and
+the `hunnawood` game built for Windows, with the sample cooked for `scene` and `world`, the zone
+cooked for the game and `scripts/windows-host-times.ps1`, as an artifact named `slime-examples-windows`, to run by hand on a Windows
 machine. One macOS job, `macos`, runs beside them the tests of uwui's crates, its desktop host with its channel for agents among them, on
 a hosted Mac whose GPU is paravirtual
 ([ADR-0338](docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).

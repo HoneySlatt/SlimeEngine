@@ -194,8 +194,9 @@ jobs:
           UWUI_TEST_EXPECTS_SNAP_LAYOUTS: "1"
           # What the names of both touch tests, and of no other, hold.
           TOUCH: _through_touch_
-      # Drawn on the signal, then asked just in time, which WARP's long frames keep on the signal:
-      # the statistics then pass through the pacing too.
+      # Drawn on the signal, then asked just in time: the host still draws and tells its images'
+      # times. WARP's long frames stay on the signal either way, so that this second run shows no
+      # frame drawn just in time: `pacing`'s tests hold their rules.
       - name: The images' times that DXGI tells
         if: matrix.part == 'times'
         run: |
@@ -314,6 +315,8 @@ jobs:
         run: |
           mkdir -p target/windows
           cp target/release/examples/{hello,headless,window,offscreen,interface,widgets,scene,world}.exe target/windows/
+          # uwui's desktop host's example, and what measures its frames on a graphics card (ADR-0341).
+          cp target/release/examples/application.exe scripts/windows-host-times.ps1 target/windows/
           # The licenses of the parts of Noto fonts that interface.exe embeds, and of Geist, Geist
           # Mono and Lucide, which widgets.exe embeds, and scene.exe, world.exe and hunnawood.exe in
           # their dev overlay (ADR-0133, ADR-0150, ADR-0152).
