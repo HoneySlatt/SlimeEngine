@@ -1,7 +1,7 @@
 //! The messages of the protocol, and their encoding.
 
 use serde::{Deserialize, Serialize};
-use uwui_agent::{Fault, Value, interface};
+use uwui_agent::{Fault, Level, Value, interface};
 
 use uwui_agent::AgentError;
 use uwui_channel::ChannelError;
@@ -290,8 +290,9 @@ pub enum Edit {
     /// run by name: [`Reply::Operations`].
     #[serde(rename = "editing/operations")]
     Operations,
-    /// Where the game that the editor plays listens, and its token, which a tool connects to it
-    /// with: [`Reply::Played`]. It fails while no game plays, or one starts.
+    /// Where the game that the editor plays listens, and the pass that lets the agent in there at
+    /// the level that it has in the editor now: [`Reply::Played`]. It fails while no game plays, or
+    /// one starts.
     #[serde(rename = "editing/played")]
     Played,
     /// Runs the operation `name` with `arguments`, each given as text, in the order of the
@@ -304,6 +305,54 @@ pub enum Edit {
         /// Its arguments, as text: a path for `file.open`.
         arguments: Vec<String>,
     },
+}
+
+impl Request {
+    /// The level that it asks of its session
+    /// (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`):
+    /// what the person could do in the game's window is [`Level::Act`]; a file at any path, and what
+    /// would hide the mark that names the agent, [`Level::Everything`].
+    pub fn asks(&self) -> Level {
+        match self {
+            Self::State
+            | Self::Entities { .. }
+            | Self::Entity { .. }
+            | Self::Capture { .. }
+            | Self::Pick { .. }
+            | Self::Report { .. }
+            | Self::Logs { .. } => Level::Look,
+            Self::Pause
+            | Self::Resume
+            | Self::Step { .. }
+            | Self::Speed { .. }
+            | Self::Stop
+            | Self::SetProperty { .. }
+            | Self::Press { .. }
+            | Self::Release { .. }
+            | Self::SetViewSettings { .. }
+            | Self::Apply { .. } => Level::Act,
+            Self::Minimize | Self::Save { .. } | Self::Load { .. } => Level::Everything,
+            Self::Edit { edit } => edit.asks(),
+            Self::Interface { request } => request.asks(),
+        }
+    }
+}
+
+impl Edit {
+    /// The level that it asks of its session ([`Request::asks`]). An operation is one that a menu
+    /// runs, whatever it changes. [`Edit::Played`] asks to look: the game that the editor plays
+    /// lets the agent in at the level that it has in the editor.
+    pub fn asks(&self) -> Level {
+        match self {
+            Self::History | Self::Journal { .. } | Self::Operations | Self::Played => Level::Look,
+            Self::Step { .. }
+            | Self::Undo
+            | Self::Redo
+            | Self::Select { .. }
+            | Self::Write
+            | Self::Run { .. } => Level::Act,
+        }
+    }
 }
 
 /// What a game answers to a [`Request`]. Its `serde` form writes and reads every reply but
@@ -406,12 +455,13 @@ pub enum Reply {
         /// What was left out.
         left_out: Vec<String>,
     },
-    /// Where the game that an editor plays listens, and its token.
+    /// Where the game that an editor plays listens, and a pass drawn from its token.
     Played {
         /// Its address, as [`Address`](crate::Address) writes it:
         /// `/run/user/1000/uwui-agents/hunnawood-41899.sock` on Linux.
         address: String,
-        /// Its token, as text.
+        /// The pass, as text: what an editor's simulation gives as the token whole, and its host
+        /// draws the pass from.
         token: String,
     },
     /// An editor's operations, in the order of its registry.

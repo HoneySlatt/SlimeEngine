@@ -542,6 +542,12 @@ impl Context {
         self.clock.ask_steps(steps);
     }
 
+    /// Drops `steps` of the steps asked for and not run yet.
+    #[cfg(feature = "development")]
+    pub(crate) fn drop_steps(&mut self, steps: u32) {
+        self.clock.drop_steps(steps);
+    }
+
     /// The steps asked for while paused that no frame has run yet.
     pub(crate) fn steps_asked(&self) -> u32 {
         self.clock.asked()

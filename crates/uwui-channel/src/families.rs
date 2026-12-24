@@ -1,6 +1,6 @@
 //! The families that a host serves, read into its own types.
 
-use uwui_agent::{AgentError, Family, Fault, Value, interface};
+use uwui_agent::{AgentError, Family, Fault, Level, Value, interface};
 
 use crate::error::ChannelError;
 
@@ -30,6 +30,11 @@ pub trait Families: 'static {
     /// The fault that answers it: [`Fault::NO_METHOD`] for a method that the family does not hold,
     /// [`Fault::BAD_PARAMS`] for parameters that do not read.
     fn read_request(family: &str, method: &str, params: Value) -> Result<Self::Request, Fault>;
+
+    /// The level that `request` asks of its session, which the listener checks before it gives the
+    /// request to the host: a family says it of each of its requests, without a rule for those that
+    /// it forgets.
+    fn asks(request: &Self::Request) -> Level;
 
     /// The method and the parameters that carry `request`.
     ///
@@ -122,6 +127,10 @@ impl Families for Interface {
         uwui_agent::read_call(method, params)
     }
 
+    fn asks(request: &interface::Request) -> Level {
+        request.asks()
+    }
+
     fn write_request(request: &interface::Request) -> Result<(String, Value), ChannelError> {
         Ok(uwui_agent::call(request)?)
     }
@@ -166,7 +175,7 @@ impl Families for Interface {
 #[cfg(test)]
 pub(crate) mod testing {
     use serde::{Deserialize, Serialize};
-    use uwui_agent::{AgentError, Fault, Value, interface};
+    use uwui_agent::{AgentError, Fault, Level, Value, interface};
 
     use super::Families;
     use crate::error::ChannelError;
@@ -277,6 +286,14 @@ pub(crate) mod testing {
                 interface::FAMILY => uwui_agent::read_call(method, params)
                     .map(|request| Request::Interface { request }),
                 _ => uwui_agent::read_call(method, params),
+            }
+        }
+
+        fn asks(request: &Request) -> Level {
+            match request {
+                Request::State => Level::Look,
+                Request::Interface { request } => request.asks(),
+                _ => Level::Act,
             }
         }
 

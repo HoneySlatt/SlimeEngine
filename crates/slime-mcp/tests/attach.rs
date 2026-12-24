@@ -5,7 +5,8 @@
 //! `list_programs`; an agent's `attach_program` waits until the person allows it, by the keys
 //! through the compositor's seat, Tab to *Allow this time* and Enter, then drives it; a second
 //! agent's `attach_program` waits while the first, attached, sends `accept`, which leaves the
-//! prompt as it is, and is refused by the person, then refused at once for the run. *Always allow
+//! prompt as it is, and is refused by the person, then refused at once for the run. The first gives
+//! no command by its name, nor saves nor minimizes the program, which it did not start. *Always allow
 //! this agent* gives the first a grant, which lets it in without a prompt once the example runs
 //! again; once the example ends under it, the server never attaches again by itself. A capture of
 //! the window leaves the mark out: the two that the agent takes, allowed this time then always,
@@ -176,6 +177,23 @@ fn main() {
         json!({ "action": "press", "element": "main/window/bar/#1" }),
     );
     assert_eq!(said, ["done"]);
+    // As the person could, and no more: a command by its name, and what hides the mark, are for
+    // the tool that starts a program.
+    for (tool, params) in [
+        (
+            "act_on_interface",
+            json!({ "action": "command", "command": "palette.open" }),
+        ),
+        ("minimize_game", json!({})),
+        ("save_game", json!({ "file": home.join("a save") })),
+    ] {
+        let (said, result) = first.try_tool(tool, params);
+        assert_eq!(result["isError"], json!(true), "{tool}: {said:?}");
+        assert!(
+            said[0].contains("for the tool that started it alone"),
+            "{tool}: {said:?}"
+        );
+    }
     let marked = captured(&mut first);
 
     // A second agent waits for the person; the first one's `accept` leaves the prompt as it is,

@@ -9,6 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Level;
+
 /// The family's name, the first part of each of its methods: `interface/elements`.
 pub const FAMILY: &str = "interface";
 
@@ -145,6 +147,38 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bytes: Option<u64>,
     },
+}
+
+impl Request {
+    /// The level that it asks of its session: an act does what the person could do there, but a
+    /// command by its name, which nothing checks until programs declare theirs, and which no
+    /// window offers by any name
+    /// (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`).
+    pub fn asks(&self) -> Level {
+        match self {
+            Self::Elements { .. }
+            | Self::ElementAt { .. }
+            | Self::CaptureElement { .. }
+            | Self::Style { .. }
+            | Self::Wait { .. } => Level::Look,
+            Self::Act { action, .. } => match action {
+                Action::Command { .. } => Level::Everything,
+                Action::Press
+                | Action::Focus
+                | Action::Scroll { .. }
+                | Action::SetValue { .. }
+                | Action::Drop { .. }
+                | Action::Next
+                | Action::Previous
+                | Action::Up
+                | Action::Down
+                | Action::Left
+                | Action::Right
+                | Action::Accept
+                | Action::Cancel => Level::Act,
+            },
+        }
+    }
 }
 
 /// What a program answers to a [`Request`] of the family, but a refusal, which is a fault.

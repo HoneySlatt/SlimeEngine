@@ -339,6 +339,12 @@ impl GameClock {
         }
     }
 
+    /// Drops `steps` of the steps asked for and not run yet, all of them past their count.
+    #[cfg(feature = "development")]
+    pub(crate) fn drop_steps(&mut self, steps: u32) {
+        self.asked = self.asked.saturating_sub(steps);
+    }
+
     /// Adds a frame of `real` time, and returns how many fixed steps to run in it, the game time it
     /// added, and the fraction of a step accumulated and not run ([`GameTime::alpha`]). Paused, the
     /// frame runs the steps asked for, at most as many as a frame runs, and the rest wait for the

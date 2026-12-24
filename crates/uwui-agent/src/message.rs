@@ -78,6 +78,9 @@ impl Fault {
     /// a journal that another took the place of. The tool lists it again from its start
     /// ([`page`](crate::page)).
     pub const STALE: i64 = -32005;
+    /// A request past the level of its session ([`Level`](crate::Level)): what the program would do
+    /// for a session that the person, or the token of the tool that started it, allows more.
+    pub const NOT_ALLOWED: i64 = -32006;
     /// A request cancelled before it changed anything ([`CANCEL`](crate::CANCEL)), and never done:
     /// LSP's `RequestCancelled`.
     pub const CANCELLED: i64 = -32800;

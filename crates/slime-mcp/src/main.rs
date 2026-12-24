@@ -910,7 +910,9 @@ impl Server {
                        may drive it, and the call waits for the answer, ten minutes at most; a \
                        grant that the person gave this agent before (*Always allow this agent*) \
                        lets it in at once. Once attached, the game's tools drive it as one that \
-                       `start_game` started; `stop_game` detaches, leaving it running. The server \
+                       `start_game` started, but does for it what a person could do in its window, no \
+                       more: it refuses commands by name, `save_game`, `load_game` and \
+                       `minimize_game`. `stop_game` detaches, leaving it running. The server \
                        never attaches again by itself: once the connection is lost, attach again. \
                        One program at a time."
     )]

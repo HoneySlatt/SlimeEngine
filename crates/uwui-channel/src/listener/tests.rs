@@ -2346,28 +2346,187 @@ fn agent_named(name: &str) -> Named {
     Named::new(name, "1")
 }
 
-/// The mark leaves out the tool that started the program when it drives it for the person, its
-/// agent and client of one name, and names every other agent that the token let in.
+/// The mark leaves out the tool that drives the program for the person, which the token's pass for
+/// it lets in, whatever its names, and names every other agent, one that the token let in under one
+/// name included; the program tells their requests apart the same way.
 #[test]
 fn the_mark_leaves_out_the_tool_that_drives_the_program_for_the_person() {
     let (listener, token) = opened();
     let editor = Named::new("an editor", "1");
-    let own = Client::connect(listener.address(), &token, &editor, &editor).expect("welcomed");
-    let mcp = Client::connect(
+    let own = Client::connect(
         listener.address(),
-        &token,
-        &agent_named("claude"),
-        &client(),
+        &token.for_the_person(),
+        &agent_named("whatever"),
+        &editor,
     )
     .expect("welcomed");
+    let mcp = Client::connect(listener.address(), &token, &editor, &editor).expect("welcomed");
     eventually("both attached", || {
         locked(&listener.shared.connections).len() == 2
     });
     let marked = listener.attached();
     assert_eq!(marked.len(), 1, "{marked:?}");
-    assert_eq!(marked[0].agent.agent.name, "claude");
+    assert_eq!(marked[0].agent.agent.name, "an editor");
     assert!(!marked[0].granted);
-    drop((own, mcp));
+    for (client, for_the_person) in [(&own, true), (&mcp, false)] {
+        let pending = client.send(&Request::Pause).expect("sent");
+        let incoming = taken(&listener);
+        assert_eq!(incoming.for_the_person(), for_the_person);
+        assert_eq!(incoming.level(), Level::Everything);
+        // The person changes the level of the agents that the mark names alone.
+        let lowered = listener.decide(Decision::LookOnly(incoming.session()));
+        assert_eq!(lowered, !for_the_person);
+        incoming.answer(Reply::Done);
+        pending.wait().expect("answered");
+    }
+}
+
+/// The code of the refusal of `request`, sent, the program taking nothing of it.
+fn refused(listener: &Listener, request: Result<Pending, ChannelError>) -> i64 {
+    let pending = request.expect("sent");
+    eventually("a request came", || listener.waiting());
+    assert!(listener.next().is_none(), "it reached the program");
+    match pending.wait_outcome() {
+        Ok((Err(fault), _)) => fault.code,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// Sends `request`, which the program takes and answers.
+fn served(listener: &Listener, client: &Client, request: &Request) {
+    let pending = client.send(request).expect("sent");
+    let incoming = taken(listener);
+    assert_eq!(incoming.request(), request);
+    incoming.answer(Reply::Done);
+    let answered = pending.wait_for(Duration::from_secs(10));
+    assert!(matches!(answered, Ok((Reply::Done, _))), "{answered:?}");
+}
+
+/// Sends a command given by its name, which the widest level alone gives.
+fn command(client: &Client) -> Result<Pending, ChannelError> {
+    let params = r#"{"element": "", "action": {"kind": "command", "name": "undo"}}"#;
+    client.send_call("interface/act", params.parse().expect("JSON"))
+}
+
+/// A request past its session's level is refused, the program seeing nothing of it, and those that
+/// follow it are served; an agent that the person let in acts, but gives no command by its name.
+#[test]
+fn a_request_past_its_session_s_level_is_refused_and_the_next_served() {
+    let (listener, token) = opened();
+    let connect = |secret: &Token| {
+        Client::connect(listener.address(), secret, &agent(), &client()).expect("welcomed")
+    };
+    let looks = connect(&token.for_agent(Level::Look));
+    served(&listener, &looks, &Request::State);
+    assert_eq!(
+        refused(&listener, looks.send(&Request::Pause)),
+        Fault::NOT_ALLOWED
+    );
+    let past = looks.send(&Request::Pause).expect("sent");
+    let next = looks.send(&Request::State).expect("sent");
+    let incoming = taken(&listener);
+    assert_eq!(incoming.request(), &Request::State);
+    incoming.answer(Reply::Done);
+    assert!(matches!(past.wait(), Ok((Reply::Failed { .. }, _))));
+    assert!(matches!(next.wait(), Ok((Reply::Done, _))));
+    let widest = connect(&token);
+    let commanded = command(&widest).expect("sent");
+    let incoming = taken(&listener);
+    assert_eq!(Test::asks(incoming.request()), Level::Everything);
+    incoming.answer(Reply::Interface {
+        reply: interface::Reply::Done,
+    });
+    assert!(matches!(commanded.wait_outcome(), Ok((Ok(_), _))));
+
+    listener.set_asks(true);
+    let attach = attaching(&listener, "an agent", None);
+    let let_in = asked(&listener);
+    assert!(listener.allow(let_in.session, false));
+    let (allowed, _) = ended(attach).expect("welcomed");
+    assert_eq!(listener.level(let_in.session), Some(Level::Act));
+    served(&listener, &allowed, &Request::Pause);
+    assert_eq!(refused(&listener, command(&allowed)), Fault::NOT_ALLOWED);
+}
+
+/// An agent that the person lets look alone acts no more at once, what it queued included, by none
+/// of its sessions, those that come later through the token included, until the person lets each
+/// act again; once none looks alone, those that come act.
+#[test]
+fn an_agent_that_the_person_lets_look_alone_acts_no_more_whatever_lets_it_in() {
+    let (listener, token) = opened();
+    let connect = || {
+        Client::connect(
+            listener.address(),
+            &token,
+            &agent_named("an agent"),
+            &client(),
+        )
+        .expect("welcomed")
+    };
+    let sessions = || -> Vec<u64> {
+        listener
+            .attached()
+            .iter()
+            .map(|attached| attached.agent.session)
+            .collect()
+    };
+    let (first, second) = (connect(), connect());
+    let other = Client::connect(listener.address(), &token, &agent_named("other"), &client())
+        .expect("welcomed");
+    eventually("three attached", || sessions().len() == 3);
+    let queued = first.send(&Request::Pause).expect("sent");
+    eventually("queued", || listener.waiting());
+    assert!(listener.decide(Decision::LookOnly(sessions()[0])));
+    assert!(listener.next().is_none(), "what it queued is refused");
+    assert!(matches!(
+        queued.wait(),
+        Ok((
+            Reply::Failed {
+                code: Fault::NOT_ALLOWED,
+                ..
+            },
+            _
+        ))
+    ));
+    assert_eq!(
+        refused(&listener, second.send(&Request::Pause)),
+        Fault::NOT_ALLOWED,
+        "its other session too"
+    );
+    served(&listener, &first, &Request::State);
+    served(&listener, &other, &Request::Pause);
+    drop(first);
+    eventually("it left", || sessions().len() == 2);
+    let back = connect();
+    eventually("it came back", || sessions().len() == 3);
+    assert_eq!(
+        refused(&listener, back.send(&Request::Pause)),
+        Fault::NOT_ALLOWED,
+        "the token gives it no more"
+    );
+    // The session that the person lets act again, alone.
+    let came_back = *sessions().last().expect("three");
+    assert!(listener.decide(Decision::LetAct(came_back)));
+    served(&listener, &back, &Request::Pause);
+    assert_eq!(
+        refused(&listener, second.send(&Request::Pause)),
+        Fault::NOT_ALLOWED
+    );
+    drop(back);
+    eventually("it left again", || sessions().len() == 2);
+    let still = connect();
+    eventually("it came back again", || sessions().len() == 3);
+    assert_eq!(
+        refused(&listener, still.send(&Request::Pause)),
+        Fault::NOT_ALLOWED,
+        "one of its sessions still looks alone"
+    );
+    for session in sessions() {
+        listener.decide(Decision::LetAct(session));
+    }
+    served(&listener, &connect(), &Request::Pause);
+    assert!(!listener.decide(Decision::LookOnly(u64::MAX)), "no session");
+    assert_eq!(listener.level(u64::MAX), None);
 }
 
 /// The hellos that wait for the person count among those served and those that wait: past them,

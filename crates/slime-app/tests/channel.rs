@@ -371,14 +371,15 @@ fn an_agent_s_changes_to_the_world_are_logged_by_its_name_without_their_values()
         Duration::from_secs(60),
     )
     .expect("the run listens");
-    let connect = |agent: Named, client: Named| {
-        Client::connect(&launched.address, &launched.token, &agent, &client).expect("accepted")
+    let connect = |token: &Token, agent: Named, client: Named| {
+        Client::connect(&launched.address, token, &agent, &client).expect("accepted")
     };
     let agent = connect(
+        &launched.token,
         Named::new("an \"agent\"", "2.1"),
         Named::new("slime-mcp", "0.6.0"),
     );
-    let driver = connect(tester(), tester());
+    let driver = connect(&launched.token.for_the_person(), tester(), tester());
     let dim = |value: &str| Request::SetProperty {
         entity: "lantern".to_owned(),
         component: "Light".to_owned(),
