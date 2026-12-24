@@ -21,7 +21,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 - As many tracks as can advance at once (the owner, 2026-12-24), each milestone in its session:
   - Track A, uwui's core, in the main checkout: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
-    done to M6d.9a3a2c2b; next, [M6d.9a3a2d](stage-6d.md#m6d9a3a2d--the-author-kept);
+    done to M6d.9a3a2d; next, [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
     [M6d.7e2c2](stage-6d.md#m6d7e2c2--windows-buttons-and-snap-layouts), then M6d.7c3b.
@@ -44,8 +44,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.7a1 to M6d.7e2c1 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
 | [M6d.7c3b to M6d.7e2c2 — The rest of M6d.7](stage-6d.md#m6d7c3b--the-images-times-on-windows) | Planned |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
-| [M6d.9a1a to M6d.9a3a2c2b — The wire to attaching](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
-| [M6d.9a3a2d to M6d.9a3b — The rest of M6d.9a](stage-6d.md#m6d9a3a2d--the-author-kept) | Planned |
+| [M6d.9a1a to M6d.9a3a2d — The wire to authors](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
+| [M6d.9a3b — Rights and previews](stage-6d.md#m6d9a3b--rights-and-previews-before-applying) | Planned |
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
 | [E1 — The element's contract](stage-6d.md#e1--the-elements-contract) | Planned |
@@ -111,8 +111,8 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
   not through a key of the window.
 - **Creating and arranging** (M6c.3b): creating, duplicating, copying between the yard and the
   zone, grouping and nudging, on Linux and in the Windows virtual machine.
-- **Placing prefabs and the history panel** (M6c.3c): in the yard and the zone, and in the Windows
-  virtual machine.
+- **Placing prefabs and the history panel** (M6c.3c, M6d.9a3a2d): in the yard and the zone, and in
+  the Windows virtual machine; an agent's step named there.
 - **Play, and edits while playing** (M6c.4a, M6c.4b): Play, Pause, Step and Stop with *Hunna
   Wood* and the yard, on Linux and in the Windows virtual machine.
 - **Building the game again** (M6c.4c): a change of *Hunna Wood*'s rules built and started again,
@@ -195,4 +195,4 @@ runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, 
 
 ## Known debt
 
-The open known debt, 256 items, is in [`debt.md`](debt.md).
+The open known debt, 257 items, is in [`debt.md`](debt.md).

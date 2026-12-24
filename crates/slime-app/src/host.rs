@@ -151,7 +151,10 @@ impl Host {
         context.refused.clear();
         for command in std::mem::take(&mut context.commands) {
             if let Err(error) = simulation.apply(&mut self.world, &command) {
-                tracing::warn!(?command, "a command is refused: {error}");
+                // Neither the value that it gives nor the error, which may quote it, as every agent
+                // reads the log: `Context::refused` says why.
+                let (kind, entity) = (command.kind(), command.entity());
+                tracing::warn!(kind, %entity, "a command is refused");
                 context.refused.push((command, error));
             }
         }

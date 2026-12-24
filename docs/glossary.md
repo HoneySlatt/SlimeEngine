@@ -882,9 +882,9 @@ weighted by the cosine of its incidence, in *lux*: a matte surface of albedo c r
 c × irradiance / π. The roughest of the *prefiltered levels* holds the irradiance divided by π.
 
 **Journal (editor).** The editor's *steps*, as text, written to a file as they are made, undone and
-done again, each with its *signature*, each *command* naming entities by their *persistent identities*, after the text of the
-level as it was when the journal started: an editor that crashed is recovered from it, with its
-history, and a test or an agent replays an editing session
+done again, each with its *signature*, each *command* naming entities by their *persistent
+identities*, after the text of the level as it was when the journal started: an editor that crashed
+is recovered from it, with its history, and a test or an agent replays an editing session
 ([ADR-0109](adr/0109-stable-references-and-undo.md), [ADR-0134](adr/0134-the-editors-core.md)).
 The *editor's program* keeps one per level's file, and recovers by itself, as it starts, a journal
 that holds steps that the level's file does not, which a crash or a stop without writing leaves

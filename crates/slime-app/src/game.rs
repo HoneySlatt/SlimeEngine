@@ -135,10 +135,9 @@ pub trait Simulation {
         Err("the game does not save its runs".into())
     }
 
-    /// Applies `command`, which the presentation or the dev overlay sent, or a tool
-    /// (`apply_for`), at the start of a
-    /// frame, before the commands that follow it: by default, to the world ([`World::apply`]). An
-    /// editor makes it a step of its history, which undoes
+    /// Applies `command`, which the presentation or the dev overlay sent, or a tool (`apply_for`),
+    /// at the start of a frame, before the commands that follow it: by default, to the world
+    /// ([`World::apply`]). An editor makes it a step of its history, which undoes
     /// (`docs/adr/0135-the-editors-program.md`).
     ///
     /// # Errors

@@ -620,7 +620,12 @@ fn a_journal_names_its_version_first_and_one_without_it_reads_as_version_1() {
     assert_eq!(version, format!("# journal {}", Editor::JOURNAL_VERSION));
     assert_eq!(Editor::JOURNAL_VERSION, 2);
     let crlf = format!("{version}\r\n{entries}");
-    for text in [journal.as_str(), entries, &crlf] {
+    // As version 1 wrote them: its steps were not signed.
+    let unsigned: String = entries
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("at = ") && !line.starts_with("author = "))
+        .collect();
+    for text in [journal.as_str(), &unsigned, &crlf] {
         let (_, recovered) = yard.recover(text).expect("read");
         assert_eq!(
             labels(recovered.done()),
@@ -887,14 +892,42 @@ fn a_recovered_editor_holds_the_author_and_the_time_of_each_step_undone_and_done
     assert_eq!(read(&journal), before);
 }
 
+/// A journal that the editor writes in `journal`: steps of two agents and of the person, the last
+/// undone by an agent, which the person undid and did again before.
+fn written_by_the_editor(yard: &Yard, journal: &Path) -> String {
+    let (mut world, mut editor) = yard.open();
+    let held = slime_files::HeldFile::hold(journal.to_owned()).expect("held");
+    editor.keep_journal(&world, held).expect("kept");
+    let person = signed(Author::Person, 1_798_761_603_000);
+    let agent = signed(Author::Agent(agent("claude-code", 3)), 1_798_761_602_000);
+    for (name, by) in [("a", &agent), ("b", &person)] {
+        let name = vec![name_the_well(name)];
+        editor
+            .apply(&mut world, by.clone(), "Name the well", name, None)
+            .expect("made");
+    }
+    assert!(editor.undo(&mut world, person.clone()).expect("undone"));
+    assert!(editor.redo(&mut world, person).expect("done again"));
+    assert!(editor.undo(&mut world, agent).expect("undone"));
+    drop(editor);
+    read(journal)
+}
+
 /// A journal cut short anywhere in its last entry is refused, its file as it was, or recovered with
 /// no author that it does not say: none is shortened, nor taken for another.
 #[test]
 fn a_journal_cut_short_is_refused_as_it_was_or_recovered_without_a_wrong_author() {
-    for (name, whole) in [("1", VERSION_1), ("2", VERSION_2)] {
+    for (name, whole) in [
+        ("1", Some(VERSION_1)),
+        ("2", Some(VERSION_2)),
+        ("written", None),
+    ] {
         let yard = Yard::new(&format!("cut-{name}"));
-        let whole = of_yard(whole, &yard);
         let journal = yard.directory.join("journal");
+        let whole = match whole {
+            Some(whole) => of_yard(whole, &yard),
+            None => written_by_the_editor(&yard, &journal),
+        };
         let (_, complete) = yard.recover(&whole).expect("whole");
         let said: Vec<Signature> = signatures(&complete)
             .into_iter()
@@ -955,7 +988,10 @@ fn a_journal_of_version_1_that_cannot_be_written_again_stays_as_it_was() {
         Some(held),
     );
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).expect("given back");
-    assert!(refused.is_err(), "the rewrite failed");
+    assert!(
+        matches!(&refused, Err(EditError::JournalFile { path, .. }) if *path == journal),
+        "the rewrite failed"
+    );
     assert_eq!(read(&journal), before);
     assert_eq!(
         fs::read_dir(&directory)
@@ -971,6 +1007,30 @@ fn a_journal_of_version_1_that_cannot_be_written_again_stays_as_it_was() {
     // Once it can be, it is.
     yard.keep_on(&journal).expect("recovered");
     assert!(read(&journal).starts_with("# journal 2\n# level\n"));
+}
+
+/// A step of version 1 that holds part of a signature, written there by hand, is refused: the
+/// journal of version 2 that would recover it would hold it as true, or not be read again.
+#[test]
+fn a_journal_of_version_1_that_is_signed_is_refused_as_it_was() {
+    let yard = Yard::new("by hand");
+    let label = "label = \"Name the well a\"\n";
+    for signed in [
+        "author = \"person\"",
+        "at = \"noon\"",
+        "at = 5",
+        "session = 9",
+    ] {
+        let before = of_yard(VERSION_1, &yard).replace(label, &format!("{label}{signed}\n"));
+        let journal = yard.directory.join("journal");
+        fs::write(&journal, &before).expect("written by hand");
+        let refused = yard.keep_on(&journal).map(|_| ());
+        assert!(
+            matches!(&refused, Err(EditError::Journal(why)) if why.contains("in version 1")),
+            "{signed}: {refused:?}"
+        );
+        assert_eq!(read(&journal), before);
+    }
 }
 
 #[test]
@@ -1099,6 +1159,23 @@ fn a_level_whose_directory_cannot_be_synced_is_written_twice() {
     }
     let written = read(&yard.file());
     assert!(written.contains("Name = \"b\""), "{written}");
+}
+
+/// What an agent says of itself counts in the memory that the history takes.
+#[test]
+fn an_agent_s_names_count_in_the_history_s_budget() {
+    let yard = Yard::new("budget of names");
+    for (name, kept) in [("a".to_owned(), 3), ("a".repeat(100_000), 1)] {
+        let (mut world, mut editor) = yard.open();
+        editor.set_history_budget(100_000);
+        for well in ["a", "b", "c"] {
+            let by = signed(Author::Agent(agent(&name, 1)), 0);
+            editor
+                .apply(&mut world, by, "Name", vec![name_the_well(well)], None)
+                .expect("made");
+        }
+        assert_eq!(editor.done().count(), kept);
+    }
 }
 
 #[test]

@@ -1706,8 +1706,8 @@ impl Model {
     /// step kept, then a row for each step done, the oldest first, and for each step undone, the
     /// next to do again first, those dimmed, each going to the count of steps done that it shows;
     /// the row of the steps done marked (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
-    /// The row of a step that an agent made names it at its right, and that of a step whose author
-    /// is not known says so; the person's say nothing.
+    /// The row of a step that an agent made says so at its right, with the agent's name, and that
+    /// of a step whose author is not known says so; the person's say nothing.
     fn build_history(&mut self) {
         let Some(slot) = self.history_slot else {
             return;
@@ -1720,7 +1720,8 @@ impl Model {
                 .chain(shared.undone.iter().map(|step| (Some(step), true)));
             let mut built = Vec::new();
             for (count, (step, undone)) in shown.enumerate() {
-                let label = step.map_or("Before the first step kept", |step| step.label.as_str());
+                let label = step.map_or("Before the first step kept".into(), ShownStep::name);
+                let label = label.as_str();
                 let by = step.and_then(ShownStep::by);
                 let by = by.as_deref();
                 let row = match by {
@@ -1738,12 +1739,16 @@ impl Model {
                     };
                     let text = |text: &str| Element::label(text).role(Role::GenericContainer);
                     // A row's look dims its own text alone, not those that it holds.
-                    let mut name = text(label).style(|s| s.grow(1.0));
+                    // Never wider than the room that the author leaves.
+                    let mut name = text(label)
+                        .class("row-label")
+                        .style(|s| s.grow(1.0).min_width(Dimension::Pixels(0.0)));
                     if undone {
                         name = name.class("muted");
                     }
                     row.add("label", name, |_| {});
-                    row.add("author", text(by).class("muted"), |_| {});
+                    let author = text(by).class("muted").class("row-end");
+                    row.add("author", author, |_| {});
                 });
                 built.push((row, count));
             }
@@ -3928,7 +3933,10 @@ mod tests {
         let shown: Vec<Option<String>> =
             shown_authors(&yard).into_iter().map(|(_, by)| by).collect();
         let named = |name: &str| Some(name.to_owned());
-        assert_eq!(shown, [named("claude-code"), None, named("unknown author")]);
+        assert_eq!(
+            shown,
+            [named("agent claude-code"), None, named("unknown author")]
+        );
         // Pasted by the agent, then by the person before the agent's text came back.
         command(&mut yard, "edit.copy", Origin::Agent(AGENT));
         yard.frame();
@@ -3941,7 +3949,7 @@ mod tests {
         let pasted = |by| ("Paste".to_owned(), by);
         assert_eq!(
             shown_authors(&yard)[3..],
-            [pasted(named("claude-code")), pasted(None)]
+            [pasted(named("agent claude-code")), pasted(None)]
         );
         assert!(yard.model.pastes.is_empty(), "each answered");
         // The agent undoes the person's paste, which stays the person's.
@@ -3993,10 +4001,7 @@ mod tests {
         yard.frame();
         yard.frame();
         let shown = shown_authors(&yard)[0].1.clone().expect("the agent's");
-        assert!(
-            shown.starts_with("claude-codee") && shown.ends_with('…'),
-            "{shown}"
-        );
+        assert_eq!(shown, format!("agent claude-code{}…", "e".repeat(13)));
         let meaning = yard.model.ui.meaning();
         let rows: Vec<&str> = yard
             .model
@@ -4023,6 +4028,24 @@ mod tests {
                 "{text}"
             );
         }
+        // Each step's name is written as the others, whoever made it, and each author stands clear
+        // of the bar that scrolls the rows.
+        let weight = |row: usize, child: Option<usize>| {
+            let (row, _) = yard.model.history[row];
+            let element = child.map_or(row, |child| yard.model.ui.children(row)[child]);
+            let style = yard.model.ui.style(element).expect("styled");
+            style.text.style.weight
+        };
+        assert_eq!(weight(1, Some(0)), weight(2, None));
+        assert_eq!(weight(3, Some(0)), weight(2, None));
+        for row in [1, 3] {
+            let (row, _) = yard.model.history[row];
+            let author = yard.model.ui.children(row)[1];
+            let (row, author) = (yard.model.ui.rect(row), yard.model.ui.rect(author));
+            let (row, author) = (row.expect("laid out"), author.expect("laid out"));
+            let clear = row.x + row.width - (author.x + author.width);
+            assert!(clear >= 10.0, "{clear} logical pixels");
+        }
         // Undone, a step that names its author is dimmed as the person's are.
         let color = |yard: &Yard, row: usize, child: Option<usize>| {
             let (row, _) = yard.model.history[row];
@@ -4039,6 +4062,102 @@ mod tests {
             color(&yard, 3, Some(0)),
         ] {
             assert_eq!(text, author, "dimmed");
+        }
+    }
+
+    /// Whatever an agent calls its step, the panel shows who made it, at the right of its row.
+    #[test]
+    fn a_step_s_name_never_hides_who_made_it() {
+        let mut yard = Yard::new("long labels");
+        let labels = [
+            "Tidy up\nDelete the gate".to_owned(),
+            "W".repeat(400),
+            format!("Delete the gate{}", "\u{a0}".repeat(400)),
+            format!("Rename to {}", "gate_".repeat(80)),
+        ];
+        for (at, label) in labels.into_iter().enumerate() {
+            let command = format!(
+                "[SetProperty]\nentity = \"yard/well\"\ncomponent = \"Name\"\npath = \"0\"\nvalue = \"{at}\"\n"
+            );
+            let step = Request::Step {
+                label,
+                commands: vec![command],
+                selection: None,
+            };
+            let by = Some(Author::Agent(agent("claude-code", AGENT)));
+            yard.session
+                .handle(yard.host.world_mut(), step, by)
+                .expect("made");
+        }
+        // The window's whole width, then a narrow panel of its own.
+        for narrow in [false, true] {
+            if narrow {
+                run_with(&mut yard, "view.move_panel", &["history", "left"]);
+            }
+            yard.frame();
+            yard.frame();
+            let slot = yard.model.history_slot.expect("shown");
+            let list = yard.model.ui.rect(slot).expect("laid out");
+            assert_eq!(yard.model.history.len(), 5);
+            for &(row, _) in &yard.model.history[1..] {
+                let author = yard.model.ui.children(row)[1];
+                let author = yard.model.ui.rect(author).expect("laid out");
+                assert!(
+                    author.width > 0.0 && author.x + author.width <= list.x + list.width,
+                    "{author:?} in {list:?}"
+                );
+            }
+        }
+    }
+
+    /// A rename that an agent gives is its step, in the field in sight, and in one whose row the
+    /// search hid meanwhile, which renames once the focus goes elsewhere.
+    #[test]
+    fn a_rename_that_an_agent_gives_is_its_step() {
+        let mut yard = Yard::new("agent renames");
+        let named = |yard: &Yard, name: &str| {
+            let meaning = yard.model.ui.meaning();
+            let found = meaning.iter().find(|meaning| meaning.name == name);
+            found.map(|meaning| meaning.id)
+        };
+        for (hidden, name) in [(false, "pump"), (true, "tap")] {
+            let well: PersistentId = "yard/well".parse().expect("an identity");
+            let select = Asked::by_person(Request::Select(vec![well]));
+            yard.shared.borrow_mut().requests.push_back(select);
+            yard.frame();
+            run(&mut yard, "edit.rename");
+            yard.frame();
+            let field = named(&yard, "rename").expect("the field that renames");
+            if hidden {
+                let search = named(&yard, "search the hierarchy").expect("the search");
+                assert!(yard.model.ui.set_value(search, "nothing of that name"));
+                yard.frame();
+                std::thread::sleep(
+                    crate::hierarchy::SEARCH_PAUSE + std::time::Duration::from_millis(10),
+                );
+                yard.frame();
+                yard.frame();
+                assert_eq!(named(&yard, "rename"), None, "out of sight");
+            }
+            yard.model.ui.act(Action {
+                element: Some(field),
+                kind: ActionKind::Committed(FieldValue::Text(name.to_owned())),
+                origin: Origin::Agent(AGENT),
+            });
+            yard.frame();
+            if hidden {
+                let search = named(&yard, "search the hierarchy").expect("the search");
+                yard.model.ui.set_focus(Some(search));
+            }
+            yard.frame();
+            yard.frame();
+            assert_eq!(
+                shown_authors(&yard).last(),
+                Some(&(
+                    format!("Rename to {name}"),
+                    Some("agent claude-code".to_owned())
+                ))
+            );
         }
     }
 

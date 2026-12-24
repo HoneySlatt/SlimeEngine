@@ -1075,9 +1075,19 @@ fn act(request: &interface::Request) -> Option<String> {
         interface::Action::Drop { onto, .. } => {
             return Some(format!("dropped {element:?} on {onto:?}"));
         }
-        interface::Action::Command { name } => return Some(format!("gave the command {name:?}")),
-        // A navigation intent, which names no element.
-        intent => return Some(format!("moved with `{intent:?}`")),
+        // Not its name, any text that an agent chooses, as no program declares its commands yet.
+        interface::Action::Command { .. } => return Some("gave a command".to_owned()),
+        // The navigation, which names no element.
+        interface::Action::Next => return Some("moved to the next element".to_owned()),
+        interface::Action::Previous => return Some("moved to the previous element".to_owned()),
+        interface::Action::Up => return Some("moved up".to_owned()),
+        interface::Action::Down => return Some("moved down".to_owned()),
+        interface::Action::Left => return Some("moved left".to_owned()),
+        interface::Action::Right => return Some("moved right".to_owned()),
+        interface::Action::Accept => return Some("accepted".to_owned()),
+        interface::Action::Cancel => return Some("cancelled".to_owned()),
+        // One that the family gains later, whose fields may hold a text.
+        _ => return Some("made an act".to_owned()),
     };
     Some(format!("{done} {element:?}"))
 }
@@ -1553,11 +1563,11 @@ fn changes_an_editor(request: &Request) -> bool {
     }
 }
 
-/// Applies `commands` of `author`, the texts of the world's commands, each read as `world` is when it comes,
-/// through `simulation`'s library of scenes for those that place a prefab, and applied through its
-/// rules ([`Simulation::apply_for`]), in their order (`docs/adr/0165-editing-while-playing.md`): it
-/// fails at the first that cannot be read or that the rules refuse, those after it not applied.
-/// Also how many were applied.
+/// Applies `commands` of `author`, the texts of the world's commands, each read as `world` is when
+/// it comes, through `simulation`'s library of scenes for those that place a prefab, and applied
+/// through its rules ([`Simulation::apply_for`]), in their order
+/// (`docs/adr/0165-editing-while-playing.md`): it fails at the first that cannot be read or that the
+/// rules refuse, those after it not applied. Also how many were applied.
 fn apply(
     world: &mut World,
     simulation: &mut dyn Simulation,
@@ -2300,11 +2310,8 @@ mod tests {
         (0..uwui::tree::MEANING_READERS).all(|_| ui.add_meaning_reader(TargetId::MAIN).is_some())
     }
 
-    /// A wait on the window's interface is held by uwui while what it waits for has not come, a
-    /// change not framed yet reading nothing, and answered by the check after the frame that shows
-    /// it: a dialog opened, then closed, seen once; a wait cancelled before its check is answered
-    /// so, whatever the check found; the run's end drops what waits, and its readers.
-    /// What the log says of an act holds the element and the action, never what was typed.
+    /// What the log says of an act holds the element and the action, never what was typed, nor a
+    /// command's name, which may be any text.
     #[test]
     fn an_act_is_said_without_the_text_that_it_gave() {
         let said = |element: &str, action| {
@@ -2323,19 +2330,153 @@ mod tests {
             said("list/a", interface::Action::Drop { onto, at: 0.5 }).as_deref(),
             Some(r#"dropped "list/a" on "list/b""#)
         );
-        let name = "edit.undo".to_owned();
+        let name = "a password".to_owned();
         assert_eq!(
             said("", interface::Action::Command { name }).as_deref(),
-            Some(r#"gave the command "edit.undo""#)
+            Some("gave a command")
         );
         assert_eq!(
             said("", interface::Action::Accept).as_deref(),
-            Some("moved with `Accept`")
+            Some("accepted")
         );
         let read = interface::Request::Style {
             element: "main".to_owned(),
         };
         assert_eq!(act(&read), None, "it reads alone");
+    }
+
+    /// What is logged on the test's thread while `run` runs, a line an event.
+    fn logged(run: impl FnOnce()) -> Vec<String> {
+        #[derive(Clone, Default)]
+        struct Lines(Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Lines {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().expect("whole").extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let lines = Lines::default();
+        let writer = lines.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_ansi(false)
+            .without_time()
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, run);
+        let bytes = lines.0.lock().expect("whole").clone();
+        let text = String::from_utf8(bytes).expect("text");
+        text.lines().map(str::to_owned).collect()
+    }
+
+    /// A command that the world refuses for its value is logged without it: the program is told why
+    /// by [`Context::refused`](crate::Context::refused).
+    #[test]
+    fn a_command_refused_for_its_value_is_logged_without_it() {
+        let mut host = Host::new(&crate::AppConfig::default());
+        host.start(&mut ()).expect("started");
+        let entity = host.world_mut().spawn_keyed("hero").expect("spawned");
+        host.world_mut()
+            .insert(entity, slime_world::Transform::IDENTITY);
+        host.context_mut().send(slime_world::Command::SetProperty {
+            entity: "hero".parse().expect("an identity"),
+            component: "Transform".to_owned(),
+            path: "rotation.x".parse().expect("a path"),
+            value: slime_reflect::Value::F32(4321.0),
+        });
+        let lines = logged(|| host.frame(&mut (), Duration::from_millis(16)));
+        let refused = lines
+            .iter()
+            .find(|line| line.contains("a command is refused"));
+        assert!(
+            refused.is_some_and(|line| line.contains("hero")),
+            "{lines:?}"
+        );
+        assert!(!lines.iter().any(|line| line.contains("4321")), "{lines:?}");
+        let [(_, why)] = host.context().refused() else {
+            panic!("one command refused");
+        };
+        assert!(why.to_string().contains("4321"), "{why}");
+    }
+
+    /// A save loaded, an edit and an act are logged once they are done, and none that is refused.
+    #[test]
+    fn what_a_tool_changes_is_logged_and_what_is_refused_is_not() {
+        /// Loads any save but `none`, and undoes a step but does none again.
+        struct Changing;
+        impl Simulation for Changing {
+            fn load(
+                &mut self,
+                _world: &mut World,
+                file: &std::path::Path,
+            ) -> Result<(), crate::AppError> {
+                match file.to_str() {
+                    Some("none") => Err("no such save".into()),
+                    _ => Ok(()),
+                }
+            }
+
+            fn edit(
+                &mut self,
+                _world: &mut World,
+                edit: &Edit,
+                _author: &Author,
+                _page: Page,
+                _time_up: &mut dyn FnMut() -> bool,
+            ) -> Result<Reply, crate::AppError> {
+                match edit {
+                    Edit::Undo => Ok(Reply::Done),
+                    _ => Err("no step is undone".into()),
+                }
+            }
+        }
+
+        let (mut bench, mut panel) = (Bench::new(), Panel::new());
+        let load = |file: &str| Request::Load {
+            file: file.to_owned(),
+        };
+        let edit = |edit| Request::Edit { edit };
+        for (request, line) in [
+            (load("a save"), Some("loaded a save into the world")),
+            (load("none"), None),
+            (edit(Edit::Undo), Some("undid a step")),
+            (edit(Edit::Redo), None),
+        ] {
+            let sent = bench.tool.send(&request).expect("sent");
+            let lines = logged(|| bench.take(&mut Changing, &mut panel));
+            match (replied(sent).expect("answered"), line) {
+                (Reply::Done, Some(line)) => {
+                    assert!(lines.iter().any(|said| said.contains(line)), "{lines:?}");
+                }
+                (Reply::Failed { .. }, None) => {
+                    assert!(
+                        !lines
+                            .iter()
+                            .any(|said| said.contains("the tool that drives")),
+                        "{lines:?}"
+                    );
+                }
+                (reply, _) => panic!("{request:?}: {reply:?}"),
+            }
+        }
+        for (element, line) in [
+            ("main/open", Some(r#"pressed "main/open" in the interface"#)),
+            ("main/none", None),
+        ] {
+            let params = format!(r#"{{"element": "{element}", "action": {{"kind": "press"}}}}"#);
+            let params = params.parse().expect("JSON");
+            let sent = bench.tool.send_call("interface/act", params).expect("sent");
+            let lines = logged(|| bench.take(&mut (), &mut panel));
+            let said = lines.iter().any(|said| said.contains("in the interface"));
+            assert_eq!(said, line.is_some(), "{lines:?}");
+            if let Some(line) = line {
+                assert!(lines.iter().any(|said| said.contains(line)), "{lines:?}");
+            }
+            drop(replied(sent));
+        }
     }
 
     /// An action that an agent's act makes on the interface names the agent's session, of which the
@@ -2392,6 +2533,10 @@ mod tests {
         assert!(known(1) && !known(2) && known(3) && known(65));
     }
 
+    /// A wait on the window's interface is held by uwui while what it waits for has not come, a
+    /// change not framed yet reading nothing, and answered by the check after the frame that shows
+    /// it: a dialog opened, then closed, seen once; a wait cancelled before its check is answered
+    /// so, whatever the check found; the run's end drops what waits, and its readers.
     #[test]
     fn a_wait_on_the_interface_is_answered_by_the_check_after_its_frame_and_seen_once() {
         let (mut bench, mut panel) = (Bench::new(), Panel::new());

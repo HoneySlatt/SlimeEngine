@@ -250,12 +250,14 @@ impl Editor {
     /// where the system names it; then `author`, `"person"`, `"agent"` or `"unknown"`. The author
     /// is last, so that a signature that a crash cut, a number shortened, holds none: it is then
     /// read as unknown whole. Version 1 had no signature: its entries, read, are of unknown
-    /// authors, whatever they hold, and stay so in the journal that recovers it.
+    /// authors, and stay so in the journal that recovers it; a step that holds any key of a
+    /// signature is refused there, as that version wrote none.
     ///
     /// # Errors
     ///
     /// [`EditError::Journal`] if the editor made a step since it opened the level, which a journal
-    /// that starts from the level could not undo, or if the file cannot be written.
+    /// that starts from the level could not undo; [`EditError::JournalFile`] if the file cannot be
+    /// written.
     pub fn keep_journal(&mut self, world: &World, file: HeldFile) -> Result<(), EditError> {
         if !self.history.is_empty() {
             return Err(EditError::Journal(
@@ -369,11 +371,10 @@ impl Editor {
     }
 
     /// Pastes `text`, as [`Editor::copy`] writes it, as one step labelled `label`, made as `by`
-    /// says: each entity that
-    /// its commands create is created under a new identity of the level, through a [`Renaming`],
-    /// so that the references inside the copy point at the copy, a parent that the level does not
-    /// hold is the level's root, and what the copy selected is selected, renamed. Gives what is
-    /// selected after it.
+    /// says: each entity that its commands create is created under a new identity of the level,
+    /// through a [`Renaming`], so that the references inside the copy point at the copy, a parent
+    /// that the level does not hold is the level's root, and what the copy selected is selected,
+    /// renamed. Gives what is selected after it.
     ///
     /// # Errors
     ///
@@ -475,8 +476,8 @@ impl Editor {
     }
 
     /// Ends the gesture under way: what it applied last becomes one step labelled `label`, made by
-    /// `by` as [`Editor::apply`] makes it, journaled, what is selected kept. A gesture that applied nothing
-    /// makes no step; without a gesture, nothing is done.
+    /// `by` as [`Editor::apply`] makes it, journaled, what is selected kept. A gesture that applied
+    /// nothing makes no step; without a gesture, nothing is done.
     ///
     /// # Errors
     ///
@@ -993,7 +994,8 @@ impl Editor {
     ///
     /// [`EditError::LaterJournal`] if `journal` is of a later version than this editor reads;
     /// [`EditError::Journal`] if `journal` is not a journal, does not start with the level's entry,
-    /// or is the journal of another key or of another file, or if `keep` cannot be written;
+    /// or is the journal of another key or of another file; [`EditError::JournalFile`] if `keep`
+    /// cannot be written, every entry played;
     /// [`EditError::Changed`] if the level's file is neither the text that the journal last wrote,
     /// or opened if it wrote none, nor what writing the level played again gives: the file changed
     /// apart from the editor; [`EditError::Replay`] for an entry that cannot be played, a step
@@ -1246,9 +1248,19 @@ pub enum EditError {
         /// The command's index in the step, from 0.
         index: usize,
     },
-    /// The journal cannot be written, or read as a journal of the level.
+    /// The journal cannot be read as a journal of the level, or a step cannot be added to it.
     #[error("the journal: {0}")]
     Journal(String),
+    /// The file that would keep the journal cannot be written as the journal starts or goes on:
+    /// nothing that it held is lost.
+    #[error("the journal {} cannot be written: {error}", path.display())]
+    JournalFile {
+        /// The journal's file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        error: io::Error,
+    },
     /// The journal is of a later version of its format than [`Editor::JOURNAL_VERSION`], the last
     /// that this editor reads: a later editor wrote it, and this one reads nothing more of it.
     #[error(

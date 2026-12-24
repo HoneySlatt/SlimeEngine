@@ -45,7 +45,7 @@ editor's other panels come with Stage 6c's next milestones.
   and waits at its end for the entries written next, which `Simulation::wait` answers without
   reading the file while none came.
 - `Signature`: who made a step, undid it or did it again, the person or an agent, and when; none
-  is guessed. Each change that `Editor` makes takes one, the history (`Editor::done`,
+  is guessed. What makes, undoes or does again a step takes one, the history (`Editor::done`,
   `Editor::undone`, each step a `HistoryStep`) and the journal keep it, and the history panel names
   the agent beside its step
   (`docs/adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md`).

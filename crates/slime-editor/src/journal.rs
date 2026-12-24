@@ -8,7 +8,6 @@ mod page;
 use std::cell::{OnceCell, RefCell};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use slime_channel::page::{Listing, Page};
@@ -66,14 +65,14 @@ impl Journal {
     /// than holding zeros up to where the journal writes next.
     pub(crate) fn open(held: HeldFile, text: &str) -> Result<Self, EditError> {
         let path = held.path();
+        let failed = |error| EditError::JournalFile {
+            path: path.to_owned(),
+            error,
+        };
         if fs::read(path).ok().as_deref() != Some(text.as_bytes()) {
-            crate::level::write_whole(path, text.as_bytes())
-                .map_err(|error| failed(path, &error))?;
+            crate::level::write_whole(path, text.as_bytes()).map_err(failed)?;
         }
-        let file = OpenOptions::new()
-            .append(true)
-            .open(path)
-            .map_err(|error| failed(path, &error))?;
+        let file = OpenOptions::new().append(true).open(path).map_err(failed)?;
         Ok(Self {
             file,
             held,
@@ -100,7 +99,10 @@ impl Journal {
             .and_then(|()| self.file.flush())
         {
             self.torn = true;
-            return Err(failed(path, &error));
+            return Err(EditError::Journal(format!(
+                "{} cannot be written: {error}",
+                path.display()
+            )));
         }
         self.written += text.len() as u64;
         Ok(())
@@ -216,11 +218,6 @@ impl Journal {
     }
 }
 
-/// The error of a journal's file that cannot be written.
-fn failed(path: &Path, error: &io::Error) -> EditError {
-    EditError::Journal(format!("{} cannot be written: {error}", path.display()))
-}
-
 fn journal(error: ReflectError) -> EditError {
     EditError::Journal(error.to_string())
 }
@@ -305,6 +302,18 @@ const AGENT: &str = "agent";
 
 /// The `author` of a signature: not known.
 const UNKNOWN: &str = "unknown";
+
+/// The keys of a signature, as [`sign`] writes them.
+const SIGNATURE: [&str; 8] = [
+    "at",
+    "session",
+    "agent",
+    "agent_version",
+    "client",
+    "client_version",
+    "executable",
+    "author",
+];
 
 /// Writes `by` into an entry's document, as [`Editor::keep_journal`] says: its author last.
 fn sign(composer: &mut Composer<'_>, by: &Signature) -> Result<(), EditError> {
@@ -615,10 +624,17 @@ pub(crate) fn entries<'t>(
                 .map(Some)
         };
         let signature = || -> Result<Signature, EditError> {
-            match version {
-                1 => Ok(Signature::UNKNOWN),
-                _ => signature(value).map_err(|why| wrong(line, &why)),
+            if version > 1 {
+                return signature(value).map_err(|why| wrong(line, &why));
             }
+            // A signature that this version did not write: the journal of this editor's version
+            // made from it would hold it as true.
+            for key in SIGNATURE {
+                if !matches!(value("String", key), Ok(None)) {
+                    return Err(wrong(line, &format!("a step has no `{key}` in version 1")));
+                }
+            }
+            Ok(Signature::UNKNOWN)
         };
         let entry = match kind {
             "command" => {

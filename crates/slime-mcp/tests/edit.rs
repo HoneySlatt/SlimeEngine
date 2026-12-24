@@ -169,8 +169,10 @@ fn main() {
     let (said, _) = session.tool("editor_history", json!({}));
     // Each step with its author, the agent as its MCP client named itself.
     assert!(
-        said[0].contains("steps done, the oldest first: `Light the yard` by the agent \"edit\", ")
-            && said[0].contains("; `SetProperty yard/lamp 2` by the agent \"edit\", ")
+        said[0].contains("steps done, the oldest first: \"Light the yard\" by agent 1, ")
+            && said[0].contains("; \"SetProperty yard/lamp 2\" by agent 1, ")
+            && said[0].contains("\nagent 1: \"edit\" ")
+            && !said[0].contains("\nagent 2: ")
             && said[0].contains("selected: `yard/torch-0rdx`"),
         "{said:?}"
     );
@@ -204,10 +206,11 @@ fn main() {
     session.tool("redo", json!({}));
     let (said, _) = session.tool("editor_history", json!({}));
     assert!(
-        said[0].contains("steps done, the oldest first: `Light the yard` by the agent")
-            && said[0].contains(", done again by the agent \"edit\", ")
-            && said[0].contains("steps undone, the next to redo first: `SetProperty yard/lamp 2`")
-            && said[0].contains(", undone by the agent \"edit\", "),
+        said[0].contains("steps done, the oldest first: \"Light the yard\" by agent 1, ")
+            && said[0].contains(", done again by agent 1, ")
+            && said[0]
+                .contains("steps undone, the next to redo first: \"SetProperty yard/lamp 2\"")
+            && said[0].contains(", undone by agent 1, "),
         "{said:?}"
     );
     // The editor's log says what the agent did, and none of the values that it gave.
@@ -339,8 +342,9 @@ fn main() {
     assert!(said[0].contains("editor runs"), "{said:?}");
     let (said, _) = session.tool("editor_history", json!({}));
     assert!(
-        said[0].contains("`Light the yard` by the agent \"edit\", ")
-            && said[0].contains("; `SetProperty yard/lamp 2` by the agent \"edit\", ")
+        said[0].contains("\"Light the yard\" by agent 1, ")
+            && said[0].contains("; \"SetProperty yard/lamp 2\" by agent 1, ")
+            && said[0].contains("\nagent 1: \"edit\" ")
             && !said[0].contains("recovered at the start: 0;"),
         "{said:?}"
     );
@@ -358,7 +362,7 @@ fn main() {
     let (said, _) = session.tool("start_game", json!({ "command": command }));
     assert!(said[0].contains("editor runs"), "{said:?}");
     let (said, _) = session.tool("editor_history", json!({}));
-    assert!(said[0].contains("`Put out the torch`"), "{said:?}");
+    assert!(said[0].contains("\"Put out the torch\""), "{said:?}");
     let (said, _) = session.tool("list_entities", json!({ "filter": "torch" }));
     assert!(!said[0].contains("yard/torch-0rdx"), "{said:?}");
     // Written, then started again: the editor opens the yard from its file, with nothing to recover.
@@ -415,7 +419,7 @@ fn main() {
     let (said, _) = session.tool("run_operation", json!({ "name": "edit.drop" }));
     assert_eq!(said, ["done"]);
     let (said, _) = session.tool("editor_history", json!({}));
-    assert!(said[0].contains("`Drop on what lies below`"), "{said:?}");
+    assert!(said[0].contains("\"Drop on what lies below\""), "{said:?}");
     // On the sample's floor, which lies at the ground's height: no more than a few centimetres up.
     let dropped = lamp(&mut session, "lamp 2");
     let height: f64 = dropped
@@ -438,7 +442,7 @@ fn main() {
             continue;
         }
         let (said, _) = session.tool("editor_history", json!({}));
-        assert!(said[0].contains(&format!("`{label}`")), "{said:?}");
+        assert!(said[0].contains(&format!("{label:?}")), "{said:?}");
         assert!(said[0].contains("selected: `yard/lamp 2-"), "{said:?}");
     }
     let (said, _) = session.tool("list_entities", json!({ "filter": "lamp 2-" }));
@@ -457,7 +461,7 @@ fn main() {
     assert_eq!(said, ["done"]);
     let (said, _) = session.tool("editor_history", json!({}));
     assert!(
-        said[0].contains("`Place a prefab`") && said[0].contains("selected: `yard/lamp-"),
+        said[0].contains("\"Place a prefab\"") && said[0].contains("selected: `yard/lamp-"),
         "{said:?}"
     );
     // Placed again by its asset ID, as the palette places it, where the lamp just placed stands;
@@ -484,7 +488,7 @@ fn main() {
         .split("steps done, the oldest first: ")
         .nth(1)
         .and_then(|rest| rest.lines().next())
-        .map_or(0, |steps| steps.matches('`').count() / 2);
+        .map_or(0, |steps| steps.matches('"').count() / 2);
     for (steps, placed) in [(done - 1, false), (done, true)] {
         let (said, _) = session.tool(
             "run_operation",
@@ -496,8 +500,8 @@ fn main() {
         let last_done = said[0]
             .lines()
             .nth(1)
-            .and_then(|done| done.rsplit("; `").next())
-            .is_some_and(|last| last.starts_with("Place a prefab`"));
+            .and_then(|done| done.rsplit("; \"").next())
+            .is_some_and(|last| last.starts_with("Place a prefab\""));
         assert_eq!(last_done, placed, "{said:?}");
     }
     // Play: the `world` example plays the yard as the editor holds it, steps not written included,

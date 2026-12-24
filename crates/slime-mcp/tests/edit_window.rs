@@ -162,11 +162,15 @@ fn main() {
     assert_eq!(said, ["done"]);
     let (said, _) = session.tool("editor_history", json!({}));
     assert!(
-        said[0].contains("steps undone, the next to redo first: `Light the yard`"),
+        said[0].contains("steps undone, the next to redo first: \"Light the yard\""),
         "{said:?}"
     );
     // The history panel names the agent beside its step.
-    path_of(&mut session, "Button", "Light the yard, by edit-window");
+    path_of(
+        &mut session,
+        "Button",
+        "Light the yard, by agent edit-window",
+    );
     // Undone, the level is its file again.
     path_of(&mut session, "Label", "all written");
     // A row of the hierarchy dropped before another, as an agent drops it, by the paths of the
@@ -183,7 +187,8 @@ fn main() {
     let (said, _) = session.tool("editor_history", json!({}));
     // The agent's, which acted through the interface.
     assert!(
-        said[0].contains("`Move in the hierarchy` by the agent \"edit-window\", "),
+        said[0].contains("\"Move in the hierarchy\" by agent 1, ")
+            && said[0].contains("\nagent 1: \"edit-window\" "),
         "{said:?}"
     );
     let (said, _) = session.tool("run_operation", json!({ "name": "edit.undo" }));

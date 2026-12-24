@@ -260,6 +260,13 @@ impl Session {
                             discard_it()
                         )
                     }
+                    // A disk without room, or a folder that cannot be written: nothing is wrong
+                    // with the journal, which is not to be set aside.
+                    EditError::JournalFile { error, .. } => format!(
+                        "the journal {shown} holds what the level's file does not, and cannot be \
+                         written to go on from it: {error}; it is as it was, and nothing is lost: \
+                         start again once it can be written"
+                    ),
                     error => format!("the journal {shown} cannot be played again: {error}"),
                 })?;
                 tracing::info!(
@@ -340,12 +347,10 @@ impl Session {
         let mut shared = self.shared.borrow_mut();
         if let Some(editor) = &self.editor {
             shared.level = Some(editor.file().to_owned());
-            if !ShownStep::are(&shared.done, editor.done())
-                || !ShownStep::are(&shared.undone, editor.undone())
-            {
+            let done = ShownStep::follow(&mut shared.done, editor.done());
+            let undone = ShownStep::follow(&mut shared.undone, editor.undone());
+            if done || undone {
                 shared.history += 1;
-                shared.done = editor.done().map(Into::into).collect();
-                shared.undone = editor.undone().map(Into::into).collect();
             }
             shared.unwritten = editor.unwritten();
             shared.selection = editor.selection().to_vec();
@@ -354,10 +359,10 @@ impl Session {
     }
 
     /// Answers `request`, made by `by`, whether the window or the development channel made it, and
-    /// signs so the steps that it makes, undoes or does again: the one handler
-    /// of the core (`docs/adr/0156-the-editors-window-and-its-operations.md`), but for a page of
-    /// the journal, which [`Simulation::edit`] reads apart, as it changes nothing. A journal that
-    /// cannot be written once the change is made stops the program, as [`Session::broke`] says.
+    /// signs so the steps that it makes, undoes or does again: the one handler of the core
+    /// (`docs/adr/0156-the-editors-window-and-its-operations.md`), but for a page of the journal,
+    /// which [`Simulation::edit`] reads apart, as it changes nothing. A journal that cannot be
+    /// written once the change is made stops the program, as [`Session::broke`] says.
     ///
     /// # Errors
     ///
@@ -1193,8 +1198,8 @@ impl Session {
     }
 
     /// Undoes or does again the steps that bring the level to where `steps`, a count of steps done
-    /// after the first kept, puts it, each journaled as an undo or a redo signed `by`: what a row of the
-    /// history panel goes to (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
+    /// after the first kept, puts it, each journaled as an undo or a redo signed `by`: what a row of
+    /// the history panel goes to (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
     ///
     /// # Errors
     ///
@@ -2013,6 +2018,87 @@ mod tests {
         // Marked again: the level opens from its file, its journal anew.
         let (mut host, mut session) = yard.start(&[]).expect("started again");
         assert_eq!(done(&mut host, &mut session), (Vec::new(), 0));
+    }
+
+    /// Who did what each step's label names, and who moved it last, in the words and by the
+    /// sessions of the reply.
+    fn authors_of(
+        host: &mut Host,
+        session: &mut Session,
+    ) -> Vec<(String, Option<u64>, Option<u64>)> {
+        let Reply::History { history } = edit(host, session, &Edit::History).expect("the history")
+        else {
+            panic!("not the history");
+        };
+        let session_of =
+            |by: &StepAuthor| by.agent.map(|place| history.agents[place as usize].session);
+        history
+            .done_by
+            .iter()
+            .chain(&history.undone_by)
+            .map(|by| {
+                let moved = by.moved.as_ref().and_then(session_of);
+                (by.made.author.clone(), session_of(&by.made), moved)
+            })
+            .collect()
+    }
+
+    /// The steps that an operation makes, undoes or does again through others are of who ran it, each
+    /// agent under its own session: a step gone to, an operation repeated.
+    #[test]
+    fn what_an_operation_does_through_others_is_of_who_ran_it() {
+        let yard = Yard::new("operations by agents");
+        let (mut host, mut session) = yard.start(&[]).expect("started");
+        let by = |number: u64| Author::Agent(agent("claude-code", number));
+        let mut run = |session: &mut Session, name: &str, arguments: &[&str], by: &Author| {
+            let run = Edit::Run {
+                name: name.to_owned(),
+                arguments: arguments.iter().map(|&text| text.to_owned()).collect(),
+            };
+            let page = Page::new(1, usize::MAX);
+            session
+                .edit(host.world_mut(), &run, by, page, &mut || false)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        };
+        run(&mut session, "edit.create", &[], &by(1));
+        run(&mut session, "edit.repeat", &[], &by(2));
+        run(&mut session, "edit.repeat", &[], &by(3));
+        run(&mut session, "edit.go_to_step", &["0"], &by(4));
+        run(&mut session, "edit.go_to_step", &["1"], &by(5));
+        let made = |by: u64, moved: u64| ("agent".to_owned(), Some(by), Some(moved));
+        assert_eq!(
+            authors_of(&mut host, &mut session),
+            [made(1, 5), made(2, 4), made(3, 4)]
+        );
+    }
+
+    /// A journal of version 1, sound, that the disk has no room to write again: the person is told
+    /// that nothing is lost, not to set it aside.
+    #[cfg(unix)]
+    #[test]
+    fn a_journal_that_cannot_be_written_again_is_not_told_as_one_to_discard() {
+        use std::os::unix::fs::PermissionsExt;
+        let yard = Yard::new("unwritable");
+        drop(yard.start(&[]).expect("started"));
+        let level = fs::read_to_string(yard.journal()).expect("the journal");
+        let kept = level.replace("# journal 2\n", "# journal 1\n")
+            + "# do\nlabel = \"Rename\"\n# command\n[SetProperty]\nentity = \"yard/well\"\n\
+               component = \"Name\"\npath = \"0\"\nvalue = \"old well\"\n";
+        fs::write(yard.journal(), &kept).expect("a journal of version 1");
+        let mode = |mode| fs::set_permissions(&yard.directory, fs::Permissions::from_mode(mode));
+        // No file beside the journal can be made, as on a full disk.
+        mode(0o555).expect("set");
+        let started = yard.start(&[]).map(|_| ());
+        mode(0o755).expect("given back");
+        let why = started.expect_err("it cannot be written again");
+        assert!(why.contains("nothing is lost"), "{why}");
+        assert!(!why.contains("--discard"), "{why}");
+        assert_eq!(fs::read_to_string(yard.journal()).expect("kept"), kept);
+        let (mut host, mut session) = yard.start(&[]).expect("once it can");
+        assert_eq!(
+            done(&mut host, &mut session),
+            (vec!["Rename".to_owned()], 1)
+        );
     }
 
     #[test]

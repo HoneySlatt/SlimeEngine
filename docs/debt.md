@@ -755,7 +755,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A prefab placed takes a transform of its own at its root, which replaces the turn and the scale that its prefab gives its root.
   The palette names the prefabs by their source files, without thumbnails, which wait for the asset browser.
   A prefab placed again by Repeat goes where the last one stands, on it.
-  The history panel builds a row for each step that the history keeps, again as the steps change: many in a long session.
+  The history panel builds a row for each step that the history keeps, again as the steps change: many in a long session, three elements for a step that names its author ([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)).
+  With 10,000 steps of an agent, one more makes the next frame take some 210,000 allocations, against 31,000 for the person's (counted on a debug build, 2026-12-24); no time was measured.
+  A list that builds only the rows in view, as the hierarchy's, waits for a label of uwui cut to one line: its rows have one height, and a long name wraps.
   Going to a step journals each undo or redo between.
 - **The hierarchy** ([ADR-0167](adr/0167-the-hierarchy.md)).
   What is folded is lost when the level closes.
@@ -1032,6 +1034,10 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A notification's mark that closes it is named `close` in English.
   No check runs a screen reader on the live regions of notifications.
   The stack of notifications turns from its corner as a layer at a point does, which holds for a stack wider and taller than its margin, as every notification is.
+- **What the log says of agents' changes has limits** ([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)).
+  The tools read its last 1,000 lines (`slime_channel::MAX_LOG_LINES`), and each change of an agent is one: a thousand values set push out what the program said of itself.
+  The tool that drives a program for the person is told by an agent and a client of one name that the mark does not name (`DevChannel::log`): an agent let in by the person that names both alike, and leaves while its request is answered, is logged at `DEBUG` as that tool. `uwui_channel::Incoming` would have to say which token let it in.
+  Followed at [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying), whose card holds it.
 - **What agents see** ([ADR-0143](adr/0143-what-agents-see-of-the-interface.md)).
   A tool reads an interface only in a windowed run, from its last frame; a list of its elements walks the tree by pages, each within its share of a frame ([ADR-0260](adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md)).
   A list's rows named by number keep their ids while their content shifts: a list read by pages while rows come and go may skip or double one, as the editor's hierarchy's; so may siblings that change their order between pages, one moved to another parent, and the element where a page ended removed with the sibling that followed it ([ADR-0263](adr/0263-the-cursor-of-elements-anchored-on-its-next-sibling-what-a-list-may-skip-the-slots-read.md)).
@@ -1114,7 +1120,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **An editor's journal grows across recoveries** ([ADR-0135](adr/0135-the-editors-program.md)).
   Each recovery goes on with the journal that it recovered; only a start with nothing unwritten begins it anew.
   The history of steps outlives a stop only when something is unwritten.
-  A tool reads the journal by pages, but opening a level still reads its journal whole on the editor's thread, twice when it recovers it (`Session::open`, `Journal::resume`), and the search of a level's journal reads each journal of its asset ID whole (`journal_in`) ([ADR-0265](adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md)).
+  A tool reads the journal by pages, but opening a level still reads its journal whole on the editor's thread, twice when it recovers it (`Session::open`, `Editor::recover`), and the search of a level's journal reads each journal of its asset ID whole (`journal_in`) ([ADR-0265](adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md)).
   Followed at [M6c.Q4](stage-6c.md#m6cq4--fuzzing-and-crash-reports), which reshapes the journal's recovery.
 - **A selection made just before a crash is lost** ([ADR-0134](adr/0134-the-editors-core.md)).
   The journal writes a selection made apart from a step with the entry that follows it.

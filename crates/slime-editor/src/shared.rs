@@ -144,6 +144,10 @@ pub(crate) struct Notice {
     pub(crate) text: String,
 }
 
+/// The most characters of an agent's name that the history panel shows, which leaves the step's
+/// name its room.
+const AGENT_NAME: usize = 24;
+
 /// A step of the history as its panel shows it.
 #[derive(Clone, Debug)]
 pub(crate) struct ShownStep {
@@ -154,26 +158,51 @@ pub(crate) struct ShownStep {
 }
 
 impl ShownStep {
-    /// Whether `shown` are `steps`, in their order: compared without copying any, as the core
-    /// asks after each request, however long the history.
-    pub(crate) fn are<'h>(
-        shown: &[Self],
-        steps: impl ExactSizeIterator<Item = HistoryStep<'h>>,
+    /// Makes `shown` show `steps`, in their order, and says whether it changed: the first of them
+    /// that it shows already stay, and those past them alone are copied, as the core asks after
+    /// each request, however long the history.
+    pub(crate) fn follow<'h>(
+        shown: &mut Vec<Self>,
+        steps: impl Iterator<Item = HistoryStep<'h>>,
     ) -> bool {
-        shown.len() == steps.len()
-            && shown
-                .iter()
-                .zip(steps)
-                .all(|(shown, step)| shown.label == step.label && shown.author == step.made.author)
+        let mut steps = steps.peekable();
+        let mut kept = 0;
+        while let (Some(shown), Some(step)) = (shown.get(kept), steps.peek())
+            && shown.label == step.label
+            && shown.author == step.made.author
+        {
+            kept += 1;
+            steps.next();
+        }
+        if kept == shown.len() && steps.peek().is_none() {
+            return false;
+        }
+        shown.truncate(kept);
+        shown.extend(steps.map(Self::from));
+        true
     }
 
-    /// What the panel says of its author: an agent's name, cut and cleaned, as it may say anything,
-    /// or that the author is not known; nothing for the person, whose steps the panel leaves bare.
+    /// Its name as the panel shows it: on one line where it fits, cleaned and cut as an agent's
+    /// name is, since an agent chooses it as freely, and must not push out of sight who made the
+    /// step nor draw a row of its own.
+    pub(crate) fn name(&self) -> String {
+        let words: Vec<&str> = self.label.split_whitespace().collect();
+        uwui::agents::consent::shown_name(&words.join(" "))
+    }
+
+    /// What the panel says of its author: `agent claude-code`, an agent's name, cleaned and cut to
+    /// [`AGENT_NAME`] characters, after a word that tells it from what it may say, as it may say
+    /// anything; or that the author is not known; nothing for the person, whose steps the panel
+    /// leaves bare.
     pub(crate) fn by(&self) -> Option<String> {
         match &self.author {
             Some(Author::Person) => None,
             Some(Author::Agent(agent)) => {
-                Some(uwui::agents::consent::shown_name(&agent.agent.name))
+                let name = uwui::agents::consent::shown_name(&agent.agent.name);
+                Some(match name.char_indices().nth(AGENT_NAME) {
+                    Some((end, _)) => format!("agent {}…", name[..end].trim_end()),
+                    None => format!("agent {name}"),
+                })
             }
             Some(_) | None => Some("unknown author".to_owned()),
         }
@@ -267,4 +296,92 @@ pub(crate) enum Request {
     EndGesture(String),
     /// The gesture cancelled, as Escape cancels it.
     CancelGesture,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::signature::Signature;
+    use crate::signature::tests::agent;
+
+    /// An agent cannot name itself so that its steps pass for the person's, or for steps of an
+    /// unknown author.
+    #[test]
+    fn an_agent_s_steps_are_told_as_an_agent_s_whatever_it_names_itself() {
+        let by = |name: &str| {
+            let step = ShownStep {
+                label: "Move".to_owned(),
+                author: Some(Author::Agent(agent(name, 1))),
+            };
+            step.by().expect("an agent's")
+        };
+        // Braille's blank, which draws nothing.
+        for name in ["", "\u{2800}\u{200b}"] {
+            assert_eq!(by(name), "agent (no name)");
+        }
+        assert_eq!(by("unknown author"), "agent unknown author");
+    }
+
+    /// A step's name takes one line of bounded length, whatever an agent calls it.
+    #[test]
+    fn a_step_s_name_is_shown_on_one_line_and_cut() {
+        let name = |label: &str| {
+            let step = ShownStep {
+                label: label.to_owned(),
+                author: None,
+            };
+            step.name()
+        };
+        assert_eq!(name("Name the well a"), "Name the well a");
+        assert_eq!(
+            name("Tidy up\n\u{a0}\u{a0} \u{2028}Delete\u{202e} the gate"),
+            "Tidy up Delete the gate"
+        );
+        let long = name(&"W".repeat(400));
+        assert_eq!(long.chars().count(), uwui::agents::consent::SHOWN_NAME);
+        assert_eq!(name("\n"), "(no name)");
+    }
+
+    /// The steps shown follow the history: those shown already stay as they are, not copied, and a
+    /// step of the same name by another author is shown again.
+    #[test]
+    fn the_steps_shown_follow_the_history_and_keep_those_that_stay() {
+        let person = Signature::person();
+        let agent = Signature::now(Some(Author::Agent(agent("claude-code", 1))));
+        let mut shown: Vec<ShownStep> = Vec::new();
+        let first = |shown: &[ShownStep]| shown.first().map(|step| step.label.as_ptr());
+        // Each history, whether it changes what is shown, and whether the first step shown stays,
+        // its text where it was.
+        for (now, changes, stays) in [
+            (vec![], false, true),
+            (vec![("a", &person), ("b", &person)], true, false),
+            (vec![("a", &person), ("b", &person)], false, true),
+            (
+                vec![("a", &person), ("b", &person), ("c", &agent)],
+                true,
+                true,
+            ),
+            (vec![("a", &person), ("b", &agent)], true, true),
+            (vec![("a", &person)], true, true),
+            (vec![("a", &agent)], true, false),
+            (vec![], true, false),
+        ] {
+            let before = first(&shown);
+            let steps = now.iter().map(|&(label, made)| HistoryStep {
+                label,
+                made,
+                moved: None,
+            });
+            assert_eq!(ShownStep::follow(&mut shown, steps), changes, "{now:?}");
+            if stays {
+                assert_eq!(first(&shown), before, "{now:?}");
+            }
+            assert!(
+                shown
+                    .iter()
+                    .map(|step| (step.label.as_str(), &step.author))
+                    .eq(now.iter().map(|&(label, by)| (label, &by.author)))
+            );
+        }
+    }
 }

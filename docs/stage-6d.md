@@ -178,8 +178,8 @@ in git.
   [M6d.9a3a2c1](#m6d9a3a2c1--consent-in-the-core) and, cut in two on the same day
   ([ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)),
   [M6d.9a3a2c2a](#m6d9a3a2c2a--attaching-to-the-engines-programs), then, on 2026-12-24,
-  [M6d.9a3a2c2b](#m6d9a3a2c2b--uwuis-desktop-host-serves-agents); next,
-  [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then
+  [M6d.9a3a2c2b](#m6d9a3a2c2b--uwuis-desktop-host-serves-agents) and
+  [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); next,
   [M6d.9a3b](#m6d9a3b--rights-and-previews-before-applying).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
   compiling within its budgets ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
@@ -4694,7 +4694,16 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
     panel's rows, as shown and as heard. The card, by `slime-mcp`'s `edit` test, through two
     recoveries, and by its `edit_window` test in a headless Yuna, through the editor's interface.
   - Fixed on the way, older: a file let go (`HeldFile`) stayed held while another thread started a
-    program.
+    program; a refused command of a panel was logged with its value.
+  - The closing review and the check of its fixes found no journal lost and no agent's step signed
+    as the person's. They found an agent named by a blank sign shown as the person, a step's name
+    that forged an author in `editor_history`, a command's name, any text, in the log, a journal
+    that a full disk kept from its version 2 told as one to discard, a step's name that pushed its
+    author out of the panel, and eleven behaviours that no test held. All fixed, each behaviour's
+    test seen to fail without it (`.delegation/m6d9a3a2d-closing-review/`,
+    `.delegation/m6d9a3a2d-fixes-check/`).
+  - Left for later ([`debt.md`](debt.md)): the history panel builds every row, three elements for an
+    agent's step; an agent's many changes push the rest out of the log that the tools read.
 
 ### M6d.9a3b — Rights, and previews before applying
 
@@ -4703,7 +4712,9 @@ M6d.9a3a2c2, "Attaching, end to end", is cut in two
 - **Delivers.** Rights for each agent, by family, checked by the program; a preview before
   applying, the editor's steps first. An agent's command by name, which no declaration checks until
   M6d.9b ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)),
-  asks the widest right.
+  asks the widest right. The tool that drives a program for the person told from an agent by the
+  token that let it in, which `uwui_channel::Incoming` says, where the log guesses it by its names
+  ([`debt.md`](debt.md)).
 - **Done when.** A request outside an agent's rights is refused, and one asked with a preview
   changes nothing until applied; an agent without the widest right sends no command by name; CI is
   green, closing M6d.9a.
