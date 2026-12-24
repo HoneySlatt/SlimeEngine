@@ -15,21 +15,25 @@ the window's list, down and up in turn, as scripts/host-cost.py does on Linux: 4
 apart, the program at rest between them, then 1,000 notches 400 a second. The mouse moves by itself
 meanwhile: leave it, and close what else draws.
 
-Each notch's time is read as it is sent, and each image takes the notches that its frame counts in
-the trace. The input to shown needs DXGI's statistics, which some drivers and Windows Server 2025
-without a card do not give: `not told` then. For the frames in motion, the table gives too:
+Each notch's time is read as it is sent, and each image whose frame took the wheel is counted from
+the oldest notch sent since the frame before it started. Their times tell which, not their count:
+Windows merges the notches that wait while a frame is drawn. The input to shown needs DXGI's
+statistics, which some drivers and Windows Server 2025 without a card do not give: `not told` then.
+For the frames in motion, the table gives too:
 
 - *start to shown*, from when a frame started to when its image showed: shorter just in time than on
   the signal, or the frames were not drawn just in time;
 - the images shown each second, to compare with the display's rate;
 - the refreshes that showed no new image, one refresh being the shortest usual gap between two
   images of the whole measure: the same count for both pacings, where the host itself judges only
-  the frames that it draws just in time.
+  the frames that it draws just in time. An image shown that DXGI did not tell counts as none.
 
-A run that other programs disturbed, above half a core or 10 % of the graphics card, is named at the
-end of the table: take the measure again. So is one that lost notches of the wheel, whose times are
-left out. It writes the table to `times.txt` in `-Out`, `windows-host-times` beside the script by
-default, with each run's trace and the example's own state.
+A run that other programs disturbed, above half a core while it ran or 10 % of the graphics card
+just before it, is named at the end of the table: take the measure again. What starts to draw during
+a run is not seen. So is named a run where notches sent apart had no image of their own: another
+window was under the pointer, or frames took longer than the 100 ms between them. It writes the
+table to `times.txt` in `-Out`, `windows-host-times` beside the script by default, with each run's
+trace and the example's own state.
 #>
 param(
     [string]$Program = (Join-Path $PSScriptRoot 'application.exe'),
@@ -169,23 +173,21 @@ function Run($name, $asked) {
     $result = @{ present = @(@(), @()); shown = @(@(), @()); started = @(); frames = $frames.Count
         told = $shown.Count; missed = @($events | Where-Object { $_.name -eq 'missed' }).Count
         disturbed = $disturbed; gaps = @() }
-    $taken = 0
+    $next = 0
     for ($at = 0; $at -lt $frames.Count; $at++) {
-        $count = $frames[$at].args.wheel
-        if ($count -eq 0 -or $taken -ge $sent.Count) { continue }
-        $motion = [int]($taken -ge $Apart)
-        $result.present[$motion] += ($frames[$at].ts + $frames[$at].dur - $sent[$taken]) / 1000
-        if ($null -ne $first[$at]) { $result.shown[$motion] += ($first[$at] - $sent[$taken]) / 1000 }
+        $oldest = $next
+        while ($next -lt $sent.Count -and $sent[$next] -le $frames[$at].ts) { $next++ }
+        if ($next -eq $oldest -or $frames[$at].args.wheel -eq 0) { continue }
+        $motion = [int]($oldest -ge $Apart)
+        $result.present[$motion] += ($frames[$at].ts + $frames[$at].dur - $sent[$oldest]) / 1000
+        if ($null -ne $first[$at]) { $result.shown[$motion] += ($first[$at] - $sent[$oldest]) / 1000 }
         $image = [string]$frames[$at].args.image
         if ($motion -and $shown.ContainsKey($image)) { $result.started += ($shown[$image] - $frames[$at].ts) / 1000 }
-        $taken += $count
     }
     $moving = @($shown.Values | Where-Object { $_ -ge $sent[$Apart] -and $_ -le $sent[-1] } | Sort-Object)
     for ($at = 1; $at -lt $moving.Count; $at++) { $result.gaps += ($moving[$at] - $moving[$at - 1]) / 1000 }
-    if ($taken -ne $sent.Count) {
-        # Each notch after a lost one would be paired with another's image.
-        $result.disturbed += "it took $taken of the $($sent.Count) notches sent, another window under the pointer: its times are left out"
-        $result.present = @(@(), @()); $result.shown = @(@(), @()); $result.started = @(); $result.gaps = @()
+    if ($result.present[0].Count -lt $Apart) {
+        $result.disturbed += "$($result.present[0].Count) of the $Apart notches sent apart had an image of their own"
     }
     $result
 }

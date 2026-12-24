@@ -196,7 +196,8 @@ jobs:
           TOUCH: _through_touch_
       # Drawn on the signal, then asked just in time: the host still draws and tells its images'
       # times. WARP's long frames stay on the signal either way, so that this second run shows no
-      # frame drawn just in time: `pacing`'s tests hold their rules.
+      # frame drawn just in time, and would pass were the variable ignored: `pacing`'s tests hold
+      # their rules.
       - name: The images' times that DXGI tells
         if: matrix.part == 'times'
         run: |
