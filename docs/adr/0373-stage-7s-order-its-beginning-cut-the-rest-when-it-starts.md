@@ -2,7 +2,8 @@
 
 - Status: Accepted; supersedes in part
   [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md) (the order of
-  the systems after uwui's move, and input's devices last)
+  the systems after uwui's move, and input's devices last); superseded in part by
+  [0378](0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md) (M7.2b1 before uwui's move)
 - Date: 2026-12-25
 
 ## Context

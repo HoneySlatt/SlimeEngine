@@ -204,7 +204,7 @@ the ADR linking to it.
 | [0118](0118-the-task-pool-and-the-copies-to-the-gpu.md) | The task pool and the copies to the GPU | Accepted; superseded in part by 0365; amends 0107 |
 | [0119](0119-the-worlds-ticks-blocks-and-log.md) | The world's ticks, blocks and log | Accepted; superseded in part by 0365; amends 0082 and 0108 |
 | [0120](0120-a-frame-that-owns-what-it-draws.md) | A frame that owns what it draws | Accepted; amends 0084, 0111, 0113 and 0114; amended by 0121 |
-| [0121](0121-a-game-as-a-simulation-and-a-presentation.md) | A game as a simulation and a presentation | Accepted; superseded in part by 0364 and 0368; amends 0057, 0107, 0110 and 0120; amended by 0122, 0134, 0135, 0155 and 0378 |
+| [0121](0121-a-game-as-a-simulation-and-a-presentation.md) | A game as a simulation and a presentation | Accepted; superseded in part by 0364, 0368 and 0378; amends 0057, 0107, 0110 and 0120; amended by 0122, 0134, 0135 and 0155 |
 | [0122](0122-the-development-channel.md) | The development channel and the MCP server | Accepted; superseded in part by 0321 and 0364; amends 0033, 0096, 0099, 0110 and 0121; amended by 0125, 0126, 0127, 0128, 0130, 0134, 0135, 0143, 0146, 0155, 0209, 0218, 0246 and 0250 |
 | [0123](0123-the-linux-checks-in-two-jobs.md) | The Linux checks in two jobs | Accepted; superseded in part by 0321; amends 0007 and 0104; amended by 0155, 0175 and 0228 |
 | [0124](0124-driven-components-keys-and-created-entities-in-levels.md) | Driven components, start keys and created entities written into levels | Accepted; amends 0087, 0101, 0108, 0109 and 0116; amended by 0125 |
@@ -218,7 +218,7 @@ the ADR linking to it.
 | [0132](0132-the-engines-ui-framework.md) | The engine's UI framework | Accepted; amends 0031, 0052, 0081, 0098, 0105 and 0115; amended by 0137, 0140, 0143, 0145, 0146, 0148, 0149, 0170 and 0225 |
 | [0133](0133-font-files-under-the-open-font-license.md) | Font files under the SIL Open Font License | Accepted; amends 0006; amended by 0139 |
 | [0134](0134-the-editors-core.md) | The editor's core | Accepted; amends 0089, 0092, 0109, 0110, 0121, 0122 and 0131; amended by 0135 and 0155 |
-| [0135](0135-the-editors-program.md) | The editor's program | Accepted; amends 0121, 0122 and 0134; amended by 0156, 0161 and 0378 |
+| [0135](0135-the-editors-program.md) | The editor's program | Accepted; superseded in part by 0378; amends 0121, 0122 and 0134; amended by 0156 and 0161 |
 | [0136](0136-the-interfaces-text.md) | The interface's text | Accepted |
 | [0137](0137-the-canvas.md) | The canvas | Accepted; superseded in part by 0328; amends 0131 and 0132; amended by 0152, 0175, 0234, 0243 and 0245 |
 | [0138](0138-the-high-tier-at-3840-2160.md) | The high tier at 3840 × 2160 | Accepted; amends 0114 and 0117; amended by 0175 |
@@ -379,7 +379,7 @@ the ADR linking to it.
 | [0293](0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md) | Actions declared once in uwui's core; undo and the journal the program's | Accepted; supersedes in part 0218 |
 | [0294](0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md) | The element's contract designed by E1, before M6d.10, on a prototype thrown away | Accepted; supersedes in part 0283 |
 | [0295](0295-each-familys-messages-described-and-held-to-its-version-from-m6d9a2c.md) | Each family's messages described and held to its version, from M6d.9a2c | Accepted; supersedes in part 0278; superseded in part by 0308 |
-| [0296](0296-slime-color-stays-in-the-engine-uwui-its-own-colour-slime-input-leaves-with-uwui.md) | `slime-color` stays in the engine, uwui gets a colour of its own; `slime-input` leaves with uwui | Accepted; supersedes in part 0181 and 0276; amended by 0378 |
+| [0296](0296-slime-color-stays-in-the-engine-uwui-its-own-colour-slime-input-leaves-with-uwui.md) | `slime-color` stays in the engine, uwui gets a colour of its own; `slime-input` leaves with uwui | Accepted; supersedes in part 0181 and 0276 |
 | [0297](0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md) | One crate of safe files, and the editor's journal versioned, built by S1 | Accepted |
 | [0298](0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md) | A panic ends a run without `stop`: the same rule in both hosts | Accepted |
 | [0299](0299-what-an-agent-reads-before-a-crate-the-crates-status-in-its-readme-alone.md) | What an agent reads before a crate; a crate's status in its README alone | Accepted |
@@ -393,7 +393,7 @@ the ADR linking to it.
 | [0307](0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md) | M6d.7a2c cut in two, the host measured first; the blank window on winit in a package of its own | Accepted |
 | [0308](0308-m6d9a2c-cut-in-four-each-familys-messages-described-in-lines-read-from-its-types-a-kept-copy-for-each-version.md) | M6d.9a2c cut in four; each family's messages described in lines read from its types, a kept copy for each version | Accepted; supersedes in part 0295; superseded in part by 0314 |
 | [0309](0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md) | Input to shown measured beside input to present; in motion, an input reaches the next image | Accepted; supersedes in part 0175, 0189 and 0271; superseded in part by 0341 |
-| [0310](0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md) | The journal's wait answered once the simulation ran, through a read of its own; its tool gives `end` | Accepted; supersedes in part 0269; amended by 0378 |
+| [0310](0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md) | The journal's wait answered once the simulation ran, through a read of its own; its tool gives `end` | Accepted; supersedes in part 0269; superseded in part by 0378 |
 | [0311](0311-m6d7b-cut-in-three-x11s-window-frames-and-pointer-first-on-x11rb.md) | M6d.7b cut in three, X11's window, frames and pointer first, on x11rb | Accepted |
 | [0312](0312-waits-on-elements-kept-by-uwui-a-reader-for-waits-reads-what-a-condition-reads.md) | Waits on elements kept by uwui; a reader for waits reads what a condition reads | Accepted; supersedes in part 0261; amended by 0314 |
 | [0313](0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md) | X11's keyboard through XInput2 and libxkbcommon-x11, its cursor themed, its scale from Xft.dpi | Accepted |
@@ -456,9 +456,9 @@ the ADR linking to it.
 | [0370](0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md) | A list of bones, a face's intents and controls, and the file of a performance | Accepted |
 | [0371](0371-what-the-files-of-the-runtime-hold-units-names-surfaces-a-characters-recipe.md) | What the files of the runtime hold: units, names, surfaces, a character's recipe | Accepted |
 | [0372](0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md) | The figures of physics, sound and animation, and of light games | Accepted |
-| [0373](0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md) | Stage 7's order, its beginning cut, the rest when it starts | Accepted; supersedes in part 0345 |
+| [0373](0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md) | Stage 7's order, its beginning cut, the rest when it starts | Accepted; supersedes in part 0345; superseded in part by 0378 |
 | [0374](0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md) | The editor's look, Carbon; tiles that close and open, named layouts, the view's modes | Accepted; supersedes in part 0155, 0172, 0174 and 0238 |
 | [0375](0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md) | Agents spoken to in the editor: five used as they are, any other by ACP; the engine's own later, in the same list | Accepted; supersedes in part 0209 |
 | [0376](0376-one-bar-for-the-window-and-its-program-the-mark-of-agents-folded-in-it.md) | One bar for the window and its program; the mark of agents folded in it | Accepted; supersedes in part 0326 and 0360 |
 | [0377](0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md) | An agent proposes a step, shown on a copy of the world, kept whole by the person alone | Accepted; amends 0218 |
-| [0378](0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md) | The simulation's host in a crate of its own, its queue bounded, an editor a trait apart | Accepted; amends 0121, 0135, 0296 and 0310 |
+| [0378](0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md) | The simulation's host in a crate of its own, its queue bounded, an editor a trait apart | Accepted; supersedes in part 0121, 0135, 0310 and 0373 |

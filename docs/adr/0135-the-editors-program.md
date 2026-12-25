@@ -8,7 +8,8 @@
   [0156](0156-the-editors-window-and-its-operations.md) (the program opens a window, and its run
   without a window runs its frames on demand) and [0161](0161-the-open-step-and-the-handles.md) (a
   tool's requests that change the level or its selection wait while a person's gesture is under
-  way)
+  way); superseded in part by
+  [0378](0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md) (the trait that holds what an editor alone answers)
 - Date: 2026-10-23
 
 ## Context

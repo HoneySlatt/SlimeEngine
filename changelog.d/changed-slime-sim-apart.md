@@ -8,8 +8,8 @@
   (ADR-0378).
 - `Context::send` returns `Result<(), QueueFull>`: past 4,096 commands waiting for a frame, it hands
   the command back (ADR-0378).
-- What only an editor's simulation answers, `edit`, `wait`, `edits_wait`, `apply_for` and
-  `limit_agent`, is in a trait of its own, `slime_app::Editing`, which `run_editor` runs
+- What only an editor's simulation answers, `edit`, `wait`, `edits_wait`, `sessions`,
+  `apply_for` and `limit_agent`, is in a trait of its own, `slime_app::Editing`, which `run_editor` runs
   (ADR-0378).
 - In a log filtered by module, the spans `fixed_step` and `update` and the refusals of commands are
   `slime_sim`'s, no longer `slime_app`'s (ADR-0378).

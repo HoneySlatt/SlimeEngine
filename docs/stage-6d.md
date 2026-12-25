@@ -5435,6 +5435,9 @@ Not a milestone of uwui's alone: every ADR of the repository, between M6d.10a an
 ### M6d.11 — The move
 
 - **Goal.** uwui's code lives in its repository, and the engine depends on it.
+- **When.** After [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world), which frees
+  `slime-sim` from `slime-input`, the owner's choice
+  ([ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)).
 - **Delivers.** The history of uwui's files filtered from a clone by `git filter-repo`, following
   their former paths, and merged into uwui's repository, checked for personal data, authored by
   the owner's identity alone, its links to the engine's ADRs made absolute; the crates that leave

@@ -34,7 +34,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world).
   - Track E, levels of several files, beside Track D: M6c.6a1 done; next,
     [M6c.6a2](stage-6c.md#m6c6--levels-of-several-files-and-links).
-  - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
+  - M6d.10a, D1, M6d.11, once M7.2b1 is done, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures and shared files: one session at a time.
 - Waiting for the owner: deleting the branches `m6d1b-bench`, `m6d4a-prototype` and
@@ -72,10 +72,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 
 ## Decisions for the owner's review
 
-- **M7.2b1 before uwui's move, M6d.11.** The simulation's host names keys with `slime-input`, which
-  leaves with uwui; M7.2b1 removes that link. Recommended: M7.2b1 first. Otherwise a server's build
-  follows uwui's commit until M7.2b1 is done
-  ([ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)).
+None waits.
 
 ## Ideas waiting for their milestone
 
