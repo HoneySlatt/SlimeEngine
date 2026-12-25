@@ -17,7 +17,7 @@ Pre-alpha. The roadmap is cut into *stages*, each ending with a release, and a s
 
 - Latest release: 0.6, tag `v0.6.0`, which closed Stage 6b, the engine's interface.
 - In progress on `main`: Stage 6d, in which uwui, the engine's UI framework, leaves for
-  [its own repository](https://github.com/HoneySlatt/uwui). [`docs/PLAN.md`](docs/PLAN.md) says
+  [its own repository](https://github.com/Slime-Corp/uwui). [`docs/PLAN.md`](docs/PLAN.md) says
   where it stands.
 - Beside it: Stage 7, the runtime's systems, at its design
   ([`docs/stage-7.md`](docs/stage-7.md)); and what is left of Stage 6c, the editor, to be released
@@ -97,23 +97,23 @@ not move.
 
 ```toml
 [dependencies]
-slime-app = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
-slime-assets = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
-slime-color = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
-slime-gfx = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
-slime-platform = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
-slime-reflect = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
-slime-render = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
-slime-world = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
-slime-world-render = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0" }
+slime-app = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
+slime-assets = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
+slime-color = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
+slime-gfx = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
+slime-platform = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
+slime-reflect = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
+slime-render = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
+slime-world = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
+slime-world-render = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0" }
 # A game's interface (`Presentation::ui`), drawn through the renderer's canvas in 0.6, through
 # `slime-app`'s `InterfaceRenderer` on `main`. uwui's crates bear
 # their names from 0.7 on, and on `main`, where `package` goes; 0.6 names them `slime-ui` and
 # `slime-ui-render`.
-uwui = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0", package = "slime-ui" }
-uwui-render = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0", package = "slime-ui-render" }
+uwui = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0", package = "slime-ui" }
+uwui-render = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0", package = "slime-ui-render" }
 # The dev overlay, in a development build alone: `dep:slime-devui` in the game's feature.
-slime-devui = { git = "https://github.com/HoneySlatt/SlimeEngine", tag = "v0.6.0", optional = true }
+slime-devui = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0", optional = true }
 
 # The renderer computes a sky's lighting on the CPU, several times slower without optimizations.
 [profile.dev.package.slime-render]

@@ -44,7 +44,7 @@ The facts, read in the repository on 2026-12-12 (the folders under `.delegation/
   [ADR-0293](0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)
   describes them so; its journal is at version 1, recovered at start by keeping its text.
 - Headless Weston takes no input: no test can click there as a person.
-  [Yuna](https://github.com/HoneySlatt/Yuna), the owner's compositor, runs headless with a seat
+  [Yuna](https://github.com/Slime-Corp/Yuna), the owner's compositor, runs headless with a seat
   that takes the virtual-keyboard and virtual-pointer protocols, and runs this project's examples
   every week.
 

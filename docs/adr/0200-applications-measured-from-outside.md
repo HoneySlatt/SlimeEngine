@@ -33,9 +33,9 @@ where frames are measured; the rest is the milestone's.
 **In a headless sway of its own,** as Slatty's and Opium's measures run: one output of
 3840 × 2160 at 240 Hz and scale 1.5, the window alone on it, Xwayland on, drawn by sway's GL
 renderer on the machine's GPU; the program without a session bus and behind a closed proxy.
-[uwui's `scripts/measure.py`](https://github.com/HoneySlatt/uwui/blob/main/scripts/measure.py)
+[uwui's `scripts/measure.py`](https://github.com/Slime-Corp/uwui/blob/main/scripts/measure.py)
 runs it, and speaks to the compositor through
-[`scripts/wayland.py`](https://github.com/HoneySlatt/uwui/blob/main/scripts/wayland.py), a client
+[`scripts/wayland.py`](https://github.com/Slime-Corp/uwui/blob/main/scripts/wayland.py), a client
 of the Wayland protocol written with Python's standard library alone.
 
 **Frames are what the compositor shows.** `wayland.py` asks sway for copies of its output with
@@ -68,7 +68,7 @@ logical pixels: a person's pointer, buttons, wheel and touchpad's scroll, throug
 **The GPU's power alone.** The processor's, from RAPL, only root reads.
 
 **Checked against Slatty's probe,** within a margin written in
-[uwui's `measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md).
+[uwui's `measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md).
 
 **The frames in motion also on the owner's display,** once, Opium's table scrolled: Umbriel offers
 the same protocols as sway, at the versions the method asks; that it copies with damage as sway
@@ -104,7 +104,7 @@ that uwui's `flake.lock` pins; CI does not build them.
 - A program that never stands still, a sign of loading that turns, has no still frame.
 - The copies cost the compositor: in motion at the display's rate, sway's processor and the GPU's
   load include them, measured in
-  [uwui's `measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md);
+  [uwui's `measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md);
   the program's own processor and the GPU's power do not move with them.
 - With the window beside others, as on the owner's display, their changes are counted as frames.
 - `scripts/input-to-present.sh`'s figures of M6c.Q2d counted the inputs that arrived; they are

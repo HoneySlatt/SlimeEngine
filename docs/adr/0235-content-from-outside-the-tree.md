@@ -17,7 +17,7 @@ show content that uwui does not draw:
   small Wayland compositor of Aerith's, and on Windows a child window under a DirectComposition
   interface; Media3 in a SurfaceView on Android; AVFoundation on Apple's platforms.
 - Magnolia, a DAW: plugin windows drawn by other processes, their input and focus forwarded and
-  given back ([Magnolia's needs](https://github.com/HoneySlatt/Magnolia/blob/main/docs/uwui-needs.md)).
+  given back ([Magnolia's needs](https://github.com/Slime-Corp/Magnolia/blob/main/docs/uwui-needs.md)).
 
 Without a line drawn, the family keeps two video stacks. What was read on 2026-11-11:
 
