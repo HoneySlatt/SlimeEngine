@@ -8,6 +8,18 @@ use uwui_channel::ChannelError;
 
 use crate::EDITING;
 
+/// What a person's decision leaves an agent in a game that an editor plays
+/// ([`Request::LimitAgent`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AgentLimit {
+    /// It looks alone, until the person lets it act in the game itself.
+    LookOnly,
+    /// It is let go, and no secret that it holds lets it in again.
+    Detached,
+}
+
 /// What a tool asks a game once its hello is welcomed, each answered by a [`Reply`]: requests of
 /// the families of play, the world, editing and the interface ([`FAMILIES`](crate::FAMILIES)), each
 /// named on the wire by its method, `play/pause`. Its `serde` form writes and reads every request
@@ -54,6 +66,20 @@ pub enum Request {
     /// window.
     #[serde(rename = "play/minimize")]
     Minimize,
+    /// Takes away, for the rest of the run, what an agent may do in the game, attached to it or not
+    /// yet, as the person took it away in the editor that plays the game
+    /// (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+    /// It fails for any tool but the one that drives the game for the person
+    /// (`uwui_channel::Incoming::for_the_person`).
+    #[serde(rename = "play/limit_agent")]
+    LimitAgent {
+        /// The agent, by the name that it gives itself, its version aside.
+        agent: String,
+        /// Its client, by the name that it gives itself, its version aside.
+        client: String,
+        /// What it may do from now on.
+        to: AgentLimit,
+    },
     /// A page of the entities whose name or persistent identity holds `filter`, whatever its
     /// case, in the order of the world's slots: [`Reply::Entities`], with `next` while more may
     /// follow (`uwui_agent::page`). An entity alive from the first page to the last is listed
@@ -312,7 +338,8 @@ impl Request {
     /// The level that it asks of its session
     /// (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`):
     /// what the person could do in the game's window is [`Level::Act`]; a run saved or loaded at any
-    /// path, and what would hide the mark that names the agent, [`Level::Everything`].
+    /// path, what another agent may do, and what would hide the mark that names the agent,
+    /// [`Level::Everything`].
     pub fn asks(&self) -> Level {
         match self {
             Self::State
@@ -332,7 +359,9 @@ impl Request {
             | Self::Release { .. }
             | Self::SetViewSettings { .. }
             | Self::Apply { .. } => Level::Act,
-            Self::Minimize | Self::Save { .. } | Self::Load { .. } => Level::Everything,
+            Self::Minimize | Self::LimitAgent { .. } | Self::Save { .. } | Self::Load { .. } => {
+                Level::Everything
+            }
             Self::Edit { edit } => edit.asks(),
             Self::Interface { request } => request.asks(),
         }
@@ -797,6 +826,11 @@ mod tests {
             Request::Speed { speed: 0.25 },
             Request::Stop,
             Request::Minimize,
+            Request::LimitAgent {
+                agent: text("an agent"),
+                client: text("a client"),
+                to: AgentLimit::LookOnly,
+            },
             Request::Entities {
                 filter: text("lant"),
                 cursor: None,

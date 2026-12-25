@@ -3,22 +3,30 @@
 //! (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`):
 //! the `interface` example, started with `UWUI_AGENTS=listen` as a person would, is listed by
 //! `list_programs`; an agent's `attach_program` waits until the person allows it, by the keys
-//! through the compositor's seat, Tab to *Allow this time* and Enter, then drives it; a second
-//! agent's `attach_program` waits while the first, attached, sends `accept`, which leaves the
-//! prompt as it is, and is refused by the person, then refused at once for the run. The first gives
-//! no command by its name, nor saves nor minimizes the program, which it did not start. *Always allow
-//! this agent* gives the first a grant, which lets it in without a prompt once the example runs
-//! again; once the example ends under it, the server never attaches again by itself. A capture of
-//! the window leaves the mark out: the two that the agent takes, allowed this time then always,
-//! hold the same pixels where the mark lies, though it then shows a button more.
+//! through the compositor's seat, Tab to *Allow this time* and Enter, to look, as the prompt has it
+//! unless they choose *Act*: it changes nothing until the person's click on *Act* in the mark lets
+//! it, then drives it; a second agent's `attach_program` waits while the first, attached, sends
+//! `accept`, which leaves the prompt as it is, and is refused by the person, then refused at once
+//! for the run. The first gives no command by its name, nor saves nor minimizes the program, which
+//! it did not start. *Always allow this agent*, *Act* chosen, gives the first a grant, which lets
+//! it in without a prompt, to act, once the example runs again; once the example ends under it, the
+//! server never attaches again by itself. A capture of the window leaves the mark out: the two that
+//! the agent takes, allowed this time then always, hold the same pixels where the mark lies, though
+//! it then shows a button more. Last, the person lowers by the mark an agent in the `editor`
+//! example, which plays the `world` example: the game refuses the agent's changes too
+//! (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
 //!
-//! It needs a Wayland compositor that takes a person's keys, its input served on the socket that
-//! `SLIME_COMPOSITOR_INPUT` names (`scripts/compositor-input.py`), the example built
-//! (`cargo build --example interface`) and the examples' assets cooked, in the directory that its
-//! first argument names, or `target/cooked/examples`: `scripts/check.sh` runs it in a headless Yuna
-//! with lavapipe. It is not in the default run of `cargo test` (`test = false` in Cargo.toml), and
-//! has no harness, so that its failures print once.
+//! It needs a Yuna, which tells where the example's window lies (`yuna msg`), a person's keys and
+//! pointer given it on the socket that `SLIME_COMPOSITOR_INPUT` names
+//! (`scripts/compositor-input.py`), its three examples built
+//! (`cargo build --example interface --example editor --example world`) and their assets cooked, in
+//! the directory that its first argument names, or `target/cooked/examples`: `scripts/check.sh`
+//! runs it in a headless Yuna with lavapipe. It is not in the default run of `cargo test`
+//! (`test = false` in Cargo.toml), and has no harness, so that its failures print once.
 
+#[path = "common/rest.rs"]
+#[expect(dead_code, reason = "this session reads a process's number alone")]
+mod rest;
 #[path = "common/session.rs"]
 mod session;
 
@@ -28,7 +36,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use session::{Session, image, server};
 
@@ -36,16 +44,63 @@ use session::{Session, image, server};
 /// actions, and the window's focus's.
 const SEEING: Duration = Duration::from_secs(2);
 
-/// Gives the compositor the person's keys, through the tool of its family.
+/// Gives the compositor `input` of the person's, through the tool of its family.
+fn input(workspace: &Path, input: &[&str]) {
+    let status = Command::new(workspace.join("scripts/compositor-input.py"))
+        .args(input)
+        .status()
+        .expect("scripts/compositor-input.py runs");
+    assert!(status.success(), "{input:?}: {status}");
+}
+
+/// The person's keys.
 fn keys(workspace: &Path, keys: &[&str]) {
     for key in keys {
-        let status = Command::new(workspace.join("scripts/compositor-input.py"))
-            .args(["key", key])
-            .status()
-            .expect("scripts/compositor-input.py runs");
-        assert!(status.success(), "key {key}: {status}");
+        input(workspace, &["key", key]);
         thread::sleep(Duration::from_millis(200));
     }
+}
+
+/// How far the middle of *Act* lies from the window's right-hand edge, in the mark of one agent
+/// without a grant. No agent is told where the mark's elements lie, nor is the test: from the
+/// window's top end, the mark's margin, border and padding, 17 logical pixels, then *Detach*, 96,
+/// a gap of 8, and the segment's middle, 31 more (`uwui::agents::consent`).
+const ACT: f64 = 152.0;
+/// The same of *Look*, the segment before it.
+const LOOK: f64 = 210.0;
+
+/// The compositor's windows, those of the process `pid` where one is given.
+fn windows(pid: Option<u32>) -> Value {
+    let mut asked = Command::new("yuna");
+    asked.args(["msg", "--json", "windows"]);
+    if let Some(pid) = pid {
+        asked.args(["--pid", &pid.to_string()]);
+    }
+    let listed = asked.env_remove("YUNA_SOCKET").output().expect("yuna runs");
+    serde_json::from_slice(&listed.stdout).expect("its windows")
+}
+
+/// The person's click in the mark on the window of the process `pid`, `from_right` of its
+/// right-hand edge: [`ACT`] or [`LOOK`].
+fn click_in_mark(workspace: &Path, pid: u32, from_right: f64) {
+    let windows = windows(Some(pid));
+    let side = |side: &str| windows[0]["rect"][side].as_f64();
+    let (Some(x), Some(y), Some(width)) = (side("x"), side("y"), side("width")) else {
+        panic!("no window of the process {pid}: {windows}");
+    };
+    let at = [x + width - from_right, y + 33.0].map(|at| at.to_string());
+    input(workspace, &["move-to", &at[0], &at[1]]);
+    // A control shown under the pointer takes a click once the pointer rested there.
+    thread::sleep(Duration::from_millis(500));
+    input(workspace, &["click"]);
+}
+
+/// Presses the example's first button as the agent of `session`: what the example answers, and
+/// whether it refused.
+fn presses(session: &mut Session) -> (String, bool) {
+    let press = json!({ "action": "press", "element": "main/window/bar/#1" });
+    let (said, result) = session.try_tool("act_on_interface", press);
+    (said.concat(), result["isError"] == json!(true))
 }
 
 /// The example, started as a person would in `workspace`, listening for agents, its state in
@@ -134,18 +189,97 @@ fn stopped(mut child: Child) {
     let _ = child.wait();
 }
 
-fn main() {
+/// An example built beside the server.
+fn built(name: &str) -> PathBuf {
     let server = server();
     let target = server.parent().expect("the target directory");
-    let program = target.join(format!(
-        "examples/interface{}",
-        std::env::consts::EXE_SUFFIX
-    ));
+    let program = target.join(format!("examples/{name}{}", std::env::consts::EXE_SUFFIX));
     assert!(
         program.is_file(),
-        "{} is not built: `cargo build --example interface` first",
+        "{} is not built: `cargo build --example {name}` first",
         program.display()
     );
+    program
+}
+
+/// The person lowers the agent in the editor that it started, by *Look* in the editor's mark, while
+/// it drives the game that the editor plays: the game, which it changed until then, refuses its
+/// changes too, though its own mark was never touched.
+fn lowered_with_the_editor(workspace: &Path, assets: &Path, home: &Path) {
+    let editor = built("editor");
+    // The game that the editor's Play runs, beside it.
+    built("world");
+    let level = home.join("yard.scene");
+    let original = workspace.join("examples/assets/yard.scene");
+    fs::copy(&original, &level).expect("the yard copied");
+    fs::copy(
+        original.with_extension("scene.meta"),
+        level.with_extension("scene.meta"),
+    )
+    .expect("its metadata copied");
+    let (mut session, mut server, _) = Session::start(workspace, "attach-editor");
+    let command = json!([
+        editor,
+        "--level",
+        level,
+        "--assets",
+        assets,
+        "--journal",
+        home.join("yard.journal"),
+    ]);
+    let (said, _) = session.tool("start_game", json!({ "command": command }));
+    let pid = rest::pid(&said[0], &editor);
+    let (said, _) = session.tool("run_operation", json!({ "name": "play.start" }));
+    assert_eq!(said, ["done"]);
+    let until = Instant::now() + Duration::from_secs(120);
+    let driven = loop {
+        let (said, result) = session.try_tool("drive_played_game", json!({ "played": true }));
+        if result["isError"] != json!(true) {
+            break said;
+        }
+        assert!(Instant::now() < until, "no played game: {said:?}");
+        thread::sleep(Duration::from_millis(200));
+    };
+    assert!(!driven[0].contains("looks alone"), "{driven:?}");
+    let speed = |session: &mut Session, speed: f64| {
+        let (said, result) = session.try_tool("set_speed", json!({ "speed": speed }));
+        (said.concat(), result["isError"] == json!(true))
+    };
+    let (said, refused) = speed(&mut session, 0.5);
+    assert!(!refused, "it changes the played game: {said}");
+    // The game's window opens after its channel, and takes its place beside the editor's.
+    let until = Instant::now() + Duration::from_secs(120);
+    while windows(None).as_array().map_or(0, Vec::len) < 2 {
+        assert!(Instant::now() < until, "the played game opened no window");
+        thread::sleep(Duration::from_millis(200));
+    }
+    thread::sleep(SEEING);
+    click_in_mark(workspace, pid, LOOK);
+    let until = Instant::now() + Duration::from_secs(30);
+    let said = loop {
+        let (said, refused) = speed(&mut session, 0.5);
+        if refused {
+            break said;
+        }
+        assert!(Instant::now() < until, "the played game never refused");
+        thread::sleep(Duration::from_millis(200));
+    };
+    assert!(said.contains("the person lets this agent look"), "{said}");
+    // It still reads the game, and the editor refuses its changes as well.
+    session.tool("game_state", json!({}));
+    session.tool("drive_played_game", json!({ "played": false }));
+    let (said, result) = session.try_tool("run_operation", json!({ "name": "play.stop" }));
+    assert_eq!(result["isError"], json!(true), "the editor too: {said:?}");
+    // Driven anew, the game takes the agent at the editor's level.
+    let (said, _) = session.tool("drive_played_game", json!({ "played": true }));
+    assert!(said[0].contains("looks alone"), "{said:?}");
+    session.tool("stop_game", json!({}));
+    drop(session);
+    let _ = server.wait();
+}
+
+fn main() {
+    let program = built("interface");
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let assets: PathBuf = std::env::args()
         .nth(1)
@@ -171,12 +305,27 @@ fn main() {
     let (said, result) = first.tool_answer(attaching);
     assert_ne!(result["isError"], json!(true), "{said:?}");
     assert!(said[0].contains("attached to interface"), "{said:?}");
-    // It drives the example.
-    let (said, _) = first.tool(
-        "act_on_interface",
-        json!({ "action": "press", "element": "main/window/bar/#1" }),
+    assert!(said[0].contains("look alone"), "told its level: {said:?}");
+    // It reads the example, and changes nothing until the person lets it act, from the mark: what
+    // it asks opens no prompt.
+    first.tool("find_elements", json!({ "role": "Button" }));
+    let before = prompts(&log);
+    let (said, refused) = presses(&mut first);
+    assert!(
+        refused && said.contains("the person lets this agent look"),
+        "{said}"
     );
-    assert_eq!(said, ["done"]);
+    thread::sleep(SEEING);
+    assert_eq!(prompts(&log), before, "a prompt opened");
+    click_in_mark(&workspace, running.id(), ACT);
+    let until = Instant::now() + Duration::from_secs(30);
+    let mut pressed = presses(&mut first);
+    while pressed.1 {
+        assert!(Instant::now() < until, "it never acted: {}", pressed.0);
+        thread::sleep(Duration::from_millis(200));
+        pressed = presses(&mut first);
+    }
+    assert_eq!(pressed.0, "done", "it drives the example");
     // As the person could, and no more: a command by its name, and what hides the mark, are for
     // the tool that starts a program.
     for (tool, params) in [
@@ -220,16 +369,19 @@ fn main() {
     assert_eq!(result["isError"], json!(true), "refused again: {said:?}");
     assert!(said[0].contains("rest of the program's run"), "{said:?}");
 
-    // The first agent detaches, then attaches again, allowed always: a grant, which lets it in
-    // without a prompt once the example runs again.
+    // The first agent detaches, then attaches again, allowed always, to act: Tab past the three
+    // buttons to *Look* and *Act*, Enter to choose it, then Tab to *Always allow this agent*. A
+    // grant, which lets it in without a prompt, to act, once the example runs again.
     let (said, _) = first.tool("stop_game", json!({}));
     assert!(said[0].contains("detached"), "{said:?}");
     let before = prompts(&log);
     let attaching = first.send_tool("attach_program", json!({ "address": address }));
     prompted(&log, before);
+    keys(&workspace, &["tab", "tab", "tab", "tab", "tab", "enter"]);
     keys(&workspace, &["tab", "tab", "tab", "enter"]);
     let (said, result) = first.tool_answer(attaching);
     assert_ne!(result["isError"], json!(true), "{said:?}");
+    assert!(said[0].contains("lets this agent act"), "{said:?}");
     // The mark now offers *Forget this agent* beside *Detach*: a capture that held it would differ.
     assert!(
         captured(&mut first) == marked,
@@ -245,6 +397,11 @@ fn main() {
         json!(true),
         "the grant let it in again: {said:?}"
     );
+    assert!(
+        said[0].contains("lets this agent act"),
+        "at its level: {said:?}"
+    );
+    assert_eq!(presses(&mut first), ("done".to_owned(), false));
 
     // The program ends under the agent: the server tells it, and never attaches again by itself,
     // even to the program running again.
@@ -267,5 +424,9 @@ fn main() {
         let _ = server.kill();
         let _ = server.wait();
     }
-    println!("attach: allowed, refused, granted, the mark in no capture");
+    lowered_with_the_editor(&workspace, &assets, &home);
+    println!(
+        "attach: looked, let act, refused, granted, the mark in no capture, \
+         lowered in the editor and its game"
+    );
 }

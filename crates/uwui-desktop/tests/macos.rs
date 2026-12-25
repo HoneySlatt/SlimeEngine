@@ -1117,7 +1117,7 @@ fn it_draws_again_after_its_device_and_its_surface_are_lost() {
 #[cfg(feature = "agents")]
 #[test]
 fn an_agent_attaches_as_the_person_allows_it() {
-    use common::agents::{self, ALLOW_ONCE, DETACH, LISTEN};
+    use common::agents::{self, ACT, ALLOW_ONCE, DETACH, LISTEN};
 
     let mut example = Example::open("agents");
     let scale = scale();
@@ -1131,6 +1131,7 @@ fn an_agent_attaches_as_the_person_allows_it() {
     click(place(&mut example, "the button Agents", LISTEN));
     assert_eq!(example.line("the click"), "listening for agents");
     let attaching = agents::attaching(example.pid.cast_unsigned());
+    click(place(&mut example, "the prompt's choice", ACT));
     let allow = place(&mut example, "the prompt", ALLOW_ONCE);
     click(allow);
     // The channel itself would wait ten minutes for the person.

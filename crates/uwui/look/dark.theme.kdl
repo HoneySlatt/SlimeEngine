@@ -44,6 +44,8 @@ color {
     accent_hover "lighten($accent, 0.05)"
     accent_soft "alpha($accent, 22%)"
     focus "lighten($accent, 0.08)"
+    // Words in the accent, legible on a panel.
+    accent_text "lighten($accent, 0.08)"
     selection "alpha($accent, 40%)"
 
     // Controls.

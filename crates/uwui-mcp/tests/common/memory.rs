@@ -17,8 +17,8 @@ use uwui::tree::{Element, RootSettings, Ui};
 use uwui_agent::interface::{self, Reply, Request};
 use uwui_agent::page::Page;
 use uwui_agent::{
-    CORE_VERSION, Door, Family, Fault, FromProgram, FromTool, Hello, InFlight, Limits, Named,
-    ProgramSession, Proof, Reader, ToolSession, Value,
+    CORE_VERSION, Door, Family, Fault, FromProgram, FromTool, Hello, InFlight, Level, Limits,
+    Named, ProgramSession, Proof, Reader, ToolSession, Value,
 };
 use uwui_mcp::{Answer, Sent};
 
@@ -191,9 +191,9 @@ fn serve(mut ui: Ui, jobs: &mpsc::Receiver<Job>, items: Option<u64>, held: &Atom
         })
         .expect("a hello");
     let FromTool::Welcomed { reads, reply, .. } = program
-        .receive(read(&hello, Limits::HELLO), &Door::closed(), |secret| {
-            if secret == SECRET {
-                Proof::Token
+        .receive(read(&hello, Limits::HELLO), &Door::closed(), |hello| {
+            if hello.secret == SECRET {
+                Proof::Token(Level::Everything)
             } else {
                 Proof::Neither
             }

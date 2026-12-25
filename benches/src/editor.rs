@@ -268,6 +268,8 @@ fn waits_read(
             session: 1,
         },
         granted: false,
+        level: slime_channel::Level::Act,
+        asked_to_act: false,
     };
     mark.show(ui, TargetId::MAIN, &[attached]);
     let moved_marked = timed_checks(ui, false)?;

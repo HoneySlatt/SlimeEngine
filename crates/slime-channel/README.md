@@ -64,6 +64,10 @@ tells how game time stands to a connection that subscribed to it. Only programs 
   those that change something, *act*; `play/save`, `play/load` and `play/minimize`, *everything*,
   which only the tool that started the game has
   ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+  `play/limit_agent` takes away from an agent, by its names, its right to act or its place
+  (`AgentLimit`): an editor asks it of the game that it plays, which takes it from the tool that
+  drives it for the person alone
+  ([ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 - A connection may have several requests in flight, which the game answers in any order: a read
   passes an edit that waits for a person's drag. A request that waits for a change, a page of the
   journal with `wait` or a wait on the interface's elements, holds its place until answered or

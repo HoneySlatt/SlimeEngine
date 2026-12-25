@@ -22,6 +22,7 @@ reply hello grant string|null optional
 reply hello in_flight object
 reply hello in_flight.bytes integer format="uint" minimum=0
 reply hello in_flight.requests integer format="uint" minimum=0
+reply hello level string|null optional
 reply hello program string
 reply hello refused array
 reply hello refused[] object

@@ -79,7 +79,7 @@ fn the_family_of_editing_is_described() {
 }
 
 /// Every request of the engine's families, with parameters that read, and the level that it asks.
-const ASKED: [(&str, &str, Level); 36] = [
+const ASKED: [(&str, &str, Level); 37] = [
     ("play/state", "null", Level::Look),
     ("play/capture", r#"{"view": ""}"#, Level::Look),
     ("play/pick", r#"{"view": "", "x": 1, "y": 1}"#, Level::Look),
@@ -98,6 +98,11 @@ const ASKED: [(&str, &str, Level); 36] = [
         Level::Act,
     ),
     ("play/minimize", "null", Level::Everything),
+    (
+        "play/limit_agent",
+        r#"{"agent": "an agent", "client": "a client", "to": "look_only"}"#,
+        Level::Everything,
+    ),
     ("play/save", r#"{"file": "a save"}"#, Level::Everything),
     ("play/load", r#"{"file": "a save"}"#, Level::Everything),
     ("world/entities", r#"{"filter": ""}"#, Level::Look),
@@ -197,8 +202,13 @@ fn every_request_is_refused_below_the_level_that_it_asks() {
     let named = Named::new("levels", "1");
     let mut expected = Vec::new();
     for level in [Level::Look, Level::Act, Level::Everything] {
-        let tool = Client::connect(&address, &token.for_agent(level), &named, &named)
-            .expect("the pass lets it in");
+        let tool = Client::connect(
+            &address,
+            &token.for_agent(level, &named, &named),
+            &named,
+            &named,
+        )
+        .expect("the pass lets it in");
         for (method, params, asks) in ASKED {
             let params = params.parse().expect("JSON");
             let (outcome, _) = tool

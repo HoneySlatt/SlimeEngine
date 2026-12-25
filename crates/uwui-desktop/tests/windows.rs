@@ -1437,7 +1437,7 @@ fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
 #[cfg(feature = "agents")]
 #[test]
 fn an_agent_attaches_as_the_person_allows_it() {
-    use common::agents::{self, ALLOW_ONCE, DETACH, LISTEN};
+    use common::agents::{self, ACT, ALLOW_ONCE, DETACH, LISTEN};
 
     let mut example = Example::start("agents", &["--commands"]);
     let window = window_of(example.pid());
@@ -1460,6 +1460,9 @@ fn an_agent_attaches_as_the_person_allows_it() {
     let told = example.lines.recv_timeout(Duration::from_secs(10));
     assert_eq!(told.as_deref(), Ok("listening for agents"));
     let attaching = agents::attaching(example.pid());
+    click_at(agents::enabled("the prompt's choice", || {
+        example.place(ACT)
+    }));
     let allow = agents::enabled("the prompt", || example.place(ALLOW_ONCE));
     assert!(
         !attaching.is_finished(),

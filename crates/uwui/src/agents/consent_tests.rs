@@ -4,10 +4,10 @@
 use std::time::Duration;
 
 use slime_color::LinearColor;
-use slime_input::{ButtonState, MouseButton};
+use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui_agent::interface::{Action as AgentAction, Reply, Request};
 use uwui_agent::page::Page;
-use uwui_agent::{Agent, Attached, Decision, Fault, Named};
+use uwui_agent::{Agent, Attached, Decision, Fault, Level, Named};
 
 use super::consent::{
     Consent, Mark, MarkChoice, Person as Shown, Prompt, SHOWN_NAME, shown_name, shown_path,
@@ -141,7 +141,7 @@ fn refused(outcome: Result<Reply, Fault>) -> String {
 }
 
 /// The answers that the prompt reads from the person's actions, which the host takes.
-fn answers(ui: &mut Ui, prompt: &Prompt) -> Vec<Consent> {
+fn answers(ui: &mut Ui, prompt: &mut Prompt) -> Vec<Consent> {
     ui.take_person_actions()
         .iter()
         .filter_map(|action| prompt.answer(action))
@@ -157,7 +157,7 @@ fn path(ui: &Ui, id: ElementId) -> String {
 #[test]
 fn a_person_s_pointer_answers_the_prompt_after_its_first_half_second() {
     let (mut ui, app) = interface();
-    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     ui.frame(TargetId::MAIN);
     assert_eq!(ui.focus(), None, "no button focused at first");
     assert!(ui.asks_person(TargetId::MAIN));
@@ -166,7 +166,7 @@ fn a_person_s_pointer_answers_the_prompt_after_its_first_half_second() {
         .expect("its button");
     later(&mut ui, PERSON_ROOT_DELAY - Duration::from_millis(100));
     click(&mut ui, always);
-    assert_eq!(answers(&mut ui, &prompt), [], "too soon");
+    assert_eq!(answers(&mut ui, &mut prompt), [], "too soon");
     later(&mut ui, PERSON_ROOT_DELAY);
     click(&mut ui, app);
     assert_eq!(
@@ -188,7 +188,10 @@ fn a_person_s_pointer_answers_the_prompt_after_its_first_half_second() {
             .collect::<Vec<_>>(),
         [Origin::Person]
     );
-    assert_eq!(prompt.answer(&actions[0]), Some(Consent::Always));
+    assert_eq!(
+        prompt.answer(&actions[0]),
+        Some(Consent::Always(Level::Look))
+    );
     prompt.close(&mut ui);
     assert!(!ui.asks_person(TargetId::MAIN));
     ui.frame(TargetId::MAIN);
@@ -234,7 +237,7 @@ fn the_prompt_names_the_agent_its_client_and_the_executable() {
 #[test]
 fn no_agent_answers_the_prompt() {
     let (mut ui, _) = interface();
-    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     ui.frame(TargetId::MAIN);
     later(&mut ui, PERSON_ROOT_DELAY);
     let once = ui
@@ -351,7 +354,7 @@ fn no_agent_answers_the_prompt() {
         kind: ActionKind::Intent(Intent::Accept),
         origin: Origin::Person,
     });
-    assert_eq!(answers(&mut ui, &prompt), [Consent::Refused]);
+    assert_eq!(answers(&mut ui, &mut prompt), [Consent::Refused]);
 }
 
 /// The program's roots, a modal one among them, opened while the prompt shows, stand below it:
@@ -359,7 +362,7 @@ fn no_agent_answers_the_prompt() {
 #[test]
 fn the_program_s_roots_stand_below_the_person_s() {
     let (mut ui, _) = interface();
-    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     ui.frame(TargetId::MAIN);
     let dialog = ui.add_root(
         "dialog",
@@ -389,7 +392,7 @@ fn the_program_s_roots_stand_below_the_person_s() {
         .element_by_path("agents-prompt/panel/buttons/refuse")
         .expect("its button");
     click(&mut ui, refuse);
-    assert_eq!(answers(&mut ui, &prompt), [Consent::Refused]);
+    assert_eq!(answers(&mut ui, &mut prompt), [Consent::Refused]);
     prompt.close(&mut ui);
     ui.frame(TargetId::MAIN);
     let ok = ui.element_by_path("dialog/ok").expect("the dialog");
@@ -412,14 +415,20 @@ fn the_mark_names_each_agent_and_answers_the_person_alone() {
         Attached {
             agent: agent("claude", 3),
             granted: true,
+            level: Level::Act,
+            asked_to_act: false,
         },
         Attached {
             agent: agent("claude", 4),
             granted: false,
+            level: Level::Act,
+            asked_to_act: false,
         },
         Attached {
             agent: agent("codex", 5),
             granted: false,
+            level: Level::Act,
+            asked_to_act: false,
         },
     ];
     mark.show(&mut ui, TargetId::MAIN, &attached);
@@ -569,7 +578,7 @@ fn prompt_button(ui: &Ui, key: &str) -> ElementId {
 #[test]
 fn the_half_second_counts_from_the_prompt_s_first_frame() {
     let (mut ui, _) = interface();
-    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     let always = prompt_button(&ui, "allow-always");
     // At rest for ten seconds, then its first frame.
     later(&mut ui, Duration::from_secs(10));
@@ -582,17 +591,24 @@ fn the_half_second_counts_from_the_prompt_s_first_frame() {
             origin: Origin::Person,
         });
     }
-    assert_eq!(answers(&mut ui, &prompt), [], "too soon after it showed");
+    assert_eq!(
+        answers(&mut ui, &mut prompt),
+        [],
+        "too soon after it showed"
+    );
     later(&mut ui, Duration::from_secs(10) + PERSON_ROOT_DELAY);
     click(&mut ui, always);
-    assert_eq!(answers(&mut ui, &prompt), [Consent::Always]);
+    assert_eq!(
+        answers(&mut ui, &mut prompt),
+        [Consent::Always(Level::Look)]
+    );
 }
 
 /// A press begun in the half second acts at no release, even one after it.
 #[test]
 fn a_press_begun_in_the_half_second_acts_at_no_release() {
     let (mut ui, _) = interface();
-    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     ui.frame(TargetId::MAIN);
     let once = prompt_button(&ui, "allow-once");
     let rect = ui.rect(once).expect("laid out");
@@ -601,9 +617,9 @@ fn a_press_begun_in_the_half_second_acts_at_no_release() {
     ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
     later(&mut ui, PERSON_ROOT_DELAY + Duration::from_millis(50));
     ui.pointer_button(MouseButton::Left, ButtonState::Released);
-    assert_eq!(answers(&mut ui, &prompt), [], "pressed too soon");
+    assert_eq!(answers(&mut ui, &mut prompt), [], "pressed too soon");
     click(&mut ui, once);
-    assert_eq!(answers(&mut ui, &prompt), [Consent::Once]);
+    assert_eq!(answers(&mut ui, &mut prompt), [Consent::Once(Level::Look)]);
 }
 
 /// The window taking the focus starts the half second again: the click that brought it forward
@@ -611,7 +627,7 @@ fn a_press_begun_in_the_half_second_acts_at_no_release() {
 #[test]
 fn the_window_s_focus_starts_the_half_second_again() {
     let (mut ui, _) = interface();
-    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     ui.frame(TargetId::MAIN);
     let refuse = prompt_button(&ui, "refuse");
     let focused = OPENED + Duration::from_secs(2);
@@ -622,13 +638,13 @@ fn the_window_s_focus_starts_the_half_second_again() {
     ));
     click(&mut ui, refuse);
     assert_eq!(
-        answers(&mut ui, &prompt),
+        answers(&mut ui, &mut prompt),
         [],
         "the click that focused the window"
     );
     later(&mut ui, Duration::from_secs(2) + PERSON_ROOT_DELAY);
     click(&mut ui, refuse);
-    assert_eq!(answers(&mut ui, &prompt), [Consent::Refused]);
+    assert_eq!(answers(&mut ui, &mut prompt), [Consent::Refused]);
 }
 
 /// The prompt and the mark read a person's press alone: an agent's, or another action of the
@@ -636,7 +652,7 @@ fn the_window_s_focus_starts_the_half_second_again() {
 #[test]
 fn the_prompt_and_the_mark_read_a_person_s_press_alone() {
     let (mut ui, _) = interface();
-    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     let mut mark = Mark::new();
     mark.show(
         &mut ui,
@@ -644,6 +660,8 @@ fn the_prompt_and_the_mark_read_a_person_s_press_alone() {
         &[Attached {
             agent: agent("claude", AGENT),
             granted: true,
+            level: Level::Act,
+            asked_to_act: false,
         }],
     );
     let once = prompt_button(&ui, "allow-once");
@@ -670,7 +688,10 @@ fn the_prompt_and_the_mark_read_a_person_s_press_alone() {
         kind: ActionKind::Press,
         origin: Origin::Person,
     };
-    assert_eq!(prompt.answer(&pressed(once)), Some(Consent::Once));
+    assert_eq!(
+        prompt.answer(&pressed(once)),
+        Some(Consent::Once(Level::Look))
+    );
     assert_eq!(
         mark.answer(&pressed(detach)),
         Some(MarkChoice::Detach(AGENT))
@@ -715,6 +736,8 @@ fn an_agent_s_focus_never_reaches_nor_leaves_the_mark() {
         &[Attached {
             agent: agent("claude", AGENT),
             granted: false,
+            level: Level::Act,
+            asked_to_act: false,
         }],
     );
     ui.frame(TargetId::MAIN);
@@ -762,6 +785,8 @@ fn the_mark_follows_its_target() {
     let attached = [Attached {
         agent: agent("claude", 3),
         granted: false,
+        level: Level::Act,
+        asked_to_act: false,
     }];
     let target = |ui: &Ui, mark: &Mark| {
         mark.root()
@@ -871,6 +896,8 @@ fn screen_readers_read_the_prompt_and_the_mark() {
         &[Attached {
             agent: agent("claude", AGENT),
             granted: false,
+            level: Level::Act,
+            asked_to_act: false,
         }],
     );
     ui.frame(TargetId::MAIN);
@@ -908,6 +935,8 @@ fn the_person_s_focus_on_the_mark_leaves_agents_the_program() {
         &[Attached {
             agent: agent("claude", AGENT),
             granted: false,
+            level: Level::Act,
+            asked_to_act: false,
         }],
     );
     ui.frame(TargetId::MAIN);
@@ -971,6 +1000,8 @@ fn a_layer_raised_stays_below_the_mark() {
         &[Attached {
             agent: agent("claude", AGENT),
             granted: false,
+            level: Level::Act,
+            asked_to_act: false,
         }],
     );
     ui.frame(TargetId::MAIN);
@@ -988,7 +1019,7 @@ fn a_prompt_moved_counts_its_half_second_again() {
         TargetId(2),
         TargetSize::new([800, 600], 1.0).expect("a size"),
     );
-    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     ui.frame(TargetId::MAIN);
     later(&mut ui, PERSON_ROOT_DELAY * 2);
     let once = prompt_button(&ui, "allow-once");
@@ -1009,7 +1040,11 @@ fn a_prompt_moved_counts_its_half_second_again() {
         kind: ActionKind::Press,
         origin: Origin::Person,
     });
-    assert_eq!(answers(&mut ui, &prompt), [], "too soon on its new target");
+    assert_eq!(
+        answers(&mut ui, &mut prompt),
+        [],
+        "too soon on its new target"
+    );
     ui.set_frame_shown(
         TargetId(2),
         FrameShown::simulated(OPENED + PERSON_ROOT_DELAY * 3),
@@ -1020,35 +1055,42 @@ fn a_prompt_moved_counts_its_half_second_again() {
         kind: ActionKind::Press,
         origin: Origin::Person,
     });
-    assert_eq!(answers(&mut ui, &prompt), [Consent::Once]);
+    assert_eq!(answers(&mut ui, &mut prompt), [Consent::Once(Level::Look)]);
 }
 
 /// The prompt shows its half second without actions: its buttons are disabled until it passes,
 /// the interface asks for the frame at which it does, and a Tab finds them in the order
-/// *Refuse*, *Allow this time*, *Always allow this agent*.
+/// *Refuse*, *Allow this time*, *Always allow this agent*, then the choice, read before them.
 #[test]
 fn the_prompt_s_buttons_are_disabled_for_its_half_second_refuse_first() {
     let (mut ui, _) = interface();
     let _prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
     ui.frame(TargetId::MAIN);
-    let buttons = ["refuse", "allow-once", "allow-always"].map(|key| {
-        ui.element_by_path(&format!("agents-prompt/panel/buttons/{key}"))
-            .expect("its button")
+    let buttons = [
+        "buttons/refuse",
+        "buttons/allow-once",
+        "buttons/allow-always",
+        "texts/may/level/look",
+        "texts/may/level/act",
+    ]
+    .map(|key| {
+        ui.element_by_path(&format!("agents-prompt/panel/{key}"))
+            .expect("its control")
     });
     let disabled = |ui: &Ui| buttons.map(|id| ui.state(id).expect("a state").disabled);
-    assert_eq!(disabled(&ui), [true; 3], "disabled as it shows");
+    assert_eq!(disabled(&ui), [true; 5], "disabled as it shows");
     assert_eq!(
         ui.next_frame_due(TargetId::MAIN),
         Some(OPENED + PERSON_ROOT_DELAY),
         "a frame asked for as they take actions"
     );
     later(&mut ui, PERSON_ROOT_DELAY - Duration::from_millis(1));
-    assert_eq!(disabled(&ui), [true; 3]);
+    assert_eq!(disabled(&ui), [true; 5]);
     later(&mut ui, PERSON_ROOT_DELAY);
-    assert_eq!(disabled(&ui), [false; 3], "enabled once it passed");
+    assert_eq!(disabled(&ui), [false; 5], "enabled once it passed");
     assert_eq!(ui.next_frame_due(TargetId::MAIN), None);
     let mut reached = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..5 {
         ui.act(Action {
             element: None,
             kind: ActionKind::Intent(Intent::Next),
@@ -1067,7 +1109,7 @@ fn the_prompt_s_buttons_are_disabled_for_its_half_second_refuse_first() {
     later(&mut ui, PERSON_ROOT_DELAY + Duration::from_millis(1));
     assert_eq!(
         disabled(&ui),
-        [true; 3],
+        [true; 5],
         "disabled after the window's focus"
     );
 }
@@ -1090,6 +1132,8 @@ fn the_person_s_roots_are_drawn_apart() {
     let attached = [Attached {
         agent: agent("other", 3),
         granted: true,
+        level: Level::Act,
+        asked_to_act: false,
     }];
     mark.show(&mut ui, TargetId::MAIN, &attached);
     let (program, _) = ui.frame(TargetId::MAIN);
@@ -1140,6 +1184,11 @@ fn rules_of_the_program() -> Vec<String> {
         " kind=Button { states Pressed }",
         " kind=Button { states Disabled }",
         " kind=Button { states FocusVisible }",
+        " kind=Segments",
+        " kind=Segment",
+        " kind=Segment { states Hovered }",
+        " kind=Segment { states Selected }",
+        " kind=Segment { states Disabled }",
         " { classes agents-prompt }",
     ];
     let mut rules: Vec<String> = selected
@@ -1156,7 +1205,7 @@ fn rules_of_the_program() -> Vec<String> {
     );
     rules.push(r##"rule { select kind=Container; paint backdrop="#FF0000" }"##.to_owned());
     rules.push(r##"rule { select kind=Scroll; control size=40 track="#FF0000" }"##.to_owned());
-    for kind in ["Label", "Button"] {
+    for kind in ["Label", "Button", "Segment"] {
         rules.push(format!(
             r##"rule {{ select kind={kind}; text color="#FF0000" {{ style size=40 weight=900 }} }}"##
         ));
@@ -1178,13 +1227,18 @@ fn no_rule_of_the_program_s_draws_the_prompt_nor_the_mark() {
         let attached = [Attached {
             agent: agent("other", 3),
             granted: true,
+            level: Level::Act,
+            asked_to_act: false,
         }];
         mark.show(&mut ui, TargetId::MAIN, &attached);
         ui.frame(TargetId::MAIN);
         later(&mut ui, PERSON_ROOT_DELAY);
         let marked = drawn(&ui.person_frame(TargetId::MAIN).expect("the mark"));
-        let clicked = ui.rect(app).filter(|rect| rect.width > 0.0).map(|_| {
-            click(&mut ui, app);
+        // At its start, beside the mark, which stands at the window's end.
+        let clicked = ui.rect(app).filter(|rect| rect.width > 0.0).map(|rect| {
+            ui.pointer_moved(rect.x + 4.0, rect.y + 4.0);
+            ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+            ui.pointer_button(MouseButton::Left, ButtonState::Released);
             ui.take_actions().len()
         });
         let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
@@ -1291,6 +1345,22 @@ fn the_words_of_the_prompt_stand_out_in_every_theme() {
             assert!(words >= least, "{name}: a button {state}, {words}");
         };
         button(&ui, "disabled", 3.0);
+        // The chosen segment, faded over the panel while it takes no action.
+        let chosen = level_segment(&ui, "look");
+        let faded = ui.style(chosen).expect("a style").paint.opacity;
+        let over = |above: LinearColor, below: LinearColor| {
+            let mix = |a: f32, b: f32| a * faded + b * (1.0 - faded);
+            LinearColor::rgba(
+                mix(above.r, below.r),
+                mix(above.g, below.g),
+                mix(above.b, below.b),
+                1.0,
+            )
+        };
+        let (fill, text) = paint(&ui, chosen);
+        let fill = over(fill, paint(&ui, panel).0);
+        let words = contrast(fill, over(text, fill));
+        assert!(faded < 1.0 && words >= 3.0, "{name}: disabled, {words}");
         later(&mut ui, PERSON_ROOT_DELAY);
         button(&ui, "at rest", 4.5);
         tab_to(&mut ui, once);
@@ -1306,6 +1376,35 @@ fn the_words_of_the_prompt_stand_out_in_every_theme() {
         ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
         ui.frame(TargetId::MAIN);
         button(&ui, "pressed", 4.5);
+        ui.pointer_button(MouseButton::Left, ButtonState::Released);
+        let muted = element(&ui, "agents-prompt/panel/texts/look");
+        let words = contrast(paint(&ui, panel).0, paint(&ui, muted).1);
+        assert!(words >= 4.5, "{name}: what it explains, {words}");
+        // The chosen segment stands out from the other by its fill, whatever its hue.
+        let [chosen, other] = ["look", "act"].map(|key| level_segment(&ui, key));
+        for (segment, state) in [(chosen, "chosen"), (other, "not chosen")] {
+            let (ground, text) = paint(&ui, segment);
+            let words = contrast(ground, text);
+            assert!(words >= 4.5, "{name}: a segment {state}, {words}");
+        }
+        let apart = contrast(paint(&ui, chosen).0, paint(&ui, other).0);
+        assert!(apart >= 3.0, "{name}: the chosen one, {apart}");
+        // What the mark says of an agent that asked to act calls the eye, and reads as the rest.
+        let waits = Attached {
+            agent: agent("claude", AGENT),
+            granted: false,
+            level: Level::Look,
+            asked_to_act: true,
+        };
+        Mark::new().show(&mut ui, TargetId::MAIN, &[waits]);
+        ui.frame(TargetId::MAIN);
+        let [says, named] = ["asked", "name"].map(|key| {
+            let shown = element(&ui, &format!("agents-mark/panel/#{AGENT}/{key}"));
+            paint(&ui, shown).1
+        });
+        let words = contrast(ground, says);
+        assert!(words >= 4.5, "{name}: asked to act, {words}");
+        assert_ne!(says, named, "{name}: told by its color");
     }
 }
 
@@ -1317,7 +1416,7 @@ fn a_small_window_shows_refuse_whole() {
         let (mut ui, _) = interface();
         ui.fonts_mut().register(GEIST).expect("a font");
         ui.set_target_size(TargetId::MAIN, TargetSize::new(size, 1.0).expect("a size"));
-        let prompt = Prompt::open(
+        let mut prompt = Prompt::open(
             &mut ui,
             TargetId::MAIN,
             "a program",
@@ -1346,7 +1445,11 @@ fn a_small_window_shows_refuse_whole() {
             .expect("laid out");
         assert!(texts.height >= 20.0, "{size:?}: the question, {texts:?}");
         click(&mut ui, refuse);
-        assert_eq!(answers(&mut ui, &prompt), [Consent::Refused], "{size:?}");
+        assert_eq!(
+            answers(&mut ui, &mut prompt),
+            [Consent::Refused],
+            "{size:?}"
+        );
     }
 }
 
@@ -1360,6 +1463,8 @@ fn the_prompt_stands_above_a_mark_that_comes_after_it() {
     let attached = [Attached {
         agent: agent("other", 3),
         granted: true,
+        level: Level::Act,
+        asked_to_act: false,
     }];
     mark.show(&mut ui, TargetId::MAIN, &attached);
     let roots = ui.roots();
@@ -1378,6 +1483,8 @@ fn a_small_window_shows_the_mark_from_its_start() {
         let attached = [Attached {
             agent: agent(&"W".repeat(SHOWN_NAME), 3),
             granted: false,
+            level: Level::Act,
+            asked_to_act: false,
         }];
         let mut mark = Mark::new();
         mark.show(&mut ui, TargetId::MAIN, &attached);
@@ -1428,6 +1535,8 @@ fn the_prompt_dims_what_lies_below_it() {
     let attached = [Attached {
         agent: agent("other", 3),
         granted: false,
+        level: Level::Act,
+        asked_to_act: false,
     }];
     Mark::new().show(&mut ui, TargetId::MAIN, &attached);
     ui.frame(TargetId::MAIN);
@@ -1473,7 +1582,10 @@ fn a_host_shows_the_person_and_reads_its_decisions() {
     later(&mut ui, PERSON_ROOT_DELAY);
     let once = prompt_button(&ui, "allow-once");
     click(&mut ui, once);
-    assert_eq!(person.decisions(&mut ui), [Decision::AllowOnce(4)]);
+    assert_eq!(
+        person.decisions(&mut ui),
+        [Decision::AllowOnce(4, Level::Look)]
+    );
     assert!(!person.asks(), "answered");
     assert_eq!(person.decisions(&mut ui), [], "once");
 
@@ -1481,6 +1593,8 @@ fn a_host_shows_the_person_and_reads_its_decisions() {
     let attached = [Attached {
         agent: second,
         granted: true,
+        level: Level::Act,
+        asked_to_act: false,
     }];
     assert_eq!(person.show(&mut ui, &both, None, &attached), None);
     let marks = ui.roots().iter().filter(|&&root| ui.is_persons(root));
@@ -1501,5 +1615,556 @@ fn a_host_shows_the_person_and_reads_its_decisions() {
     assert!(
         ui.roots().iter().all(|&root| !ui.is_persons(root)),
         "the marks go with the last agent"
+    );
+}
+
+/// The prompt's segment `key`, `look` or `act`.
+fn level_segment(ui: &Ui, key: &str) -> ElementId {
+    ui.element_by_path(&format!("agents-prompt/panel/texts/may/level/{key}"))
+        .expect("its segment")
+}
+
+/// The place of the segment that shows chosen in the control at `path`.
+fn chosen_at(ui: &Ui, path: &str) -> usize {
+    let bar = ui.element_by_path(path).expect("a choice of level");
+    let place = ui.chosen(bar).expect("a choice");
+    let shown: Vec<bool> = ui
+        .children(bar)
+        .iter()
+        .map(|&id| ui.state(id).expect("a state").selected)
+        .collect();
+    assert_eq!(shown, [place == 0, place == 1], "drawn as it is chosen");
+    place
+}
+
+/// The person's key `named`, through the host's input.
+fn key(ui: &mut Ui, named: NamedKey) {
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        let _ = ui.key(&KeyEvent {
+            physical: KeyCode::Unidentified,
+            logical: Key::Named(named),
+            text: None,
+            state,
+            repeat: false,
+        });
+    }
+}
+
+/// The prompt lets an agent look alone unless the person chooses *Act*: each answer carries what
+/// they chose before it, a double click on *Look* leaving *Look*, and the choice made after the
+/// answer, in the same turn, changes nothing of it.
+#[test]
+fn the_prompt_s_answer_carries_the_level_that_the_person_chose() {
+    let level = "agents-prompt/panel/texts/may/level";
+    for (chosen, expected) in [
+        (vec![], Level::Look),
+        (vec!["act"], Level::Act),
+        (vec!["act", "act"], Level::Act),
+        (vec!["look", "look"], Level::Look),
+        (vec!["act", "look"], Level::Look),
+    ] {
+        for (button, consent) in [
+            ("allow-once", Consent::Once(expected)),
+            ("allow-always", Consent::Always(expected)),
+            ("refuse", Consent::Refused),
+        ] {
+            let (mut ui, _) = interface();
+            let mut prompt =
+                Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+            ui.frame(TargetId::MAIN);
+            assert_eq!(chosen_at(&ui, level), 0, "Look, beforehand");
+            later(&mut ui, PERSON_ROOT_DELAY);
+            for key in &chosen {
+                let segment = level_segment(&ui, key);
+                click(&mut ui, segment);
+            }
+            let button = prompt_button(&ui, button);
+            click(&mut ui, button);
+            let late = level_segment(&ui, "act");
+            click(&mut ui, late);
+            assert_eq!(answers(&mut ui, &mut prompt), [consent], "{chosen:?}");
+            assert_eq!(ui.take_actions(), [], "the program sees nothing of it");
+        }
+    }
+}
+
+/// The choice takes no click nor key in the half second after the prompt's first frame, and shows
+/// none then; past it, the arrows change it.
+#[test]
+fn the_choice_of_level_changes_after_the_half_second_alone() {
+    let level = "agents-prompt/panel/texts/may/level";
+    let (mut ui, _) = interface();
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
+    let (look, act) = (level_segment(&ui, "look"), level_segment(&ui, "act"));
+    click(&mut ui, act);
+    ui.set_focus(Some(look));
+    key(&mut ui, NamedKey::ArrowRight);
+    assert_eq!(chosen_at(&ui, level), 0, "too soon");
+    later(&mut ui, PERSON_ROOT_DELAY);
+    ui.set_focus(Some(look));
+    key(&mut ui, NamedKey::ArrowRight);
+    assert_eq!(chosen_at(&ui, level), 1);
+    assert_eq!(ui.focus(), Some(act));
+    // Its window takes the focus again: a key on its way changes nothing, held by the focus still.
+    let _ = ui.event(Event::new(
+        TargetId::MAIN,
+        EventTime::simulated(OPENED + PERSON_ROOT_DELAY),
+        Input::Focus(true),
+    ));
+    key(&mut ui, NamedKey::ArrowLeft);
+    assert_eq!(chosen_at(&ui, level), 1);
+    later(&mut ui, PERSON_ROOT_DELAY * 2);
+    let once = prompt_button(&ui, "allow-once");
+    click(&mut ui, once);
+    assert_eq!(answers(&mut ui, &mut prompt), [Consent::Once(Level::Act)]);
+}
+
+/// No agent changes the level that the prompt or the mark shows, by an element, a key or the
+/// focus that the person left there.
+#[test]
+fn no_agent_changes_a_level() {
+    let (mut ui, _) = interface();
+    let mut mark = Mark::new();
+    let attached = [Attached {
+        agent: agent("claude", AGENT),
+        granted: true,
+        level: Level::Look,
+        asked_to_act: true,
+    }];
+    mark.show(&mut ui, TargetId::MAIN, &attached);
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("other", 8));
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    let marked = format!("agents-mark/panel/#{AGENT}/level");
+    for bar in ["agents-prompt/panel/texts/may/level", &marked] {
+        let act = format!("{bar}/act");
+        assert!(refused(agent_act(&mut ui, &act, AgentAction::Press)).contains("no element"));
+        let [look, act] = ["look", "act"].map(|key| {
+            ui.element_by_path(&format!("{bar}/{key}"))
+                .expect("a segment")
+        });
+        ui.set_focus(Some(look));
+        ui.as_origin(Origin::Agent(AGENT), |ui| {
+            ui.act(Action {
+                element: Some(act),
+                kind: ActionKind::Press,
+                origin: Origin::Agent(AGENT),
+            });
+            key(ui, NamedKey::ArrowRight);
+        });
+        assert_eq!(chosen_at(&ui, bar), 0, "{bar}");
+        // Nor is an action given as an agent's read as the person's.
+        let forged = Action {
+            element: ui.element_by_path(bar),
+            kind: ActionKind::Committed(FieldValue::Chosen(1)),
+            origin: Origin::Agent(AGENT),
+        };
+        assert_eq!(prompt.answer(&forged), None);
+        assert_eq!(mark.answer(&forged), None);
+    }
+    assert_eq!(ui.take_person_actions(), []);
+    let once = prompt_button(&ui, "allow-once");
+    click(&mut ui, once);
+    assert_eq!(answers(&mut ui, &mut prompt), [Consent::Once(Level::Look)]);
+}
+
+/// The mark shows each agent's level, one wider than the person lends as *Act*, and the person's
+/// choice there decides at once; it says which agent asked to act, and opens nothing for it.
+#[test]
+fn the_mark_shows_each_level_and_the_person_changes_it_there() {
+    let (mut ui, _) = interface();
+    let mut person = Shown::new("a program");
+    let row = |session, level, asked_to_act| Attached {
+        agent: agent(&format!("agent {session}"), session),
+        granted: false,
+        level,
+        asked_to_act,
+    };
+    let mut attached = [
+        row(1, Level::Look, true),
+        row(2, Level::Act, false),
+        row(3, Level::Everything, false),
+    ];
+    let targets = [TargetId::MAIN];
+    let bar = |session: u64| format!("agents-mark/panel/#{session}/level");
+    assert_eq!(person.show(&mut ui, &targets, None, &attached), None);
+    assert!(!person.asks(), "no dialog opens");
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    assert_eq!([1, 2, 3].map(|each| chosen_at(&ui, &bar(each))), [0, 1, 1]);
+    let asked = |ui: &Ui, session: u64| {
+        let id = ui.element_by_path(&format!("agents-mark/panel/#{session}/asked"))?;
+        Some(ui.meaning_of(id)?.name)
+    };
+    assert_eq!(asked(&ui, 1).as_deref(), Some("asked to act"));
+    assert_eq!([asked(&ui, 2), asked(&ui, 3)], [None, None]);
+    let named = |ui: &Ui, session: u64| {
+        let id = ui.element_by_path(&bar(session)).expect("a choice");
+        ui.meaning_of(id).expect("read").name
+    };
+    assert_eq!(named(&ui, 1), "What agent 1 may do");
+    let press = |ui: &mut Ui, session: u64, key: &str| {
+        let segment = ui
+            .element_by_path(&format!("{}/{key}", bar(session)))
+            .expect("a segment");
+        click(ui, segment);
+    };
+    press(&mut ui, 1, "act");
+    press(&mut ui, 2, "look");
+    press(&mut ui, 2, "look");
+    press(&mut ui, 3, "act");
+    assert_eq!(
+        person.decisions(&mut ui),
+        [
+            Decision::LetAct(1),
+            Decision::LookOnly(2),
+            Decision::LookOnly(2)
+        ],
+        "*Act* chosen already decides nothing, *Look* the same again"
+    );
+    // The host did what the first decided, and could not do the second: the mark shows what is.
+    attached[0] = row(1, Level::Act, false);
+    person.show(&mut ui, &targets, None, &attached);
+    ui.frame(TargetId::MAIN);
+    assert_eq!([1, 2, 3].map(|each| chosen_at(&ui, &bar(each))), [1, 1, 1]);
+    assert_eq!(asked(&ui, 1), None, "said no more once it may");
+    // One that changes nothing of what the host holds is shown back too.
+    press(&mut ui, 2, "look");
+    assert_eq!(person.decisions(&mut ui), [Decision::LookOnly(2)]);
+    person.show(&mut ui, &targets, None, &attached);
+    assert_eq!(chosen_at(&ui, &bar(2)), 1);
+    assert_eq!(
+        person.decisions(&mut ui),
+        [],
+        "nothing chosen by the person"
+    );
+}
+
+/// In a window that has not the focus, the click that brings it forward takes a right away at once,
+/// *Look*, *Detach* and *Forget this agent*, and gives none: *Act* waits for the half second, by
+/// the pointer and by the arrows from *Look* alike.
+#[test]
+fn the_click_that_brings_the_window_forward_takes_a_right_away_and_gives_none() {
+    let (mut ui, _) = interface();
+    let mut mark = Mark::new();
+    let row = |session, level| Attached {
+        agent: agent(&format!("agent {session}"), session),
+        granted: true,
+        level,
+        asked_to_act: false,
+    };
+    mark.show(
+        &mut ui,
+        TargetId::MAIN,
+        &[row(1, Level::Act), row(2, Level::Look)],
+    );
+    ui.frame(TargetId::MAIN);
+    let part = |ui: &Ui, path: &str| {
+        ui.element_by_path(&format!("agents-mark/panel/{path}"))
+            .expect("a part of the mark")
+    };
+    let choices = |ui: &mut Ui| -> Vec<MarkChoice> {
+        let actions = ui.take_person_actions();
+        actions
+            .iter()
+            .filter_map(|action| mark.answer(action))
+            .collect()
+    };
+    let detach = part(&ui, "#1/detach");
+    click(&mut ui, detach);
+    assert_eq!(choices(&mut ui), [], "in the half second after it shows");
+    for (at, path, expected) in [
+        (2, "#1/level/look", Some(MarkChoice::LookOnly(1))),
+        (3, "#1/detach", Some(MarkChoice::Detach(1))),
+        (4, "#1/forget", Some(MarkChoice::Forget(1))),
+        (5, "#2/level/act", None),
+    ] {
+        let _ = ui.event(Event::new(
+            TargetId::MAIN,
+            EventTime::simulated(OPENED + Duration::from_secs(at)),
+            Input::Focus(true),
+        ));
+        let pressed = part(&ui, path);
+        click(&mut ui, pressed);
+        assert_eq!(choices(&mut ui), Vec::from_iter(expected), "{path}");
+    }
+    let look = part(&ui, "#2/level/look");
+    ui.set_focus(Some(look));
+    key(&mut ui, NamedKey::ArrowRight);
+    assert_eq!(choices(&mut ui), [], "by the arrow");
+    assert_eq!(chosen_at(&ui, "agents-mark/panel/#2/level"), 0);
+    later(&mut ui, Duration::from_secs(5) + PERSON_ROOT_DELAY);
+    let act = part(&ui, "#2/level/act");
+    click(&mut ui, act);
+    assert_eq!(choices(&mut ui), [MarkChoice::LetAct(2)]);
+}
+
+/// A row of the mark: `name`'s, attached under `session`.
+fn attached_as(
+    name: &str,
+    session: u64,
+    level: Level,
+    granted: bool,
+    asked_to_act: bool,
+) -> Attached {
+    Attached {
+        agent: agent(name, session),
+        granted,
+        level,
+        asked_to_act,
+    }
+}
+
+/// A mark in a window of `size`, its texts measured in a real font, that shows `attached` and takes
+/// every action.
+fn marked(size: [u32; 2], attached: &[Attached]) -> (Ui, Shown) {
+    let (mut ui, _) = interface();
+    ui.fonts_mut().register(GEIST).expect("a font");
+    ui.set_target_size(TargetId::MAIN, TargetSize::new(size, 1.0).expect("a size"));
+    let mut person = Shown::new("a program");
+    person.show(&mut ui, &[TargetId::MAIN], None, attached);
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, READY);
+    (ui, person)
+}
+
+/// When the marks of [`marked`] take every action.
+const READY: Duration = Duration::from_secs(2);
+
+/// The middle of the control at `path` of the mark.
+fn middle(ui: &Ui, path: &str) -> [f32; 2] {
+    let id = ui
+        .element_by_path(&format!("agents-mark/panel/{path}"))
+        .unwrap_or_else(|| panic!("no {path}"));
+    let rect = ui.rect(id).expect("laid out");
+    [rect.x + rect.width / 2.0, rect.y + rect.height / 2.0]
+}
+
+fn click_at(ui: &mut Ui, at: [f32; 2]) {
+    ui.pointer_moved(at[0], at[1]);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_button(MouseButton::Left, ButtonState::Released);
+}
+
+/// The second click of a double click on *Detach* or *Forget this agent*, once the next agent's row
+/// took the place of the first's, decides nothing of that agent, at the top or at the end of a mark
+/// that scrolls.
+#[test]
+fn a_double_click_on_a_row_that_goes_decides_nothing_of_the_next() {
+    for size in [[420, 900], [800, 600], [3840, 2160]] {
+        for (button, first, second) in [
+            ("detach", true, false),
+            ("forget", true, false),
+            ("detach", false, false),
+            ("detach", false, true),
+        ] {
+            let next = attached_as("claude-code", 2, Level::Look, second, false);
+            let both = [
+                attached_as("codex", 1, Level::Look, first, false),
+                next.clone(),
+            ];
+            let (mut ui, mut person) = marked(size, &both);
+            let at = middle(&ui, &format!("#1/{button}"));
+            click_at(&mut ui, at);
+            let decided = person.decisions(&mut ui);
+            assert_eq!(decided.len(), 1, "{size:?} {button}: {decided:?}");
+            person.show(&mut ui, &[TargetId::MAIN], None, &[next]);
+            later(&mut ui, READY + Duration::from_millis(100));
+            click_at(&mut ui, at);
+            assert_eq!(person.decisions(&mut ui), [], "{size:?} {button}");
+            later(
+                &mut ui,
+                READY + Duration::from_millis(100) + PERSON_ROOT_DELAY,
+            );
+            let at = middle(&ui, "#2/detach");
+            click_at(&mut ui, at);
+            assert_eq!(person.decisions(&mut ui), [Decision::Detach(2)], "{size:?}");
+        }
+    }
+    // Scrolled to its end, the mark whose last row goes moves the others down under the pointer.
+    let mut all: Vec<_> = (1..=6)
+        .map(|session| attached_as("codex", session, Level::Look, false, false))
+        .collect();
+    let (mut ui, mut person) = marked([800, 240], &all);
+    let last = ui
+        .element_by_path("agents-mark/panel/#6/detach")
+        .expect("its button");
+    ui.scroll_into_view(last);
+    later(&mut ui, READY + Duration::from_millis(16));
+    let at = middle(&ui, "#6/detach");
+    click_at(&mut ui, at);
+    assert_eq!(
+        person.decisions(&mut ui),
+        [Decision::Detach(6)],
+        "scrolled, it waits for nothing"
+    );
+    all.pop();
+    person.show(&mut ui, &[TargetId::MAIN], None, &all);
+    later(&mut ui, READY + Duration::from_millis(100));
+    let [_, moved] = middle(&ui, "#5/detach");
+    assert!((moved - at[1]).abs() < 16.0, "the row above came there");
+    click_at(&mut ui, at);
+    assert_eq!(person.decisions(&mut ui), []);
+}
+
+/// What takes a right away in a row that did not move acts at once, whatever agents come and go
+/// below it: none keeps the person from detaching another so.
+#[test]
+fn an_agent_that_comes_and_goes_keeps_no_other_from_being_detached() {
+    let first = attached_as("codex", 1, Level::Act, true, false);
+    let (mut ui, mut person) = marked([800, 600], std::slice::from_ref(&first));
+    for (session, button, decision) in [
+        (2, "level/look", Decision::LookOnly(1)),
+        (3, "detach", Decision::Detach(1)),
+        (4, "forget", Decision::Forget(1)),
+    ] {
+        let other = attached_as("claude-code", session, Level::Look, false, false);
+        person.show(&mut ui, &[TargetId::MAIN], None, &[first.clone(), other]);
+        later(&mut ui, READY + Duration::from_millis(16 * session));
+        let at = middle(&ui, &format!("#1/{button}"));
+        click_at(&mut ui, at);
+        assert_eq!(person.decisions(&mut ui), [decision], "{button}");
+    }
+}
+
+/// A click aimed at what takes a right away never gives one, nor takes from another agent, though
+/// the rows change just before it: the agent asks to act, whose words may wrap its row, or the one
+/// above leaves, in windows of every width.
+#[test]
+fn a_click_aimed_at_what_takes_away_gives_nothing_as_the_rows_change() {
+    for name in [
+        "codex",
+        "claude-code",
+        "an agent of a longer name, for a project",
+    ] {
+        for (granted, width) in [false, true]
+            .into_iter()
+            .flat_map(|granted| (300..=700).step_by(20).map(move |width| (granted, width)))
+        {
+            let one = |asked| attached_as(name, 1, Level::Look, granted, asked);
+            let above = attached_as("codex", 2, Level::Look, !granted, false);
+            for (before, after) in [
+                (vec![one(false)], one(true)),
+                (vec![above.clone(), one(false)], one(false)),
+                (vec![above, one(true)], one(true)),
+            ] {
+                for aimed in before.iter().map(|each| each.agent.session) {
+                    for button in ["level/look", "detach"] {
+                        let (mut ui, mut person) = marked([width, 900], &before);
+                        let at = middle(&ui, &format!("#{aimed}/{button}"));
+                        let after = std::slice::from_ref(&after);
+                        person.show(&mut ui, &[TargetId::MAIN], None, after);
+                        later(&mut ui, READY + Duration::from_millis(16));
+                        click_at(&mut ui, at);
+                        let decided = person.decisions(&mut ui);
+                        // A row that stayed where it was takes the click.
+                        let meant = match button {
+                            "detach" => Decision::Detach(1),
+                            _ => Decision::LookOnly(1),
+                        };
+                        assert!(
+                            decided.is_empty() || (aimed == 1 && decided == [meant]),
+                            "{name:?}, granted {granted}, {width} wide, `{button}` of {aimed}: \
+                             {decided:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// *Look*, chosen already, says no to an agent that asked to act: the person's choice again, by the
+/// pointer or a key.
+#[test]
+fn look_chosen_again_answers_an_agent_that_asked_to_act() {
+    let row = attached_as("claude-code", 1, Level::Look, false, true);
+    let (mut ui, mut person) = marked([800, 600], &[row]);
+    let at = middle(&ui, "#1/level/look");
+    click_at(&mut ui, at);
+    assert_eq!(person.decisions(&mut ui), [Decision::LookOnly(1)]);
+    let look = ui
+        .element_by_path("agents-mark/panel/#1/level/look")
+        .expect("its segment");
+    ui.set_focus(Some(look));
+    key(&mut ui, NamedKey::Enter);
+    assert_eq!(person.decisions(&mut ui), [Decision::LookOnly(1)]);
+    assert_eq!(chosen_at(&ui, "agents-mark/panel/#1/level"), 0);
+}
+
+/// Each level is titled as it is, in the prompt and the mark, and explained under its own name.
+#[test]
+fn each_level_is_titled_and_explained_as_what_it_lets_do() {
+    let (mut ui, _) = interface();
+    let mut person = Shown::new("a program");
+    let row = attached_as("codex", 1, Level::Look, false, false);
+    let asks = agent("claude", 2);
+    person.show(&mut ui, &[TargetId::MAIN], Some(&asks), &[row]);
+    ui.frame(TargetId::MAIN);
+    let name = |path: &str| {
+        let id = ui
+            .element_by_path(path)
+            .unwrap_or_else(|| panic!("no {path}"));
+        ui.meaning_of(id).expect("read").name
+    };
+    for bar in [
+        "agents-prompt/panel/texts/may/level",
+        "agents-mark/panel/#1/level",
+    ] {
+        assert_eq!(name(&format!("{bar}/look")), "Look", "{bar}");
+        assert_eq!(name(&format!("{bar}/act")), "Act", "{bar}");
+    }
+    let explained = |key: &str| name(&format!("agents-prompt/panel/texts/{key}"));
+    assert_eq!(
+        explained("look"),
+        "Look: it reads all that the program shows, and changes nothing."
+    );
+    assert_eq!(
+        explained("act"),
+        "Act: it does what you could do in this window."
+    );
+}
+
+/// As an agent leaves, the row below takes its place under the pointer: a click then gives that
+/// agent nothing for half a second, and takes nothing from it.
+#[test]
+fn a_row_that_moves_under_the_pointer_is_given_nothing_at_once() {
+    let (mut ui, _) = interface();
+    let mut mark = Mark::new();
+    let row = |session| Attached {
+        agent: agent(&format!("agent {session}"), session),
+        granted: false,
+        level: Level::Look,
+        asked_to_act: false,
+    };
+    mark.show(&mut ui, TargetId::MAIN, &[row(1), row(2)]);
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, Duration::from_secs(2));
+    mark.show(&mut ui, TargetId::MAIN, &[row(2)]);
+    for shown in [false, true] {
+        if shown {
+            ui.frame(TargetId::MAIN);
+        }
+        let act = ui
+            .element_by_path("agents-mark/panel/#2/level/act")
+            .expect("its segment");
+        click(&mut ui, act);
+        assert_eq!(ui.take_person_actions(), [], "shown: {shown}");
+    }
+    let detach = ui
+        .element_by_path("agents-mark/panel/#2/detach")
+        .expect("its button");
+    click(&mut ui, detach);
+    assert_eq!(ui.take_person_actions(), [], "moved");
+    later(&mut ui, Duration::from_secs(3));
+    let act = ui
+        .element_by_path("agents-mark/panel/#2/level/act")
+        .expect("its segment");
+    click(&mut ui, act);
+    let actions = ui.take_person_actions();
+    assert_eq!(
+        actions.iter().find_map(|action| mark.answer(action)),
+        Some(MarkChoice::LetAct(2))
     );
 }

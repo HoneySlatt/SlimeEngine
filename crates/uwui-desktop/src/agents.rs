@@ -365,8 +365,8 @@ mod tests {
     use uwui::text::Fonts;
     use uwui::time::{EventTime, FrameShown, Instant as UiInstant};
     use uwui::tree::{Element, RootSettings};
-    use uwui_agent::Named;
     use uwui_agent::interface::Action;
+    use uwui_agent::{Level, Named};
     use uwui_channel::{ChannelError, Client, Pending, Token};
     use uwui_windowing::Activation;
 
@@ -503,10 +503,11 @@ mod tests {
             }
         }
 
-        /// An agent attached, as the person allows it this time.
+        /// An agent attached, as the person allows it to act this time.
         fn attached(&mut self) -> Client<Interface> {
             let attaching = self.attaching();
             self.until("no agent asked", |bench| bench.agents.person.asks());
+            self.click("agents-prompt/panel/texts/may/level/act", TargetId::MAIN);
             self.click("agents-prompt/panel/buttons/allow-once", TargetId::MAIN);
             self.until("the prompt stays", |bench| !bench.agents.person.asks());
             let (client, grant) = attaching.join().expect("joined").expect("let in");
@@ -607,6 +608,47 @@ mod tests {
             assert!(Instant::now() < deadline, "still attached");
             thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    /// An agent let in to look, as the prompt has it unless the person chooses otherwise, reads the
+    /// interface and changes nothing of it: the mark says that it asked, no prompt opens, and it
+    /// acts once the person lets it from there, until they take that back.
+    #[test]
+    fn an_agent_let_in_to_look_acts_once_the_person_lets_it() {
+        let Some(mut bench) = Bench::new() else {
+            return;
+        };
+        let attaching = bench.attaching();
+        bench.until("no agent asked", |bench| bench.agents.person.asks());
+        bench.click("agents-prompt/panel/buttons/allow-once", TargetId::MAIN);
+        bench.until("the prompt stays", |bench| !bench.agents.person.asks());
+        let (client, _) = attaching.join().expect("joined").expect("let in");
+        assert_eq!(client.level(), Some(Level::Look));
+        let read = bench.answer(&client, &wait_for("Open", TargetId::MAIN));
+        assert!(matches!(read, Ok(Reply::Waited { .. })), "{read:?}");
+
+        let listener = bench.agents.listener.as_ref().expect("listening");
+        let session = listener.attached()[0].agent.session;
+        let asked = format!("agents-mark/panel/#{session}/asked");
+        let marked = |bench: &Bench| bench.ui.element_by_path(&asked).is_some();
+        let denied = |bench: &mut Bench| {
+            let fault = bench.answer(&client, &press()).expect_err("it looks alone");
+            assert_eq!(fault.code, Fault::NOT_ALLOWED, "{fault:?}");
+            assert_eq!(bench.ui.take_actions(), [], "nothing reached the program");
+        };
+        assert!(!marked(&bench));
+        denied(&mut bench);
+        bench.until("the mark says nothing", marked);
+        assert!(!bench.agents.person.asks(), "no prompt opens");
+
+        let level = |key: &str| format!("agents-mark/panel/#{session}/level/{key}");
+        bench.click(&level("act"), TargetId::MAIN);
+        bench.until("it still says so", |bench| !marked(bench));
+        assert_eq!(bench.answer(&client, &press()), Ok(Reply::Done));
+        assert_eq!(bench.ui.take_actions().len(), 1, "the program reads it");
+        bench.click(&level("look"), TargetId::MAIN);
+        bench.turn();
+        denied(&mut bench);
     }
 
     /// While the prompt asks the person, on the window that they last used, the agent attached
