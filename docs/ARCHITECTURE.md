@@ -1656,16 +1656,19 @@ editing/propose ─────────────────────�
                                              the copy as a step's are (Editor::try_on)
 ◀── Reply::Proposed, or why it is refused    kept with what each command found: one of each session
 the person, by the bar (proposal_bar.rs), under Element::guarded
-Show in the view, Now, Proposed ───────────▶ the look: tried again on a new copy, and after each
-                                             change of the level outside a gesture
+Show in the view, Now, Proposed ───────────▶ the look: tried on a new copy, and again after the level
+                                             changes outside a gesture, once it rested
 the viewports draw the copy ◀─────────────── shared: the copy, what to mark, what the bar says
+Keep shows once they drew it whole
 Keep, with the number of what the bar showed ▶ Editor::apply_text on the level, signed by the agent
 Refuse ────────────────────────────────────▶ let go
 ◀── editing/proposal: waiting, kept, refused, replaced, gone; held by Simulation::wait if asked
 ```
 
-The channel tells the editor at each frame which sessions are there (`Simulation::sessions`), and a
-proposal goes with its own.
+The channel keeps the proposals in a line of their own, behind the edits, one checked in a frame, each
+session in its turn; the editor says until when the next waits (`Simulation::proposals_wait`). It
+tells the editor at each frame which sessions are there (`Simulation::sessions`), and a proposal goes
+with its own.
 
 The window's panels lie in the regions of `uwui`'s dock
 ([ADR-0172](adr/0172-regions-of-tabs.md)): the dock's builder runs again only as its layout

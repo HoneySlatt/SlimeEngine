@@ -1169,6 +1169,21 @@ mod tests {
             "nor its icon"
         );
         assert!(!boxed(&mut level, &marks));
+        // Nor does what a proposal touches of it have a box, but once it shows again.
+        let proposed = Marks {
+            selection: Vec::new(),
+            proposed: vec![lamp],
+            ..marks.clone()
+        };
+        assert!(!boxed(&mut level, &proposed));
+        level.hide(&HashSet::new(), 2);
+        let mut drawings = Drawings::default();
+        level.mark(&world, &Scene::new(Vec::new()), &mut drawings, &proposed);
+        let lines = &drawings.over_image.lines;
+        assert_eq!(lines.len(), 12);
+        assert!(lines.iter().all(|line| line.color == PROPOSED_COLOR));
+        assert!(drawings.outline.picks.is_empty(), "boxed, not outlined");
+        level.hide(&HashSet::from([lamp]), 3);
         let framing = level.bounds(&gpu, &world, &[lamp]).expect("framed");
         assert_eq!(framing, Framing::Nothing);
         let _ = fs::remove_dir_all(&directory);

@@ -61,10 +61,12 @@ editor's other panels come with Stage 6c's next milestones.
 - What an agent proposes, by the channel alone (`src/proposal.rs`, `src/proposal_bar.rs`): a step
   checked as any is, on a copy of the level's world, changing neither the level, the history, the
   journal nor the game played. A bar at the foot of the viewports says who proposes and what the
-  editor counts of it; the person shows it, compares *Now* and *Proposed*, then keeps it, a step
-  signed by the agent, or refuses it. No agent answers it, nor does a click made in the half second
-  after what it asks changed. One waits for each session, tried again as the level changes under the
-  person's look, and gone with its session or its level; an editor without a window takes none
+  editor counts of it; the person shows it, compares *Now* and *Proposed*, what it touches boxed in
+  the agents' pink, then keeps it, a step signed by the agent, or refuses it. No agent answers it,
+  nor does a click made in the half second after what it asks changed. One waits for each session,
+  tried again as the level changes under the person's look, and gone with its session or its level.
+  Checks and looks are held to a limit and a rest each, so that agents never take the editor's thread;
+  an editor without a window takes no proposal
   (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
 - `Editor::copy` and `Editor::paste`: the text of the commands that create entities again, as a
   step of the journal writes them, and that text pasted as one step under new identities, the

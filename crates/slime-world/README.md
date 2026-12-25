@@ -119,7 +119,8 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
 - `SceneLibrary` holds a game's scenes by asset ID: those of its cooked data, glTF scenes and
   cooked scene files, read when first resolved (`SceneLibrary::of`), and read again when the cooked
   data changes (`SceneLibrary::reload`); and those given by hand, glTF scenes (`insert_cooked`) and
-  the text of scene files (`insert_file`). It resolves one (`SceneLibrary::resolve`) into a
+  the text of scene files (`insert_file`). It says which it holds in memory (`held`), and lets some
+  go (`forget`). It resolves one (`SceneLibrary::resolve`) into a
   `ResolvedScene`: its entities, the prefabs that it places resolved with it, and their overrides
   applied, those whose target the prefab no longer has set aside (`ResolvedScene::set_aside`);
   `ResolvedScene::places` says whether it places another scene, at any depth, and

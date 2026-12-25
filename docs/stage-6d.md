@@ -5013,14 +5013,18 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
     *look*: the step is tried on a copy of the level's world, which the viewports draw when the
     person asks to see it. Kept, it is a step signed by the agent.
   - The bar says who proposes, what the editor counts and its first changes, never the agent's words
-    alone; *Now* and *Proposed* compare the two; *Keep* comes once the person saw it, and waits half
-    a second after what it would do changed.
+    alone; *Now* and *Proposed* compare the two, what it touches boxed in pink; *Keep* comes once the
+    viewports drew it, and waits half a second after what it would do changed.
   - Beyond the card, `uwui` (`Element::guarded`), `slime-world` and `slime-reflect` (`World::copy`),
     `slime-app` (`Simulation::sessions`).
   - The card, by `slime-mcp`'s `attach` test in a headless Yuna, the person's clicks through the
     seat: an agent lowered to *look* proposes; the level and the game played stay as they were; its
     own press on the bar is refused; the person shows the proposal and keeps it; the step is the
     agent's, and the game played gets it.
+  - The closing review found, and the milestone settled: a press or a key held kept what the person
+    had not seen; what a deletion took could change unsaid; an agent that only looks held up those
+    that act, and could keep *Refuse* out of reach by proposing again and again; the bar covered what
+    it showed, and took the foot of the viewports from the pointer.
   - What it costs is in [`measurements.md`](measurements.md#m6d9a3b3-what-a-proposal-costs).
   - Left for later ([`debt.md`](debt.md)): ticking some of the changes, the border dragged between
     the two sides, a copy of the whole world at each change while the person looks.

@@ -6735,19 +6735,20 @@ card's results, which no simulation reads.
 On 2026-12-25, for [M6d.9a3b3](stage-6d.md#m6d9a3b3--previews-in-the-editor), a Ryzen 7 7800X3D, a release
 build, medians of 11, by `slime-editor`'s test `proposals_timed`
 (`cargo test --release -p slime-editor --lib proposals_timed -- --ignored --nocapture`). **Disturbed:**
-other sessions built meanwhile, the machine's load between 24 and 31 on its 16 threads; the times on a
+other sessions built meanwhile, the machine's load between 19 and 24 on its 16 threads; the times on a
 quiet machine are lower.
 
 On the editor's thread, in a level whose entities each hold a name and a transform:
 
 | Entities | `World::copy`, with its release | A proposal of 1 command checked | Of 1,000 or 1,024 | A look tried again, 1 command | 1,000 or 1,024 |
 |---|---|---|---|---|---|
-| 1,000 | 0.19 ms | 0.20 ms | 8.9 ms | 0.20 ms | 8.7 ms |
-| 10,000 | 3.6 ms | 1.8 ms | 10.7 ms | 1.8 ms | 10.5 ms |
-| 100,000 | 41 ms | 25 ms | 34 ms | 26 ms | 37 ms |
+| 1,000 | 0.23 ms | 0.22 ms | 9.0 ms | 0.20 ms | 9.4 ms |
+| 10,000 | 3.7 ms | 1.8 ms | 11 ms | 1.8 ms | 12 ms |
+| 100,000 | 43 ms | 27 ms | 37 ms | 27 ms | 36 ms |
 
 The copy alone was timed first, its memory not touched yet; each proposal checked after it copies the
-world too, in memory that the process had already. A copy of 100,000 entities takes some 41 MB.
+world too, in memory that the process had already.
 
-After a check, the agents' next edits wait four times as long as it took, so that proposals take a fifth
-of the editor's time at most. Without a look open, a proposal that waits costs nothing.
+A check may take 50 ms past the copy, a look tried again twice that. After each, the next of its kind
+waits nine times as long as it took: proposals take a tenth of the editor's time at most, and a look
+that follows the level another. The edits wait for neither. Without a look open, a proposal that waits costs nothing.
