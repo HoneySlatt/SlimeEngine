@@ -3876,7 +3876,9 @@ check no longer waits for the owner nor for a virtual machine.
   - Found in Mutter: a second copy after one press is refused without a word. The program gives the
     last text through whichever copy the compositor kept.
   - Checked between two programs in Yuna, sway, KWin and Mutter, and with a program of the test's own on
-    Windows, its clipboard held open and a promised text late among the cases.
+    Windows, its clipboard held open and a promised text late among the cases. By hand, in sway and
+    KWin without a screen, with `wl-clipboard`: long texts both ways, a reader that leaves or stalls, a
+    program stopped while it is read, which pastes nothing after 5 seconds, the example going on.
   - Windows' cursor of a program that starts, seen once by a test: on a hosted machine, the example
     never showed it in six starts, and calling `GetMessage` changed nothing. The code stays as it was
     ([`debt.md`](debt.md)).

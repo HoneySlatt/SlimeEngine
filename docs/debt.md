@@ -230,7 +230,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   On Wayland, a copy goes as its program ends, unless the desktop has a manager of the clipboard; a copy that no input of the person's precedes does nothing.
   A text past 16 MiB is not pasted, and nothing but the log tells the person.
   The middle button pastes nothing: with the desktop's settings, at uwui's first stage.
-  The compositors' silent refusals are seen on Mutter alone; programs that never answer are tested on pipes, not in a compositor.
+  The compositors' silent refusals have no test of their own, and a program that never answers is tested on pipes alone: in a compositor, both were seen by hand.
 - **uwui's desktop host reads one Wayland seat** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The outputs and the seats that come or go during the run are followed since M6d.7e1a, but the layer reads one seat at a time, the first that the compositor names, another once it goes: a second seat's pointer and keyboard, as sway's several seats give, reach no window.
   An output that comes or goes, a seat replaced, and the period read from the output that an image was in step with are not tested: their objects are a compositor's, which no unit test makes, and the series adds no output during a run; Yuna can, through `yuna msg request`.
