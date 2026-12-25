@@ -188,7 +188,7 @@ in git.
   compiling within its budgets ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
 - The bench's branch, `m6d1b-bench`, waits for the owner's go to be deleted: uwui's measurements
   link to its code. M6d.1c's prototypes go on from it, on `m6d1c-bench`.
-- [uwui's repository](https://github.com/HoneySlatt/uwui) holds its direction, its quality bar and
+- [uwui's repository](https://github.com/Slime-Corp/uwui) holds its direction, its quality bar and
   its open decisions; its code moves there at M6d.11.
 - Done on track B: [M6d.5](#m6d5--the-hosts-api), the host's API, cut in five at its
   start, on 2026-11-12
@@ -278,7 +278,7 @@ Each milestone:
 - adds a dependency only when it first uses it, put to the owner first;
 - keeps the editor and *Hunna Wood* working, their checks and budgets run at each push;
 - measures the budgets of the [quality bar](ROADMAP.md#4-quality-bar) that it touches, and of
-  [uwui's](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#2-quality-bar), and records how long CI's jobs take in
+  [uwui's](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#2-quality-bar), and records how long CI's jobs take in
   [`measurements.md`](measurements.md), each within its limit of 20 minutes, and the times of
   compiling ([ADR-0220](adr/0220-the-roadmap-reshaped-by-the-market.md));
 - from M6d.4, adds to uwui's benchmarks the counters and the discriminating cases of each phase
@@ -290,7 +290,7 @@ Figures of the programs that leave other frameworks belong to uwui: they go to i
 
 Out of scope: what uwui's first stage builds after the move, the trials, touch, fonts given as
 bytes, the authoring API built, drawing, images, motion, components and the four ports
-([uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages)); the editor moved onto uwui's components,
+([uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#4-stages)); the editor moved onto uwui's components,
 by the engine's ports.
 
 Open risks:
@@ -311,9 +311,9 @@ The stage starts from figures measured, and from screens of reference chosen bef
 never tuned for. Each screen has two figures: the owner's program gives the floor, the port's
 check; the rivals give the bar to beat, the best of them criterion by criterion
 ([ADR-0198](adr/0198-screens-of-reference-and-the-rivals-measured.md)). The screens are written in
-[uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#screens-of-reference).
+[uwui's quality bar](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#screens-of-reference).
 The programs' and the rivals' figures go to uwui's
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md); the
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md); the
 engine's, to [`measurements.md`](measurements.md). The other repositories are read, never written:
 their programs are built from clones. Cut in three at its start.
 
@@ -336,7 +336,7 @@ their programs are built from clones. Cut in three at its start.
 - **Measured.** The engine's figures in
   [`measurements.md`](measurements.md#m6d0a-the-renderer-against-the-canvas-and-a-program-on-uwui);
   Slatty's and Opium's in
-  [uwui's](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md). Slatty's scrolling,
+  [uwui's](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md). Slatty's scrolling,
   on the owner's display, was measured with its window beside others, not alone on the output.
 
 ### M6d.0b — Measured from outside, and ten "Hello, World!"
@@ -360,13 +360,13 @@ their programs are built from clones. Cut in three at its start.
   measured, or says why not.
 - **How to test.** The method run on Slatty beside its probe: uwui's `scripts/slatty-check.sh`.
 - **Measured.** The method, its check against Slatty's probe, Opium's table and the ten
-  "Hello, World!" in [uwui's](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md);
+  "Hello, World!" in [uwui's](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md);
   the `widgets` example's start and rest in
   [`measurements.md`](measurements.md#m6d0b-a-program-on-uwuis-start-and-rest-measured-from-outside).
   The `widgets` example never rests, its progress bars moving; the processor's power is not
   measured, its sensor read by root alone. Opium's table scrolled on the owner's display, at
   M6d.0c, in
-  [uwui's](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#opiums-songs-on-the-owners-display-2026-11-06):
+  [uwui's](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#opiums-songs-on-the-owners-display-2026-11-06):
   as smooth as in sway, Umbriel spending nearly twice sway's processor.
 
 ### M6d.0c — The applications of the market
@@ -383,16 +383,16 @@ their programs are built from clones. Cut in three at its start.
   uwui's quality bar.
 - **How to test.** M6d.0b's method, pointed at each rival.
 - **Measured.** The rivals and Opium's table on the owner's display in
-  [uwui's](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#the-applications-of-the-market-2026-11-06);
+  [uwui's](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#the-applications-of-the-market-2026-11-06);
   the bar of each screen in
-  [uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#the-bar-of-each-screen).
+  [uwui's quality bar](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#the-bar-of-each-screen).
   `measure.py`'s stillness, wrong when a busy thread ended, was fixed on the way; Electron's and
   Tauri's starts of M6d.0b, measured again, stand. Not measured: the processor's power, read by
   root alone.
 - **By hand.** The owner: the very modest laptop's inventory and its measures; the music player's
   Android prototype in Compose, on the Pixel. The laptop's inventory was given on 2026-11-06, from
   `lshw -short` and `inxi`, and is written in
-  [uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#machines);
+  [uwui's quality bar](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#machines);
   what it lacks and its measures wait for the owner (below).
 
 ### M6d.1 — How an application is written
@@ -400,7 +400,7 @@ their programs are built from clones. Cut in three at its start.
 The owner decides how an application on uwui is written, from prototypes measured on the screens
 of reference. No code is kept: the prototypes live on a branch of this repository, where uwui's
 tree still is, then are thrown away; their figures go to uwui's
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md). Each
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md). Each
 question is put to the owner, recorded in an ADR, and uwui's open decisions are updated as each
 ADR lands. Cut in four at its start, on 2026-11-06, in the order of the questions' dependencies:
 the state model decides whether Rust's code can be reloaded and who owns the interface's tasks
@@ -411,7 +411,7 @@ compared, the criteria, the screens and their scripted interactions, is that ADR
 
 - **Goal.** What the field does on each question, and how the models will be compared.
 - **Crates.** None; a document in uwui's repository.
-- **Delivers.** [The survey](https://github.com/HoneySlatt/uwui/blob/main/docs/survey-writing-an-application.md),
+- **Delivers.** [The survey](https://github.com/Slime-Corp/uwui/blob/main/docs/survey-writing-an-application.md),
   each reference read on what it brings, each fact with its source, version and date: Floem for
   signals; GPUI with gpui-kit for views that say they changed, and its executor; Iced for
   messages; Makepad and Slint for the format of layouts; Dioxus, Flutter and Jetpack Compose for
@@ -440,7 +440,7 @@ ADR-0202's method, refined at its start:
   release builds on the high tier's machine: enough runs for a median that a few slow ones do not
   move, in seconds.
 - Lines are counted after rustfmt with its defaults, edition 2024, by uwui's
-  [`scripts/count_code.py`](https://github.com/HoneySlatt/uwui/blob/main/scripts/count_code.py);
+  [`scripts/count_code.py`](https://github.com/Slime-Corp/uwui/blob/main/scripts/count_code.py);
   concepts as each file's header lists them, one bullet each.
 - Whether a model allows each reload is answered without `subsecond` or `serde`, whose ADRs are
   M6d.1c's: a function's body by a table of the entry points' addresses that the test swaps, as
@@ -455,7 +455,7 @@ ADR-0202's method, refined at its start:
 - **Crates.** None; files in uwui's repository.
 - **Delivers.** For each of the four models and the four screens of
   [ADR-0202](adr/0202-how-m6d1-compares-ways-of-writing-an-application.md), in uwui's
-  [`docs/ideal-code/`](https://github.com/HoneySlatt/uwui/blob/main/docs/ideal-code/README.md),
+  [`docs/ideal-code/`](https://github.com/Slime-Corp/uwui/blob/main/docs/ideal-code/README.md),
   the screen's code, formatted by rustfmt, its lines and its concepts counted; beside it, the
   references' own examples of the same kind of screen, their lines and concepts. ADR-0202's method
   reviewed.
@@ -474,21 +474,21 @@ ADR-0202's method, refined at its start:
   the memory held open and after a close; a frame where nothing changed; the display list compared
   with a new interface's after each scripted interaction; the screens' data made in the program.
   What the four models share, built once on the branch, as
-  [the ideal code](https://github.com/HoneySlatt/uwui/blob/main/docs/ideal-code/README.md#what-the-prototypes-must-add-to-uwuis-tree)
+  [the ideal code](https://github.com/Slime-Corp/uwui/blob/main/docs/ideal-code/README.md#what-the-prototypes-must-add-to-uwuis-tree)
   lists it: elements made without a style, a grid, the selection of a grid and a list, a theme by
   its name, frames asked for, each frame's time, an element's style as it appears, the wave. The
   control prototyped from its ideal code and measured on each screen. The command that runs
   the measures, documented for the owner's very modest laptop.
 - **Done when.** The control's figures are in uwui's
-  [`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md), and
+  [`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md), and
   the bench shows the control's own mistake, a revision not moved, as a wrong render: done on
   2026-11-06.
 - **Measured.** Each criterion of ADR-0202 for the machine, for the control, without a window:
-  [the control's figures](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#the-control-on-m6d1bs-bench-2026-11-06),
+  [the control's figures](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#the-control-on-m6d1bs-bench-2026-11-06),
   with how the bench measures, the command for the owner's laptop, and the lines that the
   prototype forced to change.
 - **Where.** The bench and the control's prototype on the branch
-  [`m6d1b-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
+  [`m6d1b-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
   `slime-benches --prototypes`, which M6d.1b3a extends and which is thrown away once M6d.1b ends;
   on `main`, the benchmarks' allocator, which counts bytes too.
 
@@ -509,7 +509,7 @@ directions ask of uwui ([ADR-0203](adr/0203-pilots-replaced-pluto-and-a-daw.md))
   with its component. What moving the editor and *Hunna Wood* to each model would cost, counted in
   their code.
 - **Done when.** The three models' figures are in uwui's
-  [`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md),
+  [`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md),
   beside the control's, and each mistake of the ideal code's README shows as a wrong render or a
   panic: done on 2026-11-07, but for three, each shown otherwise. A key forgotten passes the
   focus to another item, which the bench's comparison does not see; a subscription not given up
@@ -517,11 +517,11 @@ directions ask of uwui ([ADR-0203](adr/0203-pilots-replaced-pluto-and-a-daw.md))
   generation keeping it from naming another element.
 - **Measured.** Each criterion of ADR-0202, for each model, screen and scripted interaction,
   without a window:
-  [the four models' figures](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#three-models-beside-the-control-on-m6d1bs-bench-2026-11-07),
+  [the four models' figures](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#three-models-beside-the-control-on-m6d1bs-bench-2026-11-07),
   with what the bench added, the mistakes, the reloads, a task cancelled, the lines forced to
   change and the move's cost.
 - **Where.** The prototypes on the branch
-  [`m6d1b-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
+  [`m6d1b-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
   thrown away once M6d.1b ends.
 
 ### M6d.1b3b — The choice
@@ -540,7 +540,7 @@ directions ask of uwui ([ADR-0203](adr/0203-pilots-replaced-pluto-and-a-daw.md))
   that no model covered ([ADR-0205](adr/0205-signals-change-uwuis-interface.md)).
 - **Slatty's check.** Slatty, back among uwui's first programs
   ([ADR-0206](adr/0206-slatty-ported-again-the-daw-later.md)), wrote its list after its interview,
-  in [its repository's `docs/uwui-needs.md`](https://github.com/HoneySlatt/Slatty/blob/main/docs/uwui-needs.md).
+  in [its repository's `docs/uwui-needs.md`](https://github.com/Slime-Corp/Slatty/blob/main/docs/uwui-needs.md).
   Each need that it marks as general was checked against signals and live values on 2026-11-07:
   none left uncovered. Three rest on what ADR-0205 leaves to later milestones: changes from other
   threads gathered into the next frame and a signal's state migrated across a reload (M6d.1c),
@@ -581,7 +581,7 @@ day ([ADR-0212](adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
   [ADR-0210](adr/0210-signals-named-for-a-reload.md).
 - **Measured.** The reload timed in the program, from its call to the frame that shows it, without
   the compiler's part, which M6d.1c3a times; the state kept; what names cost the bench's screens.
-  In [uwui's `docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#signals-named-across-a-reload-2026-11-07).
+  In [uwui's `docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#signals-named-across-a-reload-2026-11-07).
 
 ### M6d.1c2 — The executor, and other threads
 
@@ -603,7 +603,7 @@ day ([ADR-0212](adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
   tasks waiting.
 - **Measured.** A change from another thread to the frame that shows it; what a frame at rest costs
   with tasks waiting. In
-  [uwui's `docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#the-interfaces-executor-and-other-threads-2026-11-07).
+  [uwui's `docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#the-interfaces-executor-and-other-threads-2026-11-07).
 
 ### M6d.1c3a — A function's body reloaded through subsecond
 
@@ -626,7 +626,7 @@ day ([ADR-0212](adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
 - **Measured.** The time from a change saved to the frame that shows it, at two sizes and two
   levels of debug information; the state kept across each reload; the same change built again by
   cargo. In
-  [uwui's `docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#a-functions-body-reloaded-through-subsecond-2026-11-07).
+  [uwui's `docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#a-functions-body-reloaded-through-subsecond-2026-11-07).
 
 ### M6d.1c3b — The rivals' reloads, timed
 
@@ -642,10 +642,10 @@ day ([ADR-0212](adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
   never shown here, its cause not found;
   [ADR-0212](adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md) stands, none of the
   rivals timed reloading Rust faster than `dx` allows; the open decision closed in
-  [uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#the-first-stage-the-foundations-and-four-programs).
+  [uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#the-first-stage-the-foundations-and-four-programs).
 - **Measured.** From a change saved to the first frame that shows it, the median of 21; the state
   that each keeps, measured as its process and its window kept, the rest read in uwui's survey. In
-  [uwui's `docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#the-rivals-reloads-2026-11-07).
+  [uwui's `docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#the-rivals-reloads-2026-11-07).
 
 ### C1 — Compiling within its budgets
 
@@ -704,9 +704,9 @@ layout describes, and the look that an application names at its start is a theme
     patches
     ([ADR-0224](adr/0224-a-files-change-reaches-the-application-through-the-development-tool.md)).
   - A style sheet's change, the program's part, within the budget of 2 s by far, the state kept
-    ([uwui's figures](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#a-style-sheets-change-seen-2026-11-09));
+    ([uwui's figures](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#a-style-sheets-change-seen-2026-11-09));
     the tool's whole, when it is built.
-  - [uwui's survey](https://github.com/HoneySlatt/uwui/blob/main/docs/survey-writing-an-application.md#9-themes-that-change-a-components-structure)
+  - [uwui's survey](https://github.com/Slime-Corp/uwui/blob/main/docs/survey-writing-an-application.md#9-themes-that-change-a-components-structure)
     reads what ten references let a theme change of a component's parts.
 
 M6d.1d2 was cut in two at its start, on 2026-11-09, layouts first: a look holds parts, written in
@@ -733,7 +733,7 @@ their notation ([ADR-0225](adr/0225-layouts-written-in-kdl-reached-from-code-by-
     reader of uwui's own; the other documents stay TOML.
   - A layout's change, the program's part, within the budget of 2 s by far, the state kept and the
     view's function not run again
-    ([uwui's figures](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#a-layouts-change-seen-2026-11-09)).
+    ([uwui's figures](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#a-layouts-change-seen-2026-11-09)).
   - `kdl` 6.7.1 overflows its stack on some inputs: the prototype guards the cases found, not
     every input.
 
@@ -781,7 +781,7 @@ the rules of [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
     keeps its name.
   - What each platform gives of a frame's time, of input's and of its preferences, read for
     M6d.1d2b2, is in
-    [uwui's survey](https://github.com/HoneySlatt/uwui/blob/main/docs/survey-writing-an-application.md#10-the-systems-preferences).
+    [uwui's survey](https://github.com/Slime-Corp/uwui/blob/main/docs/survey-writing-an-application.md#10-the-systems-preferences).
 
 ### M6d.1d2b2 — The time that motion reads
 
@@ -822,7 +822,7 @@ the rules of [every milestone of the stage](#stage-6d--uwui-leaves-the-engine).
     `RootTime`; the civil time, its zone and offset through the timer at a granularity.
   - What each platform gives of X11's Present, Android's past presentations, Windows'
     presentation manager, saving power, clocks across a suspend and the time of day is in
-    [uwui's survey](https://github.com/HoneySlatt/uwui/blob/main/docs/survey-writing-an-application.md#more-of-a-frames-time-of-power-and-of-clocks).
+    [uwui's survey](https://github.com/Slime-Corp/uwui/blob/main/docs/survey-writing-an-application.md#more-of-a-frames-time-of-power-and-of-clocks).
 
 M6d.1d2b2 closed M6d.1d2b, M6d.1d2, M6d.1d and M6d.1. Next, [M6d.2](#m6d2--typed-styles).
 
@@ -3221,7 +3221,7 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
     macOS's sockets in the user's folder of caches rather than `$TMPDIR`, which the system may clean; the
     peer and the executable tested from a process apart, on both systems.
   - wgpu built with Metal, on which `uwui-render`'s tests run on macOS; two of `uwui`'s tests that
-    read the machine's keys given Linux's ([issue 39](https://github.com/HoneySlatt/SlimeEngine/issues/39)).
+    read the machine's keys given Linux's ([issue 39](https://github.com/Slime-Corp/SlimeEngine/issues/39)).
   - Seen on a hosted macOS 26: the engine's `widgets` example, on winit, draws through Metal, which
     `WGPU_BACKEND` chose, and takes a click.
   - Measured ([`measurements.md`](measurements.md#m6d7d1-uwui-tested-on-macos)): every CI job within
@@ -3755,7 +3755,7 @@ checked on GitHub's hosted machines, the owner's choice of 2026-12-24. It follow
 ### F1 — Images that never queue up
 
 Not a milestone of uwui's: a fault of the engine that H1 found
-([issue 38](https://github.com/HoneySlatt/SlimeEngine/issues/38)), the owner's choice of 2026-12-24
+([issue 38](https://github.com/Slime-Corp/SlimeEngine/issues/38)), the owner's choice of 2026-12-24
 to mend it in a milestone of its own, once M6d.9a3a2d is done, which works in the same crates, and
 before what is left of H1.
 
@@ -5305,7 +5305,7 @@ goes on ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-o
   - A profile of the editor's frame after one value of the inspector changed, on the high tier,
     the machine quiet: where its time goes.
   - The survey, in uwui's
-    [`survey-writing-an-application.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/survey-writing-an-application.md):
+    [`survey-writing-an-application.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/survey-writing-an-application.md):
     how rivals let a program's widget do what theirs do, keep an item's state by its key in a list
     that reorders, and draw again only what changed, accessibility kept; each fact with its source,
     version and date.
@@ -5333,7 +5333,7 @@ goes on ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-o
   actions are reached through a screen reader's tree and an agent's request; ADR-0283's cost is
   weighed in figures for M6d.10b.
 - **Measured.** The profile; each case's frame, elements drawn, items sent and allocations, on the
-  high tier; in uwui's [`measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md).
+  high tier; in uwui's [`measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md).
 
 ### M6d.10 — uwui designed as a project
 
@@ -5377,7 +5377,7 @@ In uwui's repository, after M6d.11 and before M6d.12, its ADRs written there.
   files ([ADR-0357](adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md));
   the measure that confirms games' interfaces, at the end of uwui's Stage 2; what the engine, Opium,
   Pluto's client, Slatty, Magnolia, Aerith, Hollow and Yuna ask, each placed in a stage of
-  [uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages).
+  [uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#4-stages).
 - **Delivers.** Put to the owner, then recorded: Stage 1's milestones and their order, the path of
   [E1](#e1--the-elements-contract)'s contract first, uwui's widgets moved onto it, before its
   components ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md));

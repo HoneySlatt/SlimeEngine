@@ -1,7 +1,7 @@
 # What SlimeEngine asks of uwui
 
 uwui is the owner's interface framework, which leaves this repository for
-[its own](https://github.com/HoneySlatt/uwui) at Stage 6d
+[its own](https://github.com/Slime-Corp/uwui) at Stage 6d
 ([ADR-0194](adr/0194-stage-6d-uwui-leaving-the-engine.md)). The engine depends on it, never the
 reverse: its editor, the interfaces of its games and its SDK draw with uwui. This file lists what
 they ask of it. It separates the general needs, which uwui may hold, from the engine's own, which
@@ -22,7 +22,7 @@ It comes from two sources:
 On 2026-12-24 each need was placed in one of uwui's stages, after the 1.0, or withdrawn
 ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md),
 [ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md));
-[uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages) says what each
+[uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#4-stages) says what each
 stage holds. Games' interfaces take uwui's core with a layer of the engine's (ADR-0209), confirmed at
 the end of uwui's Stage 2 by [the measure below](#the-measure-of-games-interfaces). Nothing here is
 measured yet.
@@ -40,7 +40,7 @@ measured yet.
   menus' timeline; Stage 11, the complete editor.
 - **In uwui's requirements**: whether [ADR-0190](adr/0190-uwuis-requirements.md),
   [ADR-0205](adr/0205-signals-change-uwuis-interface.md) and
-  [uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md) hold the need, as
+  [uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md) hold the need, as
   read on 2026-11-07 and updated as later ADRs decide. *Yes*: they hold it. *Precision*: they hold it in general terms, and this list
   says exactly what is needed. *New*: they do not hold it.
 
@@ -68,7 +68,7 @@ The editor and games change their interfaces in two ways that applications rarel
 |---|---|---|---|
 | uwui embedded in a host that owns the loop, the engine's `slime-app`, which calls it at each frame it runs | The editor and every game | Indispensable: Stage 6c | Yes: embedded in a host |
 | Drawing into a target that the host gives, composited over or under the host's image, in the host's pass, at the host's rate: every frame in a game, on demand in the editor | The HUD over the 3D image; the editor's panels around its viewports | Indispensable: Stage 7 | Precision: the canvas on wgpu records into the host's encoder, which the host submits (M6d.4b1b); drawing at every frame into a pass of the host's is to say |
-| Both ways of drawing on a host's device kept, named and versioned: the host's device lent, uwui recording into the host's encoder ([ADR-0244](adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)), beside a hosted mode on uwui's own task, commands and image, as a compositor asks ([uwui#3](https://github.com/HoneySlatt/uwui/issues/3)) | The interface drawn in the game's frame and its render graph, with the game's materials; 3D within an interface; a HUD never a frame behind | Indispensable: Stage 7 | Precision: uwui#3 asks a hosted mode in place of lending; both kept: the hosted mode's contract is [ADR-0359](adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md), its code after uwui's Stage 1; drawing in the host's pass at Stage 2 ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)) |
+| Both ways of drawing on a host's device kept, named and versioned: the host's device lent, uwui recording into the host's encoder ([ADR-0244](adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)), beside a hosted mode on uwui's own task, commands and image, as a compositor asks ([uwui#3](https://github.com/Slime-Corp/uwui/issues/3)) | The interface drawn in the game's frame and its render graph, with the game's materials; 3D within an interface; a HUD never a frame behind | Indispensable: Stage 7 | Precision: uwui#3 asks a hosted mode in place of lending; both kept: the hosted mode's contract is [ADR-0359](adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md), its code after uwui's Stage 1; drawing in the host's pass at Stage 2 ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)) |
 | A root that is not a window: its size, scale and safe area given by the host, several roots in one frame | A game's interface at its resolution, scaled for a television across the room; interfaces placed in the world | Indispensable: Stage 7 | Yes: roots that are not a window ([ADR-0132](adr/0132-the-engines-ui-framework.md)); met in uwui's core at M6d.5e2 for the size and scale, given for each target by its host, which its roots fill (`Ui::set_target_size`, [ADR-0268](adr/0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md)); the safe area waits for its reader |
 | A clock given by the host, for each root: motion and timers that follow the game's time, paused and slowed, or real time | Menus that run while the game is paused; a HUD that slows with it | Indispensable: Stage 7 | Yes: each root given its time and speed at each frame, the game's interpolated between its steps; the application's motion and timers follow it, hover, press, focus and uwui's own timings stay on the host's clock; what runs during a pause, a root of its own ([ADR-0227](adr/0227-the-time-that-motion-reads.md)); met in uwui's core at M6d.5b (`Ui::set_root_clock`), its tasks' timers with its executor ([ADR-0251](adr/0251-the-engines-host-clock-and-its-times.md)) |
 | What lies behind an element read from the host's image, for its backdrop: blur, tint, glass | A menu over the blurred game; the editor's floating panels | Wished: Stage 7 | Precision: backdrops over what uwui drew; over the host's image is to say |
@@ -135,7 +135,7 @@ The editor and games change their interfaces in two ways that applications rarel
 Not the engine's: since [ADR-0266](adr/0266-uwui-targets-the-owners-shell-its-lock-and-login-screens-and-what-yuna-draws.md),
 uwui draws the owner's shell, Hollow, its lock and login screens, and the interfaces that the
 compositor Yuna draws itself. Kept here, beside the engine's, as uwui's general needs of hosts;
-Yuna's side is its ADR-0063, Hollow's [its own list](https://github.com/HoneySlatt/Hollow/blob/main/docs/needs.md). Hollow is one process, its
+Yuna's side is its ADR-0063, Hollow's [its own list](https://github.com/Slime-Corp/Hollow/blob/main/docs/needs.md). Hollow is one process, its
 bar, popups, notifications, launcher, on-screen displays, tray, dock, widgets, on-screen keyboard,
 lock screen and polkit agent; the greeter is a program of its own. Hollow writes no code before
 uwui's first stage, the owner's choice (Yuna's ADR-0003). **When:** Yuna's needs come right after

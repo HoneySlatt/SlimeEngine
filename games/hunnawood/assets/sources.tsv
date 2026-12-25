@@ -147,7 +147,7 @@ file	sources/LeafSet019/LeafSet019_2K-JPG.zip	16532794	3b2b26b9120fa29b495714f6f
 asset	human_base_meshes	Blender Studio	https://www.blender.org/download/demo-files/	Blender Studio and community contributions	CC0-1.0	2026-10-15
 file	sources/human_base_meshes/human-base-meshes-bundle-v1.4.1.zip	50643039	811f43accbb31a88266d932f8f5563b2d13586fca0ba2693aad1f5fe582b3515	https://mirror.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip	https://github.com/HoneySlatt/SlimeEngine-assets/releases/download/hunnawood-1/human-base-meshes-bundle-v1.4.1.zip
 
-asset	hunna_wood_zone	SlimeEngine	https://github.com/HoneySlatt/SlimeEngine/tree/main/games/hunnawood/zone	SlimeEngine's contributors, from the assets above	CC0-1.0	2026-10-15
+asset	hunna_wood_zone	SlimeEngine	https://github.com/Slime-Corp/SlimeEngine/tree/main/games/hunnawood/zone	SlimeEngine's contributors, from the assets above	CC0-1.0	2026-10-15
 file	zone/hero.bin	1711920	af4545f0e13191ab27444ba47ecbaa8954f7b98ee7d663bc86d99c4f83228648	https://github.com/HoneySlatt/SlimeEngine-assets/releases/download/hunnawood-5/hero.bin	https://github.com/HoneySlatt/SlimeEngine-assets/releases/download/hunnawood-5/hero.bin
 file	zone/hero.gltf	9857	f3e8a39f1a99ae295dcf4f72e2af577a55f612c3384449ffac219f7ea2316300	https://github.com/HoneySlatt/SlimeEngine-assets/releases/download/hunnawood-2/hero.gltf	https://github.com/HoneySlatt/SlimeEngine-assets/releases/download/hunnawood-2/hero.gltf
 file	zone/land.bin	5243004	cf96eccf8bb903c1d063d4221603c7e59746e947a5695eaf4f50448f7abf9f36	https://github.com/HoneySlatt/SlimeEngine-assets/releases/download/hunnawood-7/land.bin	https://github.com/HoneySlatt/SlimeEngine-assets/releases/download/hunnawood-7/land.bin

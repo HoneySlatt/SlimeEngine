@@ -7,7 +7,7 @@
 ## Context
 
 On a GPU slower than the frames asked of it, the engine's images queued up
-([issue 38](https://github.com/HoneySlatt/SlimeEngine/issues/38)): on GitHub's hosted
+([issue 38](https://github.com/Slime-Corp/SlimeEngine/issues/38)): on GitHub's hosted
 `windows-2025`, where Direct3D 12 runs on WARP, Microsoft's driver on the processor, the editor's
 image was ten seconds and more behind the person, a minimized window drew on for 17 s, and a game
 that Play stops was ended by the editor, whose limit is 10 s, as if it had failed.
