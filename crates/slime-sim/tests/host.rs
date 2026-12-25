@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use slime_reflect::Value;
-use slime_sim::{AppError, Host, HostConfig, KeyCode, MAX_COMMANDS, Simulation, SimulationContext};
+use slime_sim::{
+    AppError, Ending, Host, HostConfig, KeyCode, MAX_COMMANDS, Simulation, SimulationContext,
+};
 use slime_world::{Command, Entity, Transform, World};
 
 const STEP: Duration = Duration::from_millis(10);
@@ -129,7 +131,7 @@ fn a_frame_applies_the_commands_then_runs_its_fixed_steps_then_its_update() {
     host.frame(&mut game, STEP);
     assert!(host.control().refused().is_empty());
     assert_eq!(game.phases[3..], ["step 10", "update 11"]);
-    // The transforms computed after the update.
+    // The transforms in the world follow what the step and the update moved.
     let hero = game.hero.expect("spawned");
     assert_eq!(
         host.world()
@@ -353,4 +355,70 @@ fn a_full_queue_hands_the_command_back_and_the_next_frame_makes_room() {
     host.control_mut().send(*full.0).expect("room again");
     host.frame(&mut keeper, STEP);
     assert_eq!(keeper.kept.last(), Some(&place_hero(-1.0)));
+}
+
+#[test]
+fn real_time_counts_each_frame_and_its_duration_up_to_the_longest() {
+    let mut host = host(&mut ());
+    host.frame(&mut (), STEP);
+    host.frame(&mut (), STEP * 3);
+    let real = host.control().time().real();
+    assert_eq!(
+        (real.index(), real.delta(), real.elapsed()),
+        (1, STEP * 3, STEP * 4)
+    );
+    let longest = HostConfig::default().max_frame_delta;
+    host.frame(&mut (), longest * 2);
+    assert_eq!(host.control().time().real().delta(), longest);
+}
+
+/// The game's first reason is kept, and the driver's after it; a stop from another thread counts
+/// when neither gave one.
+#[test]
+fn a_run_ends_for_the_first_reason_of_the_game_or_the_driver_else_for_its_stop() {
+    let ends = |act: &dyn Fn(&mut Host)| {
+        let mut host = Host::new(&config());
+        assert_eq!(host.ending(), None);
+        assert!(!host.control().exit_requested());
+        act(&mut host);
+        assert!(host.control().exit_requested());
+        host.ending()
+    };
+    let requested = |host: &mut Host| host.control_mut().request_exit();
+    let stopped = |host: &mut Host| host.control().stopper().stop();
+    assert_eq!(ends(&requested), Some(Ending::Requested));
+    assert_eq!(ends(&stopped), Some(Ending::Stopped));
+    let ending = ends(&|host| {
+        requested(host);
+        stopped(host);
+        assert!(!host.end(), "the game's came first");
+    });
+    assert_eq!(ending, Some(Ending::Requested));
+    let ending = ends(&|host| {
+        stopped(host);
+        assert!(host.end(), "a stop gives way");
+        requested(host);
+    });
+    assert_eq!(ending, Some(Ending::Driver));
+}
+
+#[test]
+fn a_failure_ends_the_run_and_its_first_error_is_the_drivers_to_take() {
+    let mut host = host(&mut ());
+    host.control_mut().exit_with_error("the lamp broke");
+    host.control_mut().exit_with_error("the door too");
+    assert_eq!(host.ending(), Some(Ending::Failed));
+    let error = host.take_error().map(|error| error.to_string());
+    assert_eq!(error.as_deref(), Some("the lamp broke"));
+    assert!(host.take_error().is_none(), "taken once");
+}
+
+#[test]
+fn a_frame_asked_for_is_forgotten_once_taken() {
+    let mut host = host(&mut ());
+    assert!(!host.take_frame_request() && !host.take_wake());
+    host.control_mut().request_frame();
+    host.control().waker().wake();
+    assert!(host.take_frame_request() && host.take_wake());
+    assert!(!host.take_frame_request() && !host.take_wake());
 }

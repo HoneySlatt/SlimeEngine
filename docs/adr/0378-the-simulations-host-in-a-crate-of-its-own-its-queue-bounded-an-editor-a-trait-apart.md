@@ -41,9 +41,9 @@ game's own. Which crates leave with uwui does not change.
 
 **A full queue refuses at once, and hands the command back.** `Control::send` returns `QueueFull`
 past 4,096 commands waiting for a frame, and the next frame logs how many were refused. That is far
-more than a person or a menu asks within a frame. The bound stops a sender that never ends, and its
-memory; it does not bound a frame's time, which depends on what the commands do: some thousands of
-deletions can take seconds in a large world ([`debt.md`](../debt.md)).
+more than a person or a menu asks within a frame. The bound stops a sender that never ends. It
+bounds neither the memory that the commands hold nor a frame's time, which depend on what they are:
+some thousands of deletions can take seconds in a large world ([`debt.md`](../debt.md)).
 
 **A run stopped by its `Stopper` ends as one that asked to.** Both ends of a program share one path:
 the last calls run, and the reason is logged.

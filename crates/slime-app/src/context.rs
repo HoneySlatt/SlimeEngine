@@ -8,7 +8,7 @@ use std::time::Instant;
 use slime_gfx::{GfxError, Gpu, TextureFormat};
 use slime_platform::Window;
 use slime_sim::time::Time;
-use slime_sim::{AppError, Control, Ending, Host, QueueFull, Stopper, Waker};
+use slime_sim::{AppError, Control, Ending, Host, QueueFull, Waker};
 use slime_world::{Command, World};
 
 use crate::app::AppConfig;
@@ -17,11 +17,11 @@ use crate::app::AppConfig;
 /// change the world, and the run's stop; with the window and the GPU when it has them. The world is
 /// given apart, read only, to the presentation's methods that may read it.
 ///
-/// The run stops for reasons of its own too, which [`Context::exit_requested`] says: the window was
-/// closed, the process received a termination signal, the tool that started the game with a token
+/// The run stops for other reasons too, which [`Context::exit_requested`] says: another thread
+/// stopped it ([`Stopper`](crate::Stopper)), the window was closed, the process received a termination signal, the tool that started the game with a token
 /// ended (with the `development` feature, `slime_channel::TOKEN_ENV_VAR`), the GPU device was lost
 /// and not replaced ([`AppConfig::restore_lost_device`]), or the window's surface was lost for
-/// good. A signal and the end of the tool show there as soon as they come; a loss, between frames
+/// good. A stop, a signal and the end of the tool show there as soon as they come; a loss, between frames
 /// only.
 #[derive(Debug)]
 pub struct Context<'a> {
@@ -103,11 +103,6 @@ impl Context<'_> {
     /// Whether the run is going to stop: [`Control::exit_requested`].
     pub fn exit_requested(&self) -> bool {
         self.control.exit_requested()
-    }
-
-    /// What stops the run from another thread: [`Control::stopper`].
-    pub fn stopper(&self) -> Stopper {
-        self.control.stopper()
     }
 
     /// The run's [`Waker`]: [`Control::waker`].

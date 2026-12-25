@@ -206,7 +206,7 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
     device, and the run stops).
 - `run(&mut simulation, &mut presentation, &config)`: the host of a game's program. It sets up
   diagnostics and a handler for termination signals, then runs the game until it requests an exit,
-  the window is closed, the process receives SIGINT (Ctrl+C), SIGTERM or SIGHUP, or
+  another thread stops it (`Stopper`), the window is closed, the process receives SIGINT (Ctrl+C), SIGTERM or SIGHUP, or
   `AppConfig::frame_limit` is reached. In every case the frame in progress finishes and both `stop`
   methods run, the presentation's first, and a windowed run waits one second at most for the GPU to
   finish its last images (`docs/adr/0344-images-that-never-queue-up.md`); a second signal, half a

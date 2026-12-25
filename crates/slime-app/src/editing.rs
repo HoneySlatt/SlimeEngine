@@ -46,8 +46,7 @@ pub trait Editing: Simulation {
     ///
     /// # Errors
     ///
-    /// Why it cannot answer, which a tool reads as a refusal: by default, that the program is not
-    /// an editor.
+    /// Why it cannot answer, which a tool reads as a refusal.
     fn edit(
         &mut self,
         world: &mut World,
@@ -55,10 +54,7 @@ pub trait Editing: Simulation {
         author: &slime_channel::Author,
         page: slime_channel::page::Page,
         time_up: &mut dyn FnMut() -> bool,
-    ) -> Result<slime_channel::Reply, AppError> {
-        let _ = (world, edit, author, page, time_up);
-        Err(NOT_AN_EDITOR.into())
-    }
+    ) -> Result<slime_channel::Reply, AppError>;
 
     /// Answers what a tool asks of an editor that waits, a page of the journal from its end or a
     /// proposal, with `wait` ([`Edit::Journal`](slime_channel::Edit::Journal),
@@ -72,17 +68,13 @@ pub trait Editing: Simulation {
     ///
     /// # Errors
     ///
-    /// Why it cannot answer, which a tool reads as a refusal: by default, that the program is not
-    /// an editor.
+    /// Why it cannot answer, which a tool reads as a refusal.
     fn wait(
         &self,
         edit: &slime_channel::Edit,
         page: slime_channel::page::Page,
         time_up: &mut dyn FnMut() -> bool,
-    ) -> Result<Option<slime_channel::Reply>, AppError> {
-        let _ = (edit, page, time_up);
-        Err(NOT_AN_EDITOR.into())
-    }
+    ) -> Result<Option<slime_channel::Reply>, AppError>;
 
     /// The person took away, at the prompt or the mark, what `agent`, carried by `client`, may do
     /// here, down to `limit`, at the start of a frame: an editor takes it away in the game that it

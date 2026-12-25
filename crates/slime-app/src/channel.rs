@@ -277,7 +277,7 @@ impl DevChannel {
     /// request that waits for a change of the simulation for it ([`DevChannel::answer_waits`]),
     /// and one that waits on the interface for its frame ([`DevChannel::check_interface`]); the
     /// waits that their tools cancelled are answered so first;
-    /// `windowed` says whether the run has one. A save and a load are `simulation`'s
+    /// `windowed` says whether the run has one. A save and a load are `rules`'
     /// ([`Simulation::save`]); the views that the last frame drew, and their settings,
     /// `presentation`'s ([`Presentation::views`]).
     pub(crate) fn answer(
@@ -587,7 +587,7 @@ impl DevChannel {
         }
     }
 
-    /// Asks `simulation` the request that waits, `incoming`, within `share` of time: answers it,
+    /// Asks `rules` the request that waits, `incoming`, within `share` of time: answers it,
     /// or holds it while it waits, past [`MAX_WAITS`] of its connection answering it `BUSY`. A
     /// wait cancelled frees its place at once; the next frame's start answers it so, or
     /// [`DevChannel::answer_waits`] before it asks it again.
@@ -717,7 +717,7 @@ impl DevChannel {
     }
 
     /// Once a frame's simulation ran, after all that may have changed what they wait for: asks
-    /// `simulation` the requests that wait for a change of it again, those that ask the same page
+    /// `rules` the requests that wait for a change of the simulation again, those that ask the same page
     /// once, within the requests' budget parted among them; answers those that it answers, and
     /// holds the rest, but those that their tools cancelled, answered so. Asks nothing while none
     /// waits.
@@ -1640,8 +1640,8 @@ fn entity_text(world: &World, identity: &str) -> Result<Reply, String> {
 }
 
 /// Sets the part at `path` of the component of `world`'s entity `identity` to `text`, a value in the
-/// engine's notation, as a command of `author` does at the start of a frame, through `simulation`
-/// ([`Editing::apply_for`](crate::Editing::apply_for)).
+/// engine's notation, as a command of `author` does at the start of a frame, through `rules`
+/// ([`Rules::apply_for`]).
 fn set_property(
     rules: &mut Rules<'_>,
     world: &mut World,
@@ -1719,8 +1719,8 @@ fn changes_an_editor(request: &Request) -> bool {
 }
 
 /// Applies `commands` of `author`, the texts of the world's commands, each read as `world` is when
-/// it comes, through `simulation`'s library of scenes for those that place a prefab, and applied
-/// through its rules ([`Editing::apply_for`](crate::Editing::apply_for)), in their order
+/// it comes, through the library of scenes of `rules` for those that place a prefab, and applied
+/// by them ([`Rules::apply_for`]), in their order
 /// (`docs/adr/0165-editing-while-playing.md`): it fails at the first that cannot be read or that the
 /// rules refuse, those after it not applied. Also how many were applied.
 fn apply(
@@ -1756,8 +1756,40 @@ mod tests {
     use super::*;
     use crate::{Editing, Simulation};
 
-    /// No editor: it answers what a game does.
-    impl Editing for () {}
+    /// [`Editing::edit`] of an editor that edits nothing.
+    macro_rules! edits_nothing {
+        () => {
+            fn edit(
+                &mut self,
+                _world: &mut World,
+                _edit: &Edit,
+                _author: &Author,
+                _page: Page,
+                _time_up: &mut dyn FnMut() -> bool,
+            ) -> Result<Reply, crate::AppError> {
+                Err("this editor edits nothing".into())
+            }
+        };
+    }
+
+    /// [`Editing::wait`] of an editor for which nothing waits.
+    macro_rules! waits_for_nothing {
+        () => {
+            fn wait(
+                &self,
+                _edit: &Edit,
+                _page: Page,
+                _time_up: &mut dyn FnMut() -> bool,
+            ) -> Result<Option<Reply>, crate::AppError> {
+                Err("nothing waits here".into())
+            }
+        };
+    }
+
+    impl Editing for () {
+        edits_nothing!();
+        waits_for_nothing!();
+    }
 
     /// A view's part of the image, cut at the image's edges; none for a view beyond them.
     #[test]
@@ -2302,6 +2334,8 @@ mod tests {
     impl Simulation for Journal {}
 
     impl Editing for Journal {
+        edits_nothing!();
+
         fn wait(
             &self,
             edit: &Edit,
@@ -2618,6 +2652,31 @@ mod tests {
         assert!(why.to_string().contains("4321"), "{why}");
     }
 
+    /// The commands that the queue refused are counted in the next frame's log, once.
+    #[test]
+    fn the_commands_refused_past_the_bound_are_counted_in_the_log() {
+        let mut host = AppHost::new(&crate::AppConfig::default());
+        let command = || slime_world::Command::Delete {
+            entity: "nobody".parse().expect("an identity"),
+        };
+        let refused = (0..slime_sim::MAX_COMMANDS + 3)
+            .filter(|_| host.sim.control_mut().send(command()).is_err())
+            .count();
+        assert_eq!(refused, 3);
+        let mut told = || -> Vec<String> {
+            logged(|| host.sim.frame(&mut (), Duration::from_millis(16)))
+                .into_iter()
+                .filter(|line| line.contains("commands are refused"))
+                .collect()
+        };
+        let lines = told();
+        assert!(
+            matches!(&lines[..], [line] if line.contains("refused=3")),
+            "{lines:?}"
+        );
+        assert!(told().is_empty(), "told once");
+    }
+
     /// A save loaded, an edit and an act are logged once they are done, and none that is refused.
     #[test]
     fn what_a_tool_changes_is_logged_and_what_is_refused_is_not() {
@@ -2637,6 +2696,8 @@ mod tests {
         }
 
         impl Editing for Changing {
+            waits_for_nothing!();
+
             fn edit(
                 &mut self,
                 _world: &mut World,
@@ -2812,6 +2873,8 @@ mod tests {
     impl Simulation for Answering {}
 
     impl Editing for Answering {
+        edits_nothing!();
+
         fn wait(
             &self,
             _edit: &Edit,
@@ -3128,6 +3191,8 @@ mod tests {
     impl Simulation for Held {}
 
     impl Editing for Held {
+        waits_for_nothing!();
+
         fn edits_wait(&self) -> bool {
             true
         }
@@ -3215,6 +3280,8 @@ mod tests {
     impl Simulation for Proposed {}
 
     impl Editing for Proposed {
+        waits_for_nothing!();
+
         fn edits_wait(&self) -> bool {
             self.busy
         }
@@ -3547,6 +3614,9 @@ mod tests {
     impl Simulation for Limits {}
 
     impl Editing for Limits {
+        edits_nothing!();
+        waits_for_nothing!();
+
         fn limit_agent(&mut self, agent: &Named, client: &Named, limit: AgentLimit) {
             assert_eq!(client.name, "an MCP server");
             self.0.push((agent.name.clone(), limit));

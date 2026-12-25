@@ -105,6 +105,8 @@ impl Default for AppConfig {
 /// a game's program (`docs/adr/0107-the-execution-model.md`), which drives a
 /// [`Host`](crate::Host) with the window's events and draws its frames. A program with no rules
 /// passes `&mut ()` as its simulation, and one that shows nothing `&mut ()` as its presentation.
+/// An editor runs by `run_editor`, with the `development` feature: run here, it refuses what tools
+/// ask of an editor, as a game does.
 ///
 /// It first calls [`init_diagnostics`], so logging works from the first line of a `start`, and
 /// installs a handler for termination signals. It then calls [`Simulation::start`] and, with a

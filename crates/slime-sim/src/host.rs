@@ -162,7 +162,8 @@ impl Host {
         self.input.end_frame();
     }
 
-    /// Stops `simulation`: applies the commands queued since the last frame, which no frame will,
+    /// Stops `simulation`, whose driver then takes the error of a run that failed
+    /// ([`take_error`](Self::take_error)): applies the commands queued since the last frame, which no frame will,
     /// then calls its [`Simulation::stop`], so that what it saves holds them. A host catches no
     /// panic: after one in [`Host::start`] or a frame, its driver does not call this, as
     /// `slime_app::run` does not
@@ -174,7 +175,7 @@ impl Host {
     }
 
     /// Ends the run for a reason of its driver's, a window closed: whether it is the first reason,
-    /// an earlier one being kept. The driver finishes the frame in progress, then calls
+    /// the game's or the driver's earlier one being kept; a [`Stopper`]'s stop gives way to it. The driver finishes the frame in progress, then calls
     /// [`stop`](Self::stop).
     pub fn end(&mut self) -> bool {
         let first = self.control.ending.is_none();
@@ -182,8 +183,9 @@ impl Host {
         first
     }
 
-    /// Why the run ends, the first reason given, or none while it goes on: what a driver reads before
-    /// each frame, and once it gives a reason runs no other.
+    /// Why the run ends, or none while it goes on: the first reason that the game or the driver
+    /// gave, else [`Ending::Stopped`] once a [`Stopper`] stopped it. What a driver reads before each
+    /// frame, and once it gives a reason runs no other.
     pub fn ending(&self) -> Option<Ending> {
         let stopped = || self.control.stopper.stopped().then_some(Ending::Stopped);
         self.control.ending.or_else(stopped)

@@ -519,7 +519,7 @@ then, with a window, an image drawn or not:
 ```
 
 The run stops before the next frame once the game has asked for it (`request_exit`) or failed it
-(`exit_with_error`), the window was closed, the process received a termination signal, or
+(`exit_with_error`), another thread stopped it (`Stopper`), the window was closed, the process received a termination signal, or
 `config.frame_limit` frames have run. The frame in progress finishes, and both `stop` methods,
 the presentation's then the simulation's, are called after `start` methods that succeeded, but
 after a panic: one in a call of the game's, or of the engine's within the run, ends the run where
@@ -1851,7 +1851,7 @@ a step made, undone or done again (Editor::apply, undo, redo), a gesture's once 
 Session::handle, at the end of each request answered, once the game runs
 └── Control::Apply(each step's texts) → Play's thread → a Request::Apply { commands } per step
     └── the game's channel: Command::read(text, world, Simulation::scenes) and
-        Editing::apply_for, each in its order; the first refused fails the request
+        Simulation::apply, each in its order; the first refused fails the request
         → Event::Refused → a notification and the editor's log
 the MCP server's drive_played_game(true)
 ├── Edit::Played → the editor: the game's address and a pass drawn from its token, of the level
@@ -2222,13 +2222,13 @@ between two frames, the device lost
 └── WindowedDriver::restore                          slime-app, before deciding to stop
     ├── Presentation::gpu_lost(ctx)                  the presentation drops its objects of the
     │                                                lost device, and its clones of the Gpu
-    ├── Context::take_gpu()                          the run's last reference but the surface's
+    ├── Shell::take_gpu()                            the run's last reference but the surface's
     ├── Surface::restore(lost)                       slime-gfx: the lost device and its surface
     │   │                                            released, the window's surface created
     │   │                                            again through the same wgpu instance
     │   └── Gpu::open(instance, surface, lost)       a new device; refused after a loss to memory,
     │                                                or for a CPU adapter after a hardware one
-    ├── Context::set_gpu(new, format)
+    ├── Shell::set_gpu(new, format)
     └── Presentation::gpu_restored(ctx, &world)      the presentation creates its objects again
 ```
 
@@ -2513,7 +2513,8 @@ Client::send(request), from any thread, ───────▶ the connection'
                                                  │   NOT_ALLOWED; answered with the host's
                                                  │   world, clocks and input, a save or a load, a
                                                  │   value set and an editor's request by the
-                                                 │   simulation (Editing::apply_for, edit),
+                                                 │   simulation (Simulation::apply; an editor's
+                                                 │   Editing::apply_for and edit),
                                                  │   given its agent (Incoming::agent), what an
                                                  │   agent changed said in the log (ADR-0340), those
                                                  │   that change an editor's level or selection
@@ -2703,9 +2704,9 @@ The rules every change keeps; each links to where it is enforced or told whole.
 
 - Crates depend one way ([above](#dependency-rules)). uwui's crates depend on no engine crate,
   and no engine crate on `uwui-desktop`; the engine's data layer, from `slime-files` and
-  `slime-color` to `slime-world`, builds without wgpu, winit or uwui: `scripts/check.sh` checks
-  all three with `cargo tree`. That `slime-app` builds the GPU, the window and uwui in every
-  build is debt ([`debt.md`](debt.md#left-by-the-review-of-the-architecture-before-m6d10)).
+  `slime-color` to `slime-world`, and the simulation's host, `slime-sim`, build without wgpu, winit
+  or uwui: `scripts/check.sh` checks all three with `cargo tree`. That *Hunna Wood*'s rules, on
+  `slime-app`, still build them is debt ([`debt.md`](debt.md#left-by-the-review-of-the-architecture-before-m6d10)).
 - The world has one writer at a time, on the main thread: the simulation's step, the editor's
   session, or the development channel's requests, taken at a frame's start within a share of it
   ([above](#the-development-channel)). Every write goes through `&mut World`.
@@ -2717,8 +2718,8 @@ The rules every change keeps; each links to where it is enforced or told whole.
 - The editor reaches the engine through public APIs alone, and runs a game's code in a process
   of its own for Play ([above](#editing-a-level)).
 - What may cross threads is stated, type by type ([above](#threads)). State shared by the whole
-  process is limited to facts of the process (signals, the trace, the log, the waker, the host's
-  clock), counters that number worlds, devices and loads, tables computed once, and two queues,
+  process is limited to facts of the process (signals, the trace, the log, the list of the runs in
+  progress, the host's clock), counters that number worlds, devices and loads, tables computed once, and two queues,
   the task pool and the renderer's lane of loads.
 
 ## Limits and recovery
@@ -2753,7 +2754,7 @@ The rules every change keeps; each links to where it is enforced or told whole.
 The changes known to cost most today, each an item of
 [`debt.md`](debt.md#left-by-the-review-of-the-architecture-before-m6d10): the simulation's contract,
 written for one thread; the lists that a new render pass, interface element or editor operation
-must be added to; `slime-app`, which always builds a window, the GPU and uwui;
+must be added to; a game's rules, which build a window, the GPU and uwui with its view;
 two windowing layers until the engine moves onto uwui's
 ([ADR-0279](adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md)); and uwui's boundary with the engine, followed by one exact commit after the move
 ([ADR-0276](adr/0276-the-engine-follows-uwui-by-one-exact-commit-until-its-1-0.md)), its other questions M6d.10a's and M6d.10b's. The scenarios that check these, and where

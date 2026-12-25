@@ -8,6 +8,7 @@
 //! this test program again as a child, restricted to the run, its environment set.
 
 use std::collections::VecDeque;
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -554,6 +555,15 @@ impl Editing for Holder {
         let mut transform = world.get_mut::<Transform>(lantern).expect("placed");
         transform.translation.x = transform.translation.x * 10.0 + digit;
         Ok(Reply::Done)
+    }
+
+    fn wait(
+        &self,
+        _edit: &slime_channel::Edit,
+        _page: slime_channel::page::Page,
+        _time_up: &mut dyn FnMut() -> bool,
+    ) -> Result<Option<Reply>, AppError> {
+        Err("nothing waits here".into())
     }
 
     fn edits_wait(&self) -> bool {
@@ -1297,7 +1307,7 @@ fn a_run_ends_once_the_tool_that_started_it_closes_its_input() {
         return child();
     }
     let mut launched = launch(
-        &mut command("a_run_ends_once_the_tool_that_started_it_closes_its_input"),
+        command("a_run_ends_once_the_tool_that_started_it_closes_its_input").stderr(Stdio::piped()),
         Duration::from_secs(60),
     )
     .expect("the run listens");
@@ -1316,6 +1326,13 @@ fn a_run_ends_once_the_tool_that_started_it_closes_its_input() {
         thread::sleep(Duration::from_millis(10));
     };
     assert!(status.success(), "{status}");
+    let mut log = String::new();
+    let mut stderr = launched.child.stderr.take().expect("piped");
+    stderr.read_to_string(&mut log).expect("the log is text");
+    assert!(
+        log.contains("stopping: the tool that started the game ended"),
+        "{log}"
+    );
 }
 
 #[test]

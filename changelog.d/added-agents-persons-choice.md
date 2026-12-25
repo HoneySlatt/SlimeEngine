@@ -4,7 +4,7 @@
   with the grant, and lowering an agent lowers its grants. `attach_program` and `drive_played_game`
   tell the agent its level (ADR-0360).
 - An agent that the person lowers, refuses, detaches or forgets in an editor is lowered or detached
-  in the game that the editor plays too: `play/limit_agent`, `slime_app::Simulation::limit_agent`
+  in the game that the editor plays too: `play/limit_agent`, `slime_app::Editing::limit_agent`
   (ADR-0360).
 - `uwui-agent` and `uwui-channel`: `Decision::AllowOnce` and `AllowAlways` carry a level, `Proof`
   says at which level a secret lets an agent in, `Welcome::level` and `Client::level` tell the tool

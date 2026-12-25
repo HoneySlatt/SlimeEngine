@@ -196,7 +196,7 @@ pressed by script, without a GPU. Its editor is a package beside it,
 library; the game does not depend on it, and a shipped game holds nothing of it.
 
 The game keeps its zone, its hero and its run in the engine's world (`slime-world`), which
-`slime-app`'s host owns and calls around each fixed step
+the simulation's host (`slime-sim`) owns and calls around each fixed step
 ([ADR-0079](../../docs/adr/0079-the-engines-own-world.md)). At the start, the game's scenes, read
 from the cooked data through a library (`slime_world::SceneLibrary`), are spawned in it: the zone's
 scene file, which places the land and six lanterns, and the hero's scene, each node an entity, with

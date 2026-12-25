@@ -34,8 +34,8 @@ pub use error::RunError;
 pub use game::{PickAnswer, Presentation, Reflected, ShownView};
 /// What a game names of its simulation's host, so that its rules and its program use one crate.
 pub use slime_sim::{
-    AppError, Buttons, Control, Host, HostConfig, Input, QueueFull, Simulation, SimulationContext,
-    Stopper, Waker, time,
+    AppError, Buttons, Control, Ending, Host, HostConfig, Input, MAX_COMMANDS, QueueFull,
+    Simulation, SimulationContext, Stopper, Waker, time,
 };
 pub use trace::TRACE_ENV_VAR;
 

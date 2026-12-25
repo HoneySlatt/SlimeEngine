@@ -57,7 +57,8 @@ assert_eq!(walk.steps, 3);
 
 - `Simulation`: a game's rules. Every method has a default; `()` is a game with none.
 - `Host`: a run. `new`, `start`, `frame`, `stop`, and what its driver reads between two frames:
-  `ending`, before each, says whether to go on.
+  `ending`, before each, says whether to go on. After `stop`, `take_error` gives the error of a run
+  that failed.
 - `Control`: what a presentation, a tool or a test acts on, reached by `Host::control_mut`: both
   times, the pause and the speed, `send` for a command, `request_exit`.
 - `Input` and `Buttons`: the keys and mouse buttons held, and those that changed since the last

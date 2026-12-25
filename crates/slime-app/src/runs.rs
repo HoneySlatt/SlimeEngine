@@ -68,3 +68,24 @@ pub(crate) fn tool_ended() -> bool {
     #[cfg(not(feature = "development"))]
     false
 }
+
+#[cfg(test)]
+mod tests {
+    use slime_sim::{Host, HostConfig};
+
+    use super::*;
+
+    /// A run that ended leaves the list, which would grow with each run of the process otherwise.
+    #[test]
+    fn an_ended_run_leaves_the_list() {
+        let run = InProgress::new(Host::new(&HostConfig::default()).control().stopper());
+        let number = run.number;
+        let named = || {
+            let runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
+            runs.in_progress.iter().any(|(other, _)| *other == number)
+        };
+        assert!(named());
+        drop(run);
+        assert!(!named());
+    }
+}
