@@ -13,13 +13,14 @@
 //!   display without borders, brought to the front or flashed for attention; its closing
 //!   (`WM_CLOSE`) told to the host rather than done. Its scale follows the display that holds it
 //!   (`WM_DPICHANGED`), its client area of the same size in logical pixels
-//!   (`WM_GETDPISCALEDSIZE`), or still filling its display where it fills one. Leaving its display, it comes back at its place, at the size in logical pixels that
-//!   it had there, at the scale of the display that then holds it: Windows' placement keeps a size
-//!   in physical pixels, which a scale changed meanwhile would make another. The system groups the
-//!   windows by their program: the application's identity is not used. Where the host draws the
-//!   window's bar (`frame`), Windows' caption is taken out of the frame, its borders and DWM's
-//!   shadow kept; the hit test on the bar asks the host, and Windows moves, resizes and maximizes
-//!   the window by its caption and top edge itself.
+//!   (`WM_GETDPISCALEDSIZE`), or still filling its display where it fills one. Leaving its display,
+//!   it comes back at its place, at the size in logical pixels that it had there, at the scale of
+//!   the display that then holds it: Windows' placement keeps a size in physical pixels, which a
+//!   scale changed meanwhile would make another. The system groups the windows by their program:
+//!   the application's identity is not used. Where the host draws the window's bar (`frame`),
+//!   Windows' caption is taken out of the frame, its borders and DWM's shadow kept; the hit test on
+//!   the bar asks the host, and Windows moves, resizes and maximizes the window by its caption and
+//!   top edge itself.
 //! - *The run* ([`Run`]): what is the run's and not a window's, the host lent by the layer's wait,
 //!   Win32's modal loops, a panic held, the inputs in their order, the keyboard, the threads; a
 //!   window of messages alone (`HWND_MESSAGE`), made before the first window and destroyed after

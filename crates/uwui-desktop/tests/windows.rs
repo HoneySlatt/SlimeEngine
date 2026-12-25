@@ -137,7 +137,8 @@ use windows_sys::Win32::Foundation::{
     LRESULT, LocalFree, POINT, RECT, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    COLOR_WINDOW, ClientToScreen, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    COLOR_WINDOW, ChangeDisplaySettingsW, ClientToScreen, DEVMODEW, DISP_CHANGE_SUCCESSFUL,
+    DM_PELSHEIGHT, DM_PELSWIDTH, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MonitorFromWindow,
 };
 use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent};
@@ -1627,12 +1628,46 @@ impl Drop for DisplayScale {
     }
 }
 
+/// The first display's resolution, changed for the life of this value: Windows gives a small display
+/// one step of scale above the least, a larger one more.
+struct Resolution;
+
+impl Resolution {
+    fn set(width: u32, height: u32) -> Self {
+        let mode = DEVMODEW {
+            dmSize: u16::try_from(size_of::<DEVMODEW>()).expect("a small structure"),
+            dmFields: DM_PELSWIDTH | DM_PELSHEIGHT,
+            dmPelsWidth: width,
+            dmPelsHeight: height,
+            ..Default::default()
+        };
+        // SAFETY: a live structure, whose size its field says; the mode kept in no registry.
+        let set = unsafe { ChangeDisplaySettingsW(&raw const mode, 0) };
+        assert_eq!(
+            set, DISP_CHANGE_SUCCESSFUL,
+            "the display does not take {width}x{height}"
+        );
+        Self
+    }
+}
+
+impl Drop for Resolution {
+    fn drop(&mut self) {
+        // SAFETY: no mode, which brings back the registry's.
+        let back = unsafe { ChangeDisplaySettingsW(std::ptr::null(), 0) };
+        if back != DISP_CHANGE_SUCCESSFUL && !std::thread::panicking() {
+            panic!("the display's resolution was not put back: {back}");
+        }
+    }
+}
+
 #[test]
 fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
     if std::env::var_os("UWUI_TEST_SETS_SCALE").is_none_or(|value| value != "1") {
         println!("scale: not changed, UWUI_TEST_SETS_SCALE is not set");
         return;
     }
+    let _resolution = Resolution::set(1920, 1080);
     let example = Example::start("scale", &[]);
     let window = window_of(example.pid());
     if let Err(error) = example.settled() {
@@ -1640,8 +1675,8 @@ fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
     }
     let scale = DisplayScale::read();
     assert!(
-        scale.most > scale.before,
-        "the display takes no larger scale than step {}: {}",
+        scale.most >= scale.before + 2,
+        "the display takes no two steps above {}: {} at most",
         scale.before,
         scale.most
     );
@@ -1652,9 +1687,9 @@ fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
         [right - left, bottom - top]
     };
     let (first_dpi, first) = (dpi(), client());
-    // Up by one step, and by two where the display takes two, then back, three times: a pixel lost
-    // at each change would add up.
-    let steps = scale.before + 1..=scale.most.min(scale.before + 2);
+    // Up by one step, then by two, where Windows' own size and DWM's border each differ by a pixel,
+    // then back, three times: a pixel lost at each change would add up.
+    let steps = scale.before + 1..=scale.before + 2;
     for step in std::iter::repeat_n(steps.chain([scale.before]), 3).flatten() {
         let from = dpi();
         assert!(scale.set(step), "the scale was not changed to step {step}");
@@ -3064,6 +3099,9 @@ impl Example {
 /// walks made while it is held, the first two seconds after, that a missed event leaves to.
 const EVENTS_TOLD: Duration = Duration::from_millis(1500);
 
+/// How long Alt+Tab's view is given to open where nothing tells the test that it did.
+const PREVIEWS_OPEN: Duration = Duration::from_secs(1);
+
 #[test]
 fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     let mut example = Example::start("covered", &["--commands"]);
@@ -3099,10 +3137,6 @@ fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     if let Err(error) = rested {
         panic!("the example woke at rest while another window blinked: {error}");
     }
-    let before = example.frames();
-    example.command("spin", "spinning");
-    example.drawn_after(before, "the bar of progress");
-
     // Its rectangle, with room for the cover's invisible borders; then all but a strip of its
     // client area at its top, which the taskbar never covers.
     let [left, top, right, bottom] = bounds(window);
@@ -3111,13 +3145,22 @@ fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     let all_but_a_strip = [left - 40, strip_top, right + 40, bottom + 40];
 
     let cover = Cover::over(whole);
+    let mut keys = Keys::default();
+    // Covered at rest, it starts to draw while a view already previews it, whose showing no event
+    // told its cover's thread, which heard none at rest.
+    keys.press(SCAN_ALT);
+    keys.tap(SCAN_TAB);
+    std::thread::sleep(PREVIEWS_OPEN);
+    example.command("spin", "spinning");
+    example.draws("once started while Alt+Tab previews it", None);
+    keys.tap(SCAN_ESCAPE);
+    keys.release(SCAN_ALT);
     example.holds("under an opaque window");
     cover.place(all_but_a_strip);
     example.draws("with a strip of it seen", Some(EVENTS_TOLD));
     cover.place(whole);
     example.holds("covered again");
     // The live previews of Windows' own views show it, covered still.
-    let mut keys = Keys::default();
     keys.press(SCAN_ALT);
     keys.tap(SCAN_TAB);
     example.draws("while Alt+Tab previews it", Some(EVENTS_TOLD));

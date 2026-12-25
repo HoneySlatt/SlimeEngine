@@ -24,6 +24,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow,
     ScreenToClient, ValidateRect,
 };
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -36,9 +37,9 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, EnableMenuItem, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMessageExtraInfo,
-    GetMessageTime, GetSystemMenu, GetWindowLongPtrW, GetWindowPlacement, HCURSOR, HTCAPTION,
-    HTCLIENT, HWND_TOP, IsZoomed, MF_BYCOMMAND, MF_DISABLED, MF_ENABLED, MF_GRAYED, MINMAXINFO,
-    NCCALCSIZE_PARAMS, OBJID_TITLEBAR, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+    GetMessageTime, GetSystemMenu, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, HCURSOR,
+    HTCAPTION, HTCLIENT, HWND_TOP, IsZoomed, MF_BYCOMMAND, MF_DISABLED, MF_ENABLED, MF_GRAYED,
+    MINMAXINFO, NCCALCSIZE_PARAMS, OBJID_TITLEBAR, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
     PBT_POWERSETTINGCHANGE, PT_POINTER, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE,
     SC_RESTORE, SC_SIZE, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SM_CXPADDEDBORDER, SM_CXSIZEFRAME,
     SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
@@ -55,6 +56,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN, WM_XBUTTONUP,
     WS_CAPTION, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
+use windows_sys::core::BOOL;
 
 use super::frame::{self, AUTOHIDDEN_TASKBAR};
 use super::life::{self, Hidden, Hiding, Notices};
@@ -83,6 +85,33 @@ pub(super) fn logical_size(outer: [i32; 2], frame: [i32; 2], scale: f64) -> [f64
 /// `logical` pixels in physical ones, at `scale`, rounded.
 pub(super) fn pixels_at(logical: [f64; 2], scale: f64) -> [u32; 2] {
     logical.map(|side| (side * scale).round() as u32)
+}
+
+/// Whether Windows holds the window `hwnd` at a place of its own beside others, snapped: its size is
+/// that place's, as a maximized window's is. Asked by the function's name, as Microsoft gives it in
+/// no library to link; false where Windows lacks it.
+fn arranged(hwnd: HWND) -> bool {
+    // SAFETY: names ended by a null; user32, which every window's program holds loaded until it
+    // ends, so that the function found stays.
+    let found = unsafe {
+        let user32 = GetModuleHandleW(windows_sys::w!("user32.dll"));
+        if user32.is_null() {
+            return false;
+        }
+        GetProcAddress(user32, windows_sys::s!("IsWindowArranged"))
+    };
+    let Some(found) = found else {
+        return false;
+    };
+    // SAFETY: the signature that Microsoft documents of this function: a window's handle, a `BOOL`.
+    let is_arranged = unsafe {
+        std::mem::transmute::<
+            unsafe extern "system" fn() -> isize,
+            unsafe extern "system" fn(HWND) -> BOOL,
+        >(found)
+    };
+    // SAFETY: any window's handle, which the call only reads.
+    unsafe { is_arranged(hwnd) != 0 }
 }
 
 /// A content's `size`, in logical pixels, with the host's bar `bar` pixels high above it.
@@ -170,6 +199,9 @@ pub(super) struct Window {
     menu_pressed: Cell<bool>,
     /// Set while the window fills its display.
     restore: Cell<Option<Restore>>,
+    /// The client area's size, in logical pixels, that the change of scale under way keeps, from
+    /// `WM_GETDPISCALEDSIZE` to `WM_DPICHANGED`; none where the window's place gives its size.
+    scaling: Cell<Option<[f64; 2]>>,
     pub(super) cursor: Cell<HCURSOR>,
     /// Where the mouse lies in the window, its leaving followed; none outside of it, and on its
     /// frame and its bar's caption, which are Windows'.
@@ -224,6 +256,7 @@ impl Window {
             active: Cell::new(false),
             menu_pressed: Cell::new(false),
             restore: Cell::new(None),
+            scaling: Cell::new(None),
             cursor: Cell::new(cursor),
             inside: Cell::new(None),
             held: RefCell::default(),
@@ -640,17 +673,36 @@ impl Window {
         self.outer_at(pixels, self.dpi.get())
     }
 
-    /// The window's outer size that keeps its client area's size in logical pixels on a display of
-    /// `dpi` dots an inch; none where its place gives its size: filling its display, maximized or
-    /// minimized.
-    fn outer_scaled(&self, dpi: u32) -> Option<[i32; 2]> {
-        if self.restore.get().is_some() || self.zoomed() || self.hiding.get().has(Hidden::Minimized)
+    /// The size in logical pixels of the client area that an outer size of `pending`, in physical
+    /// pixels, gives at the window's scale; none where the window's place gives its size: filling
+    /// its display, maximized, snapped beside another or minimized.
+    fn logical_within(&self, pending: SIZE) -> Option<[f64; 2]> {
+        if self.restore.get().is_some()
+            || self.zoomed()
+            || self.hiding.get().has(Hidden::Minimized)
+            || arranged(self.hwnd())
         {
             return None;
         }
-        let scale = self.scale();
-        let logical = self.client_pixels().map(|side| f64::from(side) / scale);
-        Some(self.outer_at(pixels_at(logical, f64::from(dpi) / DPI_OF_ONE), dpi))
+        let mut outer = RECT::default();
+        // SAFETY: the window is live while its state is reached, and the rectangle a live one.
+        if unsafe { GetWindowRect(self.hwnd(), &raw mut outer) } == 0 {
+            return None;
+        }
+        let [width, height] = self
+            .client_pixels()
+            .map(|side| i32::try_from(side).unwrap_or(i32::MAX));
+        let frame = [
+            outer.right - outer.left - width,
+            outer.bottom - outer.top - height,
+        ];
+        Some(logical_size([pending.cx, pending.cy], frame, self.scale()))
+    }
+
+    /// The window's outer size that gives a client area of `logical` pixels on a display of `dpi`
+    /// dots an inch.
+    fn outer_scaled(&self, logical: [f64; 2], dpi: u32) -> [i32; 2] {
+        self.outer_at(pixels_at(logical, f64::from(dpi) / DPI_OF_ONE), dpi)
     }
 
     /// The window's outer size that gives a client area of `pixels`, its frame drawn for a display
@@ -1046,16 +1098,24 @@ impl Window {
             // rest, whose borders are not proportional to the scale, and each change of scale would
             // take a pixel or two from the client area, or give them.
             WM_GETDPISCALEDSIZE => {
-                let [cx, cy] = self.outer_scaled(u32::try_from(wparam).ok()?)?;
-                // SAFETY: Windows gives the size to fill, live during the message.
-                unsafe { *(lparam as *mut SIZE) = SIZE { cx, cy } };
+                // SAFETY: Windows gives the size that the window is about to take, to scale in
+                // place, live during the message.
+                let size = unsafe { &mut *(lparam as *mut SIZE) };
+                let logical = self.logical_within(*size);
+                self.scaling.set(logical);
+                let [cx, cy] = self.outer_scaled(logical?, u32::try_from(wparam).ok()?);
+                *size = SIZE { cx, cy };
                 Some(1)
             }
             WM_DPICHANGED => {
                 let dpi = u32::from((wparam >> 16) as u16);
-                // Asked again: DWM's visible border, a part of the height, is now the new scale's.
-                let scaled = self.outer_scaled(dpi);
                 self.dpi.set(dpi);
+                // Computed again: DWM's visible border, a part of the height, is now the new
+                // scale's.
+                let scaled = self
+                    .scaling
+                    .take()
+                    .map(|logical| self.outer_scaled(logical, dpi));
                 if self.restore.get().is_some() {
                     // Filling its display, the window keeps filling it, whatever Windows suggests:
                     // neither raised nor activated by Windows' notice, nor moved while minimized.
