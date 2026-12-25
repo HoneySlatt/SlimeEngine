@@ -1137,9 +1137,6 @@ fn a_level_written_whose_journal_lost_its_mark_is_recovered_as_written() {
     assert!(matches!(yard.recover(unmarked), Err(EditError::Changed(_))));
 }
 
-/// A level whose directory cannot be synced is written, and written again: the file holds what
-/// the editor wrote, which it does not take for another program's change.
-#[cfg(unix)]
 /// The yard of layout 1, which the reference journals start from.
 const YARD_BEFORE: &str = r#"# The yard: two lamps, a well, and a sign that points at it.
 
@@ -1191,6 +1188,9 @@ fn a_level_of_several_files_is_refused_and_left_as_it_is() {
     assert_eq!(read(&yard.file()), text);
 }
 
+/// A level whose directory cannot be synced is written, and written again: the file holds what
+/// the editor wrote, which it does not take for another program's change.
+#[cfg(unix)]
 #[test]
 fn a_level_whose_directory_cannot_be_synced_is_written_twice() {
     use std::os::unix::fs::PermissionsExt;
