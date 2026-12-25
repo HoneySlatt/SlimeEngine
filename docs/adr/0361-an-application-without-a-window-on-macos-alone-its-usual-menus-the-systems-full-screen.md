@@ -42,10 +42,15 @@ first stage, which gives them to every system at once.
 notification, a text for the clipboard and a read of it stay with the interface; the next target
 that has a root becomes the active one and takes them, a notification's time counted from there.
 
+**An agent attached acts on nothing while no window shows its mark.** It reads the interface; its
+acts are refused until a window opens, since nothing would tell the person that an agent is there
+([ADR-0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+
 **Full screen, the zoom and the minimized window are the system's own,** asked of AppKit once the
 host's turn is off the stack, as a window's showing is. Of full screen, the last wish alone counts:
 AppKit refuses a change during another, so it is asked as the one under way ends. A window that the
-host closes on its way there or back closes once it arrived.
+host closes on its way there or back closes once it arrived. A zoom asked of a window that fills the
+display or is minimized does nothing, on Windows too.
 
 **A later window opens below and right of the one in use,** by AppKit's own step, as the system's
 applications do.
