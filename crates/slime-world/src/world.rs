@@ -160,7 +160,7 @@ pub struct World {
 }
 
 /// A slot's place in the hierarchy, its identity, and its transform in the world.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Node {
     pub(crate) parent: Option<Entity>,
     /// Its first and last children, in their order, each child linked to the siblings before and
@@ -208,7 +208,7 @@ pub(crate) struct Node {
 }
 
 /// How files and saves name an entity.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) enum Identity {
     /// No name: an entity that a scene spawns before it names it.
     #[default]
@@ -246,7 +246,7 @@ pub(crate) struct SpawnedScene {
 /// cost next to nothing, which a hash map's insertions and removals did not (ADR-0087): in the
 /// order of their numbers, which spawning keeps, since the world's count is larger than every number
 /// given; the destroyed ones left in until they are more than half; one found by a binary search.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Created {
     /// Each number given, and its entity, alive or not, in the order of the numbers.
     entries: Vec<(u64, Entity)>,
@@ -297,7 +297,7 @@ impl Created {
 
 /// What changed of the transforms in the world: what [`World::update_transforms`] computes again,
 /// and what moved during the last fixed step, to draw between its two transforms.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Changes {
     /// Slots whose transform in the world went stale since [`World::update_transforms`] last ran,
     /// each the top of a stale subtree when it was marked, or a stale entity given a new parent.
@@ -476,6 +476,83 @@ impl World {
         world.registry.register::<Vec<String>>();
         world.registry.register::<u64>();
         world
+    }
+
+    /// A copy of the world as it is, another world whose changes this one does not see: its
+    /// entities, under the same handles and identities, their components, each type's cloned
+    /// without serialization, their ticks, and what the world keeps for its saves
+    /// (`docs/adr/0108-what-the-world-knows-of-its-changes.md`). A handle of this world names in
+    /// the copy the entity that it names here, until either changes: then each gives handles of its
+    /// own, which may be equal and name different entities. The copy has a number of its own
+    /// ([`World::number`]). Its cost follows what the world holds, `docs/measurements.md` gives it.
+    ///
+    /// ```
+    /// use slime_world::{Name, World};
+    ///
+    /// let mut world = World::new();
+    /// let torch = world.spawn();
+    /// world.insert(torch, Name("torch".to_owned()));
+    ///
+    /// let mut copy = world.copy();
+    /// copy.despawn(torch);
+    /// assert!(world.contains(torch) && !copy.contains(torch));
+    /// ```
+    pub fn copy(&self) -> Self {
+        // Every field named, so that one added is copied or does not compile.
+        let Self {
+            number: _,
+            entities,
+            storages,
+            component_ids,
+            component_types,
+            registry,
+            nodes,
+            changes,
+            identities,
+            created,
+            next_created,
+            scenes,
+            unloaded,
+            formers,
+            placements,
+            placements_kept,
+            settled,
+            start_created,
+            unkeyed_at_start,
+            gone,
+            tick,
+            structure,
+            destroyed,
+            #[cfg(test)]
+            computed,
+        } = self;
+        Self {
+            number: NUMBERS.fetch_add(1, Ordering::Relaxed),
+            entities: entities.clone(),
+            storages: storages.iter().map(|storage| storage.copy()).collect(),
+            component_ids: component_ids.clone(),
+            component_types: component_types.clone(),
+            registry: registry.clone(),
+            nodes: nodes.clone(),
+            changes: changes.clone(),
+            identities: identities.clone(),
+            created: created.clone(),
+            next_created: *next_created,
+            scenes: scenes.clone(),
+            unloaded: unloaded.clone(),
+            formers: formers.clone(),
+            placements: placements.clone(),
+            placements_kept: *placements_kept,
+            settled: *settled,
+            start_created: *start_created,
+            unkeyed_at_start: unkeyed_at_start.clone(),
+            gone: gone.clone(),
+            tick: *tick,
+            structure: *structure,
+            destroyed: destroyed.clone(),
+            #[cfg(test)]
+            computed: *computed,
+        }
     }
 
     /// A new entity, which holds no component and has no parent yet. Its persistent identity is
@@ -849,6 +926,112 @@ mod tests {
         assert_eq!(world.remove::<Position>(entity), Some(Position(3.0)));
         assert_eq!(world.remove::<Position>(entity), None);
         assert_eq!(world.get::<Velocity>(entity), None, "a type never inserted");
+    }
+
+    /// A world of game components, a hierarchy, a hole left by an entity destroyed, a hidden
+    /// subtree and transforms not computed again yet, and its entities.
+    fn varied() -> (World, Vec<Entity>) {
+        let mut world = World::new();
+        let entities: Vec<Entity> = (0..40)
+            .map(|index| {
+                let entity = world.spawn();
+                world.insert(entity, Position(f64::from(index)));
+                world.insert(entity, Name(format!("entity {index}")));
+                world.insert(
+                    entity,
+                    Transform::from_translation(glam::DVec3::new(f64::from(index), 0.0, 0.0)),
+                );
+                entity
+            })
+            .collect();
+        for pair in entities[1..20].windows(2) {
+            world.set_parent(pair[1], Some(pair[0])).expect("no cycle");
+        }
+        world.despawn(entities[30]);
+        world.remove::<Position>(entities[31]);
+        world.insert(entities[10], Hidden);
+        world.update_transforms();
+        world
+            .get_mut::<Transform>(entities[1])
+            .expect("held")
+            .translation
+            .y = 5.0;
+        (world, entities)
+    }
+
+    /// What a reader sees of `world`: each slot's entity, components, ticks, place in the
+    /// hierarchy and in the world.
+    fn seen(world: &World) -> Vec<String> {
+        world
+            .entities_after(None)
+            .map(|(slot, entity)| {
+                let Some(entity) = entity else {
+                    return format!("{slot} empty");
+                };
+                format!(
+                    "{slot} {entity:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {}",
+                    world.persistent_id(entity),
+                    world.get::<Position>(entity),
+                    world.get::<Name>(entity),
+                    world.ticks::<Position>(entity),
+                    world.parent(entity),
+                    world.children(entity).collect::<Vec<_>>(),
+                    world.global_transform(entity),
+                    world.is_hidden(entity),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_copy_reads_as_its_world_under_a_number_of_its_own() {
+        let (world, entities) = varied();
+        let copy = world.copy();
+        assert_eq!(seen(&copy), seen(&world));
+        assert_ne!(copy.number(), world.number());
+        assert_eq!(copy.tick(), world.tick());
+        assert_eq!(copy.structure(), world.structure());
+        assert!(!copy.contains(entities[30]));
+        let since = Tick::default();
+        assert!(
+            copy.destroyed(since)
+                .expect("logged")
+                .eq(world.destroyed(since).expect("logged"))
+        );
+        assert!(
+            copy.query::<(&Position, &Name)>()
+                .map(|(entity, _)| entity)
+                .eq(world
+                    .query::<(&Position, &Name)>()
+                    .map(|(entity, _)| entity)),
+            "in the same order"
+        );
+    }
+
+    #[test]
+    fn a_copy_and_its_world_change_apart_and_alike() {
+        let (mut world, entities) = varied();
+        let before = seen(&world);
+        let mut copy = world.copy();
+        let change = |world: &mut World| {
+            world.despawn(entities[5]);
+            let made = world.spawn();
+            world.insert(made, Velocity(1.0));
+            world.get_mut::<Position>(entities[0]).expect("held").0 = 9.0;
+            world.set_parent(made, Some(entities[2])).expect("no cycle");
+            world.update_transforms();
+            made
+        };
+        let made = change(&mut copy);
+        assert_eq!(
+            seen(&world),
+            before,
+            "the world does not see its copy change"
+        );
+        assert_ne!(seen(&copy), before);
+        // The same changes give the same handles, identities and ticks.
+        assert_eq!(change(&mut world), made);
+        assert_eq!(seen(&copy), seen(&world));
     }
 
     #[test]

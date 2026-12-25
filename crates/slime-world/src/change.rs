@@ -170,7 +170,7 @@ const LOGGED: usize = 65_536;
 
 /// The entities that left, a storage's component or the world, with the ticks at which they
 /// left, the oldest first.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Log {
     entries: VecDeque<(Tick, Entity)>,
     /// The latest tick of an entry that the log forgot: a reader whose last read is before it may

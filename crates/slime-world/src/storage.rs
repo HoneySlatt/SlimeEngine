@@ -23,7 +23,7 @@ pub(crate) const BLOCK: usize = 16;
 
 /// The values of one component type, by slot, and their ticks. Public in a private module: the
 /// queries' traits name it, and nothing outside the crate can.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Storage<T> {
     /// For each slot, the index of its value in `values`, or `EMPTY`.
     sparse: Vec<u32>,
@@ -214,6 +214,9 @@ impl<T: Clone> Storage<T> {
 /// A storage whose component type is known only to the code that made it: the world keeps them
 /// all side by side, and downcasts each to its `Storage<T>`.
 pub trait AnyStorage: Any + Send + Sync {
+    /// The storage copied: its values, where their slots find them, and their ticks.
+    fn copy(&self) -> Box<dyn AnyStorage>;
+
     /// Drops the slot's value, if it has one, logging that it left `entity` at `tick`, and its
     /// base: its entity was destroyed.
     fn remove_slot(&mut self, slot: u32, entity: Entity, tick: Tick);
@@ -277,6 +280,10 @@ pub trait AnyStorage: Any + Send + Sync {
 }
 
 impl<T: Component> AnyStorage for Storage<T> {
+    fn copy(&self) -> Box<dyn AnyStorage> {
+        Box::new(self.clone())
+    }
+
     fn remove_slot(&mut self, slot: u32, entity: Entity, tick: Tick) {
         self.remove(slot, entity, tick, Tick::default());
         self.kept.remove(&slot);
