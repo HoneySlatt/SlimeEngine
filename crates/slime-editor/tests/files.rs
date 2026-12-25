@@ -3,7 +3,7 @@
 //! `docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use slime_assets::AssetId;
 use slime_editor::{EditError, Editor, Signature};
@@ -621,6 +621,8 @@ fn a_recovery_refuses_a_file_changed_apart_that_a_step_changed_and_leaves_the_ot
 #[test]
 fn a_file_that_cannot_be_written_waits_for_the_next_save() {
     use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+
     let set = |path: &Path, mode| {
         fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("set");
     };
