@@ -1,12 +1,15 @@
-//! The application's delegate: AppKit's launch, its Quit, and the session's end.
+//! The application's delegate: AppKit's launch, its Quit, and the session's end; and what the
+//! application refuses of AppKit before it launches.
 
 use std::rc::{Rc, Weak};
 
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSApplicationTerminateReply};
 use objc2_foundation::{
-    NSAppleEventDescriptor, NSAppleEventManager, NSNotification, NSObject, NSObjectProtocol,
+    NSAppleEventDescriptor, NSAppleEventManager, NSDictionary, NSNotification, NSNumber, NSObject,
+    NSObjectProtocol, NSString, NSUserDefaults, ns_string,
 };
 
 use super::Run;
@@ -76,6 +79,21 @@ impl Delegate {
             run.guarded(|| act(&run));
         }
     }
+}
+
+/// Has AppKit keep no state of the application's windows, asked before its first call. None of them
+/// is restorable, but AppKit would still write a state 15 s and 30 s after the launch and after a
+/// window closed, waking a program at rest. The setting is AppKit's own and Apple does not document
+/// it: WebKit and Godot refuse the state by it too. -1 refuses as `NO` does, without a line on the
+/// standard error. It is a default of this process alone: nothing is written, and the person's own
+/// setting wins.
+pub(super) fn keep_no_state() {
+    let refused = NSNumber::new_i32(-1);
+    let refused: &AnyObject = refused.as_ref();
+    let defaults: Retained<NSDictionary<NSString, AnyObject>> =
+        NSDictionary::from_slices(&[ns_string!("ApplePersistence")], &[refused]);
+    // SAFETY: the value is a number, one of the types that the defaults hold.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
 }
 
 /// Apple's code of four characters, as its Carbon headers write them.
