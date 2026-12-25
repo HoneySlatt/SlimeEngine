@@ -12,7 +12,7 @@ use slime_serialize::{Document, Mode, ReadError};
 
 use crate::components::{Extras, Light, Meshes, Name};
 use crate::document::SetAside;
-use crate::scene_file::{self, followed};
+use crate::scene_file::{self, followed, valid_id};
 use crate::transform::{GlobalTransform, Transform, split};
 
 /// How deep placements nest, prefabs placed in prefabs placed in a scene: 16 scenes from the one
@@ -493,7 +493,7 @@ pub(crate) struct Resolved {
     pub(crate) entries: HashMap<String, EntryFacts>,
     /// The paths from its root that its files say named entities before, each with the one that
     /// stands for it.
-    pub(crate) former: HashMap<String, String>,
+    pub(crate) former: HashMap<String, Arc<str>>,
     /// The prefab of each of its placements whose files, or its own prefabs', say such paths, by the
     /// placement's ID: followed there rather than copied for each placement.
     pub(crate) following: HashMap<String, ResolvedScene>,
@@ -697,8 +697,9 @@ impl ResolvedScene {
     /// root, in the scene's order. Each holds a [`Transform`] from its node's matrix, its [`Name`]
     /// if it has one, the [`Meshes`] and the [`Light`] it places, and its [`Extras`]; the root
     /// holds [`Transform::IDENTITY`]. Its ID in the scene is the node's name, or its index, `#12`,
-    /// with a warning, when the name is missing, starts with `#` as indices do, holds `/`, which
-    /// joins the parts of an identity, or another node has it too: an export that reorders the nodes
+    /// with a warning, when the name is missing, is not an ID that an entity can have, as it starts
+    /// with `#` as indices do, holds `/`, which joins the parts of an identity, or takes more than
+    /// 255 bytes, or another node has it too: an export that reorders the nodes
     /// keeps them, a node renamed loses its own. No two entities of a scene get the same ID.
     ///
     /// A node's matrix gives its transform as `docs/adr/0079-the-engines-own-world.md` says: three
@@ -905,8 +906,8 @@ pub(crate) fn fingerprint(hash: u64, bytes: &[u8]) -> u64 {
 }
 
 /// Each node's ID within its scene: its name, or `#<index>` with a warning when the name is
-/// missing, starts with `#`, which would let it be taken for another node's index, holds `/`,
-/// which separates the parts of an identity, or is repeated. No two nodes get the same ID.
+/// missing, not an ID that an entity can have ([`valid_id`]), such as one that starts with `#`, which
+/// would let it be taken for another node's index, or is repeated. No two nodes get the same ID.
 fn local_ids(scene: &CookedScene) -> Vec<String> {
     let mut uses: HashMap<&str, usize> = HashMap::new();
     for node in &scene.nodes {
@@ -918,8 +919,7 @@ fn local_ids(scene: &CookedScene) -> Vec<String> {
         .enumerate()
         .map(|(index, node)| {
             if !node.name.is_empty()
-                && !node.name.starts_with('#')
-                && !node.name.contains('/')
+                && valid_id(&node.name).is_ok()
                 && uses[node.name.as_str()] == 1
             {
                 node.name.clone()

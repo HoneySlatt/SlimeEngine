@@ -19,8 +19,8 @@ use crate::library::{
 };
 use crate::scene_file::{
     ASSETS, COMPONENTS, COMPONENTS_REMOVED, ENTITIES, ENTITIES_REMOVED, FORMER, ID, LAYOUT,
-    LAYOUT_VERSION, PARENT, PARTS, PATH, PREFAB, ROOT, ROOT_NAME, SCENE, VERSIONS, for_each_entity,
-    valid_id,
+    LAYOUT_VERSION, MAX_ID, PARENT, PARTS, PATH, PREFAB, ROOT, ROOT_NAME, SCENE, VERSIONS,
+    for_each_entity, valid_id,
 };
 use crate::scene_upgrade::HEADED;
 use crate::transform::Transform;
@@ -159,11 +159,15 @@ impl References for WriteNames {
     }
 }
 
+/// The most bytes of a name that an ID takes: what follows them, [`free_id`]'s, fits in an ID.
+const LONGEST_BASE: usize = MAX_ID - 1 - LONGEST_SUFFIX;
+
 /// What an ID that the world gives an entity of a scene file starts with: `name` with `/` replaced
-/// by `-` and trimmed, or `entity` if it is still not an ID that a file can hold, or there is no
+/// by `-` and trimmed, its start if it is too long, or `entity` if it is still not an ID that a file can hold, or there is no
 /// name.
 pub(crate) fn id_base(name: Option<&str>) -> String {
-    name.map(|name| name.replace('/', "-").trim().to_owned())
+    name.map(|name| name[..name.floor_char_boundary(LONGEST_BASE)].replace('/', "-"))
+        .map(|name| name.trim().to_owned())
         .filter(|name| valid_id(name).is_ok())
         .unwrap_or_else(|| "entity".to_owned())
 }
@@ -1790,7 +1794,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_id_is_found_when_every_one_of_four_letters_is_taken() {
+    fn an_id_is_found_when_every_one_of_six_letters_is_taken() {
         let random = RandomState::new();
         let id = free_id(&random, "lamp", 7, |id| {
             (id.len() > "lamp-".len() + SUFFIX).then_some(id)
@@ -1799,5 +1803,12 @@ mod tests {
         assert!(valid_id(&id).is_ok(), "{id}");
         let first = free_id(&random, "lamp", 7, Some);
         assert_eq!(first.len(), "lamp-".len() + SUFFIX, "{first}");
+        // The start of a name too long, cut between two letters.
+        let base = id_base(Some(&"é".repeat(MAX_ID)));
+        assert_eq!(base.len(), LONGEST_BASE);
+        let longest = free_id(&random, &base, 7, |id| {
+            (id.len() == base.len() + 1 + LONGEST_SUFFIX).then_some(id)
+        });
+        assert!(valid_id(&longest).is_ok(), "{longest}");
     }
 }

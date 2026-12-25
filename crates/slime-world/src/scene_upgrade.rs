@@ -1,6 +1,8 @@
 //! Scene files of an earlier layout brought to the layout now: a document as it is read, and a text
 //! with its comments (`docs/adr/0362-levels-of-several-files.md`).
 
+use std::collections::{HashMap, HashSet};
+
 use slime_reflect::{Problem, Value};
 use slime_serialize::{ReadError, upgrade_text};
 
@@ -143,8 +145,7 @@ pub(crate) fn upgraded(fields: Fields) -> Result<Fields, Problem> {
                 continue;
             }
             for (path, components) in paths {
-                let (record, inner) = entities.record(&path)?;
-                field(section_of(record, &section), &inner, components)?;
+                entities.give(&section, None, &path, components)?;
             }
         }
     } else if let Some((section, path)) = sections.iter().find_map(|(section, value)| {
@@ -217,7 +218,10 @@ fn say_versions(record: &mut Fields, versions: &Value) {
 /// The records of a scene file's entities, found by their IDs.
 struct Records<'a> {
     entities: &'a mut Fields,
-    at: std::collections::HashMap<String, usize>,
+    at: HashMap<String, usize>,
+    /// What the records were given, by a record's index, a section and a path: a placement may have
+    /// as many overrides as the file holds.
+    given: HashSet<(usize, String, String)>,
 }
 
 impl<'a> Records<'a> {
@@ -227,7 +231,11 @@ impl<'a> Records<'a> {
             .enumerate()
             .map(|(index, (id, _))| (id.clone(), index))
             .collect();
-        Self { entities, at }
+        Self {
+            entities,
+            at,
+            given: HashSet::new(),
+        }
     }
 
     /// The record that `path`, from the scene's root, begins with, and the rest of the path, from
@@ -254,6 +262,36 @@ impl<'a> Records<'a> {
         }
         Ok((record, inner.to_owned()))
     }
+
+    /// Holds `value` in the section `section` of the record that `path` begins with, or in the
+    /// table `within` of that section, under the rest of the path.
+    ///
+    /// # Errors
+    ///
+    /// When the file makes no such placement, or gave it something there already: two paths of
+    /// layout 1 for one entity.
+    fn give(
+        &mut self,
+        section: &str,
+        within: Option<&str>,
+        path: &str,
+        value: Value,
+    ) -> Result<(), Problem> {
+        let (record, inner) = self.record(path)?;
+        let mut table = section_of(record, section);
+        if let Some(within) = within {
+            table = section_of(table, within);
+        }
+        table.push((inner.clone(), value));
+        let (first, _) = path.split_once('/').unwrap_or((path, ROOT_NAME));
+        if !self
+            .given
+            .insert((self.at[first], section.to_owned(), inner.clone()))
+        {
+            return Err(Problem::Invalid(format!("`{inner}` is given twice")));
+        }
+        Ok(())
+    }
 }
 
 /// The table `key` of `record`, made if missing.
@@ -272,19 +310,6 @@ fn section_of<'a>(record: &'a mut Fields, key: &str) -> &'a mut Fields {
         Value::Struct(fields) => fields,
         _ => unreachable!("made a table above"),
     }
-}
-
-/// Holds `value` under `key` in `table`.
-///
-/// # Errors
-///
-/// When the table holds something there already: two paths of layout 1 for one entity.
-fn field(table: &mut Fields, key: &str, value: Value) -> Result<(), Problem> {
-    if table.iter().any(|(held, _)| held == key) {
-        return Err(Problem::Invalid(format!("`{key}` is given twice")));
-    }
-    table.push((key.to_owned(), value));
-    Ok(())
 }
 
 /// Moves what layout 1 held under `removed` in its section of removals to the records of
@@ -315,9 +340,7 @@ fn move_removed(entities: &mut Records<'_>, removed: &str, value: Value) -> Resu
         }
         (COMPONENTS_REMOVED, Value::Struct(paths)) => {
             for (path, components) in paths {
-                let (record, inner) = entities.record(&path)?;
-                let section = section_of(record, REMOVED);
-                field(section_of(section, COMPONENTS_REMOVED), &inner, components)?;
+                entities.give(REMOVED, Some(COMPONENTS_REMOVED), &path, components)?;
             }
             Ok(())
         }

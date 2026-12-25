@@ -833,6 +833,19 @@ const NORTH: AssetId = AssetId::from_u128(0x0005);
 const SOUTH: AssetId = AssetId::from_u128(0x0006);
 
 #[test]
+fn two_parts_of_a_level_that_give_one_former_identity_are_refused() {
+    let root = directory("level-former").join("sources");
+    level_of_parts(&root);
+    let had = |id: &str| format!("layout = 2\n\n[entities.{id}]\nformer = [\"gate\"]\n");
+    source(&root, "yard/north.scene", NORTH, had("porch").as_bytes());
+    source(&root, "yard/south.scene", SOUTH, had("door").as_bytes());
+    let error = cook(&root, &root.with_file_name("cooked")).expect_err("one identity of two");
+    let says = "south.scene: line 3: `door` had the identity `gate`, which `porch` of \
+                yard/north.scene has or had";
+    assert!(error.to_string().contains(says), "{error}");
+}
+
+#[test]
 fn a_level_of_several_files_is_cooked_and_its_files_checked_together() {
     let root = directory("level").join("sources");
     let output = root.with_file_name("cooked");
@@ -862,12 +875,41 @@ fn a_level_of_several_files_is_cooked_and_its_files_checked_together() {
     );
     let rock =
         format!("layout = 2\n[assets]\nit = {{ id = \"{ROCK}\" }}\n\n[parts.it]\nscene = \"it\"\n");
+    let parts =
+        format!("layout = 2\n[assets]\nit = {{ id = \"{LAMP}\" }}\n\n[parts.it]\nscene = \"it\"\n");
     for (index, (name, id, text, says)) in [
         (
             "yard/south.scene",
             SOUTH,
             "layout = 2\n\n[entities.porch]\n".to_owned(),
             "south.scene: line 3: yard/north.scene holds an entity `porch` already",
+        ),
+        (
+            "yard/south.scene",
+            SOUTH,
+            "layout = 2\n\n[entities.wall]\n".to_owned(),
+            "south.scene: line 3: yard.scene holds an entity `wall` already",
+        ),
+        (
+            "yard/south.scene",
+            SOUTH,
+            parts,
+            "yard.scene: line 9: the part `south`, yard/south.scene, says something of a root or \
+             has parts",
+        ),
+        // Two branches merged: one renamed the porch, or the wall, and the other made another.
+        (
+            "yard/south.scene",
+            SOUTH,
+            "layout = 2\n\n[entities.stoop]\nformer = [\"porch\"]\n".to_owned(),
+            "south.scene: line 3: `stoop` had the identity `porch`, which `porch` of \
+             yard/north.scene has or had",
+        ),
+        (
+            "yard/south.scene",
+            SOUTH,
+            "layout = 2\n\n[entities.fence]\nformer = [\"wall\"]\n\n[entities.wall]\n".to_owned(),
+            "south.scene: line 4, column 10: `entities.fence.former`: `wall` is the former identity",
         ),
         (
             "yard/south.scene",
@@ -940,16 +982,17 @@ fn scene_files_of_layout_1_are_cooked_as_they_are_and_converted_when_asked() {
     };
     assert_eq!(named(), "iron");
 
-    // A file that cannot be converted, and nothing is written.
-    source(&root, "wrong.scene", ELSEWHERE, b"[changed.gone.Name]\n");
+    // A file that cannot be converted, read after one that can, and nothing is written.
+    source(&root, "zoo.scene", ELSEWHERE, b"[changed.gone.Name]\n");
     let error = upgrade(&root).expect_err("no placement");
-    assert!(error.to_string().contains("wrong.scene"), "{error}");
+    assert!(error.to_string().contains("zoo.scene"), "{error}");
+    assert!(!root.join("yard.scene.layout-1").exists());
     assert_eq!(
         fs::read_to_string(root.join("yard.scene")).expect("read"),
         old
     );
-    fs::remove_file(root.join("wrong.scene")).expect("removed");
-    fs::remove_file(root.join("wrong.scene.meta")).expect("removed");
+    fs::remove_file(root.join("zoo.scene")).expect("removed");
+    fs::remove_file(root.join("zoo.scene.meta")).expect("removed");
 
     // Someone's file has the name of the copy.
     fs::write(root.join("yard.scene.layout-1"), "another").expect("written");

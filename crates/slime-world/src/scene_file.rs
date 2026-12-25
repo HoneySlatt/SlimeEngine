@@ -108,18 +108,20 @@ impl Files<'_> {
 #[derive(Default)]
 struct Paths<'a> {
     index: HashMap<String, u32>,
-    /// The former paths that the scene's own files say, each with the path that it stands for.
-    former: HashMap<String, String>,
+    /// The former paths that the scene's own files say, each with the path that it stands for, which
+    /// an entity's share.
+    former: HashMap<String, Arc<str>>,
     /// The prefab of each placement of the scene, by its ID, which says those of its entities.
     placed: HashMap<&'a str, &'a ResolvedScene>,
 }
 
 impl Paths<'_> {
-    /// The record that `path` names in a reference or a parent, if the scene has it, and its path
+    /// The record that `name` names in a reference or a parent, if the scene has it, and its path
     /// now, or the last that the scene's files lead to. A path that the scene's files say is a former
-    /// one is never the one of an entity that lives.
-    fn get(&self, path: &str) -> (Option<u32>, String) {
-        let mut path = path.to_owned();
+    /// one is the one that their author means, whatever a prefab gives that path since; but where it
+    /// leads to nothing, it is the path of the entity that has it.
+    fn get(&self, name: &str) -> (Option<u32>, String) {
+        let mut path = name.to_owned();
         for _ in 0..MAX_FOLLOWED {
             if let Some(next) = followed(&self.former, &path) {
                 path = next;
@@ -131,7 +133,10 @@ impl Paths<'_> {
                 break;
             }
         }
-        (None, path)
+        match self.index.get(name) {
+            Some(&index) => (Some(index), name.to_owned()),
+            None => (None, path),
+        }
     }
 
     /// The path now of `path`, which an override of a placement names: one that the placement's
@@ -170,12 +175,12 @@ const MAX_FOLLOWED: usize = 4 * MAX_NESTING;
 
 /// The path that `former` gives in place of `path`: that of the longest path in it that `path` is
 /// or is under, followed by the rest. A former path has at most [`MAX_NESTING`] + 1 parts.
-pub(crate) fn followed(former: &HashMap<String, String>, path: &str) -> Option<String> {
+pub(crate) fn followed(former: &HashMap<String, Arc<str>>, path: &str) -> Option<String> {
     if former.is_empty() {
         return None;
     }
     if let Some(now) = former.get(path) {
-        return Some(now.clone());
+        return Some(now.to_string());
     }
     let ends: Vec<usize> = path
         .match_indices('/')
@@ -425,6 +430,9 @@ pub struct OutlineEntity {
     pub id: String,
     /// What it places, if it is a placement.
     pub prefab: Option<AssetId>,
+    /// The identities that the file says it had before, by their paths from the scene's root; for a
+    /// placement, those of its own alone.
+    pub former: Vec<String>,
     /// The line of its record, from 1; `None` in a file of layout 1.
     pub line: Option<usize>,
 }
@@ -434,9 +442,10 @@ pub struct OutlineEntity {
 /// what each places. It refuses what resolving it refuses of those, without the prefabs that it places: a
 /// text that is not TOML or not a scene file's, a key that a scene file does not have, an ID that
 /// an entity cannot have, an asset of the table without an ID or named twice, a prefab that the
-/// table does not name, a placement that holds components, a parent that names no entity of the
-/// file, or a path into one that is not a placement, and entities that would be each other's
-/// ancestors. A parent inside a placement, and the values of components and overrides, are checked
+/// table does not name, a placement that holds components, a former identity that another entity of
+/// the file has or had, a parent that names no entity of the file, or a path into one that is not a
+/// placement, and entities that would be each other's ancestors. The former identities of a
+/// placement's entities, a parent inside a placement, and the values of components and overrides, are checked
 /// when the scene is resolved, with its prefabs and the game's types ([`SceneLibrary::resolve`]).
 /// It costs about the text's length: the line of each entry is found by a search among the line
 /// breaks, and each entity's ancestors are walked once.
@@ -474,11 +483,21 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
         .map(|(index, entry)| (entry.id.as_str(), index))
         .collect();
     // The identities that they had before, which a parent may still be named by.
-    let mut former: HashMap<String, usize> = HashMap::new();
+    let mut former: HashMap<&str, usize> = HashMap::new();
     for (index, entry) in entries.iter().enumerate() {
-        let inside = entry.former_inside.iter().flat_map(|(_, olds)| olds);
-        for old in entry.former.iter().chain(inside) {
-            former.insert(old.clone(), index);
+        for old in &entry.former {
+            let other = former.insert(old, index).map(|other| &entries[other].id);
+            former_of_one(old, &entry.id, ids.contains_key(old.as_str()), other).map_err(
+                |reason| {
+                    let place = [ENTITIES, entry.id.as_str(), FORMER];
+                    file(document.error_at(&place, Problem::Invalid(reason)))
+                },
+            )?;
+        }
+    }
+    for (index, entry) in entries.iter().enumerate() {
+        for old in entry.former_inside.iter().flat_map(|(_, olds)| olds) {
+            former.entry(old).or_insert(index);
         }
     }
     // Each entity's parent in the file: the root, an entity of the file, or the placement that its
@@ -490,15 +509,17 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
             Some(parent) => {
                 let (first, inside) = parent.split_once('/').unwrap_or((parent, ""));
                 let before = || {
+                    // The longest first, and before those that live, as the reader follows them.
                     let slashes = parent.match_indices('/').map(|(at, _)| at);
-                    let mut ends = slashes.chain([parent.len()]);
+                    let ends: Vec<usize> = slashes.take(MAX_NESTING + 1).collect();
+                    let mut ends = std::iter::once(parent.len()).chain(ends.into_iter().rev());
                     ends.find_map(|end| former.get(&parent[..end]).copied())
                 };
-                match ids.get(first) {
-                    Some(&index) if inside.is_empty() || entries[index].prefab.is_some() => {
+                match (before(), ids.get(first)) {
+                    (Some(index), _) => Some(index),
+                    (_, Some(&index)) if inside.is_empty() || entries[index].prefab.is_some() => {
                         Some(index)
                     }
-                    _ if before().is_some() => before(),
                     _ => {
                         return Err(file(document.error_at(
                             &[ENTITIES, entry.id.as_str(), PARENT],
@@ -568,6 +589,7 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
                 line: line(&document, &[ENTITIES, entry.id.as_str()]),
                 id: entry.id,
                 prefab: entry.prefab,
+                former: entry.former,
             })
             .collect(),
     })
@@ -807,6 +829,30 @@ fn text(document: &mut Document<'_>, place: &[&str]) -> Result<Option<String>, R
     })
 }
 
+/// Accepts `former` as an identity that the entity `now` had, refuses it with the reason otherwise:
+/// it is no path, an entity of the scene's files has it, if `lives`, or `other` had it too.
+fn former_of_one(
+    former: &str,
+    now: &str,
+    lives: bool,
+    other: Option<impl std::fmt::Display>,
+) -> Result<(), String> {
+    if !valid_former(former) {
+        Err(format!("`{former}` is not a path of IDs"))
+    } else if lives {
+        Err(format!(
+            "`{former}` is the former identity of `{now}`, and an entity of the scene has it: what \
+             named the one would name the other"
+        ))
+    } else if let Some(other) = other {
+        Err(format!(
+            "`{former}` is the former identity of `{other}` already"
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 /// Whether an entity can have had the path `former`: IDs of the entities of scene files, or of glTF
 /// nodes within a placement, whose nesting bounds how many.
 fn valid_former(former: &str) -> bool {
@@ -816,10 +862,21 @@ fn valid_former(former: &str) -> bool {
         && former.split('/').nth(MAX_NESTING + 1).is_none()
 }
 
+/// The most bytes that an entity's ID takes, as many as a file's name on most systems: identities
+/// repeat it, for each entity of a placement and in each link and report, so that a small file with
+/// an ID without a bound would fill the memory.
+pub(crate) const MAX_ID: usize = 255;
+
 /// Accepts an ID that an entity of a scene file may have, refuses it with the reason otherwise.
 pub(crate) fn valid_id(id: &str) -> Result<(), String> {
     if id.is_empty() {
         Err("an entity's ID is not empty".to_owned())
+    } else if id.len() > MAX_ID {
+        Err(format!(
+            "an entity's ID takes at most {MAX_ID} bytes, and `{}…` takes {}",
+            &id[..id.floor_char_boundary(20)],
+            id.len()
+        ))
     } else if id.contains('/') {
         Err(format!(
             "`{id}` holds `/`, which joins the IDs of an identity's parts"
@@ -991,24 +1048,14 @@ impl Resolution<'_> {
                     self.aside(index, &now, None, reason.to_owned());
                     continue;
                 }
+                let now: Arc<str> = now.into();
                 for old in olds {
                     let refused = |reason: String| {
                         files.invalid(entry.file, &[ENTITIES, entry.id.as_str(), FORMER], reason)
                     };
-                    if !valid_former(old) {
-                        return Err(refused(format!("`{old}` is not a path of IDs")));
-                    }
-                    if self.entry_of.contains_key(old.as_str()) {
-                        return Err(refused(format!(
-                            "`{old}` is the former identity of `{now}`, and an entity of the scene \
-                             has it: what named the one would name the other"
-                        )));
-                    }
-                    if let Some(other) = self.paths.former.insert(old.clone(), now.clone()) {
-                        return Err(refused(format!(
-                            "`{old}` is the former identity of `{other}` already"
-                        )));
-                    }
+                    let lives = self.entry_of.contains_key(old.as_str());
+                    let other = self.paths.former.insert(old.clone(), Arc::clone(&now));
+                    former_of_one(old, &now, lives, other).map_err(refused)?;
                 }
             }
         }
@@ -1506,12 +1553,17 @@ impl Resolution<'_> {
                 continue;
             };
             let former = &mut self.overrides[index].former;
+            // Where each entity's are: a file may name one by its path now, and by one that it had.
+            let mut held_at: HashMap<Vec<String>, usize> = HashMap::new();
             for (inner, olds) in &entry.former_inside {
                 let now = paths.inside(&under(&entry.id, inner));
                 let inner: Vec<String> = now.split('/').skip(1).map(str::to_owned).collect();
-                match former.iter_mut().find(|(held, _)| *held == inner) {
-                    Some((_, held)) => held.extend(olds.iter().cloned()),
-                    None => former.push((inner, olds.clone())),
+                match held_at.get(&inner) {
+                    Some(&at) => former[at].1.extend(olds.iter().cloned()),
+                    None => {
+                        held_at.insert(inner.clone(), former.len());
+                        former.push((inner, olds.clone()));
+                    }
                 }
             }
             record.placement = Some(Arc::new(Placement {

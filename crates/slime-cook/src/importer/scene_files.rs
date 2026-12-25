@@ -157,8 +157,8 @@ fn check_tables(files: &[SceneFile<'_>], cooking: &mut Cooking<'_>) -> Result<()
 }
 
 /// Checks the parts of the levels among `files` (`docs/adr/0362-levels-of-several-files.md`): each a
-/// scene file that says nothing but entities, of one level, which nothing places; and an ID of one
-/// entity in all the files of a level.
+/// scene file that says nothing but entities, of one level, which nothing places; and an ID, or a
+/// former identity, of one entity in all the files of a level.
 fn check_parts(files: &[SceneFile<'_>], cooking: &Cooking<'_>) -> Result<(), CookError> {
     let ours: HashMap<AssetId, &SceneFile<'_>> =
         files.iter().map(|file| (file.source.id, file)).collect();
@@ -215,6 +215,7 @@ fn check_parts(files: &[SceneFile<'_>], cooking: &Cooking<'_>) -> Result<(), Coo
                 }
             }
         }
+        check_former(level, &held, &ours, cooking)?;
     }
     for file in files {
         for entity in &file.outline.entities {
@@ -228,6 +229,43 @@ fn check_parts(files: &[SceneFile<'_>], cooking: &Cooking<'_>) -> Result<(), Coo
                         path(level)
                     ),
                 ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Checks that no identity that an entity of `level` had is another's, in all its files: `held` says
+/// which holds each entity. Each file is checked by itself as it is read.
+fn check_former(
+    level: &SceneFile<'_>,
+    held: &HashMap<String, &SceneFile<'_>>,
+    ours: &HashMap<AssetId, &SceneFile<'_>>,
+    cooking: &Cooking<'_>,
+) -> Result<(), CookError> {
+    if level.outline.parts.is_empty() {
+        return Ok(());
+    }
+    let parts = level.outline.parts.iter();
+    let files = std::iter::once(level).chain(parts.map(|part| ours[&part.scene]));
+    let mut had: HashMap<&str, (&str, &SceneFile<'_>)> = HashMap::new();
+    for file in files {
+        for entity in &file.outline.entities {
+            for former in &entity.former {
+                let lives = held.get(former).map(|&other| (former.as_str(), other));
+                let other = had.insert(former, (&entity.id, file));
+                if let Some((other, its)) = lives.or(other) {
+                    return Err(refused_at(
+                        file.source,
+                        entity.line,
+                        &format!(
+                            "`{}` had the identity `{former}`, which `{other}` of {} has or had: \
+                             what named the one would name the other",
+                            entity.id,
+                            cooking.relative(&its.source.path)
+                        ),
+                    ));
+                }
             }
         }
     }

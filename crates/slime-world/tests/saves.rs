@@ -1583,3 +1583,43 @@ fn the_identity_that_a_file_gives_a_created_entity_outlives_a_load_before_the_fi
         "as the run holds it"
     );
 }
+
+#[test]
+fn an_adopted_placement_keeps_the_entity_that_its_level_took_out_of_it() {
+    let lamp = "layout = 2\n\n[entities.post]\n\n[entities.light]\nparent = \"post\"\n";
+    let town = |torch: &str, aims: &str| {
+        format!(
+            "layout = 2\n\n[assets]\nlamp = {{ id = \"{LANTERN}\" }}\n\n[entities.torch]\n\
+             prefab = \"lamp\"\n\n{torch}[entities.door.components]\n\"test::Aim\" = {{ at = \"{aims}\" }}\n"
+        )
+    };
+    let mut scenes = levels();
+    scenes.insert_file(LANTERN, "lamp", lamp);
+    scenes.insert_file(TOWN, "town", town("", "torch/light"));
+    let mut run = in_town(&mut scenes);
+    let torch = entity(&run, "level/torch");
+    run.adopt(torch, "companion").expect("adopted");
+    let mut save = run.save(&Default::default()).expect("saved");
+    let taken_out = "[entities.torch.removed]\nentities = [\"light\"]\n\n\
+                     [entities.bulb]\nformer = [\"torch/light\"]\n\n[entities.wick]\nparent = \"bulb\"\n\n";
+    scenes.insert_file(TOWN, "town", town(taken_out, "bulb"));
+    // Loaded, saved and loaded again.
+    for _ in 0..2 {
+        let mut loaded = in_town(&mut scenes);
+        let report = loaded
+            .load(&save, &mut scenes, &mut |_, _| {})
+            .expect("loaded");
+        assert!(report.set_aside.is_empty(), "{report:?}");
+        let light = entity(&loaded, "companion/light");
+        assert_eq!(
+            loaded.parent(light),
+            Some(entity(&loaded, "companion/post"))
+        );
+        let door = entity(&loaded, "level/door");
+        assert_eq!(loaded.get::<Aim>(door).expect("held").at, light);
+        assert!(loaded.find(&"level/bulb".parse().unwrap()).is_none());
+        // What the level put under it stays of the level, and there.
+        assert_eq!(loaded.parent(entity(&loaded, "level/wick")), Some(light));
+        save = loaded.save(&Default::default()).expect("saved");
+    }
+}

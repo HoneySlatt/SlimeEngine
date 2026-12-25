@@ -873,17 +873,24 @@ fn a_scene_whose_placements_copy_more_than_the_limit_is_refused_before_any_is_ma
 
 #[test]
 fn a_placement_whose_id_each_copy_repeats_counts_it_in_the_limit() {
-    // A prefab of 1 000 entities placed once under an ID of 4 MiB, which each entity's path, and
-    // the key that names it while the scene resolves, repeat: 8 GB of copies, from a file of 4 MiB.
-    let yard = format!(
-        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.{}]\nprefab = \"lamp\"\n",
-        "a".repeat(4 << 20)
-    );
-    let mut scenes = library(&[(YARD, "yard", &yard), (LAMP, "lamp", &chain_prefab(1_000))]);
-    match scenes.resolve(world().registry(), YARD) {
+    // A prefab of 1 000 entities placed 500 times under IDs as long as they may be, which each
+    // entity's path, and the key that names it while the scene resolves, repeat: 280 MB of copies
+    // of the IDs alone, from a file of 150 kB. Under short IDs, the scene is within the limit.
+    let lamp: String = (0..1_000)
+        .map(|index| format!("[entities.e{index}]\n"))
+        .collect();
+    let resolved = |length: usize| {
+        let mut yard = format!("layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n");
+        for index in 0..500 {
+            yard += &format!("\n[entities.{index:0length$}]\nprefab = \"lamp\"\n");
+        }
+        library(&[(YARD, "yard", &yard), (LAMP, "lamp", &lamp)]).resolve(world().registry(), YARD)
+    };
+    match resolved(255) {
         Err(SceneError::TooLarge { scene }) => assert_eq!(scene, "yard"),
-        other => panic!("{other:?}"),
+        other => panic!("{:?}", other.map(|scene| scene.id())),
     }
+    resolved(3).expect("within the limit");
 }
 
 #[test]
