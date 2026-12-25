@@ -959,8 +959,29 @@ impl World {
             let Some(entity) = self.find(&former.id) else {
                 continue;
             };
+            // The entities that the save creates under the key, as its scene names them now: a prefab
+            // may have given one another identity since, which it takes back once adopted.
+            let renamed: Vec<(PersistentId, &PersistentId)> = created
+                .iter()
+                .filter_map(|&id| {
+                    let inner = id.parts().strip_prefix(root.parts())?;
+                    let had = saved.parts().iter().chain(inner).map(String::as_str);
+                    let now = self.identity_now(PersistentId::new(had));
+                    let inner = now.parts().strip_prefix(former.id.parts())?;
+                    let adopted = root.parts().iter().chain(inner).map(String::as_str);
+                    let adopted = PersistentId::new(adopted);
+                    (adopted != *id).then_some((adopted, id))
+                })
+                .collect();
             if self.scene_of(&former.id) != Some(former.scene) || self.adopt(entity, key).is_err() {
                 continue;
+            }
+            for (adopted, id) in renamed {
+                if self.find(id).is_none()
+                    && let Some(entity) = self.identities.remove(&adopted)
+                {
+                    self.identify(entity, id.clone());
+                }
             }
             // What it destroys, what is under it taken out first, which the save places.
             let mut next = vec![entity];

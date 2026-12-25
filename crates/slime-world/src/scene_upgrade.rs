@@ -7,8 +7,8 @@ use slime_serialize::{ReadError, upgrade_text};
 use crate::document::{ADDED, CHANGED, REMOVED};
 use crate::library::SceneError;
 use crate::scene_file::{
-    COMPONENTS, COMPONENTS_REMOVED, ENTITIES, ENTITIES_REMOVED, LAYOUT, LAYOUT_VERSION, PARTS,
-    PREFAB, ROOT, ROOT_NAME, VERSIONS,
+    COMPONENTS, COMPONENTS_REMOVED, ENTITIES, ENTITIES_REMOVED, FORMER, LAYOUT, LAYOUT_VERSION,
+    PARTS, PREFAB, ROOT, ROOT_NAME, VERSIONS,
 };
 
 /// The key of the types' versions at the top of a document, where layout 1 says them.
@@ -115,7 +115,19 @@ pub(crate) fn upgraded(fields: Fields) -> Result<Fields, Problem> {
             LAYOUT => {}
             TOP_VERSIONS => versions = Some(value),
             CHANGED | ADDED | REMOVED => sections.push((key, value)),
+            PARTS => return Err(later(PARTS)),
             _ => root.push((key, value)),
+        }
+    }
+    for (key, value) in &root {
+        match (key.as_str(), value) {
+            (ROOT, record) => of_layout_1(record)?,
+            (ENTITIES, Value::Struct(entities)) => {
+                for (_, record) in entities {
+                    of_layout_1(record)?;
+                }
+            }
+            _ => {}
         }
     }
     if let Some((_, Value::Struct(entities))) = root.iter_mut().find(|(key, _)| key == ENTITIES) {
@@ -161,6 +173,30 @@ pub(crate) fn upgraded(fields: Fields) -> Result<Fields, Problem> {
         }
     }
     Ok(root)
+}
+
+/// Refuses `record`, the root's or an entity's, if it holds what layout 1 does not have: read as
+/// layout 1 says, it would be lost without a word.
+fn of_layout_1(record: &Value) -> Result<(), Problem> {
+    let Value::Struct(record) = record else {
+        return Ok(());
+    };
+    let later_keys = [VERSIONS, FORMER, CHANGED, ADDED, REMOVED];
+    match record
+        .iter()
+        .find(|(key, _)| later_keys.contains(&key.as_str()))
+    {
+        Some((key, _)) => Err(later(key)),
+        None => Ok(()),
+    }
+}
+
+/// The error of `key`, which a file holds where layout 1 has none.
+fn later(key: &str) -> Problem {
+    Problem::Invalid(format!(
+        "`{key}` is of layout {LAYOUT_VERSION}, and this scene file does not say \
+         `{LAYOUT} = {LAYOUT_VERSION}`"
+    ))
 }
 
 /// The number of the layout now, as a document holds it.

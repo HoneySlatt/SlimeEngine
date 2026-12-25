@@ -14,8 +14,9 @@ use slime_serialize::{Document, Mode, ReadError, References};
 use crate::components::Name;
 use crate::document::{ADDED, CHANGED, REMOVED, SetAside};
 use crate::library::{
-    AssetName, EntryFacts, FINGERPRINT_START, NO_RECORD, Overrides, PartFile, Placement, Record,
-    Resolved, ResolvedScene, SceneError, SceneFile, SceneLibrary, entity_count, fingerprint, size,
+    AssetName, EntryFacts, FINGERPRINT_START, MAX_NESTING, NO_RECORD, Overrides, PartFile,
+    Placement, Record, Resolved, ResolvedScene, SceneError, SceneFile, SceneLibrary, entity_count,
+    fingerprint, size,
 };
 use crate::scene_upgrade;
 use crate::transform::Transform;
@@ -105,51 +106,70 @@ impl Files<'_> {
 /// The indices of a scene's records, by their paths from its root, `.` for the root, and the paths
 /// that named them before (`docs/adr/0362-levels-of-several-files.md`).
 #[derive(Default)]
-struct Paths {
+struct Paths<'a> {
     index: HashMap<String, u32>,
     /// The former paths that the scene's own files say, each with the path that it stands for.
     former: HashMap<String, String>,
-    /// Those that its prefabs say of their entities.
-    former_inside: HashMap<String, String>,
+    /// The prefab of each placement of the scene, by its ID, which says those of its entities.
+    placed: HashMap<&'a str, &'a ResolvedScene>,
 }
 
-impl Paths {
-    /// The record that `path` names in a reference or a parent, and its path now. A path that the
-    /// scene's files say is a former one is never the one of an entity that lives.
-    fn get(&self, path: &str) -> Option<(u32, String)> {
+impl Paths<'_> {
+    /// The record that `path` names in a reference or a parent, if the scene has it, and its path
+    /// now, or the last that the scene's files lead to. A path that the scene's files say is a former
+    /// one is never the one of an entity that lives.
+    fn get(&self, path: &str) -> (Option<u32>, String) {
         let mut path = path.to_owned();
-        // Each step follows another entry, unless they lead in a circle.
-        for _ in 0..=self.former.len() + self.former_inside.len() {
+        for _ in 0..MAX_FOLLOWED {
             if let Some(next) = followed(&self.former, &path) {
                 path = next;
             } else if let Some(&index) = self.index.get(&path) {
-                return Some((index, path));
+                return (Some(index), path);
+            } else if let Some(next) = self.followed_inside(&path) {
+                path = next;
             } else {
-                path = followed(&self.former_inside, &path)?;
+                break;
             }
         }
-        None
+        (None, path)
     }
 
     /// The path now of `path`, which an override of a placement names: one that the placement's
     /// prefab gives another entity of its own since, or `path` itself.
     fn inside(&self, path: &str) -> String {
         let mut now = path.to_owned();
-        for _ in 0..=self.former_inside.len() {
+        for _ in 0..MAX_FOLLOWED {
             if self.index.contains_key(&now) {
                 return now;
             }
-            match followed(&self.former_inside, &now) {
+            match self.followed_inside(&now) {
                 Some(next) => now = next,
                 None => break,
             }
         }
         path.to_owned()
     }
+
+    /// The path that stands for `path`, into a placement, as its prefab says.
+    fn followed_inside(&self, path: &str) -> Option<String> {
+        let (id, inner) = path.split_once('/')?;
+        Some(under(id, &self.placed.get(id)?.followed(inner)?))
+    }
+
+    /// The ID of the placement that `path` leads into, past its root, if it leads into one.
+    fn placement<'p>(&self, path: &'p str) -> Option<&'p str> {
+        let (id, _) = path.split_once('/')?;
+        self.placed.contains_key(id).then_some(id)
+    }
 }
 
+/// The most steps from an identity that an entity had to the one that it has now: an entity is under
+/// at most [`MAX_NESTING`] placements, each of which may lead elsewhere once in its scene's files and
+/// once in its prefab's; more would lead in a circle.
+const MAX_FOLLOWED: usize = 4 * MAX_NESTING;
+
 /// The path that `former` gives in place of `path`: that of the longest path in it that `path` is
-/// or is under, followed by the rest.
+/// or is under, followed by the rest. A former path has at most [`MAX_NESTING`] + 1 parts.
 pub(crate) fn followed(former: &HashMap<String, String>, path: &str) -> Option<String> {
     if former.is_empty() {
         return None;
@@ -157,7 +177,12 @@ pub(crate) fn followed(former: &HashMap<String, String>, path: &str) -> Option<S
     if let Some(now) = former.get(path) {
         return Some(now.clone());
     }
-    path.rmatch_indices('/').find_map(|(at, _)| {
+    let ends: Vec<usize> = path
+        .match_indices('/')
+        .map(|(at, _)| at)
+        .take(MAX_NESTING + 1)
+        .collect();
+    ends.into_iter().rev().find_map(|at| {
         let now = former.get(&path[..at])?;
         Some(format!("{now}{}", &path[at..]))
     })
@@ -166,11 +191,9 @@ pub(crate) fn followed(former: &HashMap<String, String>, path: &str) -> Option<S
 /// Names entities by their paths from the scene's root, and assets by the short names of the file's
 /// table, as a scene file names them; reading only, as nothing writes a scene file through it.
 struct SceneNames<'a> {
-    paths: &'a Paths,
+    paths: &'a Paths<'a>,
     /// Those of the file that is read.
     assets: &'a HashMap<String, AssetId>,
-    /// The IDs of the scene's placements.
-    placements: &'a HashSet<&'a str>,
     /// The paths read since they were last taken that lead into a placement whose prefab has no
     /// entity there: references to no entity.
     gone: RefCell<Vec<String>>,
@@ -195,15 +218,13 @@ impl References for SceneNames<'_> {
         if name.is_empty() {
             return Some(NO_RECORD);
         }
-        if let Some((index, _)) = self.paths.get(name) {
-            return Some(u64::from(index));
-        }
-        let (first, _) = name.split_once('/')?;
-        if self.placements.contains(first) {
-            self.gone.borrow_mut().push(name.to_owned());
+        let (index, now) = self.paths.get(name);
+        if index.is_none() {
+            self.paths.placement(&now)?;
+            self.gone.borrow_mut().push(now);
             return Some(NO_RECORD);
         }
-        None
+        index.map(u64::from)
     }
 
     fn asset(&self, name: &str) -> Option<u128> {
@@ -305,28 +326,27 @@ pub(crate) fn resolve(
         overrides: (0..entries.len()).map(|_| Overrides::default()).collect(),
         set_aside: vec![Vec::new(); entries.len()],
     };
+    scene.paths.placed = entries
+        .iter()
+        .zip(&prefabs)
+        .filter_map(|(entry, prefab)| Some((entry.id.as_str(), prefab.as_ref()?)))
+        .collect();
     scene.place(name)?;
     scene.former_paths(&files)?;
     scene.parents(&files)?;
-    let paths = std::mem::take(&mut scene.paths);
-    let placements: HashSet<&str> = entries
-        .iter()
-        .zip(&prefabs)
-        .filter(|(_, prefab)| prefab.is_some())
-        .map(|(entry, _)| entry.id.as_str())
-        .collect();
+    let mut paths = std::mem::take(&mut scene.paths);
     let names: Vec<SceneNames<'_>> = assets
         .iter()
         .map(|assets| SceneNames {
             paths: &paths,
             assets,
-            placements: &placements,
             gone: RefCell::new(Vec::new()),
         })
         .collect();
     scene.components(&mut files, &names)?;
     scene.overrides(&mut files, &names)?;
-    scene.no_former_lives(&files, &paths)?;
+    drop(names);
+    scene.no_former_lives(&mut paths);
     for prefab in prefabs.iter().flatten() {
         hash = fingerprint(hash, &prefab.0.fingerprint.to_le_bytes());
     }
@@ -432,6 +452,7 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
     let mut registry = Registry::new();
     registry.register::<String>();
     registry.register::<u64>();
+    registry.register::<Vec<String>>();
     // Lenient, so that the versions of the game's types, which the cooker does not know, are left
     // alone: the layout refuses a key that a scene file does not have whatever the mode.
     let mut document = Document::parse(&registry, text, Mode::Lenient).map_err(file)?;
@@ -786,6 +807,15 @@ fn text(document: &mut Document<'_>, place: &[&str]) -> Result<Option<String>, R
     })
 }
 
+/// Whether an entity can have had the path `former`: IDs of the entities of scene files, or of glTF
+/// nodes within a placement, whose nesting bounds how many.
+fn valid_former(former: &str) -> bool {
+    let mut parts = former.split('/').take(MAX_NESTING + 2);
+    parts.next().is_some_and(|first| valid_id(first).is_ok())
+        && parts.all(|part| !matches!(part, "" | "." | ".."))
+        && former.split('/').nth(MAX_NESTING + 1).is_none()
+}
+
 /// Accepts an ID that an entity of a scene file may have, refuses it with the reason otherwise.
 pub(crate) fn valid_id(id: &str) -> Result<(), String> {
     if id.is_empty() {
@@ -865,7 +895,7 @@ struct Resolution<'a> {
     prefabs: &'a [Option<ResolvedScene>],
     records: Vec<Record>,
     /// The records' paths, until their values are read.
-    paths: Paths,
+    paths: Paths<'a>,
     /// The index of each entry's record, the root's of its placement for a placement.
     at: Vec<u32>,
     /// Each entry's overrides, as the file writes them, for a placement.
@@ -939,12 +969,12 @@ impl Resolution<'_> {
         Ok(())
     }
 
-    /// Reads the former identities that the scene's files and its prefabs say.
+    /// Reads the former identities that the scene's files say.
     ///
     /// # Errors
     ///
-    /// A former identity that is no path of IDs, or that two entities had. One of an entity that its
-    /// prefab does not have is set aside.
+    /// A former identity that no entity can have had, that two entities had, or that an entity of the
+    /// files has. One of an entity that its prefab does not have is set aside.
     fn former_paths(&mut self, files: &Files<'_>) -> Result<(), SceneError> {
         let entries = self.entries;
         for (index, entry) in entries.iter().enumerate() {
@@ -954,7 +984,7 @@ impl Resolution<'_> {
                 .iter()
                 .map(|(path, olds)| (path.as_str(), olds));
             for (inner, olds) in std::iter::once(own).chain(inside) {
-                let now = under(&entry.id, inner);
+                let now = self.paths.inside(&under(&entry.id, inner));
                 if !self.paths.index.contains_key(&now) {
                     let reason = "the prefab has no entity of this ID: its former identity names \
                                   nothing";
@@ -962,57 +992,51 @@ impl Resolution<'_> {
                     continue;
                 }
                 for old in olds {
-                    let place = [ENTITIES, entry.id.as_str(), FORMER];
-                    if old.split('/').any(|part| valid_id(part).is_err()) {
-                        return Err(files.invalid(
-                            entry.file,
-                            &place,
-                            format!("`{old}` is not a path of IDs"),
-                        ));
+                    let refused = |reason: String| {
+                        files.invalid(entry.file, &[ENTITIES, entry.id.as_str(), FORMER], reason)
+                    };
+                    if !valid_former(old) {
+                        return Err(refused(format!("`{old}` is not a path of IDs")));
+                    }
+                    if self.entry_of.contains_key(old.as_str()) {
+                        return Err(refused(format!(
+                            "`{old}` is the former identity of `{now}`, and an entity of the scene \
+                             has it: what named the one would name the other"
+                        )));
                     }
                     if let Some(other) = self.paths.former.insert(old.clone(), now.clone()) {
-                        return Err(files.invalid(
-                            entry.file,
-                            &place,
-                            format!("`{old}` is the former identity of `{other}` already"),
-                        ));
+                        return Err(refused(format!(
+                            "`{old}` is the former identity of `{other}` already"
+                        )));
                     }
-                }
-            }
-            if let Some(prefab) = &self.prefabs[index] {
-                for (old, now) in &prefab.0.former {
-                    self.paths
-                        .former_inside
-                        .insert(under(&entry.id, old), under(&entry.id, now));
                 }
             }
         }
         Ok(())
     }
 
-    /// Refuses a former identity that an entity of the scene has: what a save or a link says of the
-    /// one before would go to it.
-    fn no_former_lives(&self, files: &Files<'_>, paths: &Paths) -> Result<(), SceneError> {
+    /// Leaves out of `paths` each former identity that an entity of a placement has, set aside: its
+    /// prefab gave it since, and what a save says of it is of that entity.
+    fn no_former_lives(&mut self, paths: &mut Paths<'_>) {
         if paths.former.is_empty() {
-            return Ok(());
+            return;
         }
-        for record in &self.records {
-            let path = record.path.join("/");
-            let Some(now) = paths.former.get(&path) else {
-                continue;
-            };
-            let (first, _) = now.split_once('/').unwrap_or((now, ""));
-            let entry = &self.entries[self.entry_of[first]];
-            return Err(files.invalid(
-                entry.file,
-                &[ENTITIES, first, FORMER],
-                format!(
-                    "`{path}` is the former identity of `{now}`, and an entity of the scene has it: \
-                     what named the one would name the other"
-                ),
-            ));
+        let living: Vec<String> = self
+            .records
+            .iter()
+            .map(|record| record.path.join("/"))
+            .filter(|path| paths.former.contains_key(path))
+            .collect();
+        for path in living {
+            let now = paths.former.remove(&path);
+            if let (Some(now), Some(placement)) = (now, paths.placement(&path)) {
+                let reason = format!(
+                    "`{now}` had this identity, which the prefab gives an entity of its own since: \
+                     a save that names it names that one"
+                );
+                self.aside(self.entry_of[placement], &path, None, reason);
+            }
         }
-        Ok(())
     }
 
     /// Gives each entry's record its parent, the root's if it names none. One whose parent is in a
@@ -1031,8 +1055,8 @@ impl Resolution<'_> {
         for (index, entry) in entries.iter().enumerate() {
             let parent = match &entry.parent {
                 None => 0,
-                Some(parent) => match (self.paths.get(parent), self.placement_of(parent)) {
-                    (Some((found, now)), _) => {
+                Some(parent) => match self.paths.get(parent) {
+                    (Some(found), now) => {
                         let (first, _) = now.split_once('/').unwrap_or((&now, ""));
                         if let Some(&holder) = self.entry_of.get(first)
                             && entries[holder].file != entry.file
@@ -1047,19 +1071,19 @@ impl Resolution<'_> {
                         }
                         found
                     }
-                    (None, Some(placement)) => {
+                    (None, now) => {
+                        let Some(placement) = self.placement_of(&now) else {
+                            return Err(refused(
+                                entry,
+                                format!("no entity `{parent}` in this scene"),
+                            ));
+                        };
                         let reason = format!(
                             "its parent `{parent}` is not in the prefab: the scene's root is its \
                              parent"
                         );
                         self.aside(placement, &entry.id, None, reason);
                         0
-                    }
-                    (None, None) => {
-                        return Err(refused(
-                            entry,
-                            format!("no entity `{parent}` in this scene"),
-                        ));
                     }
                 },
             };
@@ -1458,12 +1482,8 @@ impl Resolution<'_> {
         fingerprint: u64,
         assets: Vec<AssetName>,
         parts: Vec<PartFile>,
-        paths: Paths,
+        paths: Paths<'_>,
     ) -> ResolvedScene {
-        // The scene's own first: a prefab's leads to an entity that the scene may have moved since.
-        let mut former: Vec<(String, String)> = paths.former_inside.into_iter().collect();
-        former.extend(paths.former);
-        former.sort();
         let mut set_aside = Vec::new();
         let depth = 1 + self
             .prefabs
@@ -1485,9 +1505,14 @@ impl Resolution<'_> {
             let Some(record) = self.records.get_mut(self.at[index] as usize) else {
                 continue;
             };
+            let former = &mut self.overrides[index].former;
             for (inner, olds) in &entry.former_inside {
-                let inner = inner.split('/').map(str::to_owned).collect();
-                self.overrides[index].former.push((inner, olds.clone()));
+                let now = paths.inside(&under(&entry.id, inner));
+                let inner: Vec<String> = now.split('/').skip(1).map(str::to_owned).collect();
+                match former.iter_mut().find(|(held, _)| *held == inner) {
+                    Some((_, held)) => held.extend(olds.iter().cloned()),
+                    None => former.push((inner, olds.clone())),
+                }
             }
             record.placement = Some(Arc::new(Placement {
                 prefab: prefab.clone(),
@@ -1495,6 +1520,14 @@ impl Resolution<'_> {
                 set_aside: std::mem::take(&mut self.set_aside[index]),
             }));
         }
+        let following = self
+            .entries
+            .iter()
+            .zip(self.prefabs)
+            .filter_map(|(entry, prefab)| Some((entry, prefab.as_ref()?)))
+            .filter(|(_, prefab)| !prefab.0.former.is_empty() || !prefab.0.following.is_empty())
+            .map(|(entry, prefab)| (entry.id.clone(), prefab.clone()))
+            .collect();
         let entries = self
             .entries
             .iter()
@@ -1518,7 +1551,8 @@ impl Resolution<'_> {
             assets,
             parts,
             entries,
-            former: former.into_iter().collect(),
+            former: paths.former,
+            following,
         }))
     }
 }

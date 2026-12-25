@@ -53,9 +53,11 @@ intensity = 10.0
 - `changed`, `added` and `removed` name the placement's entities by their paths from it, `.` itself.
 - The versions of the types past version 1 are in the record, `versions`, and in `[root]` for the
   root's components.
-- The writer keeps a block in its place, unless the order of siblings asks another: one edit changes
-  the lines of one entity. Names that it gives to assets, and IDs, hold part of the asset's ID or six
-  random letters, so that two branches seldom give one name twice.
+- The writer keeps a block in its place, unless the order of siblings asks another, and moves as few
+  as that order allows: one edit changes the lines of one entity. An entity under a placement comes
+  after it, as a reader puts a prefab's children before the file's.
+- Names that the writer gives to assets, and IDs, hold part of the asset's ID or six random letters, so
+  that two branches seldom give one name twice.
 
 **Former identities are in the entity's block.** `former` lists the paths that it had from the
 level's root. For a placement whose inner entities had some, it is a table by their paths from it:
@@ -63,8 +65,13 @@ level's root. For a placement whose inner entities had some, it is a table by th
 
 - References and parents of the files, overrides, saves, what a world keeps of a scene unloaded, and
   adopted entities follow them, through as many changes as there were, prefabs' included.
-- An entity that has a path now, and another that says it had it, are refused, both named. When a
-  world makes one, `World::write_scene` drops the former identity and reports it.
+- Two entities of the level's files, one that has a path and one that says it had it, are refused,
+  both named. When a world makes such a pair, `World::write_scene` drops the former identity and
+  reports it.
+- A prefab that gains an entity never closes a level: if a level's entity says that it had that path,
+  this is set aside and reported, and the prefab's entity keeps the path.
+- Prefabs' former identities are followed where they are, not copied for each placement, so that a
+  small file cannot fill the memory.
 - They stay as long as the entity: a shipped version's saves load in every later one
   ([ADR-0100](0100-updates-of-shipped-games.md)).
 
@@ -75,9 +82,11 @@ Without one, a path starts at the level's or the prefab's root, as today. M6c.6b
 another parent or order from a level, and say why. A later key can allow it without changing files.
 
 **A file says its layout**, `layout = 2`. A later one is refused as later. Layout 1 is still read, by
-games and by the cooker; an error in it names no line. Nothing converts a file unasked: `slime-cook
-upgrade` converts a folder, comments kept, what is written compared with what was read, and a copy of
-each old file left beside it. The editor refuses a level of layout 1 and names the command, until it
+games and by the cooker; an error in it names no line. A file that does not say its layout and holds a
+key of layout 2 is refused, as a merge that lost the line makes one.
+
+Nothing converts a file unasked: `slime-cook upgrade` converts a folder, comments kept, what is written
+compared with what was read, and a copy of each old file left beside it. The editor refuses a level of layout 1 and names the command, until it
 proposes the conversion itself.
 
 **The layout may still change** until M6c.6a's last part ends: its editor tries it first.

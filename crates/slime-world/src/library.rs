@@ -58,8 +58,10 @@ pub(crate) const NO_RECORD: u64 = u64::MAX;
 ///   of siblings. An entity's record may hold:
 ///   - `parent`: another entity's ID, a path into a placement, `porch/post`, or `.`, the root,
 ///     which a record without a parent has;
-///   - `former`: the identities it had before, `["door"]`, which saves and links may still name;
-///     for a placement, a table where its entities have some too, by their paths from it;
+///   - `former`: the identities it had before, `["door"]`, which saves and links may still name,
+///     and which no other entity of the files has or had; for a placement, a table where its
+///     entities have some too, by their paths from it. One that a prefab gives an entity of its own
+///     since is set aside ([`ResolvedScene::set_aside`]);
 ///   - `versions`: the versions of the types past version 1 that its values are of. The root's
 ///     record says its own;
 ///   - `components`, by their types' names, if the file makes it;
@@ -87,7 +89,8 @@ pub(crate) const NO_RECORD: u64 = u64::MAX;
 /// A file without `layout` is of layout 1, which is still read: the overrides of its placements are
 /// at its top, by their paths from the root, `[changed."porch/light".Light]`, and the versions of
 /// its types under `$versions`. [`upgrade_scene`](crate::upgrade_scene) converts it. An error of a
-/// value names no line of such a file.
+/// value names no line of such a file. One that holds a key of layout 2 is refused: it lost its
+/// `layout`.
 ///
 /// ```
 /// use slime_assets::AssetId;
@@ -488,9 +491,12 @@ pub(crate) struct Resolved {
     /// What the files say of some of the entities that they make, or place, by their IDs: of those
     /// that a part holds, or that had another identity.
     pub(crate) entries: HashMap<String, EntryFacts>,
-    /// The paths from its root that named entities before, each with the one that stands for it,
-    /// its placements' included.
+    /// The paths from its root that its files say named entities before, each with the one that
+    /// stands for it.
     pub(crate) former: HashMap<String, String>,
+    /// The prefab of each of its placements whose files, or its own prefabs', say such paths, by the
+    /// placement's ID: followed there rather than copied for each placement.
+    pub(crate) following: HashMap<String, ResolvedScene>,
 }
 
 /// A part of a level: a scene file that holds some of its entities.
@@ -670,7 +676,12 @@ impl ResolvedScene {
     /// The path that stands now for `path`, which named an entity of the scene before, as its files
     /// and those of its prefabs say; `None` if nothing says it.
     pub(crate) fn followed(&self, path: &str) -> Option<String> {
-        followed(&self.0.former, path)
+        // The scene's own first: a prefab's leads to an entity that the scene may have moved since.
+        followed(&self.0.former, path).or_else(|| {
+            let (id, inner) = path.split_once('/')?;
+            let now = self.0.following.get(id)?.followed(inner)?;
+            Some(format!("{id}/{now}"))
+        })
     }
 
     /// The scene files that hold the scene's entities beside its own, a level's parts, in the order
@@ -805,6 +816,7 @@ impl ResolvedScene {
             parts: Vec::new(),
             entries: HashMap::new(),
             former: HashMap::new(),
+            following: HashMap::new(),
         })))
     }
 

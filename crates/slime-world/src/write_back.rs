@@ -2,8 +2,7 @@
 //! (`docs/adr/0092-a-world-written-back-as-a-scene.md`).
 
 use std::cell::RefCell;
-use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 
 use slime_assets::AssetId;
@@ -15,8 +14,8 @@ use crate::document::{ADDED, CHANGED, DocumentError, REMOVED, SetAside};
 use crate::entity::Entity;
 use crate::identity::PersistentId;
 use crate::library::{
-    AssetName, MAX_ENTITIES, MAX_SCENE_SIZE, NO_RECORD, PartFile, Placement, Record, Resolved,
-    ResolvedScene, entity_count,
+    AssetName, MAX_ENTITIES, MAX_NESTING, MAX_SCENE_SIZE, NO_RECORD, PartFile, Placement, Record,
+    Resolved, ResolvedScene, entity_count,
 };
 use crate::scene_file::{
     ASSETS, COMPONENTS, COMPONENTS_REMOVED, ENTITIES, ENTITIES_REMOVED, FORMER, ID, LAYOUT,
@@ -39,7 +38,8 @@ pub struct Written {
     /// another scene, or one that a key names ([`World::spawn_keyed`]), left out, with its
     /// descendants; an entity created outside a scene that holds [`Unsaved`], or is under
     /// an entity that does, left out; the place, or the order among its siblings, of an entity of a
-    /// placement, which a scene file cannot say; an entity whose place in its prefab is removed; an
+    /// placement, which a scene file cannot say; a placement under an entity of its own, written
+    /// under the root; an entity whose place in its prefab is removed; an
     /// override that no longer fits its prefab and whose value changed since; an entity whose ID a
     /// file cannot hold, written under another; a root without a `Name` or a `Transform`, which
     /// spawning gives it; a former identity that another entity has now; and an entity out of the
@@ -65,6 +65,30 @@ struct Entry {
     id: String,
     /// What it places, if it is a placement's root.
     placement: Option<std::sync::Arc<Placement>>,
+    /// The entity that its record names as its parent, `None` for the root.
+    parent: Option<Entity>,
+}
+
+/// Where the files of a scene hold an entity.
+#[derive(Clone, Copy)]
+struct Held {
+    /// The file, as [`Entry::file`].
+    file: usize,
+    /// The parent that its record names, `None` for the root.
+    parent: Option<Entity>,
+}
+
+/// A place among the records of a file: that of a record of the file read, then 0 for it, or for
+/// one that comes after it, how far the hierarchy's walk had gone.
+type Rank = (usize, usize);
+
+/// Where the files read held an entry, among their records.
+#[derive(Clone, Copy)]
+struct Place {
+    /// Its own place, in the file that holds it now.
+    own: Option<usize>,
+    /// That of the entry of its file that a walk met last before it.
+    met: Option<usize>,
 }
 
 /// The overrides of a placement being written, by the paths of their entities from it, `.` for
@@ -230,9 +254,10 @@ impl World {
     ///   a name of its own, `#3`, is a record under an ID that the world gives it: its `Name`, or its
     ///   prefab's name for a placement, or `entity`, and six random letters or digits,
     ///   `torch-k3f9x2`, unique in the scene, which the world keeps and gives again while it is free.
-    /// - Records keep the order of the file read, but where the order of the children of an entity
-    ///   asks another; a new one comes after its sibling before it, or its parent. A change to an
-    ///   entity so changes the lines of no other.
+    /// - Records keep the order of the file read, but for as few as the order of the children of an
+    ///   entity asks to move, and those put under a placement, which come after it; one that moves, or
+    ///   is new, comes after its sibling before it, or its parent. A change to an entity so changes
+    ///   the lines of no other.
     /// - A level of several files is written in as many ([`Written::parts`]): each entity goes to
     ///   the file that held it, but under another parent of the scene, to that one's; a new entity
     ///   to its parent's, the root's children to the scene's own file. A file cannot say the order
@@ -296,8 +321,9 @@ impl World {
     ///
     /// [`DocumentError::NotARoot`] if `root` is not alive, has no identity, is a placement, or is an
     /// entity of one, which the scene that places it writes; [`DocumentError::Write`] if a value
-    /// cannot be written, the file would be larger or deeper than a reader reads, or the scene
-    /// larger than one is resolved: [`MAX_ENTITIES`], [`MAX_SCENE_SIZE`].
+    /// cannot be written, the file would be larger or deeper than a reader reads, or the scene would
+    /// not be resolved: larger than [`MAX_ENTITIES`] or [`MAX_SCENE_SIZE`], its placements nested
+    /// deeper than [`MAX_NESTING`], or one of them the scene itself or a part of it.
     pub fn write_scene(&mut self, root: Entity) -> Result<Written, DocumentError> {
         let namespace = self.namespace_of(root)?;
         let mut left_out = Vec::new();
@@ -314,18 +340,20 @@ impl World {
                 }
             }
         }
-        let files = self.files_of(root, namespace.as_deref(), &walked);
+        let held = self.held_in(root, namespace.as_deref(), &walked, &mut left_out);
         let entries: Vec<Entry> = walked
             .into_iter()
-            .zip(files)
-            .map(|(entity, file)| Entry {
-                file,
+            .zip(held)
+            .map(|(entity, held)| Entry {
+                file: held.file,
                 entity,
                 id: self.file_id(entity),
                 placement: self.nodes[entity.index() as usize].placement.clone(),
+                parent: held.parent,
             })
             .collect();
         let entries = self.in_file_order(root, namespace.as_deref(), entries);
+        self.can_place(root, namespace.as_deref(), &entries)?;
         let placed = entries.iter().map(|entry| {
             let placement = entry.placement.as_deref();
             (entry.id.as_str(), placement.map(|placed| &placed.prefab))
@@ -575,37 +603,114 @@ impl World {
         own.then_some(&*scene.0)
     }
 
-    /// The file that holds each of `walked`, the entities that the files of the scene `namespace`
-    /// hold, in the order of a walk from `root`, 0 for the scene's own, then its parts': that of its
-    /// parent, whichever held it before; under the root, the part that held it, or the scene's own.
-    fn files_of(&self, root: Entity, namespace: Option<&str>, walked: &[Entity]) -> Vec<usize> {
-        let Some(scene) = self.level_of(root, namespace) else {
-            return vec![0; walked.len()];
+    /// Where the files of the scene `namespace` hold each of `walked`, the entities of its records, in
+    /// the order of a walk from `root`: in the file of its parent, whichever held it before, that of
+    /// the placement for a parent within one; under the root, in the part that held it, or the
+    /// scene's own. A placement that would be under an entity of its own, moved out of it and written
+    /// in its place, is put under the root, and reported.
+    fn held_in(
+        &self,
+        root: Entity,
+        namespace: Option<&str>,
+        walked: &[Entity],
+        left_out: &mut Vec<SetAside>,
+    ) -> Vec<Held> {
+        let level = self.level_of(root, namespace);
+        let records: HashSet<Entity> = walked.iter().copied().collect();
+        // The record that a parent is of: itself, or its placement.
+        let record_of = |parent: Entity| {
+            Some(parent)
+                .filter(|parent| records.contains(parent))
+                .or_else(|| self.placement_root(parent))
+                .filter(|holder| records.contains(holder))
         };
-        let mut files: HashMap<Entity, usize> = HashMap::with_capacity(walked.len());
+        let mut held: HashMap<Entity, Held> = HashMap::with_capacity(walked.len());
         for &entity in walked {
-            // A parent within a placement is in the file of the placement.
-            let mut above = self.parent(entity);
-            while let Some(parent) = above.filter(|parent| !files.contains_key(parent)) {
-                above = self.parent(parent).filter(|_| parent != root);
+            // From the entity up to a record whose file is known, then back down to it.
+            let mut above = Vec::new();
+            let mut on_the_way = HashSet::new();
+            let mut next = Some(entity);
+            let mut file = None;
+            while let Some(at) = next {
+                if let Some(known) = held.get(&at) {
+                    file = Some(known.file);
+                    break;
+                }
+                on_the_way.insert(at);
+                let parent = self.parent(at).filter(|&parent| parent != root);
+                let holder = parent.and_then(record_of);
+                if holder.is_some_and(|holder| on_the_way.contains(&holder)) {
+                    left_out.push(SetAside {
+                        entity: reported(self, at),
+                        component: None,
+                        reason: "it is under an entity that its own placement holds, or that is \
+                                 under it in the file: written under the root"
+                            .to_owned(),
+                    });
+                    above.push((at, None));
+                    break;
+                }
+                above.push((at, parent));
+                next = holder;
             }
-            let file = match above {
-                Some(parent) => files[&parent],
-                None => scene
-                    .entries
-                    .get(&self.file_id(entity))
-                    .and_then(|facts| facts.part)
-                    .map_or(0, |part| part + 1),
-            };
-            files.insert(entity, file);
+            for (at, parent) in above.into_iter().rev() {
+                let file = *file.get_or_insert_with(|| {
+                    let facts = level.and_then(|level| level.entries.get(&self.file_id(at)));
+                    facts
+                        .and_then(|facts| facts.part)
+                        .map_or(0, |part| part + 1)
+                });
+                held.insert(at, Held { file, parent });
+            }
         }
-        walked.iter().map(|entity| files[entity]).collect()
+        walked.iter().map(|entity| held[entity]).collect()
+    }
+
+    /// Refuses a file that no library would resolve: one whose placements nest too deep, that places
+    /// the scene itself, or that places a part of the level.
+    fn can_place(
+        &self,
+        root: Entity,
+        namespace: Option<&str>,
+        entries: &[Entry],
+    ) -> Result<(), DocumentError> {
+        let level = self.level_of(root, namespace);
+        let refused = |entry: &Entry, reason: &str| {
+            Err(DocumentError::Write(ReflectError::new(Problem::Invalid(
+                format!(
+                    "`{}` {reason}: the scene would not be opened again",
+                    entry.id
+                ),
+            ))))
+        };
+        let mut seen = HashSet::new();
+        for entry in entries {
+            let Some(placement) = &entry.placement else {
+                continue;
+            };
+            if placement.prefab.0.depth >= MAX_NESTING {
+                return refused(entry, "nests more scenes than one may");
+            }
+            let Some(level) = level else {
+                continue;
+            };
+            let prefab = placement.prefab.id();
+            if level.parts.iter().any(|part| part.scene == prefab) {
+                return refused(entry, "places a part of the level");
+            }
+            if places(&placement.prefab, level.id, &mut seen) {
+                return refused(entry, "places the scene that holds it");
+            }
+        }
+        Ok(())
     }
 
     /// `entries`, given in the order of a walk from `root`, in the order that their files hold them:
-    /// that of the files that the scene `namespace` was spawned from, but where the order of an
-    /// entity's children asks otherwise, a new entity after the one that a walk meets before it. An
-    /// entity put under another then moves no other entity's lines.
+    /// that of the files that the scene `namespace` was spawned from, but for as few as the order of
+    /// an entity's children asks to move. One that moves, or is new, comes after the one that the
+    /// walk meets before it, where the order of its siblings allows it. What is under a placement
+    /// comes after it, as a reader puts the children of the file after those of the prefab. An entity
+    /// that changes, or moves, so moves the lines of no other.
     fn in_file_order(
         &self,
         root: Entity,
@@ -615,51 +720,73 @@ impl World {
         let Some(scene) = namespace.and_then(|key| Some(&self.scenes.get(key)?.scene.0)) else {
             return entries;
         };
-        let held: HashMap<&str, usize> = scene
+        // The place of each record of the files read, from 1, and the file that it was in.
+        let read: HashMap<&str, (usize, usize)> = scene
             .records
             .iter()
             .filter(|record| record.path.len() == 1)
             .enumerate()
-            .map(|(order, record)| (record.path[0].as_str(), order + 1))
+            .map(|(order, record)| {
+                let id = record.path[0].as_str();
+                let part = scene.entries.get(id).and_then(|facts| facts.part);
+                (id, (order + 1, part.map_or(0, |part| part + 1)))
+            })
             .collect();
-        // Each entry's rank: its place in the files it came from, or, for a new one, that of the
-        // entry before it, then how far it is from it.
-        let mut ranks = Vec::with_capacity(entries.len());
-        let mut before = (0, 0);
-        for entry in &entries {
-            before = match held.get(entry.id.as_str()) {
-                Some(&order) => (order, 0),
-                None => (before.0, before.1 + 1),
-            };
-            ranks.push(before);
-        }
-        // The entry that must come after each: the next child of the same parent, in the same file.
-        let mut next = vec![None; entries.len()];
-        let mut waits = vec![false; entries.len()];
-        let mut last: HashMap<(Entity, usize), usize> = HashMap::new();
+        let own = self.level_of(root, namespace).is_some();
+        let mut last_met: HashMap<usize, usize> = HashMap::new();
+        let places: Vec<Place> = entries
+            .iter()
+            .map(|entry| {
+                let met = last_met.get(&entry.file).copied();
+                let read = read.get(entry.id.as_str());
+                let read = read.filter(|(_, file)| !own || *file == entry.file);
+                let own = read.map(|&(order, _)| order);
+                if let Some(order) = own {
+                    last_met.insert(entry.file, order);
+                }
+                Place { own, met }
+            })
+            .collect();
+        // The siblings that one file holds, by their parent, in the order of the walk, a parent's
+        // before those of its children.
+        let mut families: Vec<Vec<usize>> = Vec::new();
+        let mut family_of: HashMap<(Option<Entity>, usize), usize> = HashMap::new();
+        let index_of: HashMap<Entity, usize> = entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| (entry.entity, index))
+            .collect();
         for (index, entry) in entries.iter().enumerate() {
-            let parent = self.parent(entry.entity).unwrap_or(root);
-            if let Some(earlier) = last.insert((parent, entry.file), index) {
-                next[earlier] = Some(index);
-                waits[index] = true;
+            let family = *family_of
+                .entry((entry.parent, entry.file))
+                .or_insert_with(|| {
+                    families.push(Vec::new());
+                    families.len() - 1
+                });
+            families[family].push(index);
+        }
+        // The families under each record, its own children's and, for a placement, those of its
+        // entities': a record is ranked before what it holds, which a walk may meet first.
+        let mut under: HashMap<Option<usize>, Vec<usize>> = HashMap::new();
+        for (family, members) in families.iter().enumerate() {
+            let above = entries[members[0]].parent.and_then(|parent| {
+                let holder = index_of.get(&parent).copied();
+                holder.or_else(|| index_of.get(&self.placement_root(parent)?).copied())
+            });
+            under.entry(above).or_default().push(family);
+        }
+        let mut ranks: Vec<Option<Rank>> = vec![None; entries.len()];
+        let mut next = vec![None];
+        while let Some(above) = next.pop() {
+            for family in under.remove(&above).unwrap_or_default() {
+                let family = &families[family];
+                next.extend(family.iter().map(|&index| Some(index)));
+                rank_family(&entries, &places, family, above, &mut ranks);
             }
         }
-        let mut ready: BinaryHeap<Reverse<((usize, usize), usize)>> = (0..entries.len())
-            .filter(|&index| !waits[index])
-            .map(|index| Reverse((ranks[index], index)))
-            .collect();
-        let mut order = Vec::with_capacity(entries.len());
-        while let Some(Reverse((_, index))) = ready.pop() {
-            order.push(index);
-            if let Some(after) = next[index] {
-                ready.push(Reverse((ranks[after], after)));
-            }
-        }
-        let mut entries: Vec<Option<Entry>> = entries.into_iter().map(Some).collect();
-        order
-            .into_iter()
-            .filter_map(|index| entries[index].take())
-            .collect()
+        let mut entries: Vec<(Option<Rank>, Entry)> = ranks.into_iter().zip(entries).collect();
+        entries.sort_by_key(|(rank, _)| *rank);
+        entries.into_iter().map(|(_, entry)| entry).collect()
     }
 
     /// The ID of an entity that a scene file written from the world holds a record of: the ID that
@@ -782,7 +909,7 @@ impl World {
                 assets: HashMap::new(),
                 outside: RefCell::new(std::mem::take(&mut outside)),
             };
-            texts.push(self.file_text(root, &written, &mut names)?);
+            texts.push(self.file_text(&written, &mut names)?);
             outside = names.outside.take();
             paths = Some(names.paths);
         }
@@ -833,7 +960,10 @@ impl World {
         let own = level.and_then(|level| Some(&level.entries.get(&entry.id)?.former));
         let own = own.map(|olds| (ROOT_NAME.to_owned(), olds));
         let placement = entry.placement.iter();
-        let inside = placement.flat_map(|placement| &placement.overrides.former);
+        // Those of a placement are paths from the level's root: another file's would mislead.
+        let inside = placement
+            .filter(|_| level.is_some())
+            .flat_map(|placement| &placement.overrides.former);
         let mut former = Vec::new();
         for (path, olds) in own
             .into_iter()
@@ -860,11 +990,10 @@ impl World {
         former
     }
 
-    /// The text of `level`, one of the files of the scene of `root`, whose entities `names` names,
-    /// and is given the names of its assets.
+    /// The text of `level`, one of a scene's files, whose entities `names` names, and is given the names
+    /// of its assets.
     fn file_text(
         &self,
-        root: Entity,
         level: &LevelFile<'_>,
         names: &mut WriteNames,
     ) -> Result<String, DocumentError> {
@@ -949,9 +1078,7 @@ impl World {
             if let Some(placement) = &entry.placement {
                 put(&[PREFAB], text(asset(placement.prefab.id())))?;
             }
-            if let Some(parent) = self.parent(entry.entity)
-                && parent != root
-            {
+            if let Some(parent) = entry.parent {
                 let path = names.name(parent.to_bits()).unwrap_or_default();
                 put(&[PARENT], text(path))?;
             }
@@ -1475,6 +1602,99 @@ fn for_each_asset(value: &Value, visit: &mut impl FnMut(u128)) {
         }
         _ => {}
     }
+}
+
+/// Ranks `family`, the indices in `entries` of the siblings that one file holds, in the order of the
+/// walk, under the record `above`, ranked already: as many as can keep their place of `places`
+/// ([`World::in_file_order`]).
+fn rank_family(
+    entries: &[Entry],
+    places: &[Place],
+    family: &[usize],
+    above: Option<usize>,
+    ranks: &mut [Option<Rank>],
+) {
+    let above_rank = above.and_then(|above| ranks[above]);
+    let floor = above
+        .filter(|&above| entries[above].placement.is_some())
+        .and(above_rank);
+    let own: Vec<Option<usize>> = family
+        .iter()
+        .map(|&index| {
+            let own = places[index].own;
+            own.filter(|&order| floor.is_none_or(|floor| (order, 0) > floor))
+        })
+        .collect();
+    let kept = longest_rising(&own);
+    // From the last to the first: the place of the next that keeps its own.
+    let mut limits = vec![usize::MAX; family.len()];
+    let mut limit = usize::MAX;
+    for at in (0..family.len()).rev() {
+        limits[at] = limit;
+        if kept[at] {
+            limit = own[at].unwrap_or(limit);
+        }
+    }
+    let mut before = floor;
+    for (at, &index) in family.iter().enumerate() {
+        let rank = if kept[at] {
+            (own[at].unwrap_or_default(), 0)
+        } else {
+            // After what the walk meets before it, else its sibling, else what it is under,
+            // else just before the next that keeps its place.
+            let met = places[index].met.map(|met| (met, index + 1));
+            let after = [met, before, above_rank]
+                .into_iter()
+                .flatten()
+                .find(|&after| before.is_none_or(|before| after >= before) && after.0 < limits[at]);
+            let order = match (after, limits[at]) {
+                (Some((order, _)), _) => order,
+                (None, usize::MAX) => 0,
+                (None, limit) => limit - 1,
+            };
+            (order, index + 1)
+        };
+        ranks[index] = Some(rank);
+        before = Some(rank);
+    }
+}
+
+/// Which of `places` rise from one to the next, as many as can: one that has none does not.
+fn longest_rising(places: &[Option<usize>]) -> Vec<bool> {
+    // The end of the lowest rise of each length, and what comes before each place in its rise.
+    let mut ends: Vec<usize> = Vec::new();
+    let mut before: Vec<Option<usize>> = vec![None; places.len()];
+    for (at, place) in places.iter().enumerate() {
+        if place.is_none() {
+            continue;
+        }
+        let length = ends.partition_point(|&end| places[end] < *place);
+        before[at] = length.checked_sub(1).map(|shorter| ends[shorter]);
+        match ends.get_mut(length) {
+            Some(end) => *end = at,
+            None => ends.push(at),
+        }
+    }
+    let mut rising = vec![false; places.len()];
+    let mut next = ends.last().copied();
+    while let Some(at) = next {
+        rising[at] = true;
+        next = before[at];
+    }
+    rising
+}
+
+/// Whether `prefab` is the scene `id`, or places it at any depth; `seen` holds the scenes that do
+/// not.
+fn places(prefab: &ResolvedScene, id: AssetId, seen: &mut HashSet<AssetId>) -> bool {
+    prefab.id() == id
+        || seen.insert(prefab.id())
+            && prefab
+                .0
+                .records
+                .iter()
+                .filter_map(|record| record.placement.as_ref())
+                .any(|placement| places(&placement.prefab, id, seen))
 }
 
 /// The table of assets of `level`, which names the assets `used`, in their order: each the name and

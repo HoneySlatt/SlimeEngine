@@ -328,6 +328,7 @@ fn a_hot_reload_after_a_level_gains_a_marker_moves_only_the_enemy_that_the_run_m
 /// The levels of a run that changes level under one key, `level`, and the hero's prefab.
 const TOWN: AssetId = AssetId::from_u128(20);
 const CAVE: AssetId = AssetId::from_u128(21);
+const LANTERN: AssetId = AssetId::from_u128(0x1a);
 const HERO: AssetId = AssetId::from_u128(22);
 
 /// The town, a floor, a marker where the hero starts and a companion; the cave, a rock; the hero, a
@@ -740,6 +741,115 @@ fn a_level_whose_entities_took_other_identities_takes_back_what_a_save_before_he
             assert_eq!(world.get::<Aim>(door).expect("held").at, companion);
         }
     }
+}
+
+#[test]
+fn what_a_run_kept_of_a_level_left_names_its_entities_by_their_new_identities() {
+    let mut scenes = guided_levels();
+    let mut run = in_town(&mut scenes);
+    let [floor, guide, sword, door] =
+        ["floor", "guide", "sword", "door"].map(|id| entity(&run, &format!("level/{id}")));
+    // One of each: a component changed and one added that refer to the sword, a component removed, an
+    // entity under the sword, and the guide destroyed.
+    run.set_parent(sword, Some(floor)).expect("alive");
+    run.insert(door, Aim { at: sword });
+    run.insert(floor, Aim { at: sword });
+    run.remove::<Name>(sword);
+    run.set_parent(door, Some(sword)).expect("alive");
+    run.despawn(guide);
+    go(&mut run, &mut scenes, CAVE);
+    let save = run.save(&Default::default()).expect("saved");
+    let mut town = GUIDED_TOWN.to_owned();
+    for (old, new) in [
+        ("floor", "ground"),
+        ("guide", "pilot"),
+        ("sword", "blade"),
+        ("door", "gate"),
+    ] {
+        town = town
+            .replace(
+                &format!("[entities.{old}.components]"),
+                &format!("[entities.{new}]\nformer = [\"{old}\"]\n\n[entities.{new}.components]"),
+            )
+            .replace(
+                &format!("[entities.{old}]\nparent"),
+                &format!("[entities.{new}]\nparent"),
+            );
+    }
+    // The sword's record has a header of its own, which holds its parent.
+    let town = town
+        .replace("[entities.blade]\nparent = \"guide\"\n\n", "")
+        .replace(
+            "former = [\"sword\"]\n",
+            "former = [\"sword\"]\nparent = \"guide\"\n",
+        );
+    scenes.insert_file(TOWN, "town", town);
+    let mut world = in_town(&mut scenes);
+    let report = world
+        .load(&save, &mut scenes, &mut |_, _| {})
+        .expect("loaded");
+    assert!(report.set_aside.is_empty(), "{report:?}");
+    go(&mut world, &mut scenes, CAVE);
+    go(&mut world, &mut scenes, TOWN);
+    let [ground, blade, gate] =
+        ["ground", "blade", "gate"].map(|id| entity(&world, &format!("level/{id}")));
+    assert!(world.find(&"level/pilot".parse().unwrap()).is_none());
+    assert_eq!(world.parent(blade), Some(ground));
+    assert_eq!(world.parent(gate), Some(blade));
+    assert_eq!(world.get::<Name>(blade), None);
+    for aims in [gate, ground] {
+        assert_eq!(world.get::<Aim>(aims).expect("held").at, blade);
+    }
+}
+
+#[test]
+fn an_adopted_placement_keeps_its_entities_whose_prefab_renamed_them() {
+    let lamp = "layout = 2\n\n[entities.post]\n\n[entities.light]\nparent = \"post\"\n";
+    let town = format!(
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LANTERN}\" }}\n\n[entities.torch]\nprefab = \"lamp\"\n\n\
+         [entities.door.components]\n\"test::Aim\" = {{ at = \"torch/light\" }}\n"
+    );
+    let mut scenes = levels();
+    scenes.insert_file(LANTERN, "lamp", lamp);
+    scenes.insert_file(TOWN, "town", town);
+    let mut run = in_town(&mut scenes);
+    let torch = entity(&run, "level/torch");
+    run.adopt(torch, "companion").expect("adopted");
+    let save = run.save(&Default::default()).expect("saved");
+    scenes.insert_file(
+        LANTERN,
+        "lamp",
+        lamp.replace("[entities.light]", "[entities.bulb]\nformer = [\"light\"]"),
+    );
+    let mut loaded = in_town(&mut scenes);
+    let report = loaded
+        .load(&save, &mut scenes, &mut |_, _| {})
+        .expect("loaded");
+    assert!(report.set_aside.is_empty(), "{report:?}");
+    let light = entity(&loaded, "companion/light");
+    let door = entity(&loaded, "level/door");
+    assert_eq!(loaded.get::<Aim>(door).expect("held").at, light);
+    assert!(loaded.find(&"companion/bulb".parse().unwrap()).is_none());
+}
+
+#[test]
+fn a_parent_adopted_before_its_level_settles_keeps_what_the_run_put_under_it() {
+    let mut scenes = guided_levels();
+    let mut run = in_town(&mut scenes);
+    let (guide, door) = (entity(&run, "level/guide"), entity(&run, "level/door"));
+    run.set_parent(door, Some(guide)).expect("alive");
+    go(&mut run, &mut scenes, CAVE);
+    let town = GUIDED_TOWN.replace(
+        "[entities.guide.components]",
+        "[entities.pilot]\nformer = [\"guide\"]\n\n[entities.pilot.components]",
+    );
+    scenes.insert_file(TOWN, "town", town);
+    let level = scenes.resolve(run.registry(), TOWN).expect("resolved");
+    run.spawn_scene("level", &level).expect("spawned");
+    let pilot = entity(&run, "level/pilot");
+    run.adopt(pilot, "companion").expect("adopted");
+    run.settle();
+    assert_eq!(run.parent(entity(&run, "level/door")), Some(pilot));
 }
 
 #[test]

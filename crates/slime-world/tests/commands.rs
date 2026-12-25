@@ -527,6 +527,10 @@ fn what_is_copied_is_created_again_under_new_identities_its_overrides_and_refere
         .find(&copy("yard/flag-k3f9"))
         .expect("the flag's copy");
     assert!(copy("yard/flag-k3f9").to_string().starts_with("yard/flag-"));
+    assert!(
+        !copy("yard/flag-k3f9").to_string().contains("k3f9"),
+        "a copy's letters stand in for those of what it copies"
+    );
     assert_eq!(world.parent(flag), world.find(&copy("yard/gate/post")));
     let at = |world: &World, text: &PersistentId| world.find(text).expect("copied");
     assert_eq!(

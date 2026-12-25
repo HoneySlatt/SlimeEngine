@@ -18,6 +18,14 @@ struct Opens {
 }
 impl Component for Opens {}
 
+/// What hangs on a wall, an asset.
+#[derive(Clone, Debug, PartialEq, Reflect)]
+#[reflect(name = "test::Hangs")]
+struct Hangs {
+    picture: AssetId,
+}
+impl Component for Hangs {}
+
 /// A door, whose opening was in degrees at version 1.
 #[derive(Clone, Debug, PartialEq, Reflect)]
 #[reflect(name = "test::Door", version = 2, upgrade = radians)]
@@ -122,6 +130,7 @@ fn world() -> World {
     let mut world = World::new();
     world.register::<Opens>();
     world.register::<Door>();
+    world.register::<Hangs>();
     world
 }
 
@@ -293,6 +302,219 @@ fn an_entity_given_another_parent_keeps_the_place_of_its_lines() {
          [entities.\"post 2\"]\nparent = \"fence\"\n\n[entities.\"post 1\"]\nparent = \"fence\"\n\n\
          [entities.gate]\n"
     );
+    // A new entity goes after its sibling before it, not at the file's end.
+    let made = world
+        .spawn_as(&"zone/rail".parse().expect("an identity"))
+        .expect("free");
+    world.set_parent(made, Some(fence)).expect("alive");
+    assert_eq!(
+        world.write_scene(root).expect("written").text,
+        written.replace(
+            "[entities.gate]\n",
+            "[entities.rail]\nparent = \"fence\"\n\n[entities.gate]\n"
+        )
+    );
+}
+
+#[test]
+fn the_order_of_entities_of_two_files_moves_the_lines_of_neither() {
+    let mut scenes = zone();
+    let (mut world, root) = spawned(&mut scenes);
+    let wall = entity(&world, "zone/wall");
+    world.set_parent(wall, None).expect("alive");
+    world.set_parent(wall, Some(root)).expect("alive");
+    let written = world.write_scene(root).expect("written");
+    assert_eq!(texts(&written), [ZONE_FILE, NORTH_FILE, SOUTH_FILE]);
+}
+
+/// The scene `text` of a level of one file, whose lamp is `lamp`, spawned under `zone`.
+fn one_file(lamp: &str, text: &str) -> (SceneLibrary, World, Entity) {
+    let mut scenes = library(&[(LAMP, "lamp", lamp), (ZONE, "zone", text)]);
+    let (world, root) = spawned(&mut scenes);
+    (scenes, world, root)
+}
+
+/// The identities of the children of `id`, without the zone's.
+fn children(world: &World, id: &str) -> Vec<String> {
+    world
+        .children(entity(world, id))
+        .map(|child| world.persistent_id(child).expect("named").to_string())
+        .map(|id| id.trim_start_matches("zone/").to_owned())
+        .collect()
+}
+
+#[test]
+fn an_entity_moved_among_its_siblings_moves_its_own_lines_alone() {
+    let block = |id: &str, parent: Option<&str>| {
+        let parent = parent.map_or(String::new(), |it| format!("parent = \"{it}\"\n"));
+        format!("\n[entities.{id}]\n{parent}")
+    };
+    let mut text = "layout = 2\n".to_owned();
+    for house in 0..20 {
+        text += &block(&format!("house{house}"), None);
+        for door in 0..3 {
+            text += &block(
+                &format!("door{house}-{door}"),
+                Some(&format!("house{house}")),
+            );
+        }
+    }
+    for (moved, to) in [(19, 0), (19, 10), (0, 19), (3, 12)] {
+        let (_, mut world, root) = one_file(LAMP_FILE, &text);
+        let mut order: Vec<Entity> = world.children(root).collect();
+        let house = order.remove(moved);
+        order.insert(to, house);
+        for &house in &order {
+            world.set_parent(house, None).expect("alive");
+            world.set_parent(house, Some(root)).expect("alive");
+        }
+        let written = world.write_scene(root).expect("written").text;
+        let own = block(&format!("house{moved}"), None);
+        assert_ne!(written, text, "{moved} to {to}");
+        assert_eq!(
+            written.replacen(&own, "", 1),
+            text.replacen(&own, "", 1),
+            "{moved} to {to}"
+        );
+        let (_, again, _) = one_file(LAMP_FILE, &written);
+        assert_eq!(world.first_difference(&again), None, "{moved} to {to}");
+        assert_eq!(children(&again, "zone"), children(&world, "zone"));
+    }
+}
+
+#[test]
+fn an_entity_put_under_a_placement_is_written_after_it() {
+    let zone = format!(
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.barn]\n\n\
+         [entities.mast]\nprefab = \"lamp\"\n"
+    );
+    let two = "layout = 2\n\n[entities.post]\n\n[entities.hook]\n";
+    for under in ["zone/mast", "zone/mast/post"] {
+        let (_, mut world, root) = one_file(two, &zone);
+        let (barn, above) = (entity(&world, "zone/barn"), entity(&world, under));
+        world.set_parent(barn, Some(above)).expect("alive");
+        let written = world.write_scene(root).expect("written");
+        assert!(written.left_out.is_empty(), "{:?}", written.left_out);
+        let (_, mut again, root) = one_file(two, &written.text);
+        assert_eq!(children(&again, under), children(&world, under));
+        let twice = again.write_scene(root).expect("written");
+        assert!(twice.left_out.is_empty(), "{:?}", twice.left_out);
+        assert_eq!(twice.text, written.text);
+    }
+}
+
+#[test]
+fn what_is_under_an_entity_moved_out_of_its_placement_stays_in_the_file_of_the_placement() {
+    let mut scenes = zone();
+    let (mut world, root) = spawned(&mut scenes);
+    let (post, door) = (
+        entity(&world, "zone/torch/post"),
+        entity(&world, "zone/door"),
+    );
+    let lever = entity(&world, "zone/lever");
+    world.set_parent(post, Some(door)).expect("alive");
+    world.set_parent(lever, Some(post)).expect("alive");
+    let written = world.write_scene(root).expect("written");
+    let [zone, north, south] = texts(&written);
+    assert!(north.contains("parent = \"torch/post\"\n"), "{north}");
+    let mut again = library(&[
+        (LAMP, "lamp", LAMP_FILE),
+        (ZONE, "zone", zone),
+        (NORTH, "north", north),
+        (SOUTH, "south", south),
+    ]);
+    let (again, _) = spawned(&mut again);
+    assert_eq!(
+        again.parent(entity(&again, "zone/lever")),
+        Some(entity(&again, "zone/torch/post"))
+    );
+}
+
+#[test]
+fn a_placement_under_an_entity_of_its_own_is_written_under_the_root() {
+    let zone = format!(
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.mast]\nprefab = \"lamp\"\n"
+    );
+    let (_, mut world, root) = one_file(LAMP_FILE, &zone);
+    let (post, mast) = (
+        entity(&world, "zone/mast/post"),
+        entity(&world, "zone/mast"),
+    );
+    world.set_parent(post, Some(root)).expect("alive");
+    world.set_parent(mast, Some(post)).expect("alive");
+    let written = world.write_scene(root).expect("written");
+    assert!(
+        written
+            .left_out
+            .iter()
+            .any(|aside| aside.entity == "zone/mast" && aside.reason.contains("under the root")),
+        "{:?}",
+        written.left_out
+    );
+    let (_, again, _) = one_file(LAMP_FILE, &written.text);
+    assert_eq!(children(&again, "zone"), ["mast"]);
+}
+
+#[test]
+fn a_scene_that_could_not_be_opened_again_is_not_written() {
+    let mut scenes = zone();
+    let (mut world, root) = spawned(&mut scenes);
+    for (placed, says) in [(ZONE, "places the scene that holds it"), (SOUTH, "a part")] {
+        let prefab = scenes.resolve(world.registry(), placed).expect("resolved");
+        let made = world.spawn_placement(&prefab, Some(root)).expect("placed");
+        let error = world.write_scene(root).expect_err(says).to_string();
+        assert!(error.contains(says), "{error}");
+        world.despawn(made);
+    }
+    assert!(world.write_scene(root).is_ok());
+}
+
+#[test]
+fn an_asset_keeps_its_short_name_in_the_file_that_its_entity_goes_to() {
+    const PICTURE: AssetId = AssetId::from_u128(9);
+    let zone = ZONE_FILE
+        .replace(
+            "[parts.north]",
+            &format!("harbour = {{ id = \"{PICTURE}\" }}\n\n[parts.north]"),
+        )
+        .replace(
+            "components = { Name = \"wall\" }",
+            "components = { \"test::Hangs\" = { picture = \"harbour\" } }",
+        );
+    let mut scenes = library(&[
+        (LAMP, "lamp", LAMP_FILE),
+        (ZONE, "zone", &zone),
+        (NORTH, "north", NORTH_FILE),
+        (SOUTH, "south", SOUTH_FILE),
+    ]);
+    let (mut world, root) = spawned(&mut scenes);
+    let (wall, door) = (entity(&world, "zone/wall"), entity(&world, "zone/door"));
+    world.set_parent(wall, Some(door)).expect("alive");
+    let written = world.write_scene(root).expect("written");
+    let [zone, _, south] = texts(&written);
+    assert!(!zone.contains("harbour"), "{zone}");
+    assert!(
+        south.contains(&format!("harbour = {{ id = \"{PICTURE}\" }}\n"))
+            && south.contains("{ picture = \"harbour\" }"),
+        "{south}"
+    );
+}
+
+#[test]
+fn what_each_file_cannot_name_is_reported() {
+    let mut scenes = zone();
+    let (mut world, root) = spawned(&mut scenes);
+    let stranger = world.spawn();
+    let lever = entity(&world, "zone/lever");
+    world.insert(lever, Opens { door: stranger });
+    let written = world.write_scene(root).expect("written");
+    let [aside] = &written.left_out[..] else {
+        panic!("{:?}", written.left_out);
+    };
+    assert!(
+        aside.reason.contains("out of the subtree written"),
+        "{aside:?}"
+    );
 }
 
 #[test]
@@ -352,6 +574,13 @@ fn a_level_whose_files_do_not_hold_together_is_refused_with_the_file_at_fault() 
     says(
         files(ZONE_FILE, &rooted, SOUTH_FILE),
         "north",
+        "whose entities alone it holds",
+    );
+    let cut = "layout = 2\n\n[assets]\nmore = { id = \"00000000-0000-0000-0000-000000000006\" }\n\n\
+               [parts.more]\nscene = \"more\"\n";
+    says(
+        files(ZONE_FILE, NORTH_FILE, cut),
+        "south",
         "whose entities alone it holds",
     );
     let same = ZONE_FILE.replace("scene = \"south\"", "scene = \"north\"");
@@ -612,8 +841,11 @@ fn a_former_identity_that_would_mislead_is_refused() {
         error.contains("former identity of `crate` already"),
         "{error}"
     );
-    let error = zone("[entities.crate]\nformer = [\"box/\"]\n");
-    assert!(error.contains("not a path of IDs"), "{error}");
+    let deep = ["a"; 18].join("/");
+    for wrong in ["box/", "#3", "box/..", &deep] {
+        let error = zone(&format!("[entities.crate]\nformer = [\"{wrong}\"]\n"));
+        assert!(error.contains("not a path of IDs"), "{wrong}: {error}");
+    }
     let error = zone("[entities.\"..\"]\n");
     assert!(error.contains("names no entity"), "{error}");
     // An override given under both identities of one entity, as a merge of two branches gives.
@@ -636,6 +868,206 @@ fn a_former_identity_that_would_mislead_is_refused() {
         ),
     ]);
     assert!(error.contains("`Light` is given twice"), "{error}");
+}
+
+/// The lamp, its light called a bulb now.
+fn lamp_renamed() -> String {
+    LAMP_FILE
+        .replace("[entities.light]", "[entities.bulb]\nformer = [\"light\"]")
+        .replace("entities.light.", "entities.bulb.")
+}
+
+#[test]
+fn the_former_identities_of_a_level_go_on_through_those_of_its_prefabs() {
+    let zone = |more: &str| {
+        format!(
+            "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.gate]\nprefab = \"lamp\"\n{more}"
+        )
+    };
+    // What the level says that the lamp's light was, before the lamp calls it a bulb.
+    let before = zone(
+        "former = { light = [\"torch\"] }\n\n[entities.lever.components]\n\"test::Opens\" = { door = \"torch\" }\n",
+    );
+    let (mut scenes, mut world, root) = one_file(&lamp_renamed(), &before);
+    let scene = scenes.resolve(world.registry(), ZONE).expect("resolved");
+    assert!(scene.set_aside().is_empty(), "{:?}", scene.set_aside());
+    let bulb = entity(&world, "zone/gate/bulb");
+    let opens = world.get::<Opens>(entity(&world, "zone/lever"));
+    assert_eq!(opens.expect("held").door, bulb);
+    let written = world.write_scene(root).expect("written").text;
+    assert!(
+        written.contains("[entities.gate.former]\nbulb = [\"torch\"]\n"),
+        "{written}"
+    );
+    // The level's own go first, whatever the order of the IDs: it took the light out of the lamp.
+    for taken in ["abulb", "zbulb"] {
+        let level = zone(&format!(
+            "\n[entities.{taken}]\nformer = [\"gate/light\"]\n\n[entities.lever.components]\n\
+             \"test::Opens\" = {{ door = \"gate/light\" }}\n"
+        ));
+        let (_, world, _) = one_file(&lamp_renamed(), &level);
+        let opens = world.get::<Opens>(entity(&world, "zone/lever"));
+        let door = opens.expect("held").door;
+        assert_eq!(door, entity(&world, &format!("zone/{taken}")));
+    }
+}
+
+#[test]
+fn a_former_identity_that_a_prefab_gives_an_entity_since_is_set_aside() {
+    let zone = format!(
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.gate]\nprefab = \"lamp\"\n\n\
+         [entities.hook]\nformer = [\"gate/light\", \"gate/#4\"]\n\n[entities.lever.components]\n\
+         \"test::Opens\" = {{ door = \"gate/light\" }}\n"
+    );
+    let (mut scenes, mut world, root) = one_file(LAMP_FILE, &zone);
+    let scene = scenes.resolve(world.registry(), ZONE).expect("resolved");
+    let [aside] = scene.set_aside() else {
+        panic!("{:?}", scene.set_aside());
+    };
+    assert_eq!(aside.entity, "gate/light");
+    // What the file itself names is what its author named.
+    let opens = world.get::<Opens>(entity(&world, "zone/lever"));
+    assert_eq!(opens.expect("held").door, entity(&world, "zone/hook"));
+    let written = world.write_scene(root).expect("written");
+    assert!(
+        written.text.contains("former = [\"gate/#4\"]\n"),
+        "{}",
+        written.text
+    );
+}
+
+#[test]
+fn the_longest_former_identity_decides_and_one_of_nothing_is_set_aside() {
+    let zone = format!(
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.gate]\nprefab = \"lamp\"\n\n\
+         [entities.gate.former]\n\".\" = [\"torch\"]\nlost = [\"cord\"]\n\n\
+         [entities.hook]\nprefab = \"lamp\"\nformer = [\"torch/light\"]\n\n[entities.nail]\nparent = \"torch/post\"\n\n\
+         [entities.lever]\nparent = \"torch/light/post\"\n"
+    );
+    let (mut scenes, world, _) = one_file(LAMP_FILE, &zone);
+    let parent = |id: &str| world.parent(entity(&world, id));
+    assert_eq!(parent("zone/lever"), Some(entity(&world, "zone/hook/post")));
+    assert_eq!(parent("zone/nail"), Some(entity(&world, "zone/gate/post")));
+    let scene = scenes.resolve(world.registry(), ZONE).expect("resolved");
+    let [aside] = scene.set_aside() else {
+        panic!("{:?}", scene.set_aside());
+    };
+    assert_eq!(aside.entity, "gate/lost");
+    // A cooker, which reads no prefab, finds the same.
+    let outline = slime_world::outline("zone", &zone).expect("an outline");
+    assert_eq!(outline.entities.len(), 4);
+}
+
+#[test]
+fn a_save_says_that_a_part_of_its_level_changed() {
+    let mut scenes = zone();
+    let (run, _) = spawned(&mut scenes);
+    let save = run.save(&BTreeMap::new()).expect("saved");
+    for (south, changed) in [
+        (SOUTH_FILE.to_owned(), &[][..]),
+        (SOUTH_FILE.replace("1.5", "1.0"), &["zone"][..]),
+    ] {
+        scenes.insert_file(SOUTH, "south", south);
+        let (mut world, _) = spawned(&mut scenes);
+        let report = world
+            .load(&save, &mut scenes, &mut |_, _| {})
+            .expect("loaded");
+        assert_eq!(report.scenes_changed, changed);
+    }
+}
+
+#[test]
+fn what_a_run_made_and_a_file_took_is_found_under_its_new_identity() {
+    let zone = format!("layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.wall]\n");
+    let (mut scenes, mut run, root) = one_file(LAMP_FILE, &zone);
+    let lamp = scenes.resolve(run.registry(), LAMP).expect("resolved");
+    let placed = run.spawn_placement(&lamp, Some(root)).expect("placed");
+    let made = run.spawn();
+    run.insert(made, Name("case".to_owned()));
+    run.set_parent(made, Some(root)).expect("alive");
+    let written = run.write_scene(root).expect("written").text;
+    // After the file is written, the run opens the case, and puts something new in it.
+    run.insert(made, Door { opening: 0.5 });
+    let post = run.children(placed).next().expect("the post");
+    run.insert(post, Door { opening: 0.75 });
+    let lid = run.spawn();
+    run.insert(lid, Name("lid".to_owned()));
+    run.set_parent(lid, Some(made)).expect("alive");
+    let on = run.spawn();
+    run.insert(on, Name("on".to_owned()));
+    run.set_parent(on, Some(post)).expect("alive");
+    let save = run.save(&BTreeMap::new()).expect("saved");
+    // The file's author gives both other IDs.
+    let mut text = written;
+    for (base, now) in [("case-", "crate"), ("lamp-", "torch")] {
+        let at = text.find(&format!("[entities.{base}")).expect(base) + "[entities.".len();
+        let end = at + text[at..].find([']', '.']).expect("an end");
+        let id = text[at..end].to_owned();
+        text = text.replace(&id, now);
+        let header = format!("[entities.{now}]\n");
+        let former = format!("{header}former = [\"{id}\"]\n");
+        text = if text.contains(&header) {
+            text.replacen(&header, &former, 1)
+        } else {
+            text.replacen(
+                &format!("[entities.{now}.components]"),
+                &format!("{former}\n[entities.{now}.components]"),
+                1,
+            )
+        };
+    }
+    scenes.insert_file(ZONE, "zone", text);
+    let (mut world, _) = spawned(&mut scenes);
+    let report = world
+        .load(&save, &mut scenes, &mut |_, _| {})
+        .expect("loaded");
+    assert!(report.set_aside.is_empty(), "{report:?}");
+    assert_eq!(children(&world, "zone"), ["wall", "torch", "crate"]);
+    let opening = |id: &str| world.get::<Door>(entity(&world, id)).map(|it| it.opening);
+    assert_eq!(opening("zone/crate"), Some(0.5));
+    assert_eq!(opening("zone/torch/post"), Some(0.75));
+    for (above, name) in [("zone/crate", "lid"), ("zone/torch/post", "on")] {
+        let named = world
+            .children(entity(&world, above))
+            .filter_map(|child| world.get::<Name>(child))
+            .any(|held| held.0 == name);
+        assert!(named, "{name} under {above}");
+    }
+}
+
+#[test]
+fn a_placement_that_a_run_made_follows_the_identities_of_its_prefab() {
+    let (mut scenes, mut run, root) = one_file(LAMP_FILE, "layout = 2\n\n[entities.wall]\n");
+    let lamp = scenes.resolve(run.registry(), LAMP).expect("resolved");
+    let placed = run.spawn_placement(&lamp, Some(root)).expect("placed");
+    let post = run.children(placed).next().expect("the post");
+    let light = run.children(post).next().expect("the light");
+    run.insert(light, Door { opening: 0.75 });
+    let save = run.save(&BTreeMap::new()).expect("saved");
+    scenes.insert_file(LAMP, "lamp", lamp_renamed());
+    let (mut world, _) = spawned(&mut scenes);
+    let report = world
+        .load(&save, &mut scenes, &mut |_, _| {})
+        .expect("loaded");
+    assert!(report.set_aside.is_empty(), "{report:?}");
+    let bulb = entity(&world, "created/1/bulb");
+    assert_eq!(world.get::<Door>(bulb).expect("kept").opening, 0.75);
+}
+
+#[test]
+fn a_link_by_a_former_identity_to_what_a_prefab_lost_is_set_aside() {
+    let zone = format!(
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.gate]\nprefab = \"lamp\"\n\
+         former = [\"torch\"]\n\n[entities.lever]\nparent = \"torch/gone\"\n\n\
+         [entities.lever.components]\n\"test::Opens\" = {{ door = \"torch/lost\" }}\n"
+    );
+    let (mut scenes, world, _) = one_file(LAMP_FILE, &zone);
+    let scene = scenes.resolve(world.registry(), ZONE).expect("resolved");
+    assert_eq!(scene.set_aside().len(), 2, "{:?}", scene.set_aside());
+    let lever = entity(&world, "zone/lever");
+    assert_eq!(world.parent(lever), Some(entity(&world, "zone")));
+    let opens = world.get::<Opens>(lever).expect("held");
+    assert!(!world.contains(opens.door));
 }
 
 /// The zone's file as layout 1 wrote it, with its author's comments.
@@ -668,6 +1100,7 @@ translation = { x = 4.0 }
 "test::Opens" = { door = "door" }
 
 [removed]
+# Of no use by day.
 entities = ["porch/light"]
 
 [removed.components]
@@ -692,6 +1125,7 @@ versions = { "test::Door" = 2 }
 components = { Name = "the zone" } # shown on the map
 
 # By the road.
+# Of no use by day.
 [entities.gate]
 prefab = "lamp"
 versions = { "test::Door" = 2 }
@@ -733,12 +1167,23 @@ versions = { "test::Door" = 2 }
         ]))
         .0
     };
+    let outline = slime_world::outline("zone", LAYOUT_1).expect("an outline");
+    assert_eq!(outline.entities.len(), 3);
     let old = world_of(LAYOUT_1);
     assert_eq!(old.first_difference(&world_of(&new)), None);
     assert_eq!(
         old.get::<Door>(entity(&old, "zone/door")),
         Some(&Door { opening: 1.5 }),
         "read at the version that its top says"
+    );
+    assert!(
+        refused(&[(
+            ZONE,
+            "zone",
+            "[entities.door]\nversions = { \"test::Door\" = 2 }\n"
+        )])
+        .1
+        .contains("does not say `layout = 2`")
     );
     for (wrong, says) in [
         ("[changed.gate.Name]\n", "places nothing"),
@@ -747,7 +1192,20 @@ versions = { "test::Door" = 2 }
             "[entities.gate]\n\n[changed.gate.Name]\n",
             "not a placement",
         ),
+        (
+            "[entities]\ngate = { prefab = \"lamp\" }\n[changed]\ngate = {}\n\"gate/.\" = {}\n",
+            "given twice",
+        ),
         ("layout = 3\n", "layout 3"),
+        // Of layout 2, whose line was lost.
+        (
+            "[entities.door]\nversions = { \"test::Door\" = 2 }\n",
+            "does not say `layout = 2`",
+        ),
+        (
+            "[parts.north]\nscene = \"north\"\n",
+            "does not say `layout = 2`",
+        ),
         ("layout = \"2\"\n", "is a number"),
         ("[removed]\nentity = []\n[entities]\n", "a list of paths"),
         ("changed = 3\n[entities]\n", "is a table"),
