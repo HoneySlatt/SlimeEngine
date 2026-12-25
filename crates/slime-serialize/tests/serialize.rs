@@ -1415,6 +1415,13 @@ fn tables_hold_the_versions_of_their_own_values() {
 }
 
 #[test]
+fn a_comment_after_a_mark_of_the_byte_order_is_kept() {
+    let text = "\u{feff}# The lamps.\nporch = 1.0\n";
+    let kept = slime_serialize::keep_comments(text, "porch = 1.0\n");
+    assert_eq!(kept, "# The lamps.\nporch = 1.0\n");
+}
+
+#[test]
 fn versions_go_where_they_were_asked_for_whatever_is_put_after() {
     let registry = lamps();
     let lamp = Lamp {

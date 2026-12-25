@@ -282,7 +282,8 @@ fn scan(text: &str) -> Vec<Line<'_>> {
     let mut table: Vec<String> = Vec::new();
     let mut arrays: HashMap<Vec<String>, usize> = HashMap::new();
     let mut open = Open::default();
-    for text in text.lines() {
+    // A mark of the byte order, which some editors put first, is no part of the first line.
+    for text in text.strip_prefix('\u{feff}').unwrap_or(text).lines() {
         let trimmed = text.trim_start();
         let (kind, end) = if open.within() {
             let end = open.scan(text);

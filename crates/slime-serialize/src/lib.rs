@@ -270,6 +270,12 @@ pub fn encode(text: &str) -> Result<Vec<u8>, ReadError> {
     Ok(bytes)
 }
 
+/// Whether `bytes` begin as a document in the binary encoding does ([`encode`]), as no text does
+/// that is TOML.
+pub fn is_binary(bytes: &[u8]) -> bool {
+    bytes.starts_with(binary::MARK)
+}
+
 /// Writes `value` as [`write`](fn@write) does, its type registered in a registry of its own.
 ///
 /// # Errors

@@ -734,6 +734,8 @@ impl<'a> Document<'a> {
             }));
         };
         let mut versions = HashMap::new();
+        // The name that the document gives each type, which may have several.
+        let mut said: HashMap<String, String> = HashMap::new();
         for (name, version) in entries {
             let at = at.clone().field(name.clone());
             let fail = |problem| Failure {
@@ -775,6 +777,11 @@ impl<'a> Document<'a> {
                     found: version,
                     known,
                 })));
+            }
+            if let Some(other) = said.insert(registration.info().name.clone(), name.clone()) {
+                return Err(self.locate(fail(Problem::Invalid(format!(
+                    "`{name}` and `{other}` are one type, whose version is said twice"
+                )))));
             }
             versions.insert(name, version);
         }
