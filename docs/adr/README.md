@@ -162,8 +162,8 @@ the ADR linking to it.
 | [0076](0076-hot-reload-of-cooked-data.md) | Hot reload of cooked data | Accepted; amended by 0084, 0102 and 0155 |
 | [0077](0077-hot-reload-of-shaders.md) | Hot reload of shaders | Accepted; amended by 0104 |
 | [0078](0078-stage-5-in-two-halves.md) | Stage 5 in two halves | Accepted; amends 0068 and 0072; amended by 0090 |
-| [0079](0079-the-engines-own-world.md) | The engine's own world | Accepted; amends 0045 and 0048; amended by 0087, 0107, 0108, 0109 and 0112 |
-| [0080](0080-reflection-and-serialization.md) | Reflection and serialization | Accepted; amends 0069; amended by 0085, 0086, 0101, 0181, 0225 and 0241 |
+| [0079](0079-the-engines-own-world.md) | The engine's own world | Accepted; superseded in part by 0367; amends 0045 and 0048; amended by 0087, 0107, 0108, 0109 and 0112 |
+| [0080](0080-reflection-and-serialization.md) | Reflection and serialization | Accepted; superseded in part by 0368; amends 0069; amended by 0085, 0086, 0101, 0181, 0225 and 0241 |
 | [0081](0081-stage-5a-the-world.md) | Stage 5a: the world | Accepted; amended by 0109 and 0132 |
 | [0082](0082-the-worlds-storage-and-handles.md) | The world's storage and handles | Accepted; amended by 0119 |
 | [0083](0083-transforms-and-the-hierarchy.md) | Transforms and the hierarchy | Accepted; amended by 0087, 0106 and 0108 |
@@ -183,14 +183,14 @@ the ADR linking to it.
 | [0097](0097-an-audit-pass-and-a-foundations-pass-before-stage-6.md) | An audit pass and a foundations pass before Stage 6, and the roadmap after them | Accepted; amends 0052 and 0090; amended by 0098, 0099, 0100, 0107, 0112, 0114, 0116, 0131 and 0177 |
 | [0098](0098-the-games-the-engine-aims-at.md) | The games the engine aims at, and the roadmap they shape | Accepted; amends 0016, 0052 and 0097; amended by 0114, 0116, 0131, 0132, 0170, 0173, 0207, 0208, 0209, 0215, 0216, 0217 and 0220 |
 | [0099](0099-ai-agents-drive-the-engine.md) | AI agents drive the engine through its own MCP server | Accepted; amends 0097; amended by 0122, 0209 and 0218 |
-| [0100](0100-updates-of-shipped-games.md) | Updates of shipped games | Accepted; amends 0097; amended by 0173 |
+| [0100](0100-updates-of-shipped-games.md) | Updates of shipped games | Accepted; superseded in part by 0368; amends 0097; amended by 0173 |
 | [0101](0101-saves-and-identities-that-never-mislead.md) | Saves and identities that never mislead | Accepted; amends 0080, 0085, 0087, 0088, 0089, 0092 and 0093; amended by 0109, 0112, 0124 and 0125 |
 | [0102](0102-a-damaged-file-gives-an-error.md) | A damaged file gives an error, never a crash | Accepted; amends 0042, 0069, 0071, 0076, 0086 and 0091; amended by 0176 |
 | [0103](0103-a-lost-device-is-recovered-wherever-the-loss-is-found.md) | A lost GPU device is recovered wherever the loss is found | Accepted; amends 0022, 0072 and 0075 |
 | [0104](0104-the-build-ci-and-measurements.md) | The build, CI and measurements | Accepted; amends 0004 and 0077; amended by 0114, 0123, 0144, 0175, 0186, 0189, 0221 and 0228 |
 | [0105](0105-egui-fonts-ship-with-the-dev-overlay.md) | egui's fonts ship with the dev overlay | Superseded by 0152; amends 0031; amended by 0132 |
 | [0106](0106-the-measured-quick-wins.md) | The measured quick wins | Accepted; amends 0026, 0042, 0069, 0071, 0083 and 0084; amended by 0117 and 0126 |
-| [0107](0107-the-execution-model.md) | The execution model | Accepted; amends 0009, 0010, 0020, 0072, 0073, 0074, 0079 and 0097; amended by 0118, 0121, 0208, 0217 and 0227 |
+| [0107](0107-the-execution-model.md) | The execution model | Accepted; superseded in part by 0364; amends 0009, 0010, 0020, 0072, 0073, 0074, 0079 and 0097; amended by 0118, 0121, 0208, 0217 and 0227 |
 | [0108](0108-what-the-world-knows-of-its-changes.md) | What the world knows of its changes | Accepted; amends 0079, 0083, 0085, 0087, 0088 and 0092; amended by 0119, 0124 and 0167 |
 | [0109](0109-stable-references-and-undo.md) | Stable references and undo | Accepted; amends 0079, 0081, 0092, 0093 and 0101; amended by 0116, 0124, 0134 and 0217 |
 | [0110](0110-how-the-editor-runs-a-games-code.md) | How the editor runs a game's code | Accepted; amends 0055; amended by 0116, 0121, 0122, 0134, 0155, 0175 and 0246 |
@@ -202,9 +202,9 @@ the ADR linking to it.
 | [0116](0116-stage-6-in-two-halves.md) | Stage 6 in two halves | Accepted; amends 0090, 0097, 0098, 0109 and 0110; amended by 0124, 0126 and 0131 |
 | [0117](0117-frustum-culling-and-instancing.md) | Frustum culling and instancing | Accepted; amends 0026, 0027, 0106 and 0115; amended by 0128 and 0138 |
 | [0118](0118-the-task-pool-and-the-copies-to-the-gpu.md) | The task pool and the copies to the GPU | Accepted; amends 0107 |
-| [0119](0119-the-worlds-ticks-blocks-and-log.md) | The world's ticks, blocks and log | Accepted; amends 0082 and 0108 |
+| [0119](0119-the-worlds-ticks-blocks-and-log.md) | The world's ticks, blocks and log | Accepted; superseded in part by 0365; amends 0082 and 0108 |
 | [0120](0120-a-frame-that-owns-what-it-draws.md) | A frame that owns what it draws | Accepted; amends 0084, 0111, 0113 and 0114; amended by 0121 |
-| [0121](0121-a-game-as-a-simulation-and-a-presentation.md) | A game as a simulation and a presentation | Accepted; amends 0057, 0107, 0110 and 0120; amended by 0122, 0134, 0135 and 0155 |
+| [0121](0121-a-game-as-a-simulation-and-a-presentation.md) | A game as a simulation and a presentation | Accepted; superseded in part by 0364; amends 0057, 0107, 0110 and 0120; amended by 0122, 0134, 0135 and 0155 |
 | [0122](0122-the-development-channel.md) | The development channel and the MCP server | Accepted; superseded in part by 0321; amends 0033, 0096, 0099, 0110 and 0121; amended by 0125, 0126, 0127, 0128, 0130, 0134, 0135, 0143, 0146, 0155, 0209, 0218, 0246 and 0250 |
 | [0123](0123-the-linux-checks-in-two-jobs.md) | The Linux checks in two jobs | Accepted; superseded in part by 0321; amends 0007 and 0104; amended by 0155, 0175 and 0228 |
 | [0124](0124-driven-components-keys-and-created-entities-in-levels.md) | Driven components, start keys and created entities written into levels | Accepted; amends 0087, 0101, 0108, 0109 and 0116; amended by 0125 |
@@ -291,7 +291,7 @@ the ADR linking to it.
 | [0205](0205-signals-change-uwuis-interface.md) | Signals change uwui's interface, and live values its drawing | Accepted; amends 0190; amended by 0206, 0210, 0211 and 0227 |
 | [0206](0206-slatty-ported-again-the-daw-later.md) | Slatty ported again; the DAW later | Accepted; superseded in part by 0354; amends 0203 and 0205 |
 | [0207](0207-what-slimeengine-is-to-become.md) | What SlimeEngine is to become | Accepted; superseded in part by 0288 and 0346; amends 0098; amended by 0214, 0215, 0219 and 0220 |
-| [0208](0208-the-engines-promises-and-systems.md) | The engine's promises and systems | Accepted; amends 0098, 0107 and 0114; amended by 0215, 0216 and 0217 |
+| [0208](0208-the-engines-promises-and-systems.md) | The engine's promises and systems | Accepted; superseded in part by 0366; amends 0098, 0107 and 0114; amended by 0215, 0216 and 0217 |
 | [0209](0209-platforms-the-editor-and-agents.md) | Platforms, the editor and agents | Accepted; superseded in part by 0343, 0347 and 0354; amends 0098, 0099, 0122 and 0190; amended by 0214, 0215, 0218, 0239 and 0269 |
 | [0210](0210-signals-named-for-a-reload.md) | Signals named for a reload, through serde | Accepted; amends 0202 and 0205; amended by 0211, 0212 and 0225 |
 | [0211](0211-the-executor-and-other-threads-through-channels.md) | The interface's executor, and other threads through channels | Accepted; amends 0190, 0205 and 0210; amended by 0227 |
@@ -428,7 +428,7 @@ the ADR linking to it.
 | [0342](0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md) | M6d.7d2 cut in two; uwui's layer on AppKit, through objc2; a window's size drawn within its change; macOS 15 at least, CI on macOS 26 | Accepted; supersedes in part 0338 |
 | [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md) | M6d.9a3b cut in three; an agent looks or acts, the rest is the starting tool's; passes drawn from its token | Accepted; supersedes in part 0165, 0209, 0333 and 0340; superseded in part by 0360 |
 | [0344](0344-images-that-never-queue-up.md) | Images that never queue up: two at most for the GPU to finish, the wait in the loop | Accepted; supersedes in part 0187 |
-| [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md) | The engine's runtime beside uwui's stages, its design and a trial first | Accepted; supersedes 0287 and 0301; supersedes in part 0190 and 0220; superseded in part by 0354 |
+| [0345](0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md) | The engine's runtime beside uwui's stages, its design and a trial first | Accepted; supersedes 0287 and 0301; supersedes in part 0190 and 0220; superseded in part by 0354, 0368 and 0373 |
 | [0346](0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md) | Three games lead: realistic in two views, stylised action, 2D; a minute of play for the others | Accepted; supersedes in part 0207 and 0219 |
 | [0347](0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md) | One performance system for every style: characters made in Blender, acted and retouched in the engine | Accepted; supersedes in part 0209 and 0239 |
 | [0348](0348-the-engine-its-official-modules-and-the-game.md) | The engine, its official modules and the game | Accepted |
@@ -446,3 +446,13 @@ the ADR linking to it.
 | [0360](0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md) | The person chooses *Look* or *Act*; a lowering kept with the grant, a detach for the run; the played game follows the editor | Accepted; supersedes in part 0321, 0333, 0336 and 0343 |
 | [0362](0362-levels-of-several-files.md) | Levels of several files, each entity in a block of its own | Accepted; supersedes in part 0091, 0092, 0112 and 0155 |
 | [0363](0363-windows-checked-by-hand-on-hosted-machines.md) | Windows checked by hand on hosted machines | Accepted; supersedes in part 0015 |
+| [0364](0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md) | The world changes in its steps, and by commands between two of them | Accepted; supersedes in part 0107 and 0121 |
+| [0365](0365-systems-in-the-order-written-each-loop-on-every-core.md) | Systems in the order written, each one's loop on every core | Accepted; supersedes in part 0119 |
+| [0366](0366-the-same-bits-on-every-system-by-default.md) | The same bits on every system, by default | Accepted; supersedes in part 0208 |
+| [0367](0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md) | The time of a game: its fast groups, one body's time, and what is drawn between two steps | Accepted; supersedes in part 0079 |
+| [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) | Going back, saves in parts, and what an update never breaks | Accepted; supersedes in part 0080, 0100 and 0345 |
+| [0369](0369-jolt-for-physics-behind-the-engines-own-layer.md) | Jolt for physics, behind the engine's own layer | Accepted |
+| [0370](0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md) | A list of bones, a face's intents and controls, and the file of a performance | Accepted |
+| [0371](0371-what-the-files-of-the-runtime-hold-units-names-surfaces-a-characters-recipe.md) | What the files of the runtime hold: units, names, surfaces, a character's recipe | Accepted |
+| [0372](0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md) | The figures of physics, sound and animation, and of light games | Accepted |
+| [0373](0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md) | Stage 7's order, its beginning cut, the rest when it starts | Accepted; supersedes in part 0345 |
