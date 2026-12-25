@@ -175,7 +175,7 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   ADR says which is and why; this file holds the stage's milestones. If
   [D1](stage-6d.md#d1--the-decisions-consolidated) is done first, these ADRs follow its topics.
 - **Where it stands**, on 2026-12-25: the field surveyed, a proposal written, then attacked by two
-  reviewers. Decisions 1, 2, 4, 5, 7 and 8 are taken; 3 and 6 wait for their trial. The
+  reviewers. Decisions 1, 2, 4, 5, 7 and 8 are taken; 3 and 6 have had their trial. The
   decisions, in the order in which they are put to the owner:
   1. **decided**: the world changes in its steps, and by commands applied between two of them, alone.
      At each image, a game reads the world and sends commands, applied at once, before the image; the
@@ -215,10 +215,13 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   9. what a game's update never breaks;
   10. the figures of physics, sound and animation;
   11. the stage's milestones.
-- **Tried before 3 and 6**, on code thrown away, with the owner's go: the trial's hashes on hosted
-  Windows, macOS and Linux; Jolt with its corrections made after 5.7.0, whose notes say that in double
-  precision a ray or a swept body could miss a body far from the origin. Its large step again on a
-  quiet machine waits: the owner's is in use.
+- **Tried before 3 and 6**, on code thrown away, on hosted Windows, macOS on ARM, and Linux on x86-64 and
+  ARM, 2026-12-25. Six scenes, on one thread and on four, 600 steps: with the platform's mathematics,
+  each system ends elsewhere; with one crate's (`libm`) and vectors by plain arithmetic, every hash is
+  the same on the four, by Jolt as by Rapier, in single and in double precision. With vector
+  instructions, ARM parts from x86-64. Jolt 5.7.0 in double precision loses rays from 10,000 km of the
+  origin; at its commit `cdd8a157201f` none is lost, nor by Rapier. Not measured: what this
+  mathematics costs in time, and the large step again, which wait for a quiet machine.
 
 ## The foundations
 
