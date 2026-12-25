@@ -175,15 +175,16 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   ADR says which is and why; this file holds the stage's milestones. If
   [D1](stage-6d.md#d1--the-decisions-consolidated) is done first, these ADRs follow its topics.
 - **Where it stands**, on 2026-12-25: the field surveyed, a proposal written, then attacked by two
-  reviewers. Decisions 1, 2, 4, 5, 7 and 8 are taken; 3 and 6 have had their trial. The
+  reviewers. Decisions 1 to 5, 7 and 8 are taken. The
   decisions, in the order in which they are put to the owner:
   1. **decided**: the world changes in its steps, and by commands applied between two of them, alone.
      At each image, a game reads the world and sends commands, applied at once, before the image; the
      editor's edits are such commands;
   2. **decided**: each system says what it reads and writes; they run one after the other, in the order
      written, each one's loop shared between the cores, with the same result whatever their number;
-  3. the same bits on every system by default, where
-     [ADR-0208](adr/0208-the-engines-promises-and-systems.md) makes it an option;
+  3. **decided**: the same bits on every system by default, where
+     [ADR-0208](adr/0208-the-engines-promises-and-systems.md) makes it an option; its cost in time is
+     measured on a quiet machine before anything rests on it, and comes back to the owner if too high;
   4. **decided**: what the player drives is drawn at the present, for the image alone, and the rest
      between its last two steps; images without limit, 60 steps a second by default, more where a game
      chooses it;
