@@ -22,7 +22,9 @@ MIT OR Apache-2.0.
   process at once. Each call takes the application's `Windows`: each window shows one target of
   the interface, the first `TargetId::MAIN`, each that `Windows::open` opens a new number, never
   used again; as a window closes while another stays, its target goes from the interface
-  (`Ui::remove_target`). The run ends with its last window; a termination signal asks the
+  (`Ui::remove_target`). The run ends with its last window, unless the application stays open
+  without one, on macOS alone (`App::stays_open`), which its icon in the Dock then opens again
+  (`App::reopened`; [ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); a termination signal asks the
   application once, for every window
   ([ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   On Windows and macOS, the session's end, a restart, a shutdown or a log-off, gives the
@@ -122,7 +124,8 @@ MIT OR Apache-2.0.
   where the surface offers it and Fifo elsewhere, and draws each frame's display list with
   `uwui-render` into the window's image. A lost device is replaced through the same wgpu
   instance, every surface and every object of the old one gone first, each window's surface made
-  again on the new one.
+  again on the new one. The device goes with the last window of an application that stays open; the
+  next window opened makes another.
 - Writes a trace of its windows' frames, of when each image showed, of the frames that missed
   their refresh, and of each input to present, each event naming its window's target, where
   `UWUI_TRACE` names a file
@@ -288,7 +291,8 @@ rest after its start, by each thread's time on the processor; the mouse posted o
 drawn, at rest again; the wheel over its list; closed by its window's button; its bar of progress
 at the display's rate, and while its border is dragged, held still and dragged past its smallest
 width, the display captured meanwhile; its buttons that zoom it, minimize it and fill the display,
-then the same asked by the application, its image whole on the display; a second window closed while
+then the same asked by the application, its image whole in captures of the display, the last asked
+held, from the Dock too; a window closed in full screen and on its way there; a second window closed while
 its title is dragged; a second and a third placed below and right of the one in use, one closed, the
 others drawing on; the application staying open without a window, at rest, then opened again as the
 Dock does; ⌘M, ⌃⌘F, ⌘H, ⌘W and ⌘Q through its menu bar; the cursor over a field and over a button;

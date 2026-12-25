@@ -94,7 +94,7 @@ pub(crate) struct Session<A> {
     pub(crate) windows: Windows,
     app: A,
     /// The run ends: the application allowed the whole program to close, or its last window
-    /// closes.
+    /// closes and it does not stay open.
     ending: bool,
     /// Whether the platform leads the person back to a program without a window, which an
     /// application may then stay as ([`App::stays_open`]): macOS alone, by its Dock and its menu bar.
@@ -550,6 +550,25 @@ mod tests {
                 ]
             );
         }
+    }
+
+    /// Staying open is asked again at each step without a window: an application may stay for as
+    /// long as a work of its own lasts.
+    #[test]
+    fn an_application_without_a_window_ends_at_the_first_step_after_which_it_no_longer_stays() {
+        let mut app = Told {
+            stays: true,
+            ..Told::default()
+        };
+        let mut session = start(&mut app).expect("it starts");
+        session.may_stay = true;
+        session.close_requested(Asked::Window(TargetId::MAIN));
+        assert_eq!(session.close_windows(|_, _| {}), [TargetId::MAIN]);
+        session.step();
+        assert!(!session.ending(), "it stays open");
+        session.app.stays = false;
+        session.step();
+        assert!(session.ending(), "it stays open no longer");
     }
 
     #[test]

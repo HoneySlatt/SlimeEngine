@@ -214,7 +214,7 @@ impl Window {
     }
 
     /// Asks the system to maximize the window, or to restore the size that it had: on macOS, its
-    /// zoom.
+    /// zoom. On Windows and macOS, nothing while the window fills the screen or is minimized.
     pub fn set_maximized(&mut self, maximized: bool) {
         self.requests.maximized = Some(maximized);
     }
@@ -273,7 +273,8 @@ impl Window {
 
     /// Closes the window after this step, as the application chose, without asking
     /// [`App::close_requested`]: [`App::window_closed`] tells it, and its target goes; the last
-    /// window closed ends the run instead, through [`App::stop`].
+    /// window closed ends the run instead, through [`App::stop`], unless the application
+    /// [stays open](App::stays_open).
     pub fn close(&mut self) {
         self.closing = true;
     }
@@ -302,7 +303,8 @@ impl Window {
     reason = "an application keeps its window open or lets it close"
 )]
 pub enum Close {
-    /// It closes: the window, the run ending with the last; the whole program, the run ending.
+    /// It closes: the window, the run ending with the last unless the application
+    /// [stays open](App::stays_open); the whole program, the run ending.
     #[default]
     Allow,
     /// It stays open, as an editor with unsaved work asks first. A termination signal asks once:
@@ -527,9 +529,11 @@ pub trait App {
     /// person comes back to: its icon stays in the Dock and its menu bar at the top, by which they
     /// open it again ([`reopened`](Self::reopened)) or quit it. On macOS alone: elsewhere nothing
     /// would lead back to it, and the run ends with its last window whatever this answers. Asked as
-    /// the last window closes, which [`window_closed`](Self::window_closed) then tells as any other;
-    /// the interface goes on without a target, and the GPU's device goes until the next window. By
-    /// default, no
+    /// the last window closes, which [`window_closed`](Self::window_closed) then tells as any other,
+    /// then after each step while none is open: the run ends at the first no. Meanwhile,
+    /// the interface goes on without a target, where a layer opened over a window gone panics
+    /// ([`Ui::open_layer`]); the GPU's device goes until the next window; and no agent attached
+    /// acts, which no window would mark. By default, no
     /// (`docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md`).
     fn stays_open(&self) -> bool {
         false

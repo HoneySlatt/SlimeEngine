@@ -8,8 +8,8 @@
 //! host opens the window and its device, gives the interface the person's input with its times,
 //! asks the application to step, draws the interface's frames with `uwui-render`, opens the windows
 //! that the application asks ([`Windows::open`]), each showing a target of the interface, and ends
-//! when the last window closes
-//! (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`):
+//! when the last window closes, unless the application stays open without one on macOS
+//! ([`App::stays_open`]; `docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`):
 //!
 //! ```no_run
 //! use std::error::Error;
@@ -93,8 +93,9 @@ pub const EXIT_PANICKED: i32 = 101;
 pub const EXIT_TERMINATED: i32 = uwui_windowing::EXIT_TERMINATED;
 
 /// Runs `app` in a first window opened with `window`, in `look`, and in the windows that it opens
-/// ([`Windows::open`]), and ends the process when the last window closes, with status 0; never
-/// returns, on any platform.
+/// ([`Windows::open`]), and ends the process when the last window closes, with status 0, unless
+/// the application stays open without one on macOS ([`App::stays_open`]); never returns, on any
+/// platform.
 ///
 /// A window closes when the application allows a closing that the person or the system asks
 /// ([`App::close_requested`]), or closes it itself ([`Window::close`]); a termination signal asks

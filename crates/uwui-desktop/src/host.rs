@@ -14,7 +14,7 @@
 //! each window's size and scale reach its surface; the person's input reaches the interface on its
 //! window's target, each window's pointers' moves gathered; the application steps once; the
 //! windows that it opened are asked of the layer, those that close told to it and their targets
-//! removed, the last ending the run; each window's requests are made; a device lost is replaced and
+//! removed, the last ending the run unless the application stays open; each window's requests are made; a device lost is replaced and
 //! a surface given up made again, within their budget (`recovery`); uwui's frame of each window is
 //! told its title and whether it is solid, where they changed; each window whose pacing says so
 //! draws a frame, its shape given to the layer before its image is taken, the signal asked just

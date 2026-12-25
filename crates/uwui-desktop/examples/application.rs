@@ -279,6 +279,8 @@ impl App for Application {
                 other => eprintln!("unknown command: {other:?}"),
             }
         }
+        // Taken without a window too: an agent's or a notification's would wait for the next one.
+        let actions = ui.take_actions();
         let Some(window) = first(windows) else {
             return;
         };
@@ -298,7 +300,7 @@ impl App for Application {
         let mut closing = Vec::new();
         #[cfg(feature = "agents")]
         let mut agents_pressed = false;
-        for action in ui.take_actions() {
+        for action in actions {
             let element = action.element;
             match action.kind {
                 ActionKind::Press if element.is_some() && element == self.buttons.add => {
