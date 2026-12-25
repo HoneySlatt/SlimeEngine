@@ -136,6 +136,25 @@ pub(crate) async fn describe(reply: Reply, payload: Vec<u8>) -> CallToolResult {
                 left_out.join("\n")
             )
         }),
+        Reply::Proposed { proposal } => text(format!(
+            "proposal {proposal} waits for the person, who sees it at the foot of the editor's \
+             viewports; nothing of the level changed. `read_proposal`, with `wait` in seconds, \
+             tells their answer"
+        )),
+        Reply::Proposal { state, why } => text(match (state.as_str(), why) {
+            ("waiting", None) => "waiting: the person has not answered yet".to_owned(),
+            ("waiting", Some(why)) => format!(
+                "waiting, but the level as it is now refuses it, so the person cannot keep it: \
+                 {why}"
+            ),
+            ("kept", _) => "kept: it is a step of the history now, made by its agent".to_owned(),
+            ("refused", _) => "refused by the person: nothing changed".to_owned(),
+            ("replaced", _) => {
+                "replaced by a newer proposal of the same agent: nothing changed".to_owned()
+            }
+            (state, Some(why)) => format!("{state}: {why}"),
+            (state, None) => state.to_owned(),
+        }),
         Reply::Played { address, .. } => text(format!(
             "the editor plays a game, which listens at {address}"
         )),

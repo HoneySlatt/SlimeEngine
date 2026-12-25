@@ -22,8 +22,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 - As many tracks as can advance at once (the owner, 2026-12-24), each milestone in its session:
   - Track A, uwui's core: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
-    done to M6d.9a3b2; next, [M6d.9a3b3](stage-6d.md#m6d9a3b3--previews-in-the-editor);
-    after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
+    done whole; next, [M6d.9b](stage-6d.md#m6d9b--actions-declared-once), then [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
     done to M6d.7c3b, with [F1](stage-6d.md#f1--images-that-never-queue-up) and
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines); next,
@@ -54,8 +53,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.7a1 to M6d.7e2c2 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
 | [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | M6d.7d1 and M6d.7d2 done; M6d.7d3 and M6d.7d4 after uwui's 1.0 |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
-| [M6d.9a1a to M6d.9a3b2 — The wire to the person's choice](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
-| [M6d.9a3b3 — Previews in the editor](stage-6d.md#m6d9a3b3--previews-in-the-editor) | Planned |
+| [M6d.9a — One core for agents, and its MCP server, to previews in the editor](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
 | [F1 — Images that never queue up](stage-6d.md#f1--images-that-never-queue-up) | Done |
@@ -185,4 +183,4 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 
 ## Known debt
 
-The open known debt, 273 items, is in [`debt.md`](debt.md).
+The open known debt, 274 items, is in [`debt.md`](debt.md).

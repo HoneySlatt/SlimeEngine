@@ -107,6 +107,13 @@ reply played
 reply played . object
 reply played address string
 reply played token string
+reply proposal
+reply proposal . object
+reply proposal state string
+reply proposal why string|null optional
+reply proposed
+reply proposed . object
+reply proposed proposal integer format="uint64" minimum=0
 reply report
 reply report . object
 reply report text string

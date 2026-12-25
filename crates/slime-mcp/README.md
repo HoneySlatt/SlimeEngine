@@ -205,6 +205,10 @@ The tools, each described to the agent by the server itself, with its parameters
   answers gives its cursor back, its request cancelled in the editor through uwui's MCP library's
   bound of a tool that waits, `uwui_mcp::waited`
   (`docs/adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md`).
+- `propose_step` and `read_proposal`: a step that the agent proposes to the editor's person, which
+  changes nothing until they keep it, open to an agent that only looks; and what became of it, at
+  once or, with `wait`, in seconds, at most 50, once they answered
+  (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
 - `list_operations` and `run_operation`: an editor's operations, every action that its menus, its
   shortcuts and its palette run, listed with their parameters and what they change, and one run
   by its name with its arguments, as a person runs it
@@ -251,8 +255,10 @@ listening for agents, as a person would, and attaches to it through `list_progra
 `attach_program`: the person, by the keys through a headless Yuna's seat
 (`SLIME_COMPOSITOR_INPUT`), allows one agent, refuses another while the first one's `accept`
 leaves the prompt as it is, then grants the first always, which lets it in again once the example
-runs again; once the example ends, the server attaches to nothing by itself; `scripts/check.sh`
-runs it. `tests/widgets.rs` starts the `widgets` example and
+runs again; once the example ends, the server attaches to nothing by itself. Then the person lowers
+an agent in the `editor` example that plays the `world` example: the game refuses its changes too,
+and a step that it proposes changes neither the level nor the game until the person shows it and
+keeps it, by their clicks. `scripts/check.sh` runs it. `tests/widgets.rs` starts the `widgets` example and
 uses each widget of a panel through its actions: it unchecks a check box and gives a slider a
 value, which the example tells in its bar, opens a folded section, moves the handle between two
 panels, scrolls the list of entities and chooses a tab, then uses the rich widgets, the menus, the

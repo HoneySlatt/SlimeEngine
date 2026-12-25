@@ -136,10 +136,12 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   `edits_wait` says when those that change the level or the selection wait, with the values that
   tools set and the commands that they apply, as while a person drags a handle, the channel keeping
   them meanwhile (`docs/adr/0161-the-open-step-and-the-handles.md`); `wait` answers a request that
-  waits for a change, a page of the journal from its end, which the channel asks again in each frame
+  waits for a change, a page of the journal from its end or a proposal, which the channel asks again in each frame
   that runs, once its phases ran, without running one for it; `apply_for` applies a tool's command,
   given its agent, which the editor keeps with the step; `limit_agent` hears what the person took
-  away from an agent.
+  away from an agent; `sessions` tells it, at each frame, which agents are still there, whose
+  proposals go with them
+  (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
 - `Presentation`: what the player sees, which reads the world and never writes it: every method
   receives it as `&World` or not at all, so that a presentation that writes the world does not
   compile. `start` once the window and the GPU are open; `on_event` for each event of the window

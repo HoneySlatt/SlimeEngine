@@ -75,6 +75,8 @@ const RESTING: std::time::Duration = std::time::Duration::from_millis(100);
 /// What the image shows: when it differs, the image is drawn again.
 #[derive(Clone, Debug, PartialEq)]
 struct Shown {
+    /// The world drawn, the level's or the copy that a proposal was tried on, and its tick.
+    world: u64,
     tick: Tick,
     camera: Camera,
     size: (u32, u32),
@@ -480,6 +482,7 @@ impl Viewport {
             self.shown = None;
         }
         let shown = Shown {
+            world: world.number(),
             tick: world.tick(),
             camera,
             size,

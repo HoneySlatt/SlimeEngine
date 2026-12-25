@@ -255,7 +255,7 @@ part not merged when M6d.10a is ready follows the move.
   commands, now bounded, moved out of `slime-app`, which keeps the window, the frames and the interface;
   a run as a value, several in one process
   ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)). The input
-  is `slime_platform::Input` today, beside winit, on keys that `slime-input` names and that leave with
+  was `slime_platform::Input`, beside winit, on keys that `slime-input` names and that leave with
   uwui: where it lives is settled at the start. Nothing changes in what a game does.
 - **Done when.** `cargo tree` shows neither wgpu, winit nor uwui under `slime-sim`, checked by
   `scripts/check.sh`; two runs side by side in one test never meet; every game and example runs as

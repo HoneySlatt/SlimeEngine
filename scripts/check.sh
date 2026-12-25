@@ -455,8 +455,9 @@ if runs windowed; then
     # MCP server: the person allows one to look by the keys through the seat, then to act by a click
     # in the mark, refuses another, whose prompt an attached agent's `accept` leaves as it is, and
     # grants the first always, which lets it in again, to act, once the example runs again; then an
-    # agent that the person lowers in the `editor` example is refused by the game that it plays
-    # (ADR-0321, ADR-0333, ADR-0360).
+    # agent that the person lowers in the `editor` example is refused by the game that it plays, and
+    # proposes a step that the person shows and keeps by clicks (ADR-0321, ADR-0333, ADR-0360,
+    # ADR-0377).
     env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" SLIME_COMPOSITOR_INPUT="$runtime/input" \
         timeout -k 10 600 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||

@@ -213,8 +213,9 @@ These stay in the engine. They ask uwui only for the general needs above.
   store; converted to and from uwui's own colour at the engine's bridge, the dev overlay and the
   editor ([ADR-0296](adr/0296-slime-color-stays-in-the-engine-uwui-its-own-colour-slime-input-leaves-with-uwui.md)).
 - **The engine's families of tools for agents**, the world, play and editing, added on uwui's core
-  for agents; the channel, rights and previews are the core's
-  ([ADR-0218](adr/0218-one-core-for-agents-in-uwui.md)).
+  for agents; the channel, rights and the zone that no agent presses are the core's
+  ([ADR-0218](adr/0218-one-core-for-agents-in-uwui.md)); proposals are the editor's until a second
+  program needs them ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
 - **What an interface keeps in a game's save**, and its state rewound with the game
   ([ADR-0209](adr/0209-platforms-the-editor-and-agents.md)).
 

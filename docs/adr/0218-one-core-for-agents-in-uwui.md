@@ -5,7 +5,8 @@
   uwui's core), [0190](0190-uwuis-requirements.md) (the engine no longer keeps a channel of its own
   apart), [0209](0209-platforms-the-editor-and-agents.md) (the protections of agents built once) and
   [0213](0213-uwuis-reach-its-lead-its-themes-and-agents.md) (the actions declared once serve the
-  engine too); amended by [0246](0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md) (M6d.9a cut in five);
+  engine too); amended by [0246](0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md) (M6d.9a cut in five)
+  and [0377](0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md) (previews: a guarded zone in uwui, the rest in the editor);
   superseded in part by [0293](0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)
   (the actions declared once, and who owns commands, undo and their journal)
 - Date: 2026-11-07

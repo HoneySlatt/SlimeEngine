@@ -14,6 +14,8 @@
 //! runs the `views` test. It is not in the default run of `cargo test` (`test = false` in
 //! Cargo.toml), and has no harness, so that its failures print once.
 
+#[path = "common/bounds.rs"]
+mod bounds;
 #[path = "common/interface.rs"]
 #[expect(dead_code, reason = "this session finds its elements by their lines")]
 mod interface;
@@ -25,6 +27,7 @@ use std::path::Path;
 
 use serde_json::json;
 
+use bounds::bounds;
 use interface::{every_element, until};
 use session::{Session, image, server};
 
@@ -35,21 +38,6 @@ fn line<'a>(lines: &'a [String], path: &str) -> &'a str {
         .flat_map(|text| text.lines())
         .find(|line| line.starts_with(&format!("{path} — ")))
         .unwrap_or_else(|| panic!("no element `{path}` in {lines:?}"))
-}
-
-/// Where the element of `line` shows: its left column, top row, width and height.
-fn bounds(line: &str) -> [u32; 4] {
-    let at = line
-        .split("; at (")
-        .nth(1)
-        .unwrap_or_else(|| panic!("`{line}` does not show"));
-    let numbers: Vec<u32> = at
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|part| !part.is_empty())
-        .take(4)
-        .map(|part| part.parse().expect("a number"))
-        .collect();
-    numbers.try_into().expect("four numbers")
 }
 
 fn main() {

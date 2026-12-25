@@ -38,6 +38,8 @@ mod control;
 pub(crate) mod expression;
 mod field;
 mod frame;
+#[cfg(all(test, feature = "agents"))]
+mod guard_tests;
 mod host;
 mod interact;
 mod layer;
@@ -676,6 +678,9 @@ pub struct Element {
     /// Whether it is a pane, one of the places of its root that F6 moves the focus between
     /// (`docs/adr/0172-regions-of-tabs.md`).
     pub pane: bool,
+    /// The number of the answer that it and what it holds ask of the person alone, whom no agent
+    /// answers for ([`Element::guarded`]); `None` for an element that asks nothing so.
+    pub guard: Option<u64>,
 }
 
 impl Element {
@@ -952,6 +957,7 @@ impl Element {
             draggable: false,
             drop_target: false,
             pane: false,
+            guard: None,
         }
     }
 
@@ -1004,6 +1010,25 @@ impl Element {
     #[must_use]
     pub fn pane(mut self) -> Self {
         self.pane = true;
+        self
+    }
+
+    /// The element, which asks something of the person alone, through the buttons that it holds: a
+    /// change that an agent proposes, to keep or to refuse. No agent acts on it nor on what it
+    /// holds, nor moves the focus into it, though it reads them as any element. The person's
+    /// presses there act only once half a second passed ([`PERSON_ROOT_DELAY`]) since it first
+    /// showed, moved, asked for another answer, or since its window took the focus, so that a
+    /// click or a key meant for what stood there before answers nothing. `answer` names what is
+    /// asked: the program gives another number whenever what a press would answer changes, or
+    /// what the element holds moves inside it.
+    ///
+    /// Unlike a root of the person's ([`RootSettings::person`]), it stands among the program's
+    /// elements, below its dialogs and its menus, and its actions are the program's
+    /// ([`Ui::take_actions`])
+    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
+    #[must_use]
+    pub fn guarded(mut self, answer: u64) -> Self {
+        self.guard = Some(answer);
         self
     }
 
@@ -2204,6 +2229,7 @@ impl Ui {
         }
         // What takes a right away from an agent waits again where this frame moved it.
         self.person_roots_laid_out(t);
+        self.guards_laid_out(t);
         for list in lists {
             self.update_rows(list);
         }
@@ -2332,6 +2358,7 @@ impl Ui {
 
     fn insert(&mut self, mut node: Node) -> ElementId {
         node.number = self.number();
+        let guard = node.element.guard;
         let id = match self.free.pop() {
             Some(index) => {
                 let slot = &mut self.slots[index as usize];
@@ -2352,6 +2379,7 @@ impl Ui {
                 }
             }
         };
+        self.guard_given(id, guard);
         self.mark_meaning(id);
         id
     }
@@ -2388,6 +2416,7 @@ impl Ui {
         }
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
+        self.guard_given(id, None);
         for &child in &node.children {
             self.free_subtree(child);
         }
@@ -3134,7 +3163,11 @@ impl<'a> Children<'a> {
                         || node.element.name != element.name
                         || node.element.tooltip != element.tooltip
                         || node.element.placeholder != element.placeholder;
+                    let guard = (node.element.guard != element.guard).then_some(element.guard);
                     node.element = element;
+                    if let Some(guard) = guard {
+                        self.ui.guard_given(id, guard);
+                    }
                     if meant {
                         self.ui.mark_meaning(id);
                         // Made to mean something, or nothing, it changes what the element above it

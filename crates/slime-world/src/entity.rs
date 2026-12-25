@@ -103,7 +103,7 @@ struct Slot {
 }
 
 /// The slots of a world: which entities are alive, and which slots are free.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Entities {
     slots: Vec<Slot>,
     /// Free slots, the most recently freed last.

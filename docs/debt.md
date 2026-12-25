@@ -99,7 +99,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **A page of the editor's journal is read on the editor's thread** ([ADR-0265](adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md)).
   Its work stops once its share of the frame's start has passed, past a floor of 4 KiB of text, the first of its reads, but a read from a slow or remote disk, a NAS, may still take a frame; a file out of the system's cache costs more ([`measurements.md`](measurements.md#m6d9a1b3b2-the-editors-journal)).
   Pages that wait at the journal's end read nothing until it grows; then each page that they ask, those of the same cursor and bytes once, reads its floor in that frame ([ADR-0310](adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md)).
-  Reading it on another thread needs a `Simulation::edit` that answers later.
+  Reading it on another thread needs a `Editing::edit` that answers later.
   Followed at [M6c.Q2f](stage-6c.md#m6cq2f--the-editor-at-the-displays-rate), which holds the editor's frames to the display's rate.
 - **A host lets the waits on elements go itself** ([ADR-0312](adr/0312-waits-on-elements-kept-by-uwui-a-reader-for-waits-reads-what-a-condition-reads.md)).
   `uwui::agents::Waits` checks a target's waits only after its frames, and `Ui::remove_target`, which removes a target's roots, leaves the waits that a `Waits` holds on it, and the readers of meaning made on it, each one of the interface's 64 slots: a host of several windows cancels the waits of one that closes, and drops its readers, itself.
@@ -786,6 +786,12 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   So an ID of six letters that the editor made stays, `torch-abcdef`, and grows a suffix at each copy.
   With a window, an agent's `edit.paste` is answered before the window pastes, two frames later: the host answers the window's read of the clipboard after the frame that asked it, and the window makes its request at the next ([ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)).
   A shortcut that a field of one line does not take reaches the editor while the field holds the focus: Ctrl and the up arrow in a number of the world panel nudge what is selected, and Ctrl+D duplicates it.
+- **What an agent proposes** ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
+  It is kept or refused whole; ticking some of its changes waits for the agent's tile ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md)).
+  While the person looks at one, each change of the level copies the world again on the editor's thread: a few frames lost at 100,000 entities ([`measurements.md`](measurements.md#m6d9a3b3-what-a-proposal-costs)).
+  The two sides show one after the other, not across a border dragged over the view as in the editor's [mock-ups](mockups/editor/README.md).
+  An entity counts as in view by the point where it stands, not by its meshes, and one behind another counts as in view.
+  The bar shows in the viewport's panel alone: with that panel closed or behind its tab, only the status bar says that a step is proposed.
 - **Placing prefabs and the history panel** ([ADR-0163](adr/0163-placing-prefabs-and-the-history-panel.md)).
   A prefab placed takes a transform of its own at its root, which replaces the turn and the scale that its prefab gives its root.
   The palette names the prefabs by their source files, without thumbnails, which wait for the asset browser.
