@@ -64,6 +64,15 @@ mod appkit_pointer;
     allow(dead_code, reason = "no Mac has a touch screen")
 )]
 mod fingers;
+// The host lent to the system's own calls: compiled and tested on every platform.
+#[cfg_attr(
+    target_os = "linux",
+    allow(
+        dead_code,
+        reason = "Win32 and AppKit alone call the layer back from within its wait"
+    )
+)]
+mod lent;
 mod running;
 mod wake;
 // Whether other windows cover a window on Windows, by their rectangles: compiled and tested on

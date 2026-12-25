@@ -37,9 +37,8 @@ mod application;
 mod run_loop;
 mod window;
 
-use std::any::Any;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -64,6 +63,7 @@ use self::application::Delegate;
 use self::run_loop::RunLoop;
 use self::window::{Window, primary_held};
 use crate::clock::{self, Suspends, Uptime};
+use crate::lent::Lent;
 use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, WindowId};
@@ -99,14 +99,11 @@ struct Run {
     /// and the person holds no button of the mouse's: alive until then, their views with them.
     closing: RefCell<Vec<Rc<Window>>>,
     deadline: Cell<Option<Instant>>,
-    /// The host, lent by the layer's wait while it lasts.
-    host: Cell<Option<NonNull<dyn Turn>>>,
-    /// Whether the host's turn runs, which no call of AppKit's must turn again.
-    turning: Cell<bool>,
+    /// The host, lent by the layer's wait while it lasts, and a panic in a call of AppKit's,
+    /// resumed once the layer has its thread back.
+    lent: Lent,
     /// The run ended: by a turn, or by a panic held.
     ended: Cell<bool>,
-    /// A panic in a call of AppKit's, resumed once the layer has its thread back.
-    panic: RefCell<Option<Box<dyn Any + Send>>>,
 }
 
 impl Run {
@@ -128,10 +125,8 @@ impl Run {
             activations: RefCell::default(),
             closing: RefCell::default(),
             deadline: Cell::new(None),
-            host: Cell::new(None),
-            turning: Cell::new(false),
+            lent: Lent::default(),
             ended: Cell::new(false),
-            panic: RefCell::new(None),
         }
     }
 
@@ -189,17 +184,8 @@ impl Run {
     /// them, it ends the run, whose wait resumes it.
     fn guarded(&self, act: impl FnOnce()) {
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| autoreleasepool(|_| act()))) {
-            if self.panic.borrow().is_none() {
-                self.panic.replace(Some(payload));
-            }
+            self.lent.hold(payload);
             self.end();
-        }
-    }
-
-    /// Resumes a panic held.
-    fn resume_panic(&self) {
-        if let Some(payload) = self.panic.take() {
-            resume_unwind(payload);
         }
     }
 
@@ -267,23 +253,21 @@ impl Run {
     /// Turns the host, from within AppKit's run, where something came or the deadline passed; never
     /// from within its own turn, nor once the run ended.
     fn turn(self: &Rc<Self>) {
-        if self.turning.get() || self.ended.get() {
-            return;
-        }
-        let Some(mut host) = self.host.get() else {
-            return;
-        };
-        if !self.pending.get() && !self.due() {
+        if self.ended.get() || !self.lent.ready() || !(self.pending.get() || self.due()) {
             return;
         }
         let happened = self.happened();
-        let control = {
-            self.turning.set(true);
-            let _turning = Turning(self);
-            // SAFETY: the host is lent by the layer's wait, which this call runs within, and which
-            // uses it not while it lends it; no turn runs now to hold it.
-            unsafe { host.as_mut() }.turn(&mut View(self), happened)
+        let turned = self.lent.call(|host| host.turn(&mut View(self), happened));
+        let Some(control) = turned else {
+            return;
         };
+        // What the turn asked, which the loop may have come to do within it.
+        if !self.activations.borrow().is_empty() {
+            self.on_loop(RunLoop::perform);
+        }
+        if !self.closing.borrow().is_empty() {
+            self.on_loop(|run_loop| run_loop.close(Duration::ZERO));
+        }
         match control {
             Control::Wait(deadline) => {
                 self.arm(deadline);
@@ -304,7 +288,7 @@ impl Run {
         if !self.launched.get() {
             return;
         }
-        if self.turning.get() {
+        if self.lent.called() {
             return;
         }
         for window in self.windows() {
@@ -325,7 +309,7 @@ impl Run {
     /// moves by itself, and which gone meanwhile would leave the application without any event of
     /// the mouse. Nothing tells which window is dragged, and the pointer may lie outside it.
     fn close_windows(&self) {
-        if self.turning.get() || self.closing.borrow().is_empty() {
+        if self.lent.called() || self.closing.borrow().is_empty() {
             return;
         }
         if primary_held() {
@@ -381,24 +365,17 @@ impl Run {
     /// answers. Left to AppKit, with a warning, while the host's own turn runs, while no wait lends
     /// it, or while the layer holds a panic, which a clean end would hide.
     fn session_ends(&self) {
-        if self.panic.borrow().is_some() {
+        if self.lent.panicked() {
             tracing::warn!(
                 "the session ends on a panic of the layer: the application is not stopped"
             );
             return;
         }
-        let Some(mut host) = self.host.get().filter(|_| !self.turning.get()) else {
+        let Some(status) = self.lent.call(|host| host.session_ends()) else {
             tracing::warn!(
                 "the session ends while the host is not waiting: the application is not stopped"
             );
             return;
-        };
-        let status = {
-            self.turning.set(true);
-            let _turning = Turning(self);
-            // SAFETY: the host is lent by the layer's wait, which this call runs within, and which
-            // uses it not while it lends it; no turn runs now to hold it.
-            unsafe { host.as_mut() }.session_ends()
         };
         std::process::exit(status);
     }
@@ -486,31 +463,6 @@ impl Run {
 fn close(window: &NSWindow) {
     window.orderOut(None);
     window.close();
-}
-
-/// The host's turn runs, until this is dropped.
-struct Turning<'a>(&'a Run);
-
-impl Drop for Turning<'_> {
-    fn drop(&mut self) {
-        self.0.turning.set(false);
-        // What the turn asked, which the loop may have come to do within it.
-        if !self.0.activations.borrow().is_empty() {
-            self.0.on_loop(RunLoop::perform);
-        }
-        if !self.0.closing.borrow().is_empty() {
-            self.0.on_loop(|run_loop| run_loop.close(Duration::ZERO));
-        }
-    }
-}
-
-/// The host lent to the run, until this is dropped.
-struct Lent<'a>(&'a Run);
-
-impl Drop for Lent<'_> {
-    fn drop(&mut self) {
-        self.0.host.set(None);
-    }
 }
 
 /// The run's requests and reads: the platform's own, and the view that a turn from within AppKit's
@@ -665,18 +617,8 @@ impl running::Platform for Platform {
     fn wait(&mut self, deadline: Option<Instant>, host: &mut dyn Turn) -> Result<Waited, Error> {
         let run = &*self.run;
         run.arm(deadline);
-        // SAFETY: the lifetime of the host is erased while it is lent; the guard takes it back
-        // before this wait returns, a panic's unwinding included, and the calls of AppKit's reach
-        // it only within the wait.
-        let lent: NonNull<dyn Turn> = unsafe {
-            std::mem::transmute::<NonNull<dyn Turn + '_>, NonNull<dyn Turn>>(NonNull::from(host))
-        };
-        run.host.set(Some(lent));
-        {
-            let _lent = Lent(run);
-            autoreleasepool(|_| run.app.run());
-        }
-        run.resume_panic();
+        run.lent.during(host, || autoreleasepool(|_| run.app.run()));
+        run.lent.resume();
         Ok(if run.ended.get() {
             Waited::Ended
         } else {
