@@ -314,7 +314,9 @@ part not merged when M6d.10a is ready follows the move, but M7.2b1: M6d.11 waits
   - `slime-sim` depends on `slime-input` no longer, and `scripts/check.sh` refuses it.
   - What changes for the player: a press acts later by 2 ms on average at 240 images a second, by 8 ms at
     60; a rest by the fire asked while the dev overlay pauses the game acts no longer at once.
-  - Measured ([`measurements.md`](measurements.md#m72b1-input-to-present-before-and-after)): @@@
+  - Measured ([`measurements.md`](measurements.md#m72b1-input-to-present-before-and-after)): input to present, on a
+    loaded machine, shows no difference before and after in *Hunna Wood* nor in the editor; 4,096 deletions
+    of a run go from 9.9 s to 2.6 ms.
 
 ### M7.2b2 — The same bits on every system
 
