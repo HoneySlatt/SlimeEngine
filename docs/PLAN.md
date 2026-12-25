@@ -31,7 +31,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
   - Track C, macOS, likewise: done to [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one);
     the rest waits for uwui's 1.0.
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; its
-    design and M7.1 done; next, [M7.2a](stage-7.md#m72a--the-simulations-host-apart).
+    design, M7.1 and M7.2a done; next,
+    [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world).
   - Track E, levels of several files, beside Track D: M6c.6a1 done; next,
     [M6c.6a2](stage-6c.md#m6c6--levels-of-several-files-and-links).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
@@ -67,12 +68,16 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.12 — The audit of Stage 6d](stage-6d.md#m6d12--the-audit-of-stage-6d) | Planned |
 | [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | Done |
 | [M7.1 — An asset kind in one place](stage-7.md#m71--an-asset-kind-in-one-place) | Done |
-| [M7.2a to M7.3 — The simulation's host apart, its contract, what agents compare](stage-7.md#the-foundations) | Planned |
+| [M7.2a — The simulation's host apart](stage-7.md#m72a--the-simulations-host-apart) | Done |
+| [M7.2b1 to M7.3 — The simulation's contract, what agents compare](stage-7.md#the-foundations) | Planned |
 | [M7.4 to M7.17 — The systems of Stage 7](stage-7.md#the-order) | Planned |
 
 ## Decisions for the owner's review
 
-None waits.
+- **M7.2b1 before uwui's move, M6d.11.** The simulation's host names keys with `slime-input`, which
+  leaves with uwui; M7.2b1 removes that link. Recommended: M7.2b1 first. Otherwise a server's build
+  follows uwui's commit until M7.2b1 is done
+  ([ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)).
 
 ## Ideas waiting for their milestone
 

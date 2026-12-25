@@ -25,7 +25,8 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 - The contracts are decided, the stage is cut: [M7.0c](#m70c--the-contracts-decided).
 - Beside it, a track of its own, [levels of several files](stage-6c.md#m6c6--levels-of-several-files-and-links),
   whose first part, M6c.6a1, is done.
-- Next: [M7.2a](#m72a--the-simulations-host-apart).
+- The simulation's host is a crate of its own: [M7.2a](#m72a--the-simulations-host-apart).
+- Next: [M7.2b1](#m72b1--steps-and-commands-alone-change-the-world).
 
 ## The order
 
@@ -263,6 +264,16 @@ part not merged when M6d.10a is ready follows the move.
 - **Measured.** The time to control and a game's frame, before and after; `slime-sim`'s build time.
 - **Debt settled.** `slime-app` always builds the GPU, the window and uwui; the queue of commands without
   a bound ([`debt.md`](debt.md)).
+- **Result.** Done on 2026-12-25
+  ([ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)):
+  - `slime-sim` holds the rules' trait, the host, both times, the input, the commands, and what wakes
+    or stops a run. `slime-app` drives it and gives its names again.
+  - A queue of 4,096 commands refuses the next at once, and hands it back.
+  - What only an editor's simulation answers is a trait apart, `slime_app::Editing`.
+  - Each run is stopped by its own handle; a signal stops every run of the process.
+  - Two runs in one process, in turns on a thread or on two, each give what they give alone.
+  - Found by the way and written as debt: *Hunna Wood*'s rules still build the window, and many
+    deletions in one frame are slow.
 
 ### M7.2b1 — Steps and commands alone change the world
 
@@ -278,7 +289,8 @@ part not merged when M6d.10a is ready follows the move.
   named actions, their files and gamepads are M7.7's.
 - **Done when.** A game that writes in `update` does not compile; a menu's command shows in the image of
   its frame, paused or not; *Hunna Wood* and the editor play, load and restart as before; one script of
-  inputs, run at 40 and at 240 images a second, gives the same world; CI is green.
+  inputs, run at 40 and at 240 images a second, gives the same world; `slime-sim` no longer depends on
+  `slime-input`, and `scripts/check.sh` refuses it; CI is green.
 - **How to test.** `cargo test --workspace`; `scripts/check.sh`.
 - **Measured.** Input to present in *Hunna Wood*, before and after.
 - **Debt settled.** What `update` writes, `fixed_step` reads.
