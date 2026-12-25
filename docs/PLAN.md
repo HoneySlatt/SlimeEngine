@@ -177,4 +177,4 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 
 ## Known debt
 
-The open known debt, 269 items, is in [`debt.md`](debt.md).
+The open known debt, 270 items, is in [`debt.md`](debt.md).

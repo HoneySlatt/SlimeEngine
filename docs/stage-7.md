@@ -110,39 +110,48 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
 - **What it cannot say.** Across platforms, the hash stays unknown until CI runs it on Windows.
 - **Result.** Done on 2026-12-25. Each question has its figure and its answer
   ([figures](measurements.md#m70b-the-trial-of-physics-and-of-the-worlds-copies-ryzen-7-7800x3d)); the
-  code stays on the branch `m7-0b`, in `trial/`.
-  - The world's hash is the same on one thread and on every core, at 40 and at 240 frames a second,
-    and after a restore, with Rapier and with Jolt, in every scene tried.
-  - Yes with both: a car that meets the world once a step, a jointed body that follows a clip, is
-    struck and rises, eight steps run again within a frame, a pull and a "down" of a body's own, 2D.
-  - No with both: a large world's step on one thread, its copy, 1,000 loose bodies within their
-    time, a body at its own speed struck by another, two bodies held that go on with the same bits.
-  - Rapier alone fails one body run again alone. Jolt alone fails the car against its own finest run,
-    where some of its rays miss the ground. Far from the origin, only Rapier in double precision holds
-    everywhere.
-  - Without a library, a step over a million things passes, on one thread and on every core, and so
-    does its copy, when it is kept up to date at each step and what moves lies side by side.
+  code stays on the branch `m7-0b`, in `trial/`. The closing review found answers that came from the
+  trial's own faults: it was corrected and run again. The second times were taken on a busy machine:
+  what stands near a limit is not settled.
+  - The world's hash is the same on one thread and on every core, and after a restore, with Rapier and
+    with Jolt, in every scene tried; at 40 and at 240 frames a second too, once each press has its step.
+  - Yes with both: a car of its own code or in a faster world, a jointed body that follows a clip, is
+    struck and rises, eight steps run again within a frame, 2D, a body slowed that keeps its path.
+  - No with both: a large world's step on one thread and its copy; 1,000 loose bodies within their
+    time; walls shared with a second world and not held twice; a body at its own speed struck by
+    another; two bodies held that go on with the same bits; a long flight under a pull to the centimetre;
+    single precision far from the origin.
+  - Rapier alone fails one body run again alone, the copy of a world tried among thousands, and, in
+    double precision, walking on a truck. Jolt alone loses a wheel's ray now and then.
+  - Without a library, a million things pass their step. Their copy passes when it is kept up to date at
+    each step and what moves lies side by side. Eight threads are 3.1 to 3.7 times faster than one,
+    where four were asked.
 - **What M7.0c starts from.**
-  - A large world's copy: the library's part is what costs, the game's state is cheap. Leave out the
-    bodies that never move, spread the copy, or keep the library out of it: none was tried far enough
-    to pass.
+  - A large world's copy. The nearest is Jolt's without the bodies that never move, a fifth over. What
+    would pass is open: spread the copy, give it fewer bodies, or keep the library out of it.
+  - A large world's step needs several threads, whichever the library.
   - A body at its own speed keeps its path when it is stepped one step in five; a blow between two
     speeds is the engine's to work out, no library does it.
   - A press must carry its step: read when a frame falls, the same presses give another world.
-  - What moves in a million things is kept side by side, or its copy misses its time.
+  - What moves in a million things is kept side by side, or its copy misses its time. A copy that is
+    kept or saved leaves the next one to catch up, several times over the limit.
   - `slime-tasks`' pool takes only work that owns its data ([`debt.md`](debt.md)): a system cannot
     borrow the world there.
+  - Not tried: a person who stands on their feet, held by nothing.
   - Each library asks for care. Both size a joint's motor by the two parts that it joins, not by the
     chain that it carries; both cap a body's speed unless told otherwise. Jolt copies neither a
     body's kind of motion nor its friction nor its pull, and wants the bodies added since a copy
-    removed before it is put back; its walker moves before the step. Rapier's walker is not carried by
-    a truck, which the engine must do; asked for contacts before the first step, it never moves a body
-    again.
-  - A recommendation, no more: **Jolt**, whose copies are smaller and faster, and which runs one body
-    again alone. Its price is C++ in every build, behind a layer of the engine's own or a young
-    binding, a step slower on one thread, and heaps that move by a centimetre far from the origin.
-    Rapier, in Rust, is the choice if that price is too high; its copy of a large world is then the
-    first thing to solve.
+    removed before it is put back; its walker moves before the step; a wheel's ray must be cast again,
+    or be a shape. Rapier's walker is not carried by a truck, which the engine must do; asked for
+    contacts before the first step, it no longer moves the bodies already there; built with its
+    threads, it slows a small world.
+  - A recommendation, no more: **Jolt**. Its copies are 3.5 times faster and 22 times smaller in a large
+    world, and it runs one body again alone to the same bits, which rollback and netcode rest on. Its
+    price: a step 1.7 times slower than Rapier's on one thread, and a little over its limit on the
+    handheld's four, where Rapier's passes; loose bodies twice as slow, 2D three times; C++ in every
+    build, behind a layer of some 400 lines as the trial's. No published binding was tried. Rapier, in
+    Rust, is the choice if that price is too high; its copy of a large world is then the first thing to
+    solve.
 
 ### M7.0c — The contracts decided
 
