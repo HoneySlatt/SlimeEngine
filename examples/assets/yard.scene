@@ -3,34 +3,44 @@
 # which the example computes at each step: its transform is driven, so that saves and the yard
 # written back keep it where this file puts it (`docs/adr/0108-what-the-world-knows-of-its-changes.md`).
 
+layout = 2
+
 [assets]
 lamp = { id = "6647a9c8-d378-4f9a-89d7-3ec9fc2b172a", path = "lamp.scene" }
 sample = { id = "850ad551-5098-42f9-ae42-26ed6174951a", path = "scene.glb" }
 
-[entities]
-sample = { prefab = "sample" }
-"lamp 1" = { prefab = "lamp" }
-"lamp 2" = { prefab = "lamp" }
-"lamp 3" = { prefab = "lamp" }
-"lamp 4" = { prefab = "lamp" }
+[entities.sample]
+prefab = "sample"
 
-[changed."lamp 1".Transform]
-translation = { x = 3.5, z = 3.5 }
-
-[changed."lamp 2".Transform]
-translation = { x = -3.5, z = 3.5 }
-
-[changed."lamp 2/light".Light.Point]
-color = { r = 1.0, g = 0.1, b = 0.05 }
-
-[changed."lamp 3".Transform]
-translation = { x = -3.5, z = -3.5 }
-
-[changed."lamp 4".Transform]
-translation = { x = 3.5, z = -3.5 }
-
-[added."sample/ring"]
+[entities.sample.added.ring]
 Driven = ["Transform"]
 
-[removed]
-entities = ["lamp 4/light"]
+[entities."lamp 1"]
+prefab = "lamp"
+
+[entities."lamp 1".changed.".".Transform]
+translation = { x = 3.5, z = 3.5 }
+
+[entities."lamp 2"]
+prefab = "lamp"
+
+[entities."lamp 2".changed.".".Transform]
+translation = { x = -3.5, z = 3.5 }
+
+[entities."lamp 2".changed.light.Light.Point]
+color = { r = 1.0, g = 0.1, b = 0.05 }
+
+[entities."lamp 3"]
+prefab = "lamp"
+
+[entities."lamp 3".changed.".".Transform]
+translation = { x = -3.5, z = -3.5 }
+
+[entities."lamp 4"]
+prefab = "lamp"
+
+[entities."lamp 4".changed.".".Transform]
+translation = { x = 3.5, z = -3.5 }
+
+[entities."lamp 4".removed]
+entities = ["light"]
