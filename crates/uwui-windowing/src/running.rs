@@ -394,6 +394,9 @@ mod tests {
         fn ask_signal(&mut self, _: WindowId) -> u64 {
             0
         }
+        fn end(&mut self) {
+            tell(&self.told, "platform ends");
+        }
     }
 
     /// What the handler does at each of its turns, counted from 1, and as a window opens.
@@ -518,6 +521,7 @@ mod tests {
                 "turn",
                 "turn",
                 "closing 0",
+                "platform ends",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -547,6 +551,7 @@ mod tests {
                 "turn",
                 // The run's end: the windows still open.
                 "closing 1",
+                "platform ends",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -575,6 +580,7 @@ mod tests {
                 "within",
                 "turn",
                 "closing 1",
+                "platform ends",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -595,6 +601,7 @@ mod tests {
                 "opened 1",
                 "closing 0",
                 "closing 1",
+                "platform ends",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -616,6 +623,7 @@ mod tests {
                 "within",
                 "turn",
                 "closing 0",
+                "platform ends",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
@@ -649,6 +657,7 @@ mod tests {
             [
                 "opened 0",
                 "closing 0",
+                "platform ends",
                 "platform dropped",
                 "handed back",
                 "handler dropped"
