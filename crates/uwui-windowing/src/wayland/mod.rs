@@ -856,7 +856,10 @@ impl running::Platform for Platform {
 
     fn write_clipboard(&mut self, text: String) {
         let serial = self.told.serial;
-        self.told.clipboard.copy(text, serial, &self.handle);
+        let focused = self.told.keys.focused.is_some();
+        self.told
+            .clipboard
+            .copy(text, serial, focused, &self.handle);
         // At once: how long the program's end waits is counted from the copy.
         self.flush();
     }

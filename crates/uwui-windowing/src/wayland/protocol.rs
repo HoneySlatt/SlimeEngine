@@ -306,7 +306,7 @@ pub(super) struct Keys {
     pub(super) repeat: Repeat,
     modifiers: Modifiers,
     /// The window that holds the keyboard's focus.
-    focused: Option<WindowId>,
+    pub(super) focused: Option<WindowId>,
 }
 
 impl Told {

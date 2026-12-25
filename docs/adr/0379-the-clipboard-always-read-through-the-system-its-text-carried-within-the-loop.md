@@ -38,6 +38,9 @@ read after a copy reads that copy.
 - The program holds one text, the last that it copied, and gives that one to whoever asks. A second
   copy after the same press takes the first's place: the first is let go of before, without which
   Mutter refuses the second.
+- While another program has the keyboard, Mutter, niri and Yuna refuse a copy. The program then
+  keeps the copy before, which gives the new text if it still holds the clipboard; else nothing is
+  copied.
 - The pipes never block and join the wait of the loop's one thread; one that moves does not turn the
   host. A transfer has its end: a read, after 5 seconds of silence or 30 in all; a write, after 30
   seconds in which nothing is taken; sixteen of each at once.

@@ -5,7 +5,8 @@
 //!   (`Told::serial`): a compositor refuses one that names none, or an old one, without a word,
 //!   and Mutter a second one that names the same press while the first lives: the first is let go
 //!   of before. The program stays the text's holder, and writes it to each program that asks:
-//!   always the text last copied.
+//!   always the text last copied. While another program has the keyboard, Mutter and Smithay's
+//!   compositors refuse any copy: the one before stays, and gives the new text if it is still held.
 //! - *A read* asks the program that the compositor offers, the program itself included: what a
 //!   compositor refused to copy is never pasted as if it had been. It first waits for the
 //!   compositor to have handled the requests sent before it, so that a read after a copy reads it.
@@ -42,9 +43,9 @@ const TYPES: [&str; 5] = [
     "TEXT",
 ];
 
-/// The sources kept, each of a copy, until the compositor says that another replaced them. It says
-/// nothing of one that it refused, and an earlier one may still hold the clipboard then: past this
-/// many, the oldest goes.
+/// The sources kept, each of a copy made with the keyboard, until the compositor says that another
+/// replaced them. It says nothing of one that it refused, and an earlier one may still hold the
+/// clipboard then: past this many, the oldest goes.
 const MOST_SOURCES: usize = 4;
 
 /// How long after a copy the program, ending, lets a clipboard manager read it; and how long it
@@ -95,6 +96,9 @@ pub(super) struct Clipboard {
     /// The sources of the program's copies, the last last, and the text that each gives, the last
     /// copied; none once every source was replaced.
     sources: Vec<wl_data_source::WlDataSource>,
+    /// The source of the last copy made while no window had the keyboard, which the compositor may
+    /// have refused without a word.
+    behind: Option<wl_data_source::WlDataSource>,
     text: Option<Arc<str>>,
     /// The serial that the last copy named.
     named: Option<u32>,
@@ -120,7 +124,7 @@ impl Clipboard {
         self.introduced = None;
         self.selection = None;
         self.dragged = None;
-        for source in self.sources.drain(..) {
+        for source in self.sources.drain(..).chain(self.behind.take()) {
             source.destroy();
         }
         self.text = None;
@@ -133,16 +137,23 @@ impl Clipboard {
     }
 
     /// Puts `text` on the clipboard, naming the person's last `serial`: nothing without one, which
-    /// every compositor would refuse.
-    pub(super) fn copy(&mut self, text: String, serial: Option<u32>, queue: &QueueHandle<Told>) {
+    /// every compositor would refuse; `focused` while a window of the program has the keyboard.
+    pub(super) fn copy(
+        &mut self,
+        text: String,
+        serial: Option<u32>,
+        focused: bool,
+        queue: &QueueHandle<Told>,
+    ) {
         let (Some(manager), Some(device), Some(serial)) = (&self.manager, &self.device, serial)
         else {
             tracing::info!("nothing is copied: no seat, or no press of the person's before");
             return;
         };
         // A second copy after the same press takes the first's place, which Mutter refuses it while
-        // the first lives.
-        if self.named.replace(serial) == Some(serial) {
+        // the first lives. Not without the keyboard: the second may be refused, and the first is
+        // then all that holds the text.
+        if self.named.replace(serial) == Some(serial) && focused {
             for source in self.sources.drain(..) {
                 source.destroy();
             }
@@ -153,8 +164,16 @@ impl Clipboard {
             source.offer(mime.to_owned());
         }
         device.set_selection(Some(&source), serial);
-        self.sources.push(source);
         self.copied = Some(clock::now());
+        if !focused {
+            // After the new one is set: where compositors take a copy from behind, the last one held
+            // the clipboard until then.
+            if let Some(before) = self.behind.replace(source) {
+                before.destroy();
+            }
+            return;
+        }
+        self.sources.push(source);
         if self.sources.len() > MOST_SOURCES {
             self.sources.remove(0).destroy();
         }
@@ -203,6 +222,11 @@ impl Clipboard {
         }
     }
 
+    /// Whether a copy of the program's may still be the clipboard's.
+    fn holds(&self) -> bool {
+        self.behind.is_some() || !self.sources.is_empty()
+    }
+
     /// Until when the program, which ends at `ending`, lets others read what it copied, as asked
     /// at each step of its wait; none once nothing is left to wait for. The compositor forgets the
     /// copy of a program that went: a desktop whose clipboard manager reads it as it is made keeps
@@ -211,7 +235,7 @@ impl Clipboard {
         until(
             ending,
             now,
-            self.copied.filter(|_| !self.sources.is_empty()),
+            self.copied.filter(|_| self.holds()),
             self.transfers.writes(),
         )
     }
@@ -308,8 +332,9 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for Told {
             // Another copy replaced it: a write under way keeps its text.
             wl_data_source::Event::Cancelled => {
                 clipboard.sources.retain(|each| each != source);
+                clipboard.behind.take_if(|each| each == source);
                 source.destroy();
-                if clipboard.sources.is_empty() {
+                if !clipboard.holds() {
                     clipboard.text = None;
                 }
             }

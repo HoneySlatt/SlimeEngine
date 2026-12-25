@@ -1192,8 +1192,9 @@ fn opened(example: &Example) {
 
 /// The clipboard on Wayland, between two programs and within each, as a person copies and pastes
 /// by the keys in a field and as a program does: a text with an accent, another of over a megabyte
-/// each way, one that replaces another, several after one press; the program at rest after it; a copy
-/// that the program makes in the step that ends it, or as it is asked to close. It writes
+/// each way, one that replaces another, several after one press, or from behind another program's window;
+/// the program at rest after it; a copy that the program makes in the step that ends it, or as it is
+/// asked to close. It writes
 /// `clipboard: copied and pasted, kept after its program's end`, or `lost`, as the compositor
 /// keeps a text or not once its program went.
 #[test]
@@ -1251,21 +1252,31 @@ fn a_text_is_copied_and_pasted_between_programs() {
     click_at(place(FIELD));
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(second.asked("paste"), lines_pasted(), "from the other");
-    // Replaced by the second, the first's copies are let go of.
+    // The first copies again while the second has the keyboard: some compositors refuse it, and the
+    // copy that it still holds gives the new text.
+    for at in 0..6 {
+        first.command(&format!("copy behind {at}"), "copying");
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(second.asked("paste"), "pasted 8 behind 5", "from behind");
+    // Replaced by the second, the first's copies are let go of, but for one that the compositor
+    // refused without a word.
     second.command("copy other", "copying");
     assert_eq!(second.asked("paste"), "pasted 5 other");
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !first.read_log().contains(".cancelled(") {
-        assert!(Instant::now() < deadline, "the first was not told");
+    loop {
+        let log = first.read_log();
+        let made = log.matches(".create_data_source(").count();
+        let gone = log
+            .lines()
+            .filter(|line| line.contains("wl_data_source") && line.contains(".destroy("))
+            .count();
+        if made - gone <= 1 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{gone} let go of, of {made}");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let log = first.read_log();
-    let made = log.matches(".create_data_source(").count();
-    let gone = log
-        .lines()
-        .filter(|line| line.contains("wl_data_source") && line.contains(".destroy("))
-        .count();
-    assert_eq!(gone, made, "a copy replaced is still kept");
     if let Err(error) = at_rest(&first) {
         panic!("the first is not at rest once its copies were replaced: {error}");
     }
