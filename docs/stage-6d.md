@@ -5156,6 +5156,14 @@ Cut in two
   through the declaration; an agent runs nothing of the person's alone, nor has the person's next key
   run it; CI is green.
 - **How to test.** `cargo test -p uwui --features agents,editor-look`; `cargo test -p slime-editor`.
+- **Result.** Done on 2026-12-25
+  ([ADR-0381](adr/0381-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)):
+  - Every operation of the editor is one variant of an enum, declared from one table and matched
+    whole. The dev overlay and the examples declare theirs.
+  - The design was attacked before it was finished. Found then: an agent could give a person's button
+    the focus, or find its action in the palette, and the person's next Enter ran it. Such an element
+    is guarded now, and the palette that an agent had a hand in gives nothing of the person's.
+  - A shortcut pressed while agents' mark holds the focus reaches the program; it was lost before.
 
 #### M6d.9b2 — Agents run the declared actions
 
