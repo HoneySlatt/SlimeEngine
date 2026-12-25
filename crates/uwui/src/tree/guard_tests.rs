@@ -767,7 +767,7 @@ fn an_action_that_cannot_run_greys_what_runs_it_and_refuses_no_key() {
     declared.ui.set_shortcuts(&[table]).expect("a table");
     declared.ui.set_unavailable("save", Some("nothing changed"));
     assert_eq!(declared.ui.unavailable("save"), Some("nothing changed"));
-    let disabled = |ui: &Ui, id| ui.node(id).expect("there").state.disabled;
+    let disabled = |ui: &Ui, id| ui.node(id).expect("there").state.shows_disabled();
     assert!(disabled(&declared.ui, save));
     declared.ui.act(Action {
         element: Some(save),
@@ -782,4 +782,384 @@ fn an_action_that_cannot_run_greys_what_runs_it_and_refuses_no_key() {
     assert_eq!(declared.ran(), ["save"]);
     declared.ui.set_unavailable("save", None);
     assert!(!disabled(&declared.ui, save));
+}
+
+/// An agent's request, answered as the family `interface` answers it.
+fn asks(ui: &mut Ui, element: &str, action: AgentAction) -> Result<(), String> {
+    let request = Request::Act {
+        element: element.to_owned(),
+        action,
+    };
+    crate::agents::answer(ui, &request, AGENT, Page::new(100, 1 << 20), || false)
+        .map(drop)
+        .map_err(|fault| fault.message)
+}
+
+fn listen_of(ui: &Ui) -> crate::declaration::Call {
+    ui.actions().bare_call("listen").expect("declared")
+}
+
+/// An agent gives the focus to a row of the palette that it may run, then its search makes the
+/// same row run the person's action.
+#[test]
+fn a_row_of_the_palette_that_an_agent_focused_then_searched_under_runs_nothing_of_the_person_s() {
+    let mut declared = Declared::new();
+    declared.ui.open_palette("Find");
+    declared.at(PERSON_ROOT_DELAY);
+    asks(
+        &mut declared.ui,
+        "palette/palette/commands/#0",
+        AgentAction::Focus,
+    )
+    .expect("row 0 runs `save`, which agents run");
+    let value = "listen".to_owned();
+    asks(
+        &mut declared.ui,
+        "palette/palette/search",
+        AgentAction::SetValue { value },
+    )
+    .expect("the palette's field");
+    declared.at(PERSON_ROOT_DELAY * 2);
+    declared.at(PERSON_ROOT_DELAY * 4);
+    assert_eq!(declared.enter(), [""; 0], "the person's next Enter");
+}
+
+/// An agent gives the focus to a button that it may press, which the program builds again to run
+/// the person's action.
+#[test]
+fn a_button_that_an_agent_focused_built_again_with_the_person_s_action_takes_no_key() {
+    let mut declared = Declared::new();
+    declared.at(PERSON_ROOT_DELAY);
+    asks(&mut declared.ui, "main/save", AgentAction::Focus).expect("an agent's too");
+    let root = declared.ui.element_by_path("main").expect("the root");
+    let listen = listen_of(&declared.ui);
+    declared.ui.build(root, 2, |children| {
+        children.add("save", Element::button("save").runs(listen), |_| {});
+    });
+    declared.at(PERSON_ROOT_DELAY * 2);
+    declared.at(PERSON_ROOT_DELAY * 4);
+    assert_eq!(declared.enter(), [""; 0], "the person's next Enter");
+}
+
+/// An agent gives the focus to a button whose action a set given again makes the person's.
+#[test]
+fn a_button_that_an_agent_focused_whose_action_becomes_the_person_s_takes_no_key() {
+    let mut declared = Declared::new();
+    declared.ui.set_actions(Declared::actions(true));
+    declared.at(PERSON_ROOT_DELAY);
+    asks(&mut declared.ui, "main/listen", AgentAction::Focus).expect("an agent's too");
+    declared.ui.set_actions(Declared::actions(false));
+    declared.at(PERSON_ROOT_DELAY * 2);
+    declared.at(PERSON_ROOT_DELAY * 4);
+    assert_eq!(declared.enter(), [""; 0], "the person's next Enter");
+}
+
+/// A menu that the program opens for an agent, within `as_origin`, whose first item runs the
+/// person's action.
+#[test]
+fn a_menu_opened_for_an_agent_puts_nothing_of_the_person_s_under_the_next_key() {
+    let mut declared = Declared::new();
+    let beside = declared.button("save");
+    let listen = listen_of(&declared.ui);
+    declared.by_an_agent(|ui| {
+        let place = super::Place::Beside {
+            element: beside,
+            side: super::Side::Below,
+            along: super::Along::Start,
+        };
+        let layer = super::Layer {
+            place,
+            modal: false,
+            dismiss: true,
+        };
+        let menu = ui.open_layer("menu", layer, |s| s);
+        ui.build(menu, 1, |children| {
+            let item = Element::menu_item("Listen", "", super::ItemMark::None).runs(listen);
+            children.add("listen", item, |_| {});
+        });
+    });
+    declared.at(PERSON_ROOT_DELAY);
+    declared.at(PERSON_ROOT_DELAY * 3);
+    assert_eq!(declared.enter(), [""; 0], "the person's next Enter");
+}
+
+/// A dialog that the program opens for an agent, whose first button runs the person's action.
+#[test]
+fn a_dialog_opened_for_an_agent_puts_nothing_of_the_person_s_under_the_next_key() {
+    let mut declared = Declared::new();
+    let listen = listen_of(&declared.ui);
+    declared.by_an_agent(|ui| {
+        let settings = RootSettings {
+            modal: true,
+            ..RootSettings::on(TargetId::MAIN)
+        };
+        let dialog = ui.add_root("dialog", settings, |s| s);
+        ui.build(dialog, 1, |children| {
+            children.add("listen", Element::button("Listen").runs(listen), |_| {});
+        });
+    });
+    declared.at(PERSON_ROOT_DELAY);
+    declared.at(PERSON_ROOT_DELAY * 3);
+    assert_eq!(declared.enter(), [""; 0], "the person's next Enter");
+}
+
+/// The same dialog takes the focus from what is the person's alone.
+#[test]
+fn a_menu_opened_for_an_agent_leaves_the_focus_on_what_is_the_person_s() {
+    let mut declared = Declared::new();
+    declared.at(PERSON_ROOT_DELAY);
+    let [save, listen] = ["save", "listen"].map(|name| declared.button(name));
+    declared.ui.set_focus(Some(listen));
+    declared.by_an_agent(|ui| {
+        let place = super::Place::Beside {
+            element: save,
+            side: super::Side::Below,
+            along: super::Along::Start,
+        };
+        let layer = super::Layer {
+            place,
+            modal: false,
+            dismiss: true,
+        };
+        let menu = ui.open_layer("menu", layer, |s| s);
+        ui.build(menu, 1, |children| {
+            let item = Element::menu_item("Other", "", super::ItemMark::None);
+            children.add("other", item, |_| {});
+        });
+    });
+    declared.at(PERSON_ROOT_DELAY * 2);
+    assert_eq!(declared.ui.focus(), Some(listen), "the person's focus");
+}
+
+/// Within a guarded zone, a button that runs the person's action: another answer asked of the
+/// zone makes its buttons wait again.
+#[test]
+fn a_button_that_runs_the_person_s_action_waits_for_its_zone_s_answer_too() {
+    for runs in [false, true] {
+        let mut declared = Declared::new();
+        let root = declared.ui.element_by_path("main").expect("the root");
+        let show = |declared: &mut Declared, revision: u64, answer: u64| {
+            let listen = listen_of(&declared.ui);
+            declared.ui.build(root, revision, |children| {
+                children.add("ask", Element::container().guarded(answer), |children| {
+                    let button = Element::button("yes");
+                    let button = if runs { button.runs(listen) } else { button };
+                    children.add("yes", button, |_| {});
+                });
+            });
+        };
+        show(&mut declared, 2, 1);
+        declared.at(PERSON_ROOT_DELAY);
+        declared.at(PERSON_ROOT_DELAY * 3);
+        let yes = declared.button("ask/yes");
+        show(&mut declared, 3, 2);
+        declared.at(PERSON_ROOT_DELAY * 3);
+        declared.ui.act(Action {
+            element: Some(yes),
+            kind: ActionKind::Press,
+            origin: Origin::Person,
+        });
+        let given = declared.ui.take_actions();
+        assert!(
+            given.is_empty(),
+            "runs: {runs}: pressed as the answer changed: {given:?}"
+        );
+    }
+}
+
+/// An element that comes to ask the person: something draws the frame that starts its half
+/// second.
+#[test]
+fn an_element_that_comes_to_ask_the_person_asks_for_the_frame_that_starts_its_wait() {
+    let mut declared = Declared::new();
+    declared.ui.set_actions(Declared::actions(true));
+    declared.at(PERSON_ROOT_DELAY);
+    declared.at(PERSON_ROOT_DELAY * 2);
+    assert!(!declared.ui.needs_frame(TargetId::MAIN), "nothing to draw");
+    declared.ui.set_actions(Declared::actions(false));
+    assert!(declared.ui.is_guarded(declared.button("listen")));
+    assert!(
+        declared.ui.needs_frame(TargetId::MAIN),
+        "no frame asked: the person's presses do nothing until something else draws"
+    );
+}
+
+/// A chord of a scope: an agent moves the focus into the scope, where the person's next chord runs
+/// the person's action.
+#[test]
+fn a_chord_of_a_scope_that_an_agent_focused_runs_nothing_of_the_person_s() {
+    let mut declared = Declared::new();
+    let root = declared.ui.element_by_path("main").expect("the root");
+    declared.ui.build(root, 2, |children| {
+        children.add("panel", Element::container().class("panel"), |children| {
+            children.add("inside", Element::button("inside"), |_| {});
+        });
+    });
+    let table = "version 1\nscope panel {\n    \"F5\" \"listen\"\n}\nscope global {\n    \"F5\" \
+                 \"save\"\n}\n";
+    let table = crate::shortcuts::Shortcuts::from_text("keys.kdl", table);
+    declared.ui.set_shortcuts(&[table]).expect("a table");
+    declared.at(PERSON_ROOT_DELAY);
+    asks(&mut declared.ui, "main/panel/inside", AgentAction::Focus).expect("a plain button");
+    declared.ui.key(&pressed(Key::Named(NamedKey::F5)));
+    let ran = declared.ran();
+    assert_ne!(
+        ran,
+        ["listen"],
+        "the person's F5, `save` before the agent's focus"
+    );
+}
+
+/// A shortcut that the person presses while the focus is on a guarded element that still waits.
+#[test]
+fn a_shortcut_runs_while_the_focus_is_on_what_waits_for_the_person() {
+    let mut declared = Declared::new();
+    let table = "version 1\nscope global {\n    \"F5\" \"save\"\n}\n";
+    let table = crate::shortcuts::Shortcuts::from_text("keys.kdl", table);
+    declared.ui.set_shortcuts(&[table]).expect("a table");
+    let listen = declared.button("listen");
+    declared.ui.set_focus(Some(listen));
+    declared.ui.key(&pressed(Key::Named(NamedKey::F5)));
+    assert_eq!(declared.ran(), ["save"], "in its half second");
+}
+
+/// The program disables a button itself; its action comes to be available again.
+#[test]
+fn an_action_available_again_enables_nothing_that_the_program_disabled() {
+    let mut declared = Declared::new();
+    let save = declared.button("save");
+    let disabled = |ui: &Ui, id| ui.node(id).expect("there").state.shows_disabled();
+    let state = declared.ui.node(save).expect("there").state;
+    declared.ui.set_state(
+        save,
+        super::ElementState {
+            disabled: true,
+            ..state
+        },
+    );
+    declared.ui.set_unavailable("save", Some("nothing changed"));
+    declared.ui.set_unavailable("save", None);
+    assert!(disabled(&declared.ui, save), "the program disabled it");
+}
+
+/// The program gives a button a state while its action cannot run.
+#[test]
+fn a_state_given_leaves_greyed_what_runs_an_action_that_cannot_run() {
+    let mut declared = Declared::new();
+    let save = declared.button("save");
+    declared.ui.set_unavailable("save", Some("nothing changed"));
+    declared.ui.set_state(save, super::ElementState::default());
+    let state = declared.ui.node(save).expect("there").state;
+    assert!(
+        state.shows_disabled(),
+        "`runs`: disabled while it cannot run"
+    );
+}
+
+/// An action queued for an agent, then a set given that keeps it from agents, before the program
+/// takes its actions.
+#[test]
+fn a_run_queued_for_an_agent_goes_once_its_action_is_the_person_s() {
+    let mut declared = Declared::new();
+    declared.ui.set_actions(Declared::actions(true));
+    let name = "listen".to_owned();
+    asks(&mut declared.ui, "", AgentAction::Command { name }).expect("an agent's too");
+    declared.ui.set_actions(Declared::actions(false));
+    assert_eq!(
+        declared.ran(),
+        [""; 0],
+        "the set in force says the person's"
+    );
+}
+
+/// A layer closed gives the focus back to what an agent had given it to, the person's since.
+#[test]
+fn a_focus_given_back_as_a_layer_closes_stays_an_agent_s() {
+    let mut declared = Declared::new();
+    declared.ui.set_actions(Declared::actions(true));
+    declared.at(PERSON_ROOT_DELAY);
+    asks(&mut declared.ui, "main/listen", AgentAction::Focus).expect("an agent's too");
+    declared.ui.open_palette("Find");
+    declared.at(PERSON_ROOT_DELAY * 2);
+    declared.ui.set_actions(Declared::actions(false));
+    declared.ui.key(&pressed(Key::Named(NamedKey::Escape)));
+    declared.at(PERSON_ROOT_DELAY * 4);
+    declared.at(PERSON_ROOT_DELAY * 6);
+    assert_eq!(declared.enter(), [""; 0], "the person's next Enter");
+}
+
+/// The person's Tab gives the focus to a row of the palette, then an agent searches: the same row
+/// runs the person's action.
+#[test]
+fn a_row_of_the_palette_that_the_person_focused_then_an_agent_searched_under_takes_no_key() {
+    let mut declared = Declared::new();
+    declared.ui.open_palette("Find");
+    declared.at(PERSON_ROOT_DELAY);
+    declared.ui.key(&pressed(Key::Named(NamedKey::Tab)));
+    let row = declared.ui.element_by_path("palette/palette/commands/#0");
+    assert!(
+        row.is_some() && declared.ui.focus() == row,
+        "on row 0, `save`"
+    );
+    let value = "listen".to_owned();
+    asks(
+        &mut declared.ui,
+        "palette/palette/search",
+        AgentAction::SetValue { value },
+    )
+    .expect("the palette's field");
+    declared.at(PERSON_ROOT_DELAY * 2);
+    declared.at(PERSON_ROOT_DELAY * 4);
+    assert_eq!(declared.enter(), [""; 0], "the person's next Enter");
+}
+
+/// The person's own keys still run the person's action: Tab to its button, then Enter, and Enter
+/// again once a layer over it closed.
+#[test]
+fn the_person_s_own_keys_run_their_action_after_a_layer_closed_too() {
+    let mut declared = Declared::new();
+    declared.at(PERSON_ROOT_DELAY);
+    let listen = declared.button("listen");
+    while declared.ui.focus() != Some(listen) {
+        declared.ui.key(&pressed(Key::Named(NamedKey::Tab)));
+    }
+    declared.at(PERSON_ROOT_DELAY * 3);
+    assert_eq!(declared.enter(), ["listen"]);
+    declared.ui.open_palette("Find");
+    declared.at(PERSON_ROOT_DELAY * 4);
+    declared.ui.key(&pressed(Key::Named(NamedKey::Escape)));
+    declared.at(PERSON_ROOT_DELAY * 5);
+    declared.at(PERSON_ROOT_DELAY * 7);
+    assert_eq!(declared.ui.focus(), Some(listen), "given back");
+    assert_eq!(declared.enter(), ["listen"]);
+}
+
+/// One element that asks its own answer and runs the person's action waits again where either
+/// changes.
+#[test]
+fn an_element_guarded_that_runs_the_person_s_action_waits_again_for_either() {
+    let mut declared = Declared::new();
+    let root = declared.ui.element_by_path("main").expect("the root");
+    let show = |declared: &mut Declared, revision: u64, answer: u64| {
+        let listen = listen_of(&declared.ui);
+        declared.ui.build(root, revision, |children| {
+            let yes = Element::button("yes").runs(listen).guarded(answer);
+            children.add("yes", yes, |_| {});
+        });
+    };
+    show(&mut declared, 2, 1);
+    declared.at(PERSON_ROOT_DELAY);
+    declared.at(PERSON_ROOT_DELAY * 3);
+    let yes = declared.button("yes");
+    let press = Action {
+        element: Some(yes),
+        kind: ActionKind::Press,
+        origin: Origin::Person,
+    };
+    declared.ui.act(press.clone());
+    assert_eq!(declared.ran(), ["listen"], "once its half second passed");
+    show(&mut declared, 3, 2);
+    declared.at(PERSON_ROOT_DELAY * 3);
+    declared.ui.act(press);
+    assert_eq!(declared.ran(), [""; 0], "another answer asked");
 }

@@ -167,6 +167,19 @@ impl Interaction {
     }
 }
 
+/// An element that held the focus, and who gave it, so that it comes back as it was.
+pub(super) type Focused = (ElementId, Origin);
+
+/// A modal root open on a target.
+#[derive(Clone, Copy)]
+struct Modal {
+    root: ElementId,
+    /// Who opened it, in whose name its first element takes the focus.
+    by: Origin,
+    /// The focus that it took, given back when it closes.
+    before: Option<Focused>,
+}
+
 /// What the interface keeps of a person's input on one target between two events.
 #[derive(Default)]
 pub(super) struct TargetInput {
@@ -180,9 +193,11 @@ pub(super) struct TargetInput {
     held: Vec<MouseButton>,
     /// The element that holds the focus.
     pub(super) focus: Option<ElementId>,
-    /// The modal roots open on the target, each with the focus that it took, given back when it
-    /// closes.
-    modals: Vec<(ElementId, Option<ElementId>)>,
+    /// Who gave it the focus: the person's key runs nothing that asks the person through one that an
+    /// agent gave.
+    focus_by: Origin,
+    /// The modal roots open on the target.
+    modals: Vec<Modal>,
     /// The modifiers held, as the host last gave them for the target.
     pub(super) modifiers: Modifiers,
     /// Whether what lies under the pointer may have changed since it was found: the tree was laid
@@ -198,7 +213,7 @@ pub(super) struct TargetInput {
     /// The layer of the tooltip that shows, if one does.
     pub(super) tooltip: Option<ElementId>,
     /// What held the focus before the keys gave it to a bar of menus.
-    pub(super) bar_before: Option<ElementId>,
+    pub(super) bar_before: Option<Focused>,
     /// Whether Alt went down, and no other key nor button since.
     alt_alone: bool,
     /// The floating panel that the pointer holds by its bar or its corner.
@@ -908,7 +923,7 @@ impl Ui {
         {
             return true;
         }
-        if let Some(command) = self.shortcut(t, event) {
+        if let Some(command) = self.shortcut_given(t, event) {
             // A held key gives its command once: a chord that shows and hides a panel does not
             // make it flicker.
             if event.repeat {
@@ -916,7 +931,8 @@ impl Ui {
             }
             // The host's mark takes no action of the program's: one given there names no element.
             let element = self.interaction.of(t).focus;
-            let element = element.filter(|&focus| modal || !self.is_persons(focus));
+            let element = element
+                .filter(|&focus| modal || !(self.is_persons(focus) || self.is_guarded(focus)));
             match self.interaction.actions_declared.bare_call(&command) {
                 Ok(call) => self.act(Action {
                     element,
@@ -980,6 +996,9 @@ impl Ui {
         let Some(node) = self.node(focus) else {
             return false;
         };
+        if self.asks_through_an_agent(focus) {
+            return false;
+        }
         if node.state.focus_visible || node.field.is_some() {
             return true;
         }
@@ -989,6 +1008,39 @@ impl Ui {
             .is_some_and(|root| root.modal)
             || held.is_some_and(|held| held.layer.dismiss || held.layer.modal)
             || self.opened_layer(focus)
+    }
+
+    /// Whether `focus`, which holds the focus, asks the person by an agent's hand: an agent gave it
+    /// the focus before it asked, or searched in the palette whose row it is. The person's next key
+    /// presses nothing there; a click does, or the focus that the person gives again.
+    fn asks_through_an_agent(&self, focus: ElementId) -> bool {
+        let given = self.interaction.of(self.input_target(focus)).focus_by;
+        (given.is_agent() || self.palette_row_by_an_agent(focus)) && self.is_guarded(focus)
+    }
+
+    /// What holds `t`'s focus, and who gave it.
+    pub(super) fn focused(&self, t: TargetId) -> Option<Focused> {
+        let input = self.interaction.of(t);
+        input.focus.map(|id| (id, input.focus_by))
+    }
+
+    /// Gives `t`'s focus back to what held it, in the name of who gave it.
+    pub(super) fn focus_back(&mut self, t: TargetId, back: Option<Focused>) {
+        match back {
+            Some((id, by)) => self.as_origin(by, |ui| ui.focus_on(t, Some(id))),
+            None => self.focus_on(t, None),
+        }
+    }
+
+    /// Gives the first element below `root`, which `by` opened, that `by` may give the focus to, the
+    /// focus.
+    pub(super) fn focus_first_of(&mut self, t: TargetId, root: ElementId, by: Origin) {
+        self.as_origin(by, |ui| {
+            let mut below = ui.focusables(root).into_iter();
+            if let Some(first) = below.find(|&id| ui.agent_reaches(id)) {
+                ui.focus_on(t, Some(first));
+            }
+        });
     }
 
     /// Gives the focus to the first element of the place after the one that holds it, or before it
@@ -1168,7 +1220,15 @@ impl Ui {
                     self.commit(field);
                     return;
                 }
+                let asks = !action.origin.is_agent()
+                    && focus.is_some_and(|id| self.asks_through_an_agent(id));
                 match focus {
+                    Some(_) if asks => {
+                        tracing::warn!(
+                            "a key left out: an agent had a hand in what it would have pressed, \
+                             which asks the person"
+                        );
+                    }
                     Some(id) if self.pressable(id) => self.perform(Action {
                         element: focus,
                         kind: ActionKind::Press,
@@ -1222,6 +1282,13 @@ impl Ui {
     /// keys reach.
     pub fn focus(&self) -> Option<ElementId> {
         self.focus_in(self.interaction.active())
+    }
+
+    /// Who gave the focus to what holds it on the active target ([`Ui::focus`]): the person's keys run
+    /// nothing that asks the person through a focus that an agent gave. A program that builds the
+    /// element again elsewhere gives it back within [`Ui::as_origin`] of it.
+    pub fn focus_given_by(&self) -> Origin {
+        self.interaction.of(self.interaction.active()).focus_by
     }
 
     /// The element that holds the focus of `target`: each target keeps its own, which takes the
@@ -1300,7 +1367,10 @@ impl Ui {
             // The focus that the keyboard, an agent or the program gave shows; the pointer's does
             // not, as browsers show it.
             let visible = !self.interaction.of(t).by_pointer;
-            self.interaction.of_mut(t).focus = Some(id);
+            let by = self.interaction.origin;
+            let input = self.interaction.of_mut(t);
+            input.focus = Some(id);
+            input.focus_by = by;
             self.change_state(id, |state| {
                 state.focused = true;
                 state.focus_visible = visible;
@@ -1312,7 +1382,8 @@ impl Ui {
     /// Takes the actions that the program declares, in place of those before: what the shortcuts,
     /// the palette of commands and the elements that name an action run, and what agents run by
     /// name. A program gives them before its shortcuts ([`Ui::set_shortcuts`]), which name them; a
-    /// component adds its own to those given ([`Actions::with`]).
+    /// component adds its own to those given ([`Actions::with`]), which a later call that leaves them
+    /// out drops. An action queued for an agent that these keep from it is dropped too.
     pub fn set_actions(&mut self, actions: impl Into<Arc<Actions>>) {
         let asked = |ui: &Self| -> Vec<(ElementId, Option<u64>)> {
             let asked_by = |(id, node): (ElementId, &Node)| (id, ui.asked_by(&node.element));
@@ -1320,6 +1391,13 @@ impl Ui {
         };
         let before = asked(self);
         self.interaction.actions_declared = actions.into();
+        // What was queued under the set before, and that this one keeps from who asked it.
+        let mut queued = std::mem::take(&mut self.interaction.actions);
+        queued.retain(|action| match &action.kind {
+            ActionKind::Run(call) => self.may_run(call, action.origin),
+            _ => true,
+        });
+        self.interaction.actions = queued;
         for (asks, (id, answer)) in before.into_iter().zip(asked(self)) {
             if asks.1 != answer {
                 self.guard_given(id, answer);
@@ -1365,7 +1443,7 @@ impl Ui {
             .filter_map(|(id, node)| runs(node).then_some(id))
             .collect();
         for id in ids {
-            self.change_state(id, |state| state.disabled = why.is_some());
+            self.change_state(id, |state| state.unavailable = why.is_some());
         }
     }
 
@@ -1374,19 +1452,19 @@ impl Ui {
         self.interaction.unavailable.get(name).map(String::as_str)
     }
 
-    /// `id` was given an action to run, or another: it shows disabled if that one cannot run now.
+    /// `id` was given an action to run, another, or none any more: it shows disabled if that one
+    /// cannot run now.
     pub(super) fn grey_as_its_action(&mut self, id: ElementId) {
         let runs = self.node(id).and_then(|node| node.element.runs.as_ref());
-        if let Some(call) = runs {
-            let disabled = self.unavailable(call.name()).is_some();
-            self.change_state(id, |state| state.disabled = disabled);
-        }
+        let unavailable = runs.is_some_and(|call| self.unavailable(call.name()).is_some());
+        self.change_state(id, |state| state.unavailable = unavailable);
     }
 
     /// Takes what the buttons of the mouse do in the program, each the command that a table of
     /// shortcuts names and what a person reads for it, `navigate.orbit` and `Turn around the
     /// selection`: the program reads them itself, as buttons held, and they are no actions to run.
-    /// They are given before the shortcuts ([`Ui::set_shortcuts`]), whose tables may name no other.
+    /// They are given before the shortcuts ([`Ui::set_shortcuts`]), whose tables may name no other,
+    /// and bear no name of an action's.
     pub fn set_gestures(&mut self, gestures: &[(&str, &str)]) {
         self.interaction.gestures = gestures
             .iter()
@@ -1424,7 +1502,7 @@ impl Ui {
         let runs = self.node(id).and_then(|node| node.element.runs.clone());
         if let Some(call) = &runs
             && self.is_guarded(id)
-            && self.may_run(call, Origin::Agent(0))
+            && self.agents_run(call)
         {
             tracing::error!(
                 action = call.name(),
@@ -1432,7 +1510,8 @@ impl Ui {
                  person's"
             );
         }
-        self.queue(Some(id), runs.map_or(ActionKind::Press, ActionKind::Run));
+        let kind = runs.map_or(ActionKind::Press, |call| ActionKind::Run(*call));
+        self.queue(Some(id), kind);
     }
 
     /// Whether `origin` may have the program run `call`: one that this interface's set declares,
@@ -1446,6 +1525,12 @@ impl Ui {
                     .is_none_or(|declared| declared.asks() == Asks::Person))
     }
 
+    /// Whether the agents that the person lets act may have the program run `call`.
+    pub(super) fn agents_run(&self, call: &Call) -> bool {
+        // Whichever agent: what an action asks is the same of each.
+        self.may_run(call, Origin::Agent(0))
+    }
+
     /// Reads the shortcuts of `tables`, in their order, those of a later table winning over an
     /// earlier one's for one chord in one scope, as the platform resolves it ([`Ui::platform`]).
     ///
@@ -1454,10 +1539,11 @@ impl Ui {
     /// [`DocumentErrors`] if a table is of a later version of its format than this crate reads
     /// ([`Shortcuts::VERSION`]), which the error keeps
     /// ([`DocumentError::later`](crate::DocumentError::later)), or writes its version wrongly; if
-    /// it is not a document of scopes, of chords and the names of
-    /// commands, a key's chord names no action that the program declares ([`Ui::set_actions`]), or
-    /// one that takes parameters, a button's names no gesture ([`Ui::set_gestures`]), a chord names
-    /// no key or modifier, or two chords of a scope are the same keys on some platform ([`Shortcuts`]): the interface keeps the shortcuts it had.
+    /// it is not a document of scopes, of chords and the names of commands, a key's chord names no
+    /// action that the program declares ([`Ui::set_actions`]), or one that takes parameters, a
+    /// button's names no gesture ([`Ui::set_gestures`]), a chord names no key or modifier, or two
+    /// chords of a scope are the same keys on some platform ([`Shortcuts`]): the interface keeps the
+    /// shortcuts it had.
     pub fn set_shortcuts(&mut self, tables: &[Shortcuts]) -> Result<(), DocumentErrors> {
         let Interaction {
             actions_declared: actions,
@@ -1684,7 +1770,7 @@ impl Ui {
                     .is_some_and(|handle| inside(handle, x, y)),
                 _ => true,
             };
-            if reached && takes(&node.element.kind) && !node.state.disabled {
+            if reached && takes(&node.element.kind) && !node.state.shows_disabled() {
                 return Some(id);
             }
             at = node.parent;
@@ -1819,11 +1905,26 @@ impl Ui {
         }
     }
 
-    /// The command of the shortcut whose chord `event` is, with the modifiers held.
-    fn shortcut(&self, t: TargetId, event: &KeyEvent) -> Option<String> {
+    /// The command of the shortcut whose chord `event` is. One that asks the person is not found
+    /// through the scopes of a focus that an agent gave, whose chord would do something else without
+    /// it.
+    fn shortcut_given(&self, t: TargetId, event: &KeyEvent) -> Option<String> {
+        let input = self.interaction.of(t);
+        let command = self.shortcut(t, event, input.focus)?;
+        let call = self.interaction.actions_declared.bare_call(&command);
+        let persons = call.is_ok_and(|call| !self.agents_run(&call));
+        if persons && input.focus_by.is_agent() && input.focus.is_some() {
+            return self.shortcut(t, event, None);
+        }
+        Some(command)
+    }
+
+    /// The command of the shortcut whose chord `event` is, with the modifiers held, in the scopes
+    /// around `focus`.
+    fn shortcut(&self, t: TargetId, event: &KeyEvent, focus: Option<ElementId>) -> Option<String> {
         let modifiers = self.interaction.of(t).modifiers;
         let mut scopes: Vec<&str> = Vec::new();
-        let mut at = self.interaction.of(t).focus;
+        let mut at = focus;
         while let Some(id) = at {
             let node = self.node(id)?;
             scopes.extend(node.element.classes.iter().map(String::as_str));
@@ -1853,7 +1954,7 @@ impl Ui {
         let focus = self.interaction.of(t).focus;
         let scopes: Vec<ElementId> = match self.interaction.of(t).modals.last() {
             // Within the root of the focus, a layer above the modal root, or else the modal root.
-            Some(&(modal, _)) => match focus.filter(|&focus| self.in_scope(focus)) {
+            Some(&Modal { root: modal, .. }) => match focus.filter(|&focus| self.in_scope(focus)) {
                 Some(focus) => self.root_of(focus).into_iter().collect(),
                 None => vec![modal],
             },
@@ -1923,7 +2024,7 @@ impl Ui {
         };
         match self.interaction.of(t).modals.last() {
             // The modal root's, or a root above it: a layer that it opened, its list or its menu.
-            Some(&(modal, _)) => {
+            Some(&Modal { root: modal, .. }) => {
                 let place = |root| self.roots.iter().position(|&each| each == root);
                 self.root_of(id)
                     .and_then(place)
@@ -1940,7 +2041,7 @@ impl Ui {
         let Some(node) = self.node(id) else {
             return false;
         };
-        if !node.element.kind.takes_pointer() || node.state.disabled {
+        if !node.element.kind.takes_pointer() || node.state.shows_disabled() {
             return false;
         }
         let mut at = Some(node);
@@ -1987,7 +2088,7 @@ impl Ui {
             if node.style.layout.display == Display::None {
                 continue;
             }
-            if node.element.kind.takes_pointer() && !node.state.disabled {
+            if node.element.kind.takes_pointer() && !node.state.shows_disabled() {
                 found.push(id);
             }
             stack.extend(node.children.iter().rev().copied());
@@ -2042,7 +2143,7 @@ impl Ui {
 
     /// Takes the focus from the roots below when `root`, a modal one, opens: on its own target,
     /// whose roots below it take no input while it is there.
-    pub(super) fn opened_modal(&mut self, root: ElementId) {
+    pub(super) fn opened_modal(&mut self, root: ElementId, by: Origin) {
         let Some(t) = self.target_of(root) else {
             return;
         };
@@ -2054,18 +2155,19 @@ impl Ui {
                 .of(t)
                 .modals
                 .iter()
-                .position(|&(modal, _)| self.is_persons(modal));
+                .position(|modal| self.is_persons(modal.root));
             if let Some(at) = persons {
                 let modals = &mut self.interaction.of_mut(t).modals;
-                let before = modals[at].1.take();
-                modals.insert(at, (root, before));
+                let before = modals[at].before.take();
+                modals.insert(at, Modal { root, by, before });
                 self.meaning_whole_on(t);
                 return;
             }
         }
-        let before = self.interaction.of(t).focus;
+        let before = self.focused(t);
         self.focus_on(t, None);
-        self.interaction.of_mut(t).modals.push((root, before));
+        let modal = Modal { root, by, before };
+        self.interaction.of_mut(t).modals.push(modal);
         // What every element of the roots below takes changed.
         self.meaning_whole_on(t);
     }
@@ -2112,29 +2214,27 @@ impl Ui {
 
     /// The modal root `root` left `t`, removed or moved to another target: it leaves the focus
     /// that it took to the modal root above it, when what that one took went, or gives it back
-    /// when it was the top one and nothing holds the focus. Gives whether `root` was one of `t`'s
-    /// modal roots.
-    fn modal_gone(&mut self, t: TargetId, root: ElementId) -> bool {
+    /// when it was the top one and nothing holds the focus. Gives who opened `root`, if it was one of
+    /// `t`'s modal roots.
+    fn modal_gone(&mut self, t: TargetId, root: ElementId) -> Option<Origin> {
         let input = self.interaction.of_mut(t);
-        let Some(at) = input.modals.iter().position(|&(each, _)| each == root) else {
-            return false;
-        };
-        let (_, before) = input.modals.remove(at);
+        let at = input.modals.iter().position(|each| each.root == root)?;
+        let Modal { by, before, .. } = input.modals.remove(at);
         self.meaning_whole_on(t);
         let input = self.interaction.of_mut(t);
         match input.modals.get_mut(at) {
-            Some((_, above)) => {
-                if above.is_none_or(|id| !alive(&self.slots, id)) {
+            Some(Modal { before: above, .. }) => {
+                if above.is_none_or(|(id, _)| !alive(&self.slots, id)) {
                     *above = before;
                 }
             }
             None => {
                 if input.focus.is_none() {
-                    self.focus_on(t, before);
+                    self.focus_back(t, before);
                 }
             }
         }
-        true
+        Some(by)
     }
 
     /// Moves `group`, a root and the layers that stand over what it holds ([`Ui::with_layers_over`]),
@@ -2169,16 +2269,15 @@ impl Ui {
         }
         self.top_changed_on(from);
         self.top_changed_on(to);
-        let modals: Vec<ElementId> = group
+        let modals: Vec<Focused> = group
             .iter()
-            .copied()
-            .filter(|&root| self.modal_gone(from, root))
+            .filter_map(|&root| Some((root, self.modal_gone(from, root)?)))
             .collect();
         if modals.is_empty() {
             self.stand_below_modal(group, to);
         }
-        for modal in modals {
-            self.opened_modal(modal);
+        for (modal, by) in modals {
+            self.opened_modal(modal, by);
         }
     }
 
@@ -2191,7 +2290,7 @@ impl Ui {
             .of(to)
             .modals
             .iter()
-            .filter_map(|&(modal, _)| place(self, modal))
+            .filter_map(|modal| place(self, modal.root))
             .min()
         else {
             return;
@@ -2205,7 +2304,7 @@ impl Ui {
             .of(to)
             .modals
             .iter()
-            .filter_map(|&(modal, _)| place(self, modal))
+            .filter_map(|modal| place(self, modal.root))
             .min()
             .unwrap_or(self.roots.len());
         self.roots.splice(at..at, group.iter().copied());
@@ -2291,7 +2390,9 @@ impl Ui {
         }
         // A person's modal root, a prompt, gives none of its buttons the focus by itself: a key
         // pressed as it shows answers nothing.
-        if let Some(&(modal, _)) = self.interaction.of(t).modals.last()
+        if let Some(&Modal {
+            root: modal, by, ..
+        }) = self.interaction.of(t).modals.last()
             && !self.is_persons(modal)
         {
             let inside = self
@@ -2299,8 +2400,8 @@ impl Ui {
                 .of(t)
                 .focus
                 .is_some_and(|focus| self.root_of(focus) == Some(modal));
-            if !inside && let Some(&first) = self.focusables(modal).first() {
-                self.focus_on(t, Some(first));
+            if !inside {
+                self.focus_first_of(t, modal, by);
             }
         }
         if std::mem::take(&mut self.interaction.of_mut(t).moved) {

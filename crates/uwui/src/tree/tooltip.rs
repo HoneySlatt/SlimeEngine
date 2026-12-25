@@ -114,7 +114,7 @@ impl Ui {
             return;
         };
         // A bar of menus opens its menus as the pointer presses, not as it rests.
-        if node.state.disabled || !self.in_scope(id) || self.in_menu_bar(id) {
+        if node.state.shows_disabled() || !self.in_scope(id) || self.in_menu_bar(id) {
             return;
         }
         if mark == ItemMark::Submenu {

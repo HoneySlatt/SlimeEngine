@@ -424,6 +424,9 @@ mod tests {
             );
         }
         assert_eq!(Operation::named("file.nothing"), None);
+        for (gesture, _) in GESTURES {
+            assert_eq!(Operation::named(gesture), None, "a gesture is no action");
+        }
     }
 
     #[test]

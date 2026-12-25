@@ -610,16 +610,19 @@ impl Kind {
 
 /// The state of an element that its builder does not give: whether the pointer is over it, it is
 /// pressed, disabled or holds the focus. The interface's input sets whether it is hovered, pressed
-/// and focused, and the program whether it is disabled ([`Ui::set_state`]); rules select elements
-/// by it.
+/// and focused, the action that it runs whether it is unavailable, and the program whether it is
+/// disabled ([`Ui::set_state`]); rules select elements by it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ElementState {
     /// The pointer is over it.
     pub hovered: bool,
     /// It is pressed.
     pub pressed: bool,
-    /// It takes no input.
+    /// The program disabled it: it takes no input ([`ElementState::shows_disabled`]).
     pub disabled: bool,
+    /// The action that it runs cannot run now ([`Ui::set_unavailable`]): it takes no input either.
+    /// The interface sets it.
+    pub unavailable: bool,
     /// It holds the focus: the keys reach it first. The interface sets it ([`Ui::set_focus`]).
     pub focused: bool,
     /// It holds a focus that shows: one that the keyboard, an agent or the program gave, not a
@@ -631,6 +634,14 @@ pub struct ElementState {
     pub expanded: bool,
     /// It is the chosen tab of its bar.
     pub selected: bool,
+}
+
+impl ElementState {
+    /// Whether it takes no input, and shows so: the program disabled it, or the action that it runs
+    /// cannot run now.
+    pub fn shows_disabled(&self) -> bool {
+        self.disabled || self.unavailable
+    }
 }
 
 /// An element as a builder describes it: what it is, its classes and its style. The tree keeps
@@ -683,7 +694,7 @@ pub struct Element {
     pub guard: Option<u64>,
     /// The action that a press of it runs ([`Element::runs`]); `None` for an element whose press
     /// the program reads itself.
-    pub runs: Option<Call>,
+    pub runs: Option<Box<Call>>,
 }
 
 impl Element {
@@ -1048,7 +1059,7 @@ impl Element {
     /// An item that opens a submenu, and any other element, is pressed as without it.
     #[must_use]
     pub fn runs(mut self, call: Call) -> Self {
-        self.runs = Some(call);
+        self.runs = Some(Box::new(call));
         self
     }
 
@@ -1586,7 +1597,7 @@ impl Ui {
         self.changed_on(settings.target);
         self.top_changed_on(settings.target);
         if settings.modal {
-            self.opened_modal(id);
+            self.opened_modal(id, self.interaction.origin);
         }
         id
     }
@@ -1950,7 +1961,8 @@ impl Ui {
 
     /// Sets the state of `id`, which rules select elements by: its style is made again. Whether it
     /// holds the focus, and whether its focus shows, stay as they were, the focus's
-    /// ([`Ui::set_focus`]); whether it is hovered or pressed, which the input sets too, holds until
+    /// ([`Ui::set_focus`]), and so does whether its action cannot run
+    /// ([`Ui::set_unavailable`]); whether it is hovered or pressed, which the input sets too, holds until
     /// the input next changes it. A disabled element loses the focus at the next [`Ui::frame`].
     /// Nothing happens for an id that names nothing.
     pub fn set_state(&mut self, id: ElementId, state: ElementState) {
@@ -1958,6 +1970,7 @@ impl Ui {
             let state = ElementState {
                 focused: node.state.focused,
                 focus_visible: node.state.focus_visible,
+                unavailable: node.state.unavailable,
                 ..state
             };
             if node.state == state {
@@ -3445,7 +3458,7 @@ fn holds(states: &ElementState, state: StateName) -> bool {
     match state {
         StateName::Hovered => states.hovered,
         StateName::Pressed => states.pressed,
-        StateName::Disabled => states.disabled,
+        StateName::Disabled => states.shows_disabled(),
         StateName::Focused => states.focused,
         StateName::FocusVisible => states.focus_visible,
         StateName::Checked => states.checked,

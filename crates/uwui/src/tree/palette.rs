@@ -339,9 +339,20 @@ impl Ui {
             return;
         };
         let (_, call) = &palette.commands[chosen];
-        if !palette.by_an_agent || self.may_run(call, Origin::Agent(0)) {
-            self.give_command(chosen);
+        if palette.by_an_agent && !self.agents_run(call) {
+            tracing::warn!(
+                action = call.name(),
+                "Enter left out: an agent had a hand in the palette, and the action asks the person"
+            );
+            return;
         }
+        self.give_command(chosen);
+    }
+
+    /// Whether `id` is a row of the palette in which an agent had a hand.
+    pub(super) fn palette_row_by_an_agent(&self, id: ElementId) -> bool {
+        let palette = self.palette.as_ref().filter(|palette| palette.by_an_agent);
+        palette.is_some_and(|palette| self.children(palette.list).contains(&id))
     }
 
     /// `origin` changed what `field` holds, the palette's or another.

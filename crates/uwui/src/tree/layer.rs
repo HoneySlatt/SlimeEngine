@@ -6,7 +6,7 @@
 use super::size::RootBox;
 use super::{Element, ElementId, Key, Kind, RootSettings, Ui};
 use crate::Rect;
-use crate::action::ActionKind;
+use crate::action::{ActionKind, Origin};
 use crate::host::TargetId;
 use crate::style::StyleBuilder;
 
@@ -102,8 +102,10 @@ pub(crate) struct Held {
     anchored: Rect,
     /// Where its top left corner was last placed on its target, in logical pixels.
     pub(crate) origin: [f32; 2],
+    /// Who opened it, in whose name its first element takes the focus.
+    by: Origin,
     /// The element that held the focus as it opened, which takes it back as it closes.
-    before: Option<ElementId>,
+    before: Option<super::interact::Focused>,
     /// Whether its first element that takes the focus takes it once built: it opened by the
     /// keyboard, an agent or the program.
     focus_first: bool,
@@ -164,7 +166,8 @@ impl Ui {
             .and_then(|root| self.node(root)?.root)
             .unwrap_or(RootSettings::on(self.interaction.active()));
         let t = settings.target;
-        let before = self.interaction.of(t).focus;
+        let before = self.focused(t);
+        let by = self.interaction.origin;
         // A floating panel stands beside the work rather than over it: F6 reaches it.
         let focus_first =
             !self.interaction.of(t).by_pointer && !matches!(layer.place, Place::Floating { .. });
@@ -186,6 +189,7 @@ impl Ui {
                 owner: None,
                 anchored: Rect::default(),
                 origin: [0.0; 2],
+                by,
                 before,
                 focus_first,
                 quiet: false,
@@ -526,10 +530,13 @@ impl Ui {
                 Place::Floating { .. } => None,
                 _ => held
                     .before
-                    .filter(|&before| self.focusable(before))
-                    .or_else(|| Some(held.layer.place.anchor()).filter(|&a| self.focusable(a))),
+                    .filter(|&(before, _)| self.focusable(before))
+                    .or_else(|| {
+                        let anchor = held.layer.place.anchor();
+                        self.focusable(anchor).then_some((anchor, held.by))
+                    }),
             };
-            self.focus_on(t, back);
+            self.focus_back(t, back);
         }
         if held.quiet {
             self.forget_own_layer(root);
@@ -556,16 +563,15 @@ impl Ui {
                 .node(root)
                 .filter(|node| node.drawn_on == t)
                 .and_then(|node| node.layer.as_ref())
-                .is_some_and(|held| held.focus_first);
-            if !wanted || self.children(root).is_empty() {
+                .filter(|held| held.focus_first)
+                .map(|held| held.by);
+            let Some(by) = wanted.filter(|_| !self.children(root).is_empty()) else {
                 continue;
-            }
+            };
             if let Some(held) = self.node_mut(root).and_then(|node| node.layer.as_mut()) {
                 held.focus_first = false;
             }
-            if let Some(first) = self.first_focusable(root) {
-                self.focus_on(self.root_target(root), Some(first));
-            }
+            self.focus_first_of(self.root_target(root), root, by);
         }
     }
 

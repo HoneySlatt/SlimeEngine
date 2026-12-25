@@ -90,8 +90,9 @@ pub struct Shown {
 /// person's alone, which no agent learns of, an element that does not show, an action on a target
 /// where the person is asked, or through a focus that the person's root holds, an action that the
 /// element does not take now, as a disabled button's press, an action
-/// that needs an element and names none, a navigation intent or a command that names one, an
-/// offset that is not finite, and a place in a target of drops outside 0 to 1; of the code
+/// that needs an element and names none, a navigation intent or a command that names one, a
+/// command that the program does not declare, or declares the person's
+/// ([`Asks::Person`](crate::declaration::Asks::Person)), an offset that is not finite, and a place in a target of drops outside 0 to 1; of the code
 /// `STALE` for a cursor of another process or interface, and `BAD_PARAMS` for one that does not
 /// read, or of another list or filter; `NO_METHOD` for a wait, `interface/wait`, which a host that
 /// holds its [`Waits`] answers through [`wait`].
@@ -484,7 +485,8 @@ impl State {
         let ElementState {
             hovered,
             pressed,
-            disabled,
+            disabled: _,
+            unavailable: _,
             focused,
             // Whether the focus shows is the look's, not what the element means.
             focus_visible: _,
@@ -496,7 +498,7 @@ impl State {
             Self::Hovered => hovered,
             Self::Pressed => pressed,
             Self::Focused => focused,
-            Self::Disabled => disabled,
+            Self::Disabled => state.shows_disabled(),
             Self::Checked => checked,
             Self::Expanded => expanded,
             Self::Selected => selected,

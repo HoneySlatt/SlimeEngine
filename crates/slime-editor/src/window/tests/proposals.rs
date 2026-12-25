@@ -9,6 +9,7 @@ use crate::proposal::{MAX_COMMANDS, MAX_ENTITIES, MAX_TITLE, MAX_WORDS, Side};
 use crate::shared::ShownLook;
 
 mod bar;
+mod focus;
 mod look;
 mod meant;
 

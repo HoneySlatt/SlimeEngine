@@ -151,7 +151,7 @@ impl Ui {
             // A command of a bar's menu gives the focus back to what held it before the keys
             // reached the bar.
             if from_bar && let Some(back) = self.interaction.of_mut(t).bar_before.take() {
-                self.focus_on(t, Some(back));
+                self.focus_back(t, Some(back));
             }
         }
     }
@@ -192,7 +192,7 @@ impl Ui {
             }),
             NamedKey::Escape => {
                 let back = self.interaction.of_mut(t).bar_before.take();
-                self.focus_on(t, back);
+                self.focus_back(t, back);
             }
             _ => return false,
         }
@@ -262,7 +262,7 @@ impl Ui {
             // pointer opened gave it back as it closed.
             let back = self.interaction.of_mut(t).bar_before.take();
             if back.is_some() || on_bar {
-                self.focus_on(t, back);
+                self.focus_back(t, back);
             }
             return true;
         }
@@ -291,7 +291,7 @@ impl Ui {
         }) else {
             return false;
         };
-        self.interaction.of_mut(t).bar_before = self.interaction.of(t).focus;
+        self.interaction.of_mut(t).bar_before = self.focused(t);
         self.focus_on(t, Some(first));
         true
     }

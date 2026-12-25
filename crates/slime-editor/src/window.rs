@@ -271,7 +271,7 @@ pub(crate) struct Model {
     panel: WorldPanel,
     /// The items of the menu bar, each with the place of its menu in [`MENUS`].
     bar: Vec<(ElementId, usize)>,
-    /// The items of the menus open, each with what it does.
+    /// The items of the menus open that open another, each with the one that it opens.
     items: Vec<(ElementId, Menu)>,
     /// The revision of the shared value that the window last built from.
     built: u64,
@@ -309,10 +309,9 @@ pub(crate) struct Model {
     /// their order: a read answered lets those before it go, and uwui answers each of those that it
     /// drops, so that none stays (`Ui::read_clipboard`).
     pastes: VecDeque<(ReadId, Option<Author>)>,
-    /// The history panel's box of rows, while it shows, and its rows, each at the place of the count
-    /// of steps done that it goes to (`edit.go_to_step`).
+    /// The history panel's box of rows, while it shows, each row at the place of the count of steps
+    /// done that it goes to (`edit.go_to_step`).
     history_slot: Option<ElementId>,
-    history: Vec<ElementId>,
     /// The hierarchy, and its panel's box, while it shows (`docs/adr/0167-the-hierarchy.md`).
     hierarchy: Hierarchy,
     hierarchy_slot: Option<ElementId>,
@@ -406,7 +405,6 @@ impl Model {
             history_slot: None,
             hierarchy: Hierarchy::default(),
             hierarchy_slot: None,
-            history: Vec::new(),
             speeds: None,
             proposal: ProposalBar::default(),
             proposal_slot: None,
@@ -888,17 +886,17 @@ impl Model {
                     over: id,
                     point: *at,
                 };
-                self.open_menu(place, Menu::Panel(panel));
+                self.open_menu(action.origin, place, Menu::Panel(panel));
                 None
             }
             (ActionKind::Press, Some(id)) => {
                 if let Some(&(_, menu)) = self.bar.iter().find(|&&(item, _)| item == id) {
-                    self.open_menu(beside(id, Side::Below), Menu::Bar(menu));
+                    self.open_menu(action.origin, beside(id, Side::Below), Menu::Bar(menu));
                     return None;
                 }
                 let (_, menu) = self.items.iter().find(|(each, _)| *each == id)?;
                 let menu = menu.clone();
-                self.open_menu(beside(id, Side::End), menu);
+                self.open_menu(action.origin, beside(id, Side::End), menu);
                 None
             }
             // A menu closed: its items are forgotten.
@@ -912,7 +910,7 @@ impl Model {
     }
 
     /// Opens `menu` where `place` says, in a layer that closes as the user leaves it.
-    fn open_menu(&mut self, place: Place, menu: Menu) {
+    fn open_menu(&mut self, by: Origin, place: Place, menu: Menu) {
         let lines: Vec<Line> = match &menu {
             Menu::Bar(menu) => MENUS[*menu]
                 .1
@@ -1034,7 +1032,8 @@ impl Model {
             Menu::Panels => "panels",
             Menu::MoveTo(_) => "move to",
         };
-        let layer = self.ui.open_layer(key, layer, |s| s);
+        let open = |ui: &mut Ui| ui.open_layer(key, layer, |s| s);
+        let layer = self.ui.as_origin(by, open);
         let mut items = Vec::new();
         // A recent level's path holds `/`, which a key of a path cannot: its item is keyed by its
         // place, and named by its path.
@@ -1067,7 +1066,7 @@ impl Model {
 
     /// Opens the layer that waits over the window, `size` logical pixels, for the system's dialog
     /// to open a level, which the window opens ([`Model::dialog_wanted`]); one at a time.
-    fn choose_level(&mut self, size: [f32; 2]) {
+    fn choose_level(&mut self, by: Origin, size: [f32; 2]) {
         if self.choosing.is_some() {
             return;
         }
@@ -1076,11 +1075,12 @@ impl Model {
             modal: true,
             dismiss: true,
         };
-        let layer = self.ui.open_layer("choose", layer, |s| s);
+        let open = |ui: &mut Ui| ui.open_layer("choose", layer, |s| s);
+        let layer = self.ui.as_origin(by, open);
         let dialogs = self.shared.borrow().dialogs;
         let said = if dialogs { CHOOSE } else { TYPE_THE_PATH };
         let (field, open, cancel) = self.build_choosing(layer, said, 0);
-        self.ui.set_focus(Some(field));
+        self.ui.as_origin(by, |ui| ui.set_focus(Some(field)));
         self.choosing = Some(Choosing {
             layer,
             field,
@@ -1279,7 +1279,7 @@ impl Model {
                     self.ui
                         .as_origin(origin, |ui| ui.open_shortcut_sheet("Shortcuts"));
                 }
-                Operation::FileChoose => self.choose_level(size),
+                Operation::FileChoose => self.choose_level(origin, size),
                 Operation::ViewFrameSelection => self.panes[self.active].frame_wanted = true,
                 Operation::ViewWireframe => {
                     let pane = &mut self.panes[self.active];
@@ -1329,7 +1329,8 @@ impl Model {
                     // The hierarchy shows, its tab chosen, where the rename or the arrows act.
                     self.dock.show("hierarchy");
                     let selected = self.selected_entities(world);
-                    if let Some(requests) = self.hierarchy.run(operation, world, &selected) {
+                    if let Some(requests) = self.hierarchy.run(operation, world, &selected, origin)
+                    {
                         let requests = requests.into_iter().map(|request| Asked {
                             request,
                             by: by.clone(),
@@ -1845,7 +1846,6 @@ impl Model {
                 self.ui.set_state(row, state);
             }
         }
-        self.history = rows;
     }
 
     /// Builds the console's lines again when lines came: the last lines of the game's log, the
@@ -3351,6 +3351,12 @@ mod tests {
             (labels(&shared.done), labels(&shared.undone))
         }
 
+        /// The rows of the history panel, which shows.
+        fn history_rows(&self) -> &[ElementId] {
+            let slot = self.model.history_slot.expect("shown");
+            self.model.ui.children(slot)
+        }
+
         fn key(&mut self, logical: Key, control: bool) {
             let mut modifiers = Modifiers::default();
             modifiers.control = control;
@@ -3955,18 +3961,17 @@ mod tests {
         run(&mut yard, "edit.create");
         run(&mut yard, "edit.create");
         let marked = |yard: &Yard| -> Vec<usize> {
-            yard.model
-                .history
+            yard.history_rows()
                 .iter()
                 .enumerate()
                 .filter(|&(_, &row)| yard.model.ui.state(row).is_some_and(|state| state.selected))
                 .map(|(steps, _)| steps)
                 .collect()
         };
-        assert_eq!(yard.model.history.len(), 3);
+        assert_eq!(yard.history_rows().len(), 3);
         assert_eq!(marked(&yard), [2]);
         // A press on the row before the first step undoes both.
-        let row = yard.model.history[0];
+        let row = yard.history_rows()[0];
         let rect = yard.model.ui.rect(row).expect("laid out");
         yard.model
             .ui
@@ -4146,8 +4151,7 @@ mod tests {
         assert_eq!(shown, format!("agent claude-code{}…", "e".repeat(13)));
         let meaning = yard.model.ui.meaning();
         let rows: Vec<&str> = yard
-            .model
-            .history
+            .history_rows()
             .iter()
             .map(|&row| {
                 let one = meaning.iter().find(|meaning| meaning.id == row);
@@ -4173,7 +4177,7 @@ mod tests {
         // Each step's name is written as the others, whoever made it, and each author stands clear
         // of the bar that scrolls the rows.
         let weight = |row: usize, child: Option<usize>| {
-            let row = yard.model.history[row];
+            let row = yard.history_rows()[row];
             let element = child.map_or(row, |child| yard.model.ui.children(row)[child]);
             let style = yard.model.ui.style(element).expect("styled");
             style.text.style.weight
@@ -4181,7 +4185,7 @@ mod tests {
         assert_eq!(weight(1, Some(0)), weight(2, None));
         assert_eq!(weight(3, Some(0)), weight(2, None));
         for row in [1, 3] {
-            let row = yard.model.history[row];
+            let row = yard.history_rows()[row];
             let author = yard.model.ui.children(row)[1];
             let (row, author) = (yard.model.ui.rect(row), yard.model.ui.rect(author));
             let (row, author) = (row.expect("laid out"), author.expect("laid out"));
@@ -4190,7 +4194,7 @@ mod tests {
         }
         // Undone, a step that names its author is dimmed as the person's are.
         let color = |yard: &Yard, row: usize, child: Option<usize>| {
-            let row = yard.model.history[row];
+            let row = yard.history_rows()[row];
             let element = child.map_or(row, |child| yard.model.ui.children(row)[child]);
             let style = yard.model.ui.style(element).expect("styled");
             style.text.color
@@ -4240,8 +4244,8 @@ mod tests {
             yard.frame();
             let slot = yard.model.history_slot.expect("shown");
             let list = yard.model.ui.rect(slot).expect("laid out");
-            assert_eq!(yard.model.history.len(), 5);
-            for &row in &yard.model.history[1..] {
+            assert_eq!(yard.history_rows().len(), 5);
+            for &row in &yard.history_rows()[1..] {
                 let author = yard.model.ui.children(row)[1];
                 let author = yard.model.ui.rect(author).expect("laid out");
                 assert!(
@@ -4316,7 +4320,7 @@ mod tests {
             for pressed in [false, true] {
                 // Opened each time: a press of an item closes its menu.
                 let place = beside(bar, Side::Below);
-                yard.model.open_menu(place, Menu::Bar(0));
+                yard.model.open_menu(Origin::Person, place, Menu::Bar(0));
                 // Shown, then past the time that an item of the person's alone waits.
                 for _ in 0..2 {
                     seconds += 1;
@@ -6228,7 +6232,7 @@ mod tests {
             .element_by_path("menu/menu/Undo")
             .expect("the item Undo");
         let redo = yard.model.ui.element_by_path("menu/menu/Redo");
-        let greyed = |id| yard.model.ui.state(id).expect("there").disabled;
+        let greyed = |id| yard.model.ui.state(id).expect("there").shows_disabled();
         assert!(greyed(redo.expect("the item Redo")), "nothing is undone");
         assert!(!greyed(undo));
         yard.model.ui.act(Action {
