@@ -3873,8 +3873,8 @@ check no longer waits for the owner nor for a virtual machine.
 - **Result.** Done on 2026-12-25.
   - Every read goes through the system, so that a copy refused is never pasted as if it had been made.
     The first design kept the program's copy in its memory; the attack on it found that.
-  - Found in Mutter: a second copy after one press is refused without a word. The program gives the
-    last text through whichever copy the compositor kept.
+  - Found in Mutter: a second copy after one press is refused without a word while the first lives. The
+    host lets go of the first before.
   - Checked between two programs in Yuna, sway, KWin and Mutter, and with a program of the test's own on
     Windows, its clipboard held open and a promised text late among the cases. By hand, in sway and
     KWin without a screen, with `wl-clipboard`: long texts both ways, a reader that leaves or stalls, a

@@ -156,7 +156,7 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
         trace: None,
         failure: None,
         ended: None,
-        reads: Vec::new(),
+        reads: Reads::default(),
         shadow_forced: shadow_forced(),
         judge,
     };
@@ -694,6 +694,8 @@ impl<A: App> Host<A> {
             session.close_requested(Asked::Application);
         }
         if session.ending() {
+            // What the application copied as it was asked.
+            serve_windows(session, layer, &self.windows, &mut self.reads, now);
             return Ok(Control::Exit);
         }
         if reopened {
@@ -729,10 +731,11 @@ impl<A: App> Host<A> {
         });
         // Before the turn's inputs, which came while the clipboard's text did.
         for (read, text) in clipboard {
-            let Some(at) = self.reads.iter().position(|&(each, ..)| each == read) else {
+            let waiting = &mut self.reads.waiting;
+            let Some(at) = waiting.iter().position(|&(each, ..)| each == read) else {
                 continue;
             };
-            let (_, asked, target) = self.reads.swap_remove(at);
+            let (_, asked, target) = waiting.swap_remove(at);
             let input = Input::ClipboardText {
                 read: asked,
                 text: text.as_deref(),
@@ -778,15 +781,12 @@ impl<A: App> Host<A> {
                 }
             }
         }
+        // The step reads what was refused until now.
+        self.reads.refused = false;
         session.step();
         // At once, before a run that this step ends: what the step copied is on the clipboard then,
         // and what it asks waits for no frame, which it may not need.
-        for shown in &self.windows {
-            let window = (shown.window, shown.target);
-            if serve_outputs(&mut session.ui, layer, &mut self.reads, window, now) {
-                session.close_requested(Asked::Window(shown.target));
-            }
-        }
+        serve_windows(session, layer, &self.windows, &mut self.reads, now);
         if session.ending() {
             return Ok(Control::Exit);
         }
@@ -795,6 +795,8 @@ impl<A: App> Host<A> {
             return Ok(Control::Exit);
         };
         if session.ending() {
+            // What the application copied as it was told a window closed.
+            serve_windows(session, layer, &self.windows, &mut self.reads, now);
             return Ok(Control::Exit);
         }
         // The prompt and the marks on the windows that stay, the attention that the prompt asks
@@ -897,6 +899,11 @@ impl<A: App> Host<A> {
                 // A frame just drawn waits for its signal: never two in a turn.
                 Next::Frame => earlier(layer.now()),
             }
+        }
+        // The application reads at its next step the reads refused since this one: no other event
+        // may come.
+        if std::mem::take(&mut self.reads.refused) {
+            deadline = Some(now);
         }
         Ok(Control::Wait(deadline))
     }
@@ -1385,9 +1392,32 @@ fn translated(input: &uwui_windowing::Input) -> Option<Input<'_>> {
     })
 }
 
-/// The clipboard's reads that the layer answers later, each with uwui's name of it and the target
-/// that asked: sixteen at most, as many as the layer takes.
-type Reads = Vec<(ClipboardRead, ReadId, TargetId)>;
+/// The clipboard's reads.
+#[derive(Default)]
+struct Reads {
+    /// Those that the layer answers later, each with uwui's name of it and the target that asked:
+    /// sixteen at most, as many as the layer takes.
+    waiting: Vec<(ClipboardRead, ReadId, TargetId)>,
+    /// Whether the layer refused one, answered at once with no text, since the application's last
+    /// step.
+    refused: bool,
+}
+
+/// Serves the outputs of every window of `windows` ([`serve_outputs`]).
+fn serve_windows<A: App>(
+    session: &mut Session<A>,
+    layer: &mut Layer<'_>,
+    windows: &[Shown],
+    reads: &mut Reads,
+    now: Instant,
+) {
+    for shown in windows {
+        let window = (shown.window, shown.target);
+        if serve_outputs(&mut session.ui, layer, reads, window, now) {
+            session.close_requested(Asked::Window(shown.target));
+        }
+    }
+}
 
 /// Gives the interface one event on `target`, which the layer's `window` shows, then, if it took
 /// it, serves what it asks; `now` is the time of what it serves.
@@ -1446,9 +1476,10 @@ fn serve_outputs(
     }
     for read in outputs.clipboard_reads {
         if let Some(asked) = layer.read_clipboard() {
-            reads.push((asked, read, target));
+            reads.waiting.push((asked, read, target));
             continue;
         }
+        reads.refused = true;
         let input = Input::ClipboardText { read, text: None };
         let _ = ui.event(Event::new(target, EventTime::received(now), input));
     }
@@ -1634,7 +1665,7 @@ mod tests {
             trace: None,
             failure: None,
             ended: None,
-            reads: Vec::new(),
+            reads: Reads::default(),
             shadow_forced: false,
             judge: Judge::Signal,
         }

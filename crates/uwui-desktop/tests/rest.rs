@@ -1192,13 +1192,18 @@ fn opened(example: &Example) {
 
 /// The clipboard on Wayland, between two programs and within each, as a person copies and pastes
 /// by the keys in a field and as a program does: a text with an accent, another of over a megabyte
-/// each way, one that replaces another; the program at rest after it; a copy that the program makes
-/// in the step that ends it, waited for by no more than its fifth of a second. It writes
+/// each way, one that replaces another, several after one press; the program at rest after it; a copy
+/// that the program makes in the step that ends it, or as it is asked to close. It writes
 /// `clipboard: copied and pasted, kept after its program's end`, or `lost`, as the compositor
 /// keeps a text or not once its program went.
 #[test]
 fn a_text_is_copied_and_pasted_between_programs() {
     if display() == Display::X11 {
+        // The layer refuses the read: the program is told so at once, though no event comes.
+        let mut only = Example::start_with("clipboard-first.log", "", true);
+        opened(&only);
+        assert_eq!(only.asked("paste"), "pasted nothing");
+        let _ = only.end_on_sigterm();
         println!("clipboard: not run, M6d.8a2's");
         return;
     }
@@ -1228,6 +1233,12 @@ fn a_text_is_copied_and_pasted_between_programs() {
     assert_eq!(first.next_line("the row added"), "added sasa");
     first.command("copy café", "copying");
     assert_eq!(first.asked("paste"), "pasted 5 café");
+    // Many copies after one press, each in the place of the one before, which Mutter refuses while
+    // that one lives.
+    for at in 0..5 {
+        first.command(&format!("copy {at}"), "copying");
+    }
+    assert_eq!(first.asked("paste"), "pasted 1 4");
     first.command(&format!("copy lines {LINES}"), "copying");
     assert_eq!(first.asked("paste"), lines_pasted());
 
@@ -1251,10 +1262,7 @@ fn a_text_is_copied_and_pasted_between_programs() {
         panic!("the first is not at rest once its copies were replaced: {error}");
     }
 
-    // Copied in the step that ends the program, after a press of the person's, without which Mutter
-    // keeps the copy before.
-    click_at(place(FIELD));
-    std::thread::sleep(Duration::from_millis(500));
+    // Copied in the step that ends the program, after the same press as the copy before.
     let asked = Instant::now();
     second.command("quit with last words", "copying and closing");
     let (status, rest) = second.end_by_itself();
@@ -1278,8 +1286,14 @@ fn a_text_is_copied_and_pasted_between_programs() {
         other => panic!("another text: {other:?}"),
     };
     println!("clipboard: copied and pasted, {kept} after its program's end");
-    eprint!("{}", first.read_log());
+    // Copied as the program is asked to close.
+    first.command("closing with goodbye", "copying once asked to close");
+    let copies = |log: &str| log.matches(".set_selection(wl_data_source").count();
+    let before = copies(&first.read_log());
+    let log = first.log.clone();
     let _ = first.end_on_sigterm();
+    let log = std::fs::read_to_string(log).expect("the example's log reads");
+    assert_eq!(copies(&log), before + 1, "the copy as it closed");
 }
 
 /// A token of activation that no compositor gave, which the example's start passes on all the same.

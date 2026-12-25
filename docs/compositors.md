@@ -149,7 +149,7 @@ The rows:
   give to the program that holds the keyboard
   ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
   Mutter alone keeps a copy once its program ended; it refuses, without a word, a second copy that
-  names the same press.
+  names the same press while the first lives, which the host lets go of before.
 - **A minimized window.** sway minimizes nothing, and Xvfb, without a window manager, iconifies
   nothing: the window stays shown, and the game rightly draws its frames. Mutter configures a
   minimized window again about 3 s later, which wakes the game once, then leaves it at rest.

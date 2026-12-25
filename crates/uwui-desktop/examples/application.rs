@@ -59,7 +59,8 @@
 //!   (`Window::minimize`): `minimizing`. `front` brings it to the front: `asking for the front`.
 //! - `copy <text>` puts a text on the clipboard as a program does without a field
 //!   (`Ui::write_clipboard`): `copying`; `copy lines <count>` puts that many numbered lines.
-//!   `quit with <text>` copies it and closes every window in the same step: `copying and closing`.
+//!   `quit with <text>` copies it and closes every window in the same step: `copying and closing`. `closing with <text>` copies it
+//!   once asked to close: `copying once asked to close`.
 //! - `paste` reads the clipboard as a program does (`Ui::read_clipboard`): `pasted <bytes>
 //!   <text>`, the text's first [`SHOWN`] characters, its line breaks written `\n`; `pasted nothing`
 //!   where it holds no text.
@@ -146,6 +147,8 @@ struct Application {
     commands: Commands,
     /// Whether it keeps its window open when asked to close.
     keeps: bool,
+    /// What it copies when asked to close, with `closing with`.
+    copies_last: Option<String>,
     /// The call that panics, `start` or `stop`, with `--panic-in`.
     panic_in: Option<String>,
     asks: Asks,
@@ -277,6 +280,10 @@ impl App for Application {
                     for window in windows.iter_mut() {
                         window.close();
                     }
+                }
+                command if command.starts_with("closing with ") => {
+                    println!("copying once asked to close");
+                    self.copies_last = Some(command["closing with ".len()..].to_owned());
                 }
                 "stay" => {
                     println!("staying open");
@@ -411,12 +418,15 @@ impl App for Application {
         }
     }
 
-    fn close_requested(&mut self, _: &mut Ui, _: &mut Windows, asked: Asked) -> Close {
+    fn close_requested(&mut self, ui: &mut Ui, _: &mut Windows, asked: Asked) -> Close {
         match asked {
             Asked::Window(target) if target != TargetId::MAIN => {
                 println!("closing window {} asked", target.0);
             }
             _ => println!("closing asked"),
+        }
+        if let Some(text) = self.copies_last.take() {
+            ui.write_clipboard(&text);
         }
         if self.keeps {
             Close::Keep

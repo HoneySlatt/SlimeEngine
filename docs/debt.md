@@ -227,7 +227,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **uwui's desktop host has no clipboard on X11 and macOS, no input method on X11, and loses a copy where the desktop keeps none** ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md), [ADR-0380](adr/0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
   Under X11 and on macOS, fields copy and paste nothing: X11's follows at [M6d.8a2](stage-6d.md#m6d8a2--copy-and-paste-on-x11), macOS's at M6d.7d3.
   On X11, a person who composes, Chinese, Japanese or Korean, on Xfce, MATE, i3 or KDE's X11 session, composes nothing there; dead keys and Compose work. Left out, the owner's choice; reopened if a person asks for it.
-  On Wayland, a copy goes as its program ends, unless the desktop has a manager of the clipboard; a copy that no input of the person's precedes does nothing.
+  On Wayland, a copy goes as its program ends, unless the desktop has a manager of the clipboard; one made before a window of the program had the keyboard or a press does nothing, nor what `App::stop` copies.
   A text past 16 MiB is not pasted, and nothing but the log tells the person.
   The middle button pastes nothing: with the desktop's settings, at uwui's first stage.
   The compositors' silent refusals have no test of their own, and a program that never answers is tested on pipes alone: in a compositor, both were seen by hand.

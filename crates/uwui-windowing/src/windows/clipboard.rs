@@ -7,7 +7,9 @@
 //!   at most, the loop turning meanwhile.
 //! - *A read* is made on a thread of its own, which ends with it: a program that promised its text
 //!   without giving it is asked for it by Windows then, for 30 seconds if it does not answer,
-//!   while the read waits.
+//!   while the read waits, and the reads after it. Each opens the clipboard for a window of its
+//!   own: opened for none, Windows may let another thread or program that names none in too, and
+//!   one closes the clipboard under the other.
 
 use std::cell::{Cell, RefCell};
 use std::io;
@@ -23,10 +25,12 @@ use windows_sys::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
-use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DestroyWindow, HWND_MESSAGE, KillTimer, SetTimer,
+};
 
 use super::timer::Poster;
-use super::{CLIPBOARD, CLIPBOARD_AGAIN};
+use super::{CLIPBOARD, CLIPBOARD_AGAIN, wide};
 use crate::ClipboardRead;
 use crate::clipboard::{MOST_READ, text_of_wide, wide_of};
 use crate::clock;
@@ -49,9 +53,14 @@ struct Refused {
 #[derive(Default)]
 pub(super) struct Clipboard {
     refused: RefCell<Option<Refused>>,
+    /// Whether a copy is being put, within which Windows tells the window of messages that the
+    /// clipboard changes, and the host may copy again.
+    putting: Cell<bool>,
     /// The number of the last read, and how many are not answered yet.
     last: Cell<u64>,
     under_way: Cell<usize>,
+    /// Held by the thread that reads.
+    one: Arc<Mutex<()>>,
     /// The answers, which the reads' threads leave before they post [`CLIPBOARD`].
     answers: Answers,
 }
@@ -77,29 +86,38 @@ impl Clipboard {
         self.again(owner, wakes);
     }
 
-    /// Tries the copy that waits, if one does, then starts the reads asked after it.
+    /// Tries the copy that waits, if one does, then starts the reads asked after it. A copy that the
+    /// host makes meanwhile, told of the change, is put after it.
     pub(super) fn again(&self, owner: HWND, wakes: &Wakes) {
-        // Taken out: Windows tells its owner that the clipboard changes within the calls.
-        let Some(refused) = self.refused.take() else {
+        if self.putting.get() {
             return;
-        };
-        if let Err(error) = put(owner, &refused.text) {
-            if clock::now() < refused.until {
-                let millis = u32::try_from(AGAIN.as_millis()).unwrap_or(u32::MAX);
-                // SAFETY: the live window of messages, of this thread, whose procedure takes the
-                // timer; its destruction destroys it too.
-                if unsafe { SetTimer(owner, CLIPBOARD_AGAIN, millis, None) } != 0 {
-                    self.refused.replace(Some(refused));
-                    return;
-                }
+        }
+        while let Some(refused) = self.refused.take() {
+            self.putting.set(true);
+            let done = put(owner, &refused.text);
+            self.putting.set(false);
+            if let Some(newer) = &mut *self.refused.borrow_mut() {
+                newer.reads.splice(0..0, refused.reads);
+                continue;
             }
-            tracing::warn!(%error, "nothing is copied: the clipboard is held by another program");
+            if let Err(error) = done {
+                if clock::now() < refused.until {
+                    let millis = u32::try_from(AGAIN.as_millis()).unwrap_or(u32::MAX);
+                    // SAFETY: the live window of messages, of this thread, whose procedure takes
+                    // the timer; its destruction destroys it too.
+                    if unsafe { SetTimer(owner, CLIPBOARD_AGAIN, millis, None) } != 0 {
+                        self.refused.replace(Some(refused));
+                        return;
+                    }
+                }
+                tracing::warn!(%error, "nothing is copied: the clipboard is held by another program");
+            }
+            for read in refused.reads {
+                self.start(read, wakes);
+            }
         }
         // SAFETY: as above; a timer that does not run is no error that matters.
         unsafe { KillTimer(owner, CLIPBOARD_AGAIN) };
-        for read in refused.reads {
-            self.start(read, wakes);
-        }
     }
 
     /// Asks a read, after the copy that waits if one does; none past [`MOST_READS`].
@@ -132,9 +150,15 @@ impl Clipboard {
             }
         };
         let failed = answer.clone();
+        let one = Arc::clone(&self.one);
         let started = std::thread::Builder::new()
             .name("uwui clipboard".to_owned())
-            .spawn(move || answer(taken()));
+            .spawn(move || {
+                let reading = one.lock().unwrap_or_else(PoisonError::into_inner);
+                let text = taken();
+                drop(reading);
+                answer(text);
+            });
         if let Err(error) = started {
             tracing::warn!(%error, "no thread to read the clipboard");
             failed(None);
@@ -170,9 +194,9 @@ impl Clipboard {
 struct Opened;
 
 impl Opened {
-    /// Opens the clipboard, for `owner` to own what it puts there, or null to read it.
+    /// Opens the clipboard for `owner`, which owns what it puts there.
     fn by(owner: HWND) -> io::Result<Self> {
-        // SAFETY: a live window of this thread, or null.
+        // SAFETY: a live window of this thread.
         if unsafe { OpenClipboard(owner) } == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -184,6 +208,44 @@ impl Drop for Opened {
     fn drop(&mut self) {
         // SAFETY: this thread opened it.
         unsafe { CloseClipboard() };
+    }
+}
+
+/// A window that receives messages alone, of the thread that reads, destroyed as it is dropped.
+struct Reader(HWND);
+
+impl Reader {
+    fn new() -> io::Result<Self> {
+        let class = wide("STATIC");
+        // SAFETY: a class of the system's own, its name ended by a null and live during the call;
+        // no parent but messages', no menu, no parameter.
+        let window = unsafe {
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        };
+        if window.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self(window))
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        // SAFETY: the live window that this thread made.
+        unsafe { DestroyWindow(self.0) };
     }
 }
 
@@ -227,10 +289,17 @@ fn put(owner: HWND, units: &[u16]) -> io::Result<()> {
 
 /// The clipboard's text, tried while another program keeps it open: none where it holds none, or
 /// more than is read.
-fn taken() -> Option<String> {
+pub(super) fn taken() -> Option<String> {
+    let reader = match Reader::new() {
+        Ok(reader) => reader,
+        Err(error) => {
+            tracing::warn!(%error, "nothing is pasted: no window to read the clipboard");
+            return None;
+        }
+    };
     let until = clock::now() + TRIED;
     let opened = loop {
-        match Opened::by(std::ptr::null_mut()) {
+        match Opened::by(reader.0) {
             Ok(opened) => break opened,
             Err(error) if clock::now() >= until => {
                 tracing::warn!(%error, "nothing is pasted: the clipboard is held by another program");

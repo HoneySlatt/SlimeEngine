@@ -1221,6 +1221,12 @@ impl Example {
         );
     }
 
+    /// Gives it `command` on its input, without waiting for its answer.
+    fn tell(&mut self, command: &str) {
+        let input = self.commands.as_mut().expect("its commands");
+        writeln!(input, "{command}").expect("the command is sent");
+    }
+
     /// Gives it `command` on its input: the line that it writes as it takes it.
     fn asked(&mut self, command: &str) -> String {
         let input = self.commands.as_mut().expect("started with its commands");
@@ -1663,8 +1669,7 @@ fn a_text_is_copied_and_pasted_with_another_program() {
     example.command("copy held back", "copying");
     std::thread::sleep(Duration::from_millis(200));
     let asked = Instant::now();
-    let input = example.commands.as_mut().expect("its commands");
-    writeln!(input, "paste").expect("the command is sent");
+    example.tell("paste");
     assert!(
         example
             .lines
@@ -1677,11 +1682,32 @@ fn a_text_is_copied_and_pasted_with_another_program() {
     assert_eq!(pasted.as_deref(), Ok("pasted 9 held back"));
     println!("held: pasted after {} ms", asked.elapsed().as_millis());
 
+    // Read while a program that names no window holds it, emptied, before it puts its text.
+    let held = Clipboard::open(std::ptr::null_mut());
+    held.empty();
+    example.tell("paste");
+    std::thread::sleep(Duration::from_millis(200));
+    held.give("taken in time");
+    drop(held);
+    let pasted = example.lines.recv_timeout(Duration::from_secs(5));
+    assert_eq!(pasted.as_deref(), Ok("pasted 13 taken in time"));
+    // As many reads at once as are taken: each is answered.
+    for _ in 0..16 {
+        example.tell("paste");
+    }
+    for at in 0..16 {
+        let pasted = example.lines.recv_timeout(Duration::from_secs(10));
+        assert_eq!(
+            pasted.as_deref(),
+            Ok("pasted 13 taken in time"),
+            "read {at}"
+        );
+    }
+
     // Promised by a program that is late: the example goes on meanwhile.
     let promise = promise_a_late_text(Duration::from_millis(1500));
     let asked = Instant::now();
-    let input = example.commands.as_mut().expect("its commands");
-    writeln!(input, "paste").expect("the command is sent");
+    example.tell("paste");
     std::thread::sleep(Duration::from_millis(200));
     assert!(
         example

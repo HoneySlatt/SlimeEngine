@@ -35,8 +35,9 @@ read after a copy reads that copy.
 
 **On Wayland, the core protocol's data device,** version 1 to 3.
 
-- The program holds one text, the last that it copied, and gives that one to whoever asks, through
-  whichever of its copies the compositor kept: Mutter's refusal of a second copy then loses nothing.
+- The program holds one text, the last that it copied, and gives that one to whoever asks. A second
+  copy after the same press takes the first's place: the first is let go of before, without which
+  Mutter refuses the second.
 - The pipes never block and join the wait of the loop's one thread; one that moves does not turn the
   host. A transfer has its end: a read, after 5 seconds of silence or 30 in all; a write, after 30
   seconds in which nothing is taken; sixteen of each at once.
@@ -44,8 +45,9 @@ read after a copy reads that copy.
   1 second at most while a program reads. A run that fails, or panics, does not wait.
 
 **On Windows, the text itself, given at once.** A clipboard held by another program is tried again
-by a timer, for 1 second, the loop turning. A read runs on a thread of its own, which ends with it:
-another program's silence never holds the interface.
+by a timer, for 1 second, the loop turning. A read runs on a thread of its own, which ends with it,
+one at a time: another program's silence never holds the interface. It opens the clipboard for a
+window of its own, as Windows may let two threads that name none in at once.
 
 **What a text is.** UTF-8, or Windows' UTF-16, what is malformed replaced; its lines ended by a line
 feed for the program, by a carriage return and a line feed for Windows. No byte is no text, not an
@@ -78,7 +80,10 @@ once, so that uwui never waits for nothing.
   Wayland program: seen in Yuna, sway and KWin run bare.
 - A program that copies then ends takes up to 1 second more, its windows closed already;
   `App::stop` comes after it.
-- A copy that no person's input precedes does nothing on Wayland.
+- On Wayland, a copy made before a window of the program had the keyboard or a press does nothing, nor
+  one that names an older input than another program's copy, in KWin.
+- The last text that a program can copy is in `App::close_requested`, or the step that closes its last
+  window: what `App::stop` copies goes nowhere.
 - X11 follows in M6d.8a2; until then, and on macOS, the host has no clipboard.
 - The middle button's paste is not built
   ([ADR-0380](0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).

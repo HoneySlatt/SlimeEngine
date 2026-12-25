@@ -571,7 +571,9 @@ pub trait App {
     /// ([`EXIT_TERMINATED`](crate::EXIT_TERMINATED)).
     ///
     /// It comes once the windows closed, and up to a second later where the program just copied a
-    /// text, which other programs may read meanwhile
+    /// text, which other programs may read meanwhile. A text that it copies itself goes nowhere: the
+    /// last is copied in [`close_requested`](App::close_requested), or in the step that closes the
+    /// last window
     /// (`docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
     ///
     /// On Windows and macOS, the session's end, a restart, a shutdown or a log-off, calls it with the windows

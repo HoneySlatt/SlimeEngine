@@ -3,9 +3,9 @@
 //!
 //! - *A copy* names the serial of the person's last press, or of the keyboard's focus given
 //!   (`Told::serial`): a compositor refuses one that names none, or an old one, without a word,
-//!   and Mutter a second one that names the same press. The program stays the text's holder, and
-//!   writes it to each program that asks: always the text last copied, so that a copy refused
-//!   while the program still holds the clipboard counts all the same.
+//!   and Mutter a second one that names the same press while the first lives: the first is let go
+//!   of before. The program stays the text's holder, and writes it to each program that asks:
+//!   always the text last copied.
 //! - *A read* asks the program that the compositor offers, the program itself included: what a
 //!   compositor refused to copy is never pasted as if it had been. It first waits for the
 //!   compositor to have handled the requests sent before it, so that a read after a copy reads it.
@@ -96,6 +96,8 @@ pub(super) struct Clipboard {
     /// copied; none once every source was replaced.
     sources: Vec<wl_data_source::WlDataSource>,
     text: Option<Arc<str>>,
+    /// The serial that the last copy named.
+    named: Option<u32>,
     /// When the program last copied.
     copied: Option<Instant>,
     /// The number of the last read, and how many wait for the compositor.
@@ -122,6 +124,7 @@ impl Clipboard {
             source.destroy();
         }
         self.text = None;
+        self.named = None;
         if let Some(device) = self.device.take()
             && device.version() >= 2
         {
@@ -137,6 +140,13 @@ impl Clipboard {
             tracing::info!("nothing is copied: no seat, or no press of the person's before");
             return;
         };
+        // A second copy after the same press takes the first's place, which Mutter refuses it while
+        // the first lives.
+        if self.named.replace(serial) == Some(serial) {
+            for source in self.sources.drain(..) {
+                source.destroy();
+            }
+        }
         self.text = Some(text.into());
         let source = manager.create_data_source(queue, ());
         for mime in TYPES {
