@@ -1,7 +1,8 @@
 //! The profiling spans of a headless run, which `slime_app::run` documents: each frame is a `frame`
 //! span, containing a `fixed_step` span around each fixed step, an `update` span around the update,
 //! then a `commands` span and a `transforms` span. The spans of a windowed run
-//! (`presentation_update`, `extract`, `acquire`, `render` with `submit`, `present`) are checked by `windowed_lifecycle.rs`.
+//! (`presentation_update`, `extract`, `acquire`, `render` with `submit`, `present`) are checked by
+//! `windowed_lifecycle.rs`.
 //!
 //! The spans are recorded by a subscriber set for the test's thread, on which a headless run calls
 //! the simulation. It is a test program of its own, so that no other test's run shares the

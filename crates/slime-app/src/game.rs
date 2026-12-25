@@ -18,8 +18,8 @@ use crate::context::Context;
 /// receives it as `&World`, or not at all. A change of the world that it asks for, as the dev
 /// overlay's edits, is a command ([`Control::send`](slime_sim::Control::send)), which the host
 /// applies between two steps
-/// (`docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`). It keeps state of its own, its camera's, and runs on
-/// real time.
+/// (`docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`). It
+/// keeps state of its own, its camera's, and runs on real time.
 ///
 /// Every method has a default that does nothing. Only windowed runs call them; headless runs
 /// ignore the presentation. [`run`](crate::run) calls:
@@ -89,11 +89,12 @@ pub trait Presentation {
         let _ = (ctx, world);
     }
 
-    /// Called once per frame, after the commands and the world's transforms, before the window's image is acquired: reads the world, read only, and makes what
-    /// [`render`](Self::render) draws, as `slime-world-render`'s frame builder does. It runs in
-    /// frames that the window cannot show too, which `render` then does not draw. What moved during
-    /// a fixed step is drawn at [`GameTime::alpha`](slime_sim::time::GameTime::alpha) of the way
-    /// between its last two steps.
+    /// Called once per frame, after the commands and the world's transforms, before the window's
+    /// image is acquired: reads the world, read only, and makes what [`render`](Self::render)
+    /// draws, as `slime-world-render`'s frame builder does. It runs in frames that the window
+    /// cannot show too, which `render` then does not draw. What moved during a fixed step is drawn
+    /// at [`GameTime::alpha`](slime_sim::time::GameTime::alpha) of the way between its last two
+    /// steps.
     fn extract(&mut self, ctx: &mut Context, world: &World) {
         let _ = (ctx, world);
     }

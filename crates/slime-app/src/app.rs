@@ -79,7 +79,8 @@ pub struct AppConfig {
     /// window, a request of the development channel or its work that waits for a frame, the
     /// presentation's interface while it needs the next frame
     /// ([`Ui::needs_frame`](uwui::tree::Ui::needs_frame)) and once its next frame is due
-    /// ([`Ui::next_frame_due`](uwui::tree::Ui::next_frame_due)), the program through
+    /// ([`Ui::next_frame_due`](uwui::tree::Ui::next_frame_due)), the frame before if a command or a
+    /// tool changed something once its updates had run, the program through
     /// [`Control::request_frame`](crate::Control::request_frame) or, from another thread, a
     /// [`Waker`](crate::Waker); a termination signal and the end of the tool that started the
     /// program wake it too, to stop. The frames asked one after another are scheduled at
@@ -225,11 +226,11 @@ impl Default for AppConfig {
 /// Built with the `development` feature, a run whose environment gives a token listens for the
 /// tools that drive it, before its `start` methods, and answers them in each frame, between two
 /// steps, once the frame's commands are applied, a request that waits for a change of the
-/// simulation in the frame that brings it, and one that waits on the presentation's interface once the frame framed it, after
-/// [`Presentation::extract`] or [`Presentation::render`] (the crate's documentation says what
-/// they ask). It stops, as at a termination signal, once its
-/// standard input closes, which the tool that started it holds as a pipe, unless that input is a
-/// terminal: an input that is empty or missing, as `/dev/null`, stops it at once
+/// simulation in the frame that brings it, and one that waits on the presentation's interface once
+/// the frame framed it, after [`Presentation::extract`] or [`Presentation::render`] (the crate's
+/// documentation says what they ask). It stops, as at a termination signal, once its standard input
+/// closes, which the tool that started it holds as a pipe, unless that input is a terminal: an
+/// input that is empty or missing, as `/dev/null`, stops it at once
 /// (`slime_channel::TOKEN_ENV_VAR`).
 ///
 /// # Panics
@@ -585,11 +586,11 @@ impl Frames {
         }
     }
 
-    /// Runs one frame that represents `raw_delta` of time: its steps, its logic, the
-    /// presentation's then the simulation's, the commands, the tools' requests and the world's
-    /// transforms; then, with a window's `surface`, the presentation's extraction and, when the surface can show a new
-    /// image and the GPU has `room` for one, its rendering into it. Returns whether it presented an
-    /// image.
+    /// Runs one frame that represents `raw_delta` of time: its steps, its logic, the presentation's
+    /// then the simulation's, the commands, the tools' requests and the world's transforms; then,
+    /// with a window's `surface`, the presentation's extraction and, when the surface can show a
+    /// new image and the GPU has `room` for one, its rendering into it. Returns whether it
+    /// presented an image.
     pub(crate) fn run_one(
         &mut self,
         host: &mut AppHost,
@@ -677,7 +678,10 @@ impl Frames {
 
 #[cfg(all(test, feature = "development"))]
 mod tests {
-    use slime_channel::{Agent, Attached, Named};
+    use slime_channel::{Agent, Attached, Named, Reply, Request};
+    use slime_platform::KeyCode;
+    use slime_sim::{Action, SimulationContext};
+    use slime_world::{Command, Transform, World};
     use uwui::agents::consent::Person;
     use uwui::host::TargetSize;
     use uwui::text::Fonts;
@@ -709,6 +713,142 @@ mod tests {
         host.context().listen_for_agents(false);
         frames.listen_as_asked(&mut host);
         assert!(!host.context().listens_for_agents());
+    }
+
+    /// What W does.
+    const WALK: Action = Action::new("walk");
+
+    /// Counts its updates, and sends the count to the world by a command, as the hero's x.
+    #[derive(Default)]
+    struct Counter {
+        updates: u32,
+        /// Whether W was down as the last update read it.
+        walks: bool,
+        /// The commands of the world that it carried out.
+        carried_out: u32,
+    }
+
+    impl Simulation for Counter {
+        fn start(
+            &mut self,
+            _: &mut SimulationContext<'_>,
+            world: &mut World,
+        ) -> Result<(), crate::AppError> {
+            let hero = world.spawn_keyed("hero")?;
+            world.insert(hero, Transform::IDENTITY);
+            Ok(())
+        }
+
+        fn update(&mut self, ctx: &mut SimulationContext<'_>, _: &World) {
+            self.updates += 1;
+            self.walks = ctx.input().held(WALK);
+            let count = Command::SetProperty {
+                entity: "hero".parse().expect("an identity"),
+                component: "Transform".to_owned(),
+                path: "translation.x".parse().expect("a path"),
+                value: slime_reflect::Value::F64(f64::from(self.updates)),
+            };
+            ctx.send(count).expect("room");
+        }
+
+        fn apply(
+            &mut self,
+            _: &mut SimulationContext<'_>,
+            world: &mut World,
+            command: &Command,
+        ) -> Result<(), crate::AppError> {
+            self.carried_out += 1;
+            world.carry_out(command).map_err(Into::into)
+        }
+    }
+
+    /// The tools' turn comes after the game's own commands: a request reads what they changed in
+    /// its frame. What a tool changes then, the world, through the game as its own commands do,
+    /// game time or a key, wakes a run at rest for one frame more, whose updates read it; what it
+    /// only reads wakes none.
+    #[test]
+    fn a_tool_s_turn_follows_the_commands_and_its_changes_ask_for_a_frame() {
+        let config = AppConfig {
+            controls: Controls::new().button(WALK, KeyCode::KeyW),
+            ..AppConfig::default()
+        };
+        let token = slime_channel::Token::generate().expect("random bits");
+        let listener = slime_channel::Listener::open(
+            Some(token.clone()),
+            slime_channel::Door::closed(),
+            slime_channel::Grants::for_the_run(),
+            "slime-app's frames",
+            || {},
+        )
+        .expect("it listens");
+        let named = Named::new("slime-app's tests", "");
+        let pass = token.for_the_person();
+        let tool = slime_channel::Client::connect(listener.address(), &pass, &named, &named)
+            .expect("connected");
+        let mut host = AppHost::new(&config);
+        let mut frames = Frames::new(&config, &host);
+        frames.channel = Some(crate::channel::DevChannel::listening_with(
+            listener,
+            "slime-app's frames".to_owned(),
+        ));
+        let mut game = Counter::default();
+        host.sim.start(&mut game).expect("it starts");
+
+        // The reply to `request`, taken in one frame, and whether it woke the run for another.
+        let mut ask = |game: &mut Counter, request: Request| {
+            host.sim.take_wake();
+            let sent = tool.send(&request).expect("sent");
+            let until = Instant::now() + Duration::from_secs(30);
+            while !frames.waiting() {
+                assert!(Instant::now() < until, "the request never came");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let step = config.host.fixed_step;
+            frames.run_one(
+                &mut host,
+                &mut Rules::Game(game),
+                &mut (),
+                step,
+                None,
+                false,
+            );
+            let reply = sent.wait_for(Duration::from_secs(30)).expect("answered").0;
+            (reply, host.sim.take_wake())
+        };
+        let hero = || Request::Entity {
+            entity: "hero".to_owned(),
+        };
+        let (reply, woke) = ask(&mut game, hero());
+        let Reply::Entity { components, .. } = reply else {
+            panic!("the hero: {reply:?}");
+        };
+        assert!(
+            components
+                .iter()
+                .any(|component| component.value.contains("translation = { x = 1.0")),
+            "after the command of its frame: {components:?}"
+        );
+        assert!(!woke, "a reading asks for no frame");
+        let press = Request::Press {
+            key: "KeyW".to_owned(),
+        };
+        let lift = Request::SetProperty {
+            entity: "hero".to_owned(),
+            component: "Transform".to_owned(),
+            path: "translation.y".to_owned(),
+            value: "3.0".to_owned(),
+        };
+        for change in [lift, press, Request::Pause] {
+            let asked = format!("{change:?}");
+            assert_eq!(ask(&mut game, change), (Reply::Done, true), "{asked}");
+        }
+        assert_eq!(
+            game.carried_out,
+            game.updates + 1,
+            "one a frame, and the tool's"
+        );
+        ask(&mut game, hero());
+        assert!(game.walks, "the frame after the press reads it");
     }
 
     /// A presentation of an interface alone, which draws nothing in the frame's image.

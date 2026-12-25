@@ -18,7 +18,9 @@
 //! windows float at the size that they ask, for the resizes and the window larger than the GPU can
 //! draw into: there the test turns the output's scale from 1 to 2 through Yuna's command
 //! interface, `yuna msg`, once the window has opened, which doubles the window in pixels, past the
-//! largest window (ADR-0024, ADR-0321). It is not
+//! largest window (ADR-0024, ADR-0321); then once more in a third one, whose seat takes a person's
+//! keys, typed into a window that shows few images a second, each read by the step that it falls in
+//! (ADR-0364). It is not
 //! in the default run of `cargo test` (`test = false` in Cargo.toml), since it needs a compositor,
 //! and it has no harness, since the windowing library needs the main thread.
 //!
@@ -39,6 +41,8 @@ fn main() {
 
 #[cfg(target_os = "linux")]
 mod linux {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::os::unix::net::UnixStream;
     use std::process::{Command, Output, Stdio};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,12 +50,12 @@ mod linux {
     use std::time::Instant;
 
     use slime_app::{
-        AppConfig, AppError, Context, Presentation, RunError, Simulation, SimulationContext,
-        StepContext,
+        Action, AppConfig, AppError, Context, Controls, Presentation, RunError, Simulation,
+        SimulationContext, StepContext,
     };
     use slime_color::LinearColor;
     use slime_gfx::{RenderPassDescriptor, RenderTarget, TextureFormat};
-    use slime_platform::{Event, PlatformError, WindowConfig};
+    use slime_platform::{Event, KeyCode, PlatformError, WindowConfig};
     use slime_world::World;
 
     const SCENARIO_ENV: &str = "SLIME_APP_TEST_SCENARIO";
@@ -84,6 +88,18 @@ mod linux {
     /// nothing resizes a window once it exists.
     const RESCALED_ENV: &str = "SLIME_APP_TEST_RESCALED";
     const RESCALED_SCENARIOS: [&str; 3] = ["resized", "resized-while-submitting", "oversize"];
+    /// When this variable is set, the program runs the `typed` scenario instead of `SCENARIOS`: the
+    /// socket of `scripts/compositor-input.py`, which types for the test on the compositor's seat.
+    const INPUT_ENV: &str = "SLIME_COMPOSITOR_INPUT";
+    const TYPED_SCENARIOS: [&str; 1] = ["typed"];
+    /// The key of the `typed` scenario, `a`, as the game's action; how many are typed, each this
+    /// long after the last, which is no share of a frame's time: they fall all over the frames.
+    const TYPED: Action = Action::new("typed");
+    const KEYS_TYPED: u32 = 12;
+    const KEYS_APART: std::time::Duration = std::time::Duration::from_millis(170);
+    /// The images a second of the `typed` scenario, each holding several of its steps.
+    const TYPED_FRAME_RATE: u32 = 4;
+    const TYPED_STEP: std::time::Duration = std::time::Duration::from_millis(50);
     /// Frames drawn at the window's new size before a rescaled scenario's child ends its run.
     const RESCALED_FRAMES: u32 = 10;
     /// The most frames a rescaled scenario's child draws: past them, the new scale never came.
@@ -129,6 +145,8 @@ mod linux {
         scenario: &'static str,
         /// When `start` returned, which the times of the frames count from.
         start: Option<Instant>,
+        /// The keys that the steps of the `typed` scenario read.
+        typed: u32,
     }
 
     impl Simulation for Rules {
@@ -142,8 +160,15 @@ mod linux {
             Ok(())
         }
 
-        fn fixed_step(&mut self, _ctx: &mut StepContext<'_>, _world: &mut World) {
+        fn fixed_step(&mut self, ctx: &mut StepContext<'_>, _world: &mut World) {
             println!("call fixed_step");
+            if ctx.input().pressed(TYPED) {
+                println!("typed");
+                self.typed += 1;
+                if self.typed == KEYS_TYPED {
+                    ctx.request_exit();
+                }
+            }
         }
 
         fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
@@ -446,6 +471,13 @@ mod linux {
                 config.frame_limit = Some(STOP_FRAME + 30);
             }
             "rests" => config.frame_limit = Some(REST_FRAME + 10),
+            "typed" => {
+                config.controls = Controls::new().button(TYPED, KeyCode::KeyA);
+                config.max_frame_rate = TYPED_FRAME_RATE;
+                config.host.fixed_step = TYPED_STEP;
+                // Half a minute, if the keys never come.
+                config.frame_limit = Some(120);
+            }
             "surface-lost" | "surface-lost-again" | "surface-lost-at-exit" => {
                 config.frame_limit = Some(STOP_FRAME + 10);
             }
@@ -485,6 +517,7 @@ mod linux {
             let scenario = SCENARIOS
                 .into_iter()
                 .chain(RESCALED_SCENARIOS)
+                .chain(TYPED_SCENARIOS)
                 .find(|name| *name == scenario)
                 .expect("known scenario");
             return child(scenario);
@@ -492,6 +525,8 @@ mod linux {
 
         let scenarios = if std::env::var_os(RESCALED_ENV).is_some() {
             &RESCALED_SCENARIOS[..]
+        } else if std::env::var_os(INPUT_ENV).is_some() {
+            &TYPED_SCENARIOS[..]
         } else {
             &SCENARIOS[..]
         };
@@ -511,6 +546,8 @@ mod linux {
             }
             let output = if RESCALED_SCENARIOS.contains(&scenario) {
                 run_rescaled(&mut command, scenario)
+            } else if scenario == "typed" {
+                run_typed(&mut command)
             } else {
                 command.output().expect("child test process runs")
             };
@@ -546,6 +583,7 @@ mod linux {
                 "lost-in-gpu-restored" => check_lost_in_gpu_restored(&lines),
                 "error-in-render" => check_error_in_render(&lines),
                 "rests" => check_rests(&lines),
+                "typed" => check_typed(&lines),
                 "surface-lost" => check_surface_lost(&lines),
                 "surface-lost-again" => check_surface_lost_again(&lines),
                 "surface-lost-at-exit" => check_surface_lost_at_exit(&lines),
@@ -570,14 +608,7 @@ mod linux {
     /// is ended, and its output kept for the failure's message, if `yuna msg` fails.
     fn run_rescaled(command: &mut Command, scenario: &str) -> Output {
         set_scale(1.0);
-        let child = command
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("child test process runs");
-        let pid = child.id().to_string();
-        let mut child = KillOnDrop(Some(child));
-        let opened = yuna_msg(&["wait-window", "--pid", &pid, "--timeout", "30"]);
+        let (mut child, opened) = open(command);
         let rescaled = opened.and_then(|_| {
             yuna_msg(&[
                 "request",
@@ -601,6 +632,44 @@ mod linux {
             );
         }
         output
+    }
+
+    /// Starts the child, and waits for its window: the child, and why no window came if none did.
+    fn open(command: &mut Command) -> (KillOnDrop, Result<String, String>) {
+        let child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("child test process runs");
+        let pid = child.id().to_string();
+        let child = KillOnDrop(Some(child));
+        let opened = yuna_msg(&["wait-window", "--pid", &pid, "--timeout", "30"]);
+        (child, opened)
+    }
+
+    /// Runs the `typed` scenario's child, typing its keys into its window as a person would, the
+    /// window that opened last holding the seat's keyboard.
+    fn run_typed(command: &mut Command) -> Output {
+        let (mut child, opened) = open(command);
+        opened.expect("the window opens");
+        for _ in 0..KEYS_TYPED {
+            type_key();
+            thread::sleep(KEYS_APART);
+        }
+        let child = child.0.take().expect("the child is held");
+        child.wait_with_output().expect("the child ends")
+    }
+
+    /// Puts the key `a` down and lets it go on the compositor's seat.
+    fn type_key() {
+        let socket = std::env::var_os(INPUT_ENV).expect("the input's socket");
+        let mut stream = UnixStream::connect(socket).expect("the input's server");
+        writeln!(stream, "key a").expect("the command is sent");
+        let mut answer = String::new();
+        BufReader::new(stream)
+            .read_line(&mut answer)
+            .expect("the input's server answers");
+        assert_eq!(answer.trim(), "done");
     }
 
     /// The child, ended if the test panics before it waits for it.
@@ -661,6 +730,7 @@ mod linux {
         let mut rules = Rules {
             scenario,
             start: None,
+            typed: 0,
         };
         let mut recorder = Recorder {
             scenario,
@@ -738,8 +808,9 @@ mod linux {
             );
         }
 
-        // Within a frame: fixed steps, then the presentation's update, then the simulation's, then the extraction, then the render of the
-        // same frame, with no event in between. Frames are counted by their updates.
+        // Within a frame: fixed steps, then the presentation's update, then the simulation's, then
+        // the extraction, then the render of the same frame, with no event in between. Frames are
+        // counted by their updates.
         let mut frames = 0;
         let mut times = Vec::new();
         let mut deltas = Vec::new();
@@ -1009,6 +1080,28 @@ mod linux {
                 ]
             })
             .collect()
+    }
+
+    /// Each key typed within a frame is read by the step that it falls in, the first, the second or
+    /// a later one of that frame: dated from the frame's start, all would be the first step's.
+    fn check_typed(lines: &[&str]) {
+        assert!(lines.contains(&"result Ok"), "the run succeeds: {lines:?}");
+        let mut step = 0;
+        let mut read = Vec::new();
+        for line in lines {
+            if line.starts_with("call update") {
+                step = 0;
+            } else if *line == "call fixed_step" {
+                step += 1;
+            } else if *line == "typed" {
+                read.push(step);
+            }
+        }
+        let typed = usize::try_from(KEYS_TYPED).expect("a count");
+        assert_eq!(read.len(), typed, "each key typed is read once: {read:?}");
+        let later = read.iter().filter(|step| **step > 1).count();
+        assert!(later >= typed / 3, "in the steps they fall in: {read:?}");
+        assert!(read.iter().any(|step| *step != read[0]), "{read:?}");
     }
 
     /// Set on demand, the run runs no frame until the wake, then goes on with its frames once set

@@ -2293,9 +2293,9 @@ run. A second signal, half a second or more after the first, ends the process at
 
 `slime_sim::time` has no clock of its own: what drives the host gives `FrameClock` the duration of
 each frame (measured, or simulated in headless runs) and gets a `FrameTime` back, real time; its
-game clock scales that delta by game time's speed, or stands still while game time is paused or
-held, and gives it to `FixedStep`, which says how many fixed steps the frame must run, those asked
-for one by one while game time is paused (`Host::frame`,
+game clock works out how far game time went, at its speed and from the last change of it, or stands
+still while game time is paused or held, and gives that to `FixedStep`, which says how many fixed
+steps the frame must run, those asked for one by one while game time is paused (`Host::frame`,
 [ADR-0107](adr/0107-the-execution-model.md)). Source:
 [`crates/slime-sim/src/time.rs`](../crates/slime-sim/src/time.rs); rules:
 [ADR-0009](adr/0009-frame-timing.md).
@@ -2312,6 +2312,8 @@ asks for a frame                                  slime-app's loop
 │   (Listener's wake) ──▶ Waker::wake ──────────▶  a wake (slime_platform::Waker, a user event of
 ├── a termination signal, the tool's end ─────────  winit's loop) runs it again
 ├── another thread: Context::waker ───────────▶ headless: waits on the Waker's condition variable
+├── the frame before, if a command or a tool changed
+│   something after its updates ran (Host)
 └── after a frame: Context::request_frame,
     Ui::needs_frame, Ui::next_frame_due (MAIN's), the channel's
     work that waits (a capture, steps, a picking)

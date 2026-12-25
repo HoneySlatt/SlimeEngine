@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::fmt;
+use std::ops::RangeInclusive;
 
 use crate::command::{Arrival, Arrivals, Refused, RunCommand};
 use crate::input::{Action, Input, InputQueue};
@@ -10,9 +11,9 @@ use crate::simulation::AppError;
 use crate::time::{FrameTime, GameClock, Time};
 use crate::wake::{Stopper, Waker};
 
-/// The most commands that wait for a frame to apply them ([`Control::send`]): more than a person or a
-/// menu asks within one frame. It stops a sender that never ends; it bounds neither the time that a
-/// frame takes to apply them, which is each command's, nor the memory that they hold.
+/// The most commands that wait for a frame to apply them ([`Control::send`]): more than a person or
+/// a menu asks within one frame. It stops a sender that never ends; it bounds neither the time that
+/// a frame takes to apply them, which is each command's, nor the memory that they hold.
 pub const MAX_COMMANDS: usize = 4096;
 
 /// A command that [`Control::send`] refused, since [`MAX_COMMANDS`] wait already. It hands the
@@ -21,8 +22,8 @@ pub const MAX_COMMANDS: usize = 4096;
 #[error("{MAX_COMMANDS} commands wait already: one more is refused")]
 pub struct QueueFull(pub Box<RunCommand>);
 
-/// The command by its name and its entity, without the value that it gives, as every agent reads the
-/// log, where an `expect` writes this.
+/// The command by its name and its entity, without the value that it gives, as every agent reads
+/// the log, where an `expect` writes this.
 impl fmt::Debug for QueueFull {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "QueueFull({})", self.0)
@@ -71,6 +72,11 @@ pub enum Ending {
 }
 
 impl Control {
+    /// The speeds that game time runs at, 1 being real time's. Slower, a step would wait seconds
+    /// and more, the changes that it will read with it; faster, a frame would hold hundreds of
+    /// steps, of which it runs a few. Neither rounds a step's length away, however long the run.
+    pub const SPEEDS: RangeInclusive<f64> = 0.01..=100.0;
+
     pub(crate) fn new(clock: GameClock) -> Self {
         let stopper = Stopper::default();
         Self {
@@ -153,7 +159,7 @@ impl Control {
     ///
     /// # Panics
     ///
-    /// If `speed` is not a finite number above zero: [`pause`](Self::pause) stops game time.
+    /// If `speed` is not one of [`SPEEDS`](Self::SPEEDS): [`pause`](Self::pause) stops game time.
     pub fn set_speed(&mut self, speed: f64) {
         self.clock.set_speed(speed);
     }

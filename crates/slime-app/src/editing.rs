@@ -40,11 +40,11 @@ pub trait Editing: Simulation {
     }
 
     /// Answers what a tool asks of an editor through the development channel, `author` the agent
-    /// that asks, between two steps, once the frame's commands are applied (`docs/adr/0135-the-editors-program.md`). A page of a
-    /// list that it gives, the journal's, is bounded by `page`, the request's, and by `time_up`,
-    /// which says whether the page's share of the frame has passed
-    /// (`slime_channel::page::Pager`). A fault that keeps its code, as a stale cursor, is answered
-    /// as [`Reply::Failed`](slime_channel::Reply).
+    /// that asks, between two steps, once the frame's commands are applied
+    /// (`docs/adr/0135-the-editors-program.md`). A page of a list that it gives, the journal's, is
+    /// bounded by `page`, the request's, and by `time_up`, which says whether the page's share of
+    /// the frame has passed (`slime_channel::page::Pager`). A fault that keeps its code, as a stale
+    /// cursor, is answered as [`Reply::Failed`](slime_channel::Reply).
     ///
     /// # Errors
     ///
@@ -102,9 +102,9 @@ pub trait Editing: Simulation {
         None
     }
 
-    /// Which agents' sessions are still there, `here` saying so of each by its number, in each frame
-    /// of a run that has a development channel: what an editor holds for a session,
-    /// a step that it proposed, goes with it
+    /// Which agents' sessions are still there, `here` saying so of each by its number, in each
+    /// frame of a run that has a development channel: what an editor holds for a session, a step
+    /// that it proposed, goes with it
     /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
     /// By default, nothing.
     fn sessions(&mut self, here: &dyn Fn(u64) -> bool) {

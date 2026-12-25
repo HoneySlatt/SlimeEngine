@@ -6,14 +6,14 @@
 
 use std::time::{Duration, Instant};
 
-use slime_app::{AppError, Context, Presentation, Reflected, ShownView};
+use slime_app::{AppError, Context, Input, Presentation, Reflected, ShownView};
 use slime_assets::{CookedAssets, ManifestWatch};
 use slime_gfx::RenderTarget;
 use slime_platform::Event;
 #[cfg(feature = "development")]
 use slime_platform::{ButtonState, KeyCode, KeyEvent};
 use slime_render::glam::Vec2;
-use slime_render::{RenderStats, ShaderSources, ShaderWatch, ViewSettings};
+use slime_render::{Camera, RenderStats, ShaderSources, ShaderWatch, ViewSettings};
 use slime_world::World;
 #[cfg(feature = "development")]
 use uwui::tree::Ui;
@@ -326,17 +326,7 @@ impl Presentation for Screen {
         let game = *ctx.time().game();
         let alpha = game.alpha();
         let seconds = game.elapsed().as_secs_f64() + alpha * game.step().as_secs_f64();
-        let hero = rules::hero_in(world);
-        let at = hero
-            .and_then(|hero| world.interpolated_transform(hero, alpha))
-            .map_or(Vec2::ZERO, |at| {
-                Vec2::new(at.translation.x as f32, at.translation.z as f32)
-            });
-        // As the player's hands have it now, which the next step will read.
-        let look = Look {
-            yaw: ctx.input().value(controls::LOOK),
-        };
-        let camera = camera::follow(look, at, &zone::colliders(world));
+        let camera = camera_in(world, ctx.input(), alpha);
         let night = rules::night(world);
         let extracted = view.extract(&gpu, world, night, alpha, seconds, camera);
         #[cfg(feature = "development")]
@@ -524,5 +514,45 @@ impl Presentation for Screen {
         if self.frame_limit.is_some_and(|limit| limit > 0) && self.drawn == 0 {
             ctx.exit_with_error("no frame drew the zone");
         }
+    }
+}
+
+/// The camera behind the hero of `world`, drawn `alpha` of a step after its last one, looking where
+/// the player's hands have the look now, which the next step will read.
+fn camera_in(world: &World, input: &Input, alpha: f64) -> Camera {
+    let at = rules::hero_in(world)
+        .and_then(|hero| world.interpolated_transform(hero, alpha))
+        .map_or(Vec2::ZERO, |at| {
+            Vec2::new(at.translation.x as f32, at.translation.z as f32)
+        });
+    let look = Look {
+        yaw: input.value(controls::LOOK),
+    };
+    camera::follow(look, at, &zone::colliders(world))
+}
+
+#[cfg(test)]
+mod tests {
+    use slime_app::{Host, HostConfig};
+
+    use super::*;
+    use crate::controls::LOOK;
+    use crate::look::TURN_SPEED;
+    use crate::simulation::tests::hosted;
+
+    /// The view turns with the player at each image, before the step that will read where they
+    /// look.
+    #[test]
+    fn the_camera_turns_before_the_step_that_reads_the_look() {
+        let (mut host, mut rules) = hosted();
+        let hero = rules::hero_in(host.world()).expect("a hero");
+        let looks = |host: &Host| host.world().get::<Look>(hero).copied();
+        let before = looks(&host);
+        let start = camera_in(host.world(), host.control().input(), 0.0);
+        host.input_mut().turn(LOOK, TURN_SPEED);
+        host.frame(&mut rules, HostConfig::default().fixed_step / 2);
+        assert_eq!(looks(&host), before, "no step ran");
+        let turned = camera_in(host.world(), host.control().input(), 0.0);
+        assert_ne!(turned.eye, start.eye);
     }
 }

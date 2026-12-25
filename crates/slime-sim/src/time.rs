@@ -23,6 +23,8 @@
 
 use std::time::Duration;
 
+use crate::control::Control;
+
 /// The two times of a frame (`docs/adr/0107-the-execution-model.md`): *real time*, the time between
 /// frames, which the camera and the dev overlay run on, and *game time*, the simulation's,
 /// which pauses, slows down and steps. Each phase of a frame is given both, and reads the one it
@@ -279,8 +281,8 @@ pub(crate) fn scaled(time: Duration, speed: f64) -> Duration {
 pub(crate) struct GameClock {
     fixed: FixedStep,
     speed: f64,
-    /// The real time run at this speed, from which game time is worked out whole: how it is cut into
-    /// frames then changes nothing, where each frame's share rounded would.
+    /// The real time run at this speed, from which game time is worked out whole: how it is cut
+    /// into frames then changes nothing, where each frame's share rounded would.
     run: Duration,
     paused: bool,
     /// Whether the program holds game time, apart from the pause.
@@ -320,11 +322,14 @@ impl GameClock {
         self.speed
     }
 
-    /// Sets the speed, a finite number above zero.
+    /// Sets the speed, one of [`Control::SPEEDS`](crate::Control::SPEEDS).
     pub(crate) fn set_speed(&mut self, speed: f64) {
+        let speeds = Control::SPEEDS;
         assert!(
-            speed.is_finite() && speed > 0.0,
-            "the speed of game time is a finite number above zero, not {speed}: pausing stops it"
+            speeds.contains(&speed),
+            "the speed of game time is from {} to {}, not {speed}: pausing stops it",
+            speeds.start(),
+            speeds.end()
         );
         if speed != self.speed {
             self.speed = speed;
@@ -619,5 +624,15 @@ mod tests {
     #[should_panic(expected = "speed of game time")]
     fn a_speed_of_zero_is_refused() {
         clock().set_speed(0.0);
+    }
+
+    #[test]
+    fn the_speeds_taken_bring_steps_and_no_other_speed_is_one() {
+        for speed in [*Control::SPEEDS.start(), *Control::SPEEDS.end()] {
+            clock().set_speed(speed);
+        }
+        for speed in [0.0099, 100.1, -1.0, f64::NAN, f64::INFINITY] {
+            assert!(!Control::SPEEDS.contains(&speed), "{speed}");
+        }
     }
 }

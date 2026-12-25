@@ -254,8 +254,8 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
     the development channel, the presentation's interface while it moves, holds a change to draw
     after a frame that drew an image, or once its next frame is due (`Ui::needs_frame`,
     `Ui::next_frame_due`, of `TargetId::MAIN`), the program through `Context::request_frame` or
-    `SimulationContext::request_frame`, or at
-    a time that it gives through `Context::request_frame_at`, a view's new size that has held still
+    `SimulationContext::request_frame`, the frame before if a command or a tool changed something
+    once its updates had run, or at a time that it gives through `Context::request_frame_at`, a view's new size that has held still
     ([ADR-0158](../../docs/adr/0158-the-viewport.md)), or another thread through a `Waker`
     (`Context::waker`, `SimulationContext::waker`); a termination signal and the end of the tool
     that started the program wake it too. The frames asked one after another follow the schedule of

@@ -44,3 +44,28 @@ pub fn table() -> Controls {
 pub fn movement(input: &Input) -> Vec2 {
     Vec2::new(input.value(RIGHT), input.value(FORWARD))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_key_does_what_the_game_says_it_does() {
+        for (key, action, value) in [
+            (KeyCode::KeyD, RIGHT, 1.0),
+            (KeyCode::KeyA, RIGHT, -1.0),
+            (KeyCode::KeyW, FORWARD, 1.0),
+            (KeyCode::KeyS, FORWARD, -1.0),
+            // A look that grows turns to the left.
+            (KeyCode::ArrowLeft, LOOK, TURN_SPEED),
+            (KeyCode::ArrowRight, LOOK, -TURN_SPEED),
+            (KeyCode::KeyE, REST, 1.0),
+            (KeyCode::KeyR, RESTART, 1.0),
+            (KeyCode::F5, SAVE, 1.0),
+            (KeyCode::F9, LOAD, 1.0),
+            (KeyCode::Escape, QUIT, 1.0),
+        ] {
+            assert_eq!(table().value(action, &[key.into()]), value, "{action}");
+        }
+    }
+}

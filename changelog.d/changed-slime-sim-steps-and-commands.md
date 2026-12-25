@@ -9,6 +9,8 @@
   span of time, each change with its place in the step (ADR-0381).
 - `Control::refused` gives each command refused with the step that it followed and why, as `Refused`;
   `QueueFull` holds a `RunCommand` (ADR-0381).
+- Game time runs at a speed from 0.01 to 100, `Control::SPEEDS`; `set_speed` refused only those not above
+  zero (ADR-0381).
 - `Simulation::apply` receives a `SimulationContext` (ADR-0381).
 - A key struck while game time is paused or held, and that no step read, does nothing once it runs again:
   a key held stays held (ADR-0381).

@@ -462,6 +462,11 @@ if runs windowed; then
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" SLIME_COMPOSITOR_INPUT="$runtime/input" \
         timeout -k 10 600 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||
         { cat "$runtime/yuna_input.log"; exit 1; }
+    # A person's keys typed into a window that shows 4 images a second: each is read by the step of
+    # game time that it falls in (ADR-0364).
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+        SLIME_COMPOSITOR_INPUT="$runtime/input" timeout -k 10 120 cargo test --locked -p slime-app --test windowed_lifecycle ||
+        { cat "$runtime/yuna_input.log"; exit 1; }
     # The runs below, in a Yuna that takes no input.
     start_yuna yuna_check 1920x1080@60,1
     # Each run takes a few seconds; `timeout` ends a stalled one, with SIGTERM, which stops the engine

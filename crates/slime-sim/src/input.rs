@@ -155,7 +155,7 @@ pub(crate) struct Span {
 
 impl Span {
     /// The step, and the place in it, of what happens `after` the frame's start.
-    fn place(&self, after: Duration) -> (u64, f32) {
+    pub(crate) fn place(&self, after: Duration) -> (u64, f32) {
         let game = if self.runs {
             let ran = self.run.saturating_add(after);
             scaled(ran, self.speed).saturating_sub(scaled(self.run, self.speed))
@@ -169,7 +169,8 @@ impl Span {
         (self.step.saturating_add(steps), place as f32)
     }
 
-    /// How long after the frame's start its step `index`, counted from 0, ends, in real time; the
+    /// How long after the frame's start its step `index`, counted from 0, ends, in real time: up to
+    /// a rounding after the frame's end, so that a step ends at one moment whatever the frames; the
     /// end of the frame, `whole`, for a step that game time did not bring.
     pub(crate) fn step_end(&self, index: u32, whole: Duration) -> Duration {
         if !self.runs {
@@ -177,9 +178,7 @@ impl Span {
         }
         let ran = scaled(self.run, self.speed);
         let game = (ran + self.length * (index + 1)).saturating_sub(self.into);
-        scaled(game, self.speed.recip())
-            .saturating_sub(self.run)
-            .min(whole)
+        scaled(game, self.speed.recip()).saturating_sub(self.run)
     }
 
     /// How many seconds of real time a step lasts at this speed.
@@ -188,17 +187,17 @@ impl Span {
     }
 }
 
-/// Where what drives a run puts the values of the game's actions, and where the run keeps them until
-/// the step that reads them: `slime-app` puts there what its table makes of the keys, a test or a
-/// server its script ([`Host::input_mut`](crate::Host::input_mut)).
+/// Where what drives a run puts the values of the game's actions, and where the run keeps them
+/// until the step that reads them: `slime-app` puts there what its table makes of the keys, a test
+/// or a server its script ([`Host::input_mut`](crate::Host::input_mut)).
 ///
 /// A change is given with when it came, from which the host works out the step whose span of game
 /// time holds it, and its place there. So the same changes at the same times give the same steps
 /// the same input, however many frames ran meanwhile. One that comes while game time stands still,
-/// paused or held, belongs to the steps asked for meanwhile, at the place where game time stands. As
-/// game time runs again, those that no step read are forgotten, but where they leave each action: a
-/// key held stays held, and one struck during a pause does nothing after it. Of several changes of
-/// one action at one place, the first and the last are kept.
+/// paused or held, belongs to the steps asked for meanwhile, at the place where game time stands.
+/// As game time runs again, those that no step read are forgotten, but where they leave each
+/// action: a key held stays held, and one struck during a pause does nothing after it. Of several
+/// changes of one action at one place, the first and the last are kept.
 ///
 /// ```
 /// use slime_sim::{Action, Host, HostConfig, Simulation, StepContext};
@@ -377,6 +376,18 @@ impl InputQueue {
             }
             !placed.still
         });
+        self.carry(now, &moved);
+    }
+
+    /// Carries the actions that turn to where they stand now, as steps asked for while game time
+    /// stands still begin: no step ran while they turned.
+    pub(crate) fn carry_turning(&mut self) {
+        self.carry(self.reached, &[]);
+    }
+
+    /// Says, where game time stands, what each action that turns is at `now` of the run's real
+    /// time, and each of `moved`: no step read how it went there.
+    fn carry(&mut self, now: Duration, moved: &[Action]) {
         let (step, place) = self.position;
         for standing in &self.latest {
             if standing.rate != 0.0 || moved.contains(&standing.action) {
@@ -421,27 +432,23 @@ impl InputQueue {
         });
     }
 
-    /// Begins the step `step`, which ends at `end` of the run's real time and lasts `seconds` of it:
-    /// it reads the changes that fall in it, those of a step that never ran first.
+    /// Begins the step `step`, which ends at `end` of the run's real time and lasts `seconds` of
+    /// it: it reads the changes that fall in it.
     pub(crate) fn begin_step(&mut self, step: u64, end: Duration, seconds: f64) {
         self.step = Input::beginning(&self.stepped, self.step_ended, seconds, !self.missing);
         while let Some(placed) = self.waiting.pop_front_if(|placed| placed.step <= step) {
-            let place = if placed.step < step {
-                0.0
-            } else {
-                placed.place
-            };
             put(&mut self.stepped, placed.standing);
             self.step
-                .push(place, &placed.standing, seconds, placed.carried);
+                .push(placed.place, &placed.standing, seconds, placed.carried);
         }
         self.step.after = courses(&self.stepped, end, seconds);
         self.step_ended = end;
     }
 
     /// Ends the steps of a frame that ran `ran` of them and left game time at `position`: changes
-    /// placed past it, in steps dropped, fall there.
-    pub(crate) fn end_steps(&mut self, ran: u32, position: (u64, f32)) {
+    /// placed past it, in steps `dropped`, fall there, and what turned meanwhile stands there where
+    /// it is now.
+    pub(crate) fn end_steps(&mut self, ran: u32, position: (u64, f32), dropped: bool) {
         if ran > 0 {
             self.missing = false;
         }
@@ -453,6 +460,9 @@ impl InputQueue {
                     (placed.step, placed.place) = position;
                 }
             }
+        }
+        if dropped {
+            self.carry_turning();
         }
     }
 }
@@ -560,12 +570,6 @@ impl Input {
             return 0.0;
         };
         (course.value + course.slope * f64::from(place - from)) as f32
-    }
-
-    /// Whether `action` still turns at the end of the span ([`InputQueue::turn`]).
-    pub fn turning(&self, action: Action) -> bool {
-        let after = self.after.iter().find(|course| course.action == action);
-        after.is_some_and(|course| course.slope != 0.0)
     }
 
     /// Whether `action` is held at the end of the span: its value is 0.5 or more.
@@ -707,6 +711,46 @@ mod tests {
         assert_eq!(changes, [0.0], "the frame's end begins the next step");
     }
 
+    /// Steps dropped read nothing, and the look turned meanwhile: the step after them reads where
+    /// the player looked as they fired, not where the last step left it.
+    #[test]
+    fn after_steps_dropped_a_step_reads_where_the_player_looked_as_they_fired() {
+        // The key put down before the long frame, or within one of the steps that it drops.
+        for (down, look) in [(0, 0.205), (150, 0.055)] {
+            let (mut host, mut steps) = (host(), Steps::default());
+            host.input_mut().turn_after(LOOK, 1.0, down * MS);
+            host.frame(&mut steps, 200 * MS);
+            assert_eq!(steps.0.len(), 8, "twelve are dropped");
+            host.input_mut().set_after(FIRE, 1.0, 5 * MS);
+            host.frame(&mut steps, 10 * MS);
+            let step = &steps.0[8];
+            let fired = step.pressed_at(FIRE).expect("fired");
+            let read = step.value_at(LOOK, fired);
+            assert!(near(read, look), "down at {down} ms: {read}, not {look}");
+            assert!(near(step.value(LOOK), look + 0.005));
+        }
+    }
+
+    /// The look turns while game time is paused: a step asked for then reads it where it is.
+    #[test]
+    fn a_step_asked_for_in_a_pause_reads_where_the_player_looks_then() {
+        let (mut host, mut steps) = (host(), Steps::default());
+        host.input_mut().turn(LOOK, 1.0);
+        host.frame(&mut steps, 10 * MS);
+        host.control_mut().pause();
+        for _ in 0..10 {
+            host.frame(&mut steps, 100 * MS);
+        }
+        host.input_mut().set(FIRE, 1.0);
+        host.control_mut().step();
+        host.frame(&mut steps, Duration::ZERO);
+        let step = &steps.0[1];
+        let fired = step.pressed_at(FIRE).expect("fired");
+        let read = step.value_at(LOOK, fired);
+        assert!(near(read, 1.01), "{read}");
+        assert!(near(step.value(LOOK), 1.01));
+    }
+
     /// However long a pause, what comes in it keeps two changes of an action: the step asked for
     /// meanwhile sees a key put down and let go, once.
     #[test]
@@ -724,8 +768,8 @@ mod tests {
         assert!(steps.0[0].pressed(FIRE) && !steps.0[0].held(FIRE));
     }
 
-    /// What the player struck while game time stood still, paused or held, does nothing once it runs
-    /// again; what they hold still, they hold, and what turned meanwhile stands where it is.
+    /// What the player struck while game time stood still, paused or held, does nothing once it
+    /// runs again; what they hold still, they hold, and what turned meanwhile stands where it is.
     #[test]
     fn what_was_struck_while_game_time_stood_still_is_forgotten_as_it_runs_again() {
         for held in [false, true] {

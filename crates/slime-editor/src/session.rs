@@ -1678,9 +1678,9 @@ impl Session {
 #[derive(Reflect)]
 #[reflect(name = "slime_editor::Order")]
 enum Order {
-    /// Answers what the window asked and follows what Play told, sent in the frame that finds either
-    /// waiting: both may change the world, a level written giving identities to what was created in
-    /// it.
+    /// Answers what the window asked and follows what Play told, sent in the frame that finds
+    /// either waiting: both may change the world, a level written giving identities to what was
+    /// created in it.
     Answer,
 }
 
@@ -1754,8 +1754,8 @@ impl Simulation for Session {
         Ok(())
     }
 
-    /// What the window asked and what Play told are answered by a command, which may change the level,
-    /// before the image of the frame.
+    /// What the window asked and what Play told are answered by a command, which may change the
+    /// level, before the image of the frame.
     fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
         if let Some(player) = &self.player {
             self.told.extend(player.events());

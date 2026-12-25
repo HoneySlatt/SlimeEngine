@@ -18,9 +18,10 @@ use crate::write_back::unsuffixed;
 /// the dev overlay, a tool or a game's presentation, which reads the world without writing it: the
 /// host queues it and applies it before the frame's image, between two steps
 /// ([`World::carry_out`],
-/// `docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`). It names its entities by their persistent identities,
-/// which hold from one run to the next and after a load or a hot reload replaced the world, where a
-/// handle would name another entity, or none (`docs/adr/0109-stable-references-and-undo.md`).
+/// `docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`). It names
+/// its entities by their persistent identities, which hold from one run to the next and after a
+/// load or a hot reload replaced the world, where a handle would name another entity, or none
+/// (`docs/adr/0109-stable-references-and-undo.md`).
 ///
 /// Applying a command gives back the command that undoes it, which the editor keeps to undo and
 /// redo. A command but [`Command::Restore`] is written and read as text ([`Command::write`],
@@ -138,8 +139,8 @@ impl Command {
 }
 
 impl World {
-    /// Applies `command`, and returns the command that undoes it: what the editor does with its own.
-    /// [`carry_out`](Self::carry_out) applies one for good.
+    /// Applies `command`, and returns the command that undoes it: what the editor does with its
+    /// own. [`carry_out`](Self::carry_out) applies one for good.
     ///
     /// ```
     /// use slime_color::LinearColor;

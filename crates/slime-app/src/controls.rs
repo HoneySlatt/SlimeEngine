@@ -105,7 +105,7 @@ impl Controls {
     }
 
     /// What `action` is worth while `held` are: its value, or the rate at which it turns.
-    fn value(&self, action: Action, held: &[Button]) -> f32 {
+    pub fn value(&self, action: Action, held: &[Button]) -> f32 {
         let sum: f32 = self
             .bound
             .iter()
@@ -180,8 +180,8 @@ impl Hands {
         }
     }
 
-    /// Follows a key or a mouse button that `event`, which came `after` the last frame, puts down or
-    /// lets go; every other event changes nothing, nor do the presses that the keyboard's
+    /// Follows a key or a mouse button that `event`, which came `after` the last frame, puts down
+    /// or lets go; every other event changes nothing, nor do the presses that the keyboard's
     /// auto-repeat sends. When `taken`, as when the presentation took the event for itself, a key
     /// put down is not followed, and one let go is, so that none stays held. The window's keys and
     /// buttons pair up ([`Event::Key`]): one still down when the window loses the focus is released
@@ -284,13 +284,12 @@ mod tests {
         let mut run = Run::new();
         run.set(KeyCode::ArrowLeft, true);
         assert!((run.frame().value(LOOK) - 0.2).abs() < 1e-6);
-        let input = run.frame();
-        assert!((input.value(LOOK) - 0.4).abs() < 1e-6);
-        assert!(input.turning(LOOK));
+        assert!((run.frame().value(LOOK) - 0.4).abs() < 1e-6);
         run.set(KeyCode::ArrowRight, true);
-        let input = run.frame();
-        assert!((input.value(LOOK) - 0.4).abs() < 1e-6, "both: it stands");
-        assert!(!input.turning(LOOK));
+        assert!(
+            (run.frame().value(LOOK) - 0.4).abs() < 1e-6,
+            "both: it stands"
+        );
         run.set(KeyCode::ArrowLeft, false);
         assert!((run.frame().value(LOOK) - 0.2).abs() < 1e-6);
     }

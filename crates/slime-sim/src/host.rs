@@ -56,17 +56,19 @@ impl Default for HostConfig {
 /// changes what one of them computes, and none hears of a termination signal by itself
 /// ([`Control::stopper`]).
 ///
-/// A frame ([`Host::frame`]) runs four phases, in this order:
+/// A frame ([`Host::frame`]) runs four phases, in this order, those of the seven of
+/// `docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md` that need
+/// neither a window nor an image:
 ///
-/// 1. *steps* ([`Host::steps`]): the input that came since the last frame is placed in the steps
-///    that it falls in; then, once per fixed step of game time due, the simulation takes what the
-///    background made ([`Simulation::arrived`]) and runs [`Simulation::fixed_step`], the world told
-///    before and after it ([`World::begin_fixed_step`], [`World::end_fixed_step`]);
-/// 2. *logic* ([`Host::update`]): the simulation's [`Simulation::update`], which reads the world;
-/// 3. *commands* ([`Host::apply_commands`]): those queued ([`Control::send`]), in the order they
-///    came, game time paused or not;
-/// 4. *transforms* ([`Host::settle`]): the world's global transforms computed, so that a
-///    presentation reads them at the cost of a lookup.
+/// - *steps* ([`Host::steps`]): the input that came since the last frame is placed in the steps
+///   that it falls in; then, once per fixed step of game time due, the simulation takes what the
+///   background made ([`Simulation::arrived`]) and runs [`Simulation::fixed_step`], the world told
+///   before and after it ([`World::begin_fixed_step`], [`World::end_fixed_step`]);
+/// - *logic* ([`Host::update`]): the simulation's [`Simulation::update`], which reads the world;
+/// - *commands* ([`Host::apply_commands`]): those queued ([`Control::send`]), in the order they
+///   came, game time paused or not;
+/// - *transforms* ([`Host::settle`]): the world's global transforms computed, so that a
+///   presentation reads them at the cost of a lookup.
 ///
 /// `slime_app::run` runs them one by one, the presentation's logic before the simulation's and a
 /// tool's requests after the commands, then draws the world, which nothing changes any more.
@@ -162,6 +164,9 @@ impl Host {
             .input
             .begin_frame(real.delta(), real.elapsed(), &span);
         let due = control.begin_frame(real);
+        if due > 0 && !span.runs {
+            self.control.input.carry_turning();
+        }
         // A game that holds game time until something arrives runs no step to take it.
         if due == 0 && self.control.held() {
             self.hand_over(simulation);
@@ -187,7 +192,8 @@ impl Host {
         }
         let game = &self.control.time.game;
         let position = (game.steps, game.alpha as f32);
-        self.control.input.end_steps(ran, position);
+        let dropped = span.place(real.delta()).0 > game.steps;
+        self.control.input.end_steps(ran, position, dropped);
     }
 
     /// Gives `simulation` what the background made for the run.

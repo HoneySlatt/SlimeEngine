@@ -52,7 +52,7 @@ pub enum Request {
         /// How many.
         steps: u32,
     },
-    /// Sets the speed of game time, a finite number above zero.
+    /// Sets the speed of game time, a number from 0.01 to 100.
     #[serde(rename = "play/speed")]
     Speed {
         /// The speed.
@@ -765,7 +765,7 @@ pub enum Event {
 pub struct GameTime {
     /// Whether game time is paused.
     pub paused: bool,
-    /// The speed of game time, a finite number above zero.
+    /// The speed of game time, a number from 0.01 to 100.
     pub speed: f64,
     /// Whether the game holds game time, apart from the pause, as while its zone loads
     /// ([`GameState::held`]): the first time that tells it false gives the player control.

@@ -1,7 +1,7 @@
 //! The game's end of the development channel: a run started with a token answers the tools that
 //! drive it, in each frame, between two steps (`docs/adr/0122-the-development-channel.md`,
-//! `docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`); one where the
-//! person turned listening on answers the agents that the person allows
+//! `docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`); one
+//! where the person turned listening on answers the agents that the person allows
 //! (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
 
 use std::collections::VecDeque;
@@ -21,6 +21,7 @@ use slime_gfx::{Gpu, Image, RenderTarget};
 use slime_platform::KeyCode;
 use slime_reflect::{Kind, Path, Registry, Value};
 use slime_serialize::{Composer, Document, Mode};
+use slime_sim::Control;
 use slime_world::{Command, Entity, Identities, Name, PersistentId, SceneLibrary, World};
 use uwui::agents::consent::Person;
 use uwui::agents::{Answer, WaitId, Waiting, Waits};
@@ -250,7 +251,7 @@ impl DevChannel {
     /// The channel of `listener`, of the program `program`, which holds nothing yet. Unlike
     /// [`DevChannel::open`], it neither writes where it listens nor watches the standard input,
     /// whose end stops every run of the process.
-    fn listening_with(listener: Listener, program: String) -> Self {
+    pub(crate) fn listening_with(listener: Listener, program: String) -> Self {
         Self {
             listener,
             person: Person::new(program),
@@ -272,18 +273,18 @@ impl DevChannel {
     }
 
     /// Between two steps, once the commands of a frame that represents `real` time are applied,
-    /// after `frames` frames: answers the
-    /// steps that ran, drops what waits for the frame and its tool cancelled, answering it so,
-    /// answers the pickings that came and the edits that waited and no longer do, then takes the
-    /// requests that arrived, one of each connection in turn, until a budget
-    /// of time passed, the rest left for the next frame ([`DevChannel::waiting`]); each changes the
-    /// host as a command may. A key pressed and a step are the next frame's; a step is answered once
-    /// the frames have run every step asked for, so that what the tool asks next comes after them;
-    /// a capture waits for the frame's image ([`DevChannel::capture`]), a picking for the
-    /// answer that the presentation gives a frame or more later ([`Presentation::pick`]), a
-    /// request that waits for a change of the simulation for it ([`DevChannel::answer_waits`]),
-    /// and one that waits on the interface for its frame ([`DevChannel::check_interface`]); the
-    /// waits that their tools cancelled are answered so first;
+    /// after `frames` frames: answers the steps that ran, drops what waits for the frame and its
+    /// tool cancelled, answering it so, answers the pickings that came and the edits that waited
+    /// and no longer do, then takes the requests that arrived, one of each connection in turn,
+    /// until a budget of time passed, the rest left for the next frame ([`DevChannel::waiting`]);
+    /// each changes the host as a command may. A key pressed and a step are the next frame's; a
+    /// step is answered once the frames have run every step asked for, so that what the tool asks
+    /// next comes after them; a capture waits for the frame's image ([`DevChannel::capture`]), a
+    /// picking for the answer that the presentation gives a frame or more later
+    /// ([`Presentation::pick`]), a request that waits for a change of the simulation for it
+    /// ([`DevChannel::answer_waits`]), and one that waits on the interface for its frame
+    /// ([`DevChannel::check_interface`]); the waits that their tools cancelled are answered so
+    /// first;
     /// `windowed` says whether the run has one. A save and a load are `rules`'
     /// ([`Simulation::save`]); the views that the last frame drew, and their settings,
     /// `presentation`'s ([`Presentation::views`]).
@@ -990,9 +991,12 @@ impl DevChannel {
                 Reply::Done
             }
             Request::Speed { speed } => {
-                if !(speed.is_finite() && *speed > 0.0) {
+                let speeds = Control::SPEEDS;
+                if !speeds.contains(speed) {
                     return failed(format!(
-                        "{speed} is no speed: a finite number above zero is"
+                        "{speed} is no speed: a number from {} to {} is",
+                        speeds.start(),
+                        speeds.end()
                     ));
                 }
                 control.set_speed(*speed);

@@ -121,10 +121,11 @@ impl fmt::Debug for Arrival {
     }
 }
 
-/// Hands a run, from any thread, what work in the background made for it: given to the simulation as
-/// the next step begins, in the order sent, never within a step; or in the next frame while the game
-/// holds game time ([`Control::hold`](crate::Control::hold)), as it may until what it waits for
-/// arrives. While game time is paused, it waits. Clones reach the same run; [`Control::arrivals`](crate::Control::arrivals) gives the run's.
+/// Hands a run, from any thread, what work in the background made for it: given to the simulation
+/// as the next step begins, in the order sent, never within a step; or in the next frame while the
+/// game holds game time ([`Control::hold`](crate::Control::hold)), as it may until what it waits
+/// for arrives. While game time is paused, it waits. Clones reach the same run;
+/// [`Control::arrivals`](crate::Control::arrivals) gives the run's.
 #[derive(Clone, Debug)]
 pub struct Arrivals {
     waiting: Arc<Mutex<VecDeque<Arrival>>>,

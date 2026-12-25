@@ -19,8 +19,8 @@ fn config() -> HostConfig {
     }
 }
 
-/// Moves a hero 1 m along x at each fixed step; records, in each `update`, where the world draws the
-/// hero at the frame's fraction of a step, and the phases as they ran.
+/// Moves a hero 1 m along x at each fixed step; records, in each `update`, where the world draws
+/// the hero at the frame's fraction of a step, and the phases as they ran.
 #[derive(Default)]
 struct Mover {
     hero: Option<Entity>,
@@ -526,6 +526,27 @@ fn one_script_gives_the_steps_the_same_input_at_any_speed_and_rate_of_images() {
             assert_eq!(run(speed, frames), at_40, "speed {speed}, {frames:?}");
         }
     }
+}
+
+/// At a speed below 1, a step may be due a few nanoseconds before it ends, by rounding: a frame
+/// that ends there gives it the look that a longer one does, that of its end.
+#[test]
+fn a_frame_that_ends_as_a_step_is_due_gives_it_the_look_of_its_end() {
+    let looks = |frames: &[u64]| {
+        let mut game = Reader::default();
+        let mut host = Host::new(&HostConfig::default());
+        host.start(&mut game).expect("it starts");
+        host.control_mut().set_speed(0.1);
+        host.input_mut().turn(LOOK, 1.8);
+        for nanos in frames {
+            host.frame(&mut game, Duration::from_nanos(*nanos));
+        }
+        game.steps.iter().map(|step| step.2).collect::<Vec<f32>>()
+    };
+    // The first step is due at 166 666 665 ns, and ends at 166 666 670.
+    let due = looks(&[100_000_000, 66_666_665]);
+    assert_eq!(due.len(), 1);
+    assert_eq!(due, looks(&[100_000_000, 80_000_000]));
 }
 
 /// Nothing pressed and nothing heard are two things.

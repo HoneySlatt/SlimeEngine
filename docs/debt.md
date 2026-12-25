@@ -47,8 +47,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Its grants' documents are written whole by a writer of its own, the third beside `slime-files`' and `uwui-desktop`'s crash directory's, and their `version` node read by a reader of its own, the second beside `uwui`'s: it may depend on no crate of the engine's nor on `uwui`.
   Its writer syncs the file and, on Unix, its folder, and locks the document while it reads it again and writes it; it keeps no backup, which `slime-files` does not either for such small state.
   Followed at uwui's Stage 1, where one small crate of uwui's writes and reads such files for the others.
-- **Two measures still run in a headless sway, three others have no baseline in Yuna** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
-  `scripts/input-to-present.sh` and `scripts/host-cost.py` start sway, and move to Yuna at their next measure, against a new baseline.
+- **One measure still runs in a headless sway, three others have no baseline in Yuna** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
+  `scripts/host-cost.py` starts sway, and moves to Yuna at its next measure, against a new baseline.
   `scripts/start-times.sh`, `scripts/resources.sh` and `slime-mcp`'s `answer` test, run by hand, run in Yuna; the figures in [`measurements.md`](measurements.md) were taken in Weston, and none compares across compositors: their new baselines on the measuring machine are not taken yet ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
 - **No compositor of the series lacks the protocols that Weston lacked** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
   Weston gave integer scales alone, `CLOCK_MONOTONIC_RAW` as its presentation's clock, and neither `wp_cursor_shape_v1` nor `xdg_activation_v1`.
@@ -109,6 +109,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The windowed driver's call that clears the waits as the run stops (`Frames::stop` in `stop_both`) shows nothing outside the process; the check after `extract` answers the editor's waits before the drawing, which only `slime-mcp`'s measure `answer` shows, about 6 ms sooner at rest, and the only one when a frame draws no image.
   The channel's tests call `DevChannel::stop` and `check_interface` themselves; no `slime-app` test runs a windowed run with a development channel.
   Followed at uwui's first stage, whose host and its tests take these calls over.
+- **No test tells when the editor's window acts** ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
+  It acts on what the user asked in its `update`, so that it shows in the image of that frame; were it done in `extract`, an image later, no test would fail: `slime-app`'s check the order for a presentation of their own.
+  Followed at [M6c.Q2f](stage-6c.md#m6cq2f--the-editor-at-the-displays-rate), which measures the editor's frames.
 - **`slime-app`'s tests of the channel fail now and then under a heavy load**.
   Run four at a time while another project's builds held the machine's load near 40, a test's game ended its connection early (`UnexpectedEof`), on the commit before M6d.9a2c2 as after it, and once a cancelled edit's answer came past its 30 s; at rest they pass. Not diagnosed; a guess, not checked: the listener's threads that write the answers are not joined before the process ends, so that an answer given as a run ends may be lost. Reproduced in seconds by three runs of the integration test `channel` at once under a load near 20: on the commit before M6d.9a2c4b as after it.
   It failed so once in CI's `check (headless)` on 2026-12-14, `a_page_that_waits_holds_its_place_at_rest_until_the_step_after_it` on M6d.9a3a2c1's `3c39d649`, and passed when run again and 25 times on the Steam Deck.
@@ -268,12 +271,6 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A window whose surface cannot be made, as one on a display that the device's GPU does not draw, ends the run, as a surface lost past its budget does.
   On Windows, the windows share the host's one deadline: a window at rest stays watched by the cover's thread, its hooks alive, while another window's timer comes within a second. A later window opens beside the window in use, on its display; several displays, of different rates and scales, are checked by hand ([ADR-0325](adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)).
   Followed at uwui's first stage, whose hosts hold many windows, and at the audit of Stage 6d for the figures.
-- **`scripts/input-to-present.sh` loses part of its inputs** ([ADR-0200](adr/0200-applications-measured-from-outside.md)).
-  It runs `wlrctl` once an input; each run makes a virtual pointer or keyboard and destroys it at once.
-  A headless sway gives its seat a pointer only while one exists: a window binds it too late, and the input goes nowhere.
-  M6c.Q2d's figures came from the inputs that arrived, some three in four apart and one in two in a row.
-  Followed at M6c.Q2f, which measures input to present again, with one pointer and one keyboard held for the whole run, as uwui's `scripts/wayland.py` holds a pointer.
-  `scripts/compositor-input.py` holds both for a whole run, in sway, KWin, Mutter and X11 ([ADR-0240](adr/0240-the-series-input-its-table-and-its-jobs.md)): M6c.Q2f can give its inputs through it.
 - **Frames are not synchronized with the display's refresh** (ADR-0021; issue [#1](https://github.com/Slime-Corp/SlimeEngine/issues/1)).
   With Mailbox, the default, the schedule paces frames.
   On Wayland, a frame also waits for the compositor's frame callback: a display slower than the schedule paces them, every image shown ([ADR-0187](adr/0187-a-hidden-window-at-rest.md)).
@@ -596,7 +593,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The hero kept on the mirror is the one the game reads.
   Running the scripts on one thread, with `--factory-startup` and a pinned version of Blender, and removing the PNG files' text, would make them reproducible.
 - **A file written during play or editing stops the frame while it is written** ([ADR-0297](adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md)).
-  `slime_files::write` syncs the file, then its directory, on the caller's thread: *Hunna Wood*'s save on F5, in its simulation's step, and the editor's level, its speeds at the end of each flight and its layout, on the editor's main thread.
+  `slime_files::write` syncs the file, then its directory, on the caller's thread: *Hunna Wood*'s save on F5, a command of its own between two steps, and the editor's level, its speeds at the end of each flight and its layout, on the editor's main thread.
   The directory's sync more than doubles a small write ([`measurements.md`](measurements.md#s1a-safe-files), measured under load), against ADR-0297's assumption that it is cheap beside the write; whether it costs a game's main thread or the editor's frame of 4.17 ms is to be measured again at rest, then put to the owner, as ADR-0297 says.
   Followed by that measure; a save is written in the background by [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 4.
 - **A save cut short may load in part** (ADR-0087).

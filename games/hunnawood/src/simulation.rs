@@ -99,7 +99,9 @@ impl HunnaWood {
     }
 
     /// The command by which the world takes, while no step runs, the look that the player turned,
-    /// so that a run saved or loaded again then keeps it; none once it has it.
+    /// so that a run saved or loaded again then keeps it; none once it has it. The paused game,
+    /// whose frames run on demand, runs one more after each: so the view goes on turning while an
+    /// arrow is held.
     fn look_kept(&self, ctx: &SimulationContext<'_>, world: &World) -> Option<Command> {
         let yaw = ctx.input().value(LOOK);
         let stands = ctx.time().game().delta().is_zero();
@@ -148,19 +150,24 @@ impl HunnaWood {
 
     /// Loads the run of the save's file in place of the run in `world`, as F9 asks: the hero is
     /// drawn at once where the save puts it. A save that cannot be resumed leaves the run as it is.
-    fn load_run(&mut self, world: &mut World) {
+    /// Returns whether it loaded one.
+    fn load_run(&mut self, world: &mut World) -> bool {
         let file = match &self.save_file {
             Ok(file) => file.path().to_owned(),
             Err(why) => {
                 tracing::warn!("no save is loaded: {why}");
-                return;
+                return false;
             }
         };
         match resume_from(&file, &mut self.scenes) {
-            Resume::Run(run) => self.take(world, *run),
+            Resume::Run(run) => {
+                self.take(world, *run);
+                return true;
+            }
             Resume::Nothing => {}
             Resume::Keep => self.save_file = Err(kept(&file)),
         }
+        false
     }
 
     /// Puts `run`, a run resumed, in place of the run in `world`, its game starting at the time of
@@ -200,14 +207,16 @@ impl HunnaWood {
         }
     }
 
-    /// Takes the cooked data that changed: when scenes changed, the zone's, those
-    /// it places or the hero's, the run in `world` is carried into a new game of the scenes as they
-    /// are now, or starts again in it when the zone's layout changed ([`saves::reload`]). Scenes
-    /// that cannot be played change nothing: the library goes back to the scenes of the run.
-    fn take_assets(&mut self, world: &mut World) {
+    /// Takes the cooked data that changed: when scenes changed, the zone's, those it places or the
+    /// hero's, the run in `world` is carried into a new game of the scenes as they are now, or
+    /// starts again in it when the zone's layout changed ([`saves::reload`]). Scenes that cannot be
+    /// played change nothing: the library goes back to the scenes of the run. Returns whether the
+    /// run starts again.
+    fn take_assets(&mut self, world: &mut World) -> bool {
         let Some(assets) = self.changed.take() else {
-            return;
+            return false;
         };
+        let mut restarted = false;
         tracing::info!("the cooked data changed: what changed loads again");
         let changed = self.scenes.reload(assets.clone());
         if !changed.is_empty() {
@@ -222,7 +231,7 @@ impl HunnaWood {
                     tracing::warn!(
                         "the scenes loaded again cannot be played: {error}; they stay as they were"
                     );
-                    return;
+                    return false;
                 }
             };
             for aside in reloaded.loaded.iter().flat_map(|loaded| &loaded.set_aside) {
@@ -236,7 +245,8 @@ impl HunnaWood {
             *world = reloaded.world;
             self.game = reloaded.game;
             self.layout = reloaded.layout;
-            if reloaded.restarted {
+            restarted = reloaded.restarted;
+            if restarted {
                 self.game.look_along_hero(world);
                 tracing::info!("the zone's layout changed: the run starts again");
             } else {
@@ -250,6 +260,7 @@ impl HunnaWood {
         if let Some((_, watched)) = &mut self.watch {
             *watched = assets;
         }
+        restarted
     }
 }
 
@@ -297,11 +308,6 @@ impl Simulation for HunnaWood {
             (input.pressed(SAVE), Order::Save),
             (input.pressed(LOAD), Order::Load),
         ];
-        // Where the player looks turns at real time, the game paused or slowed down too; paused,
-        // its frames run on demand, and an arrow held asks for the next.
-        if input.turning(LOOK) {
-            ctx.request_frame();
-        }
         if ctx.input().pressed(QUIT) {
             ctx.request_exit();
         }
@@ -324,16 +330,24 @@ impl Simulation for HunnaWood {
         world: &mut World,
         command: &GameCommand,
     ) -> Result<(), AppError> {
-        match command.read()? {
+        let another_run = match command.read()? {
             Order::StartAgain => {
                 self.game.restart(world);
                 self.game.look_along_hero(world);
+                true
             }
-            Order::Save => self.save_run(world),
+            Order::Save => {
+                self.save_run(world);
+                false
+            }
             Order::Load => self.load_run(world),
             Order::TakeAssets => self.take_assets(world),
+        };
+        // Where the player looks runs ahead of the world while it turns: only another run says
+        // where they look.
+        if another_run {
+            self.look_from(ctx, world);
         }
-        self.look_from(ctx, world);
         Ok(())
     }
 
@@ -511,7 +525,7 @@ pub fn log_run(game: &Game, world: &World, what: &str) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::time::Duration;
 
     use slime_app::{Action, Host, HostConfig};
@@ -527,7 +541,7 @@ mod tests {
 
     /// The rules of a game in a zone without colliders, the hero at its middle facing +x, started
     /// in a host without a window or a GPU.
-    fn hosted() -> (Host, HunnaWood) {
+    pub(crate) fn hosted() -> (Host, HunnaWood) {
         let plan = zone([0.0, 0.0], Vec::new());
         let (world, game) = plan.play();
         let layout = game.zone().layout(&world);
@@ -629,8 +643,93 @@ mod tests {
         }
     }
 
-    /// R, F5 and F9 pressed for one image act in this order, as they did one after the other: the run
-    /// started again is the one saved, then loaded.
+    /// Saving, or loading where there is no save, leaves the player's look where it turned to,
+    /// ahead of the last step.
+    #[test]
+    fn an_order_that_puts_no_other_run_in_place_leaves_the_players_look() {
+        for order in [None, Some(SAVE), Some(LOAD)] {
+            let (mut host, mut rules) = hosted();
+            let start = host.control().input().value(LOOK);
+            host.input_mut().turn(LOOK, TURN_SPEED);
+            // A step, then a frame of a quarter of one, which runs none.
+            let step = HostConfig::default().fixed_step;
+            host.frame(&mut rules, step);
+            if let Some(order) = order {
+                host.input_mut().set(order, 1.0);
+            }
+            host.frame(&mut rules, step / 4);
+            let turned = start + TURN_SPEED * (step + step / 4).as_secs_f32();
+            let look = host.control().input().value(LOOK);
+            assert!(
+                (look - turned).abs() < 1e-5,
+                "{order:?}: {look}, not {turned}"
+            );
+        }
+    }
+
+    /// Paused, the game runs a frame when one is asked: an arrow held asks for the next, until it
+    /// is let go.
+    #[test]
+    fn paused_the_view_turns_while_an_arrow_is_held_then_the_game_rests() {
+        let (mut host, mut rules) = hosted();
+        host.control_mut().pause();
+        host.input_mut().turn(LOOK, TURN_SPEED);
+        let image = Duration::from_micros(4_167);
+        for _ in 0..10 {
+            host.frame(&mut rules, image);
+            assert!(host.take_frame_request(), "the next is asked for");
+        }
+        host.input_mut().turn(LOOK, 0.0);
+        host.frame(&mut rules, image);
+        host.take_frame_request();
+        host.frame(&mut rules, image);
+        assert!(!host.take_frame_request(), "at rest");
+    }
+
+    /// Started again, the run looks where the hero faces, though no step ran since the player began
+    /// to turn.
+    #[test]
+    fn a_run_started_again_as_the_player_turns_looks_where_the_hero_faces() {
+        let (mut host, mut rules) = hosted();
+        let start = host.control().input().value(LOOK);
+        host.input_mut().turn(LOOK, TURN_SPEED);
+        host.input_mut().set(RESTART, 1.0);
+        host.frame(&mut rules, HostConfig::default().fixed_step / 4);
+        assert_eq!(host.control().input().value(LOOK), start);
+    }
+
+    /// A run loaded, by F9 or by a tool, looks where its save says.
+    #[test]
+    fn a_run_loaded_looks_where_it_was_saved() {
+        let directory =
+            std::env::temp_dir().join(format!("hunnawood-looks-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("a directory");
+        let file = directory.join("save.toml");
+        let (mut host, mut rules) = hosted();
+        rules.save_file = Ok(HeldFile::hold(file.clone()).expect("held"));
+        let step = HostConfig::default().fixed_step;
+        host.input_mut().set(LOOK, 2.5);
+        host.frame(&mut rules, step);
+        rules.save(host.world(), &file).expect("saved");
+        for by_a_tool in [false, true] {
+            host.input_mut().set(LOOK, 0.5);
+            host.frame(&mut rules, step);
+            if by_a_tool {
+                host.load(&mut rules, &file).expect("loaded");
+            } else {
+                host.input_mut().set(LOAD, 1.0);
+                host.frame(&mut rules, Duration::ZERO);
+            }
+            let look = host.control().input().value(LOOK);
+            assert_eq!(look, 2.5, "by a tool: {by_a_tool}");
+            host.frame(&mut rules, step);
+            assert_eq!(rules.look_in(host.world()).yaw, 2.5, "the next step's");
+        }
+        std::fs::remove_dir_all(&directory).expect("removed");
+    }
+
+    /// R, F5 and F9 pressed for one image act in this order, as they did one after the other: the
+    /// run started again is the one saved, then loaded.
     #[test]
     fn a_run_started_again_and_saved_at_once_is_saved_as_it_starts() {
         let directory =

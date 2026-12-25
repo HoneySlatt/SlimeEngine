@@ -33,6 +33,10 @@ angle in radians.
   reads the changes of its own span of time, no more: one that came after its end is the next step's.
 - Game time is worked out whole from the last change of speed, never added up from the images' shares,
   whose rounding would give another count of steps at another rate.
+- Game time runs at a hundredth of real time to a hundred times it (`Control::SPEEDS`): slower, a step
+  would wait for seconds and what it will read with it; faster, a frame would hold hundreds of steps.
+- What turns goes on turning over steps that were dropped: the step after them reads the angle of its
+  own moment.
 - While game time stands still, changes wait where it stands for the steps that a tool or the dev overlay
   asks. As it runs again, those that no step read are forgotten, but where they leave each action: a
   key held stays held; one struck during a pause does nothing after it.
@@ -53,7 +57,8 @@ neither the interface nor the presentation took it.
 `GameCommand`, in one queue, in order. A game declares its commands as one reflected enum, each variant
 a command with its data; the queue holds one as reflection's plain value, which a file can hold, and
 `Simulation::command` reads it back as the enum, refusing any other. `Control::refused` gives each
-refusal with why, and the count of the steps that ran before it.
+refusal with why, and the count of the steps that ran before it, and the log says it; a tool's change
+refused is answered to the tool, which asked, and not logged.
 
 **One door for all that changes the world between two steps:** `Host::carry_out`, for the queue's
 commands and for those that a tool sends to a game, and `Host::load`. An editor's edits keep their own,
@@ -66,7 +71,8 @@ looks in the same image.
 
 **What a thread made is handed over by a handle.** `Arrivals::send` gives a name and a value; the host
 gives it to `Simulation::arrived` as a step begins, before the step; or in the next frame while the game
-itself holds game time, since a game that holds it until a zone arrives would else wait for ever. The
+itself holds game time, since a game that holds it until a zone arrives would else wait for ever: no step
+runs then, so nothing arrives within one. The
 handle refuses past 1,024 that wait, and hands the value back.
 
 **After a change, one frame more.** A run at rest runs another frame once a command was applied, or a

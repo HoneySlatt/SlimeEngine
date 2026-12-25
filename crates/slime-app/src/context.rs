@@ -52,7 +52,7 @@ impl Context<'_> {
     ///
     /// # Panics
     ///
-    /// If `speed` is not a finite number above zero.
+    /// If `speed` is not one of [`Control::SPEEDS`].
     pub fn set_speed(&mut self, speed: f64) {
         self.control.set_speed(speed);
     }
@@ -278,8 +278,8 @@ impl AppHost {
     }
 
     /// Puts `button` down or lets it go, as `down` says, for a tool: the next frame's first step
-    /// reads it, as one that a device sent now, and a run at rest runs that frame, its window hidden
-    /// too.
+    /// reads it, as one that a device sent now, and a run at rest runs that frame, its window
+    /// hidden too.
     #[cfg(feature = "development")]
     pub(crate) fn hold(&mut self, button: impl Into<Button>, down: bool) {
         let input = self.sim.input_mut();

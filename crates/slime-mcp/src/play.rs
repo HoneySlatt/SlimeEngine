@@ -298,8 +298,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Saves the game's run to a file, as the game saves its own runs, at the start \
-                       of its next frame."
+        description = "Saves the game's run to a file, as the game saves its own runs, in its next \
+                       frame, once that frame's steps and commands ran."
     )]
     async fn save_game(
         &self,
@@ -311,7 +311,7 @@ impl Server {
 
     #[tool(
         description = "Loads the run of a save's file in place of the game's run, as the game resumes \
-                       its own saves, at the start of its next frame: a save that the game does not \
+                       its own saves, in its next frame, before its image: a save that the game does not \
                        resume leaves the run as it is."
     )]
     async fn load_game(

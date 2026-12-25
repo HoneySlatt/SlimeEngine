@@ -1,5 +1,5 @@
-//! A game's rules (`docs/adr/0121-a-game-as-a-simulation-and-a-presentation.md`): the trait that a game implements, which
-//! a host runs.
+//! A game's rules (`docs/adr/0121-a-game-as-a-simulation-and-a-presentation.md`): the trait that a
+//! game implements, which a host runs.
 
 use std::path::Path;
 
@@ -16,14 +16,14 @@ pub type AppError = Box<dyn std::error::Error + Send + Sync>;
 
 /// A game's rules: what changes its world, on game time, from the input given as data
 /// (`docs/adr/0121-a-game-as-a-simulation-and-a-presentation.md`). It has no GPU and no window, and
-/// does not end the process: it asks its host to stop ([`SimulationContext::request_exit`]), and the
-/// host decides what stopping means. The game's program runs it with its presentation
+/// does not end the process: it asks its host to stop ([`SimulationContext::request_exit`]), and
+/// the host decides what stopping means. The game's program runs it with its presentation
 /// (`slime_app::run`); a test, a server or a tool runs it alone ([`Host`](crate::Host)).
 ///
 /// **The world changes in two places only**
-/// (`docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`): within a
-/// fixed step, and by commands applied between two steps. So what a game shows at each image, on a
-/// fast machine or a slow one, changes nothing of what happens in it.
+/// (`docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`): within
+/// a fixed step, and by commands applied between two steps. So what a game shows at each image, on
+/// a fast machine or a slow one, changes nothing of what happens in it.
 ///
 /// Every method has a default that does nothing. A host calls, in the phases of a frame:
 ///
@@ -108,8 +108,8 @@ pub trait Simulation {
     }
 
     /// Called once per fixed step of game time. The step lasts [`StepContext::step`] of game time,
-    /// whatever the speed, and reads the input that falls in it. What it moves in the world is drawn
-    /// between where it was before the step and where the step leaves it
+    /// whatever the speed, and reads the input that falls in it. What it moves in the world is
+    /// drawn between where it was before the step and where the step leaves it
     /// ([`World::interpolated_transform`]).
     fn fixed_step(&mut self, ctx: &mut StepContext<'_>, world: &mut World) {
         let _ = (ctx, world);
@@ -124,8 +124,9 @@ pub trait Simulation {
         let _ = (ctx, world);
     }
 
-    /// Carries out `command`, one of the game's own ([`GameCommand::read`]), sent as those of the engine are and applied in
-    /// their order: it may replace the whole world, as a run started again does.
+    /// Carries out `command`, one of the game's own ([`GameCommand::read`]), sent as those of the
+    /// engine are and applied in their order: it may replace the whole world, as a run started
+    /// again does.
     ///
     /// # Errors
     ///
@@ -184,8 +185,8 @@ pub trait Simulation {
     /// Applies `command`, one of the engine's, which the simulation's update, the presentation, the
     /// dev overlay or a tool sent, between two steps, before the commands that follow it: by
     /// default, to the world, for good ([`World::carry_out`]). A game whose input follows the
-    /// world, where a tool made the player look, sets it here ([`SimulationContext::set_input`]). An
-    /// editor makes the command a step of its history, which undoes
+    /// world, where a tool made the player look, sets it here ([`SimulationContext::set_input`]).
+    /// An editor makes the command a step of its history, which undoes
     /// (`docs/adr/0135-the-editors-program.md`).
     ///
     /// # Errors

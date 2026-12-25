@@ -346,6 +346,8 @@ part not merged when M6d.10a is ready follows the move, but M7.2b1: M6d.11 waits
   game is played, played back in its window or without one, with the world's hash at each step. What
   *Hunna Wood*'s load reads, a save's file, comes in its command; a reload of cooked data ends the
   recording ([ADR-0381](adr/0381-an-input-a-named-value-placed-in-its-step-a-games-own-commands-and-the-frame-after-a-change.md)).
+  Two things are missing for it: the list of a game's actions, by which a name read in a file is one of
+  them; and the count of the steps before each command, which only a refused one has.
 - **Done when.** A run of *Hunna Wood* recorded on Linux gives the same hashes in CI on Windows; a
   changed rule is found at its step; a damaged or a cut recording is refused, never a crash; CI is green.
 - **How to test.** `cargo test -p slime-sim`; the program on the committed recording.
