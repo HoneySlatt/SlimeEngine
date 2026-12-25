@@ -93,8 +93,9 @@ struct Shown {
     id: NotificationId,
     /// What it tells.
     notification: Notification,
-    /// When its time started, on the host's clock.
-    since: Instant,
+    /// When its time started, on the host's clock; none while no target is left to show it, until
+    /// the next one's first frame.
+    since: Option<Instant>,
     /// The target whose stack shows it.
     target: TargetId,
 }
@@ -139,16 +140,18 @@ impl Ui {
     /// while the pointer rests on it; one with a bar of progress, or an error, stays until it is
     /// closed. Each has a mark that closes it, and its buttons give their commands. One that shows
     /// stays on its window, and moves to the active one if its window's target is removed
-    /// ([`Ui::remove_target`]). Of more than 5, the oldest goes. Screen readers read it as it
+    /// ([`Ui::remove_target`]); while every target is removed, it waits for the next, its time
+    /// counted from there. Of more than 5, the oldest goes. Screen readers read it as it
     /// comes, a warning or an error at once.
     pub fn notify(&mut self, notification: Notification) -> NotificationId {
         let id = NotificationId(self.notices.next);
         self.notices.next += 1;
         let target = self.interaction.active();
+        let since = (!self.interaction.is_removed(target)).then_some(self.now);
         self.notices.shown.push(Shown {
             id,
             notification,
-            since: self.now,
+            since,
             target,
         });
         if self.notices.shown.len() > SHOWN {
@@ -163,7 +166,10 @@ impl Ui {
     /// frame, which this asks for.
     fn notices_changed(&mut self, target: TargetId) {
         self.notices.stack_mut(target).changed = true;
-        self.changed_on(target);
+        // Without a target left, they wait for the next one.
+        if !self.interaction.is_removed(target) {
+            self.changed_on(target);
+        }
     }
 
     /// The notifications on `target`, removed, move to the active target, its stack forgotten: its
@@ -171,10 +177,14 @@ impl Ui {
     pub(super) fn move_notices(&mut self, target: TargetId) {
         self.notices.stacks.retain(|stack| stack.target != target);
         let to = self.interaction.active();
+        let left = !self.interaction.is_removed(to);
         let mut moved = false;
         for shown in &mut self.notices.shown {
             if shown.target == target {
                 shown.target = to;
+                if !left {
+                    shown.since = None;
+                }
                 moved = true;
             }
         }
@@ -191,7 +201,7 @@ impl Ui {
             return false;
         };
         shown.notification = notification;
-        shown.since = now;
+        shown.since = shown.since.map(|_| now);
         let target = shown.target;
         self.notices_changed(target);
         true
@@ -226,7 +236,7 @@ impl Ui {
                     && Some(shown.id) != rested
             })
             .filter_map(|shown| {
-                let since = self.now - shown.since;
+                let since = self.now - shown.since?;
                 Some(shown.notification.kind.time()?.saturating_sub(since))
             })
             .min()
@@ -245,12 +255,13 @@ impl Ui {
                 return true;
             }
             if Some(shown.id) == rested {
-                shown.since = now;
+                shown.since = Some(now);
                 return true;
             }
+            let since = *shown.since.get_or_insert(now);
             let lasting = shown.notification.progress.is_some();
             match shown.notification.kind.time() {
-                Some(time) if !lasting => now - shown.since < time,
+                Some(time) if !lasting => now - since < time,
                 _ => true,
             }
         });

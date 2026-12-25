@@ -21,7 +21,7 @@ use uwui::shortcuts::Platform;
 use uwui::style::{Dimension, FlexDirection, Sides, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
-use uwui::time::{EventTime, FrameShown, Instant};
+use uwui::time::{EventTime, FrameShown, FrameSource, Instant};
 use uwui::tree::{
     Along, Element, ElementId, FrameStats, Layer, Notification, NotificationKind, PaletteCommand,
     Place, RootSettings, Side, Ui,
@@ -1291,6 +1291,51 @@ fn the_active_target_removed_hands_over_to_the_latest_left_with_what_waited_on_i
     assert_eq!(ui.active_target(), TargetId::MAIN);
     assert_eq!(ui.notifications().len(), 1, "the error still shows");
     assert!(ui.needs_frame(TargetId::MAIN));
+}
+
+/// Every target removed, what the program tells waits, asking no frame, and goes to the next
+/// target that has a root, which becomes the active one.
+#[test]
+fn what_is_told_without_a_target_waits_for_the_next_one() {
+    let Two { mut ui, .. } = two_targets();
+    for target in [A, B, TargetId::MAIN] {
+        ui.remove_target(target);
+    }
+    ui.notify(Notification {
+        kind: NotificationKind::Error,
+        text: "A texture is missing".to_owned(),
+        ..Notification::default()
+    });
+    // One whose time runs, five seconds and more before a window opens.
+    ui.notify(Notification {
+        text: "Saved".to_owned(),
+        ..Notification::default()
+    });
+    ui.write_clipboard("a path");
+    let read = ui.read_clipboard();
+    ui.open_palette("Find a command", Vec::new());
+    assert!(!ui.palette_open(), "no window shows it");
+    for target in [A, B, TargetId::MAIN] {
+        assert!(!ui.needs_frame(target) && ui.next_frame_due(target).is_none());
+    }
+    let next = TargetId(9);
+    ui.set_target_size(next, TargetSize::new([800, 600], 1.0).expect("a size"));
+    let shown_at = |seconds: u64| FrameShown {
+        at: Instant::from_nanos(seconds * 1_000_000_000),
+        source: FrameSource::OnGrid,
+    };
+    ui.add_root("next", settings(next), |s| s);
+    ui.set_frame_shown(next, shown_at(3600));
+    assert_eq!(ui.active_target(), next);
+    let (shown, _) = ui.frame(next);
+    assert!(!shown.is_empty(), "they show there");
+    assert_eq!(ui.notifications().len(), 2, "its time counts from there");
+    ui.set_frame_shown(next, shown_at(3660));
+    ui.frame(next);
+    assert_eq!(ui.notifications().len(), 1, "then ends");
+    let outputs = ui.outputs(next);
+    assert_eq!(outputs.clipboard_write.as_deref(), Some("a path"));
+    assert_eq!(outputs.clipboard_reads, [read]);
 }
 
 #[test]

@@ -81,6 +81,19 @@ impl Clipboard {
         }
     }
 
+    /// Moves what waits for `from`, the program's alone, to `to`: `from` was removed as the last
+    /// target, and `to` is the first since.
+    pub(super) fn move_to(&mut self, from: TargetId, to: TargetId) {
+        let written = self.write.iter_mut().map(|(each, _)| each);
+        let asked = self.asked.iter_mut().map(|(_, each)| each);
+        let awaited = self.awaited.iter_mut().map(|(_, _, each)| each);
+        for each in written.chain(asked).chain(awaited) {
+            if *each == from {
+                *each = to;
+            }
+        }
+    }
+
     /// Puts `text` to be written in `target`'s outputs, in place of what waited there.
     fn put(&mut self, target: TargetId, text: String) {
         self.write.retain(|(each, _)| *each != target);
