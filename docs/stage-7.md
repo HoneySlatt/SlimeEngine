@@ -175,8 +175,8 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   ADR says which is and why; this file holds the stage's milestones. If
   [D1](stage-6d.md#d1--the-decisions-consolidated) is done first, these ADRs follow its topics.
 - **Where it stands**, on 2026-12-25: the field surveyed, a proposal written, then attacked by two
-  reviewers. Decisions 1, 2 and 4 are taken; 3 waits for its trial. The decisions, in the order in which they are put to the
-  owner:
+  reviewers. Decisions 1, 2 and 4 are taken; 3 waits for its trial. The decisions, in the order in
+  which they are put to the owner:
   1. **decided**: the world changes in its steps, and by commands applied between two of them, alone.
      At each image, a game reads the world and sends commands, applied at once, before the image; the
      editor's edits are such commands;
