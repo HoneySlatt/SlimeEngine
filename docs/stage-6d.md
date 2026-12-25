@@ -3782,14 +3782,38 @@ check no longer waits for the owner nor for a virtual machine.
   - The `application` example: French's dead key, AltGr and both Shift keys, the international
     layout's dead key; Alt alone and F10 opening nothing; Alt+Space the system's menu; Alt+F4.
   - G20 corrected in [`debt.md`](debt.md), and a fault found: images that queue up on a slow GPU.
-- **Left, on hosted machines.** Two viewports and Blender's way; the handles, Escape during a drag;
-  grouping, placing a prefab, the history panel; a drop onto what is hidden or locked; the yard;
-  tabs moved, panels floated and closed, layouts kept and migrated; the clipboard with another
-  program; Microsoft's input method; Play's toolbar following the dev overlay, a frame stepped;
-  attaching; `wait_for_elements`; the focus left mid-drag; a lost surface; a covered game; the
-  cards' own lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, but what the owner keeps. [F1](#f1--images-that-never-queue-up)
-  bounds their waits, 5 to 39 s a step before it, to three images' time; what must hold from then on becomes a test in CI.
-- **The owner's.** What [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner) lists for a Windows PC.
+- **Result, second part.** On 2026-12-25, five machines driven step by step, at
+  `2559dc50`, then with the two corrections below.
+  - The engine's editor, in the yard and the zone: two viewports and Blender's way; each handle's
+    drag one step, undone by one undo, given up by Escape, kept whole when Alt+Tab took the focus
+    mid-drag; grouping, placing a prefab, the history panel; a drop landing on locked ground and
+    passing through hidden ground, as [ADR-0169](adr/0169-the-eye-and-the-lock.md) decides; tabs moved, a panel floated,
+    moved, sized, closed and opened again where it was, across starts; the window minimized and
+    restored, maximized or not, at its place and size, no processor used meanwhile; a layout of the editor before
+    0.7 shown as it was, each editor keeping its own file afterwards; its text and its entities
+    through the clipboard, with Notepad on the other side; Microsoft's Japanese input method, the
+    candidates beside the caret, a composition ended as the focus moves.
+  - Play: the toolbar following the dev overlay's pause; five steps asked, five fixed steps run;
+    Stop in 2.75 s, the run saved, the game's end seen at once; a paused game taking no processor;
+    the surface lost by the overlay's button, made again in 1.1 s.
+  - Agents: attaching to `interface`, the prompt read, *Allow this time*, *Detach*;
+    `wait_for_elements` answering once a dialog and a panel closed.
+  - The lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, on the `application` example: the media
+    keys; a dead key kept from one window to the other; `F8` and `F9`; `F11` across changes of scale
+    and of resolution; another virtual desktop, the display off, the session locked and
+    disconnected; a real log-off, `stop` run; covered by ordinary, topmost and translucent windows
+    and by a browser in full screen; a new window focused, but during a drag; the bar sharp at three
+    scales, the taskbar hidden under a maximized window, one title bar for a screen reader.
+- **Two faults corrected.** A window covered whole stayed still in the previews of Alt+Tab, the
+  tasks' view and the taskbar, whose windows the rule of
+  [ADR-0322](adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md) took for the shell's own; and
+  a window's size drifted at each change of its display's scale. Tests in CI's `windows (host)` keep
+  both: Alt+Tab held over a covered window, and the scale changed there and back.
+- **Two faults left**, in [`debt.md`](debt.md): a window seen through a translucent Windows Terminal is
+  held; the engine's own host draws while covered.
+- **The owner's.** What [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner) lists for a Windows PC:
+  no hosted machine has a graphics card, a second display, a touch screen, a pen, Windows 11's Win+V
+  and Game Bar, a sleep, or a restart that the job survives.
 
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility
 
