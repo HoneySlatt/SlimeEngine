@@ -1239,6 +1239,7 @@ fn a_text_is_copied_and_pasted_between_programs() {
         first.command(&format!("copy {at}"), "copying");
     }
     assert_eq!(first.asked("paste"), "pasted 1 4");
+    assert_eq!(first.asked("paste after both"), "pasted 4 both");
     first.command(&format!("copy lines {LINES}"), "copying");
     assert_eq!(first.asked("paste"), lines_pasted());
 
@@ -1258,6 +1259,13 @@ fn a_text_is_copied_and_pasted_between_programs() {
         assert!(Instant::now() < deadline, "the first was not told");
         std::thread::sleep(Duration::from_millis(50));
     }
+    let log = first.read_log();
+    let made = log.matches(".create_data_source(").count();
+    let gone = log
+        .lines()
+        .filter(|line| line.contains("wl_data_source") && line.contains(".destroy("))
+        .count();
+    assert_eq!(gone, made, "a copy replaced is still kept");
     if let Err(error) = at_rest(&first) {
         panic!("the first is not at rest once its copies were replaced: {error}");
     }

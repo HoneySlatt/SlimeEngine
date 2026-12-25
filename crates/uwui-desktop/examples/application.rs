@@ -59,11 +59,11 @@
 //!   (`Window::minimize`): `minimizing`. `front` brings it to the front: `asking for the front`.
 //! - `copy <text>` puts a text on the clipboard as a program does without a field
 //!   (`Ui::write_clipboard`): `copying`; `copy lines <count>` puts that many numbered lines.
-//!   `quit with <text>` copies it and closes every window in the same step: `copying and closing`. `closing with <text>` copies it
-//!   once asked to close: `copying once asked to close`.
+//!   `quit with <text>` copies it and closes every window in the same step: `copying and closing`.
+//!   `closing with <text>` copies it once asked to close: `copying once asked to close`.
 //! - `paste` reads the clipboard as a program does (`Ui::read_clipboard`): `pasted <bytes>
 //!   <text>`, the text's first [`SHOWN`] characters, its line breaks written `\n`; `pasted nothing`
-//!   where it holds no text.
+//!   where it holds no text. `paste after <text>` copies the text in the same step, before.
 //! - `stay` has the program stay open without a window from now on, on macOS alone
 //!   (`App::stays_open`): `staying open`. Opened again from the Dock, it writes `reopened` and opens
 //!   another window, as `window` does.
@@ -261,6 +261,10 @@ impl App for Application {
                 }
                 "paste" => {
                     // Its answer is an action, at a later step.
+                    let _ = ui.read_clipboard();
+                }
+                command if command.starts_with("paste after ") => {
+                    ui.write_clipboard(&command["paste after ".len()..]);
                     let _ = ui.read_clipboard();
                 }
                 command if command.starts_with("copy ") => {
