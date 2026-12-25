@@ -6848,21 +6848,21 @@ Not measured: the time to control and a frame on a machine at rest; the game on 
 ## M6c.6a2a, a level of several files saved, Ryzen 7 7800X3D
 
 On 2026-12-25, a release build: a level of posts, each a `Name` and a `Transform` under the root, in one
-file, then cut in sixteen parts. Other sessions built meanwhile, the load between 40 and 90 for 16
-threads, and shared the disk: **the times are disturbed**, each the shortest of ten runs or more. A save
-forces its files to the disk, whose wait was up to several times the figures below.
+file, then cut in sixteen parts. Other sessions built meanwhile, the load near 30 for 16 threads, and
+shared the disk: **the times are disturbed**, each the shortest of two runs of ten or more. A save forces
+its journal and its files to the disk, whose wait can be several times the figures below.
 
 | Time | 1 600, one file | 1 600, 16 parts | 16 000, one file | 16 000, 16 parts |
 |---|---|---|---|---|
-| opened, its journal started | 79 ms | 103 ms | 812 ms | 552 ms |
-| a step, journaled | 0.06 ms | 0.07 ms | 0.09 ms | 0.06 ms |
-| saved, one entity changed | 28 ms | 23 ms | 328 ms | 133 ms |
-| saved, an entity of each part changed | 45 ms | 115 ms | 272 ms | 337 ms |
-| saved, nothing changed | 30 ms | 16 ms | 436 ms | 120 ms |
+| opened, its journal started | 42 ms | 51 ms | 560 ms | 548 ms |
+| a step, journaled | 0.04 ms | 0.04 ms | 0.05 ms | 0.05 ms |
+| saved, one entity changed | 13 ms | 12 ms | 164 ms | 121 ms |
+| saved, an entity of each part changed | 13 ms | 41 ms | 164 ms | 210 ms |
+| saved, nothing changed | 13 ms | 10 ms | 165 ms | 112 ms |
 
 A save writes the whole level in memory to know which files changed, which is most of its time; it then
 writes those files alone. A level of one file is written at each save, as before. The entities of one
-part moved to another in one step take 1.4 ms for 100 of 1 600, 68 ms for 1 000 of 16 000: the number
+part moved to another in one step take 0.9 ms for 100 of 1 600, 65 ms for 1 000 of 16 000: the number
 moved, times what the root holds.
 
 The times come from `cargo test --release -p slime-editor --test files -- --ignored --nocapture what_a`.
