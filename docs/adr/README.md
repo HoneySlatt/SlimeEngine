@@ -98,7 +98,7 @@ the ADR linking to it.
 | [0012](0012-clean-shutdown-on-termination-signals.md) | Clean shutdown on termination signals | Accepted |
 | [0013](0013-windowed-smoke-test-in-weston.md) | Windowed smoke test in a headless Weston compositor | Accepted; superseded in part by 0321; amended by 0020 and 0024 |
 | [0014](0014-amend-roadmap-for-stage-2-and-windows.md) | Amend the roadmap for Stage 2 and for Windows | Accepted; amends 0002 and 0004 |
-| [0015](0015-platforms-and-ci.md) | Platforms and CI on Linux and Windows | Accepted; amends 0007; amended by 0173 |
+| [0015](0015-platforms-and-ci.md) | Platforms and CI on Linux and Windows | Accepted; superseded in part by 0363; amends 0007; amended by 0173 |
 | [0016](0016-gpu-layer-with-wgpu.md) | The GPU layer: wgpu behind `slime-gfx` | Accepted; superseded in part by 0338; amended by 0022, 0025, 0031, 0036, 0044, 0098, 0114, 0244 and 0247 |
 | [0017](0017-gpu-resource-types.md) | GPU resource types | Accepted; amended by 0026, 0033 and 0044 |
 | [0018](0018-reference-image-tests.md) | Reference image tests | Accepted; amended by 0028 and 0030 |
@@ -443,3 +443,4 @@ the ADR linking to it.
 | [0357](0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md) | Screens written in Rust; in files for games' interfaces, from uwui's second stage | Accepted; supersedes in part 0190, 0222, 0225 and 0241 |
 | [0358](0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md) | A calibration at `profile_peak`, each benchmark at the commit that recorded it | Accepted; supersedes in part 0335 |
 | [0359](0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md) | The contract between uwui and Yuna: the GPU lent, the images and the failures | Accepted |
+| [0363](0363-windows-checked-by-hand-on-hosted-machines.md) | Windows checked by hand on hosted machines | Accepted; supersedes in part 0015 |
