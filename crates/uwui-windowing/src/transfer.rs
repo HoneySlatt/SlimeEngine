@@ -1,7 +1,10 @@
-//! The clipboard's text on its way through pipes, which Wayland's programs give each other: read
-//! and written as each pipe allows, within the loop's own wait, never blocking it nor turning the
-//! host meanwhile (`crate::wait`). Another program holds the other end, and may be slow, silent or
-//! gone: each transfer has its end, whatever that program does.
+//! The clipboard's text on its way between programs on Linux: how long each transfer may last, how
+//! many at once, and how long the run's end waits for them, on Wayland and X11 alike
+//! (`docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`);
+//! and the pipes that Wayland's programs give each other: read and written as each pipe allows,
+//! within the loop's own wait, never blocking it nor turning the host meanwhile (`crate::wait`).
+//! Another program holds the other end, and may be slow, silent or gone: each transfer has its end,
+//! whatever that program does.
 
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
@@ -24,6 +27,39 @@ const SILENT_WRITE: Duration = Duration::from_secs(30);
 pub(crate) const MOST_AT_ONCE: usize = 16;
 /// The most bytes that one transfer moves before the loop looks at the rest: under a millisecond.
 const AT_A_TIME: usize = 1 << 20;
+
+/// How long after a copy the program, ending, lets a clipboard manager read it; and how long it
+/// goes on, at most, writing to a program that reads.
+const HANDED_OVER: Duration = Duration::from_millis(200);
+const LONGEST_END: Duration = Duration::from_secs(1);
+
+/// When a read that `started`, its program's `last` sign of life then, is given up.
+pub(crate) fn read_due(started: Instant, last: Instant) -> Instant {
+    (last + SILENT_READ).min(started + LONGEST_READ)
+}
+
+/// When a write is given up, whose program `last` took some of the text then.
+pub(crate) fn write_due(last: Instant) -> Instant {
+    last + SILENT_WRITE
+}
+
+/// Until when the program, which ends at `ending`, lets others read what it copied, as asked at
+/// each step of its wait: a moment after it `copied` what it still holds, longer while it `writes`
+/// it to another; none once nothing is left to wait for.
+pub(crate) fn end_waits(
+    ending: Instant,
+    now: Instant,
+    copied: Option<Instant>,
+    writes: bool,
+) -> Option<Instant> {
+    let longest = ending + LONGEST_END;
+    let due = if writes {
+        longest
+    } else {
+        (copied? + HANDED_OVER).min(longest)
+    };
+    (now < due).then_some(due)
+}
 
 /// Another program's text, being read.
 struct Reading {
@@ -176,7 +212,7 @@ impl Transfers {
 
 impl Reading {
     fn due(&self) -> Instant {
-        (self.last + SILENT_READ).min(self.started + LONGEST_READ)
+        read_due(self.started, self.last)
     }
 
     fn advance(&mut self, now: Instant) -> Result<Went, std::io::Error> {
@@ -206,7 +242,7 @@ impl Reading {
 
 impl Writing {
     fn due(&self) -> Instant {
-        self.last + SILENT_WRITE
+        write_due(self.last)
     }
 
     fn advance(&mut self, now: Instant) -> Result<Went, std::io::Error> {
@@ -363,6 +399,21 @@ mod tests {
         drop(theirs);
         transfers.advance(START);
         assert!(!transfers.writes());
+    }
+
+    #[test]
+    fn the_programs_end_waits_for_a_fresh_copy_or_a_reader_alone_and_never_long() {
+        let at = |millis: u64| Instant::from_nanos((10_000 + millis) * 1_000_000);
+        let end = at(0);
+        // Nothing copied, or long ago: at once.
+        assert_eq!(end_waits(end, end, None, false), None);
+        assert_eq!(end_waits(at(300), at(300), Some(at(0)), false), None);
+        // Copied just before: what remains of a clipboard manager's time.
+        assert_eq!(end_waits(at(50), at(50), Some(at(0)), false), Some(at(200)));
+        assert_eq!(end_waits(at(50), at(200), Some(at(0)), false), None);
+        // A program reads: until it ends, a second at most.
+        assert_eq!(end_waits(end, at(500), None, true), Some(at(1000)));
+        assert_eq!(end_waits(end, at(1000), None, true), None);
     }
 
     #[test]
