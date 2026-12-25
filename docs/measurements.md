@@ -5965,6 +5965,31 @@ On macOS 15.8.3, one run of the whole test then three of its part on the sizes: 
 two windows together against 61 of one, and 558 to 582 ms at most without a frame while the system
 animates full screen.
 
+How long CI's jobs took for M6d.7d2b, on GitHub's hosted runners, on 2026-12-25, on `27e71040`: CI's
+runs 51718915484 and 51718915468, the series'. Every job stays within its limit of 20 minutes;
+`windows (tests)` passed when run again, its test of the vertical blank failed once
+([`debt.md`](debt.md)).
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 12 min 16 s |
+| `check (headless)` | 13 min 53 s |
+| `check (windowed)` | 15 min 31 s |
+| `check (game)` | 9 min 27 s |
+| `check (gles)` | 4 min 30 s |
+| `windows (tests)` | 15 min 42 s |
+| `windows (render)` | 5 min 12 s |
+| `windows (game)` | 8 min 2 s |
+| `windows (host)` | 10 min 15 s |
+| `windows (times)` | 3 min 15 s |
+| `windows-release` | 10 min 20 s |
+| `macos` | 12 min 34 s |
+| `compositors (yuna)` | 15 min 4 s |
+| `compositors (sway)` | 14 min 18 s |
+| `compositors (mutter)` | 15 min 38 s |
+| `compositors (kwin)` | 14 min 23 s |
+| `compositors (x11)` | 16 min 10 s |
+
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
 How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,
