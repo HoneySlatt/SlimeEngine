@@ -1,6 +1,7 @@
 # 0015. Platforms and CI on Linux and Windows
 
-- Status: Accepted; amended by [0173](0173-the-platforms-of-applications.md) (CI builds and tests
+- Status: Accepted; superseded in part by [0363](0363-windows-checked-by-hand-on-hosted-machines.md)
+  (where Windows is checked by hand); amended by [0173](0173-the-platforms-of-applications.md) (CI builds and tests
   the framework and the shell of applications on macOS from Stage 6d, without supporting it)
 - Date: 2026-10-12
 
