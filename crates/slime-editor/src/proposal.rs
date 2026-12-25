@@ -546,12 +546,11 @@ impl Effects {
                 (count, false) => said.push(format!("{verb} {count}")),
             }
         }
-        match (self.files, said.is_empty()) {
-            (0, _) => {}
-            (1, true) => said.push("adds 1 file".to_owned()),
-            (1, false) => said.push("1 file".to_owned()),
-            (count, true) => said.push(format!("adds {count} files")),
-            (count, false) => said.push(format!("{count} files")),
+        // With its verb always: after `deletes 3 entities`, `1 file` alone would be deleted.
+        match self.files {
+            0 => {}
+            1 => said.push("adds 1 file".to_owned()),
+            count => said.push(format!("adds {count} files")),
         }
         if said.is_empty() {
             return "changes nothing".to_owned();
@@ -1073,6 +1072,24 @@ mod tests {
         at: Option<Entity>,
     }
     impl slime_world::Component for Gaze {}
+
+    #[test]
+    fn a_file_added_is_never_told_as_deleted() {
+        let said = |deleted, changed, made, files| {
+            let effects = Effects {
+                deleted,
+                changed,
+                made,
+                files,
+                ..Effects::default()
+            };
+            effects.said()
+        };
+        assert_eq!(said(3, 0, 0, 1), "deletes 3 entities, adds 1 file");
+        assert_eq!(said(0, 1, 2, 2), "changes 1 entity, adds 2, adds 2 files");
+        assert_eq!(said(0, 0, 0, 1), "adds 1 file");
+        assert_eq!(said(0, 0, 0, 0), "changes nothing");
+    }
 
     /// An entity deleted, then made again by an undo, has another number: what names it holds the
     /// same; another entity named is a change.

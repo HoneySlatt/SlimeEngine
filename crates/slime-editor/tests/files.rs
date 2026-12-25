@@ -362,7 +362,26 @@ fn a_file_that_the_level_cannot_have_is_refused() {
     let taken = editor.new_part(&world, "taken").expect_err("taken");
     assert!(matches!(&taken, EditError::Taken(file) if *file == yard.at("taken.scene")));
     for name in [
-        "", ".", "..", "../out", "/etc/x", "a\\b", "c:x", "South", ".hidden", "a/../b",
+        "",
+        ".",
+        "..",
+        "../out",
+        "/etc/x",
+        "a\\b",
+        "c:x",
+        "South",
+        ".hidden",
+        "a/../b",
+        // An identity holds no `/`, though a path does.
+        "parts/west",
+        "west ",
+        "west .",
+        // Devices, for Windows.
+        "aux",
+        "Com1",
+        "nul.old",
+        // Its metadata file could not be written.
+        &"w".repeat(195),
     ] {
         let error = editor.new_part(&world, name).expect_err(name);
         assert!(
@@ -386,6 +405,153 @@ fn a_file_that_the_level_cannot_have_is_refused() {
         );
     }
     assert_eq!(editor.done().count(), 0);
+    // As long as a name can be, and like a device's, it is made and withdrawn.
+    for name in ["w".repeat(194), "auxiliary".to_owned()] {
+        new_part(&mut world, &mut editor, &name);
+        editor.write(&mut world).expect("saved");
+        assert!(yard.at(&format!("{name}.scene.meta")).exists());
+        undo(&mut world, &mut editor);
+        assert_eq!(editor.write(&mut world).expect("saved").waiting, []);
+        assert!(!yard.at(&format!("{name}.scene")).exists());
+    }
+}
+
+/// The place of a file to make is looked at as the step is made, then again as it is written.
+#[test]
+fn a_file_made_by_another_program_since_the_step_stops_the_save() {
+    let yard = Yard::new("taken-since");
+    let (mut world, mut editor) = yard.open();
+    new_part(&mut world, &mut editor, "west");
+    fs::write(yard.at("west.scene"), "another's\n").expect("written");
+    let error = editor.write(&mut world).expect_err("refused");
+    assert!(
+        matches!(&error, EditError::Taken(file) if *file == yard.at("west.scene")),
+        "{error}"
+    );
+    assert_eq!(yard.read("west.scene"), "another's\n");
+    assert!(yard.untouched("yard.scene") && !yard.at("west.scene.meta").exists());
+}
+
+#[test]
+fn a_file_added_again_at_another_path_goes_there() {
+    let yard = Yard::new("corrected");
+    let (mut world, mut editor) = yard.open();
+    for path in ["west.scene", "parts/west.scene"] {
+        let text = format!(
+            "[AddPart]\nlevel = \"yard\"\npart = \"west\"\npath = \"{path}\"\n\
+             scene = \"00000000-0000-0000-0000-000000000009\"\n"
+        );
+        let by = Signature::person();
+        editor
+            .apply_text(&mut world, by, "Add", &[&text], None)
+            .expect("added");
+        assert_eq!(names(&editor.files(&world), &yard)[3], path);
+        undo(&mut world, &mut editor);
+    }
+    redo(&mut world, &mut editor);
+    editor.write(&mut world).expect("saved");
+    assert!(yard.at("parts/west.scene").exists() && !yard.at("west.scene").exists());
+    assert!(yard.read("yard.scene").contains("parts/west.scene"));
+}
+
+/// The yard's own file without the south.
+fn without_the_south() -> String {
+    let own = FILES[0]
+        .2
+        .replace(
+            "south = { id = \"00000000-0000-0000-0000-000000000003\", path = \"south.scene\" }\n",
+            "",
+        )
+        .replace("[parts.south]\nscene = \"south\"\n\n", "");
+    assert!(!own.contains("south"));
+    own
+}
+
+/// A merge changes the level's own file alone of those that the editor holds, and gives it another
+/// part, moves one or takes one out: a step that waits in another file is saved, before a restart
+/// and after it.
+#[test]
+fn a_merge_of_the_level_s_own_file_does_not_stop_the_save_of_another() {
+    type Merge = fn(&Yard);
+    let merges: [(&str, Merge, usize); 3] = [
+        (
+            "adds",
+            |yard| {
+                let own = FILES[0].2.replace(
+                    "[parts.north]",
+                    "east = { id = \"00000000-0000-0000-0000-000000000009\", path = \"east.scene\" }\n\n\
+                     [parts.east]\nscene = \"east\"\n\n[parts.north]",
+                );
+                fs::write(yard.at("yard.scene"), own).expect("merged");
+                let text = "layout = 2\n\n[entities.tower]\n";
+                fs::write(yard.at("east.scene"), text).expect("merged");
+                let id = slime_cook::metadata::write(AssetId::from_u128(9));
+                fs::write(yard.at("east.scene.meta"), id).expect("merged");
+            },
+            1,
+        ),
+        (
+            "moves",
+            |yard| {
+                for name in ["south.scene", "south.scene.meta"] {
+                    fs::rename(yard.at(name), yard.at("parts").join(name)).expect("merged");
+                }
+                let own = FILES[0].2.replace("\"south.scene", "\"parts/south.scene");
+                fs::write(yard.at("yard.scene"), own).expect("merged");
+            },
+            2,
+        ),
+        (
+            "takes-out",
+            |yard| {
+                fs::write(yard.at("yard.scene"), without_the_south()).expect("merged");
+                for name in ["south.scene", "south.scene.meta"] {
+                    fs::remove_file(yard.at(name)).expect("merged");
+                }
+            },
+            2,
+        ),
+    ];
+    for (name, merge, apart) in merges {
+        for restarted in [false, true] {
+            let yard = Yard::new(&format!("merge-{name}-{restarted}"));
+            let (mut world, mut editor) = yard.journaled();
+            rename(&mut world, &mut editor, "yard/gate", "old gate");
+            merge(&yard);
+            yard.cook().expect("the merged level is whole");
+            if restarted {
+                drop(editor);
+                (world, editor) = yard.recover().expect("recovered");
+            }
+            let own = yard.read("yard.scene");
+            let saved = editor.write(&mut world).expect(name);
+            assert_eq!(names(&saved.files, &yard), ["parts/north.scene"], "{name}");
+            assert_eq!(saved.apart.len(), apart, "{name}: {:?}", saved.apart);
+            assert_eq!(yard.read("yard.scene"), own, "{name}");
+            yard.cook().expect("whole");
+            let (world, _) = yard.open();
+            let gate = world.find(&id("yard/gate")).expect("alive");
+            let said = world.get::<slime_world::Name>(gate).expect("named");
+            assert_eq!(said.0, "old gate");
+        }
+    }
+}
+
+/// A merge takes a part out of the level while a step waits that put an entity in it: saved there,
+/// it would be in no level.
+#[test]
+fn a_step_in_a_file_that_a_merge_took_out_of_the_level_is_not_saved_there() {
+    let yard = Yard::new("merged-out");
+    let (mut world, mut editor) = yard.open();
+    step(&mut world, &mut editor, vec![to_file("yard/lamp", "south")]);
+    fs::write(yard.at("yard.scene"), without_the_south()).expect("merged");
+    let error = editor.write(&mut world).expect_err("refused");
+    assert!(
+        matches!(&error, EditError::Unnamed { file, .. } if *file == yard.at("south.scene")),
+        "{error}"
+    );
+    assert!(yard.untouched("parts/north.scene") && yard.untouched("south.scene"));
+    assert_eq!(editor.unwritten(), 1);
 }
 
 #[test]
@@ -428,13 +594,13 @@ fn record(yard: &Yard, changes: &[(&str, &str)]) {
     let files = changes.iter().map(|(file, after)| {
         let before = yard.read(file);
         format!(
-            "{{ path = {file:?}, before = {}, after = {} }}",
+            "# file\npath = {file:?}\n# before\ntext = {}\n# after\ntext = {}\n",
             quoted(&before),
             quoted(after)
         )
     });
-    let files: Vec<String> = files.collect();
-    let text = format!("version = 1\nfiles = [{}]\n", files.join(", "));
+    let files: String = files.collect();
+    let text = format!("version = 1\nfiles = {}\n{files}", changes.len());
     fs::write(yard.at("yard.scene.writing"), text).expect("written");
 }
 
@@ -482,6 +648,57 @@ fn a_save_that_cannot_be_ended_stops_the_opening_and_says_why() {
     assert!(yard.at("yard.scene.writing").exists());
 }
 
+/// A save cut half-way, then a merge that changes the file that it had not written: given up, the
+/// file that it wrote takes back what it held, and the merge stays.
+#[test]
+fn a_save_that_cannot_be_ended_is_given_up_whole() {
+    let yard = Yard::new("given-up");
+    let north = "layout = 2\n\n[entities.gate]\n";
+    let south = "layout = 2\n\n[entities.pond]\n\n[entities.lamp]\n";
+    record(
+        &yard,
+        &[("parts/north.scene", north), ("south.scene", south)],
+    );
+    fs::write(yard.at("parts/north.scene"), north).expect("the first of the two written");
+    let merged = "layout = 2\n\n[entities.pond]\n\n[entities.bench]\n";
+    fs::write(yard.at("south.scene"), merged).expect("merged");
+    let error = yard.try_open().map(drop).expect_err("refused").to_string();
+    assert!(error.contains("--discard"), "{error}");
+    Editor::give_up_saving(&yard.at("yard.scene")).expect("given up");
+    assert!(yard.untouched("parts/north.scene"));
+    assert_eq!(yard.read("south.scene"), merged);
+    let (world, _) = yard.open();
+    assert!(world.find(&id("yard/lamp")).is_some());
+    // One that can be ended is not given up.
+    let after = "layout = 2\n\n[entities.gate]\n\n[entities.lamp]\n";
+    record(&yard, &[("parts/north.scene", after)]);
+    Editor::give_up_saving(&yard.at("yard.scene")).expect("ended");
+    assert_eq!(yard.read("parts/north.scene"), after);
+}
+
+/// Folders that this user cannot read, beside the level's: a part is found, and refused alone, all
+/// the same.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_read_does_not_hide_the_level_s_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let yard = Yard::new("unreadable");
+    let closed = yard.at("a-closed");
+    fs::create_dir(&closed).expect("made");
+    for name in ["south.scene", "south.scene.meta"] {
+        fs::rename(yard.at(name), yard.at("parts").join(name)).expect("moved");
+    }
+    let set = |mode| fs::set_permissions(&closed, fs::Permissions::from_mode(mode)).expect("set");
+    set(0o000);
+    let opened = yard.try_open().map(drop);
+    let north = yard.at("parts/north.scene");
+    let level = Editor::level_of_part(Some(&yard.directory), &north);
+    set(0o755);
+    opened.expect("the south is found by its ID");
+    assert_eq!(level, Some(yard.at("yard.scene")));
+}
+
 #[test]
 fn a_part_whose_file_moved_is_found_by_its_id_and_one_gone_is_named() {
     let yard = Yard::new("found");
@@ -511,9 +728,12 @@ fn a_part_of_an_earlier_layout_is_refused_by_its_name() {
 }
 
 #[test]
-fn the_level_of_a_part_is_found_among_the_sources() {
+fn the_level_of_a_part_is_found_among_the_sources_and_above_it() {
     let yard = Yard::new("whose");
-    let level = |file: &str| Editor::level_of_part(&yard.directory, &yard.at(file));
+    // Without sources, in a folder above the part's.
+    let above = Editor::level_of_part(None, &yard.at("parts/north.scene"));
+    assert!(above.is_some_and(|level| level.ends_with("yard.scene")));
+    let level = |file: &str| Editor::level_of_part(Some(&yard.directory), &yard.at(file));
     assert_eq!(level("parts/north.scene"), Some(yard.at("yard.scene")));
     assert_eq!(level("yard.scene"), None);
 }
@@ -566,6 +786,49 @@ fn a_save_whose_mark_the_journal_lost_is_known_by_its_files() {
     let (file, text) = (yard.at("yard.scene"), yard.read("journal"));
     let recovered = Editor::recover(&mut world, SceneLibrary::new(), &file, "yard", &text, None);
     assert_eq!(recovered.expect("recovered").unwritten(), 0);
+}
+
+/// A crash between two files of a save, whose steps the journal holds: the recovery ends the save
+/// before it compares the files.
+#[test]
+fn a_recovery_ends_the_save_cut_first() {
+    let yard = Yard::new("recovered-cut");
+    let (mut world, mut editor) = yard.journaled();
+    step(&mut world, &mut editor, vec![to_file("yard/lamp", "south")]);
+    let texts = texts(&mut world, &editor);
+    drop(editor);
+    record(
+        &yard,
+        &[("parts/north.scene", &texts[1]), ("south.scene", &texts[2])],
+    );
+    fs::write(yard.at("south.scene"), &texts[2]).expect("the first of the two written");
+    let (_, editor) = yard.recover().expect("recovered");
+    assert_eq!(editor.unwritten(), 0);
+    assert_eq!(yard.read("parts/north.scene"), texts[1]);
+}
+
+/// A crash of the system cuts the last mark of the journal: the editor that goes on with it leaves
+/// a journal that plays again.
+#[test]
+fn a_mark_cut_by_a_crash_is_written_again_whole() {
+    let yard = Yard::new("mark-cut");
+    let (mut world, mut editor) = yard.journaled();
+    step(&mut world, &mut editor, vec![to_file("yard/lamp", "south")]);
+    editor.write(&mut world).expect("written");
+    drop(editor);
+    let journal = yard.read("journal");
+    let mark = journal.rfind("# written").expect("a mark");
+    for cut in [mark + "# written".len(), mark + 20, journal.len() - 20] {
+        fs::write(yard.at("journal"), &journal[..cut]).expect("cut");
+        let (_, editor) = yard.recover().expect("recovered");
+        assert_eq!(editor.unwritten(), 0);
+        assert_eq!(yard.read("journal"), journal, "{cut}");
+    }
+    let (mut world, mut editor) = yard.recover().expect("recovered");
+    step(&mut world, &mut editor, vec![to_file("yard/pond", ".")]);
+    drop(editor);
+    let (_, editor) = yard.recover().expect("recovered again");
+    assert_eq!((editor.unwritten(), editor.done().count()), (1, 2));
 }
 
 #[test]

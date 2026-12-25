@@ -674,6 +674,11 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Two people change one level by its files; neither can keep the other's from changing under their hand. M6c.6a2b opens some files, the others locked.
 - **A step not saved in a file that a merge changed stops the save** ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
   The editor writes no file over another's changes, and merges none: the steps stay in its journal, and the file is put back by hand first, then merged after the save. M6c.M merges the two.
+  A merge that moves such a file, or takes it out of the level, stops the save the same way.
+- **A part whose level is neither in the sources, nor beside or above it, opens alone** ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
+  A scene file does not say that it is a part, and `Editor::level_of_part` looks nowhere else: an entity deleted there that another file names leaves a level that opens no more.
+- **A file of a cut save that the system never lets be written stops the opening** ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
+  The editor names it: read-only, or held by a program. It opens the level once the file can be written, and `--discard` changes nothing to it.
 - **No operation takes a file out of a level but the undo of the step that added it** ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
   One emptied stays, an empty scene file. By hand: its table `[parts.<ID>]` and its asset taken out of the level's file, once the editor is closed.
 - **Moving entities to another file costs their number times that of the root's children** ([measured at M6c.6a2a](measurements.md#m6c6a2a-a-level-of-several-files-saved-ryzen-7-7800x3d)).

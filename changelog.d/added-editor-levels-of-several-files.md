@@ -2,7 +2,8 @@
   adds a file, *Move to a file of the level…* moves what is selected there, and an entity dropped
   beside another in the hierarchy goes to its file. Each is a step, undone as any other. A save writes
   the files that changed and no other, all of them or none: a save that a crash cuts is ended as the
-  level opens again. A part opened alone is refused, its level named (ADR-0383).
+  level opens again, or given up with `--discard` where another program changed one of its files
+  since. A part opened alone is refused, its level named (ADR-0383).
 - Agents: `editor_history` lists a level's files, the operations `file.new_part` and
   `hierarchy.move_to_file` make one and move the selection there, a command's `file` says which holds
   an entity, and `write_level` names the files written (ADR-0383).

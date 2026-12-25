@@ -38,29 +38,39 @@ form until something in it changes. A level of one file is written whenever it i
 
 - A file to write that another program changed since stops the save, before anything is written.
 - Another that changed is left as it is, and the save says so, once it checked that the level still
-  reads with it.
+  reads with it. The check reads the level as opening it again would, from its own file on the disk:
+  a merge that adds a part, moves one or takes one out stops no save of the other files. A file to
+  write that the level names no more stops it, since its entities would be in no level.
 
-**A record makes the save whole.** A save of several files, in this order:
+**A record makes the save whole.** Every save forces the editor's journal to the disk first, so that
+no file holds a step that a power cut took from the journal. A save of several files then:
 
-1. forces the editor's journal to the disk;
-2. writes a *record* beside the level, `zone.scene.writing`, whole or not at all: for each file, what
-   it held and what it is to hold;
-3. writes each file, whole or not at all;
-4. removes the record.
+1. writes a *record* beside the level, `zone.scene.writing`, whole or not at all: for each file, what
+   it held and what it is to hold, each text a document of its own, since one for all would pass a
+   document's limits;
+2. writes each file, whole or not at all, if it still holds what it held; a scene file and its
+   metadata file go together, the metadata first, or last when they are withdrawn, so that a cook
+   meanwhile gives the scene no other ID;
+3. removes the record.
 
 Before the record is there, every file is as it was, and the save failed. Once it is there, the save
 is made: a crash, a power cut or a refusal of the system only delays it. The next save, or the next
-opening of the level, ends it first. It gives a file its new text only if the file still holds the
+opening of the level, ends it first, once the opening holds the journal: the save may be another
+editor's. It gives a file its new text only if the file still holds the
 old one; if it holds neither, someone else wrote it, and the opening stops, says which, and changes
-nothing. A file that the system refuses is named, and waits. The cooker refuses a level with a record
+nothing. `--discard` then gives up the save as it sets the journal aside: each file that the save
+wrote takes back what it held, and the one that someone else wrote stays. A file that the system
+refuses is named, and waits. The cooker refuses a level with a record
 beside it, since its files may not be of one save. A save of one file needs no record.
 
 **The journal holds each file.** Version 3 of its format gives each file an entry of its own, since a
-large level passes a document's limits in one, and its mark of a save names each file's fingerprint
+large level passes a document's limits in one, as the record does, and its mark of a save names each file's fingerprint
 (BLAKE3). A crash after the last file and before the mark is known by them. Journals of versions 1
 and 2 are read, and written again as version 3; a later one is refused and left as it is.
 
-**A part alone is refused**, its level named. It would lose every link to the other files.
+**A part alone is refused**, its level named. Changed alone, it may lose an entity that another file
+names, and the level opens no more. The level is looked for in the program's sources, in the part's
+directory and those inside it, and in the directories above; one elsewhere is not found.
 
 **Later, in M6c.6a2b.** Opening some files alone will show the whole level: those not open are
 locked, and never written. That half also brings the file that new entities go to, a part that opens
@@ -72,7 +82,8 @@ its level, and the conversion of an earlier layout proposed at opening.
   user's directories, on this machine. A level on a shared disk, or in a folder moved, would leave
   the cooker, the game and another editor without a word of a save cut half-way.
 - **Going back when a file cannot be written:** the way back writes files too, and can be refused
-  as well. Going forward needs one state fewer.
+  as well. Going forward needs one state fewer. It is kept for the person who asks it, when another
+  program's change leaves no way forward.
 - **Renames in a chosen order, without a record:** those that gain entities first. An entity is then
   never lost, but is in two files after a crash, and a file withdrawn has no order that is right.
 - **A folder of the save replaced in one rename:** every file changes place, which Git, other editors

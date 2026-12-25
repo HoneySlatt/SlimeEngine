@@ -194,7 +194,8 @@ The tools, each described to the agent by the server itself, with its parameters
   window or without it (`--headless`): a step of commands given as text, whole or not at all, undone
   and done again, entities selected, the steps done and undone, each with who made it and when, the
   agents numbered, the selection and what the editor recovered as it started, its journal, and the
-  level written back, with what its file could not hold (`docs/adr/0134-the-editors-core.md`).
+  level written back, with the files written, those that wait or were left, and what they could not
+  hold (`docs/adr/0134-the-editors-core.md`).
   `editor_journal` gives the journal by pages of some 32 KiB, or of the fewer `bytes` that the agent
   asks, each that more follow starting with its `next`, which `cursor` takes; the level's entry, one
   line, may take many pages

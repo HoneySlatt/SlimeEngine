@@ -170,12 +170,7 @@ impl Editor {
     /// written.
     pub fn finish_saving(file: &Path) -> Result<(), EditError> {
         let finished = saving::finish(file, &mut saving::free)?;
-        if let Some((path, why)) = finished.waiting.into_iter().next() {
-            return Err(EditError::Io {
-                path,
-                error: io::Error::other(why),
-            });
-        }
+        none_waits(finished.waiting)?;
         if !finished.changed.is_empty() {
             tracing::info!(
                 level = %file.display(),
@@ -186,9 +181,40 @@ impl Editor {
         Ok(())
     }
 
-    /// The level that the scene file `file` is a part of, if a scene file of the directory
-    /// `sources` or of those inside it names it so.
-    pub fn level_of_part(sources: &Path, file: &Path) -> Option<PathBuf> {
+    /// Gives up the save of the level `file` that was left under way, if there is one and it cannot
+    /// be ended ([`Editor::finish_saving`]), as when another program changed one of its files since:
+    /// each file that the save wrote takes back what it held before, one that it made is set aside,
+    /// `<file>.withdrawn`, and one that another program changed stays as it is. What the save held
+    /// is in the editor's journal alone then.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Record`] for a record that does not read, or of a later version, nothing
+    /// touched; [`EditError::Io`] for a file that cannot be read, or not be written, which another
+    /// call does once it can.
+    pub fn give_up_saving(file: &Path) -> Result<(), EditError> {
+        match Self::finish_saving(file) {
+            Err(EditError::Record { .. }) => {}
+            // Ended, or what waits may still be written: nothing is given up.
+            ended => return ended,
+        }
+        let (finished, others) = saving::give_up(file, &mut saving::free)?;
+        none_waits(finished.waiting)?;
+        tracing::warn!(
+            level = %file.display(),
+            files = finished.changed.len(),
+            left = ?others,
+            "a save of the level that was cut is given up: its files hold what they did before it, \
+             but for those left, which another program changed"
+        );
+        Ok(())
+    }
+
+    /// The level that the scene file `file` is a part of, if a scene file names it so: one of
+    /// `sources` or of the directories inside it, one of `file`'s own directory or of those inside
+    /// it, or one of the directories above, looked at without those inside them. A level elsewhere
+    /// is not found.
+    pub fn level_of_part(sources: Option<&Path>, file: &Path) -> Option<PathBuf> {
         level::level_of_part(sources, file)
     }
 
@@ -233,6 +259,13 @@ impl Editor {
     /// [`EditError::Taken`] when the disk holds a file there already; [`EditError::Refused`] as
     /// [`Editor::apply`] refuses the command.
     pub fn new_part(&self, world: &World, part: &str) -> Result<Command, EditError> {
+        if part.contains('/') {
+            return Err(refused_part(
+                0,
+                part,
+                "the name of a file made beside the level holds no `/`: `north`".to_owned(),
+            ));
+        }
         let path = format!("{part}.scene");
         self.takes_part(world, 0, part, &path)?;
         let file = self.level.directory().join(&path);
@@ -260,13 +293,7 @@ impl Editor {
     ) -> Result<(), EditError> {
         self.level
             .takes_file(world, path)
-            .map_err(|reason| EditError::Refused {
-                index,
-                error: Box::new(WorldError::Part {
-                    part: part.to_owned(),
-                    reason,
-                }),
-            })
+            .map_err(|reason| refused_part(index, part, reason))
     }
 
     /// Records the texts of the commands that the editor applies to the level from now on, while
@@ -1135,11 +1162,12 @@ impl Editor {
     /// written whose entities changed. The history stays: a step undone after the level is written
     /// changes the level since.
     ///
-    /// The files are written all or none, whenever the program or the machine stops: one alone
+    /// The journal is forced to the disk first, so that no file holds a step that it lost. Then the
+    /// files are written all or none, whenever the program or the machine stops: one alone
     /// through a file beside it that is renamed ([`slime_files::write`]); several through a record
     /// of the save beside the level, `<level>.writing`, written so and removed once each file is
     /// (`docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`). A file
-    /// that the system refuses to write once the record is there waits ([`Saved::waiting`]), and
+    /// that cannot be written once the record is there waits ([`Saved::waiting`]), and
     /// the next writing, or opening the level again ([`Editor::finish_saving`]), writes it first. A
     /// part that a step added is made with its metadata file; one taken out by undoing that step is
     /// set aside, `<file>.withdrawn`, with it, never deleted.
@@ -1150,10 +1178,11 @@ impl Editor {
     /// the scene cannot be written; [`EditError::Changed`] if a file to write is not the text that
     /// the editor read or last wrote, which another program changed since: the editor does not
     /// write over it; [`EditError::Disagrees`] if another file changed so that the level would not
-    /// read with it; [`EditError::Taken`] if another file is where one is to be made; the errors of
+    /// read with it; [`EditError::Unnamed`] if the level's own file changed so that it names one to
+    /// write no more; [`EditError::Taken`] if another file is where one is to be made; the errors of
     /// [`Editor::finish_saving`], for a save before that waits; [`EditError::Io`] if a file, or the
     /// record, cannot be read or written; [`EditError::JournalFile`] if the journal cannot be
-    /// forced to the disk before a save of several files: with any of these, no file is written.
+    /// forced to the disk before the save: with any of these, no file is written.
     /// [`EditError::Journal`] if the journal cannot be written, once the level is.
     pub fn write(&mut self, world: &mut World) -> Result<Saved, EditError> {
         self.write_guarded(world, &mut saving::free)
@@ -1329,7 +1358,11 @@ impl Editor {
             if !kept.is_empty() && !kept.ends_with('\n') {
                 kept.push('\n');
             }
-            if mark_lost {
+            let mark_cut = journal::without_a_mark_cut(world, &kept)?;
+            if let Some(whole) = mark_cut {
+                kept.truncate(whole);
+            }
+            if mark_lost || mark_cut.is_some() {
                 kept.push_str(&journal::written(world, &editor.level)?);
             }
             editor.journal = Some(Journal::open(keep, &kept)?);
@@ -1370,11 +1403,34 @@ impl Editor {
             Entry::Written(_) => {
                 self.level.take_as_written(world)?;
                 if read_there {
-                    self.level.read_again(world)?;
+                    self.level.read_again()?;
                 }
                 self.mark_written(world)
             }
         }
+    }
+}
+
+/// The error of a file of a save that waits, if one does.
+fn none_waits(waiting: Vec<(PathBuf, String)>) -> Result<(), EditError> {
+    match waiting.into_iter().next() {
+        Some((path, why)) => Err(EditError::Io {
+            path,
+            error: io::Error::other(why),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// The error of the command `index` of a step, which adds the part `part` that the level cannot
+/// have, `reason`.
+fn refused_part(index: usize, part: &str, reason: String) -> EditError {
+    EditError::Refused {
+        index,
+        error: Box::new(WorldError::Part {
+            part: part.to_owned(),
+            reason,
+        }),
     }
 }
 
@@ -1516,6 +1572,20 @@ pub enum EditError {
         /// Why the level would not read.
         #[source]
         error: Box<SceneError>,
+    },
+    /// Another program changed the level's own file, which names a file to write no more: its entities
+    /// would be in no level.
+    #[error(
+        "{} changed apart from the editor, and names {} no more, which the steps since changed: \
+         nothing is written",
+        level.display(),
+        file.display()
+    )]
+    Unnamed {
+        /// The level's own file.
+        level: PathBuf,
+        /// The file to write.
+        file: PathBuf,
     },
     /// The record of a save of the level under way cannot be followed.
     #[error("a save of the level was cut, and {} cannot end it: {reason}", record.display())]

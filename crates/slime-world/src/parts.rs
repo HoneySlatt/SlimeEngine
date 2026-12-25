@@ -277,6 +277,9 @@ impl World {
             .find(|other| other.file.id == part && other.file.scene == scene);
         if let Some(back) = taken_out {
             back.gone = false;
+            if let Some(asset) = &mut back.asset {
+                asset.path = Some(path.to_owned());
+            }
             return Ok(());
         }
         let hex = format!("{:032x}", scene.as_u128());

@@ -1,6 +1,7 @@
 //! The comments of a document written by hand, kept when a program writes the document again
 //! (`docs/adr/0134-the-editors-core.md`).
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 /// `after`, a document that a program wrote in place of `before`, with the comments of `before`
@@ -36,55 +37,87 @@ use std::collections::{HashMap, HashSet};
 /// );
 /// ```
 pub fn keep_comments(before: &str, after: &str) -> String {
-    put_back(Kept::of(before), before.len(), after)
+    put_back(&Kept::of(before), before.len(), after)
+}
+
+/// The comments of a document, one of several between which a program moves the entries of a table,
+/// read once for all the documents that they may go to ([`keep_comments_among`]).
+pub struct Commented<'t> {
+    text: &'t str,
+    table: &'t str,
+    kept: Kept<'t>,
+    /// The entries of the table, read when they are first asked.
+    entries: OnceCell<HashSet<String>>,
+}
+
+impl<'t> Commented<'t> {
+    /// The comments of `text`, whose entries that move are those of the table `table`. It costs a
+    /// reading of each line of `text`.
+    pub fn of(text: &'t str, table: &'t str) -> Self {
+        Self {
+            text,
+            table,
+            kept: Kept::of(text),
+            entries: OnceCell::new(),
+        }
+    }
+
+    fn entries(&self) -> &HashSet<String> {
+        self.entries.get_or_init(|| entries(self.text, self.table))
+    }
 }
 
 /// As [`keep_comments`], for one of several documents between which a program moves the entries of
-/// the table `table`, as a level of several files does its entities: an entry that `after` holds
-/// and `before` did not brings its comments with it, from the first of `others`, the documents as
-/// they were, that held it. The other comments of `others` stay with them.
+/// a table, as a level of several files does its entities: an entry that `after` holds and `before`
+/// did not brings its comments with it, from the first of `others`, the documents as they were,
+/// that held it. The other comments of `others` stay with them. All are of the same table.
 ///
-/// It costs [`keep_comments`], and a reading of each line of `others` when `after` holds an entry
-/// that `before` did not.
+/// It costs [`keep_comments`], and a look at each comment of `others`, which are asked for one
+/// after the other until each entry that came is found.
 ///
 /// ```
+/// use slime_serialize::Commented;
+///
 /// let north = "# The north.\n\n[entities.lever]\n\n# Creaks.\n[entities.door] # oak\n";
 /// assert_eq!(
 ///     slime_serialize::keep_comments_among(
-///         "# The south.\n\n[entities.well]\n",
-///         &[north],
-///         "entities",
+///         &Commented::of("# The south.\n\n[entities.well]\n", "entities"),
+///         [&Commented::of(north, "entities")],
 ///         "[entities.well]\n\n[entities.door]\n",
 ///     ),
 ///     "# The south.\n\n[entities.well]\n\n# Creaks.\n[entities.door] # oak\n"
 /// );
 /// ```
-pub fn keep_comments_among(before: &str, others: &[&str], table: &str, after: &str) -> String {
-    let mut kept = Kept::of(before);
-    let mut come = entries(after, table);
-    if !others.is_empty() {
-        let had = entries(before, table);
-        come.retain(|entry| !had.contains(entry));
+pub fn keep_comments_among<'c, 't: 'c>(
+    before: &Commented<'t>,
+    others: impl IntoIterator<Item = &'c Commented<'t>>,
+    after: &str,
+) -> String {
+    let mut others = others.into_iter().peekable();
+    // A document alone gets nothing from another.
+    if others.peek().is_none() {
+        return put_back(&before.kept, before.text.len(), after);
     }
-    let mut length = before.len();
-    for other in others {
-        if come.is_empty() {
-            break;
-        }
-        let held = entries(other, table);
+    let mut come = entries(after, before.table);
+    come.retain(|entry| !before.entries().contains(entry));
+    let mut kept = before.kept.clone();
+    let mut length = before.text.len();
+    while !come.is_empty()
+        && let Some(other) = others.next()
+    {
+        let held = other.entries();
         let moved = |path: &[String]| {
             matches!(path, [first, entry, ..]
-                if first == table && come.contains(entry) && held.contains(entry))
+                if first == before.table && come.contains(entry) && held.contains(entry))
         };
-        let from = Kept::of(other);
-        let blocks = from.blocks.into_iter().filter(|block| moved(&block.path));
-        kept.blocks.extend(blocks);
-        kept.ends
-            .extend(from.ends.into_iter().filter(|(path, _)| moved(path)));
+        let blocks = other.kept.blocks.iter().filter(|block| moved(&block.path));
+        kept.blocks.extend(blocks.cloned());
+        let ends = other.kept.ends.iter().filter(|(path, _)| moved(path));
+        kept.ends.extend(ends.cloned());
         come.retain(|entry| !held.contains(entry));
-        length += other.len();
+        length += other.text.len();
     }
-    put_back(kept, length, after)
+    put_back(&kept, length, after)
 }
 
 /// The keys of the table `table` of the document `text`, whichever way it writes them.
@@ -116,12 +149,12 @@ pub(crate) fn keep_comments_moved(
     {
         *path = moved(path);
     }
-    put_back(kept, before.len(), after)
+    put_back(&kept, before.len(), after)
 }
 
 /// `after` with the comments `kept`, of a text of `length` bytes, before and at the end of their
 /// places.
-fn put_back(kept: Kept<'_>, length: usize, after: &str) -> String {
+fn put_back(kept: &Kept<'_>, length: usize, after: &str) -> String {
     if kept.is_empty() {
         return after.to_owned();
     }
@@ -214,7 +247,7 @@ fn put_back(kept: Kept<'_>, length: usize, after: &str) -> String {
 }
 
 /// The comments of a document, by the places they go with.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Kept<'t> {
     /// The lines at the top, comments and the blank lines between them.
     top: Vec<&'t str>,
@@ -229,6 +262,7 @@ struct Kept<'t> {
 }
 
 /// The comment lines before a place, and the blank lines between them.
+#[derive(Clone)]
 struct Block<'t> {
     path: Vec<String>,
     lines: Vec<&'t str>,
@@ -677,19 +711,15 @@ translation = { x = 4.0 } # a step east
                      # Dim.\n[entities.lamp.changed.light]\npower = 4 # watts\n\n# North's end.\n";
         let south = "# South's.\n[entities.lamp]\n# Not the first.\nprefab = 1\n";
         let after = "[entities.wall]\nheight = 2\n\n[entities.lamp.changed.light]\npower = 4\n";
+        let of = |text| Commented::of(text, "entities");
         assert_eq!(
-            keep_comments_among(own, &[north, south], "entities", after),
+            keep_comments_among(&of(own), &[of(north), of(south)], after),
             "# Own.\n\n[entities.wall]\n# Old.\nheight = 2\n\n\
              # Dim.\n[entities.lamp.changed.light]\npower = 4 # watts\n\n# The end.\n"
         );
         // An entry that no document held, and a document made for what comes to it.
         assert_eq!(
-            keep_comments_among(
-                "",
-                &[north],
-                "entities",
-                "[entities.new]\n\n[entities.wall]\n"
-            ),
+            keep_comments_among(&of(""), [&of(north)], "[entities.new]\n\n[entities.wall]\n"),
             "[entities.new]\n\n[entities.wall]\n",
             "the comment of a key that is gone goes with it"
         );
@@ -710,7 +740,8 @@ translation = { x = 4.0 } # a step east
         let (own, other) = (entries(0, 20_000), entries(20_000, 40_000));
         let all = own.clone() + &other;
         let started = std::time::Instant::now();
-        let kept = keep_comments_among(&own, &[&other], "entities", &bare(&all));
+        let of = |text| Commented::of(text, "entities");
+        let kept = keep_comments_among(&of(&own), [&of(&other)], &bare(&all));
         assert_eq!(kept, all);
         assert!(started.elapsed() < std::time::Duration::from_secs(30));
     }

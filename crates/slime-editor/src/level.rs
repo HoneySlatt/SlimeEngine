@@ -2,19 +2,27 @@
 //! back with their comments (`docs/adr/0134-the-editors-core.md`,
 //! `docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`).
 
+use std::cell::OnceCell;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use slime_assets::AssetId;
-use slime_serialize::keep_comments_among;
-use slime_world::{PersistentId, SceneLibrary, SetAside, World, upgrade_scene};
+use slime_serialize::{Commented, keep_comments_among};
+use slime_world::{
+    PersistentId, SceneError, SceneLibrary, SceneOutline, SetAside, World, upgrade_scene,
+};
 
 use crate::editor::{EditError, Saved};
 use crate::saving::{self, Change, Guard, text_of};
 
 /// The table of a scene file that holds its entities.
 const ENTITIES: &str = "entities";
+
+/// The bytes that a name of a level's files takes at most, `north.scene`: the 255 that file systems
+/// allow, less what the longest name made from it adds, that of its metadata file while it is
+/// written, `.meta.<process>-<count>.part`.
+const MAX_NAME: usize = 200;
 
 /// A level opened: its scene files, its own by the path given and by its whole path, and the key
 /// that its scene is spawned under.
@@ -157,10 +165,9 @@ impl Level {
     /// The path of `file`, one of the level's, from the level's directory, with `/`.
     pub(crate) fn path_of(&self, file: &Path) -> String {
         let path = file.strip_prefix(self.directory()).unwrap_or(file);
-        let parts = path.components().map(|part| match part {
-            Component::Normal(part) => part.to_string_lossy(),
-            other => other.as_os_str().to_string_lossy(),
-        });
+        let parts = path.components();
+        let parts = parts.filter(|part| !matches!(part, Component::CurDir));
+        let parts = parts.map(|part| part.as_os_str().to_string_lossy());
         parts.collect::<Vec<_>>().join("/")
     }
 
@@ -200,11 +207,18 @@ impl Level {
                 && part
                     .chars()
                     .all(|c| !c.is_control() && !r#"\:*?"<>|"#.contains(c))
+                && !is_a_device(part)
         };
         if !name.split('/').all(plain) {
             return Err(format!(
                 "`{path}` is not the path of a scene file within the level's directory: \
                  `north.scene`, `parts/north.scene`"
+            ));
+        }
+        if let Some(long) = path.split('/').find(|part| part.len() > MAX_NAME) {
+            return Err(format!(
+                "`{long}` is a name of {} bytes, past the {MAX_NAME} that a level's file takes",
+                long.len()
             ));
         }
         let taken = |file: &Path| self.path_of(file).to_lowercase() == path.to_lowercase();
@@ -222,11 +236,18 @@ impl Level {
         let written = world.write_scene(root).map_err(EditError::Write)?;
         let mut texts = vec![written.text];
         texts.extend(written.parts.into_iter().map(|part| part.text));
+        // The comments of each file, read once however many files they may go to.
+        let commented: Vec<OnceCell<Commented<'_>>> =
+            self.files.iter().map(|_| OnceCell::new()).collect();
+        let none = Commented::of("", ENTITIES);
+        let comments_of = |index: usize| {
+            commented[index].get_or_init(|| Commented::of(&self.files[index].text, ENTITIES))
+        };
         let files = places.into_iter().zip(texts).map(|((scene, file), text)| {
-            let known = self.files.iter().find(|known| known.scene == scene);
+            let known = self.files.iter().position(|known| known.scene == scene);
             // One file is written as asked, whatever changed.
             if several
-                && let Some(known) = known
+                && let Some(known) = known.map(|known| &self.files[known])
                 && known.written.as_ref() == Some(&text)
             {
                 return Draft {
@@ -234,14 +255,13 @@ impl Level {
                     changed: false,
                 };
             }
-            let before = known.map_or("", |known| known.text.as_str());
-            let others = self.files.iter().filter(|other| other.scene != scene);
-            let others: Vec<&str> = others.map(|other| other.text.as_str()).collect();
+            let before = known.map_or(&none, comments_of);
+            let others = (0..self.files.len()).filter(|&other| Some(other) != known);
             Draft {
                 file: LevelFile {
                     scene,
                     file,
-                    text: keep_comments_among(before, &others, ENTITIES, &text),
+                    text: keep_comments_among(before, others.map(comments_of), &text),
                     written: several.then_some(text),
                 },
                 changed: true,
@@ -270,17 +290,15 @@ impl Level {
     }
 
     /// Takes the text that each file holds on the disk as the one that the editor wrote there last.
-    pub(crate) fn read_again(&mut self, world: &mut World) -> Result<(), EditError> {
+    pub(crate) fn read_again(&mut self) -> Result<(), EditError> {
         for file in &mut self.files {
             file.text = read(&file.file)?;
         }
-        self.take_what_the_world_writes(world);
         Ok(())
     }
 
     /// Writes the level back to its files from `world`, all of them or none ([`saving::save`]):
-    /// those that changed. `ready` is called once nothing refuses it, before a save of several
-    /// files.
+    /// those that changed. `ready` is called once nothing refuses it, before anything is written.
     pub(crate) fn write(
         &mut self,
         world: &mut World,
@@ -302,13 +320,14 @@ impl Level {
         if !saved.apart.is_empty() {
             self.still_reads(world, scenes, &drafts, &saved.apart)?;
         }
-        if changes.len() > 1 {
+        if !changes.is_empty() {
             ready()?;
         }
         let finished = saving::save(&self.file, &changes, guard)?;
         saved.waiting = finished.waiting;
-        let changed = changes.into_iter().map(|change| change.file);
-        saved.files = changed
+        saved.files = finished
+            .changed
+            .into_iter()
             .filter(|file| file.extension().is_none_or(|extension| extension != "meta"))
             .collect();
         saved.left_out.clone_from(&drafts.left_out);
@@ -399,8 +418,16 @@ impl Level {
         Ok(changes)
     }
 
-    /// Refuses `drafts` when the level would not read with what the files `apart`, which another
-    /// program changed and which are not written, hold now.
+    /// Refuses `drafts` when the level would not be whole with what the files `apart`, which
+    /// another program changed and which are not written, hold now: the level is read as opening it
+    /// again would, its parts those that its own file names on the disk, as a merge may add, move or
+    /// take out some.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Disagrees`] when it would not read; [`EditError::Unnamed`] for a file to write
+    /// that it would not name, whose entities would be in no level; and those of a file that cannot
+    /// be found or read.
     fn still_reads(
         &self,
         world: &World,
@@ -408,25 +435,41 @@ impl Level {
         drafts: &Drafts,
         apart: &[PathBuf],
     ) -> Result<(), EditError> {
-        let mut files = Vec::with_capacity(drafts.files.len());
-        for draft in &drafts.files {
-            let mut file = draft.file.clone();
-            if apart.contains(&file.file) {
-                file.text = read(&file.file)?;
-            }
-            files.push(file);
+        let disagrees = |error: SceneError| EditError::Disagrees {
+            file: apart[0].clone(),
+            error: Box::new(error),
+        };
+        let (own, parts) = drafts.files.split_first().expect("a level's own file");
+        let mut own = own.file.clone();
+        if apart.contains(&own.file) {
+            own.text = read(&own.file)?;
+        }
+        let outline =
+            slime_world::outline(&own.file.display().to_string(), &own.text).map_err(disagrees)?;
+        let mut files = vec![own];
+        for part in &outline.parts {
+            let draft = parts.iter().find(|draft| draft.file.scene == part.scene);
+            files.push(match draft {
+                Some(draft) if !apart.contains(&draft.file.file) => draft.file.clone(),
+                _ => {
+                    let file = part_file(&self.file, &outline, &part.id, part.scene)?;
+                    let text = read(&file)?;
+                    LevelFile::new(part.scene, file, text)
+                }
+            });
+        }
+        let named = |draft: &&Draft| files.iter().any(|file| file.scene == draft.file.scene);
+        if let Some(draft) = parts.iter().find(|draft| draft.changed && !named(draft)) {
+            return Err(EditError::Unnamed {
+                level: self.file.clone(),
+                file: draft.file.file.clone(),
+            });
         }
         hold(scenes, &files);
         let read = scenes.resolve(world.registry(), self.id);
         let editors: Vec<LevelFile> = drafts.files.iter().map(|each| each.file.clone()).collect();
         hold(scenes, &editors);
-        match read {
-            Ok(_) => Ok(()),
-            Err(error) => Err(EditError::Disagrees {
-                file: apart[0].clone(),
-                error: Box::new(error),
-            }),
-        }
+        read.map(drop).map_err(disagrees)
     }
 
     /// Compares the files of the disk with the level played again from a journal, which `world`
@@ -515,47 +558,99 @@ fn parts_of(file: &Path, text: &str) -> Result<Vec<(AssetId, PathBuf)>, EditErro
     }
     let outline =
         slime_world::outline(&file.display().to_string(), text).map_err(EditError::Scene)?;
-    let directory = match file.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => Path::new("."),
-    };
-    let mut parts = Vec::with_capacity(outline.parts.len());
-    for part in outline.parts {
-        let mut assets = outline.assets.iter();
-        let path = assets.find_map(|asset| asset.path.as_ref().filter(|_| asset.id == part.scene));
-        let there = path.map(|path| directory.join(path));
-        let is_it = |file: &PathBuf| id_of(file).is_ok_and(|id| id == part.scene);
-        let found = match there.filter(is_it) {
-            Some(there) => Some(there),
-            None => slime_cook::scan::scene_files(directory)
-                .unwrap_or_default()
-                .into_iter()
-                .find(is_it),
-        };
-        let found = found.ok_or_else(|| EditError::NoPartFile {
-            level: file.to_owned(),
-            part: part.id.clone(),
-            path: path.cloned(),
-        })?;
-        parts.push((part.scene, found));
-    }
-    Ok(parts)
+    let parts = outline.parts.iter();
+    parts
+        .map(|part| Ok((part.scene, part_file(file, &outline, &part.id, part.scene)?)))
+        .collect()
 }
 
-/// The level that the scene file `file` is a part of, among the scene files of `sources`, if one
-/// names it.
-pub(crate) fn level_of_part(sources: &Path, file: &Path) -> Option<PathBuf> {
+/// The file of the part `part` of the level `level`, whose scene is `scene`, as [`parts_of`] finds
+/// it, `outline` the level's.
+fn part_file(
+    level: &Path,
+    outline: &SceneOutline,
+    part: &str,
+    scene: AssetId,
+) -> Result<PathBuf, EditError> {
+    let beside = level.parent().unwrap_or(Path::new(""));
+    let mut assets = outline.assets.iter();
+    let path = assets.find_map(|asset| asset.path.as_ref().filter(|_| asset.id == scene));
+    let is_it = |file: &PathBuf| id_of(file).is_ok_and(|id| id == scene);
+    if let Some(there) = path.map(|path| beside.join(path)).filter(is_it) {
+        return Ok(there);
+    }
+    let mut found = scenes_within(directory_of(level)).into_iter();
+    let found = found.find(is_it).ok_or_else(|| EditError::NoPartFile {
+        level: level.to_owned(),
+        part: part.to_owned(),
+        path: path.cloned(),
+    })?;
+    Ok(match found.strip_prefix(".") {
+        // The level's path names no directory: nor do its parts'.
+        Ok(within) if beside.as_os_str().is_empty() => within.to_owned(),
+        _ => found,
+    })
+}
+
+/// The scene files of the directory `directory` and of those inside it, but what cannot be read.
+fn scenes_within(directory: &Path) -> Vec<PathBuf> {
+    let (files, unread) = slime_cook::scan::readable_scene_files(directory);
+    for error in unread {
+        tracing::warn!("{error}: passed over in the search of the level's files");
+    }
+    files
+}
+
+/// The directory of the file `file`, as the system takes it: `.` for a name alone.
+pub(crate) fn directory_of(file: &Path) -> &Path {
+    match file.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
+}
+
+/// Whether Windows takes the name `name`, whatever follows its first dot, for a device, `nul`: a
+/// file of that name is there no file.
+fn is_a_device(name: &str) -> bool {
+    let name = name.split('.').next().unwrap_or(name).trim_end();
+    let name = name.to_ascii_lowercase();
+    let numbered = |of: &str| {
+        let number = name.strip_prefix(of).map(str::as_bytes);
+        matches!(number, Some([b'1'..=b'9']))
+    };
+    ["con", "prn", "aux", "nul"].contains(&name.as_str()) || numbered("com") || numbered("lpt")
+}
+
+/// The level that the scene file `file` is a part of, if one names it: among the scene files of
+/// `sources` and of the directories inside it, of `file`'s own directory and of those inside it, and
+/// of each directory above, without the others inside that one.
+pub(crate) fn level_of_part(sources: Option<&Path>, file: &Path) -> Option<PathBuf> {
     let id = id_of(file).ok()?;
     let written = id.to_string();
-    let scenes = slime_cook::scan::scene_files(sources).ok()?;
-    scenes.into_iter().find(|level| {
+    let names_it = |level: &PathBuf| {
         // A file that does not hold the ID, which most do not, is not read further.
         fs::read_to_string(level).is_ok_and(|text| {
             text.contains(&written)
                 && slime_world::outline("", &text)
                     .is_ok_and(|outline| outline.parts.iter().any(|part| part.scene == id))
         })
-    })
+    };
+    let within = sources.into_iter().chain([directory_of(file)]);
+    let found = within.flat_map(scenes_within).find(names_it);
+    let whole = whole(file);
+    let above = || {
+        let mut above = whole.ancestors().skip(2);
+        above.find_map(|directory| {
+            let entries = fs::read_dir(directory).ok()?.flatten();
+            let mut scenes = entries.map(|entry| entry.path()).filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "scene")
+                    && path.is_file()
+            });
+            scenes.find(names_it)
+        })
+    };
+    found.or_else(above)
 }
 
 /// Refuses `text`, which the level's file `file` holds, if it is of an earlier layout: writing the
@@ -599,4 +694,48 @@ pub(crate) fn read(path: &Path) -> Result<String, EditError> {
         path: path.to_owned(),
         error,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The journal is forced to the disk before anything is written, in a level of one file and in
+    /// one of several of which one file changes: refused there, the save leaves everything.
+    #[test]
+    fn nothing_is_written_before_the_journal_is_on_the_disk() {
+        let directory =
+            std::env::temp_dir().join(format!("slime-editor-level-{}", std::process::id()));
+        let north = "\n[assets]\n\
+                     north = { id = \"00000000-0000-0000-0000-000000000002\", path = \"north.scene\" }\n\n\
+                     [parts.north]\nscene = \"north\"\n";
+        for parts in ["", north] {
+            let _ = fs::remove_dir_all(&directory);
+            fs::create_dir_all(&directory).expect("a directory of the test's own");
+            let own = format!("layout = 2\n{parts}\n[entities.well]\n");
+            for (id, name, text) in [(1, "yard", own.as_str()), (2, "north", "layout = 2\n")] {
+                let id = slime_cook::metadata::write(AssetId::from_u128(id));
+                fs::write(directory.join(format!("{name}.scene.meta")), id).expect("written");
+                fs::write(directory.join(format!("{name}.scene")), text).expect("written");
+            }
+            let (mut world, mut scenes) = (World::new(), SceneLibrary::new());
+            let file = directory.join("yard.scene");
+            let mut level = Level::open(&mut world, &mut scenes, &file, "yard").expect("opened");
+            let well = PersistentId::new(["yard", "well"]);
+            let delete = slime_world::Command::Delete { entity: well };
+            world.apply(&delete).expect("applied");
+            let refused = || Err(EditError::Empty);
+            let mut guard = |_: saving::Operation<'_>| -> io::Result<()> {
+                panic!("the disk is touched before the journal is forced to it")
+            };
+            level
+                .write(&mut world, &mut scenes, refused, &mut guard)
+                .expect_err("refused");
+            assert_eq!(read(&file).expect("read"), own);
+            let ready = || Ok(());
+            let saved = level.write(&mut world, &mut scenes, ready, &mut saving::free);
+            assert_eq!(saved.expect("saved").files, [file]);
+        }
+        let _ = fs::remove_dir_all(&directory);
+    }
 }

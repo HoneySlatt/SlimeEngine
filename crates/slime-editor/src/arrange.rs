@@ -116,6 +116,19 @@ pub(crate) fn moved(world: &World, moves: &[(Entity, Entity, Spot)]) -> Vec<Comm
                 .iter()
                 .position(|&each| each == sibling)
                 .map(|at| at + 1),
+            // Last of its own file in a level of several: past the others it would be there all the
+            // same, since the root's children stay in the order of the files.
+            Spot::Last if in_files(world, parent) => {
+                let of = |each: Entity| match files.get(&each) {
+                    Some(file) => Some(file.as_str()),
+                    None => world.file_of(each),
+                };
+                let own = of(entity);
+                let last = siblings.iter().rposition(|&each| of(each) == own);
+                // Alone of its file, it stays where it stands.
+                last.map(|at| at + 1)
+                    .or(stood.filter(|_| was == Some(parent)))
+            }
             Spot::Last => None,
         }
         .unwrap_or(siblings.len());
@@ -387,6 +400,28 @@ mod tests {
             assert_eq!(world.file_of(entity), Some("north"));
         }
         assert!(moved(&world, &[(b, yard, Spot::Before(a))]).is_empty());
+        // Last of the root is last of its own file, where the level's own come first.
+        let to_own = Command::Reparent {
+            entity: world.persistent_id(c).expect("an identity"),
+            parent: Some(PersistentId::new(["yard"])),
+            rank: None,
+            file: Some(".".to_owned()),
+        };
+        world.apply(&to_own).expect("moved");
+        assert_eq!(world.children(yard).collect::<Vec<_>>(), [c, b, a]);
+        assert!(moved(&world, &[(c, yard, Spot::Last)]).is_empty());
+        assert!(moved(&world, &[(a, yard, Spot::Last)]).is_empty());
+        for command in moved(&world, &[(b, yard, Spot::Last)]) {
+            world.apply(&command).expect("applied");
+        }
+        assert_eq!(world.children(yard).collect::<Vec<_>>(), [c, a, b]);
+        // Beside the last of another file, in the same place among the children: the file alone
+        // changes.
+        for command in moved(&world, &[(a, yard, Spot::After(c))]) {
+            world.apply(&command).expect("applied");
+        }
+        assert_eq!(world.children(yard).collect::<Vec<_>>(), [c, a, b]);
+        assert_eq!(world.file_of(a), Some("."));
     }
 
     #[test]

@@ -195,6 +195,29 @@ impl Session {
         error.into()
     }
 
+    /// Cooks the program's sources, if it names some and the cooked data is missing.
+    fn cook_if_missing(&self) -> Result<(), AppError> {
+        let Some(sources) = &self.program.sources else {
+            return Ok(());
+        };
+        if self.options.assets.exists() {
+            return Ok(());
+        }
+        tracing::info!(
+            sources = %sources.display(),
+            cooked = %self.options.assets.display(),
+            "the cooked data is missing: the editor cooks it first"
+        );
+        slime_cook::cook(sources, &self.options.assets).map_err(|error| {
+            format!(
+                "{} cannot be cooked into {}: {error}",
+                sources.display(),
+                self.options.assets.display()
+            )
+        })?;
+        Ok(())
+    }
+
     /// Opens the level `level` into `world`, which holds the program's types and nothing else, with
     /// the journal `journal`, or the level's own in the user's data directory, set aside first with
     /// `discard`: its editor, recovered from the journal when it holds steps that the level's file
@@ -208,20 +231,28 @@ impl Session {
     ) -> Result<(Editor, PathBuf), AppError> {
         let whole = level::whole(level);
         // A part alone would lose what it names of the other files.
-        let beside = level.parent().unwrap_or(Path::new("."));
-        let sources = self.program.sources.as_deref().into_iter();
-        if let Some(of) = sources
-            .chain([beside])
-            .find_map(|sources| Editor::level_of_part(sources, level))
-        {
+        if let Some(of) = Editor::level_of_part(self.program.sources.as_deref(), level) {
             return Err(EditError::PartAlone {
                 part: level.to_owned(),
                 level: of,
             }
             .into());
         }
-        // Ended before anything of the level is read.
-        Editor::finish_saving(level)?;
+        // A level never cooked has no metadata file yet, which its journal's name needs, nor a save
+        // that was cut.
+        if !slime_cook::scan::metadata_path(level).exists() {
+            self.cook_if_missing()?;
+        }
+        let journal = self.journal_file(world, level, &whole, journal)?;
+        let held = HeldFile::hold(journal.clone())?;
+        // Ended once no other editor has the level, whose save it may be, and before the cooker,
+        // which refuses a level whose save was cut, and anything else reads it.
+        if discard {
+            Editor::give_up_saving(level)?;
+        } else {
+            Editor::finish_saving(level)?;
+        }
+        self.cook_if_missing()?;
         let assets = CookedAssets::open(&self.options.assets).map_err(|error| {
             format!(
                 "the cooked data in {}: {error}",
@@ -231,8 +262,6 @@ impl Session {
         // The viewport loads the meshes that the level places from the same data.
         self.shared.borrow_mut().assets = Some(assets.clone());
         let scenes = SceneLibrary::of(assets);
-        let journal = self.journal_file(world, level, &whole, journal)?;
-        let held = HeldFile::hold(journal.clone())?;
         let shown = journal.display().to_string();
         let discard_it =
             || format!("start with --discard to open the level from its file, {shown} set aside");
@@ -1186,7 +1215,7 @@ impl Session {
     ///
     /// For a program that plays no game, a game that plays already, without a level open, while a
     /// gesture is under way, for a level that cannot be written as a scene file
-    /// ([`Editor::text`]), and when Play's directory cannot be made or written, which is removed
+    /// ([`Editor::texts`]), and when Play's directory cannot be made or written, which is removed
     /// then.
     fn play(&mut self, world: &mut World) -> Result<Reply, AppError> {
         // What the time to control counts from.
@@ -1843,24 +1872,6 @@ impl Simulation for Session {
     ) -> Result<(), AppError> {
         self.waker = Some(ctx.waker());
         (self.program.register)(world);
-        if let Some(sources) = &self.program.sources
-            && !self.options.assets.exists()
-        {
-            tracing::info!(
-                sources = %sources.display(),
-                cooked = %self.options.assets.display(),
-                "the cooked data is missing: the editor cooks it first"
-            );
-            // The cooker refuses a level whose save was stopped.
-            Editor::finish_saving(&self.options.level)?;
-            slime_cook::cook(sources, &self.options.assets).map_err(|error| {
-                format!(
-                    "{} cannot be cooked into {}: {error}",
-                    sources.display(),
-                    self.options.assets.display()
-                )
-            })?;
-        }
         let first_run = match &self.recent {
             Some(file) => {
                 let first = fs::symlink_metadata(file).is_err();
@@ -2055,7 +2066,8 @@ impl Editing for Session {
 
 /// Writes `texts`, the scene files of a level by their asset IDs, into Play's directory, where the
 /// game reads them in place of its cooked ones: every one beside its place first, so that a disk
-/// without room leaves those of before, and never some of each.
+/// without room leaves those of before. One that cannot be renamed then leaves some of each, and
+/// the game is not started, nor told.
 pub(crate) fn write_scenes(directory: &Path, texts: Vec<(AssetId, String)>) -> io::Result<()> {
     let mut beside = Vec::with_capacity(texts.len());
     for (id, text) in texts {
@@ -2399,6 +2411,85 @@ mod tests {
         );
     }
 
+    /// The record of a save of the yard's north, from `before` to `after`.
+    fn record(yard: &Yard, before: &str, after: &str) -> PathBuf {
+        let record = yard.directory.join("yard.scene.writing");
+        let text = format!(
+            "version = 1\nfiles = 1\n# file\npath = \"north.scene\"\n# before\ntext = {before:?}\n\
+             # after\ntext = {after:?}\n"
+        );
+        fs::write(&record, text).expect("the record");
+        record
+    }
+
+    /// The save that a first editor is in the middle of is its own: another, refused, leaves the
+    /// level's files as they are.
+    #[test]
+    fn a_second_editor_refused_does_not_end_the_save_of_the_first() {
+        let yard = Yard::new("second");
+        let north = cut(&yard);
+        let (_host, _session) = yard.start(&[]).expect("started");
+        let before = fs::read_to_string(&north).expect("read");
+        let record = record(&yard, &before, "layout = 2\n");
+        let why = yard.start(&[]).map(drop).expect_err("refused");
+        assert!(why.contains("another program"), "{why}");
+        assert_eq!(fs::read_to_string(&north).expect("read"), before);
+        assert!(record.exists());
+    }
+
+    /// A save cut whose file another program changed since stops the start, which says how to go
+    /// on: `--discard` gives the save up, with the journal.
+    #[test]
+    fn discard_gives_up_a_save_that_cannot_be_ended() {
+        let yard = Yard::new("given up");
+        let north = cut(&yard);
+        let theirs = fs::read_to_string(&north).expect("read");
+        let record = record(&yard, "layout = 2\n", "layout = 2\n\n[entities.post]\n");
+        let why = yard.start(&[]).map(drop).expect_err("refused");
+        assert!(
+            why.contains("north.scene") && why.contains("--discard"),
+            "{why}"
+        );
+        let (host, _session) = yard.start(&["--discard"]).expect("started");
+        assert_eq!(fs::read_to_string(&north).expect("read"), theirs);
+        assert!(!record.exists());
+        let gate = &"yard/gate".parse().expect("one");
+        assert!(host.world().find(gate).is_some());
+    }
+
+    /// The files of a save that wait, and those that another program changed, are told to the
+    /// person, in the log that they read, and to the agent that asked.
+    #[test]
+    fn a_save_tells_the_files_that_wait_and_those_changed_apart() {
+        let yard = Yard::new("told");
+        cut(&yard);
+        let (_host, session) = yard.start(&[]).expect("started");
+        let file = |name: &str| yard.directory.join(name);
+        let reply = session.written(Saved {
+            files: vec![file("yard.scene")],
+            waiting: vec![(file("north.scene"), "in use".to_owned())],
+            apart: vec![file("south.scene")],
+            ..Saved::default()
+        });
+        let Reply::Written {
+            files,
+            waiting,
+            apart,
+            ..
+        } = reply
+        else {
+            panic!("{reply:?}");
+        };
+        assert_eq!((files.len(), waiting.len(), apart.len()), (1, 1, 1));
+        let shared = session.shared.borrow();
+        let said = |failure: bool, words: &str| {
+            let mut notices = shared.notices.iter();
+            notices.any(|notice| notice.failure == failure && notice.text == words)
+        };
+        assert!(waiting[0].contains("in use") && said(true, &waiting[0]));
+        assert!(apart[0].contains("south.scene") && said(false, &apart[0]));
+    }
+
     /// A save cut by a crash, and no cooked data: the cooker, which refuses such a level, finds it
     /// whole.
     #[test]
@@ -2418,7 +2509,8 @@ mod tests {
         fs::write(
             &record,
             format!(
-                "version = 1\nfiles = [{{ path = \"north.scene\", before = {}, after = {post:?} }}]\n",
+                "version = 1\nfiles = 1\n# file\npath = \"north.scene\"\n# before\ntext = {}\n\
+                 # after\ntext = {post:?}\n",
                 quoted("north.scene", gate)
             ),
         )

@@ -598,7 +598,7 @@ fn a_proposal_across_files_says_them_and_follows_them() {
     assert!(
         texts
             .iter()
-            .any(|text| text.contains("changes 1 entity") && text.contains("1 file")),
+            .any(|text| text.contains("changes 1 entity, adds 1 file")),
         "{texts:?}"
     );
     yard.look(proposal, Side::Proposed);

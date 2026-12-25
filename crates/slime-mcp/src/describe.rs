@@ -134,22 +134,7 @@ pub(crate) async fn describe(reply: Reply, payload: Vec<u8>) -> CallToolResult {
             files,
             waiting,
             apart,
-        } => {
-            let mut said = match files.len() {
-                0 => "the level is written, whole".to_owned(),
-                _ => format!("the level is written, whole: {}", files.join(", ")),
-            };
-            for (what, those) in [
-                ("its files could not hold:", left_out),
-                ("files that wait to be written:", waiting),
-                ("files left as they are:", apart),
-            ] {
-                if !those.is_empty() {
-                    said.push_str(&format!("\n{what}\n{}", those.join("\n")));
-                }
-            }
-            text(said)
-        }
+        } => text(written(&left_out, &files, &waiting, &apart)),
         Reply::Proposed { proposal } => text(format!(
             "proposal {proposal} waits for the person, who sees it at the foot of the editor's \
              viewports; nothing of the level changed. `read_proposal`, with `wait` in seconds, \
@@ -181,6 +166,27 @@ pub(crate) async fn describe(reply: Reply, payload: Vec<u8>) -> CallToolResult {
             "the program answered {reply:?}, which this tool does not read"
         )),
     }
+}
+
+/// A level written: `files`, what they could not hold, those that wait and those left as they are.
+fn written(left_out: &[String], files: &[String], waiting: &[String], apart: &[String]) -> String {
+    let mut said = "the level is written".to_owned();
+    if left_out.is_empty() && waiting.is_empty() && apart.is_empty() {
+        said.push_str(", whole");
+    }
+    if !files.is_empty() {
+        said.push_str(&format!(": {}", files.join(", ")));
+    }
+    for (what, those) in [
+        ("its files could not hold:", left_out),
+        ("files that wait to be written:", waiting),
+        ("files left as they are:", apart),
+    ] {
+        if !those.is_empty() {
+            said.push_str(&format!("\n{what}\n{}", those.join("\n")));
+        }
+    }
+    said
 }
 
 /// The steps named `labels` of `history`, each with who made it and when, and who last `moved` it,
@@ -275,6 +281,24 @@ fn files(files: &[EditorFile]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_level_is_told_whole_when_nothing_waits_nor_is_left() {
+        let (none, yard) = ([], ["yard.scene".to_owned()]);
+        assert_eq!(
+            written(&none, &yard, &none, &none),
+            "the level is written, whole: yard.scene"
+        );
+        assert_eq!(
+            written(&none, &none, &none, &none),
+            "the level is written, whole"
+        );
+        let waits = ["north.scene waits: in use".to_owned()];
+        assert_eq!(
+            written(&none, &yard, &waits, &none),
+            "the level is written: yard.scene\nfiles that wait to be written:\nnorth.scene waits: in use"
+        );
+    }
 
     #[test]
     fn a_step_is_told_with_its_author_and_its_age() {

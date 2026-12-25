@@ -303,6 +303,24 @@ fn start_with(
     Ok(start)
 }
 
+/// The bytes of `journal`, of this version, before its last entry, when that is a mark `# written`
+/// that a crash of the system cut, which [`entries`] reads as a level written: what follows it would
+/// be read as part of it, or refuse the journal.
+pub(crate) fn without_a_mark_cut(world: &World, journal: &str) -> Result<Option<usize>, EditError> {
+    let Some((at, _)) = journal.match_indices("\n# ").last() else {
+        return Ok(None);
+    };
+    if !journal[at + 1..].starts_with("# written") {
+        return Ok(None);
+    }
+    // This version writes the files of each mark: one that names none is a cut one, or came from a
+    // journal of an earlier version, and is written again as this one does.
+    let mark = format!("{}{}", version_line(), &journal[at + 1..]);
+    let read = entries(world, &mark)?.pop();
+    let cut = matches!(read, Some((_, Entry::Written(files))) if files.is_empty());
+    Ok(cut.then_some(at + 1))
+}
+
 /// The entry of the level written back to its files, as they are now: the path of each and the
 /// fingerprint of its text, by which the level played again takes the files' own texts.
 pub(crate) fn written(world: &World, level: &Level) -> Result<String, EditError> {

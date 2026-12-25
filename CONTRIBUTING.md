@@ -336,7 +336,10 @@ moved to another part keeps its saves and its links. One that is renamed says wh
 `former = ["old name"]`. The editor
 opens the level's own file, with all its parts; *File > Make a file of the level…* adds one, and
 *Move to a file of the level…* moves what is selected there. A file `zone.scene.writing` beside a
-level is a save that was cut: open the level in the editor, which ends it, and do not commit it.
+level is a save that was cut: open the level in the editor, which ends it, and do not remove it by
+hand. If a merge changed one of its files meanwhile, the editor says so, and `--discard` gives up that
+save. A file `north.scene.withdrawn` is one that an undo took out of a level: delete it once you are
+sure. Git ignores both.
 
 ### Changing assets while a game runs
 

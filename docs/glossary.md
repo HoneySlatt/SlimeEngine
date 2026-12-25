@@ -1634,7 +1634,7 @@ uncapped ([ADR-0227](adr/0227-the-time-that-motion-reads.md)).
 
 **Record (save of a level).** The file that the editor writes beside a level of several files before it
 writes them, `zone.scene.writing`: what each held and what it is to hold. It is there only while a
-save is under way; one that a crash cut is ended from it as the level opens
+save is under way; one that a crash cut is ended from it as the level opens, or given up
 ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
 
 **Recording (inputs).** A run of a game kept as what it started from and what came at each step, its

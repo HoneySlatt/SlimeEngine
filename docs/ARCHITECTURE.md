@@ -1603,6 +1603,7 @@ editor.write(world)
 ├── world.write_scene(root)                          the level as its scene files
 ├── slime_serialize::keep_comments_among(…)          the comments put back, an entity's in the
 │                                                    file that holds it now
+├── the journal forced to the disk
 └── for the files whose text changed
     ├── one: slime_files::write(file, text)          whole or not at all
     └── several: <file>.writing written, then each   the record of the save, removed at its end
@@ -1621,8 +1622,8 @@ version 3, as one of version 2 is
 ([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)).
 The editor writes a file of its level only while it is the text that it read or last wrote, and never
 over another program's changes. A save of several files is made once its record is written beside the
-level: what cuts it is ended by the next save or the next opening, and the cooker refuses the level
-until then ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
+level: what cuts it is ended by the next save or the next opening, or given up with `--discard` where
+another program changed a file since, and the cooker refuses the level until then ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
 A tool reads the journal by pages of whole lines, each read from the file by seek on the editor's
 thread, within the entries that the journal wrote whole; each journal made or resumed draws a number
 of the process that binds its cursors, so that a level opened makes them stale
@@ -1825,7 +1826,7 @@ driving it, so that a game that builds or hangs never holds the window
 ```text
 play.start (F5, the toolbar)
 ├── Play's directory, new, in the system's temporary files: <the level's asset ID>.scene, the
-│   level's text as writing it would give (Editor::text); save.toml
+│   level's texts as writing them would give (Editor::texts), a file each; save.toml
 └── Play's threads (play.rs)
     ├── with Program::build: cargo build --message-format=json-render-diagnostics, in the
     │   editor's profile → the program built (serde_json), its sources listed beside it (.d);
