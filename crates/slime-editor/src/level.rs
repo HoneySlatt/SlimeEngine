@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use slime_assets::AssetId;
 use slime_serialize::keep_comments;
-use slime_world::{PersistentId, SceneLibrary, SetAside, World};
+use slime_world::{PersistentId, SceneLibrary, SetAside, World, upgrade_scene};
 
 use crate::editor::EditError;
 
@@ -32,12 +32,13 @@ impl Level {
         key: &str,
     ) -> Result<Self, EditError> {
         let text = read(file)?;
+        of_this_layout(file, &text)?;
         Self::open_as(world, scenes, file, key, text)
     }
 
-    /// Opens the scene file `file` into `world` as if it held `text`, spawned under `key`, its
-    /// asset ID read from its metadata file, and the prefabs that it places resolved through
-    /// `scenes`.
+    /// Opens the scene file `file` into `world` as if it held `text`, of the layout now, spawned
+    /// under `key`, its asset ID read from its metadata file, and the prefabs that it places
+    /// resolved through `scenes`. A level of several files is refused: the editor writes one file.
     pub(crate) fn open_as(
         world: &mut World,
         scenes: &mut SceneLibrary,
@@ -59,6 +60,9 @@ impl Level {
         let scene = scenes
             .resolve(world.registry(), id)
             .map_err(EditError::Scene)?;
+        if scene.parts().len() > 0 {
+            return Err(EditError::SeveralFiles(file.to_owned()));
+        }
         world
             .spawn_scene(key, &scene)
             .map_err(|error| EditError::Spawn(Box::new(error)))?;
@@ -93,6 +97,16 @@ impl Level {
         })?;
         self.text = text;
         Ok(left_out)
+    }
+}
+
+/// Refuses `text`, which the level's file `file` holds, if it is of an earlier layout: writing the
+/// level would convert it, which the user did not ask for.
+pub(crate) fn of_this_layout(file: &Path, text: &str) -> Result<(), EditError> {
+    match upgrade_scene(&file.display().to_string(), text) {
+        Ok(None) => Ok(()),
+        Ok(Some(_)) => Err(EditError::EarlierLayout(file.to_owned())),
+        Err(error) => Err(EditError::Scene(error)),
     }
 }
 

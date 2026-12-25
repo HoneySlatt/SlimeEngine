@@ -326,7 +326,7 @@ fn main() {
             && written.contains("lamp-k3f9")
             && !written.contains("\"lamp 4\"")
             && written
-                .contains("[changed.\"lamp 1\".Transform]\ntranslation = { x = 5.0, z = 3.5 }"),
+                .contains("[entities.\"lamp 1\".changed.\".\".Transform]\ntranslation = { x = 5.0, z = 3.5 }"),
         "{written}"
     );
     // The value changed, undone before the writing, done again after it; nothing more to redo.

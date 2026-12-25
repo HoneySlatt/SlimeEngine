@@ -3086,7 +3086,7 @@ mod tests {
             for level in ["yard", "garden"] {
                 fs::write(
                     directory.join(format!("{level}.scene")),
-                    "[entities]\nwell = { components = { Name = \"well\", Transform = {} } }\n",
+                    "layout = 2\n\n[entities]\nwell = { components = { Name = \"well\", Transform = {} } }\n",
                 )
                 .expect("the level");
                 fs::write(

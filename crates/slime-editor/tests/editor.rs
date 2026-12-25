@@ -23,7 +23,8 @@ impl Component for Aim {}
 const LAMP: AssetId = AssetId::from_u128(2);
 
 /// A lamp on a post.
-const LAMP_FILE: &str = r#"
+const LAMP_FILE: &str = r#"layout = 2
+
 [entities.post.components]
 Name = "post"
 
@@ -37,19 +38,28 @@ Name = "light"
 /// The yard, as people wrote it.
 const YARD_FILE: &str = r#"# The yard: two lamps, a well, and a sign that points at it.
 
+layout = 2
+
 [assets]
 lamp = { id = "00000000-0000-0000-0000-000000000002", path = "lamp.scene" }
 
-[entities]
 # By the gate.
-gate = { prefab = "lamp" }
-porch = { prefab = "lamp" } # to light the door
-well = { components = { Name = "well" } }
-sign = { components = { Name = "sign", "test::Aim" = { at = "well" } } }
+[entities.gate]
+prefab = "lamp"
 
 # The gate's lamp, a step east.
-[changed.gate.Transform]
+[entities.gate.changed.".".Transform]
 translation = { x = 4.0 }
+
+[entities.porch] # to light the door
+prefab = "lamp"
+
+[entities.well]
+components = { Name = "well" }
+
+[entities.sign.components]
+Name = "sign"
+"test::Aim" = { at = "well" }
 "#;
 
 /// A directory of the test's own, which holds the yard and its metadata file.
@@ -204,7 +214,7 @@ fn a_level_changed_written_and_opened_again_holds_the_changes_and_its_comments()
         "{written}"
     );
     assert!(
-        !written.contains("porch") && !written.contains("[removed"),
+        !written.contains("porch") && !written.contains("removed"),
         "{written}"
     );
     for comment in [
@@ -1130,6 +1140,57 @@ fn a_level_written_whose_journal_lost_its_mark_is_recovered_as_written() {
 /// A level whose directory cannot be synced is written, and written again: the file holds what
 /// the editor wrote, which it does not take for another program's change.
 #[cfg(unix)]
+/// The yard of layout 1, which the reference journals start from.
+const YARD_BEFORE: &str = r#"# The yard: two lamps, a well, and a sign that points at it.
+
+[assets]
+lamp = { id = "00000000-0000-0000-0000-000000000002", path = "lamp.scene" }
+
+[entities]
+# By the gate.
+gate = { prefab = "lamp" }
+porch = { prefab = "lamp" } # to light the door
+well = { components = { Name = "well" } }
+sign = { components = { Name = "sign", "test::Aim" = { at = "well" } } }
+
+# The gate's lamp, a step east.
+[changed.gate.Transform]
+translation = { x = 4.0 }
+"#;
+
+#[test]
+fn a_level_of_an_earlier_layout_is_left_as_it_is_then_recovered_once_converted() {
+    let yard = Yard::new("earlier");
+    let journal = of_yard(VERSION_1, &yard);
+    fs::write(yard.file(), YARD_BEFORE).expect("written");
+    let opened = Editor::open(&mut Yard::world(), Yard::scenes(), &yard.file(), "yard");
+    let recovered = yard.recover(&journal);
+    for error in [opened.err(), recovered.err()] {
+        let error = error.expect("refused");
+        assert!(matches!(error, EditError::EarlierLayout(_)), "{error}");
+        assert!(error.to_string().contains("slime-cook upgrade"), "{error}");
+    }
+    assert_eq!(read(&yard.file()), YARD_BEFORE);
+    slime_cook::upgrade(&yard.directory).expect("converted");
+    assert_eq!(read(&yard.file()), YARD_FILE);
+    let (mut world, mut editor) = yard.recover(&journal).expect("recovered");
+    assert!(editor.unwritten() > 0);
+    editor.write(&mut world).expect("written");
+}
+
+#[test]
+fn a_level_of_several_files_is_refused_and_left_as_it_is() {
+    let yard = Yard::new("several");
+    let text = format!(
+        "layout = 2\n\n[assets]\nnorth = {{ id = \"{LAMP}\" }}\n\n[parts.north]\nscene = \"north\"\n"
+    );
+    fs::write(yard.file(), &text).expect("written");
+    let opened = Editor::open(&mut Yard::world(), Yard::scenes(), &yard.file(), "yard");
+    let error = opened.err().expect("of several files");
+    assert!(matches!(error, EditError::SeveralFiles(_)), "{error}");
+    assert_eq!(read(&yard.file()), text);
+}
+
 #[test]
 fn a_level_whose_directory_cannot_be_synced_is_written_twice() {
     use std::os::unix::fs::PermissionsExt;
