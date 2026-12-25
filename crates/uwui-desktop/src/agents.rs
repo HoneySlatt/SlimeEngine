@@ -42,8 +42,8 @@ const ASKS_PERSON: &str = "the program asks the person whether an agent may driv
                            act is taken until the person answered";
 
 /// What an agent's act is refused with while no window shows the mark of the agents attached.
-const NO_WINDOW: &str = "the program has no window: no agent's act is taken until one shows that an \
-                         agent is attached";
+const NO_WINDOW: &str = "no window of the program shows now that an agent is attached: no agent's \
+                         act is taken until one does";
 
 /// What a capture is refused with.
 const NO_CAPTURE: &str = "a program on uwui's desktop host gives no capture of its windows yet";

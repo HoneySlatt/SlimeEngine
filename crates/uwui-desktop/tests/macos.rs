@@ -1230,7 +1230,7 @@ fn each_window_opens_below_and_right_of_the_one_in_use_and_goes_alone() {
     let one = example.frames_in_a_second();
     println!("frames in a second: {two} in two windows, {one} in one");
     assert!(
-        2 * two > 3 * one,
+        one > 0 && 2 * two > 3 * one,
         "{two} frames in a second in two windows, {one} in one"
     );
     example.shows_its_interface("the others closed");

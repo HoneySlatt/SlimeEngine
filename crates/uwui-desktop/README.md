@@ -314,7 +314,8 @@ pointers; on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,
 moves the mouse, sends keys, injects touch and the pen and sends the session's notices, and the `application`
 example cloaks its own window; and on macOS, `libc` and bindings to Apple's frameworks, `objc2`'s,
-through which its macOS test does the like: the threads, the window's place, the mouse, the quit.
+through which its macOS test does the like: the threads, the window's place, the
+mouse, the keys and the trackpad posted, the cursor and the display read, the quit.
 
 ## Must not
 
