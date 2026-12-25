@@ -2,7 +2,8 @@
 
 - Status: Accepted; amends [0153](0153-tab-and-f6-in-a-games-interface.md) (F6 moves between the
   panes of a root too) and [0155](0155-the-editors-design.md) (docking a model of `slime-ui` that
-  builds its elements, not a kind of element)
+  builds its elements, not a kind of element); superseded in part by
+  [0374](0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md) (a split's lengths, all shares)
 - Date: 2026-11-04
 
 ## Context

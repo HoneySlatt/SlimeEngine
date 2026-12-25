@@ -8,7 +8,8 @@
   [0120](0120-a-frame-that-owns-what-it-draws.md) (no `AssetCache::clear`: a cache is made again
   with the renderer that replaces a lost one), [0126](0126-views-apart-from-the-renderer.md) (a
   frame's scene given a point rather than a camera) and [0128](0128-asset-requests.md) (the bridge
-  holds a handle of each mesh that the world names)
+  holds a handle of each mesh that the world names); superseded in part by
+  [0367](0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md) (what is drawn between two steps)
 - Date: 2026-10-16
 
 ## Context

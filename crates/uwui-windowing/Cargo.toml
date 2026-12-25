@@ -84,6 +84,8 @@ objc2-foundation = { workspace = true, features = [
     "NSObjCRuntime",
     "NSRunLoop",
     "NSString",
+    "NSUserDefaults",
+    "NSValue",
     "objc2-core-foundation",
 ] }
 objc2-quartz-core = { workspace = true, features = [

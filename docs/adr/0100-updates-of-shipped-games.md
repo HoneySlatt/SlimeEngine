@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0097](0097-an-audit-pass-and-a-foundations-pass-before-stage-6.md)
   (what it leaves for Stage 9b to weigh); amended by
   [0173](0173-the-platforms-of-applications.md) (Stage 9b's packages and updates serve
-  applications too)
+  applications too); superseded in part by
+  [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (what a shipped game's update keeps)
 - Date: 2026-10-19
 
 ## Context

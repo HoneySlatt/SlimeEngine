@@ -9,7 +9,8 @@
   base is made and what resets), [0122](0122-the-development-channel.md) (version 2 of the
   protocol: saving and loading a running game) and
   [0124](0124-driven-components-keys-and-created-entities-in-levels.md) (the driven mark read at
-  the base)
+  the base); superseded in part by
+  [0364](0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md) (when a tool's requests are answered)
 - Date: 2026-10-21
 
 ## Context

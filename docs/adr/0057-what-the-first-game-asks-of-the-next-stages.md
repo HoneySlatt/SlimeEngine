@@ -1,7 +1,8 @@
 # 0057. What the first game asks of the next stages
 
 - Status: Accepted; amended by [0121](0121-a-game-as-a-simulation-and-a-presentation.md) (the keys
-  and buttons held, kept by the engine at Stage 6)
+  and buttons held, kept by the engine at Stage 6); superseded in part by
+  [0367](0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md) (what is drawn between two steps)
 - Date: 2026-10-15
 
 ## Context

@@ -2,7 +2,8 @@
 
 - Status: Accepted; amended by [0119](0119-the-worlds-ticks-blocks-and-log.md) (the ticks of each
   value, a summary per block of values and a log of removals in each storage; `query_mut` gives
-  guards)
+  guards); superseded in part by
+  [0365](0365-systems-in-the-order-written-each-loop-on-every-core.md) (the order in which a query walks)
 - Date: 2026-10-16
 
 ## Context

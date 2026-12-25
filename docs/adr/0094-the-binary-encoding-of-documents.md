@@ -1,6 +1,7 @@
 # 0094. The binary encoding of documents
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (saves stay text)
 - Date: 2026-10-18
 
 ## Context
