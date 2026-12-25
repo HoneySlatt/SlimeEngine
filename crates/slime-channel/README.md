@@ -109,7 +109,7 @@ let token = Token::generate().expect("random bits");
 let listener = Listener::open(Some(token.clone()), Door::closed(), Grants::for_the_run(), "my game", || {})
     .expect("a socket");
 let address = listener.address().clone();
-// A game answers at the start of its frames; here, a thread answers one request.
+// A game answers in its frames, after their steps and commands; here, a thread answers one request.
 let game = thread::spawn(move || loop {
     if let Some(incoming) = listener.next() {
         assert_eq!(incoming.request(), &Request::Pause);

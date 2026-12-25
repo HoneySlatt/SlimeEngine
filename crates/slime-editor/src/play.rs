@@ -45,7 +45,7 @@ pub(crate) enum Control {
     Pause(bool),
     /// Game time paused, then one fixed step run.
     Step,
-    /// Game time runs at this speed, a finite number above zero.
+    /// Game time runs at this speed, a number from 0.01 to 100.
     Speed(f64),
     /// What the person took away in the editor from an agent, carried by a client, taken away in
     /// the game too.

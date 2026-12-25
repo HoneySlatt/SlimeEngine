@@ -9,9 +9,10 @@ use slime_world::Component;
 pub const TURN_SPEED: f32 = 1.8;
 
 /// Where the player looks, a component of the game's on the hero's entity: the rules move the hero
-/// relative to it, and the camera looks along it. The rules turn it at real time, whatever the
-/// speed of game time, so that the player looks around a game that is paused or slowed down, as
-/// the camera of `docs/adr/0107-the-execution-model.md` does.
+/// relative to it. The player turns it at real time, whatever the speed of game time: it is an
+/// input ([`controls::LOOK`](crate::controls::LOOK)), which each step writes here as it was then,
+/// and which the camera follows at each image without waiting for a step, so that the player looks
+/// around a game that is paused or slowed down.
 #[derive(Clone, Copy, Debug, PartialEq, Reflect)]
 #[reflect(name = "hunnawood::Look")]
 pub struct Look {
@@ -28,11 +29,6 @@ impl Look {
         Self {
             yaw: (-direction.x).atan2(-direction.y),
         }
-    }
-
-    /// Turns for `seconds` at [`TURN_SPEED`]: `turn` 1 to the left, −1 to the right.
-    pub fn turn(&mut self, turn: f32, seconds: f32) {
-        self.yaw += turn * TURN_SPEED * seconds;
     }
 
     /// The directions on the ground, x and z, of where the player looks and of its right.
@@ -72,9 +68,9 @@ mod tests {
     }
 
     #[test]
-    fn turning_left_turns_the_look_to_the_left() {
+    fn a_look_that_grows_turns_to_the_left() {
         let mut look = Look::along(-Vec2::Y);
-        look.turn(1.0, std::f32::consts::FRAC_PI_2 / TURN_SPEED);
+        look.yaw += std::f32::consts::FRAC_PI_2;
         let (forward, _) = look.ground_axes();
         // Looking along −z, the left is −x.
         assert!(forward.abs_diff_eq(-Vec2::X, 1e-5), "{forward}");

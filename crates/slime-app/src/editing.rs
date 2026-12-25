@@ -23,8 +23,8 @@ const NOT_AN_EDITOR: &str = "the program is not an editor: it plays its level, a
 #[cfg(feature = "development")]
 pub trait Editing: Simulation {
     /// Applies `command`, which a tool sent through the development channel, made by `author`: an
-    /// editor keeps the author with the step. By default, as [`Simulation::apply`], whose rules
-    /// hold for all.
+    /// editor keeps the author with the step. By default, to the world, for good
+    /// ([`World::carry_out`]).
     ///
     /// # Errors
     ///
@@ -36,15 +36,15 @@ pub trait Editing: Simulation {
         author: &slime_channel::Author,
     ) -> Result<(), AppError> {
         let _ = author;
-        self.apply(world, command)
+        world.carry_out(command).map_err(Into::into)
     }
 
     /// Answers what a tool asks of an editor through the development channel, `author` the agent
-    /// that asks, at the start of a frame (`docs/adr/0135-the-editors-program.md`). A page of a
-    /// list that it gives, the journal's, is bounded by `page`, the request's, and by `time_up`,
-    /// which says whether the page's share of the frame's start has passed
-    /// (`slime_channel::page::Pager`). A fault that keeps its code, as a stale cursor, is answered
-    /// as [`Reply::Failed`](slime_channel::Reply).
+    /// that asks, between two steps, once the frame's commands are applied
+    /// (`docs/adr/0135-the-editors-program.md`). A page of a list that it gives, the journal's, is
+    /// bounded by `page`, the request's, and by `time_up`, which says whether the page's share of
+    /// the frame has passed (`slime_channel::page::Pager`). A fault that keeps its code, as a stale
+    /// cursor, is answered as [`Reply::Failed`](slime_channel::Reply).
     ///
     /// # Errors
     ///
@@ -79,7 +79,7 @@ pub trait Editing: Simulation {
     ) -> Result<Option<slime_channel::Reply>, AppError>;
 
     /// The person took away, at the prompt or the mark, what `agent`, carried by `client`, may do
-    /// here, down to `limit`, at the start of a frame: an editor takes it away in the game that it
+    /// here, down to `limit`: an editor takes it away in the game that it
     /// plays too
     /// (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
     /// By default, nothing.
@@ -102,9 +102,9 @@ pub trait Editing: Simulation {
         None
     }
 
-    /// Which agents' sessions are still there, `here` saying so of each by its number, at the start
-    /// of each frame of a run that has a development channel: what an editor holds for a session,
-    /// a step that it proposed, goes with it
+    /// Which agents' sessions are still there, `here` saying so of each by its number, in each
+    /// frame of a run that has a development channel: what an editor holds for a session, a step
+    /// that it proposed, goes with it
     /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
     /// By default, nothing.
     fn sessions(&mut self, here: &dyn Fn(u64) -> bool) {
@@ -152,26 +152,21 @@ impl Rules<'_> {
         self.simulation().save(world, file)
     }
 
-    /// [`Simulation::load`].
-    pub(crate) fn load(&mut self, world: &mut World, file: &Path) -> Result<(), AppError> {
-        self.simulation().load(world, file)
-    }
-
     /// [`Simulation::scenes`].
     pub(crate) fn scenes(&mut self) -> Option<&mut SceneLibrary> {
         self.simulation().scenes()
     }
 
-    /// [`Editing::apply_for`]; a game applies the command as any other.
+    /// [`Editing::apply_for`]; a game carries the command out as any other.
     pub(crate) fn apply_for(
         &mut self,
-        world: &mut World,
-        command: &Command,
+        host: &mut slime_sim::Host,
+        command: Command,
         author: &slime_channel::Author,
     ) -> Result<(), AppError> {
         match self {
-            Self::Game(game) => game.apply(world, command),
-            Self::Editor(editor) => editor.apply_for(world, command, author),
+            Self::Game(game) => host.carry_out(*game, &command.into()),
+            Self::Editor(editor) => editor.apply_for(host.world_mut(), &command, author),
         }
     }
 

@@ -3,6 +3,10 @@
 Terms that this project defines, or uses with a narrower meaning than usual. Standard Rust and
 game-development vocabulary is not repeated here. Entries are in alphabetical order.
 
+**Action (game).** Something that the player can do, named by the game, such as `forward` or `look`
+(`slime_sim::Action`): an *input* is its value. The game's table says which keys and mouse buttons
+give it (`slime_app::Controls`, [ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
+
 **Action (interface).** What a person or an agent does to an interface: a button pressed, an
 *intent* of navigation, or a *declared action* to run (`uwui::action::Action`). A person's
 input becomes actions; an agent sends them; the program reads them from a queue and does what they
@@ -249,18 +253,17 @@ a *picker* below it: a square of saturation and value, strips of hue and alpha, 
 and its hexadecimal code (`uwui::tree::Kind::ColorWell`,
 [ADR-0152](adr/0152-the-dev-overlay-on-the-engines-interface.md)).
 
-**Command.** A change of the world asked for outside the *phases* of a frame that may make it, by
-the editor, the dev *overlay*, a tool, a load or a *presentation*: a value that names its entities
-by their *persistent identities* (`slime_world::Command`), queued by the *host*, up to a bound, and
-applied at the start of the next frame ([ADR-0107](adr/0107-the-execution-model.md),
+**Command.** A change of the world asked for outside a *fixed step*, by the editor, the dev
+*overlay*, a tool, a load, a *presentation* or the *simulation*'s own update, queued by the *host*,
+up to a bound, and applied between two steps, before the image of its frame, *game time* paused or
+not ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)). A
+game's own is a variant of its enum of commands (`slime_sim::GameCommand`), as a restart; the engine's is a
+value that names its entities by their *persistent identities* (`slime_world::Command`,
 [ADR-0109](adr/0109-stable-references-and-undo.md),
-[ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md),
 [ADR-0134](adr/0134-the-editors-core.md)): a property set, an entity created, a prefab placed, an
 entity deleted, a parent and a *rank* given, a component attached or detached, and what a deletion
 took out restored. Applying one gives back the command that undoes it, which the editor's history
-keeps; it is written as text, which the editor's *journal* holds. Decided, not built yet: applied
-before the image of its frame, and a game registers its own
-([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
+keeps; it is written as text, which the editor's *journal* holds.
 
 **Command (interface).** A name, such as `page.close`, that a *shortcut* or an element of a
 *layout (screen)* gives: that of a *declared action*, or, for a button of the mouse, of a *gesture
@@ -869,9 +872,10 @@ engine's, and those that a game or another crate adds (`slime_cook::Cooker`,
 **Index buffer.** A buffer of indices into a vertex buffer, so that the triangles of a mesh share
 vertices (`slime_gfx::IndexBuffer`).
 
-**Input (as data).** The keys and mouse buttons held, and those pressed and released since the last
-frame (`slime_sim::Input`), which the *host* keeps, from the window's events or a test's script, and
-the *simulation* reads ([ADR-0107](adr/0107-the-execution-model.md)).
+**Input (as data).** The values of a game's *actions* (`slime_sim::Input`), never keys, which the
+*host* keeps, from the window's events, a server's or a test's script. Each *fixed step* reads those
+of its own span of time, each change with its place in the step, and is told when none came
+([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
 
 **Input method (IME).** The system's means of typing what a keyboard has no keys for, Chinese,
 Japanese or Korean: the keys compose a text, shown in a field under a line, which the user then
@@ -1461,12 +1465,11 @@ characters alike ([ADR-0347](adr/0347-one-performance-system-for-every-style-cha
 *depth bias* pushes the stored depths back, or the *normal offset* moves the point looked up: in
 the renderer, by up to 4.5 of the shadow map's texels.
 
-**Phase (frame).** One of the steps of a frame, in their order: start, where the *host* applies the
-*commands*, fixed steps and update, where the *simulation* changes the world, transforms,
-extraction, where the *presentation* reads it, render and present, where it draws without it
-([ADR-0107](adr/0107-the-execution-model.md),
-[ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md)). Decided, not built yet: update only
-reads the world, and the commands are applied after it ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
+**Phase (frame).** One of the parts of a frame, in their order: input; *fixed steps*, where the
+*simulation* changes the world; update, where the *presentation*'s menus and the simulation read it
+and send *commands*; the commands, then tools' requests; transforms; extraction, where the
+presentation reads the world; render and present, where it draws without it
+([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
 
 **Physical key.** The position of a key on the keyboard, whatever the layout
 (`slime_platform::KeyCode`), named after the character it produces on a US keyboard: the first

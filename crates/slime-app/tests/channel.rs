@@ -16,7 +16,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use slime_app::{AppConfig, AppError, Editing, Simulation, SimulationContext, run, run_editor};
+use slime_app::{
+    Action, AppConfig, AppError, Controls, Editing, Simulation, SimulationContext, StepContext,
+    run, run_editor,
+};
 use slime_channel::{
     ANNOUNCEMENT, ChannelError, Client, Event, GameTime, MAX_WAITS, Named, Notice, Pending, Reply,
     Request, TOKEN_ENV_VAR, Token, launch,
@@ -31,6 +34,9 @@ fn tester() -> Named {
 }
 
 const CHILD_ENV: &str = "SLIME_APP_TEST_CHILD";
+
+/// What W does.
+const WALK: Action = Action::new("walk");
 
 /// A lantern, which moves 1 m along x at each fixed step while W is held, logs each key put down,
 /// and saves where it stands, its x as text.
@@ -62,8 +68,8 @@ impl Simulation for Lantern {
         Ok(())
     }
 
-    fn fixed_step(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        if ctx.input().keys().held(KeyCode::KeyW) {
+    fn fixed_step(&mut self, ctx: &mut StepContext<'_>, world: &mut World) {
+        if ctx.input().held(WALK) {
             let lantern = lantern(world);
             world
                 .get_mut::<Transform>(lantern)
@@ -73,8 +79,8 @@ impl Simulation for Lantern {
         }
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
-        if ctx.input().keys().pressed(KeyCode::KeyW) {
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
+        if ctx.input().pressed(WALK) {
             tracing::info!("W goes down");
         }
         // Headless frames run back to back: a little rest each keeps the test light.
@@ -91,7 +97,12 @@ impl Simulation for Lantern {
         Ok(())
     }
 
-    fn load(&mut self, world: &mut World, file: &Path) -> Result<(), AppError> {
+    fn load(
+        &mut self,
+        _ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        file: &Path,
+    ) -> Result<(), AppError> {
         let x = std::fs::read_to_string(file)?.parse()?;
         let lantern = lantern(world);
         world
@@ -103,9 +114,17 @@ impl Simulation for Lantern {
     }
 }
 
+/// How the children run: W walks.
+fn config() -> AppConfig {
+    AppConfig {
+        controls: Controls::new().button(WALK, KeyCode::KeyW),
+        ..AppConfig::default()
+    }
+}
+
 /// The child's run: until a tool stops it.
 fn child() {
-    run(&mut Lantern, &mut (), &AppConfig::default()).expect("the run starts");
+    run(&mut Lantern, &mut (), &config()).expect("the run starts");
 }
 
 /// This test program, restricted to `test`, as a child that runs a game.
@@ -518,8 +537,8 @@ impl Simulation for Holder {
         Lantern.start(ctx, world)
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
-        self.gesture = ctx.input().keys().held(KeyCode::KeyW);
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
+        self.gesture = ctx.input().held(WALK);
         thread::sleep(Duration::from_millis(1));
     }
 }
@@ -534,7 +553,7 @@ impl Editing for Holder {
         time_up: &mut dyn FnMut() -> bool,
     ) -> Result<Reply, AppError> {
         if let slime_channel::Edit::Journal { .. } = edit {
-            // A page of 2 ms is past its share of the frame's start, a part of 0.5 ms.
+            // A page of 2 ms is past its share of the frame, a part of 0.5 ms.
             thread::sleep(Duration::from_millis(2));
             if !time_up() {
                 return Err("the page's clock never says that its share passed".into());
@@ -577,7 +596,7 @@ impl Editing for Holder {
 #[test]
 fn a_tool_s_edits_wait_while_the_simulation_says_so() {
     if std::env::var_os(CHILD_ENV).is_some() {
-        run_editor(&mut Holder::default(), &mut (), &AppConfig::default()).expect("the run starts");
+        run_editor(&mut Holder::default(), &mut (), &config()).expect("the run starts");
         return;
     }
     let mut launched = launch(
@@ -682,7 +701,7 @@ fn a_tool_s_edits_wait_while_the_simulation_says_so() {
 #[test]
 fn a_read_passes_a_waiting_edit_and_a_cancelled_edit_is_never_applied() {
     if std::env::var_os(CHILD_ENV).is_some() {
-        run_editor(&mut Holder::default(), &mut (), &AppConfig::default()).expect("the run starts");
+        run_editor(&mut Holder::default(), &mut (), &config()).expect("the run starts");
         return;
     }
     let mut launched = launch(
@@ -746,7 +765,7 @@ fn a_read_passes_a_waiting_edit_and_a_cancelled_edit_is_never_applied() {
         ),
         Reply::Done
     );
-    // What waited would be applied by the second frame's start.
+    // What waited would be applied in the second frame.
     for _ in 0..2 {
         next_frame(&client);
     }
@@ -781,7 +800,7 @@ impl Simulation for Crowd {
         Ok(())
     }
 
-    fn update(&mut self, _ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn update(&mut self, _ctx: &mut SimulationContext<'_>, _world: &World) {
         let now = std::time::Instant::now();
         if let Some(last) = self.last.replace(now) {
             self.frames.push(now - last);
@@ -1047,7 +1066,7 @@ struct Follower {
 }
 
 impl Simulation for Follower {
-    fn update(&mut self, _ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn update(&mut self, _ctx: &mut SimulationContext<'_>, _world: &World) {
         let later = std::mem::take(&mut self.later);
         self.journal.push_str(&later);
     }
@@ -1191,8 +1210,8 @@ fn a_page_that_waits_holds_its_place_at_rest_until_the_step_after_it() {
     thread::sleep(Duration::from_millis(300));
     assert_eq!(asked(), first + 1, "one page asked a frame");
     let _ = std::fs::remove_file(&counts);
-    // A step made in the update answers every wait in its frame, once the simulation ran: a
-    // frame's start would see it only at the next frame, which a run at rest never runs.
+    // A step made in the update answers every wait in its frame, once the simulation ran:
+    // asked before, they would see it only at the next frame, which a run at rest never runs.
     let step = Request::Edit {
         edit: slime_channel::Edit::Step {
             label: "in the update: a".to_owned(),
@@ -1243,7 +1262,7 @@ impl Simulation for Huge {
         Ok(())
     }
 
-    fn update(&mut self, _ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn update(&mut self, _ctx: &mut SimulationContext<'_>, _world: &World) {
         // Headless frames run back to back: a little rest each keeps the test light.
         thread::sleep(Duration::from_millis(1));
     }

@@ -47,8 +47,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Its grants' documents are written whole by a writer of its own, the third beside `slime-files`' and `uwui-desktop`'s crash directory's, and their `version` node read by a reader of its own, the second beside `uwui`'s: it may depend on no crate of the engine's nor on `uwui`.
   Its writer syncs the file and, on Unix, its folder, and locks the document while it reads it again and writes it; it keeps no backup, which `slime-files` does not either for such small state.
   Followed at uwui's Stage 1, where one small crate of uwui's writes and reads such files for the others.
-- **Two measures still run in a headless sway, three others have no baseline in Yuna** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
-  `scripts/input-to-present.sh` and `scripts/host-cost.py` start sway, and move to Yuna at their next measure, against a new baseline.
+- **One measure still runs in a headless sway, three others have no baseline in Yuna** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
+  `scripts/host-cost.py` starts sway, and moves to Yuna at its next measure, against a new baseline.
   `scripts/start-times.sh`, `scripts/resources.sh` and `slime-mcp`'s `answer` test, run by hand, run in Yuna; the figures in [`measurements.md`](measurements.md) were taken in Weston, and none compares across compositors: their new baselines on the measuring machine are not taken yet ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
 - **No compositor of the series lacks the protocols that Weston lacked** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
   Weston gave integer scales alone, `CLOCK_MONOTONIC_RAW` as its presentation's clock, and neither `wp_cursor_shape_v1` nor `xdg_activation_v1`.
@@ -77,9 +77,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   rmcp 3.9.0, on which `slime-mcp` and `uwui-mcp` stand, depends on chrono with no feature to leave it out, and so does the schemars that it turns on; no release of chrono replaces it.
   The MCP servers alone link them, never a game; the advisory names no vulnerability.
   Followed at each update of rmcp: the ignore goes once a release no longer depends on chrono; [M6d.12](stage-6d.md#m6d12--the-audit-of-stage-6d), the stage's audit, checks it.
-- **The budget of a frame's start for the tools' requests is not measured from input to present** ([ADR-0252](adr/0252-the-channels-bounds-of-memory-kept-by-its-carrier-until-a-second-one.md)).
+- **The budget of a frame for the tools' requests is not measured from input to present** ([ADR-0252](adr/0252-the-channels-bounds-of-memory-kept-by-its-carrier-until-a-second-one.md)).
   It is measured by a headless run's frames with agents at the channel's bounds; `scripts/input-to-present.sh` starts its programs without a channel, and gives no agent.
-  A frame's start takes one request of each connection whatever the budget; a page of a list takes its share of it past a floor of visits, so that seven agents listing make frames of about 1.7 ms, 1 ms of it the measure's rest ([`measurements.md`](measurements.md#m6d9a1b3b1-lists)), where they made frames of about 4 ms before; a request of another kind that costs much, as a capture, still takes what it costs.
+  A frame takes one request of each connection whatever the budget; a page of a list takes its share of it past a floor of visits, so that seven agents listing make frames of about 1.7 ms, 1 ms of it the measure's rest ([`measurements.md`](measurements.md#m6d9a1b3b1-lists)), where they made frames of about 4 ms before; a request of another kind that costs much, as a capture, still takes what it costs.
   Followed at uwui's first stage, whose measures of input to present run on uwui's own host, with its agents.
 - **A key that the interface keeps from the person's own action says nothing on the screen** ([ADR-0382](adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
   Enter on what an agent focused, or in a palette that an agent had a hand in, runs nothing that asks the person: the log alone says why, and a person who does not read it presses again. The reason that an action cannot run now (`Ui::unavailable`) is not shown on what it greys either.
@@ -103,7 +103,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   An element visited is made into its whole meaning, its value and its description copied, before the filter reads its role and name; an entity visited has its identity and name copied and lowercased.
   Followed at uwui's first stage, whose carrier of the core counts once, and which benchmarks its walks.
 - **A page of the editor's journal is read on the editor's thread** ([ADR-0265](adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md)).
-  Its work stops once its share of the frame's start has passed, past a floor of 4 KiB of text, the first of its reads, but a read from a slow or remote disk, a NAS, may still take a frame; a file out of the system's cache costs more ([`measurements.md`](measurements.md#m6d9a1b3b2-the-editors-journal)).
+  Its work stops once its share of the frame has passed, past a floor of 4 KiB of text, the first of its reads, but a read from a slow or remote disk, a NAS, may still take a frame; a file out of the system's cache costs more ([`measurements.md`](measurements.md#m6d9a1b3b2-the-editors-journal)).
   Pages that wait at the journal's end read nothing until it grows; then each page that they ask, those of the same cursor and bytes once, reads its floor in that frame ([ADR-0310](adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md)).
   Reading it on another thread needs a `Editing::edit` that answers later.
   Followed at [M6c.Q2f](stage-6c.md#m6cq2f--the-editor-at-the-displays-rate), which holds the editor's frames to the display's rate.
@@ -115,6 +115,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The windowed driver's call that clears the waits as the run stops (`Frames::stop` in `stop_both`) shows nothing outside the process; the check after `extract` answers the editor's waits before the drawing, which only `slime-mcp`'s measure `answer` shows, about 6 ms sooner at rest, and the only one when a frame draws no image.
   The channel's tests call `DevChannel::stop` and `check_interface` themselves; no `slime-app` test runs a windowed run with a development channel.
   Followed at uwui's first stage, whose host and its tests take these calls over.
+- **No test tells when the editor's window acts** ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
+  It acts on what the user asked in its `update`, so that it shows in the image of that frame; were it done in `extract`, an image later, no test would fail: `slime-app`'s check the order for a presentation of their own.
+  Followed at [M6c.Q2f](stage-6c.md#m6cq2f--the-editor-at-the-displays-rate), which measures the editor's frames.
 - **`slime-app`'s tests of the channel fail now and then under a heavy load**.
   Run four at a time while another project's builds held the machine's load near 40, a test's game ended its connection early (`UnexpectedEof`), on the commit before M6d.9a2c2 as after it, and once a cancelled edit's answer came past its 30 s; at rest they pass. Not diagnosed; a guess, not checked: the listener's threads that write the answers are not joined before the process ends, so that an answer given as a run ends may be lost. Reproduced in seconds by three runs of the integration test `channel` at once under a load near 20: on the commit before M6d.9a2c4b as after it.
   It failed so once in CI's `check (headless)` on 2026-12-14, `a_page_that_waits_holds_its_place_at_rest_until_the_step_after_it` on M6d.9a3a2c1's `3c39d649`, and passed when run again and 25 times on the Steam Deck.
@@ -274,12 +277,6 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A window whose surface cannot be made, as one on a display that the device's GPU does not draw, ends the run, as a surface lost past its budget does.
   On Windows, the windows share the host's one deadline: a window at rest stays watched by the cover's thread, its hooks alive, while another window's timer comes within a second. A later window opens beside the window in use, on its display; several displays, of different rates and scales, are checked by hand ([ADR-0325](adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)).
   Followed at uwui's first stage, whose hosts hold many windows, and at the audit of Stage 6d for the figures.
-- **`scripts/input-to-present.sh` loses part of its inputs** ([ADR-0200](adr/0200-applications-measured-from-outside.md)).
-  It runs `wlrctl` once an input; each run makes a virtual pointer or keyboard and destroys it at once.
-  A headless sway gives its seat a pointer only while one exists: a window binds it too late, and the input goes nowhere.
-  M6c.Q2d's figures came from the inputs that arrived, some three in four apart and one in two in a row.
-  Followed at M6c.Q2f, which measures input to present again, with one pointer and one keyboard held for the whole run, as uwui's `scripts/wayland.py` holds a pointer.
-  `scripts/compositor-input.py` holds both for a whole run, in sway, KWin, Mutter and X11 ([ADR-0240](adr/0240-the-series-input-its-table-and-its-jobs.md)): M6c.Q2f can give its inputs through it.
 - **Frames are not synchronized with the display's refresh** (ADR-0021; issue [#1](https://github.com/Slime-Corp/SlimeEngine/issues/1)).
   With Mailbox, the default, the schedule paces frames.
   On Wayland, a frame also waits for the compositor's frame callback: a display slower than the schedule paces them, every image shown ([ADR-0187](adr/0187-a-hidden-window-at-rest.md)).
@@ -602,7 +599,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The hero kept on the mirror is the one the game reads.
   Running the scripts on one thread, with `--factory-startup` and a pinned version of Blender, and removing the PNG files' text, would make them reproducible.
 - **A file written during play or editing stops the frame while it is written** ([ADR-0297](adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md)).
-  `slime_files::write` syncs the file, then its directory, on the caller's thread: *Hunna Wood*'s save on F5, in its simulation's step, and the editor's level, its speeds at the end of each flight and its layout, on the editor's main thread.
+  `slime_files::write` syncs the file, then its directory, on the caller's thread: *Hunna Wood*'s save on F5, a command of its own between two steps, and the editor's level, its speeds at the end of each flight and its layout, on the editor's main thread.
   The directory's sync more than doubles a small write ([`measurements.md`](measurements.md#s1a-safe-files), measured under load), against ADR-0297's assumption that it is cheap beside the write; whether it costs a game's main thread or the editor's frame of 4.17 ms is to be measured again at rest, then put to the owner, as ADR-0297 says.
   Followed by that measure; a save is written in the background by [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 4.
 - **A save cut short may load in part** (ADR-0087).
@@ -1275,10 +1272,10 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   *Hunna Wood*'s rules lie in one crate with its view, on `slime-app`: they take `slime_app::error_chain` (`games/hunnawood/src/saves.rs`), `slime_platform::KeyCode` and glam through `slime-render`.
   `slime-sim` runs a simulation without a window, a GPU or uwui; a server of that game, or its replay in CI, would build them all.
   Followed at [M7.2b3](stage-7.md#m72b3--recordings), which replays it.
-- **Entities deleted one by one walk the world once each.**
-  Once a component type may refer to an entity, each deletion looks for who refers to it among every entity (`crates/slime-world/src/deletion.rs`): 4,096 of them, the most that a frame applies, took 5.4 to 7.8 s in a world of 100,000, against 0.4 s without such a type, on a loaded machine.
-  No game nor example has such a type yet. One walk could serve all the deletions of a frame.
-  Followed at [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world), which moves when commands are applied.
+- **Entities that an editor deletes one by one walk the world once each.**
+  Once a component type may refer to an entity, each deletion that can be undone looks for who refers to it among every entity (`crates/slime-world/src/deletion.rs`): 4,096 of them took 9.9 s in a world of 100,000, on a loaded machine.
+  A run's deletions record nothing to undo, and walk nothing (`World::carry_out`). One walk could serve all the deletions of a step of the editor's.
+  Followed by the first level whose deletions a person waits for: no component of the engine's refers to an entity yet.
 - **A game's own kinds of assets need a cooking program of their own** ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
   The program `slime-cook` and the editor, which cooks its data when it is missing (`crates/slime-editor/src/session.rs`), run the engine's importers alone.
   A game that adds an importer calls `slime_cook::Cooker` from a program of its own, and cooks before it opens its editor.
@@ -1395,10 +1392,9 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
   `slime_tasks::map` and `run` ask for `'static` work (`crates/slime-tasks/src/lib.rs`): a system that walks the world on every core cannot borrow it there, and would copy it or share it by reference counts.
   M7.0b's trial went round it with `unsafe`: that code, or a library that holds it, belongs in the pool alone, and is put to the owner first ([ADR-0005](adr/0005-lints-and-unsafe-policy.md)).
   Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2 ([ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md)).
-- **What `update` writes, `fixed_step` reads.**
-  *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
-  Its rules also work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
-  Followed at [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world) ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)); the precision and the arithmetic, at [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system).
+- **The same inputs do not give the same world on every machine.**
+  *Hunna Wood*'s rules work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
+  Followed at [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system).
 - **Six public functions return their errors as text.**
   Three of `slime-assets` and three of the editor's window return `Result<_, String>`, against [ADR-0282](adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md); a caller cannot tell their cases apart.
   Followed by each milestone that touches one of them; a check once none is left.

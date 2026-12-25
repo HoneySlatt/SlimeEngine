@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+mod command;
 mod control;
 mod host;
 mod input;
@@ -7,12 +8,11 @@ mod simulation;
 pub mod time;
 mod wake;
 
+pub use command::{Arrival, Arrivals, GameCommand, MAX_ARRIVALS, Refused, RunCommand};
 pub use control::{Control, Ending, MAX_COMMANDS, QueueFull};
-pub use host::{Host, HostConfig, SimulationContext};
-pub use input::{Buttons, Input};
+pub use host::{Host, HostConfig, SimulationContext, StepContext};
+pub use input::{Action, Input, InputChange, InputQueue};
 pub use simulation::{AppError, Simulation};
-/// What the keys and buttons of an [`Input`] are named by.
-pub use slime_input::{KeyCode, MouseButton};
 pub use wake::{Stopper, Waker};
 
 /// Which types may cross threads (`docs/ARCHITECTURE.md`, "Threads"): checked when the tests are
@@ -31,5 +31,6 @@ mod threads {
         send_and_sync::<Waker>();
         send_and_sync::<Stopper>();
         send_and_sync::<QueueFull>();
+        send_and_sync::<Arrivals>();
     }
 }
