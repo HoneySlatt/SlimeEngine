@@ -67,8 +67,8 @@ pub(super) struct Window {
     size: Cell<NSSize>,
     scale: Cell<f64>,
     change: Cell<Option<Change>>,
-    /// How many sizes drew at once since Core Animation last committed.
-    drew_at_once: Cell<u32>,
+    /// Whether a size drew at once since Core Animation last committed.
+    drew_at_once: Cell<bool>,
     /// Whether the window was asked to show, its first image drawn.
     shown: Cell<bool>,
     /// Whether some of the window shows on a display, as AppKit last told.
@@ -85,8 +85,9 @@ pub(super) struct Window {
     cursor: Cell<CursorShape>,
     /// Whether the window fills the display, or goes there.
     filling: Cell<bool>,
-    /// Whether AppKit takes the window to full screen, or back.
-    passing: Cell<bool>,
+    /// The size of the window's frame as AppKit began to take it to full screen, or back; none
+    /// while it does not.
+    passing: Cell<Option<NSSize>>,
     /// The host's last wish of full screen, until it is asked of AppKit.
     wanted: Cell<Option<bool>>,
     /// Whether the host was told that the window opened.
@@ -141,7 +142,7 @@ impl Window {
             link: RefCell::default(),
             size: Cell::new(content.size),
             change: Cell::new(None),
-            drew_at_once: Cell::new(0),
+            drew_at_once: Cell::new(false),
             shown: Cell::new(false),
             visible: Cell::new(false),
             asked: Cell::new(false),
@@ -151,7 +152,7 @@ impl Window {
             mouse: RefCell::default(),
             cursor: Cell::default(),
             filling: Cell::new(false),
-            passing: Cell::new(false),
+            passing: Cell::new(None),
             wanted: Cell::new(opening.fullscreen.then_some(true)),
             told_sized: Cell::new(false),
             told: RefCell::default(),
@@ -348,18 +349,20 @@ impl Window {
 
     /// Core Animation is about to commit: the next size may draw at once.
     pub(super) fn committing(&self) {
-        self.drew_at_once.set(0);
+        self.drew_at_once.set(false);
     }
 
     /// Whether the size that AppKit just gave draws at once, rather than before Core Animation
     /// commits: the first since it last did, for each image drawn meanwhile keeps one of the
-    /// surface's three. On the way to full screen or back, the second too: AppKit gives a size
-    /// between, then the one that its animation shows, as it finds the window drawn at the end of
-    /// its call.
+    /// surface's three. On the way to full screen or back, AppKit first gives the content another
+    /// size within the same frame, with or without its title bar, then the one that its animation
+    /// shows, all in one call: that last one alone draws. Of two images given within one commit, the
+    /// animation may show the first, whose size leaves some of the window bare.
     fn draws_at_once(&self) -> bool {
-        let drew = self.drew_at_once.get();
-        self.drew_at_once.set(drew + 1);
-        drew < if self.passing.get() { 2 } else { 1 }
+        if self.passing.get() == Some(self.ns.frame().size) {
+            return false;
+        }
+        !self.drew_at_once.replace(true)
     }
 
     /// Whether some of the window shows on a display, or none of it, as AppKit tells: as it shows,
@@ -400,7 +403,7 @@ impl Window {
     /// Asks AppKit the full screen that the host last asked, once the window shows and no other
     /// change of it is under way, whose end comes back here.
     pub(super) fn settle_fullscreen(&self) {
-        if !self.shown.get() || self.passing.get() {
+        if !self.shown.get() || self.passing() {
             return;
         }
         let Some(wanted) = self.wanted.take() else {
@@ -420,13 +423,13 @@ impl Window {
 
     /// Whether AppKit takes the window to full screen, or back.
     pub(super) fn passing(&self) -> bool {
-        self.passing.get()
+        self.passing.get().is_some()
     }
 
     /// AppKit takes the window to full screen, or back, while it is `passing`; the window then
     /// fills the display as `filling` says.
     fn passes(&self, passing: bool, filling: bool) {
-        self.passing.set(passing);
+        self.passing.set(passing.then(|| self.ns.frame().size));
         if self.filling.replace(filling) != filling {
             self.told.borrow_mut().configured = Some(self.configured());
         }

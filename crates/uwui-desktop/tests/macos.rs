@@ -1098,6 +1098,14 @@ fn the_program_fills_the_display_with_its_window_zooms_and_minimizes_it() {
     example.shows_its_interface("zoomed");
     example.command("maximize", "maximizing");
     example.framed("zoomed twice", |frame| frame.width > opened.width);
+    // As wide as the display already.
+    let zoomed = example.frame();
+    example.command("fill", "filling");
+    example.stays_drawn("filling from the zoom");
+    example.framed("not filling the display from the zoom", fills);
+    example.command("unfill", "unfilling");
+    example.stays_drawn("unfilling to the zoom");
+    example.framed("not zoomed again", |frame| frame == zoomed);
     example.command("restore", "restoring");
     example.framed("not restored", |frame| frame == opened);
     let gap = example.longest_gap(started);
