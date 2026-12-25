@@ -145,3 +145,7 @@ not settled.
 `times.tsv` holds them, taken from 05:45 to 06:03. `times-first.tsv` holds the first ones, on a quiet machine: they
 still speak for what the corrections do not touch, the million things and Rapier on several threads, and
 for Jolt on several threads they err on the slow side.
+
+`review/` holds the closing review's own probes and what they gave: the car at the wall, the allocations of
+a copy, Q12 from thousands of starts, Rapier called from inside its pool, and Jolt with the gyroscopic
+force, which it leaves out unless asked and which this trial never asked for.

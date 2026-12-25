@@ -1,0 +1,194 @@
+## go.sh single probe rapier wall 
+rapier probe ["wall"]
+  own code, step 68: middle -215.95, nose -213.70, points along Vec3(-0.59, 0.27, 0.76), speed 67.8
+  own code, step 69: middle -214.82, nose -212.59, points along Vec3(-0.61, 0.27, 0.74), speed 67.8
+  own code, step 70: middle -214.29, nose -212.07, points along Vec3(-0.63, 0.27, 0.73), speed 67.7
+  own code, step 71: middle -213.17, nose -210.96, points along Vec3(-0.65, 0.26, 0.71), speed 67.7
+  own code, step 72: middle -212.04, nose -209.86, points along Vec3(-0.68, 0.26, 0.69), speed 67.7
+  own code, step 73: middle -210.91, nose -208.76, points along Vec3(-0.70, 0.25, 0.67), speed 67.7
+  own code, step 74: middle -209.78, nose -207.67, points along Vec3(-0.72, 0.25, 0.64), speed 67.6
+  own code, step 75: middle -209.65, nose -207.55, points along Vec3(-0.73, 0.25, 0.64), speed 67.6
+  own code, step 76: middle -208.53, nose -206.46, points along Vec3(-0.75, 0.24, 0.62), speed 67.5
+  own code, step 77: middle -207.40, nose -205.37, points along Vec3(-0.77, 0.23, 0.59), speed 67.5
+  own code, step 78: middle -206.28, nose -204.29, points along Vec3(-0.79, 0.22, 0.57), speed 67.5
+  own code, step 79: middle -205.16, nose -203.21, points along Vec3(-0.81, 0.21, 0.54), speed 67.5
+own code: the car's farthest corner at -200.49 at step 89, 0.01 m into a wall 1 m thick (face -200.5, back -199.5); steps over 5 cm inside: 0; steps past its back: 0
+faster world: the car's farthest corner at -200.48 at step 85, 0.02 m into the wall; steps over 5 cm inside: 0; steps past its back: 0
+
+## go.sh single probe jolt wall 
+jolt: positions in single precision
+jolt probe ["wall"]
+  own code, step 68: middle -215.94, nose -213.93, points along Vec3(-0.18, 0.54, 0.82), speed 68.3
+  own code, step 69: middle -214.81, nose -212.80, points along Vec3(-0.18, 0.54, 0.82), speed 68.3
+  own code, step 70: middle -213.68, nose -211.67, points along Vec3(-0.19, 0.54, 0.82), speed 68.2
+  own code, step 71: middle -212.55, nose -210.55, points along Vec3(-0.19, 0.54, 0.82), speed 68.2
+  own code, step 72: middle -211.42, nose -209.42, points along Vec3(-0.20, 0.54, 0.82), speed 68.2
+  own code, step 73: middle -210.29, nose -208.30, points along Vec3(-0.21, 0.54, 0.82), speed 68.1
+  own code, step 74: middle -209.16, nose -207.17, points along Vec3(-0.21, 0.54, 0.81), speed 68.1
+  own code, step 75: middle -208.03, nose -206.05, points along Vec3(-0.22, 0.54, 0.81), speed 68.0
+  own code, step 76: middle -206.90, nose -204.93, points along Vec3(-0.22, 0.54, 0.81), speed 68.0
+  own code, step 77: middle -205.78, nose -203.80, points along Vec3(-0.23, 0.54, 0.81), speed 68.0
+  own code, step 78: middle -204.65, nose -202.68, points along Vec3(-0.23, 0.54, 0.81), speed 67.9
+  own code, step 79: middle -203.52, nose -201.56, points along Vec3(-0.24, 0.54, 0.80), speed 67.9
+own code: the car's farthest corner at -200.30 at step 89, 0.20 m into a wall 1 m thick (face -200.5, back -199.5); steps over 5 cm inside: 4; steps past its back: 0
+faster world: the car's farthest corner at -200.48 at step 80, 0.02 m into the wall; steps over 5 cm inside: 0; steps past its back: 0
+
+## go.sh single probe rapier head_on 
+rapier probe ["head_on"]
+from 300 m: struck at Some((70, 84.9)) (step, speed before); the farthest corner -0.00 m into the wall of 1 m at step 73; steps over 5 cm inside 0; steps past its back 0; at the end 0.00 m/s, middle DVec3(-30.92, 0.90, -225.36)
+0.5 m nearer: struck at Some((70, 84.2)) (step, speed before); the farthest corner -0.00 m into the wall of 1 m at step 73; steps over 5 cm inside 0; steps past its back 0; at the end 0.03 m/s, middle DVec3(-50.36, 0.82, -229.67)
+1 m nearer: struck at Some((69, 84.8)) (step, speed before); the farthest corner -0.00 m into the wall of 1 m at step 72; steps over 5 cm inside 0; steps past its back 0; at the end 0.00 m/s, middle DVec3(-30.56, 0.90, -225.00)
+
+## go.sh single probe rapier calls 
+rapier probe ["calls"]
+small, 1 threads: calls of the counting allocator: a step of the library 57, a copy 700, put back 778
+small, 8 threads: calls of the counting allocator: a step of the library 57, a copy 700, put back 778
+tried, about 1 MB, 1 threads: calls of the counting allocator: a step of the library 45, a copy 2494, put back 2556
+tried, about 1 MB, 8 threads: calls of the counting allocator: a step of the library 45, a copy 2494, put back 2556
+mid, 1 threads: calls of the counting allocator: a step of the library 133, a copy 11878, put back 12002
+mid, 8 threads: calls of the counting allocator: a step of the library 133, a copy 11878, put back 12002
+large, 1 threads: calls of the counting allocator: a step of the library 738, a copy 60858, put back 61688
+large, 8 threads: calls of the counting allocator: a step of the library 751, a copy 60858, put back 61688
+1,000 loose bodies, 1 threads: calls of the counting allocator: a step of the library 419, a copy 48428, put back 48867
+1,000 loose bodies, 8 threads: calls of the counting allocator: a step of the library 434, a copy 48428, put back 48867
+the car in a faster world, a sub-step: 28.8
+
+## go.sh plain alone rapier-f64 
+warning: field `threads` is never read
+  --> src/rapier_body.rs:14:5
+   |
+ 8 | pub struct World {
+   |            ----- field in this struct
+...
+14 |     threads: usize,
+   |     ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+rapier-f64 put back as the trial does: touching nobody, the same as the trial reads it 0/279, every bit 0/279, 0.000544 m off at most; something within reach, under 5 cm 18/21, 0.0846 m at most
+rapier-f64 put back with every bit: touching nobody, the same as the trial reads it 145/279, every bit 145/279, 0.000544 m off at most; something within reach, under 5 cm 18/21, 0.0846 m at most
+
+## go.sh plain alone rapier 
+warning: field `threads` is never read
+  --> src/rapier_body.rs:14:5
+   |
+ 8 | pub struct World {
+   |            ----- field in this struct
+...
+14 |     threads: usize,
+   |     ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+rapier put back as the trial does: touching nobody, the same as the trial reads it 132/272, every bit 132/272, 0.001122 m off at most; something within reach, under 5 cm 24/28, 0.0844 m at most
+rapier put back with every bit: touching nobody, the same as the trial reads it 132/272, every bit 132/272, 0.001122 m off at most; something within reach, under 5 cm 24/28, 0.0844 m at most
+
+## go.sh single handoff rapier 
+rapier: the small world, 1,000 steps: called from outside the pool, the caller slept 1016 times; from inside, 0; the same last hash true
+rapier: the car in a faster world, 1,700 sub-steps: from outside 1700; from inside, 0; the same place true
+
+## go.sh plain steps rapier 
+warning: field `threads` is never read
+  --> src/rapier_body.rs:14:5
+   |
+ 8 | pub struct World {
+   |            ----- field in this struct
+...
+14 |     threads: usize,
+   |     ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+rapier, threads false, the same bits true: instructions of a step of the library: small 804 k; mid 1870 k; large 19463 k; the car in a faster world, a sub-step 40.3 k
+
+## go.sh single steps rapier 
+rapier, threads true, the same bits true: instructions of a step of the library: small 814 k; mid 1911 k; large 19726 k; the car in a faster world, a sub-step 47.8 k
+
+## go.sh single steps jolt 
+jolt: positions in single precision
+jolt, threads true, the same bits true: instructions of a step of the library: small 463 k; mid 3073 k; large 31308 k; the car in a faster world, a sub-step 28.0 k
+
+## go.sh fast steps jolt 
+warning: field `threads` is never read
+  --> src/rapier_body.rs:14:5
+   |
+ 8 | pub struct World {
+   |            ----- field in this struct
+...
+14 |     threads: usize,
+   |     ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+jolt: positions in single precision
+jolt, threads false, the same bits false: instructions of a step of the library: small 438 k; mid 2856 k; large 29945 k; the car in a faster world, a sub-step 27.9 k
+
+## go.sh gyro check jolt q2 
+jolt: positions in single precision
+Q1   jolt       -   the reference, 16 times finer: 2 rays lost, cast again, ends at DVec3(18.2310, 1.5473, 51.5957)
+Q2   jolt       -   the finest run of the fast world: 1 rays lost, cast again
+Q2   jolt       yes 17 steps of the fast world: 0.0516 m from itself 16 times finer, 0.0231 m from Rapier in double 16 times finer, 0.1035 m from the car's own code, sound true
+Q2   jolt       -   34 steps of the fast world: 0.0452 m from itself 16 times finer, 0.0142 m from Rapier in double 16 times finer, 0.0953 m from the car's own code, sound true
+Q2   jolt       -   68 steps of the fast world: 0.0371 m from itself 16 times finer, 0.0039 m from Rapier in double 16 times finer, 0.0939 m from the car's own code, sound true
+
+## go.sh gyro steps jolt 
+jolt: positions in single precision
+jolt, threads true, the same bits true: instructions of a step of the library: small 462 k; mid 3140 k; large 31759 k; the car in a faster world, a sub-step 28.1 k; a million things looked at every 5 s: a step 4591 k, its copy 1070 k; every second: a step 8520 k, its copy 1424 k
+
+## same.sh gyro jolt q4 q5 q9 q10 q11 q12 q19 q20 q22 
+single-jolt-q4: DIFFERS
+1c1
+< Q4   jolt       yes 99.5 % of steps within 5 cm and 10°; worst part 0.073 m, 9.6°; joints open by 0.0037 m at most
+---
+> Q4   jolt       yes 98.8 % of steps within 5 cm and 10°; worst part 0.106 m, 10.7°; joints open by 0.0036 m at most
+single-jolt-q5: DIFFERS
+1c1
+< Q5   jolt       yes struck at step Some(121), thrown 1.99 m from the clip, rises at Some(211), on the clip again Some(1.1) s after; joints open by 0.0081 m once up; fastest part 8.0 m/s
+---
+> Q5   jolt       yes struck at step Some(121), thrown 1.98 m from the clip, rises at Some(211), on the clip again Some(1.1333333333333333) s after; joints open by 0.0083 m once up; fastest part 8.2 m/s
+single-jolt-q9: the same 4 lines
+single-jolt-q10: the same 2 lines
+single-jolt-q11: the same 1 lines
+single-jolt-q12: DIFFERS
+1c1
+< Q12  jolt       yes 13 steps again, 300 times: touching nobody, the same bits 265/265, 0.00000 m off at most; something within reach, under 5 cm 35/35, 0.0012 m at most
+---
+> Q12  jolt       NO  13 steps again, 300 times: touching nobody, the same bits 256/256, 0.00000 m off at most; something within reach, under 5 cm 43/44, 0.0726 m at most
+single-jolt-q19: the same 5 lines
+single-jolt-q20: the same 2 lines
+single-jolt-q22: DIFFERS
+1,5c1,5
+< Q22  jolt       NO  the small world at 10 km from the origin, 60 steps: 0.043540 m from itself at the origin at most, its jointed bodies 0.006873 m
+< Q22  jolt       NO  the small world at 1,000 km from the origin, 60 steps: 1.479249 m from itself at the origin at most, its jointed bodies 0.754103 m
+< Q22  jolt       NO  the small world at 10 million km from the origin, 60 steps: 6.401437 m from itself at the origin at most, its jointed bodies 2.263452 m
+< Q22  jolt       NO  at 100 places from 1 m to 1,000 km: the jointed bodies 0.748866 m from themselves at most
+< Q22  jolt       NO  at 100 places from 1 m to 1,000 km: the loose heap over 1 mm at 99 of them, 1.511587 m at most
+---
+> Q22  jolt       NO  the small world at 10 km from the origin, 60 steps: 0.049023 m from itself at the origin at most, its jointed bodies 0.006872 m
+> Q22  jolt       NO  the small world at 1,000 km from the origin, 60 steps: 1.473236 m from itself at the origin at most, its jointed bodies 0.758391 m
+> Q22  jolt       NO  the small world at 10 million km from the origin, 60 steps: 6.419333 m from itself at the origin at most, its jointed bodies 2.261818 m
+> Q22  jolt       NO  at 100 places from 1 m to 1,000 km: the jointed bodies 0.746436 m from themselves at most
+> Q22  jolt       NO  at 100 places from 1 m to 1,000 km: the loose heap over 1 mm at 99 of them, 1.505427 m at most
+
+## go.sh plain many rapier 3000 
+warning: field `threads` is never read
+  --> src/rapier_body.rs:14:5
+   |
+ 8 | pub struct World {
+   |            ----- field in this struct
+...
+14 |     threads: usize,
+   |     ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+rapier: 3000 starts: touching nobody, the same bits 2355/2933; something within reach, under 5 cm 62/67, 0.0860 m at most; the first 300 starts hold 4 of those over; the first over [(16, "0.084", "a thrown thing"), (21, "0.084", "a thrown thing"), (159, "0.055", "a thrown thing"), (207, "0.066", "a thrown thing"), (2473, "0.086", "a thrown thing")]
+
+## go.sh single many jolt 10000 
+jolt: positions in single precision
+jolt: 10000 starts: touching nobody, the same bits 9604/9604; something within reach, under 5 cm 396/396, 0.0235 m at most; the first 300 starts hold 0 of those over; the first over []
+
+## go.sh gyro many jolt 10000 
+jolt: positions in single precision
+jolt: 10000 starts: touching nobody, the same bits 9607/9607; something within reach, under 5 cm 392/393, 0.0726 m at most; the first 300 starts hold 1 of those over; the first over [(245, "0.073", "a thrown thing")]
+

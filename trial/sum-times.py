@@ -16,7 +16,7 @@ for row in csv.reader(open(sys.argv[1]), delimiter="\t"):
     if "bytes of a copy, the library's" in row[7]:
         continue
     _, build, where, others, limit, library, threads, what, median, high, _, raw = row[:12]
-    key = (limit, re.sub(r", \d+ bytes", "", what), library, build, where, threads)
+    key = (limit, re.sub(r", \d+ bytes|, [\d.]+ GB/s", "", what), library, build, where, threads)
     runs[key].append((float(others), float(median), float(high), float(raw)))
 for key, rounds in sorted(runs.items()):
     kept = sorted(rounds)[:3]

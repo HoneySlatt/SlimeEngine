@@ -1,0 +1,1563 @@
+diff -ruN orig/run.sh trial/run.sh
+--- orig/run.sh
++++ trial/run.sh
+@@ -12,6 +12,7 @@
+ features=()
+ case $build in
+     double) export TRIAL_JOLT=double ;;
++    bare|better) export TRIAL_JOLT=$build ;;
+     fast) export TRIAL_JOLT=fast; features=(--no-default-features --features threads) ;;
+     plain) features=(--no-default-features --features same) ;;
+ esac
+diff -ruN orig/shim-better/CMakeLists.txt trial/shim-better/CMakeLists.txt
+--- orig/shim-better/CMakeLists.txt
++++ trial/shim-better/CMakeLists.txt
+@@ -0,0 +1,10 @@
++# Builds Jolt and the trial's thin C layer over it into two static libraries.
++cmake_minimum_required(VERSION 3.20)
++project(slime_trial_jolt CXX)
++# The shim is compiled as a target of the same project, so that it takes Jolt's definitions and
++# instructions from Jolt itself: a mismatch would change the layout of its types.
++add_subdirectory(${JOLT_SOURCE}/Build ${CMAKE_BINARY_DIR}/jolt)
++add_library(jolt_shim STATIC jolt.cpp)
++target_link_libraries(jolt_shim PUBLIC Jolt)
++# As Jolt itself, which is built without them.
++target_compile_options(jolt_shim PRIVATE -fno-rtti -fno-exceptions)
+diff -ruN orig/shim-better/jolt.cpp trial/shim-better/jolt.cpp
+--- orig/shim-better/jolt.cpp
++++ trial/shim-better/jolt.cpp
+@@ -0,0 +1,414 @@
++// The trial's thin C layer over Jolt 5.7.0. Thrown away with the trial.
++//
++// It keeps, beside each body, what Jolt's own copy (`PhysicsSystem::SaveState`) leaves out: how the
++// body was made, so that one removed since a copy is made again under its number, its kind and its
++// pull, which Jolt counts as settings.
++#include <cstdlib>
++#include <Jolt/Jolt.h>
++#include <Jolt/Core/Factory.h>
++#include <Jolt/Core/JobSystemSingleThreaded.h>
++#include <Jolt/Core/JobSystemThreadPool.h>
++#include <Jolt/Core/TempAllocator.h>
++#include <Jolt/Physics/Body/BodyCreationSettings.h>
++#include <Jolt/Physics/Body/BodyLock.h>
++#include <Jolt/Physics/Character/CharacterVirtual.h>
++#include <Jolt/Physics/Collision/CastResult.h>
++#include <Jolt/Physics/Collision/RayCast.h>
++#include <Jolt/Physics/Collision/ShapeCast.h>
++#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
++#include <Jolt/Physics/Collision/GroupFilter.h>
++#include <Jolt/Physics/Collision/Shape/BoxShape.h>
++#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
++#include <Jolt/Physics/Collision/Shape/MeshShape.h>
++#include <Jolt/Physics/Collision/Shape/SphereShape.h>
++#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
++#include <Jolt/Physics/PhysicsSettings.h>
++#include <Jolt/Physics/PhysicsSystem.h>
++#include <Jolt/Physics/StateRecorder.h>
++#include <Jolt/RegisterTypes.h>
++#include <cstring>
++#include <mutex>
++#include <thread>
++#include <vector>
++
++using namespace JPH;
++
++namespace {
++
++constexpr ObjectLayer STILL = 0, MOVING = 1;
++
++struct Broad final : BroadPhaseLayerInterface {
++    uint GetNumBroadPhaseLayers() const override { return 2; }
++    BroadPhaseLayer GetBroadPhaseLayer(ObjectLayer l) const override { return BroadPhaseLayer(BroadPhaseLayer::Type(l)); }
++};
++struct VsBroad final : ObjectVsBroadPhaseLayerFilter {
++    bool ShouldCollide(ObjectLayer a, BroadPhaseLayer b) const override { return a == MOVING || b == BroadPhaseLayer(1); }
++};
++struct Pairs final : ObjectLayerPairFilter {
++    bool ShouldCollide(ObjectLayer a, ObjectLayer b) const override { return a == MOVING || b == MOVING; }
++};
++// Bodies of one team pass through each other: the parts of one jointed body.
++struct Teams final : GroupFilter {
++    bool CanCollide(const CollisionGroup &a, const CollisionGroup &b) const override { return a.GetGroupID() != b.GetGroupID(); }
++};
++
++Broad g_broad;
++VsBroad g_vs_broad;
++Pairs g_pairs;
++Ref<Teams> g_teams;
++
++struct Desc {
++    double position[3];
++    float rotation[4], linear[3], angular[3];
++    float mass, friction, restitution, pull, linear_damping, angular_damping;
++    uint32_t kind; // 0 fixed, 1 led, 2 loose
++    uint32_t team; // 0 for none
++    uint32_t can_sleep, fast, flat;
++};
++
++struct Rec {
++    Desc desc;
++    const Shape *shape = nullptr;
++    bool alive = false;
++};
++
++// Reads and writes a flat buffer.
++struct Flat final : StateRecorder {
++    std::vector<uint8_t> *out = nullptr;
++    const uint8_t *in = nullptr;
++    size_t at = 0, size = 0;
++    bool failed = false;
++    void WriteBytes(const void *d, size_t n) override {
++        size_t old = out->size();
++        out->resize(old + n);
++        std::memcpy(out->data() + old, d, n);
++    }
++    void ReadBytes(void *d, size_t n) override {
++        if (at + n > size) { failed = true; std::memset(d, 0, n); return; }
++        std::memcpy(d, in + at, n);
++        at += n;
++    }
++    bool IsEOF() const override { return at >= size; }
++    bool IsFailed() const override { return failed; }
++};
++
++// The review's: writes straight into the copy's own memory, and only counts once it is full.
++struct Straight final : StateRecorder {
++    uint8_t *to = nullptr, *end = nullptr;
++    size_t at = 0;
++    void WriteBytes(const void *d, size_t n) override {
++        if (size_t(end - to) >= n) { std::memcpy(to, d, n); to += n; } else end = to;
++        at += n;
++    }
++    void ReadBytes(void *, size_t) override {}
++    bool IsEOF() const override { return true; }
++    bool IsFailed() const override { return false; }
++};
++
++// Leaves out of a copy the bodies that nothing moves.
++struct MovingOnly final : StateRecorderFilter {
++    bool ShouldSaveBody(const Body &b) const override { return !b.IsStatic(); }
++};
++
++struct World {
++    TempAllocatorImplWithMallocFallback temp{16 * 1024 * 1024};
++    JobSystem *jobs = nullptr;
++    PhysicsSystem system;
++    std::vector<Rec> bodies;
++    std::vector<Ref<SixDOFConstraint>> joints;
++    std::vector<uint8_t> scratch;
++    // What Jolt leaves out, kept up to date: alive, kind, pull, 6 bytes a body.
++    std::vector<uint8_t> side;
++    void note(uint32_t id) {
++        if (side.size() < bodies.size() * 6) side.resize(bodies.size() * 6);
++        const Rec &r = bodies[id];
++        side[6 * id] = r.alive; side[6 * id + 1] = uint8_t(r.desc.kind);
++        std::memcpy(&side[6 * id + 2], &r.desc.pull, 4);
++    }
++    ~World() { delete jobs; }
++};
++
++RVec3 place(const double *p) { return RVec3(Real(p[0]), Real(p[1]), Real(p[2])); }
++
++EMotionType motion(uint32_t kind) {
++    return kind == 0 ? EMotionType::Static : kind == 1 ? EMotionType::Kinematic : EMotionType::Dynamic;
++}
++
++void make(World *w, uint32_t id) {
++    Rec &r = w->bodies[id];
++    const Desc &d = r.desc;
++    BodyCreationSettings s(r.shape, place(d.position),
++                           Quat(d.rotation[0], d.rotation[1], d.rotation[2], d.rotation[3]), motion(d.kind),
++                           d.kind == 0 ? STILL : MOVING);
++    s.mLinearVelocity = Vec3(d.linear[0], d.linear[1], d.linear[2]);
++    s.mAngularVelocity = Vec3(d.angular[0], d.angular[1], d.angular[2]);
++    s.mFriction = d.friction;
++    s.mRestitution = d.restitution;
++    s.mGravityFactor = d.pull;
++    s.mLinearDamping = d.linear_damping;
++    s.mAngularDamping = d.angular_damping;
++    s.mAllowSleeping = d.can_sleep != 0;
++    s.mMaxLinearVelocity = 1.0e5f;
++    s.mMotionQuality = d.fast ? EMotionQuality::LinearCast : EMotionQuality::Discrete;
++    if (d.flat) s.mAllowedDOFs = EAllowedDOFs::Plane2D;
++    if (d.team) s.mCollisionGroup = CollisionGroup(g_teams, d.team, 0);
++    if (d.kind != 0 && d.mass > 0) {
++        s.mOverrideMassProperties = EOverrideMassProperties::CalculateInertia;
++        s.mMassPropertiesOverride.mMass = d.mass;
++    }
++    BodyInterface &b = w->system.GetBodyInterfaceNoLock();
++    BodyID bid(id, 0);
++    Body *body = b.CreateBodyWithID(bid, s);
++    JPH_ASSERT(body);
++    (void)body;
++    b.AddBody(bid, d.kind == 0 ? EActivation::DontActivate : EActivation::Activate);
++    r.alive = true;
++    w->note(id);
++}
++
++void unmake(World *w, uint32_t id) {
++    BodyInterface &b = w->system.GetBodyInterfaceNoLock();
++    BodyID bid(id, 0);
++    b.RemoveBody(bid);
++    b.DestroyBody(bid);
++    w->bodies[id].alive = false;
++    w->note(id);
++}
++
++} // namespace
++
++// Before anything of Jolt's, a shape included.
++void begin() {
++    static std::once_flag once;
++    std::call_once(once, [] {
++        RegisterDefaultAllocator();
++        Factory::sInstance = new Factory();
++        RegisterTypes();
++        g_teams = new Teams();
++    });
++}
++
++extern "C" {
++
++World *jw_new(uint32_t max_bodies, uint32_t threads, const float *gravity) {
++    begin();
++    World *w = new World();
++    if (threads <= 1) w->jobs = new JobSystemSingleThreaded(cMaxPhysicsJobs);
++    else w->jobs = new JobSystemThreadPool(cMaxPhysicsJobs, cMaxPhysicsBarriers, int(threads) - 1);
++    uint32_t pairs = std::max(1024u, std::min(max_bodies * 8, 262144u));
++    w->system.Init(max_bodies, 0, pairs, pairs / 2, g_broad, g_vs_broad, g_pairs);
++    w->system.SetGravity(Vec3(gravity[0], gravity[1], gravity[2]));
++    return w;
++}
++void jw_free(World *w) {
++    for (auto &j : w->joints) if (j) w->system.RemoveConstraint(j);
++    w->joints.clear();
++    for (uint32_t i = 0; i < w->bodies.size(); i++) if (w->bodies[i].alive) unmake(w, i);
++    delete w;
++}
++
++const Shape *js_ball(float r) { begin(); Shape *s = new SphereShape(r); s->AddRef(); return s; }
++const Shape *js_box(const float *h) {
++    begin();
++    float least = std::min(h[0], std::min(h[1], h[2]));
++    Shape *s = new BoxShape(Vec3(h[0], h[1], h[2]), std::min(cDefaultConvexRadius, 0.2f * least));
++    s->AddRef();
++    return s;
++}
++const Shape *js_capsule(float half, float r) { begin(); Shape *s = new CapsuleShape(half, r); s->AddRef(); return s; }
++const Shape *js_mesh(const float *v, uint32_t nv, const uint32_t *t, uint32_t nt) {
++    begin();
++    VertexList vs; IndexedTriangleList ts;
++    for (uint32_t i = 0; i < nv; i++) vs.push_back(Float3(v[3 * i], v[3 * i + 1], v[3 * i + 2]));
++    for (uint32_t i = 0; i < nt; i++) ts.push_back(IndexedTriangle(t[3 * i], t[3 * i + 1], t[3 * i + 2], 0));
++    MeshShapeSettings settings(vs, ts);
++    auto result = settings.Create();
++    if (result.HasError()) return nullptr;
++    const Shape *s = result.Get();
++    s->AddRef();
++    return s;
++}
++void js_free(const Shape *s) { s->Release(); }
++
++void jw_add(World *w, uint32_t id, const Desc *d, const Shape *shape) {
++    if (w->bodies.size() <= id) w->bodies.resize(id + 1);
++    w->bodies[id].desc = *d;
++    w->bodies[id].shape = shape;
++    make(w, id);
++}
++void jw_remove(World *w, uint32_t id) { unmake(w, id); }
++void jw_settle(World *w) { w->system.OptimizeBroadPhase(); }
++void jw_step(World *w, float dt) {
++    // The review's: the trial throws this away; it says when contacts were dropped for want of room.
++    if (w->system.Update(dt, 1, &w->temp, w->jobs) != EPhysicsUpdateError::None) std::abort();
++}
++
++// Position, rotation, linear and angular velocity, and whether it is awake.
++int jw_get(const World *w, uint32_t id, double *p, float *r) {
++    const Body *b = w->system.GetBodyLockInterfaceNoLock().TryGetBody(BodyID(id, 0));
++    if (!b) return -1;
++    RVec3 at = b->GetPosition();
++    p[0] = at.GetX(); p[1] = at.GetY(); p[2] = at.GetZ();
++    Quat q = b->GetRotation();
++    r[0] = q.GetX(); r[1] = q.GetY(); r[2] = q.GetZ(); r[3] = q.GetW();
++    Vec3 l = b->IsStatic() ? Vec3::sZero() : b->GetLinearVelocity(), a = b->IsStatic() ? Vec3::sZero() : b->GetAngularVelocity();
++    for (int i = 0; i < 3; i++) { r[4 + i] = l[i]; r[7 + i] = a[i]; }
++    return b->IsActive() ? 1 : 0;
++}
++void jw_set_pose(World *w, uint32_t id, const double *p, const float *q) {
++    w->system.GetBodyInterfaceNoLock().SetPositionAndRotation(BodyID(id, 0), place(p), Quat(q[0], q[1], q[2], q[3]), EActivation::Activate);
++}
++void jw_set_velocity(World *w, uint32_t id, const float *l, const float *a) {
++    w->system.GetBodyInterfaceNoLock().SetLinearAndAngularVelocity(BodyID(id, 0), Vec3(l[0], l[1], l[2]), Vec3(a[0], a[1], a[2]));
++}
++void jw_lead(World *w, uint32_t id, const double *p, const float *q, float dt) {
++    w->system.GetBodyInterfaceNoLock().MoveKinematic(BodyID(id, 0), place(p), Quat(q[0], q[1], q[2], q[3]), dt);
++}
++void jw_set_kind(World *w, uint32_t id, uint32_t kind) {
++    w->bodies[id].desc.kind = kind;
++    w->note(id);
++    w->system.GetBodyInterfaceNoLock().SetMotionType(BodyID(id, 0), motion(kind), EActivation::Activate);
++}
++void jw_set_pull(World *w, uint32_t id, float pull) {
++    w->bodies[id].desc.pull = pull;
++    w->note(id);
++    w->system.GetBodyInterfaceNoLock().SetGravityFactor(BodyID(id, 0), pull);
++}
++void jw_push(World *w, uint32_t id, const float *f, const float *t) {
++    w->system.GetBodyInterfaceNoLock().AddForceAndTorque(BodyID(id, 0), Vec3(f[0], f[1], f[2]), Vec3(t[0], t[1], t[2]));
++}
++
++struct Skip final : BodyFilter {
++    BodyID id;
++    bool still_only;
++    bool ShouldCollide(const BodyID &b) const override { return b != id; }
++    bool ShouldCollideLocked(const Body &b) const override { return !still_only || b.IsStatic(); }
++};
++// The distance along `to`, a fraction of it, the normal, and the body; -1 for nothing.
++int64_t jw_ray(const World *w, const double *from, const float *to, uint32_t skip, uint32_t still_only, float *hit) {
++    RRayCast ray{place(from), Vec3(to[0], to[1], to[2])};
++    RayCastResult result;
++    Skip filter;
++    filter.id = BodyID(skip & 0x7fffff, 0);
++    filter.still_only = still_only != 0;
++    const NarrowPhaseQuery &q = w->system.GetNarrowPhaseQueryNoLock();
++    bool found = still_only ? q.CastRay(ray, result, SpecifiedBroadPhaseLayerFilter(BroadPhaseLayer(0)), {}, filter)
++                            : q.CastRay(ray, result, {}, {}, filter);
++    if (!found) return -1;
++    const Body *b = w->system.GetBodyLockInterfaceNoLock().TryGetBody(result.mBodyID);
++    Vec3 n = b->GetWorldSpaceSurfaceNormal(result.mSubShapeID2, ray.GetPointOnRay(result.mFraction));
++    hit[0] = result.mFraction; hit[1] = n.GetX(); hit[2] = n.GetY(); hit[3] = n.GetZ();
++    return result.mBodyID.GetIndex();
++}
++
++// How much of `to` a shape goes before it touches something; all of it, 1, when nothing is met.
++float jw_cast(const World *w, const Shape *shape, const double *from, const float *to, uint32_t skip) {
++    RShapeCast cast = RShapeCast::sFromWorldTransform(shape, Vec3::sOne(), RMat44::sTranslation(place(from)), Vec3(to[0], to[1], to[2]));
++    ClosestHitCollisionCollector<CastShapeCollector> hit;
++    Skip filter;
++    filter.id = BodyID(skip & 0x7fffff, 0);
++    filter.still_only = false;
++    w->system.GetNarrowPhaseQueryNoLock().CastShape(cast, ShapeCastSettings(), place(from), hit, {}, {}, filter);
++    return hit.HadHit() ? hit.mHit.mFraction : 1.0f;
++}
++
++// A joint of six motors between frames of two bodies; its place held rigidly unless `soft`.
++uint32_t jw_joint(World *w, uint32_t a, uint32_t b, const float *at_a, const float *at_b, uint32_t soft) {
++    SixDOFConstraintSettings s;
++    s.mSpace = EConstraintSpace::LocalToBodyCOM;
++    s.mPosition1 = RVec3(at_a[0], at_a[1], at_a[2]);
++    s.mPosition2 = RVec3(at_b[0], at_b[1], at_b[2]);
++    for (int i = 0; i < 3; i++) {
++        if (!soft) s.MakeFixedAxis(SixDOFConstraintSettings::EAxis(i));
++        else s.MakeFreeAxis(SixDOFConstraintSettings::EAxis(i));
++    }
++    for (int i = 3; i < 6; i++) s.MakeFreeAxis(SixDOFConstraintSettings::EAxis(i));
++    // Each joint its own rank: the order in which they are solved is then told, not found.
++    s.mConstraintPriority = uint32(w->joints.size());
++    BodyLockInterfaceNoLock const &l = w->system.GetBodyLockInterfaceNoLock();
++    Ref<SixDOFConstraint> c = static_cast<SixDOFConstraint *>(s.Create(*l.TryGetBody(BodyID(a, 0)), *l.TryGetBody(BodyID(b, 0))));
++    w->system.AddConstraint(c);
++    w->joints.push_back(c);
++    return uint32_t(w->joints.size() - 1);
++}
++// `hz` 0 turns its motors off. `spin` is the target's own speed, in the second body's frame.
++void jw_joint_lead(World *w, uint32_t j, const float *q, const float *spin, float hz, float damping, float force, float torque, uint32_t soft) {
++    SixDOFConstraint *c = w->joints[j];
++    for (int i = soft ? 0 : 3; i < 6; i++) {
++        auto axis = SixDOFConstraint::EAxis(i);
++        MotorSettings &m = c->GetMotorSettings(axis);
++        if (hz > 0) m.mSpringSettings = SpringSettings(ESpringMode::FrequencyAndDamping, hz, damping);
++        if (i < 3) m.SetForceLimit(force); else m.SetTorqueLimit(torque);
++    }
++    for (int i = soft ? 0 : 3; i < 6; i++) c->SetMotorState(SixDOFConstraint::EAxis(i), hz <= 0 ? EMotorState::Off : i < 3 ? EMotorState::Position : EMotorState::PositionAndVelocity);
++    c->SetTargetOrientationCS(Quat(q[0], q[1], q[2], q[3]));
++    c->SetTargetAngularVelocityCS(Vec3(spin[0], spin[1], spin[2]));
++}
++
++// The copy: what Jolt keeps, then what it leaves out.
++uint64_t jw_save(World *w, uint8_t *out, uint64_t room, uint32_t moving_only) {
++    Straight f;
++    f.to = out;
++    f.end = out + room;
++    MovingOnly filter;
++    w->system.SaveState(f, EStateRecorderState::All, moving_only ? &filter : nullptr);
++    uint64_t body = f.at;
++    uint32_t n = uint32_t(w->bodies.size());
++    f.WriteBytes(&n, 4);
++    f.WriteBytes(w->side.data(), 6ull * n);
++    f.WriteBytes(&body, 8);
++    return f.at;
++}
++int jw_restore(World *w, const uint8_t *in, uint64_t size) {
++    uint64_t at;
++    std::memcpy(&at, in + size - 8, 8);
++    uint32_t n;
++    std::memcpy(&n, in + at, 4);
++    const uint8_t *side = in + at + 4;
++    // First the same bodies as in the copy, under the same numbers: Jolt refuses otherwise.
++    for (uint32_t i = 0; i < w->bodies.size(); i++) {
++        bool was = i < n && side[6 * i];
++        if (w->bodies[i].alive && !was) unmake(w, i);
++        if (!w->bodies[i].alive && was) make(w, i);
++        if (was) {
++            uint32_t kind = side[6 * i + 1];
++            float pull;
++            std::memcpy(&pull, side + 6 * i + 2, 4);
++            if (kind != w->bodies[i].desc.kind) jw_set_kind(w, i, kind);
++            if (pull != w->bodies[i].desc.pull) jw_set_pull(w, i, pull);
++        }
++    }
++    w->bodies.resize(n);
++    w->side.resize(6ull * n);
++    Flat f;
++    f.in = in;
++    f.size = at;
++    return w->system.RestoreState(f) && !f.failed;
++}
++
++// A walker: a capsule that Jolt moves by casts, no body of the solver's.
++CharacterVirtual *jc_new(World *w, const double *p, float half, float radius) {
++    CharacterVirtualSettings s;
++    s.mShape = new CapsuleShape(half, radius);
++    s.mSupportingVolume = Plane(Vec3::sAxisY(), -half);
++    auto *c = new CharacterVirtual(&s, place(p), Quat::sIdentity(), 0, &w->system);
++    c->AddRef();
++    return c;
++}
++void jc_free(CharacterVirtual *c) { c->Release(); }
++void jc_step(World *w, CharacterVirtual *c, const float *walk, float dt) {
++    c->UpdateGroundVelocity();
++    Vec3 v = c->GetGroundVelocity() * (c->IsSupported() ? 1.0f : 0.0f) + Vec3(walk[0], walk[1], walk[2]);
++    if (c->IsSupported()) v += w->system.GetGravity() * dt;
++    else v = Vec3(v.GetX(), c->GetLinearVelocity().GetY(), v.GetZ()) + w->system.GetGravity() * dt;
++    c->SetLinearVelocity(v);
++    CharacterVirtual::ExtendedUpdateSettings u;
++    c->ExtendedUpdate(dt, w->system.GetGravity(), u, w->system.GetDefaultBroadPhaseLayerFilter(MOVING), w->system.GetDefaultLayerFilter(MOVING), {}, {}, w->temp);
++}
++void jc_get(const CharacterVirtual *c, double *p) {
++    RVec3 at = c->GetPosition();
++    p[0] = at.GetX(); p[1] = at.GetY(); p[2] = at.GetZ();
++}
++
++uint32_t jw_double() { return sizeof(Real) == 8; }
++}
+diff -ruN orig/src/jolt.rs trial/src/jolt.rs
+--- orig/src/jolt.rs
++++ trial/src/jolt.rs
+@@ -80,6 +80,9 @@
+     }
+ }
+ 
++/// The review's own: how many copies were saved a second time, for want of room.
++pub static TWICE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++
+ struct ShapeHandle(*const RawShape);
+ // SAFETY: a Jolt shape never changes once made, and its count of owners is atomic.
+ unsafe impl Send for ShapeHandle {}
+@@ -266,6 +269,8 @@
+                 return;
+             }
+             copy.bytes.resize(copy.size, 0);
++            // The review's own count: the save above is lost, and made again.
++            TWICE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+         }
+     }
+     fn restore(&mut self, copy: &Copy) {
+diff -ruN orig/src/main.rs trial/src/main.rs
+--- orig/src/main.rs
++++ trial/src/main.rs
+@@ -9,6 +9,7 @@
+ mod million;
+ mod person;
+ mod phys;
++mod probe;
+ mod sim;
+ mod state;
+ mod time;
+@@ -32,18 +33,23 @@
+ /// Counts what Rust holds, so as to weigh a copy whose library gives no size.
+ struct Counting;
+ static HELD: AtomicUsize = AtomicUsize::new(0);
++/// The review's: how many times the trial's counting allocator was called.
++pub static CALLS: AtomicUsize = AtomicUsize::new(0);
+ // SAFETY: passes every call to the system's allocator unchanged.
+ unsafe impl GlobalAlloc for Counting {
+     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+         HELD.fetch_add(layout.size(), Ordering::Relaxed);
++        CALLS.fetch_add(1, Ordering::Relaxed);
+         unsafe { System.alloc(layout) }
+     }
+     unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+         HELD.fetch_sub(layout.size(), Ordering::Relaxed);
++        CALLS.fetch_add(1, Ordering::Relaxed);
+         unsafe { System.dealloc(at, layout) }
+     }
+     unsafe fn realloc(&self, at: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+         HELD.fetch_add(size, Ordering::Relaxed);
++        CALLS.fetch_add(2, Ordering::Relaxed);
+         HELD.fetch_sub(layout.size(), Ordering::Relaxed);
+         unsafe { System.realloc(at, layout, size) }
+     }
+@@ -103,6 +109,9 @@
+             flat::time_jolt();
+         }
+         ("million", _) => million::run(&args[1..]),
++        ("probe", "rapier") => probe::all::<single::World>(&args[2..]),
++        ("probe", "rapier-f64") => probe::all::<double::World>(&args[2..]),
++        ("probe", "jolt") => probe::all::<jolt::World>(&args[2..]),
+         _ => eprintln!("trial check|time rapier|rapier-f64|jolt|flat [...]; trial million <threads>"),
+     }
+ }
+diff -ruN orig/src/million.rs trial/src/million.rs
+--- orig/src/million.rs
++++ trial/src/million.rs
+@@ -208,7 +208,36 @@
+     }
+ }
+ 
++/// The closing review's: put back as the timed put back does it, then run again; and what three steps
++/// change, as management's frame at three times the speed holds.
++fn review() {
++    for (turn, grouped, name) in [(300, true, "looked at every 5 s"), (60, true, "looked at every second"), (300, false, "every 5 s, the movers scattered")] {
++        let mut w = Million::new(turn, grouped);
++        (0..30).for_each(|_| w.step(4));
++        let (kept, at) = (w.now.clone(), w.step);
++        let first: Vec<u64> = (0..8).map(|_| { w.step(4); w.hash() }).collect();
++        w.now = kept.clone();
++        let columns: Vec<u64> = (0..8).map(|_| { w.step(4); w.hash() }).collect();
++        w.now = kept.clone();
++        w.step = at;
++        let numbered: Vec<u64> = (0..8).map(|_| { w.step(4); w.hash() }).collect();
++        println!("{name}: put back and run 8 steps again: the columns alone, the same {}; the step's number too, the same {}", first == columns, first == numbered);
++        let mut w = Million::new(turn, grouped);
++        (0..30).for_each(|_| w.step(4));
++        let mut to = w.now.clone();
++        let mut bytes = Vec::new();
++        for steps in [1, 3] {
++            (0..steps).for_each(|_| w.step(4));
++            bytes.push((steps, w.copy_changed(&mut to, w.step - steps)));
++        }
++        println!("{name}: bytes copied after so many steps: {bytes:?}");
++    }
++}
++
+ pub fn run(args: &[String]) {
++    if args.first().is_some_and(|a| a == "review") {
++        return review();
++    }
+     let threads: usize = args.first().and_then(|a| a.parse().ok()).unwrap_or(1);
+     if args.get(1).is_some_and(|a| a == "check") {
+         for grouped in [true, false] {
+diff -ruN orig/src/person.rs trial/src/person.rs
+--- orig/src/person.rs
++++ trial/src/person.rs
+@@ -241,3 +241,8 @@
+             .fold(0.0, f64::max)
+     }
+ }
++
++/// The review's own: a part's half length and its radius.
++pub fn size(n: usize) -> (f32, f32) {
++    (PARTS[n].half, PARTS[n].radius)
++}
+diff -ruN orig/src/phys.rs trial/src/phys.rs
+--- orig/src/phys.rs
++++ trial/src/phys.rs
+@@ -141,6 +141,17 @@
+     fn walk(&mut self, walker: &mut Self::Walker, walk: Vec3, dt: f32);
+     fn walker_at(&self, walker: &Self::Walker) -> DVec3;
+ 
++    /// The review's: asks for the contacts of now, without a step.
++    fn ask(&mut self) {}
++    /// The review's: walks by the library's own way alone, the trial's carrying left out.
++    fn walk_plain(&mut self, walker: &mut Self::Walker, walk: Vec3, dt: f32) {
++        self.walk(walker, walk, dt);
++    }
++    /// The review's: the bits of a body as the library holds them, none narrowed.
++    fn bits(&self, _id: Id) -> Vec<u64> {
++        Vec::new()
++    }
++
+     /// The bits of every body, in the order of their identities.
+     fn hash(&self) -> u64 {
+         let mut h = Hash::new();
+diff -ruN orig/src/probe.rs trial/src/probe.rs
+--- orig/src/probe.rs
++++ trial/src/probe.rs
+@@ -0,0 +1,929 @@
++//! The closing review's own probes, beside the trial's checks, none of which they change.
++use glam::{DVec3, Quat, Vec3};
++
++use crate::car::{Car, HALF, InWorld};
++use crate::check::Fast;
++use crate::phys::{Desc, Kind, Phys};
++use crate::sim::{DT, GRAVITY, Sim, drive, hill, large, mid, shooter, small, track};
++use crate::sim::{at_start, tried};
++
++const STEP: f32 = DT as f32;
++
++pub fn all<P: Phys>(args: &[String]) {
++    println!("{} probe {args:?}", P::NAME);
++    match args.first().map(String::as_str).unwrap_or("") {
++        "wall" => wall::<P>(),
++        "ship" => ship::<P>(),
++        "slow" => slow::<P>(),
++        "rubble" => rubble::<P>(),
++        "head_on" => head_on::<P>(),
++        "copies" => copies::<P>(),
++        "added" => added::<P>(),
++        "patched" => patched::<P>(),
++        "missed" => missed::<P>(),
++        "handoff" => handoff::<P>(),
++        "twice" => twice::<P>(),
++        "fastref" => fastref::<P>(),
++        "feet" => feet::<P>(),
++        "alone" => alone::<P>(),
++        "ride" => ride::<P>(),
++        "scatter" => scatter::<P>(),
++        "asked" => asked::<P>(),
++        "calls" => calls::<P>(),
++        "work" => work::<P>(),
++        "scan" => scan::<P>(),
++        "full" => full::<P>(),
++        other => println!("no probe {other}"),
++    }
++}
++
++/// Where the farthest corner of a box stands along z.
++fn nose(p: DVec3, q: glam::DQuat, half: Vec3) -> f64 {
++    let mut far = f64::MIN;
++    for n in 0..8 {
++        let s = |k: u32| if n >> k & 1 == 1 { 1.0 } else { -1.0 };
++        let corner = DVec3::new(s(0) * f64::from(half.x), s(1) * f64::from(half.y), s(2) * f64::from(half.z));
++        far = far.max((p + q * corner).z);
++    }
++    far
++}
++
++/// Q3's wall: from -200.5 to -199.5 along z. How far does the car's body go into it, or past it?
++fn wall<P: Phys>() {
++    let (near, back) = (-200.5, -199.5);
++    let mut sim = drive::<P>(1, 83.0, -200.0);
++    let (mut deepest, mut at, mut inside, mut past) = (f64::MIN, 0, 0, 0);
++    for step in 0..600 {
++        sim.step();
++        let car = &sim.car.as_ref().unwrap().car;
++        let b = sim.w.get(sim.car.as_ref().unwrap().body).unwrap();
++        let far = nose(b.p, b.q.as_dquat().normalize(), HALF).max(nose(car.p, car.q, HALF));
++        inside += u32::from(far > near + 0.05);
++        past += u32::from(far > back);
++        if far > deepest {
++            (deepest, at) = (far, step);
++        }
++        if (68..80).contains(&step) || far > near + 0.2 && step < 100 {
++            let ahead = b.q * Vec3::Z;
++            println!("  own code, step {step}: middle {:.2}, nose {far:.2}, points along {ahead:.2?}, speed {:.1}", b.p.z, b.lin.length());
++        }
++    }
++    println!("own code: the car's farthest corner at {deepest:.2} at step {at}, {:.2} m into a wall 1 m thick (face {near}, back {back}); steps over 5 cm inside: {inside}; steps past its back: {past}", deepest - near);
++
++    let mut slow = drive::<P>(1, 83.0, -200.0);
++    slow.car = None;
++    let body = *slow.awake.last().unwrap();
++    let mut fast = Fast::<P>::new(83.0, |w| {
++        w.add(&Desc::fixed(DVec3::new(0.0, 5.0, -200.0)), &P::boxed(Vec3::new(40.0, 10.0, 0.5)));
++    });
++    let (mut deepest, mut at, mut inside, mut past) = (f64::MIN, 0, 0, 0);
++    for step in 0..600 {
++        let (p, q) = (fast.car.p, fast.car.q);
++        for _ in 0..17 {
++            fast.sub_step(&Car::script(step), DT / 17.0);
++            let far = nose(fast.car.p, fast.car.q, HALF);
++            if far > deepest {
++                (deepest, at) = (far, step);
++            }
++        }
++        let proxy = InWorld { car: fast.car, body, steps: 17, struck: 0.0 };
++        let (v, w) = proxy.lead(&mut slow.w, p, q, DT);
++        slow.step();
++        let b = slow.w.get(body).unwrap();
++        let (dv, dw) = (b.lin.as_dvec3() - v, b.ang.as_dvec3() - w);
++        if dv.length() > 1e-3 || dw.length() > 1e-3 {
++            fast.w.set_pose(fast.body, b.p, b.q);
++            fast.w.set_velocity(fast.body, (fast.car.v + dv).as_vec3(), (fast.car.w + dw).as_vec3());
++        }
++        fast.read();
++        let far = nose(fast.car.p, fast.car.q, HALF);
++        inside += u32::from(far > near + 0.05);
++        past += u32::from(far > back);
++        if far > deepest {
++            (deepest, at) = (far, step);
++        }
++    }
++    println!("faster world: the car's farthest corner at {deepest:.2} at step {at}, {:.2} m into the wall; steps over 5 cm inside: {inside}; steps past its back: {past}", deepest - near);
++}
++
++/// Q19's wall: where the ship ends, so as to know that it reached the wall.
++fn ship<P: Phys>() {
++    for swept in [false, true] {
++        let mut ends = Vec::new();
++        for n in 0..50 {
++            let mut w = P::new(16, 1, Vec3::ZERO);
++            w.add(&Desc::fixed(DVec3::X * 100.5), &P::boxed(Vec3::new(0.5, 50.0, 50.0)));
++            let ship = w.add(&Desc { lin: Vec3::X * 300.0, fast: swept, ..Desc::loose(DVec3::X * (0.1 * f64::from(n)), 500.0) }, &P::boxed(Vec3::new(1.0, 0.5, 1.0)));
++            let mut deepest = f64::MIN;
++            for _ in 0..60 {
++                w.step(STEP);
++                deepest = deepest.max(w.get(ship).unwrap().p.x);
++            }
++            ends.push((deepest, w.get(ship).unwrap().p.x, w.get(ship).unwrap().lin.x));
++        }
++        let least = ends.iter().map(|e| e.0).fold(f64::MAX, f64::min);
++        let most = ends.iter().map(|e| e.0).fold(f64::MIN, f64::max);
++        println!("swept {swept}: the ship's middle goes as far as {least:.2} to {most:.2}, the wall's face at 100, the ship 1 m long before its middle; at the end x {:.2}, speed {:.2} (the first start)", ends[0].1, ends[0].2);
++    }
++}
++
++/// Q9, one step in five: the blow at each moment of the five steps, not of one step alone.
++fn slow<P: Phys>() {
++    for (name, spread) in [("the trial's offsets, 0.02 m apart", 0.02f64), ("offsets that cover the five steps, 0.11 m apart", 0.11)] {
++        let mut told = Vec::new();
++        for offset in 0..8 {
++            let mut w = P::new(16, 1, Vec3::ZERO);
++            let shape = P::ball(0.3);
++            let a = w.add(&Desc { lin: Vec3::X * -3.0, restitution: 0.3, ..Desc::loose(DVec3::X * (2.0 + spread * offset as f64), 2.0) }, &shape);
++            let b = w.add(&Desc { lin: Vec3::X * 10.0, restitution: 0.3, fast: true, ..Desc::loose(DVec3::ZERO, 2.0) }, &shape);
++            let mut kept = Vec3::X * -3.0;
++            let mut blow = None;
++            for step in 0..60 {
++                if step % 5 == 0 {
++                    w.set_kind(a, Kind::Loose);
++                    w.set_velocity(a, kept, Vec3::ZERO);
++                }
++                w.step(STEP);
++                if step % 5 == 0 {
++                    kept = w.get(a).unwrap().lin;
++                    w.set_kind(a, Kind::Fixed);
++                }
++                if blow.is_none() && w.get(b).unwrap().lin.x < 9.9 {
++                    blow = Some(step % 5);
++                }
++            }
++            told.push((blow.unwrap_or(9), (kept.x * 100.0).round() / 100.0, (w.get(b).unwrap().lin.x * 100.0).round() / 100.0));
++        }
++        println!("{name}: (the blow's step among the five, 0 being the one where the slow body is loose; the slow one's speed after; the fast one's) {told:?}");
++    }
++}
++
++fn rubble<P: Phys>() {
++    for count in [250, 500, 1000] {
++        let sim: Sim<P> = crate::check::rubble(1, count);
++        let mut w = sim.w;
++        let before: Vec<_> = sim.awake.iter().map(|&id| w.get(id).unwrap()).collect();
++        for _ in 0..90 {
++            w.step(STEP);
++        }
++        // A push up tells the kinds apart: a led body does not take it.
++        let mut loose = 0;
++        for &id in &sim.awake {
++            w.set_velocity(id, Vec3::Y * 5.0, Vec3::ZERO);
++        }
++        let at: Vec<f64> = sim.awake.iter().map(|&id| w.get(id).unwrap().p.y).collect();
++        w.step(STEP);
++        for (&id, y) in sim.awake.iter().zip(&at) {
++            loose += u32::from((w.get(id).unwrap().p.y - y).abs() > 1e-4);
++        }
++        println!("{count} asked: {} bodies beside the walls, {loose} that forces move", before.len());
++    }
++    let _ = (GRAVITY, Quat::IDENTITY);
++}
++
++/// Q3 without the crates, which turn the car and slow it before the wall.
++fn head_on<P: Phys>() {
++    let (near, back) = (-200.5, -199.5);
++    let make = || {
++        let mut w = P::new(64, 1, GRAVITY);
++        w.add(&Desc { friction: 0.8, ..Desc::fixed(DVec3::ZERO) }, &track::<P>());
++        w.add(&Desc::fixed(DVec3::new(0.0, 5.0, -200.0)), &P::boxed(Vec3::new(40.0, 10.0, 0.5)));
++        w.settle();
++        w
++    };
++    for (what, from) in [("from 300 m", 0.0f64), ("0.5 m nearer", 0.5), ("1 m nearer", 1.0)] {
++        let mut w = make();
++        let mut start = at_start(83.0);
++        start.p.z += from;
++        start.p.y = hill(0.0, start.p.z) + 0.75;
++        let mut car = InWorld::new(&mut w, start, 17);
++        let (mut deepest, mut at, mut inside, mut past, mut struck_at) = (f64::MIN, 0, 0, 0, None);
++        for step in 0..600 {
++            let speed = car.car.v.length();
++            let told = car.before(&mut w, &Car::script(step), DT);
++            w.step(STEP);
++            car.after(&w, told);
++            if struck_at.is_none() && car.car.v.length() < speed - 5.0 {
++                struck_at = Some((step, speed));
++            }
++            let b = w.get(car.body).unwrap();
++            let far = nose(b.p, b.q.as_dquat().normalize(), HALF);
++            inside += u32::from(far > near + 0.05);
++            past += u32::from(far > back);
++            if far > deepest {
++                (deepest, at) = (far, step);
++            }
++        }
++        println!("{what}: struck at {struck_at:.1?} (step, speed before); the farthest corner {:.2} m into the wall of 1 m at step {at}; steps over 5 cm inside {inside}; steps past its back {past}; at the end {:.2} m/s, middle {:.2?}", deepest - near, car.car.v.length(), car.car.p);
++    }
++}
++
++/// Q6 with a body added that touches others at once, and with one removed since the copy.
++fn copies<P: Phys>() {
++    type Make<P> = fn(usize) -> Sim<P>;
++    let scenes: [(&str, Make<P>, u64); 4] = [
++        ("small, jointed bodies struck", |t| small(t, DVec3::ZERO, true), 125),
++        ("shooter", shooter, 125),
++        ("mid", mid, 125),
++        ("large", large, 125),
++    ];
++    for (name, make, at) in scenes {
++        for lean in [false, true] {
++            let mut sim = make(1);
++            for _ in 0..at {
++                sim.step();
++            }
++            if sim.w.lean(lean) != lean && lean {
++                continue;
++            }
++            // Among the heaps' bodies: the highest, to add another onto it; and one that carries another.
++            let parts: Vec<u32> = sim.people.iter().flat_map(|p| p.parts.clone()).collect();
++            let led: Vec<u32> = sim.movers.iter().map(|m| m.id()).collect();
++            let heaped: Vec<(u32, DVec3)> = sim.awake.iter().filter(|&&id| !parts.contains(&id) && !led.contains(&id) && Some(id) != sim.hero).map(|&id| (id, sim.w.get(id).unwrap().p)).collect();
++            let (_, on) = *heaped.iter().filter(|h| h.1.y < 3.0).max_by(|a, b| a.1.y.total_cmp(&b.1.y)).unwrap();
++            let carries = |a: &DVec3| heaped.iter().any(|(_, b)| b.y > a.y + 0.2 && b.y < a.y + 0.7 && ((*b - *a) * DVec3::new(1.0, 0.0, 1.0)).length() < 0.2);
++            let target = heaped.iter().find(|(_, p)| carries(p)).or(heaped.first()).unwrap().0;
++            let copy = sim.copy();
++            let desc = Desc { lin: Vec3::Y * -8.0, ..Desc::loose(on + DVec3::new(0.1, 0.45, 0.05), 20.0) };
++            let shape = P::boxed(Vec3::splat(0.25));
++            let run = |sim: &mut Sim<P>, change: u32, steps: usize| -> Vec<u64> {
++                (0..steps).map(|n| {
++                    if n == 1 && change == 1 {
++                        let id = sim.w.add(&desc, &shape);
++                        sim.awake.push(id);
++                    }
++                    if n == 1 && change == 2 {
++                        sim.w.remove(target);
++                    }
++                    sim.step();
++                    sim.hash()
++                }).collect()
++            };
++            let mut pure = make(1);
++            for _ in 0..at {
++                pure.step();
++            }
++            let never = run(&mut pure, 0, 60);
++            for (change, what) in [(1, "a body added onto a heap"), (2, "a body of a heap removed")] {
++                let first = run(&mut sim, change, 30);
++                sim.restore(&copy);
++                let again = run(&mut sim, change, 30);
++                sim.restore(&copy);
++                let without = run(&mut sim, 0, 60);
++                sim.restore(&copy);
++                let part = |a: &[u64], b: &[u64]| a.iter().zip(b).position(|(a, b)| a != b);
++                // How many of the others the change has moved by the 30th step.
++                let mut there = make(1);
++                for _ in 0..at {
++                    there.step();
++                }
++                run(&mut there, 0, 30);
++                run(&mut sim, change, 30);
++                let felt = (0..there.w.given()).filter(|&id| !(change == 2 && id == target)).filter(|&id| there.w.get(id) != sim.w.get(id)).count();
++                sim.restore(&copy);
++                println!("{name}{}, {what} at the 2nd step: 30 steps again part at {:?}; without it, 60 steps against never: part at {:?} ({felt} other bodies are moved by the change by the 30th step)", if lean { ", lean" } else { "" }, part(&first, &again), part(&without, &never));
++            }
++        }
++    }
++}
++
++/// Q2: is the reference, the fast world's own finest run, one? Its missed rays are counted, and it is
++/// compared with Rapier's in double precision.
++fn fastref<P: Phys>() {
++    fn run<P: Phys>(rate: u32) -> (Vec<DVec3>, u32) {
++        let mut fast = Fast::<P>::new(20.0, |_| {});
++        let mut path = Vec::new();
++        let mut missed = 0;
++        for step in 0..600 {
++            let presses = Car::script(step);
++            let h = DT / f64::from(rate);
++            for _ in 0..rate {
++                let Fast { w, car, body } = &mut fast;
++                let (force, torque) = {
++                    let mut ray = |from: DVec3, to: DVec3| {
++                        let hit = w.ray(from, to.as_vec3(), *body, true);
++                        if hit.is_none() && (from + to * 0.98).y < hill(from.x, from.z) - 0.01 {
++                            missed += 1;
++                        }
++                        let hit = hit?;
++                        Some((f64::from(hit.fraction) * to.length(), hit.normal.as_dvec3()))
++                    };
++                    car.road(&presses, h, &mut ray)
++                };
++                w.push(*body, force.as_vec3(), torque.as_vec3());
++                w.step(h as f32);
++                fast.read();
++            }
++            path.push(fast.car.p);
++        }
++        (path, missed)
++    }
++    let apart = |a: &[DVec3], b: &[DVec3]| a.iter().zip(b).map(|(a, b)| (*a - *b).length()).fold(0.0, f64::max);
++    let (exact, _) = run::<crate::double::World>(17 * 16);
++    let (finest, lost) = run::<P>(17 * 16);
++    println!("the finest run, 16 times finer: {lost} rays missed the ground; {:.4} m from Rapier's finest in double precision", apart(&finest, &exact));
++    for rate in [17, 34, 68, 136] {
++        let (path, missed) = run::<P>(rate);
++        println!("{rate} steps of the fast world: {:.4} m from its own finest, {:.4} m from Rapier's finest in double precision; {missed} rays missed", apart(&path, &finest), apart(&path, &exact));
++    }
++}
++
++/// Q4: does the jointed body touch the floor while it follows its clip? The floor is at 0.
++fn feet<P: Phys>() {
++    let mut sim = small::<P>(1, DVec3::ZERO, false);
++    let (mut lowest, mut touching) = (f64::MAX, 0);
++    for _ in 0..600 {
++        sim.step();
++        let mut on = false;
++        for person in &sim.people {
++            for (n, &id) in person.parts.iter().enumerate() {
++                let b = sim.w.get(id).unwrap();
++                let (half, radius) = crate::person::size(n);
++                let end = (b.q * Vec3::Y * half).y.abs();
++                let low = b.p.y - f64::from(end) - f64::from(radius);
++                lowest = lowest.min(low);
++                on |= low < 0.005;
++            }
++        }
++        touching += u32::from(on);
++    }
++    println!("the lowest point of the two jointed bodies over 600 steps: {lowest:.3} m over the floor; steps in which a part is within 5 mm of it: {touching}");
++}
++
++/// Q6 as the trial asks it: does the body added since the copy touch anything before the copy is put
++/// back? Counts the other bodies that it changed at the eighth step.
++fn added<P: Phys>() {
++    let scenes: [(&str, fn(usize) -> Sim<P>); 6] = [
++        ("small", |t| small(t, DVec3::ZERO, true)),
++        ("shooter", shooter),
++        ("mid", mid),
++        ("large", large),
++        ("car among crates", |t| drive(t, 20.0, 200.0)),
++        ("car into a wall", |t| drive(t, 83.0, -200.0)),
++    ];
++    for (name, make) in scenes {
++        for at in [30u64, 125] {
++            let run = |with: bool| {
++                let mut sim = make(1);
++                for _ in 0..at {
++                    sim.step();
++                }
++                if with {
++                    sim.adds = vec![(at + 2, Desc::loose(DVec3::new(0.3, 3.0, 0.2), 5.0), P::boxed(Vec3::splat(0.25)))];
++                }
++                for _ in 0..8 {
++                    sim.step();
++                }
++                sim
++            };
++            let (with, without) = (run(true), run(false));
++            let changed = (0..without.w.given()).filter(|&id| with.w.get(id) != without.w.get(id)).count();
++            let new = with.w.get(with.w.given() - 1).unwrap();
++            println!("{name}, copied at {at}: after the eight steps the body added stands at {:.2?}, falls at {:.2} m/s, and has changed {changed} of the {} others", new.p, -new.lin.y, without.w.given());
++        }
++    }
++}
++
++/// The ground under a wheel; a ray that finds none where there is one is cast again a millimetre aside.
++fn sure<P: Phys>(w: &P, from: DVec3, to: DVec3, skip: u32, again: &mut u32) -> Option<(f64, DVec3)> {
++    let there = (from + to * 0.98).y < hill(from.x, from.z) - 0.01;
++    for (x, z) in [(0.0, 0.0), (0.001, 0.0), (0.0, 0.001), (-0.001, 0.0005), (0.0005, -0.001)] {
++        if let Some(hit) = w.ray(from + DVec3::new(x, 0.0, z), to.as_vec3(), skip, true) {
++            return Some((f64::from(hit.fraction) * to.length(), hit.normal.as_dvec3()));
++        }
++        if !there {
++            return None;
++        }
++        *again += 1;
++    }
++    None
++}
++
++/// Q1 and Q2 with no ray lost: is each reference then one?
++fn patched<P: Phys>() {
++    let apart = |a: &[DVec3], b: &[DVec3]| a.iter().zip(b).map(|(a, b)| (*a - *b).length()).fold(0.0, f64::max);
++    let ground = || {
++        let mut w = P::new(64, 1, GRAVITY);
++        w.add(&Desc { friction: 0.8, ..Desc::fixed(DVec3::ZERO) }, &track::<P>());
++        w.settle();
++        w
++    };
++    let own = |rate: u32| {
++        let w = ground();
++        let mut car = at_start(20.0);
++        let (mut path, mut again) = (Vec::new(), 0);
++        for step in 0..600 {
++            let h = DT / f64::from(rate);
++            for _ in 0..rate {
++                let (force, torque) = car.road(&Car::script(step), h, &mut |from, to| sure(&w, from, to, u32::MAX >> 9, &mut again));
++                car.go(force, torque, DVec3::Y * -9.81, h);
++            }
++            path.push(car.p);
++        }
++        (path, again)
++    };
++    let world = |rate: u32| {
++        let mut fast = Fast::<P>::new(20.0, |_| {});
++        let (mut path, mut again) = (Vec::new(), 0);
++        for step in 0..600 {
++            let h = DT / f64::from(rate);
++            for _ in 0..rate {
++                let Fast { w, car, body } = &mut fast;
++                let (force, torque) = car.road(&Car::script(step), h, &mut |from, to| sure(w, from, to, *body, &mut again));
++                w.push(*body, force.as_vec3(), torque.as_vec3());
++                w.step(h as f32);
++                fast.read();
++            }
++            path.push(fast.car.p);
++        }
++        (path, again)
++    };
++    for (name, run) in [("Q1, the car's own code", &own as &dyn Fn(u32) -> (Vec<DVec3>, u32)), ("Q2, the faster world", &world)] {
++        let (finest, again) = run(17 * 16);
++        println!("{name}: the finest run cast {again} rays again");
++        for rate in [17, 34, 68, 136] {
++            let (path, again) = run(rate);
++            println!("  {rate} a step: {:.4} m from the finest, {again} rays cast again", apart(&path, &finest));
++        }
++    }
++}
++
++/// Where Jolt's rays miss a ground that is there: how near an edge of the track's triangles.
++fn missed<P: Phys>() {
++    let w = {
++        let mut w = P::new(64, 1, GRAVITY);
++        w.add(&Desc { friction: 0.8, ..Desc::fixed(DVec3::ZERO) }, &track::<P>());
++        w.settle();
++        w
++    };
++    let mut car = at_start(20.0);
++    let rate = 17 * 16;
++    let (mut all, mut lost) = (0u64, Vec::new());
++    for step in 0..600 {
++        for _ in 0..rate {
++            let h = DT / f64::from(rate);
++            let (force, torque) = car.road(&Car::script(step), h, &mut |from, to| {
++                all += 1;
++                let hit = w.ray(from, to.as_vec3(), u32::MAX >> 9, true);
++                if hit.is_none() && (from + to * 0.98).y < hill(from.x, from.z) - 0.01 {
++                    lost.push((from, to));
++                }
++                hit.map(|hit| (f64::from(hit.fraction) * to.length(), hit.normal.as_dvec3()))
++            });
++            car.go(force, torque, DVec3::Y * -9.81, h);
++        }
++    }
++    println!("{all} rays, {} lost", lost.len());
++    for (from, to) in lost {
++        // The point of the ground on the ray, then its place in its cell of 4 m: the edges are x = 0,
++        // z = 0 and x + z = 4 there.
++        let mut t = 0.0;
++        for n in 0..10_000 {
++            t = f64::from(n) * 1e-4;
++            let at = from + to * t;
++            if at.y < hill(at.x, at.z) {
++                break;
++            }
++        }
++        let at = from + to * t;
++        let (x, z) = ((at.x + 500.0).rem_euclid(4.0), (at.z + 500.0).rem_euclid(4.0));
++        let edge = x.min(4.0 - x).min(z).min(4.0 - z).min((x + z - 4.0).abs() / 2f64.sqrt());
++        println!("  from {from:.4?}: meets the ground at {:.0} % of its length, {:.6} m from an edge between two triangles", 100.0 * t, edge);
++    }
++}
++
++/// What the kernel counts of this thread: its voluntary switches (it slept, waiting) and its page faults.
++fn counts() -> (i64, i64) {
++    #[repr(C)]
++    #[derive(Default)]
++    struct Usage {
++        times: [i64; 4],
++        rest: [i64; 14],
++    }
++    unsafe extern "C" {
++        fn getrusage(who: i32, usage: *mut Usage) -> i32;
++    }
++    let mut usage = Usage::default();
++    // SAFETY: the kernel writes one `rusage`, of this size; 1 is RUSAGE_THREAD.
++    assert_eq!(unsafe { getrusage(1, &mut usage) }, 0);
++    // rest: maxrss ixrss idrss isrss minflt majflt nswap inblock oublock msgsnd msgrcv nsignals nvcsw nivcsw
++    (usage.rest[12], usage.rest[4])
++}
++
++/// How often a step "on one thread" puts the calling thread to sleep, waiting for another.
++fn handoff<P: Phys>() {
++    let mut sim = small::<P>(1, DVec3::ZERO, false);
++    for _ in 0..120 {
++        sim.step();
++    }
++    let from = counts();
++    for _ in 0..1000 {
++        sim.step();
++    }
++    println!("the small world on one thread, 1,000 steps: the calling thread slept {} times", counts().0 - from.0);
++    let mut fast = Fast::<P>::new(20.0, |_| {});
++    fast.sub_step(&Car::script(0), DT / 17.0);
++    let from = counts();
++    for step in 0..100 {
++        for _ in 0..17 {
++            fast.sub_step(&Car::script(step), DT / 17.0);
++        }
++    }
++    println!("the car in a faster world on one thread, 1,700 sub-steps: the calling thread slept {} times", counts().0 - from.0);
++    let mut solo = shooter::<P>(1);
++    solo.step();
++    let from = counts();
++    for _ in 0..1000 {
++        solo.w.step(STEP);
++    }
++    println!("the shooter's world on one thread, 1,000 steps: the calling thread slept {} times", counts().0 - from.0);
++}
++
++/// The timed copies, in the order of `time.rs`: how many were saved twice, and how many pages the
++/// kernel gave during each.
++fn twice<P: Phys>() {
++    use std::sync::atomic::Ordering::Relaxed;
++    let again = || crate::jolt::TWICE.load(Relaxed);
++    let tell = |what: &str, doubled: u32, all: usize, mut faults: Vec<i64>| {
++        faults.sort();
++        let with = faults.iter().filter(|&&f| f > 0).count();
++        // As `Samples::at` ranks them.
++        let rank = ((all - 1) as f64 * 0.99).round() as usize;
++        println!("{what}: {doubled} of the {all} timed copies saved twice; the 99th percentile is the {}th longest; {with} copies took pages from the kernel, {} at the median, {} at the 99th percentile", all - rank, faults[faults.len() / 2], faults[rank]);
++    };
++    // `small_world`.
++    let mut sim = small::<P>(1, DVec3::ZERO, false);
++    for _ in 0..120 {
++        sim.step();
++    }
++    let mut kept: Vec<_> = (0..9).map(|_| sim.copy()).collect();
++    let (mut doubled, mut faults) = (0, Vec::new());
++    for n in 0..3000 {
++        sim.step();
++        let (before, pages) = (again(), counts().1);
++        sim.copy_into(&mut kept[n % 9]);
++        doubled += u32::from(again() > before);
++        faults.push(counts().1 - pages);
++    }
++    tell("L7, small", doubled, 3000, faults);
++    // `world`.
++    type Make<P> = fn(usize) -> Sim<P>;
++    let worlds: [(&str, Make<P>, usize); 3] = [("L8, tried", tried, 600), ("mid", mid, 1000), ("L9, large", large, 600)];
++    for (name, make, steps) in worlds {
++        let mut sim = make(1);
++        for _ in 0..90 + steps {
++            sim.step();
++        }
++        let mut kept = sim.copy();
++        let mut state = crate::state::State::default();
++        sim.state.copy_into(&mut state);
++        let (mut doubled, mut faults) = (0, Vec::new());
++        for _ in 0..200 {
++            sim.step();
++            sim.state.copy_into(&mut state);
++            let (before, pages) = (again(), counts().1);
++            sim.copy_into(&mut kept);
++            doubled += u32::from(again() > before);
++            faults.push(counts().1 - pages);
++            sim.step();
++            sim.restore(&kept);
++        }
++        tell(name, doubled, 200, faults);
++        if sim.w.lean(true) {
++            let (mut doubled, mut faults) = (0, Vec::new());
++            for _ in 0..200 {
++                sim.step();
++                let (before, pages) = (again(), counts().1);
++                sim.copy_into(&mut kept);
++                doubled += u32::from(again() > before);
++                faults.push(counts().1 - pages);
++                sim.step();
++                sim.restore(&kept);
++            }
++            tell(&format!("{name}, without the bodies that never move"), doubled, 200, faults);
++        }
++    }
++}
++
++/// Q12 again, on many more starts: a run of 13 steps begins at each of 300 places of the first run.
++fn alone<P: Phys>() {
++    let mut sim = shooter::<P>(1);
++    for _ in 0..40 {
++        sim.step();
++    }
++    let hero = sim.hero.unwrap();
++    let mut solo = shooter::<P>(1);
++    let others: Vec<u32> = sim.awake.iter().copied().filter(|&o| o != hero).collect();
++    others.iter().for_each(|&o| solo.w.set_kind(o, Kind::Led));
++    let read = |sim: &Sim<P>| (0..sim.w.given()).filter_map(|id| sim.w.get(id)).collect::<Vec<_>>();
++    let mut seen = vec![read(&sim)];
++    for _ in 0..3920 {
++        sim.step();
++        seen.push(read(&sim));
++    }
++    let (mut clear, mut same, mut worst) = (0, 0, 0.0f64);
++    // Struck: within reach of a thing, of a person; how far each run ends from the first.
++    let mut near: Vec<(f64, usize, bool)> = Vec::new();
++    for start in (0..3900).step_by(13) {
++        for &o in &others {
++            let b = seen[start][o as usize];
++            solo.w.set_pose(o, b.p, b.q);
++        }
++        let b = seen[start][hero as usize];
++        solo.w.set_pose(hero, b.p, b.q);
++        solo.w.set_velocity(hero, b.lin, b.ang);
++        let (mut touch, mut by_person, mut far, mut bits) = (false, false, 0.0f64, true);
++        for k in start..start + 13 {
++            for &o in &others {
++                let b = seen[k + 1][o as usize];
++                solo.w.lead(o, b.p, b.q, STEP);
++                let person = (hero + 1..hero + 10).contains(&o);
++                let reach = (b.p - seen[k][hero as usize].p).length() < 0.62 + if person { 0.6 } else { 0.05 };
++                touch |= reach;
++                by_person |= reach && person;
++            }
++            let b = solo.w.get(hero).unwrap();
++            let walk = crate::sim::hero_walk(40 + k as u64);
++            solo.w.set_velocity(hero, Vec3::new(walk.x, b.lin.y, walk.z), Vec3::ZERO);
++            solo.w.step(STEP);
++            let (a, b) = (solo.w.get(hero).unwrap(), seen[k + 1][hero as usize]);
++            far = far.max((a.p - b.p).length());
++            bits &= a == b;
++        }
++        if touch {
++            near.push((far, start, by_person));
++        } else {
++            clear += 1;
++            same += u32::from(bits);
++            worst = worst.max(far);
++        }
++    }
++    println!("300 runs of 13 steps: touching nobody, the same bits {same} of {clear}, {worst:.5} m off at most");
++    near.sort_by(|a, b| a.0.total_cmp(&b.0));
++    let under = near.iter().filter(|n| n.0 < 0.05).count();
++    println!("something within reach: under 5 cm {under} of {}; the median {:.4} m, the nine tenths {:.4} m, the worst {:.4} m", near.len(), near[near.len() / 2].0, near[near.len() * 9 / 10].0, near.last().unwrap().0);
++    for person in [true, false] {
++        let of: Vec<_> = near.iter().filter(|n| n.2 == person).collect();
++        println!("  a person among them {person}: under 5 cm {} of {}, the worst {:.4} m", of.iter().filter(|n| n.0 < 0.05).count(), of.len(), of.last().map_or(0.0, |n| n.0));
++    }
++    println!("  the ten farthest, metres and start: {:?}", near.iter().rev().take(10).map(|n| (format!("{:.3}", n.0), n.1)).collect::<Vec<_>>());
++}
++
++/// Q20 again: the slide counted from the first step, not from the twentieth; the walk by the library's own way too.
++fn ride<P: Phys>() {
++    let path = |step: u64| {
++        let (mut p, mut a, mut v) = (DVec3::ZERO, 0.0f64, 0.0f64);
++        for n in 0..step {
++            let t = n as f64 * DT;
++            v = (v + if t < 4.0 { 3.0 } else if t < 7.5 { 0.0 } else { -6.0 } * DT).max(0.0);
++            a += if (3.0..7.0).contains(&t) { 0.5 } else { 0.0 } * DT;
++            p += DVec3::new(a.sin(), 0.0, a.cos()) * v * DT;
++        }
++        (p + DVec3::Y * 1.0, Quat::from_rotation_y(a as f32))
++    };
++    for (name, plain, first) in [("as the trial walks it", false, P::WALKS_FIRST), ("the library's own way, before the step", true, true), ("the library's own way, after the step", true, false)] {
++        let run = |moves: bool, walks: bool| {
++            let mut w = P::new(16, 1, GRAVITY);
++            w.add(&Desc::fixed(DVec3::new(0.0, -1.0, 0.0)), &P::boxed(Vec3::new(500.0, 1.0, 500.0)));
++            let bed = w.add(&Desc::led(path(0).0), &P::boxed(Vec3::new(1.5, 0.2, 4.0)));
++            let mut walker = w.walker(DVec3::new(0.0, 1.2 + 0.9 + 0.02, -1.0), 0.6, 0.3);
++            let (mut early, mut late, mut from20) = (0.0f64, 0.0f64, None);
++            let start = DVec3::new(0.0, 0.0, -1.0);
++            let mut within = DVec3::ZERO;
++            for step in 0..600 {
++                let (p, q) = path(if moves { step + 1 } else { 0 });
++                w.lead(bed, p, q, STEP);
++                if !first {
++                    w.step(STEP);
++                }
++                let own = if walks && (60..240).contains(&step) { Vec3::Z } else { Vec3::ZERO };
++                if plain { w.walk_plain(&mut walker, q * own, STEP) } else { w.walk(&mut walker, q * own, STEP) }
++                if first {
++                    w.step(STEP);
++                }
++                let b = w.get(bed).unwrap();
++                within = b.q.as_dquat().normalize().inverse() * (w.walker_at(&walker) - b.p);
++                let flat = |a: DVec3| (a * DVec3::new(1.0, 0.0, 1.0)).length();
++                if step <= 20 {
++                    early = early.max(flat(within - start));
++                }
++                if step == 20 {
++                    from20 = Some(within);
++                }
++                if let Some(at) = from20 {
++                    late = late.max(flat(within - at));
++                }
++            }
++            (early, late, within)
++        };
++        let (early, late, end) = run(true, false);
++        println!("{name}: standing, {early:.4} m from where it was set within the first 21 steps, {late:.4} m at most from there on; at the end {:.3} {:.3} {:.3} from the bed's middle", end.x, end.y, end.z);
++        let (moving, still) = (run(true, true).2, run(false, true).2);
++        println!("{name}: walking, {:.4} m from the same walk at rest; along the bed {:.3} m at rest, {:.3} m on the move", ((moving - still) * DVec3::new(1.0, 0.0, 1.0)).length(), still.z, moving.z);
++    }
++}
++
++/// Q22 again: how far the small world parts from itself when it is set a hair away, then farther.
++fn scatter<P: Phys>() {
++    let run = |at: DVec3| {
++        let mut sim = small::<P>(1, at, false);
++        (0..60).map(|_| { sim.step(); sim.awake.iter().map(|&id| sim.w.get(id).unwrap().p - at).collect::<Vec<_>>() }).collect::<Vec<_>>()
++    };
++    let near = run(DVec3::ZERO);
++    for at in [1e-9, 1e-6, 1e-3, 0.1, 1.0, 3.0, 10.0, 30.0, 100.0, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10] {
++        let there = run(DVec3::new(at, 0.0, at));
++        let far = near.iter().flatten().zip(there.iter().flatten()).map(|(a, b)| (*a - *b).length()).fold(0.0, f64::max);
++        let jointed = near.iter().zip(&there).flat_map(|(a, b)| a[..28].iter().zip(&b[..28])).map(|(a, b)| (*a - *b).length()).fold(0.0, f64::max);
++        println!("set {at:>12e} m away along x and z, 60 steps: {:.3} mm from itself at most, its jointed bodies {:.3} mm", far * 1e3, jointed * 1e3);
++    }
++}
++
++/// What the document says of contacts asked for before the first step.
++fn asked<P: Phys>() {
++    for (name, before, after) in [("never asked", false, false), ("asked before the first step", true, false), ("asked after ten steps", false, true)] {
++        let mut w = P::new(16, 1, GRAVITY);
++        w.add(&Desc::fixed(DVec3::new(0.0, -1.0, 0.0)), &P::boxed(Vec3::new(50.0, 1.0, 50.0)));
++        let a = w.add(&Desc::loose(DVec3::new(0.0, 20.0, 0.0), 1.0), &P::ball(0.25));
++        if before {
++            w.ask();
++        }
++        for _ in 0..10 {
++            w.step(STEP);
++        }
++        if after {
++            w.ask();
++        }
++        // One added since, never asked about.
++        let b = w.add(&Desc::loose(DVec3::new(5.0, 20.0, 0.0), 1.0), &P::ball(0.25));
++        for _ in 0..50 {
++            w.step(STEP);
++        }
++        let (still, new) = (w.get(a).unwrap(), w.get(b).unwrap());
++        w.set_velocity(a, Vec3::Y * -1.0, Vec3::ZERO);
++        w.set_pose(a, DVec3::new(0.0, 15.0, 0.0), Quat::IDENTITY);
++        for _ in 0..30 {
++            w.step(STEP);
++        }
++        println!("{name}: the first body fell by {:.3} m in 60 steps, one added later by {:.3} m in 50; told a speed and a place then, the first fell by {:.3} m in 30 more", 20.0 - still.p.y, 20.0 - new.p.y, 15.0 - w.get(a).unwrap().p.y);
++    }
++}
++
++/// Q6 and Q15 with every bit that the library holds.
++fn full<P: Phys>() {
++    let read = |sim: &Sim<P>| (0..sim.w.given()).flat_map(|id| sim.w.bits(id)).collect::<Vec<u64>>();
++    type Make<P> = fn(usize) -> Sim<P>;
++    let scenes: [(&str, Make<P>, usize); 5] = [("small", |t| small(t, DVec3::ZERO, true), 600), ("the shooter's", shooter, 600), ("the car's", |t| drive(t, 83.0, -200.0), 600), ("mid", mid, 300), ("large", large, 60)];
++    for (name, make, steps) in scenes {
++        let run = |threads: usize| {
++            let mut sim = make(threads);
++            (0..steps).map(|_| { sim.step(); read(&sim) }).collect::<Vec<_>>()
++        };
++        let one = run(1);
++        let parts: Vec<_> = [2, 4, 8, 16].map(|t| { let many = run(t); (t, one.iter().zip(&many).position(|(a, b)| a != b)) }).to_vec();
++        let mut sim = make(1);
++        for _ in 0..40 {
++            sim.step();
++        }
++        let copy = sim.copy();
++        let first: Vec<_> = (0..20).map(|_| { sim.step(); read(&sim) }).collect();
++        sim.restore(&copy);
++        let again: Vec<_> = (0..20).map(|_| { sim.step(); read(&sim) }).collect();
++        println!("{name}: every bit of {} words, {steps} steps: the step at which each count of threads parts from one thread {parts:?}; put back at step 40 and run 20 steps again, the same {}", one[0].len(), first == again);
++    }
++}
++
++/// Q22 on many places: a hundred, from a metre to 1,000 km from the origin, evenly spread by their powers of ten.
++fn scan<P: Phys>() {
++    let run = |at: DVec3| {
++        let mut sim = small::<P>(1, at, false);
++        (0..60).map(|_| { sim.step(); sim.awake.iter().map(|&id| sim.w.get(id).unwrap().p - at).collect::<Vec<_>>() }).collect::<Vec<_>>()
++    };
++    let near = run(DVec3::ZERO);
++    let (mut over, mut all) = (Vec::new(), Vec::new());
++    for n in 0..100 {
++        // Not round numbers: a game's things stand anywhere.
++        let at = 10f64.powf(6.0 * (f64::from(n) + 0.37) / 100.0);
++        let there = run(DVec3::new(at, 0.0, at * 0.71));
++        let mut far = vec![0.0f64; near[0].len()];
++        for (a, b) in near.iter().zip(&there) {
++            for (n, (a, b)) in a.iter().zip(b).enumerate() {
++                far[n] = far[n].max((*a - *b).length());
++            }
++        }
++        let worst = far.iter().copied().fold(0.0, f64::max);
++        all.push(worst);
++        if worst >= 0.001 {
++            over.push((format!("{at:.1} m"), format!("{:.1} mm", worst * 1e3), far.iter().filter(|&&f| f >= 0.001).count(), format!("{:.3} mm", far[..28].iter().copied().fold(0.0, f64::max) * 1e3)));
++        }
++    }
++    all.sort_by(f64::total_cmp);
++    println!("a hundred places from 1 m to 1,000 km: over 1 mm at {} of them; the median {:.4} mm, the worst {:.3} mm", over.len(), all[50] * 1e3, all[99] * 1e3);
++    println!("  where, how far, how many of the 48 bodies, the jointed ones: {over:?}");
++}
++
++/// How many times each timed thing goes through the trial's counting allocator, which Rust's code alone uses:
++/// each call is an atomic addition on one line of cache that every thread shares.
++fn calls<P: Phys>() {
++    use std::sync::atomic::Ordering::Relaxed;
++    let count = |work: &mut dyn FnMut()| { let from = crate::CALLS.load(Relaxed); work(); crate::CALLS.load(Relaxed) - from };
++    type Make<P> = fn(usize) -> Sim<P>;
++    let worlds: [(&str, Make<P>); 5] = [("small", |t| small(t, DVec3::ZERO, false)), ("tried, about 1 MB", tried), ("mid", mid), ("large", large), ("1,000 loose bodies", |t| crate::check::rubble(t, 1000))];
++    for (name, make) in worlds {
++        for threads in [1, 8] {
++            let mut sim = make(threads);
++            for _ in 0..120 {
++                sim.w.step(STEP);
++            }
++            let step = count(&mut || (0..50).for_each(|_| sim.w.step(STEP))) / 50;
++            let mut kept = sim.w.copy();
++            let copy = count(&mut || (0..10).for_each(|_| sim.w.copy_into(&mut kept))) / 10;
++            let back = count(&mut || sim.w.restore(&kept));
++            println!("{name}, {threads} threads: calls of the counting allocator: a step of the library {step}, a copy {copy}, put back {back}");
++        }
++    }
++    let mut fast = Fast::<P>::new(20.0, |_| {});
++    fast.sub_step(&Car::script(0), DT / 17.0);
++    let one = count(&mut || (0..170).for_each(|_| fast.sub_step(&Car::script(0), DT / 17.0))) as f64 / 170.0;
++    println!("the car in a faster world, a sub-step: {one:.1}");
++}
++
++/// Counts the instructions that this thread retires, the kernel's left out: what a thing asks of the processor,
++/// which the load of the machine does not change.
++struct Counter(i32);
++impl Counter {
++    fn new() -> Self {
++        unsafe extern "C" {
++            fn syscall(number: i64, ...) -> i64;
++        }
++        let mut attr = [0u64; 14];
++        // type 0, a counter of the processor's; the size of these 112 bytes; the instructions; the kernel and the hypervisor out.
++        attr[0] = 112 << 32;
++        attr[1] = 1;
++        attr[5] = 1 << 5 | 1 << 6;
++        // SAFETY: perf_event_open reads 112 bytes, those of `attr`; this thread, any processor.
++        let fd = unsafe { syscall(298, attr.as_ptr(), 0i32, -1i32, -1i32, 0u64) };
++        assert!(fd >= 0, "the kernel refuses to count");
++        Self(fd as i32)
++    }
++    fn read(&self) -> u64 {
++        unsafe extern "C" {
++            fn read(fd: i32, to: *mut std::ffi::c_void, size: usize) -> isize;
++        }
++        let mut value = 0u64;
++        // SAFETY: the kernel writes one count of 8 bytes.
++        assert_eq!(unsafe { read(self.0, (&raw mut value).cast(), 8) }, 8);
++        value
++    }
++}
++
++/// The instructions of each thing that the trial timed on one thread, the median of 41 of them, after as many
++/// steps as the timed runs took first; the copies that the layer made twice are left out.
++fn work<P: Phys>() {
++    use std::sync::atomic::Ordering::Relaxed;
++    let again = || crate::jolt::TWICE.load(Relaxed);
++    let counter = Counter::new();
++    let of = |work: &mut dyn FnMut()| { let from = counter.read(); work(); counter.read() - from };
++    let middle = |mut all: Vec<u64>| { all.sort(); all[all.len() / 2] };
++    type Make<P> = fn(usize) -> Sim<P>;
++    let worlds: [(&str, Make<P>, usize); 7] = [
++        ("small", |t| small(t, DVec3::ZERO, false), 120),
++        ("tried, about 1 MB", tried, 690),
++        ("mid", mid, 690),
++        ("large", large, 690),
++        ("250 loose", |t| crate::check::rubble(t, 250), 90),
++        ("500 loose", |t| crate::check::rubble(t, 500), 90),
++        ("1,000 loose", |t| crate::check::rubble(t, 1000), 90),
++    ];
++    for (name, make, before) in worlds {
++        let mut sim = make(1);
++        for _ in 0..before {
++            sim.step();
++        }
++        let mut kept = sim.w.copy();
++        let (mut step, mut copy, mut back, mut lean) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
++        for _ in 0..41 {
++            step.push(of(&mut || sim.w.step(STEP)));
++            let twice = again();
++            let one = of(&mut || sim.w.copy_into(&mut kept));
++            if again() == twice {
++                copy.push(one);
++            }
++            sim.w.step(STEP);
++            back.push(of(&mut || sim.w.restore(&kept)));
++        }
++        if sim.w.lean(true) {
++            for _ in 0..41 {
++                sim.w.step(STEP);
++                let twice = again();
++                let one = of(&mut || sim.w.copy_into(&mut kept));
++                if again() == twice {
++                    lean.push(one);
++                }
++            }
++        }
++        println!("{name}: thousands of instructions: a step {}, a copy {} ({} of 41 made once), put back {}, a lean copy {:?}", middle(step) / 1000, middle(copy.clone()) / 1000, copy.len(), middle(back) / 1000, (!lean.is_empty()).then(|| middle(lean) / 1000));
++    }
++    let mut fast = Fast::<P>::new(20.0, |_| {});
++    let all = (0..210).map(|n| of(&mut || fast.sub_step(&Car::script(n / 17), DT / 17.0))).collect();
++    println!("the car in a faster world, a sub-step: {} instructions", middle(all));
++}
+diff -ruN orig/src/rapier_body.rs trial/src/rapier_body.rs
+--- orig/src/rapier_body.rs
++++ trial/src/rapier_body.rs
+@@ -304,4 +304,29 @@
+     fn walker_at(&self, walker: &Walker) -> DVec3 {
+         walker.p
+     }
++    fn ask(&mut self) {
++        self.w.detect_collisions(&(), &());
++    }
++    fn walk_plain(&mut self, walker: &mut Walker, walk: Vec3, dt: f32) {
++        let dt = dt as Real;
++        let up = Vector::new(0.0, 1.0, 0.0);
++        let controller = KinematicCharacterController { snap_to_ground: Some(CharacterLength::Absolute(0.3)), offset: CharacterLength::Absolute(0.01), ..Default::default() };
++        walker.fall += self.w.gravity.y * dt;
++        let bodies = &self.w.bodies;
++        let steady = |_: ColliderHandle, c: &Collider| c.parent().and_then(|b| bodies.get(b)).is_some_and(|b| !b.is_dynamic());
++        let filter = QueryFilter { predicate: Some(&steady), ..QueryFilter::default() };
++        let queries = self.w.query_pipeline_with_filter(filter);
++        let at = Pose::from_translation(vd(walker.p));
++        let wanted = v(walk) * dt + up * walker.fall * dt;
++        let moved = controller.move_shape(dt, &queries, &walker.shape, &at, wanted, |_| {});
++        if moved.grounded {
++            walker.fall = 0.0;
++        }
++        walker.p += backd(moved.translation);
++    }
++    fn bits(&self, id: Id) -> Vec<u64> {
++        let Some(b) = self.body(id) else { return vec![u64::MAX] };
++        let (p, q, l, a) = (b.translation(), b.rotation(), b.linvel(), b.angvel());
++        [p.x, p.y, p.z, q.x, q.y, q.z, q.w, l.x, l.y, l.z, a.x, a.y, a.z].iter().map(|&x| f64::from(x).to_bits()).collect()
++    }
+ }
+diff -ruN orig/src/sim.rs trial/src/sim.rs
+--- orig/src/sim.rs
++++ trial/src/sim.rs
+@@ -24,6 +24,10 @@
+ }
+ 
+ impl Mover {
++    /// The review's own.
++    pub fn id(&self) -> Id {
++        self.id
++    }
+     fn at(&self, step: u64) -> (DVec3, Quat) {
+         let a = self.phase + self.speed / self.radius * step as f64 * DT;
+         (self.middle + DVec3::new(a.cos(), 0.0, a.sin()) * self.radius, Quat::from_rotation_y(-a as f32))

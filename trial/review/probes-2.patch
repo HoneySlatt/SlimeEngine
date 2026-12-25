@@ -1,0 +1,491 @@
+The probes of the second pass: patch -p1 in a copy of trial/, with each script below beside it; then
+go.sh <build> alone|handoff|steps|changed|rubble <library>, or go.sh <build> many <library> <starts>.
+The build gyro is single with Jolt's gyroscopic force on, made by gyro.sh.
+
+### go.sh
+#!/usr/bin/env bash
+# Runs my copy of the trial through its own run.sh, inside the project's shell.
+exec nix develop <the worktree> --command env CARGO_BUILD_JOBS=5 bash <a copy>/trial/run.sh "$@"
+
+### go-first.sh
+#!/usr/bin/env bash
+# As go.sh, compiled as the first times were: no `lto`, the default units of code.
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+exec <a copy>/go.sh "$@"
+
+### same.sh
+#!/usr/bin/env bash
+# Asks the final code each question again and compares with answers.txt, line by line.
+# Usage: same.sh <build> <library> <question ...>
+set -uo pipefail
+build=$1; library=$2; shift 2
+answers=<the worktree>/trial/answers.txt
+for q in "$@"; do
+    name="single-$library-$q"
+    said=$(awk -v h="## $name" '$0==h {on=1; next} /^## /{on=0} on' "$answers" | grep -E '^Q')
+    now=$(<a copy>/go.sh "$build" check "$library" "$q" 2>/dev/null | grep -E '^Q')
+    if [ "$said" = "$now" ]; then echo "$name: the same $(echo "$now" | wc -l) lines"; else echo "$name: DIFFERS"; diff <(echo "$said") <(echo "$now") | cut -c1-300 | head -12; fi
+done
+
+### same2.sh
+#!/usr/bin/env bash
+# Asks the final code each question again and compares with answers.txt, line by line.
+# Usage: same2.sh <the name of the build in answers.txt> <build> <library> <question ...>
+set -uo pipefail
+prefix=$1; build=$2; library=$3; shift 3
+answers=<the worktree>/trial/answers.txt
+for q in "$@"; do
+    name="$prefix-$library-$q"
+    said=$(awk -v h="## $name" '$0==h {on=1; next} /^## /{on=0} on' "$answers" | grep -E '^Q')
+    now=$(<a copy>/go.sh "$build" check "$library" "$q" 2>/dev/null | grep -E '^Q')
+    if [ "$said" = "$now" ]; then echo "$name: the same $(echo "$now" | wc -l) lines"; else echo "$name: DIFFERS"; diff <(echo "$said") <(echo "$now") | cut -c1-300 | head -12; fi
+done
+
+### gyro.sh
+#!/usr/bin/env bash
+# My copy's layer compiled again by its own flags, the gyroscopic force turned on for every body, in a
+# variant of its own beside Jolt's library as the trial built it.
+set -euo pipefail
+cd <a copy>/trial
+mkdir -p target/jolt/gyro/jolt
+cp target/jolt/single/jolt/libJolt.a target/jolt/gyro/jolt/
+sed 's/^    s\.mAllowSleeping = .*/&\n    s.mApplyGyroscopicForce = true;/' shim/jolt.cpp > target/jolt/gyro/jolt.cpp
+grep -c "mApplyGyroscopicForce = true" target/jolt/gyro/jolt.cpp
+flags=$(find target/jolt/single -name flags.make -path "*jolt_shim*" | head -1)
+get() { grep "^$1 = " "$flags" | cut -d= -f2-; }
+export NIX_HARDENING_ENABLE=""
+c++ $(get CXX_DEFINES) $(get CXX_INCLUDES) $(get CXX_FLAGS) -std=c++17 -c target/jolt/gyro/jolt.cpp -o target/jolt/gyro/jolt.o
+rm -f target/jolt/gyro/libjolt_shim.a; ar rcs target/jolt/gyro/libjolt_shim.a target/jolt/gyro/jolt.o
+ls -la target/jolt/gyro/libjolt_shim.a
+
+### the patch
+diff -ruN a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml	2026-12-25 06:46:53.024877696 +0100
++++ b/Cargo.toml	2026-12-25 06:46:54.109461844 +0100
+@@ -23,7 +23,7 @@
+ rapier3d = "=0.36.1"
+ rapier3d-f64 = "=0.36.1"
+ rayon = "1"
+-slime-tasks = { path = "../crates/slime-tasks" }
++slime-tasks = { path = "<the worktree>/crates/slime-tasks" }
+ 
+ # As the engine's games ship.
+ [profile.release]
+diff -ruN a/run.sh b/run.sh
+--- a/run.sh	2026-12-25 06:46:53.016974517 +0100
++++ b/run.sh	2026-12-25 06:46:53.829461279 +0100
+@@ -12,6 +12,7 @@
+ features=()
+ case $build in
+     double) export TRIAL_JOLT=double ;;
++    gyro) export TRIAL_JOLT=gyro ;;
+     fast) export TRIAL_JOLT=fast; features=(--no-default-features --features wide) ;;
+     plain) features=(--no-default-features --features same) ;;
+ esac
+diff -ruN a/src/main.rs b/src/main.rs
+--- a/src/main.rs	2026-12-25 06:46:52.747406454 +0100
++++ b/src/main.rs	2026-12-25 06:46:53.556460728 +0100
+@@ -9,6 +9,7 @@
+ mod million;
+ mod person;
+ mod phys;
++mod probe;
+ mod sim;
+ mod state;
+ mod time;
+@@ -116,6 +117,24 @@
+             flat::time();
+             flat::time_jolt();
+         }
++        ("alone", "rapier") => [false, true].into_iter().for_each(probe::alone::<single::World>),
++        ("alone", "rapier-f64") => [false, true].into_iter().for_each(probe::alone::<double::World>),
++        ("handoff", "rapier") => probe::handoff::<single::World>(),
++        ("handoff", "rapier-f64") => probe::handoff::<double::World>(),
++        ("steps", "rapier") => probe::steps::<single::World>(),
++        ("steps", "jolt") => probe::steps::<jolt::World>(),
++        ("many", _) => {
++            let starts = arg(2).parse().unwrap();
++            match library {
++                "rapier" => probe::alone_many::<single::World>(starts),
++                "rapier-f64" => probe::alone_many::<double::World>(starts),
++                _ => probe::alone_many::<jolt::World>(starts),
++            }
++        }
++        ("changed", "rapier") => probe::changed_back::<single::World>(),
++        ("changed", "jolt") => probe::changed_back::<jolt::World>(),
++        ("rubble", "rapier") => probe::rubble::<single::World>(),
++        ("rubble", "jolt") => probe::rubble::<jolt::World>(),
+         ("million", _) => million::run(&args[1..]),
+         _ => eprintln!("trial check|time rapier|rapier-f64|jolt|flat [...]; trial million <threads>"),
+     }
+diff -ruN a/src/million.rs b/src/million.rs
+--- a/src/million.rs	2026-12-25 06:46:52.750551046 +0100
++++ b/src/million.rs	2026-12-25 06:46:53.705461029 +0100
+@@ -14,7 +14,7 @@
+ const TASK: usize = 4096;
+ 
+ #[derive(Clone)]
+-struct Columns {
++pub struct Columns {
+     places: Vec<Place>,
+     speeds: Vec<[f32; 6]>,
+     needs: Vec<[f32; 4]>,
+@@ -22,14 +22,14 @@
+ }
+ 
+ pub struct Million {
+-    now: Columns,
+-    step: u64,
++    pub now: Columns,
++    pub step: u64,
+     /// The step at which each block of each column last changed.
+-    marks: [Vec<u64>; 4],
++    pub marks: [Vec<u64>; 4],
+     /// How many steps between two looks at a thing.
+-    turn: usize,
++    pub turn: usize,
+     /// Whether the things that move lie side by side.
+-    grouped: bool,
++    pub grouped: bool,
+ }
+ 
+ /// Shares the work of `count` tasks on `threads` threads and gives what each one deferred, in the
+@@ -189,7 +189,7 @@
+     }
+ 
+     /// Brings a copy of step `since` to now: the blocks changed after it alone. Gives the bytes.
+-    fn copy_changed(&self, to: &mut Columns, since: u64) -> usize {
++    pub fn copy_changed(&self, to: &mut Columns, since: u64) -> usize {
+         fn part<T: Copy>(from: &[T], to: &mut [T], marks: &[u64], since: u64) -> usize {
+             let mut bytes = 0;
+             for (block, &mark) in marks.iter().enumerate() {
+diff -ruN a/src/probe.rs b/src/probe.rs
+--- a/src/probe.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/src/probe.rs	2026-12-25 06:46:53.568460753 +0100
+@@ -0,0 +1,297 @@
++//! My probes of the second pass; not the trial's.
++use glam::Vec3;
++
++use crate::phys::{Desc, Id, Kind, Phys};
++use crate::sim::{DT, Sim, hero_walk, shooter, small};
++
++const STEP: f32 = DT as f32;
++
++pub trait Whole: Phys {
++    type State: Copy;
++    fn whole(&self, id: Id) -> Self::State;
++    fn put_whole(&mut self, id: Id, s: &Self::State);
++    fn lead_whole(&mut self, id: Id, s: &Self::State);
++    fn bits(s: &Self::State) -> Vec<u64>;
++}
++
++/// Q12 as `check::alone_again` asks it; `whole`: the bodies are put back with every bit that the library
++/// keeps, not through the trial's `Body`, whose rotation and speeds are `f32`.
++pub fn alone<P: Whole>(whole: bool) {
++    let mut sim = shooter::<P>(1);
++    for _ in 0..40 {
++        sim.step();
++    }
++    let hero = sim.hero.unwrap();
++    let mut solo = shooter::<P>(1);
++    let others: Vec<u32> = sim.awake.iter().copied().filter(|&o| o != hero).collect();
++    others.iter().for_each(|&o| solo.w.set_kind(o, Kind::Led));
++    let read = |sim: &Sim<P>| (0..sim.w.given()).map(|id| (sim.w.get(id).unwrap(), sim.w.whole(id))).collect::<Vec<_>>();
++    let mut seen = vec![read(&sim)];
++    for _ in 0..3913 {
++        sim.step();
++        seen.push(read(&sim));
++    }
++    let (mut same, mut every, mut clear, mut near, mut touched, mut worst, mut worst_near) = (0, 0, 0, 0, 0, 0.0f64, 0.0f64);
++    for start in (0..3900).step_by(13) {
++        for &o in others.iter().chain([&hero]) {
++            let (b, all) = seen[start][o as usize];
++            if whole {
++                solo.w.put_whole(o, &all);
++            } else {
++                solo.w.set_pose(o, b.p, b.q);
++                if o == hero {
++                    solo.w.set_velocity(o, b.lin, b.ang);
++                }
++            }
++        }
++        let (mut touch, mut far, mut bits, mut all_bits) = (false, 0.0f64, true, true);
++        for k in start..start + 13 {
++            for &o in &others {
++                let (b, all) = seen[k + 1][o as usize];
++                if whole { solo.w.lead_whole(o, &all) } else { solo.w.lead(o, b.p, b.q, STEP) }
++                touch |= (b.p - seen[k][hero as usize].0.p).length() < 0.62 + if (hero + 1..hero + 10).contains(&o) { 0.6 } else { 0.05 };
++            }
++            let b = solo.w.get(hero).unwrap();
++            let walk = hero_walk(40 + k as u64);
++            solo.w.set_velocity(hero, Vec3::new(walk.x, b.lin.y, walk.z), Vec3::ZERO);
++            solo.w.step(STEP);
++            let (a, (b, all)) = (solo.w.get(hero).unwrap(), seen[k + 1][hero as usize]);
++            far = far.max((a.p - b.p).length());
++            bits &= a == b;
++            all_bits &= P::bits(&solo.w.whole(hero)) == P::bits(&all);
++        }
++        if touch {
++            touched += 1;
++            near += u32::from(far < 0.05);
++            worst_near = worst_near.max(far);
++        } else {
++            clear += 1;
++            same += u32::from(bits);
++            every += u32::from(all_bits);
++            worst = worst.max(far);
++        }
++    }
++    println!("{} put back {}: touching nobody, the same as the trial reads it {same}/{clear}, every bit {every}/{clear}, {worst:.6} m off at most; something within reach, under 5 cm {near}/{touched}, {worst_near:.4} m at most", P::NAME, if whole { "with every bit" } else { "as the trial does" });
++}
++
++/// A copy, then a body's kind and pull changed, one removed, one added; put back, does it run on the same?
++pub fn changed_back<P: Phys>() {
++    let mut sim = small::<P>(1, glam::DVec3::ZERO, false);
++    for _ in 0..60 {
++        sim.step();
++    }
++    let kept = sim.copy();
++    let run = |sim: &mut Sim<P>| (0..20).map(|_| { sim.step(); sim.hash() }).collect::<Vec<_>>();
++    let first = run(&mut sim);
++    sim.restore(&kept);
++    let loose = *sim.awake.last().unwrap();
++    sim.w.set_kind(loose, Kind::Led);
++    sim.w.set_pull(loose - 1, 0.25);
++    sim.w.remove(loose - 2);
++    let added = sim.w.add(&Desc::loose(glam::DVec3::new(-3.0, 2.0, 3.2), 5.0), &P::ball(0.2));
++    for _ in 0..5 {
++        sim.w.step(STEP);
++    }
++    sim.restore(&kept);
++    let again = run(&mut sim);
++    // And a copy made after the changes were undone, put back once more.
++    sim.restore(&kept);
++    let second = sim.copy();
++    let _ = run(&mut sim);
++    sim.restore(&second);
++    println!("{}: a kind, a pull changed, a body removed, one ({added}) added since the copy: put back, the same 20 steps {}; from a copy of that copy {}", P::NAME, again == first, run(&mut sim) == first);
++}
++
++/// How many of L13's loose bodies forces move, and whether a heap starts inside a wall.
++pub fn rubble<P: Phys>() {
++    for count in [250, 500, 1000] {
++        let mut sim = crate::check::rubble::<P>(1, count);
++        let at = |sim: &Sim<P>| sim.awake.iter().map(|&id| sim.w.get(id).unwrap()).collect::<Vec<_>>();
++        let from = at(&sim);
++        let mut fastest = 0.0f32;
++        for _ in 0..60 {
++            sim.w.step(STEP);
++            fastest = at(&sim).iter().map(|b| b.lin.length()).fold(fastest, f32::max);
++        }
++        let now = at(&sim);
++        let moved = now.iter().zip(&from).filter(|(a, b)| (a.p - b.p).length() > 0.001).count();
++        for _ in 0..400 {
++            sim.w.step(STEP);
++        }
++        let last = at(&sim);
++        println!("{}: {count} asked, {} bodies, {moved} moved by a millimetre in 60 steps, the fastest at {fastest:.1} m/s; lowest at the end {:.2} m; still moving at the end {}", P::NAME, from.len(), last.iter().map(|b| b.p.y).fold(f64::MAX, f64::min), last.iter().filter(|b| b.lin.length() > 0.05).count());
++    }
++}
++
++/// How many times the calling thread slept: the kernel's count of its voluntary switches.
++fn slept() -> i64 {
++    #[repr(C)]
++    #[derive(Default)]
++    struct Usage {
++        times: [i64; 4],
++        rest: [i64; 14],
++    }
++    unsafe extern "C" {
++        fn getrusage(who: i32, usage: *mut Usage) -> i32;
++    }
++    let mut usage = Usage::default();
++    // SAFETY: the kernel writes one `rusage`, of this size; 1 is RUSAGE_THREAD.
++    assert_eq!(unsafe { getrusage(1, &mut usage) }, 0);
++    usage.rest[12]
++}
++
++/// A step "on one thread", called from outside Rapier's pool as the trial does, then from inside it.
++pub fn handoff<P: Phys>() {
++    let small_world = || {
++        let mut sim = small::<P>(1, glam::DVec3::ZERO, false);
++        for _ in 0..120 {
++            sim.step();
++        }
++        let from = slept();
++        for _ in 0..1000 {
++            sim.step();
++        }
++        (slept() - from, sim.hash())
++    };
++    let car = || {
++        let mut fast = crate::check::Fast::<P>::new(20.0, |_| {});
++        fast.sub_step(&crate::car::Car::script(0), DT / 17.0);
++        let from = slept();
++        for step in 0..100 {
++            for _ in 0..17 {
++                fast.sub_step(&crate::car::Car::script(step), DT / 17.0);
++            }
++        }
++        (slept() - from, fast.car.p)
++    };
++    let (out, inside) = (small_world(), crate::pool(1).install(small_world));
++    println!("{}: the small world, 1,000 steps: called from outside the pool, the caller slept {} times; from inside, {}; the same last hash {}", P::NAME, out.0, inside.0, out.1 == inside.1);
++    let (out, inside) = (car(), crate::pool(1).install(car));
++    println!("{}: the car in a faster world, 1,700 sub-steps: from outside {}; from inside, {}; the same place {}", P::NAME, out.0, inside.0, out.1 == inside.1);
++}
++
++/// Counts the instructions that this thread retires, the kernel's left out: the load of the machine does not
++/// change them.
++struct Counter(i32);
++impl Counter {
++    fn new() -> Self {
++        unsafe extern "C" {
++            fn syscall(number: i64, ...) -> i64;
++        }
++        let mut attr = [0u64; 14];
++        // type 0, a counter of the processor's; the size of these 112 bytes; the instructions; the kernel and the hypervisor out.
++        attr[0] = 112 << 32;
++        attr[1] = 1;
++        attr[5] = 1 << 5 | 1 << 6;
++        // SAFETY: perf_event_open reads 112 bytes, those of `attr`; this thread, any processor.
++        let fd = unsafe { syscall(298, attr.as_ptr(), 0i32, -1i32, -1i32, 0u64) };
++        assert!(fd >= 0, "the kernel refuses to count");
++        Self(fd as i32)
++    }
++    fn read(&self) -> u64 {
++        unsafe extern "C" {
++            fn read(fd: i32, to: *mut std::ffi::c_void, size: usize) -> isize;
++        }
++        let mut value = 0u64;
++        // SAFETY: the kernel writes one count of 8 bytes.
++        assert_eq!(unsafe { read(self.0, (&raw mut value).cast(), 8) }, 8);
++        value
++    }
++}
++
++/// The instructions of a step of the library alone, the median of 101 steps; Rapier's threaded build is
++/// called from inside its pool, so that the step runs on the thread that is counted.
++pub fn steps<P: Phys>() {
++    let count = || {
++        let counter = Counter::new();
++        let of = |work: &mut dyn FnMut()| { let from = counter.read(); work(); counter.read() - from };
++        let middle = |mut all: Vec<u64>| { all.sort(); all[all.len() / 2] };
++        let mut out = Vec::new();
++        for (name, mut sim, before) in [("small", small::<P>(1, glam::DVec3::ZERO, false), 120), ("mid", crate::sim::mid::<P>(1), 690), ("large", crate::sim::large::<P>(1), 690)] {
++            for _ in 0..before {
++                sim.step();
++            }
++            let all = (0..101).map(|_| of(&mut || sim.w.step(STEP))).collect();
++            out.push(format!("{name} {:.0} k", middle(all) as f64 / 1000.0));
++        }
++        let mut fast = crate::check::Fast::<P>::new(20.0, |_| {});
++        let all = (0..510).map(|n| of(&mut || fast.sub_step(&crate::car::Car::script(n / 17), DT / 17.0))).collect();
++        out.push(format!("the car in a faster world, a sub-step {:.1} k", middle(all) as f64 / 1000.0));
++        for (name, every, grouped) in [("a million things looked at every 5 s", 300, true), ("every second", 60, true)] {
++            let mut m = crate::million::Million::new(every, grouped);
++            (0..10).for_each(|_| m.step(1));
++            let mut kept = m.now.clone();
++            let (mut step, mut copy) = (Vec::new(), Vec::new());
++            for _ in 0..101 {
++                step.push(of(&mut || m.step(1)));
++                let last = m.step - 1;
++                copy.push(of(&mut || { m.copy_changed(&mut kept, last); }));
++            }
++            out.push(format!("{name}: a step {:.0} k, its copy {:.0} k", middle(step) as f64 / 1000.0, middle(copy) as f64 / 1000.0));
++        }
++        out.join("; ")
++    };
++    let told = if cfg!(feature = "threads") && P::NAME != "jolt" { crate::pool(1).install(count) } else { count() };
++    println!("{}, threads {}, the same bits {}: instructions of a step of the library: {told}", P::NAME, cfg!(feature = "threads"), cfg!(feature = "same"));
++}
++
++/// Q12 exactly as `check::alone_again` asks it, from as many starts as told: every touch over 5 cm is shown.
++pub fn alone_many<P: Phys>(starts: usize) {
++    let mut sim = shooter::<P>(1);
++    for _ in 0..40 {
++        sim.step();
++    }
++    let hero = sim.hero.unwrap();
++    let mut solo = shooter::<P>(1);
++    let others: Vec<u32> = sim.awake.iter().copied().filter(|&o| o != hero).collect();
++    others.iter().for_each(|&o| solo.w.set_kind(o, Kind::Led));
++    let read = |sim: &Sim<P>| (0..sim.w.given()).filter_map(|id| sim.w.get(id)).collect::<Vec<_>>();
++    let mut seen = vec![read(&sim)];
++    let (mut same, mut clear, mut near, mut touched, mut worst) = (0, 0, 0, 0, 0.0f64);
++    let mut over = Vec::new();
++    for n in 0..starts {
++        for _ in 0..13 {
++            sim.step();
++            seen.push(read(&sim));
++        }
++        for &o in &others {
++            let b = seen[0][o as usize];
++            solo.w.set_pose(o, b.p, b.q);
++        }
++        let b = seen[0][hero as usize];
++        solo.w.set_pose(hero, b.p, b.q);
++        solo.w.set_velocity(hero, b.lin, b.ang);
++        let (mut touch, mut far, mut bits) = (None, 0.0f64, true);
++        for k in 0..13 {
++            for &o in &others {
++                let b = seen[k + 1][o as usize];
++                solo.w.lead(o, b.p, b.q, STEP);
++                if (b.p - seen[k][hero as usize].p).length() < 0.62 + if (hero + 1..hero + 10).contains(&o) { 0.6 } else { 0.05 } {
++                    touch = Some(o);
++                }
++            }
++            let b = solo.w.get(hero).unwrap();
++            let walk = hero_walk((40 + n * 13 + k) as u64);
++            solo.w.set_velocity(hero, Vec3::new(walk.x, b.lin.y, walk.z), Vec3::ZERO);
++            solo.w.step(STEP);
++            let (a, b) = (solo.w.get(hero).unwrap(), seen[k + 1][hero as usize]);
++            far = far.max((a.p - b.p).length());
++            bits &= a == b;
++        }
++        if let Some(what) = touch {
++            touched += 1;
++            near += usize::from(far < 0.05);
++            worst = worst.max(far);
++            if far >= 0.05 {
++                over.push((n, format!("{far:.3}"), if (hero + 1..hero + 10).contains(&what) { "a person" } else { "a thrown thing" }));
++            }
++        } else {
++            clear += 1;
++            same += usize::from(bits);
++        }
++        let last = seen.pop().unwrap();
++        seen.clear();
++        seen.push(last);
++    }
++    println!("{}: {starts} starts: touching nobody, the same bits {same}/{clear}; something within reach, under 5 cm {near}/{touched}, {worst:.4} m at most; the first 300 starts hold {} of those over; the first over {:?}", P::NAME, over.iter().filter(|o| o.0 < 300).count(), over.iter().take(6).collect::<Vec<_>>());
++}
+diff -ruN a/src/rapier_body.rs b/src/rapier_body.rs
+--- a/src/rapier_body.rs	2026-12-25 06:46:52.012431506 +0100
++++ b/src/rapier_body.rs	2026-12-25 06:46:53.277460165 +0100
+@@ -305,3 +305,25 @@
+         walker.p
+     }
+ }
++
++/// My probe: a body's movement with every bit that the library keeps.
++impl crate::probe::Whole for World {
++    type State = (Pose, Vector, Vector);
++    fn whole(&self, id: Id) -> Self::State {
++        let b = self.body(id).expect("alive");
++        (*b.position(), b.linvel(), b.angvel())
++    }
++    fn put_whole(&mut self, id: Id, s: &Self::State) {
++        let b = self.body_mut(id);
++        b.set_position(s.0, true);
++        b.set_linvel(s.1, true);
++        b.set_angvel(s.2, true);
++    }
++    fn lead_whole(&mut self, id: Id, s: &Self::State) {
++        self.body_mut(id).set_next_kinematic_position(s.0);
++    }
++    fn bits(s: &Self::State) -> Vec<u64> {
++        let (t, q) = (s.0.translation, s.0.rotation);
++        [t.x, t.y, t.z, q.x, q.y, q.z, q.w, s.1.x, s.1.y, s.1.z, s.2.x, s.2.y, s.2.z].iter().map(|&x| f64::from(x).to_bits()).collect()
++    }
++}
