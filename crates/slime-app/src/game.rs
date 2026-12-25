@@ -230,6 +230,17 @@ pub trait Simulation {
         let _ = (agent, client, limit);
     }
 
+    /// Until when a step that an agent proposes waits, checking the last one having taken long: the
+    /// development channel keeps the proposals in a line of their own, gives one a frame at most,
+    /// the sessions taking turns, once no edit waits, and asks for a frame at that time, so that no
+    /// proposal holds up what the agents that act change
+    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
+    /// By default, none waits.
+    #[cfg(feature = "development")]
+    fn proposals_wait(&self) -> Option<std::time::Instant> {
+        None
+    }
+
     /// Which agents' sessions are still there, `here` saying so of each by its number, at the start
     /// of each frame of a run that has a development channel: what an editor holds for a session,
     /// a step that it proposed, goes with it
@@ -252,8 +263,7 @@ pub trait Simulation {
 
     /// Whether what a tool asks of an editor that changes its level or what it selects waits: as
     /// an editor's requests do while a person's gesture is under way
-    /// (`docs/adr/0161-the-open-step-and-the-handles.md`), or for a while after it checked what an
-    /// agent proposes. The development channel keeps them, the
+    /// (`docs/adr/0161-the-open-step-and-the-handles.md`). The development channel keeps them, the
     /// editor's requests but those that read its history, its journal, its operations or the game
     /// that it plays, and the values set and commands applied, in their order, and answers them at
     /// the first frame at which it no longer does, through [`edit`](Self::edit) and
