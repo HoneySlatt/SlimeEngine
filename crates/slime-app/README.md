@@ -18,15 +18,15 @@ missing is listed in `docs/debt.md`, the known debt.
 
 ## Role
 
-- Runs a game as a *simulation*, its rules, and a *presentation*, what the player sees, through the
-  phases of a frame, each of which says who may change the world
-  (`docs/adr/0107-the-execution-model.md`,
-  `docs/adr/0121-a-game-as-a-simulation-and-a-presentation.md`): the simulation changes it, the
-  presentation reads it, and asks for changes as commands, which the host applies at the start of
-  the next frame.
+- Runs a game as a *simulation*, its rules, and a *presentation*, what the player sees
+  (`docs/adr/0121-a-game-as-a-simulation-and-a-presentation.md`), through the phases of a frame
+  (`docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`): the
+  simulation changes the world in its fixed steps; between two of them, commands change it, which
+  either part sends and whose effect shows in the image of the same frame. All else reads it.
 - Drives the simulation's *host* (`slime-sim`), which owns the game's world, its two times, its
-  input and the commands queued for it: decides when a frame runs and how much time it represents,
-  and gives the window's keys and buttons to the input.
+  input and the commands queued for it: decides when a frame runs and how much time it represents.
+- Turns the window's keys and mouse buttons into the values of the game's *actions*, by a table that
+  the game gives (`Controls`): the simulation never sees a key.
 - Runs with or without a window. Running without one (headless) is a normal configuration, which
   automated tests use. This crate builds the window, the GPU and uwui all the same: a server or a
   tool that must not builds `slime-sim`, and drives a host itself.
@@ -38,7 +38,7 @@ missing is listed in `docs/debt.md`, the known debt.
   out, answers the tools that drive a run started with a token, through the development channel
   (`slime-channel`, `docs/adr/0122-the-development-channel.md`). It makes the pages of the world's
   entities and of its log, and has uwui make those of the interface's elements, each page within
-  its share of the frame's start
+  its share of the frame
   (`docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md`).
 - With its `accessibility` feature, which the examples turn on, and the editor once it has a window,
   and games leave out until Stage 7, gives screen readers what the presentation's interface means,
@@ -54,7 +54,7 @@ A game implements `Simulation`, its rules, and hands it to `run` with its `Prese
 for none:
 
 ```rust
-use slime_app::{AppConfig, Simulation, SimulationContext};
+use slime_app::{AppConfig, Simulation, SimulationContext, StepContext};
 use slime_world::World;
 
 #[derive(Default)]
@@ -63,11 +63,11 @@ struct Game {
 }
 
 impl Simulation for Game {
-    fn fixed_step(&mut self, _ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn fixed_step(&mut self, _ctx: &mut StepContext<'_>, _world: &mut World) {
         self.fixed_steps += 1;
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
         if ctx.time().real().elapsed().as_secs() >= 1 {
             ctx.request_exit();
         }
@@ -119,15 +119,17 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
 
 - `Simulation`: a game's rules, which change its world on game time from the input given as data,
   without a GPU or a window: `start` once, then for each frame `fixed_step` once per fixed step
-  of game time due and `update` once, then `stop` once. Each receives the world, to change, and a
-  `SimulationContext`: the input (`Input`, the keys and mouse buttons held and those pressed and
-  released since the last frame), both times, and the run's stop: it asks to
-  stop (`request_exit`), or fails the run (`exit_with_error`), and its host decides what stopping
-  means. A game that saves its runs implements `save` and `load` too, to a file given, which the
-  development channel asks for (`docs/adr/0125-saves-per-scene.md`); by default they refuse.
-  `apply` applies each command that the host receives, from the presentation, the dev overlay or
-  a tool, at the start of a frame: by default to the world, while the editor makes steps of them;
-  `scenes` gives the game's library of scenes, through which the commands that an editor sends the
+  of game time due and `update` once, then `stop` once. `fixed_step` receives the world, to change,
+  and a `StepContext`: the input of the step's own span of time (`Input`, the values of the game's
+  actions, each change with its place in the step), the step's number and game time. `update`
+  receives the world to read alone, and a `SimulationContext`: both times, commands to send and
+  inputs to set for the next steps. Both ask the run to stop (`request_exit`), or fail it
+  (`exit_with_error`), and its host decides what stopping means. `command` applies a command of the
+  game's own, such as a restart, and `arrived` takes, as a step begins, what another thread made
+  for the run. A game that saves its runs implements `save` and `load` too, to a file given, which
+  the development channel asks for (`docs/adr/0125-saves-per-scene.md`); by default they refuse.
+  `apply` applies each command on the world, from the presentation, the dev overlay or
+  a tool: by default to the world, while the editor makes steps of them; `scenes` gives the game's library of scenes, through which the commands that an editor sends the
   game that it plays place prefabs (`docs/adr/0165-editing-while-playing.md`). It is `slime-sim`'s,
   given again here, as all that a game names of its host.
 - `Editing`, with the `development` feature: what the simulation of an editor answers besides, which
@@ -148,8 +150,10 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   receives it as `&World` or not at all, so that a presentation that writes the world does not
   compile. `start` once the window and the GPU are open; `on_event` for each event of the window
   that its interface did not take, which returns whether the presentation takes it for itself, as a
-  key that it alone reads: the simulation's input then does not see a key or a button put down, and
-  always sees one let go; for each frame, `extract`, which reads the world and makes what the frame
+  key that it alone reads: no action then hears a key or a button put down, and always hears one let
+  go; for each frame, `update`, once the steps ran, where its menus act: a command that it sends
+  there shows in the image of the same frame, while one sent later waits for the next; then
+  `extract`, which reads the world and makes what the frame
   draws, then, when the window can show a new image, `render`, which draws it into the window's
   image without the world (`docs/adr/0111-the-frame-contract.md`), and `views`, which names the
   views that it drew there, each with its rectangle (`ShownView`), so that a tool captures one
@@ -296,8 +300,11 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   (`surface_format`), all `None` when headless. It gives both times (`time`); game time's speed, pause and one step (`set_speed`, `pause`,
   `resume`, `step`), applied from the next frame, and its hold, which a game sets while it is not
   ready to be played, apart from the pause (`hold`, `held`);
-  the commands (`send`, which hands back one past `slime_sim::MAX_COMMANDS`), and those that the
-  simulation refused at this frame's start (`refused`); stopping the run (`request_exit`), or
+  the game's actions, to read as they stand now, ahead of the steps, as a camera reads the look
+  (`input`), and to set for the next steps (`set_input`);
+  the commands, on the world or the game's own (`send`, which hands back one past
+  `slime_sim::MAX_COMMANDS`), and those last refused, each with the step that it followed
+  (`refused`); stopping the run (`request_exit`), or
   failing it (`exit_with_error`); and whether it is going to stop (`exit_requested`), which reports
   a termination signal as soon as it arrives, even during a `start` or in the middle of a frame,
   and, with the `development` feature, the end of the tool that started the game with a token, whose
@@ -314,7 +321,11 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   submitted by the door, the device checked once after; `uwui-render`'s errors come back as
   `GfxError`s. A program drops it when the GPU device is lost, and makes it again with the new
   one.
-- `Host`, `Control`, `Input`, `Waker` and `time`: `slime-sim`'s, given again here.
+- `Controls`: which key or mouse button gives each action its value, a table in the game's code
+  (`AppConfig::controls`): `button` gives 1 while it is held, `axis` gives 1 for one and −1 for
+  another, `turn` turns an angle at a speed while one of two is held.
+- `Host`, `Control`, `Action`, `Input`, `InputQueue`, `StepContext`, `Waker` and `time`:
+  `slime-sim`'s, given again here.
 - `init_diagnostics()`: installs the log subscriber (output on standard error, filtered by the
   `SLIME_LOG` environment variable; events that cannot be written because standard error is gone
   are dropped) and a panic hook that logs panics, then logs the engine version, operating system,
@@ -339,8 +350,8 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   use `run`, as the `offscreen` example, logs its errors with it.
 - The `development` feature: a run whose environment gives a token (`slime_channel::TOKEN_ENV_VAR`)
   listens at a socket or a pipe of the user's own (`uwui-channel`), writes where on its standard
-  output, and answers, at the start of each
-  frame, the requests of the tools that connect with the token: its state, the host's controls, its
+  output, and answers, in each frame, after the game's own commands, the requests of the tools that
+  connect with the token, so that its image shows what they change: its state, the host's controls, its
   world read and changed through reflection, keys put down and let go, its window's image or the
   part of it that one of its views draws, copied after the frame is drawn and before it is shown,
   its views' settings read and changed, its reports read, the entity at a pixel of a view picked,
@@ -400,8 +411,8 @@ Engine code and games log through the `tracing` macros. The conventions for erro
 assertions are in `docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md`; why the engine owns the main
 loop is in `docs/adr/0010-main-loop-ownership.md`. With
 `SLIME_LOG=slime_app=trace,slime_sim=trace,slime_gfx=trace`, each frame's profiling spans are logged
-with the time spent in them: `frame`, containing `fixed_step`, `update`, and with a window
-`extract`, `acquire` (waiting for the window's image), `render` (with `submit`, recorded by
+with the time spent in them: `frame`, containing `fixed_step`, `update`, `commands`, `transforms`,
+and with a window `presentation_update`, `extract`, `acquire` (waiting for the window's image), `render` (with `submit`, recorded by
 `slime-gfx`) and `present`. Each line is written to standard error when its span closes, while the
 enclosing span is still open, so a span's time includes writing the lines of the spans it contains;
 with `slime_gfx=trace`, the renderer's `RenderStats::cpu_time` likewise includes the `submit` lines

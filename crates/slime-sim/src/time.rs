@@ -165,6 +165,11 @@ impl FrameClock {
         }
     }
 
+    /// The sum of the deltas of all frames so far.
+    pub(crate) fn elapsed(&self) -> Duration {
+        self.elapsed
+    }
+
     /// The longest time a single frame can represent.
     pub fn max_delta(&self) -> Duration {
         self.max_delta
@@ -262,6 +267,12 @@ impl FixedStep {
     }
 }
 
+/// `time`, a frame's or less, times `speed`, to the nanosecond.
+pub(crate) fn scaled(time: Duration, speed: f64) -> Duration {
+    // Exact for a speed of 1, a frame's time being far below the 2^53 nanoseconds that f64 holds.
+    Duration::from_nanos((time.as_nanos() as f64 * speed).round() as u64)
+}
+
 /// The clock of game time: the fixed steps it holds, its speed, whether it is paused, and the steps
 /// asked for while it is. The host counts the steps run ([`GameTime::steps`]).
 #[derive(Clone, Debug)]
@@ -289,6 +300,16 @@ impl GameClock {
     /// The duration of a fixed step.
     pub(crate) fn step(&self) -> Duration {
         self.fixed.step()
+    }
+
+    /// The game time accumulated that no step has run yet.
+    pub(crate) fn place_in_step(&self) -> Duration {
+        self.fixed.accumulator
+    }
+
+    /// The speed at which a frame adds game time; none while it adds none, paused or held.
+    pub(crate) fn runs_at(&self) -> Option<f64> {
+        (!self.paused && !self.held).then_some(self.speed)
     }
 
     pub(crate) fn speed(&self) -> f64 {
@@ -355,9 +376,7 @@ impl GameClock {
         } else if self.held {
             (0, Duration::ZERO)
         } else {
-            // Exact for a speed of 1, a delta being far below the 2^53 nanoseconds that f64 holds.
-            let nanos = (real.as_nanos() as f64 * self.speed).round();
-            let delta = Duration::from_nanos(nanos as u64);
+            let delta = scaled(real, self.speed);
             (self.fixed.advance(delta), delta)
         };
         (steps, delta, self.fixed.alpha())

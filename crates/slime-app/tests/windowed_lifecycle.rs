@@ -47,6 +47,7 @@ mod linux {
 
     use slime_app::{
         AppConfig, AppError, Context, Presentation, RunError, Simulation, SimulationContext,
+        StepContext,
     };
     use slime_color::LinearColor;
     use slime_gfx::{RenderPassDescriptor, RenderTarget, TextureFormat};
@@ -141,11 +142,11 @@ mod linux {
             Ok(())
         }
 
-        fn fixed_step(&mut self, _ctx: &mut SimulationContext<'_>, _world: &mut World) {
+        fn fixed_step(&mut self, _ctx: &mut StepContext<'_>, _world: &mut World) {
             println!("call fixed_step");
         }
 
-        fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
+        fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
             let now = Instant::now();
             let start = self.start.expect("start returned before the first frame");
             let frame = ctx.time().real();
@@ -245,6 +246,10 @@ mod linux {
                 .unwrap_or("");
             println!("call event {name}");
             false
+        }
+
+        fn update(&mut self, ctx: &mut Context, _world: &World) {
+            println!("call presentation_update {}", ctx.time().real().index());
         }
 
         fn extract(&mut self, ctx: &mut Context, _world: &World) {
@@ -733,7 +738,7 @@ mod linux {
             );
         }
 
-        // Within a frame: fixed steps, then the update, then the extraction, then the render of the
+        // Within a frame: fixed steps, then the presentation's update, then the simulation's, then the extraction, then the render of the
         // same frame, with no event in between. Frames are counted by their updates.
         let mut frames = 0;
         let mut times = Vec::new();
@@ -742,6 +747,11 @@ mod linux {
             match call[0] {
                 "update" => {
                     assert_eq!(call[1], frames.to_string(), "frames are numbered in order");
+                    assert_eq!(
+                        calls[i - 1],
+                        ["presentation_update", call[1]],
+                        "the presentation's update of the same frame comes before"
+                    );
                     frames += 1;
                     let micros = |field: &str, name: &str| -> u64 {
                         field
@@ -840,8 +850,9 @@ mod linux {
         );
     }
 
-    /// Each frame is a `frame` span containing, in order, a `fixed_step` span per fixed step, an
-    /// `update` span, an `extract` span, an `acquire` span and, when the frame is drawn, a `render`
+    /// Each frame is a `frame` span containing, in order, a `fixed_step` span per fixed step, a
+    /// `presentation_update` span, an `update` span, a `commands` span, a `transforms` span, an
+    /// `extract` span, an `acquire` span and, when the frame is drawn, a `render`
     /// span, which contains `submit`, and a `present` span. A span that ends too early is exited
     /// before the call it should contain, and a span moved out of `frame` loses `frame/` from its
     /// path. Nothing of the game runs in `acquire`, `submit` or `present`, so for these only the
@@ -852,10 +863,17 @@ mod linux {
             "call fixed_step",
             "span exit frame/fixed_step",
         ];
-        const UPDATE_AND_ACQUIRE: [&str; 8] = [
+        const UPDATE_AND_ACQUIRE: [&str; 15] = [
+            "span enter frame/presentation_update",
+            "call presentation_update",
+            "span exit frame/presentation_update",
             "span enter frame/update",
             "call update",
             "span exit frame/update",
+            "span enter frame/commands",
+            "span exit frame/commands",
+            "span enter frame/transforms",
+            "span exit frame/transforms",
             "span enter frame/extract",
             "call extract",
             "span exit frame/extract",

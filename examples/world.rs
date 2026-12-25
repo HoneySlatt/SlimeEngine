@@ -29,7 +29,7 @@
 //!
 //! F2 shows the dev overlay's world panel (`slime_devui::WorldPanel`), which lists the entities by
 //! name and edits their components, the example sending each edit as a command, which the host
-//! applies at the start of the next frame (`slime_world::Command`); F3 its panel of the views,
+//! applies before the frame's image (`slime_world::Command`); F3 its panel of the views,
 //! which shows the size each draws at and edits its settings (`slime_render::ViewSettings`,
 //! `slime_devui::ValueEditor`): its render scale, anti-aliasing, a mode of debugging that shows
 //! normals or shadows, and whether it draws the shadows, the sky and the bloom
@@ -101,8 +101,8 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use slime_app::{
-    AppConfig, AppError, Context, PickAnswer, Presentation, Reflected, ShownView, Simulation,
-    SimulationContext,
+    AppConfig, AppError, Context, GameCommand, PickAnswer, Presentation, Reflected, ShownView,
+    Simulation, SimulationContext, StepContext,
 };
 use slime_assets::{CookedAssets, ManifestWatch};
 use slime_color::LinearColor;
@@ -170,7 +170,12 @@ struct Yard {
     floated: (f64, f64),
     /// With `--watch`, what tells when the cooked data changes.
     watch: Option<ManifestWatch>,
+    /// The cooked data that changed, which [`TAKE_SCENES`] takes.
+    changed: Option<CookedAssets>,
 }
+
+/// The command that takes the scenes that changed in the cooked data.
+const TAKE_SCENES: GameCommand = GameCommand::new("take the scenes");
 
 /// What the example shows of the yard: the renderer and its asset cache while there is a GPU, the
 /// camera turning around the yard, the map drawn from above, and the dev overlay's world panel.
@@ -245,24 +250,33 @@ impl Yard {
         Ok(())
     }
 
-    /// With `--watch`, takes the scenes that changed in the cooked data: if one did, the run is
-    /// carried into the yard spawned anew from them, saved and loaded into the new one. If they
-    /// cannot be spawned, the library goes back to the scenes of the world that runs, which goes
-    /// on.
-    fn watch(&mut self, world: &mut World) {
+    /// With `--watch`, whether the cooked data changed, which [`TAKE_SCENES`] then takes.
+    fn watch(&mut self) -> bool {
         let Some(watch) = &mut self.watch else {
-            return;
+            return false;
         };
-        let assets = match watch.poll(Instant::now()) {
-            Ok(Some(assets)) => assets,
-            Ok(None) => return,
+        match watch.poll(Instant::now()) {
+            Ok(Some(assets)) => {
+                self.changed = Some(assets);
+                true
+            }
+            Ok(None) => false,
             Err(error) => {
                 tracing::warn!(
                     "the cooked data cannot be read: {error}; the example goes on with what it \
                      loaded"
                 );
-                return;
+                false
             }
+        }
+    }
+
+    /// Takes the scenes that changed in the cooked data: if one did, the run is carried into the
+    /// yard spawned anew from them, saved and loaded into the new one. If they cannot be spawned,
+    /// the library goes back to the scenes of the world that runs, which goes on.
+    fn take_scenes(&mut self, world: &mut World) {
+        let Some(assets) = self.changed.take() else {
+            return;
         };
         let changed = self.scenes.reload(assets.clone());
         if changed.is_empty() {
@@ -326,10 +340,9 @@ impl YardView {
         Ok(())
     }
 
-    /// Reads what the overlay's panels were asked since the last frame, and builds those shown:
-    /// the world panel's edits sent to the host, applied at the next frame's start, the views'
-    /// settings set.
-    fn build_overlay(&mut self, ctx: &mut Context, world: &World) {
+    /// Does what the overlay's panels were asked since the last frame: the world panel's edits sent
+    /// to the host, the views' settings set.
+    fn act_in_overlay(&mut self, ctx: &mut Context) {
         let mut actions = self.overlay.take_actions();
         for command in self.panel.act(&mut actions) {
             if let Err(full) = ctx.send(command) {
@@ -339,6 +352,10 @@ impl YardView {
         for (editor, settings) in self.editors.iter_mut().zip(&mut self.settings) {
             editor.apply(&actions, settings);
         }
+    }
+
+    /// Builds the overlay's panels that show.
+    fn build_overlay(&mut self, world: &World) {
         if let Some(slot) = self.overlay.slot(self.world_panel) {
             self.panel.build(self.overlay.ui_mut(), slot, world);
         }
@@ -490,13 +507,12 @@ impl Simulation for Yard {
         self.spawn(world)
     }
 
-    fn fixed_step(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
+    fn fixed_step(&mut self, ctx: &mut StepContext<'_>, world: &mut World) {
         let Some((ring, base)) = self.ring else {
             return;
         };
         // The game time once this step has run.
-        let game = ctx.time().game();
-        let time = (game.elapsed() + game.step()).as_secs_f64();
+        let time = (ctx.elapsed() + ctx.step()).as_secs_f64();
         let height = base + FLOAT_HEIGHT * (1.0 - (TAU * time / FLOAT_PERIOD).cos()) / 2.0;
         if let Some(mut transform) = world.get_mut::<Transform>(ring) {
             transform.translation.y = height;
@@ -504,9 +520,26 @@ impl Simulation for Yard {
         self.floated = (self.floated.0.min(height), self.floated.1.max(height));
     }
 
-    fn update(&mut self, _ctx: &mut SimulationContext<'_>, world: &mut World) {
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
         // Without a window too, so that a run without one follows the cooked data.
-        self.watch(world);
+        if self.watch()
+            && let Err(full) = ctx.send(TAKE_SCENES)
+        {
+            tracing::warn!("{full}: the scenes that changed are not taken");
+        }
+    }
+
+    fn command(
+        &mut self,
+        _ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        command: &GameCommand,
+    ) -> Result<(), AppError> {
+        if *command != TAKE_SCENES {
+            return Err(format!("the yard has no command `{}`", command.name).into());
+        }
+        self.take_scenes(world);
+        Ok(())
     }
 
     fn stop(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
@@ -578,6 +611,10 @@ impl Presentation for YardView {
         Some(self.overlay.ui_mut())
     }
 
+    fn update(&mut self, ctx: &mut Context, _world: &World) {
+        self.act_in_overlay(ctx);
+    }
+
     fn extract(&mut self, ctx: &mut Context, world: &World) {
         self.watch(ctx);
         self.yaw += TURN_SPEED * ctx.time().real().delta().as_secs_f32();
@@ -586,8 +623,8 @@ impl Presentation for YardView {
             self.framing = framing(world);
             self.framed = Some(world.structure());
         }
-        for (_, error) in ctx.refused() {
-            self.panel.refused(error);
+        for refused in ctx.refused() {
+            self.panel.refused(&refused.error);
         }
         let (Some(gpu), Some(cache)) = (ctx.gpu(), self.cache.as_mut()) else {
             return;
@@ -690,7 +727,7 @@ impl Presentation for YardView {
         scene.exposure = EXPOSURE;
         scene.bloom = BLOOM;
         self.scene = Some((scene, camera, map));
-        self.build_overlay(ctx, world);
+        self.build_overlay(world);
     }
 
     fn render(&mut self, ctx: &mut Context, target: &RenderTarget) {
@@ -1022,6 +1059,7 @@ fn main() -> ExitCode {
         ring: None,
         floated: (f64::INFINITY, f64::NEG_INFINITY),
         watch: watch(),
+        changed: None,
     };
     let mut overlay = Overlay::new();
     let world_panel = overlay.add_panel(PanelSpec {

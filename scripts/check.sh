@@ -275,10 +275,10 @@ if runs lint; then
     data_dependencies=$(cargo tree --locked -p slime-files -p slime-color -p slime-reflect \
         -p slime-serialize -p slime-assets -p slime-world -e normal,build \
         --target all --all-features --prefix none)
-    # slime-input leaves with uwui (ADR-0296): the simulation's host alone may name keys with it,
-    # until M7.2b1 removes the link, and this exception with it (ADR-0378).
+    # The simulation's host names no key: slime-input leaves with uwui (ADR-0296), and an input is
+    # the value of a named action (ADR-0364).
     simulation_dependencies=$(cargo tree --locked -p slime-sim -e normal,build \
-        --target all --all-features --prefix none | sed '/^slime-input /d')
+        --target all --all-features --prefix none)
     if grep -E "^($window_and_gpu|uwui[a-z-]*|slime-(gfx|platform|render|app|input)) " \
         <<< "$data_dependencies"$'\n'"$simulation_dependencies"; then
         echo "the engine's data layer or the simulation's host depends on the crates above: they build without the GPU, the window or uwui"

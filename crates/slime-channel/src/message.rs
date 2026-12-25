@@ -658,7 +658,7 @@ pub struct StepAgent {
     pub session: u64,
 }
 
-/// A game's state, as a frame's start finds it.
+/// A game's state, as a frame's steps and commands leave it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct GameState {

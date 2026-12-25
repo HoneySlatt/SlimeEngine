@@ -135,7 +135,7 @@ code needs it.
 |---|---|---|---|
 | [`slime-input`](../crates/slime-input/README.md) | The engine's vocabulary of input, without a window: keys by position and by meaning, mouse buttons, modifiers, the wheel, each pointer ([ADR-0142](adr/0142-input-and-focus.md), [ADR-0285](adr/0285-every-pointer-named-in-the-hosts-events-the-tree-following-each-with-touch.md)) | none | The types of a key's press and release, the modifiers, the mouse's buttons and the wheel, each pointer by its name and device, the mouse, a finger or a stylus, what an input method does, and the pointer's shapes ([ADR-0145](adr/0145-text-edited.md)); the names of the keys, listed once |
 | [`slime-platform`](../crates/slime-platform/README.md) | The window, its events and keyboard and mouse input; the only engine crate that uses the windowing library (winit), the clipboard's (arboard), the dialogs' (rfd) and AccessKit's adapter | `slime-input`, `winit`, `arboard`, `rfd`, `raw-window-handle`, `thiserror`, `tracing`; with its `accessibility` feature, `accesskit`, `accesskit_winit` | One window; window, keyboard and mouse events, and the text that input methods compose; the input method allowed and placed, the pointer's shape, and the system's clipboard of text ([ADR-0145](adr/0145-text-edited.md)); the scheme of colors that the system prefers, where winit tells it ([ADR-0149](adr/0149-the-looks-foundations.md)); the cursor held, hidden, and the mouse's raw motion meanwhile, and the system's dialog to choose a file, on a thread of its own ([ADR-0157](adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md)); with its `accessibility` feature, AccessKit's adapter of the window, made before it shows, the requests of screen readers as events and the updates of their tree ([ADR-0146](adr/0146-screen-readers.md)) |
-| [`slime-sim`](../crates/slime-sim/README.md) | A game's simulation, its rules, run in fixed steps by a *host* that owns its world, real time and game time, its input and its commands, without a window, a GPU or uwui in its build ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md), [ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)) | `slime-world`, `slime-input`, `thiserror`, `tracing` | A run as a value, several in a process; the first four phases of a frame; game time that pauses, slows down and steps, and that a game holds while it is not ready; the keys and mouse buttons held, pressed and released since the last frame; a bounded queue of commands, applied at the start of a frame; a waker and a stop for other threads |
+| [`slime-sim`](../crates/slime-sim/README.md) | A game's simulation, its rules, run in fixed steps by a *host* that owns its world, real time and game time, its input and its commands, without a window, a GPU or uwui in its build ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md), [ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)) | `slime-world`, `slime-reflect`, `thiserror`, `tracing` | A run as a value, several in a process; the phases of a frame that need no window; game time that pauses, slows down and steps, and that a game holds while it is not ready; the values of a game's named actions, each step given those of its own span of time; a bounded queue of commands, the world's and a game's own, applied between two steps; what other threads made, taken as a step begins; a waker and a stop for them |
 | [`slime-app`](../crates/slime-app/README.md) | A game's program: its simulation, which `slime-sim`'s host runs, with a presentation, what the player sees ([ADR-0107](adr/0107-the-execution-model.md), [ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md)); the main loop, diagnostics setup, headless mode | `slime-sim`, `slime-platform`, `slime-gfx`, `slime-world`, `slime-reflect`, `uwui`, `uwui-render`, `ctrlc`, `thiserror`, `tracing`, `tracing-subscriber`, `nu-ansi-term` (Windows only), `rustix` (Linux only) and `windows-sys` (Windows only), its host's clock; with its `development` feature, `slime-channel`, `slime-serialize`, `slime-files` and `uwui`'s feature `agents`; with its `accessibility` feature, `uwui-accesskit` | Headless runs, and windowed runs drawn by the GPU, which go on with a new device after a lost one when the game asks; with its `development` feature, which a game turns on by default, the development channel, through which tools drive a run started with a token ([ADR-0122](adr/0122-the-development-channel.md)), and read and change the settings of the views that a presentation names, and read its reports, described by reflection ([ADR-0127](adr/0127-the-settings-of-a-view.md), [ADR-0128](adr/0128-asset-requests.md)), and ask it to pick the entity at a pixel of a view ([ADR-0130](adr/0130-picking.md)), and read its interface, act on it and capture its elements, as uwui answers its family, the window's image cut where an element of its target shows ([ADR-0143](adr/0143-what-agents-see-of-the-interface.md), [ADR-0259](adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md)); a presentation's interface connected to its window, given its events first, which it takes before the game when they reach its elements, the system's clipboard, the pointer's shape and the input method ([ADR-0145](adr/0145-text-edited.md)), and the times of the host's clock, which counts a suspend, each frame's start and each event's reception, with the run's waker ([ADR-0227](adr/0227-the-time-that-motion-reads.md), [ADR-0251](adr/0251-the-engines-host-clock-and-its-times.md)); with its `accessibility` feature, which the examples turn on, the window's side of screen readers, its node and its adapter's events and updates, the interface's meaning translated by `uwui-accesskit` ([ADR-0146](adr/0146-screen-readers.md)); the commands that a host receives applied through its simulation, and an editor's requests answered by it, kept while it says that they wait ([ADR-0161](adr/0161-the-open-step-and-the-handles.md)); frames run only when something asks for one, with a window or without, as the editor's program asks, and a waker of the loop for other threads ([ADR-0156](adr/0156-the-editors-window-and-its-operations.md)); the bridge through which the engine's programs draw uwui's display lists and canvases over their targets, with their textures and the targets that views drew, `InterfaceRenderer` ([ADR-0244](adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)) |
 | [`slime-gfx`](../crates/slime-gfx/README.md) | The GPU layer; the only engine crate that uses wgpu, which it lends to uwui's renderer through its guarded door, behind its `wgpu` feature ([ADR-0244](adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)) | `wgpu`, `pollster`, `raw-window-handle`, `slime-color`, `thiserror`, `tracing` | Opens a GPU device, and another in place of a lost one, each with an identity that its objects carry, an object used with another device panicking ([ADR-0157](adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md)); draws into offscreen images, 8-bit or 16-bit float, and reads them back; draws into a window; later passes sample what earlier ones drew; colors laid over a target by their alpha (blending); an sRGB target, a window's image included, that can be viewed without its encoding ([ADR-0137](adr/0137-the-canvas.md)); targets of integers, read back without waiting ([ADR-0130](adr/0130-picking.md)); depth-only passes; images of four samples per pixel, resolved for anti-aliasing, their depth read sample by sample ([ADR-0159](adr/0159-picking-and-the-selection.md)); textures and cube textures whose levels the caller gives, one channel of 8 bits, half-precision floats and BC7 and BC5 blocks among their formats; storage buffers, buffers written by ranges, instanced draws from a base vertex; an uploader that submits the copies of what loads bring within a budget of bytes per frame, on a thread of its own, the lowest rank first; a window's image read back where the system allows it |
 | [`slime-channel`](../crates/slime-channel/README.md) | The development channel: the engine's families of requests on the session of uwui's core for agents, carried by uwui's channel for agents, the game's listener and the tools' client ([ADR-0110](adr/0110-how-the-editor-runs-a-games-code.md), [ADR-0122](adr/0122-the-development-channel.md), [ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md), [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)); headless | `uwui-channel`, `uwui-agent`, `serde`; for its tests, `schemars` | A game started with a token listens at a socket or a pipe of the user's own and accepts only the user's processes, the token and the core's version, serving each family that the tool speaks at its version, and logs the agent that connected; the host's controls, the world read and changed through reflection, scripted keys, captures of the game's image or of one of its views ([ADR-0126](adr/0126-views-apart-from-the-renderer.md)), the settings of its views read and changed ([ADR-0127](adr/0127-the-settings-of-a-view.md)), its reports read ([ADR-0128](adr/0128-asset-requests.md)), the entity at a pixel picked ([ADR-0130](adr/0130-picking.md)), the interface's family, uwui's own, carried: the elements of its interface listed by role and name, each with its target, found at a pixel, acted on, a field given a value, captured, and where the code that wrote an element's own style is ([ADR-0143](adr/0143-what-agents-see-of-the-interface.md), [ADR-0146](adr/0146-screen-readers.md), [ADR-0259](adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md)), its state, log and frames' times, and its run saved to a file and loaded from one ([ADR-0125](adr/0125-saves-per-scene.md)); events by subscription, how game time stands, replaced while not written ([ADR-0254](adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)); a game started by a tool with a new token; an editor's requests, steps of commands, undo and redo, its history, its journal by pages ([ADR-0265](adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md)), waiting at its end for the next steps ([ADR-0310](adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md)), its selection and its level written back ([ADR-0135](adr/0135-the-editors-program.md)); its families' messages described, and held to their versions by a test ([ADR-0308](adr/0308-m6d9a2c-cut-in-four-each-familys-messages-described-in-lines-read-from-its-types-a-kept-copy-for-each-version.md)) |
@@ -158,7 +158,7 @@ code needs it.
 | [`slime-reflect`](../crates/slime-reflect/README.md) | Reflection: types described at run time, their values as plain data, read and changed by property path through a registry, compared and their differences applied ([ADR-0080](adr/0080-reflection-and-serialization.md), [ADR-0085](adr/0085-reflection.md)); headless | `glam`, `slime-color`, `slime-reflect-derive` | `Reflect` and its derive, with stable names, aliases, versions and their upgrades, default values, skipped and transient fields, ranges and units; one value type, references to assets and entities kinds of their own; descriptions of types; a registry, explicit and recursive, that holds types with no Rust type behind them, checks values, sets their parts by path within their fields' ranges and lists their leaves; the standard types, glam's `Vec3`, `DVec3` and `Quat`, `LinearColor`; no files: `slime-serialize` writes and reads them |
 | [`slime-reflect-derive`](../crates/slime-reflect-derive/README.md) | The derive macro of reflection, `#[derive(Reflect)]`, which `slime-reflect` re-exports | `proc-macro2`, `quote`, `syn` | Structs and enums, their doc comments and attributes; generic types, lifetimes, unions and types without a name refused |
 | [`slime-serialize`](../crates/slime-serialize/README.md) | Serialization: values of reflected types written to TOML documents by the engine's own writer and read back, from earlier versions of their types too, and the same documents in a binary encoding of the engine's own ([ADR-0080](adr/0080-reflection-and-serialization.md), [ADR-0086](adr/0086-serialization.md), [ADR-0094](adr/0094-the-binary-encoding-of-documents.md)); headless | `slime-reflect`, `toml_edit`, `thiserror` | Documents of any registered type's value, whole or in part; the same bytes for the same value; versions written past 1 and earlier values brought forward by their types' upgrades; strict and lenient reading, errors by line, column and path, limits on size and depth; documents of several values, references to entities written as the names that a world gives them, and to assets as a document names them, their IDs unless it says otherwise; a document's layout read and its errors placed by the program that reads it, as a world reads scene files; the binary encoding written from a text and read through the same reader, its errors by byte; the comments of a document written by hand kept when a program writes it again ([ADR-0134](adr/0134-the-editors-core.md)) |
-| [`slime-world`](../crates/slime-world/README.md) | The world: a game's entities, their components and their hierarchy, kept by the engine ([ADR-0079](adr/0079-the-engines-own-world.md)); headless | `slime-assets`, `slime-color`, `slime-reflect`, `slime-serialize`, `glam`, `thiserror`, `tracing` | Entities as handles of an index and a generation, the components attached to them stored by type, queries that read through an iterator or change through a closure ([ADR-0082](adr/0082-the-worlds-storage-and-handles.md)); every change stamped with the world's tick, written through guards, so that readers ask what was added, changed or removed since they last read, and whether the hierarchy moved ([ADR-0108](adr/0108-what-the-world-knows-of-its-changes.md), [ADR-0119](adr/0119-the-worlds-ticks-blocks-and-log.md)); parents and children, transforms with `f64` translations, a uniform scale and a stretch, and where each entity is in the world, always current ([ADR-0083](adr/0083-transforms-and-the-hierarchy.md)); scenes spawned as entities with persistent identities, glTF scenes and scene files whose placements of prefabs carry overrides, resolved by a library of scenes, and written back as scene files that keep their placements ([ADR-0089](adr/0089-scenes-and-prefabs.md), [ADR-0091](adr/0091-scene-documents-and-placements.md), [ADR-0092](adr/0092-a-world-written-back-as-a-scene.md)); what is drawn, meshes by asset ID, lights and hidden subtrees, and the transforms before the last fixed step of what moved during it, with the ancestor that moved which carries each entity that did not ([ADR-0084](adr/0084-what-the-world-draws.md), [ADR-0168](adr/0168-rearranging-the-hierarchy.md)); every component reflected, and listed, read and set by name and property path through the world's registry ([ADR-0085](adr/0085-reflection.md)); saves of what a run changed since the game settled the world, at the cost of what changed, the scenes that it spawned saved by their keys and assets, loaded back, what a run changed of a scene unloaded kept until it is spawned again, and entities adopted out of their scenes under keys of their own ([ADR-0087](adr/0087-the-worlds-documents.md), [ADR-0093](adr/0093-saves-and-hot-reload-with-placements.md), [ADR-0125](adr/0125-saves-per-scene.md)); components marked driven, which saves and scene files written back leave as their author wrote them ([ADR-0124](adr/0124-driven-components-keys-and-created-entities-in-levels.md)); commands that name their entities by persistent identity, applied by a host at the start of a frame, each giving back the command that undoes it and written as text, a deletion recorded and restored under the same identities, entities created under an identity of a scene and children put at a rank ([ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md), [ADR-0134](adr/0134-the-editors-core.md)); the commands that create subtrees again as they are, read under new identities ([ADR-0162](adr/0162-creating-copying-and-arranging.md)) |
+| [`slime-world`](../crates/slime-world/README.md) | The world: a game's entities, their components and their hierarchy, kept by the engine ([ADR-0079](adr/0079-the-engines-own-world.md)); headless | `slime-assets`, `slime-color`, `slime-reflect`, `slime-serialize`, `glam`, `thiserror`, `tracing` | Entities as handles of an index and a generation, the components attached to them stored by type, queries that read through an iterator or change through a closure ([ADR-0082](adr/0082-the-worlds-storage-and-handles.md)); every change stamped with the world's tick, written through guards, so that readers ask what was added, changed or removed since they last read, and whether the hierarchy moved ([ADR-0108](adr/0108-what-the-world-knows-of-its-changes.md), [ADR-0119](adr/0119-the-worlds-ticks-blocks-and-log.md)); parents and children, transforms with `f64` translations, a uniform scale and a stretch, and where each entity is in the world, always current ([ADR-0083](adr/0083-transforms-and-the-hierarchy.md)); scenes spawned as entities with persistent identities, glTF scenes and scene files whose placements of prefabs carry overrides, resolved by a library of scenes, and written back as scene files that keep their placements ([ADR-0089](adr/0089-scenes-and-prefabs.md), [ADR-0091](adr/0091-scene-documents-and-placements.md), [ADR-0092](adr/0092-a-world-written-back-as-a-scene.md)); what is drawn, meshes by asset ID, lights and hidden subtrees, and the transforms before the last fixed step of what moved during it, with the ancestor that moved which carries each entity that did not ([ADR-0084](adr/0084-what-the-world-draws.md), [ADR-0168](adr/0168-rearranging-the-hierarchy.md)); every component reflected, and listed, read and set by name and property path through the world's registry ([ADR-0085](adr/0085-reflection.md)); saves of what a run changed since the game settled the world, at the cost of what changed, the scenes that it spawned saved by their keys and assets, loaded back, what a run changed of a scene unloaded kept until it is spawned again, and entities adopted out of their scenes under keys of their own ([ADR-0087](adr/0087-the-worlds-documents.md), [ADR-0093](adr/0093-saves-and-hot-reload-with-placements.md), [ADR-0125](adr/0125-saves-per-scene.md)); components marked driven, which saves and scene files written back leave as their author wrote them ([ADR-0124](adr/0124-driven-components-keys-and-created-entities-in-levels.md)); commands that name their entities by persistent identity, applied by a host between two fixed steps, each giving back the command that undoes it and written as text, a deletion recorded and restored under the same identities, entities created under an identity of a scene and children put at a rank ([ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md), [ADR-0134](adr/0134-the-editors-core.md)); the commands that create subtrees again as they are, read under new identities ([ADR-0162](adr/0162-creating-copying-and-arranging.md)) |
 | [`slime-world-render`](../crates/slime-world-render/README.md) | The bridge from a world to the renderer: builds, at each frame, the instances, the lights and the sky's environment that a world draws, from the GPU objects of an asset cache ([ADR-0084](adr/0084-what-the-world-draws.md)); neither the world nor the renderer depends on it | `slime-world`, `slime-render`, `slime-gfx`, `slime-assets`, `tracing` | Meshes drawn where the world draws them between fixed steps, those the cache does not hold asked for, at priority now, a handle of each mesh named held ([ADR-0128](adr/0128-asset-requests.md)); lights at their entities, each named by its entity in the frame; hidden subtrees left out, and the entities that a program hides besides ([ADR-0169](adr/0169-the-eye-and-the-lock.md)); the game's sky around the world's sun, given once; each instance numbered with its entity's handle, which picking by the GPU gives back, and picking by the CPU, a ray against the meshes that a world places, read from cooked data, the entity it meets first or every one, the nearest first, and the box in the world of an entity's meshes ([ADR-0130](adr/0130-picking.md), [ADR-0159](adr/0159-picking-and-the-selection.md), [ADR-0161](adr/0161-the-open-step-and-the-handles.md)) |
 | [`slime-assets`](../crates/slime-assets/README.md) | The assets as games load them: asset IDs, cooked data and its manifest, read by ID from a directory of cooked data ([ADR-0069](adr/0069-the-asset-pipeline.md)); headless | `slime-reflect`, `ktx2`, `thiserror` | The asset ID and its text form, a UUID; cooked textures in KTX2 files ([ADR-0071](adr/0071-cooked-textures.md)), meshes, materials and scenes, their nodes' extras and typed components among them; cooked scene files, style sheets, themes and tables of shortcuts, read as bytes ([ADR-0095](adr/0095-cooked-scene-files.md), [ADR-0141](adr/0141-style-sheets-and-themes.md), [ADR-0142](adr/0142-input-and-focus.md)); the manifest; reading them by ID; a watch of the manifest, for hot reload |
 | [`slime-cook`](../crates/slime-cook/README.md) | The cooker: turns source assets into cooked data before games run; a library and its program, which no game links ([ADR-0069](adr/0069-the-asset-pipeline.md)) | `slime-assets`, `slime-color`, `slime-files`, `slime-reflect`, `slime-serialize`, `slime-tasks`, `slime-world`, `uwui-kdl`, `bevy_mikktspace`, `blake3`, `block_compression`, `glam`, `gltf`, `png`, `uuid`, `zune-jpeg`, `thiserror` | IDs for source files in metadata files beside them, read and written through `slime-serialize`, their check, and the IDs of the assets inside a file; PNG and JPEG images cooked into textures compressed in BC7 or BC5, every level computed; glTF files imported into meshes (MikkTSpace tangents), materials and scenes; the typed properties of their nodes; scene files checked and cooked into the binary encoding of documents ([ADR-0095](adr/0095-cooked-scene-files.md)); the interface's style sheets, themes and tables of shortcuts cooked as their text, checked by uwui's reader of KDL ([ADR-0141](adr/0141-style-sheets-and-themes.md), [ADR-0142](adr/0142-input-and-focus.md), [ADR-0241](adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)); a directory cooked again only where it changed, with its manifest, once or at each change; its files written whole or not at all, through `slime-files` |
@@ -176,7 +176,7 @@ code needs it.
 slime-examples ──▶ slime-app ──┬──▶ slime-platform ──▶ winit, arboard, slime-input,
        │                       │                     accesskit_winit (feature accessibility)
        │                       ├──▶ slime-gfx ──────▶ wgpu
-       │                       ├──▶ slime-sim (the simulation's host) ──▶ slime-world, slime-input
+       │                       ├──▶ slime-sim (the simulation's host) ──▶ slime-world, slime-reflect
        │                       ├──▶ slime-world (the game's world)
        │                       ├──▶ slime-reflect (the settings and reports of a presentation)
        │                       ├──▶ uwui (a presentation's interface: given the window's events,
@@ -316,10 +316,11 @@ lists every dependency.
   ([ADR-0146](adr/0146-screen-readers.md),
   [ADR-0262](adr/0262-uwui-accesskits-api-one-tree-per-window-the-hosts-node-made-when-needed.md)).
 - `slime-sim` depends on `slime-world`, whose worlds its hosts own
-  ([ADR-0079](adr/0079-the-engines-own-world.md)), and on `slime-input`, for the names of keys, and on
-  no GPU, window, uwui or channel, whatever its features: a server builds it, and
-  `scripts/check.sh` checks it
-  ([ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)).
+  ([ADR-0079](adr/0079-the-engines-own-world.md)), and on `slime-reflect`, whose values a game's own
+  commands hold, and on no GPU, window, uwui, channel or `slime-input`, whatever its features: an
+  input is the value of a named action, never a key, a server builds it, and `scripts/check.sh`
+  checks it ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md),
+  [ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)).
 - `slime-render` depends on `slime-gfx` only and does not use wgpu
   ([ADR-0027](adr/0027-the-render-crate.md)). `slime-app` does not depend on it: a game's
   presentation creates its `Renderer` and its views in `start`, from the GPU of its `Context`, and
@@ -454,9 +455,11 @@ A game is a *simulation*, its rules, and a *presentation*, what the player sees
 ([ADR-0107](adr/0107-the-execution-model.md),
 [ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md)):
 it implements `slime_app::Simulation` and `slime_app::Presentation`, and calls `slime_app::run`,
-which owns the main loop ([ADR-0010](adr/0010-main-loop-ownership.md)). The simulation changes
-the world, from the input as data, without a GPU or a window; the presentation reads the world,
-never writes it, and asks for changes as commands. A *host* owns the world, real time and game
+which owns the main loop ([ADR-0010](adr/0010-main-loop-ownership.md)). The world changes in two
+places only ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)):
+in the simulation's fixed steps, from the input as data, without a GPU or a window; and by commands
+applied between two steps, which either part sends. All else reads it, `Simulation::update` and the
+whole presentation included. A *host* owns the world, real time and game
 time, the input and the commands queued (`slime_sim::Host`, in
 [`crates/slime-sim/src/host.rs`](../crates/slime-sim/src/host.rs)); `run` drives one for a game's
 program, and a test, a server or a tool drives one itself. A process holds as many as it wants, and
@@ -467,30 +470,37 @@ when frames run and what time they represent; every driver runs a frame the same
 
 ```text
 frame                                     span "frame", trace level
-├── channel.answer(host)                  with the `development` feature and a token: the tools'
-│                                         requests answered with the host (below, "The
-│                                         development channel")
-├── host.frame(simulation, delta)         phases 1 to 4 (Host::frame):
+├── host.steps(simulation, delta)         1. and 2. (Host::steps):
 │   ├── FrameClock::advance(delta)        real time: the time the frame represents, limited
-│   ├── simulation.apply, in order        1. the commands sent since the last frame
-│   │                                        (Control::send), through the simulation, to the
-│   │                                        world by default; each refusal logged, and handed
-│   │                                        back for the frame (Control::refused)
 │   ├── GameClock::advance(real delta)    game time: the delta times the speed, or none while
 │   │                                        paused; how many fixed steps are due: n
-│   ├── simulation.fixed_step             2. n times, span "fixed_step", between
-│   │                                        world.begin_fixed_step() and
-│   │                                        world.end_fixed_step(): what moves is drawn between
-│   │                                        its two transforms (ADR-0084)
-│   ├── simulation.update                 3. once, paused too, span "update": what it changes is
-│   │                                        drawn at once
-│   ├── world.update_transforms()         4. so that extraction reads them at the cost of a
-│   │                                        lookup
-│   └── input.end_frame()                 the keys pressed and released in the frame forgotten
+│   └── n times, span "fixed_step":
+│       ├── simulation.arrived            what other threads made for the run (Arrivals::send)
+│       ├── world.begin_fixed_step()
+│       ├── simulation.fixed_step         with the input of the step's own span of time, each
+│       │                                    change at its place in it (Input)
+│       └── world.end_fixed_step()        what moves is drawn between its two transforms
+│                                            (ADR-0084)
+├── with a window:
+│   └── presentation.update(ctx, &world)  3. its menus and its camera: reads the world, sends
+│                                            commands; span "presentation_update"
+├── host.update(simulation)               simulation.update, with the world as &World, paused
+│                                            too, span "update"
+├── host.apply_commands(simulation)       4. the commands sent, in order (Control::send), span
+│                                            "commands": those on the world through
+│                                            simulation.apply, the game's own through
+│                                            simulation.command; each refusal logged, and kept
+│                                            with the step that it followed (Control::refused)
+├── channel.answer(host)                  with the `development` feature and a token: the tools'
+│                                         requests answered with the host (below, "The
+│                                         development channel"); the keys they press and the
+│                                         steps they ask for are the next frame's
 ├── channel.answer_waits(simulation)      the tools' requests that wait for a change of the
 │                                         simulation, asked again (ADR-0310)
+├── host.settle()                         5. world.update_transforms(), so that extraction reads
+│                                            them at the cost of a lookup; span "transforms"
 ├── with a window:
-│   ├── presentation.extract(ctx, &world) 5. reads the world and makes what the frame draws;
+│   ├── presentation.extract(ctx, &world) 6. reads the world and makes what the frame draws;
 │   │                                        span "extract"
 │   ├── channel.check_interface           the waits on the interface's elements, checked once
 │   │       (presentation)                an extraction may have framed it (ADR-0316)
@@ -498,7 +508,7 @@ frame                                     span "frame", trace level
 │   │                                     <index>", or none: skip drawing, after an empty
 │   │                                     submission that lets wgpu release the frame's writes;
 │   │                                     span "acquire"
-│   ├── presentation.render(ctx, target)  6. draws into the image, without the world; span
+│   ├── presentation.render(ctx, target)  7. draws into the image, without the world; span
 │   │                                        "render"
 │   ├── channel.check_interface           again, where an overlay frames the interface as it
 │   │       (presentation)                draws
@@ -1237,7 +1247,7 @@ frame
 ├── simulation.fixed_step                           moves entities
 ├── world.end_fixed_step()                          slime-sim: the transforms computed again;
 │                                                    what was teleported forgets where it was
-├── simulation.update                               what it changes is drawn at once
+├── the commands, then the tools' requests          what they change is drawn at once
 ├── world.update_transforms()                       slime-sim: extraction reads lookups
 └── presentation.extract, with the world as &World
     └── FrameBuilder::build(world, cache, gpu,       slime-world-render, which takes no renderer:
@@ -1385,22 +1395,28 @@ The dev overlay's world panel ([`slime_devui::WorldPanel`](../crates/slime-devui
 [ADR-0081](adr/0081-stage-5a-the-world.md), [ADR-0152](adr/0152-the-dev-overlay-on-the-engines-interface.md))
 is the first editor built on it, as elements of the engine's interface. It reads a world and
 changes nothing: the presentation takes the interface's actions, gives them to the panel, which
-keeps its own and gives the commands that they ask for, which the host applies at the start of the
-next frame ([ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md)); then the panel
-builds its elements in a slot of the interface, again only where what it shows changed, its list
+keeps its own and gives the commands that they ask for, which the host applies before the image of
+the frame ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md));
+then, as the frame is extracted, the panel builds its elements in a slot of the interface, again only where what it shows changed, its list
 building only the rows that show.
 
 ```text
-extract
+Presentation::update
 ├── actions = overlay.take_actions()                 the panels' chords taken, which open and
 │                                                    close them; a panel asked before the
 │                                                    window's size, which its host gives the
 │                                                    interface, opened once it is known
-├── panel.act(&mut actions)                          the panel's actions: the filter typed, the
-│   │                                                entity selected, and the edits, each a
-│   │                                                command: the entity's persistent identity,
-│   │                                                the component's name, a path and a value
-│   └── for each command: ctx.send(command)
+└── panel.act(&mut actions)                          the panel's actions: the filter typed, the
+    │                                                entity selected, and the edits, each a
+    │                                                command: the entity's persistent identity,
+    │                                                the component's name, a path and a value
+    └── for each command: ctx.send(command)
+the commands
+└── world.carry_out(command)                         the host: the entity found by its identity,
+                                                     then world.set_property(...); a refusal
+                                                     handed back (Control::refused), which the
+                                                     panel shows (WorldPanel::refused)
+extract
 └── panel.build(&mut ui, slot, world)                built again where the entity selected, the
     ├── world.entities(), their Name                 world's structure, the filter or a refusal
     └── world.component_value(selected, name)        changed, each component as a Value through
@@ -1408,11 +1424,6 @@ extract
                                                      its rows where the list shows others
 render
 └── overlay.draw(gpu, target)                        the interface laid out and drawn over the view
-the next frame's start
-└── world.apply(command)                             the host: the entity found by its identity,
-                                                     then world.set_property(...); a refusal
-                                                     handed back (Control::refused), which the
-                                                     panel shows (WorldPanel::refused)
 ```
 
 Its editors edit a value outside a world too, `slime_devui::ValueEditor`, which sets the parts
@@ -2063,7 +2074,7 @@ sizes its layer, whose place the program reads to keep it.
 ### What an agent sees of an interface
 
 A presentation gives its interface to `slime-app` (`Presentation::ui`), which hands each request of
-the interface's family to `uwui::agents::answer`, at the start of a frame, from the interface as
+the interface's family to `uwui::agents::answer`, among the frame's commands, from the interface as
 the last frame left it ([ADR-0143](adr/0143-what-agents-see-of-the-interface.md),
 [ADR-0259](adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md)):
 
@@ -2490,8 +2501,8 @@ Client::send(request), from any thread, ───────▶ the connection'
   `family/name`, numbered, within the            family served, as a Request, in flight until its
   requests in flight that the welcome states     answer leaves for the writer, BUSY past the
   (Client::request sends and waits;              bounds, and queues it for the game; a cancel
-  Pending::cancel cancels)                       marks it; at the start of the next frame,
-                                                 DevChannel::answer(host, simulation,
+  Pending::cancel cancels)                       marks it; in the next frame, after the
+                                                 game's own commands, DevChannel::answer(host, simulation,
                                                  presentation):
                                                  ├── what the sessions lowered or gone still do,
                                                  │   let go: their edits that wait refused, their
@@ -2708,10 +2719,11 @@ The rules every change keeps; each links to where it is enforced or told whole.
 - Crates depend one way ([above](#dependency-rules)). uwui's crates depend on no engine crate,
   and no engine crate on `uwui-desktop`; the engine's data layer, from `slime-files` and
   `slime-color` to `slime-world`, and the simulation's host, `slime-sim`, build without wgpu, winit
-  or uwui: `scripts/check.sh` checks all three with `cargo tree`. That *Hunna Wood*'s rules, on
+  or uwui, and without `slime-input`: `scripts/check.sh` checks all three with `cargo tree`. That *Hunna Wood*'s rules, on
   `slime-app`, still build them is debt ([`debt.md`](debt.md#left-by-the-review-of-the-architecture-before-m6d10)).
 - The world has one writer at a time, on the main thread: the simulation's step, the editor's
-  session, or the development channel's requests, taken at a frame's start within a share of it
+  session, a command, or the development channel's requests, taken after the commands within a share
+  of a frame
   ([above](#the-development-channel)). Every write goes through `&mut World`.
 - An `Entity` holds within one run; files and saves name entities by their `PersistentId` alone
   ([above](#the-world), [saving](#saving-and-loading-a-world)).

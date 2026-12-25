@@ -1,5 +1,6 @@
 //! The game's end of the development channel: a run started with a token answers the tools that
-//! drive it, at the start of each frame (`docs/adr/0122-the-development-channel.md`); one where the
+//! drive it, in each frame, between two steps (`docs/adr/0122-the-development-channel.md`,
+//! `docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`); one where the
 //! person turned listening on answers the agents that the person allows
 //! (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
 
@@ -34,7 +35,7 @@ use crate::log_lines;
 /// How many frames the measurements of the frames' times cover.
 const FRAMES_MEASURED: usize = 120;
 
-/// How long a frame's start spends taking the tools' requests, past one of each connection: the
+/// How long a frame spends taking the tools' requests, past one of each connection: the
 /// rest wait for the next frame, so that a busy agent does not drop the frames of a person who
 /// plays. Estimated, a little over a tenth of a frame at 240 Hz
 /// (`docs/adr/0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md`).
@@ -270,12 +271,13 @@ impl DevChannel {
         }
     }
 
-    /// At the start of a frame that represents `real` time, after `frames` frames: answers the
+    /// Between two steps, once the commands of a frame that represents `real` time are applied,
+    /// after `frames` frames: answers the
     /// steps that ran, drops what waits for the frame and its tool cancelled, answering it so,
     /// answers the pickings that came and the edits that waited and no longer do, then takes the
     /// requests that arrived, one of each connection in turn, until a budget
     /// of time passed, the rest left for the next frame ([`DevChannel::waiting`]); each changes the
-    /// host as a frame's start may. A step is answered once
+    /// host as a command may. A key pressed and a step are the next frame's; a step is answered once
     /// the frames have run every step asked for, so that what the tool asks next comes after them;
     /// a capture waits for the frame's image ([`DevChannel::capture`]), a picking for the
     /// answer that the presentation gives a frame or more later ([`Presentation::pick`]), a
@@ -495,7 +497,7 @@ impl DevChannel {
         for (_, key) in let_go {
             // Another session may hold the same key.
             if !self.keys.iter().any(|(_, held)| *held == key) {
-                host.sim.input_mut().keys_mut().release(key);
+                host.hold(key, false);
             }
         }
         if self
@@ -652,7 +654,7 @@ impl DevChannel {
 
     /// Asks `rules` the request that waits, `incoming`, within `share` of time: answers it,
     /// or holds it while it waits, past [`MAX_WAITS`] of its connection answering it `BUSY`. A
-    /// wait cancelled frees its place at once; the next frame's start answers it so, or
+    /// wait cancelled frees its place at once; the tools' turn in the next frame answers it so, or
     /// [`DevChannel::answer_waits`] before it asks it again.
     fn wait(&mut self, incoming: Incoming, rules: &Rules<'_>, share: Duration) {
         let Request::Edit { edit } = incoming.request() else {
@@ -721,7 +723,7 @@ impl DevChannel {
     /// extraction and its drawing (`Presentation::ui`): answers the waits on its elements that
     /// uwui finds met, within half the requests' budget parted among them, and those of them that
     /// their tools cancelled meanwhile `CANCELLED`; the other cancelled waits are answered at the
-    /// next frame's start. Reads nothing while none waits, and uwui reads
+    /// tools' turn in the next frame. Reads nothing while none waits, and uwui reads
     /// nothing in a frame where no element changed, nor while the interface holds a change not
     /// framed yet, which a later point of the frame, or a later frame, frames.
     pub(crate) fn check_interface(&mut self, presentation: &mut dyn Presentation) {
@@ -769,7 +771,7 @@ impl DevChannel {
     }
 
     /// How many requests that wait the connection of `incoming` holds, of both kinds, but those
-    /// that their tools cancelled, which the next frame's start answers so: what [`MAX_WAITS`]
+    /// that their tools cancelled, which their next turn answers so: what [`MAX_WAITS`]
     /// bounds.
     fn held_of(&self, incoming: &Incoming) -> usize {
         self.waits
@@ -788,7 +790,7 @@ impl DevChannel {
         if self.waits.is_empty() {
             return;
         }
-        // Those cancelled since the frame's start, answered so rather than asked.
+        // Those cancelled since the tools' turn, answered so rather than asked.
         for incoming in self.waits.extract_if(.., |incoming| incoming.cancelled()) {
             incoming.cancel();
         }
@@ -957,6 +959,9 @@ impl DevChannel {
     ) -> Reply {
         let request = incoming.request();
         let control = host.sim.control_mut();
+        if asks_a_frame(request) {
+            control.request_frame();
+        }
         match request {
             Request::State => Reply::State {
                 state: self.state(host, presentation, views, frames),
@@ -1063,15 +1068,13 @@ impl DevChannel {
                         "no key `{key}`: keys are named by their position, `KeyW`, `Escape`"
                     ));
                 };
-                let keys = host.sim.input_mut().keys_mut();
+                let down = matches!(request, Request::Press { .. });
                 let held = (incoming.session(), code);
                 self.keys.retain(|key| *key != held);
-                if matches!(request, Request::Press { .. }) {
-                    keys.press(code);
+                if down {
                     self.keys.push(held);
-                } else {
-                    keys.release(code);
                 }
+                host.hold(code, down);
                 Reply::Done
             }
             Request::Report { name } => {
@@ -1124,7 +1127,8 @@ impl DevChannel {
                     |()| Reply::Done,
                 ),
             Request::Load { file } => {
-                match rules.load(host.sim.world_mut(), std::path::Path::new(file)) {
+                let file = std::path::Path::new(file);
+                match host.sim.load(rules.simulation(), file) {
                     Ok(()) => {
                         self.log(incoming, format_args!("loaded a save into the world"));
                         Reply::Done
@@ -1180,7 +1184,7 @@ impl DevChannel {
         }
     }
 
-    /// The game's state at the start of a frame, after `frames` frames, the last of which drew
+    /// The game's state between two steps, after `frames` frames, the last of which drew
     /// `views`, whose settings `presentation` gives.
     fn state(
         &self,
@@ -1703,7 +1707,7 @@ fn entity_text(world: &World, identity: &str) -> Result<Reply, String> {
 }
 
 /// Sets the part at `path` of the component of `world`'s entity `identity` to `text`, a value in the
-/// engine's notation, as a command of `author` does at the start of a frame, through `rules`
+/// engine's notation, as a command of `author` does between two steps, through `rules`
 /// ([`Rules::apply_for`]).
 fn set_property(
     rules: &mut Rules<'_>,
@@ -1778,6 +1782,21 @@ fn changes_an_editor(request: &Request) -> bool {
         Request::Edit { edit } => edited(edit).is_some(),
         Request::SetProperty { .. } | Request::Apply { .. } => true,
         _ => false,
+    }
+}
+
+/// Whether what `request` does is for another frame to follow, which a run at rest runs then: game
+/// time, whose steps are the next frame's, and what the updates, which ran before the tools' turn,
+/// read, the world and the interface.
+fn asks_a_frame(request: &Request) -> bool {
+    match request {
+        Request::Pause
+        | Request::Resume
+        | Request::Step { .. }
+        | Request::Speed { .. }
+        | Request::Load { .. } => true,
+        Request::Interface { request } => act(request).is_some(),
+        request => changes_an_editor(request),
     }
 }
 
@@ -2471,7 +2490,7 @@ mod tests {
             (client, session().expect("attached").session)
         }
 
-        /// Sends `request` from `client`, and runs the frame's start that takes it.
+        /// Sends `request` from `client`, and runs the point of a frame that takes it.
         fn ask(
             &mut self,
             client: &slime_channel::Client,
@@ -2501,7 +2520,7 @@ mod tests {
             self.tool.send(&Request::Edit { edit }).expect("sent")
         }
 
-        /// Waits until a request came to the listener, then runs a frame's start, which takes
+        /// Waits until a request came to the listener, then runs the point of a frame which takes
         /// those that came.
         fn take(&mut self, simulation: &mut dyn Editing, presentation: &mut dyn Presentation) {
             let until = Instant::now() + PATIENCE;
@@ -2512,7 +2531,7 @@ mod tests {
             self.start(simulation, presentation);
         }
 
-        /// Runs a frame's start.
+        /// Runs the point of a frame where the tools' requests are taken.
         fn start(&mut self, simulation: &mut dyn Editing, presentation: &mut dyn Presentation) {
             let host = &mut self.host;
             self.channel.answer(
@@ -2708,10 +2727,14 @@ mod tests {
             "{lines:?}"
         );
         assert!(!lines.iter().any(|line| line.contains("4321")), "{lines:?}");
-        let [(_, why)] = host.sim.control().refused() else {
+        let [refused] = host.sim.control().refused() else {
             panic!("one command refused");
         };
-        assert!(why.to_string().contains("4321"), "{why}");
+        assert!(
+            refused.error.to_string().contains("4321"),
+            "{}",
+            refused.error
+        );
     }
 
     /// The commands that the queue refused are counted in the next frame's log, once.
@@ -2747,6 +2770,7 @@ mod tests {
         impl Simulation for Changing {
             fn load(
                 &mut self,
+                _ctx: &mut slime_sim::SimulationContext<'_>,
                 _world: &mut World,
                 file: &std::path::Path,
             ) -> Result<(), crate::AppError> {
@@ -2947,7 +2971,7 @@ mod tests {
         }
     }
 
-    /// A journal's wait that its tool cancelled after the frame's start is answered cancelled
+    /// A journal's wait that its tool cancelled after the tools' turn is answered cancelled
     /// when the simulation is asked it again, whatever it would answer: a wait changes nothing.
     #[test]
     fn a_journal_s_wait_cancelled_during_its_frame_is_answered_cancelled() {
@@ -2965,8 +2989,8 @@ mod tests {
         assert_eq!(bench.held(), (0, 0));
     }
 
-    /// A wait on the interface that its tool cancelled is answered so at the next frame's start,
-    /// and uwui lets it go: no reader of the interface is left before the run ends.
+    /// A wait on the interface that its tool cancelled is answered so at the tools' turn in
+    /// the next frame, and uwui lets it go: no reader of the interface is left before the run ends.
     #[test]
     fn a_wait_on_the_interface_cancelled_is_let_go_at_the_frame_s_start() {
         let (mut bench, mut panel) = (Bench::new(), Panel::new());
@@ -3073,7 +3097,7 @@ mod tests {
         bench.take(&mut Journal, &mut panel);
         assert_eq!(fault_of(outcome(cancelled)).code, Fault::CANCELLED);
         assert_eq!(bench.held(), (MAX_WAITS / 2, MAX_WAITS / 2));
-        // A cancel that came after the frame's start, not answered yet, counts no more.
+        // A cancel that came after the tools' turn, not answered yet, counts no more.
         on_interface[0].cancel();
         bench.until_cancelled(0);
         let late = bench.journal(true);
@@ -3150,8 +3174,8 @@ mod tests {
         }
     }
 
-    /// An agent without a token waits for the person: the prompt opens on the interface at a
-    /// frame's start; meanwhile an agent's keys are refused, and its `Accept` leaves the prompt as
+    /// An agent without a token waits for the person: the prompt opens on the interface at the
+    /// tools' turn; meanwhile an agent's keys are refused, and its `Accept` leaves the prompt as
     /// it is; the person's click on *Allow this time* welcomes it, and the mark names it until the
     /// person detaches it from there.
     #[test]
@@ -3291,7 +3315,7 @@ mod tests {
             let sent = bench.ask(client, &press(key), held);
             assert!(matches!(replied(sent), Ok(Reply::Done)));
         }
-        let down = |bench: &mut Bench, key| bench.host.sim.input_mut().keys_mut().held(key);
+        let down = |bench: &mut Bench, key: KeyCode| bench.host.hands.holds(key);
         assert!(down(&mut bench, KeyCode::KeyW) && down(&mut bench, KeyCode::KeyA));
         let paused = bench.ask(&two, &Request::Pause, held);
         assert!(matches!(replied(paused), Ok(Reply::Done)));
@@ -3505,7 +3529,7 @@ mod tests {
         );
     }
 
-    /// Sends `requests` from `client` together, and runs the frame's start that takes them all.
+    /// Sends `requests` from `client` together, and runs the point of a frame that takes them all.
     fn together(
         bench: &mut Bench,
         client: &slime_channel::Client,
@@ -3653,14 +3677,11 @@ mod tests {
             assert!(matches!(replied(sent), Ok(Reply::Done)));
         }
         assert!(bench.channel.keys.is_empty());
-        bench.host.sim.input_mut().keys_mut().press(KeyCode::KeyW);
+        bench.host.hold(KeyCode::KeyW, true);
         drop(one);
         bench.until(|channel| channel.listener.attached().is_empty());
         bench.start(held, &mut ());
-        assert!(
-            bench.host.sim.input_mut().keys_mut().held(KeyCode::KeyW),
-            "the person's"
-        );
+        assert!(bench.host.hands.holds(KeyCode::KeyW), "the person's");
     }
 
     /// An edit that waits and that its tool cancelled is answered so, though its agent is lowered
@@ -3910,7 +3931,7 @@ mod tests {
             bench.start(&mut Journal, &mut ());
         };
         told(&mut bench, &limit("one", AgentLimit::LookOnly));
-        assert!(!bench.host.sim.input_mut().keys_mut().held(KeyCode::KeyW));
+        assert!(!bench.host.hands.holds(KeyCode::KeyW));
         let levels = |bench: &Bench| -> Vec<Level> {
             let attached = bench.channel.listener.attached();
             attached.iter().map(|attached| attached.level).collect()

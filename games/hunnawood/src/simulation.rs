@@ -1,26 +1,34 @@
 //! The game's rules as a simulation that a host runs (`slime_app::Simulation`,
-//! `docs/adr/0107-the-execution-model.md`): the hero walks at each fixed step of game time where
-//! the keys held ask, relative to where the player looks; the keys pressed rest by the campfire,
-//! start again, save and load the run, and quit; the run is saved when the game stops, never after
-//! a panic, which leaves the last save as it was, and, with `--watch`, carried into the scenes that
-//! change on disk. It has no GPU and no window: a test runs it with a host of its own, without
+//! `docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`): at each
+//! fixed step of game time, the hero walks where the player's actions ask, relative to where the
+//! player looks, and rests by the campfire; between two steps, commands start the run again, load
+//! the one saved and, with `--watch`, carry it into the scenes that change on disk; the run is
+//! saved when the player asks and when the game stops, never after a panic, which leaves the last
+//! save as it was. It has no GPU and no window: a test runs it with a host of its own, without
 //! either.
 
 use std::io;
 use std::path::Path;
 use std::time::Instant;
 
-use slime_app::{AppError, Simulation, SimulationContext};
+use slime_app::{AppError, GameCommand, Simulation, SimulationContext, StepContext};
 use slime_assets::{CookedAssets, ManifestWatch};
 use slime_files::HeldFile;
-use slime_platform::KeyCode;
-use slime_world::{Loaded, SceneLibrary, World};
+use slime_reflect::Value;
+use slime_world::{Command, Loaded, SceneLibrary, World};
 
-use crate::controls;
+use crate::controls::{self, LOAD, LOOK, QUIT, REST, RESTART, SAVE};
 use crate::look::Look;
 use crate::rules::Game;
 use crate::saves;
 use crate::zone::Layout;
+
+/// The command that starts the run again.
+const START_AGAIN: GameCommand = GameCommand::new("start again");
+/// The command that loads the run of the save's file.
+const LOAD_RUN: GameCommand = GameCommand::new("load the run");
+/// The command that takes the cooked data that changed.
+const TAKE_ASSETS: GameCommand = GameCommand::new("take the cooked data");
 
 /// *Hunna Wood*'s rules, which a host runs: the game in its world, the scenes it is a game of, and
 /// the save's file.
@@ -43,6 +51,11 @@ pub struct HunnaWood {
     /// scenes of the run come from, which the library goes back to when the scenes that changed
     /// cannot be played.
     watch: Option<(ManifestWatch, CookedAssets)>,
+    /// The cooked data that changed, which [`TAKE_ASSETS`] takes.
+    changed: Option<CookedAssets>,
+    /// The look that the world last got from the input: one that differs was put there by
+    /// something else, a tool or the world panel, and the input takes it.
+    look: Option<Look>,
 }
 
 impl HunnaWood {
@@ -63,6 +76,49 @@ impl HunnaWood {
             scenes,
             save_file,
             watch,
+            changed: None,
+            look: None,
+        }
+    }
+
+    /// The hero's look in `world`.
+    fn look_in(&self, world: &World) -> Look {
+        let look = world.get::<Look>(self.game.hero_entity());
+        look.copied().unwrap_or(Look { yaw: 0.0 })
+    }
+
+    /// Makes the player look where `world` says, as a run that starts does.
+    fn look_from(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
+        let look = self.look_in(world);
+        ctx.set_input(LOOK, look.yaw);
+        self.look = Some(look);
+    }
+
+    /// Keeps the world and the input at one look between two steps: the input takes the one that a
+    /// tool or the world panel put in the world; and while no step runs, the world takes, by a
+    /// command, the one that the player turned, so that a run saved or loaded again then keeps it.
+    fn follow_the_look(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
+        if self.look != Some(self.look_in(world)) {
+            self.look_from(ctx, world);
+            return;
+        }
+        let look = Look {
+            yaw: ctx.input().value(LOOK),
+        };
+        let stands = ctx.time().game().delta().is_zero();
+        if stands
+            && self.look != Some(look)
+            && let Some(hero) = world.persistent_id(self.game.hero_entity())
+        {
+            let turn = Command::SetProperty {
+                entity: hero.clone(),
+                component: "hunnawood::Look".to_owned(),
+                path: "yaw".parse().expect("a path"),
+                value: Value::F32(look.yaw),
+            };
+            if ctx.send(turn).is_ok() {
+                self.look = Some(look);
+            }
         }
     }
 
@@ -132,23 +188,33 @@ impl HunnaWood {
         }
     }
 
-    /// With `--watch`, takes the cooked data that changed: when scenes changed, the zone's, those
-    /// it places or the hero's, the run in `world` is carried into a new game of the scenes as they
-    /// are now, or starts again in it when the zone's layout changed ([`saves::reload`]). Scenes
-    /// that cannot be played change nothing: the library goes back to the scenes of the run.
-    fn watch(&mut self, world: &mut World) {
+    /// With `--watch`, whether the cooked data changed, which [`TAKE_ASSETS`] then takes.
+    fn watch(&mut self) -> bool {
         let Some((watch, _)) = &mut self.watch else {
-            return;
+            return false;
         };
-        let assets = match watch.poll(Instant::now()) {
-            Ok(Some(assets)) => assets,
-            Ok(None) => return,
+        match watch.poll(Instant::now()) {
+            Ok(Some(assets)) => {
+                self.changed = Some(assets);
+                true
+            }
+            Ok(None) => false,
             Err(error) => {
                 tracing::warn!(
                     "the cooked data cannot be read: {error}; the game goes on with what it loaded"
                 );
-                return;
+                false
             }
+        }
+    }
+
+    /// Takes the cooked data that changed: when scenes changed, the zone's, those
+    /// it places or the hero's, the run in `world` is carried into a new game of the scenes as they
+    /// are now, or starts again in it when the zone's layout changed ([`saves::reload`]). Scenes
+    /// that cannot be played change nothing: the library goes back to the scenes of the run.
+    fn take_assets(&mut self, world: &mut World) {
+        let Some(assets) = self.changed.take() else {
+            return;
         };
         tracing::info!("the cooked data changed: what changed loads again");
         let changed = self.scenes.reload(assets.clone());
@@ -198,51 +264,36 @@ impl HunnaWood {
 impl Simulation for HunnaWood {
     fn start(
         &mut self,
-        _ctx: &mut SimulationContext<'_>,
+        ctx: &mut SimulationContext<'_>,
         world: &mut World,
     ) -> Result<(), AppError> {
         if let Some(run) = self.world.take() {
             *world = run;
         }
         self.look_somewhere(world);
+        self.look_from(ctx, world);
         Ok(())
     }
 
-    fn fixed_step(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        let look = world
-            .get::<Look>(self.game.hero_entity())
-            .copied()
-            .unwrap_or(Look { yaw: 0.0 });
-        let direction = look.on_ground(controls::movement(ctx.input()));
-        let step = ctx.time().game().step().as_secs_f32();
-        self.game.step(world, direction, step);
-    }
-
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        // Where the player looks turns at real time, the game paused or slowed down too; paused,
-        // its frames run on demand, and an arrow held asks for the next.
-        let turn = controls::turn(ctx.input());
-        if turn != 0.0
-            && let Some(mut look) = world.get_mut::<Look>(self.game.hero_entity())
-        {
-            look.turn(turn, ctx.time().real().delta().as_secs_f32());
-            ctx.request_frame();
+    fn fixed_step(&mut self, ctx: &mut StepContext<'_>, world: &mut World) {
+        let hero = self.game.hero_entity();
+        // Where the player looks as the step ends, unless something else than the input said it.
+        if self.look == Some(self.look_in(world)) {
+            let look = Look {
+                yaw: ctx.input().value(LOOK),
+            };
+            if self.look != Some(look)
+                && let Some(mut held) = world.get_mut::<Look>(hero)
+            {
+                *held = look;
+                self.look = Some(look);
+            }
         }
-        let keys = ctx.input().keys();
-        let (quit, restart, rest) = (
-            keys.pressed(KeyCode::Escape),
-            keys.pressed(KeyCode::KeyR),
-            keys.pressed(KeyCode::KeyE),
-        );
-        let (save, load) = (keys.pressed(KeyCode::F5), keys.pressed(KeyCode::F9));
-        if quit {
-            ctx.request_exit();
-        }
-        if restart {
-            self.game.restart(world);
-            self.game.look_along_hero(world);
-        }
-        if rest && self.game.rest(world) {
+        let direction = self
+            .look_in(world)
+            .on_ground(controls::movement(ctx.input()));
+        self.game.step(world, direction, ctx.step().as_secs_f32());
+        if ctx.input().pressed(REST) && self.game.rest(world) {
             let time = if self.game.night(world) {
                 "night"
             } else {
@@ -250,13 +301,58 @@ impl Simulation for HunnaWood {
             };
             tracing::info!("the hero rests by the campfire until the {time}");
         }
+    }
+
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
+        self.follow_the_look(ctx, world);
+        let input = ctx.input();
+        // Where the player looks turns at real time, the game paused or slowed down too; paused,
+        // its frames run on demand, and an arrow held asks for the next.
+        let turns = input.rate(LOOK) != 0.0;
+        let asked = [
+            (input.pressed(RESTART), START_AGAIN),
+            (input.pressed(LOAD), LOAD_RUN),
+        ];
+        let (quit, save) = (input.pressed(QUIT), input.pressed(SAVE));
+        if turns {
+            ctx.request_frame();
+        }
+        if quit {
+            ctx.request_exit();
+        }
         if save {
             self.save_run(world);
         }
-        if load {
-            self.load_run(world);
+        let changed = (self.watch(), TAKE_ASSETS);
+        for (_, command) in asked
+            .into_iter()
+            .chain([changed])
+            .filter(|(asked, _)| *asked)
+        {
+            if let Err(full) = ctx.send(command) {
+                tracing::warn!("{full}: `{}` is not done", full.0);
+            }
         }
-        self.watch(world);
+    }
+
+    fn command(
+        &mut self,
+        ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        command: &GameCommand,
+    ) -> Result<(), AppError> {
+        if *command == START_AGAIN {
+            self.game.restart(world);
+            self.game.look_along_hero(world);
+        } else if *command == LOAD_RUN {
+            self.load_run(world);
+        } else if *command == TAKE_ASSETS {
+            self.take_assets(world);
+        } else {
+            return Err(format!("the game has no command `{}`", command.name).into());
+        }
+        self.look_from(ctx, world);
+        Ok(())
     }
 
     fn stop(&mut self, _ctx: &mut SimulationContext<'_>, world: &mut World) {
@@ -282,7 +378,12 @@ impl Simulation for HunnaWood {
         Ok(())
     }
 
-    fn load(&mut self, world: &mut World, file: &Path) -> Result<(), AppError> {
+    fn load(
+        &mut self,
+        ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        file: &Path,
+    ) -> Result<(), AppError> {
         let text = saves::read(file)?;
         let start = saves::start(&mut self.scenes)?;
         let (resumed, game, loaded) = saves::resume(&text, start, &mut self.scenes)?;
@@ -293,6 +394,7 @@ impl Simulation for HunnaWood {
             &format!("the run is loaded from {}", file.display()),
         );
         self.take(world, (resumed, game));
+        self.look_from(ctx, world);
         Ok(())
     }
 }
@@ -413,11 +515,15 @@ pub fn log_run(game: &Game, world: &World, what: &str) {
 
 #[cfg(test)]
 mod tests {
-    use slime_app::{Host, HostConfig};
+    use std::time::Duration;
+
+    use slime_app::{Action, Host, HostConfig};
 
     use slime_render::glam::Vec2;
 
     use super::*;
+    use crate::controls::{FORWARD, RIGHT};
+    use crate::look::TURN_SPEED;
     use crate::rules::tests::zone;
     use crate::rules::{self, HERO_SPEED};
     use crate::zone::cooked;
@@ -454,8 +560,8 @@ mod tests {
             .get::<Look>(entity)
             .expect("the player looks where it faces");
         assert!(look.ground_axes().0.abs_diff_eq(Vec2::X, 1e-5), "{look:?}");
-        // Five seconds of game time, W held: the hero walks forward, along where the player looks.
-        host.input_mut().keys_mut().press(KeyCode::KeyW);
+        // Five seconds of game time, forward: the hero walks along where the player looks.
+        host.input_mut().set(FORWARD, 1.0);
         let step = HostConfig::default().fixed_step;
         for _ in 0..300 {
             host.frame(&mut rules, step);
@@ -465,7 +571,7 @@ mod tests {
             (walked.x - HERO_SPEED * 5.0).abs() < 0.01 && walked.y.abs() < 1e-4,
             "{walked}"
         );
-        // Paused, the hero stays where it is, W held or not; one step walks one step.
+        // Paused, the hero stays where it is, whatever is asked; one step walks one step.
         host.control_mut().pause();
         for _ in 0..60 {
             host.frame(&mut rules, step);
@@ -475,22 +581,115 @@ mod tests {
         host.frame(&mut rules, step);
         let stepped = hero(&host, &rules).x - walked.x;
         assert!((stepped - HERO_SPEED / 60.0).abs() < 1e-4, "{stepped}");
-        // The arrows turn where the player looks while the game is paused, at real time.
-        host.input_mut().keys_mut().release(KeyCode::KeyW);
-        host.input_mut().keys_mut().press(KeyCode::ArrowLeft);
+        // Where the player looks turns while the game is paused, at real time, and the world keeps
+        // it, for a save.
+        host.input_mut().set(FORWARD, 0.0);
+        host.input_mut().turn(LOOK, TURN_SPEED);
         host.frame(&mut rules, step);
         let turned = *host.world().get::<Look>(entity).expect("a look");
-        assert!(turned.yaw > look.yaw, "{turned:?}");
-        // R starts again, looking where the hero faces; Escape asks the host to stop.
-        host.input_mut().keys_mut().release(KeyCode::ArrowLeft);
-        host.input_mut().keys_mut().press(KeyCode::KeyR);
+        assert!((turned.yaw - look.yaw - TURN_SPEED / 60.0).abs() < 1e-4);
+        assert_eq!(turned.yaw, host.control().input().value(LOOK));
+        assert!(host.take_frame_request(), "it still turns");
+        // Started again, paused, in the frame that asks for it, looking where the hero faces.
+        host.input_mut().turn(LOOK, 0.0);
+        host.input_mut().set(RESTART, 1.0);
         host.frame(&mut rules, step);
         assert_eq!(hero(&host, &rules), Vec2::ZERO);
         assert_eq!(host.world().get::<Look>(entity), Some(&look));
+        assert_eq!(host.control().input().value(LOOK), look.yaw);
         assert!(!host.control().exit_requested());
-        host.input_mut().keys_mut().press(KeyCode::Escape);
+        host.input_mut().set(QUIT, 1.0);
         host.frame(&mut rules, step);
         assert!(host.control().exit_requested());
+    }
+
+    /// The look that a tool or the world panel puts in the world is the player's from then on.
+    #[test]
+    fn a_look_set_in_the_world_is_the_players() {
+        for paused in [false, true] {
+            let (mut host, mut rules) = hosted();
+            let entity = rules::hero_in(host.world()).expect("a hero");
+            let id = host.world().persistent_id(entity).expect("one").clone();
+            let step = HostConfig::default().fixed_step;
+            host.frame(&mut rules, step);
+            if paused {
+                host.control_mut().pause();
+            }
+            let set = Command::SetProperty {
+                entity: id,
+                component: "hunnawood::Look".to_owned(),
+                path: "yaw".parse().expect("a path"),
+                value: Value::F32(2.5),
+            };
+            host.control_mut().send(set).expect("room");
+            for _ in 0..3 {
+                host.frame(&mut rules, step);
+                let look = host.world().get::<Look>(entity).expect("a look");
+                assert_eq!(look.yaw, 2.5, "paused: {paused}");
+            }
+            assert_eq!(host.control().input().value(LOOK), 2.5);
+        }
+    }
+
+    /// One script of the player's hands, played at 40 images a second and at 240, then at uneven
+    /// ones: the same world, to the last bit, though the look turns at real time and the inputs
+    /// fall anywhere in the steps and the images.
+    #[test]
+    fn one_script_gives_the_same_world_at_40_and_at_240_images_a_second() {
+        enum Do {
+            Set(Action, f32),
+            Turn(f32),
+        }
+        let script = [
+            (103, Do::Set(FORWARD, 1.0)),
+            (411, Do::Turn(TURN_SPEED)),
+            (1_237, Do::Turn(0.0)),
+            (1_502, Do::Set(RIGHT, -1.0)),
+            (1_777, Do::Set(REST, 1.0)),
+            (1_790, Do::Set(REST, 0.0)),
+            (2_009, Do::Turn(-TURN_SPEED)),
+            (2_503, Do::Set(FORWARD, 0.0)),
+            (3_111, Do::Turn(0.0)),
+            (3_456, Do::Set(FORWARD, -1.0)),
+            (4_321, Do::Set(RIGHT, 0.0)),
+        ];
+        let run = |frames: &[Duration]| {
+            let (mut host, mut rules) = hosted();
+            let mut start = Duration::ZERO;
+            let mut lengths = frames.iter().cycle();
+            let end = Duration::from_millis(5_005);
+            while start < end {
+                let length = (*lengths.next().expect("a length")).min(end - start);
+                for (at, what) in &script {
+                    let at = Duration::from_millis(*at);
+                    if !(start..start + length).contains(&at) {
+                        continue;
+                    }
+                    match *what {
+                        Do::Set(action, value) => {
+                            host.input_mut().set_after(action, value, at - start);
+                        }
+                        Do::Turn(rate) => host.input_mut().turn_after(LOOK, rate, at - start),
+                    }
+                }
+                host.frame(&mut rules, length);
+                start += length;
+            }
+            let steps = host.control().time().game().steps();
+            let layout = rules.game.zone().layout(host.world());
+            (
+                steps,
+                saves::save(host.world(), &layout).expect("saved"),
+                hero(&host, &rules),
+            )
+        };
+        let second = Duration::from_secs(1);
+        let slow = run(&[second / 40]);
+        assert_eq!(slow.0, 300);
+        assert!(slow.2.length() > 1.0, "the hero walked: {}", slow.2);
+        assert_eq!(run(&[second / 240]), slow);
+        let millis = Duration::from_millis;
+        assert_eq!(run(&[millis(3), millis(41), millis(17), millis(8)]), slow);
     }
 
     #[test]

@@ -33,8 +33,8 @@
 //! not hold, as the editor's will, so that text typed in any writing system shows.
 //!
 //! Its world holds one entity, `presses`, whose component `Presses` counts the presses of the bar's
-//! buttons but the first: the presentation sends a command for each, which the host applies at the
-//! start of the next frame, as what changes a world leaves an interface. Agents read and use its
+//! buttons but the first: the presentation sends a command for each, which the host applies before
+//! the image of the frame, as what changes a world leaves an interface. Agents read and use its
 //! interface through the development channel
 //! (`docs/adr/0143-what-agents-see-of-the-interface.md`), its bar and its dialog named for them,
 //! and give its fields values: `crates/slime-mcp/tests/interface.rs` is such a session. Its tree
@@ -388,8 +388,8 @@ impl Interface {
                         })
                         .unwrap_or_default();
                     if action.element.is_some_and(|id| self.bar.contains(&id)) {
-                        // What changes the world leaves the interface as a command, applied at
-                        // the start of the next frame.
+                        // What changes the world leaves the interface as a command, applied before
+                        // this frame's image, which shows the count.
                         self.presses += 1;
                         let sent = ctx.send(Command::SetProperty {
                             entity: PersistentId::new([PRESSES]),
@@ -921,6 +921,14 @@ impl Presentation for InterfaceExample {
         self.interface.as_mut().map(|interface| &mut interface.ui)
     }
 
+    fn update(&mut self, ctx: &mut Context, _world: &World) {
+        if let Some(interface) = &mut self.interface
+            && interface.handle_actions(ctx)
+        {
+            ctx.request_exit();
+        }
+    }
+
     fn extract(&mut self, _ctx: &mut Context, world: &World) {
         // The presses that the world counts, the commands sent applied.
         if let Some(interface) = &mut self.interface
@@ -932,11 +940,6 @@ impl Presentation for InterfaceExample {
     }
 
     fn render(&mut self, ctx: &mut Context, target: &RenderTarget) {
-        if let Some(interface) = &mut self.interface
-            && interface.handle_actions(ctx)
-        {
-            ctx.request_exit();
-        }
         if let (Some(watch), Some(interface)) = (&mut self.watch, &mut self.interface) {
             match watch.poll(Instant::now()) {
                 Ok(Some(assets)) => {

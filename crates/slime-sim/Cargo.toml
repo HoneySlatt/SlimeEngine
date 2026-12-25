@@ -11,13 +11,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# The keys and the mouse buttons that the input names, until an input is the value of a named action
-# (ADR-0364). It depends on nothing, and leaves with uwui (ADR-0296).
-slime-input.workspace = true
+# The values that the engine's commands and the game's give.
+slime-reflect.workspace = true
 slime-world.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-
-[dev-dependencies]
-# The values of the commands that the tests send.
-slime-reflect.workspace = true

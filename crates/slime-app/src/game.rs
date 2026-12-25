@@ -17,17 +17,19 @@ use crate::context::Context;
 /// (`docs/adr/0107-the-execution-model.md`). It reads the world, and never writes it: every method
 /// receives it as `&World`, or not at all. A change of the world that it asks for, as the dev
 /// overlay's edits, is a command ([`Control::send`](slime_sim::Control::send)), which the host
-/// applies at the start of the next frame. It keeps state of its own, its camera's, and runs on
+/// applies between two steps
+/// (`docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`). It keeps state of its own, its camera's, and runs on
 /// real time.
 ///
 /// Every method has a default that does nothing. Only windowed runs call them; headless runs
 /// ignore the presentation. [`run`](crate::run) calls:
 ///
 /// 1. [`start`](Self::start), once, after the simulation's start, the window and the GPU open;
-/// 2. for each frame, once the simulation ran its phases and the host computed the world's
-///    transforms, [`extract`](Self::extract), which reads the world and makes what the frame draws
-///    (phase 5), then, when the window can show a new image, [`render`](Self::render), which draws
-///    it without the world (phase 6): the two calls of `docs/adr/0111-the-frame-contract.md`;
+/// 2. for each frame, once its fixed steps ran, [`update`](Self::update), which takes what the
+///    player did in the interface and sends its commands; then, once they are applied and the host
+///    computed the world's transforms, [`extract`](Self::extract), which reads the world and makes
+///    what the frame draws, then, when the window can show a new image, [`render`](Self::render),
+///    which draws it without the world: the two calls of `docs/adr/0111-the-frame-contract.md`;
 /// 3. [`stop`](Self::stop), once, after the last frame, before the simulation's stop, if the run
 ///    started and did not panic.
 ///
@@ -65,8 +67,8 @@ pub trait Presentation {
     }
 
     /// Called for each event of the window that the presentation's interface did not take
-    /// ([`ui`](Self::ui)), between frames, before the host's input follows it
-    /// ([`Input`](crate::Input)). Returns whether the presentation
+    /// ([`ui`](Self::ui)), between frames, before the game's actions follow it
+    /// ([`Controls`](crate::Controls)). Returns whether the presentation
     /// takes the event for itself, as a key that it alone reads: the simulation's input then does
     /// not see a key or a button that it puts down. A key or a button let go always reaches the
     /// input, so that none stays held. The default takes none.
@@ -78,8 +80,16 @@ pub trait Presentation {
         false
     }
 
-    /// Called once per frame, at phase 5, after the simulation's phases and the world's transforms,
-    /// before the window's image is acquired: reads the world, read only, and makes what
+    /// Called once per frame, after its fixed steps and before the simulation's own update
+    /// ([`Simulation::update`](slime_sim::Simulation::update)), while game time is paused too:
+    /// where a presentation acts on what the player did, a menu's button pressed or a panel's value
+    /// dragged, that its interface holds since the last frame ([`Ui::take_actions`]). The commands
+    /// that it sends ([`Context::send`]) are applied before the frame's image, which shows them.
+    fn update(&mut self, ctx: &mut Context, world: &World) {
+        let _ = (ctx, world);
+    }
+
+    /// Called once per frame, after the commands and the world's transforms, before the window's image is acquired: reads the world, read only, and makes what
     /// [`render`](Self::render) draws, as `slime-world-render`'s frame builder does. It runs in
     /// frames that the window cannot show too, which `render` then does not draw. What moved during
     /// a fixed step is drawn at [`GameTime::alpha`](slime_sim::time::GameTime::alpha) of the way
@@ -88,7 +98,7 @@ pub trait Presentation {
         let _ = (ctx, world);
     }
 
-    /// Called once per frame that the window can show, at phase 6, after
+    /// Called once per frame that the window can show, after
     /// [`extract`](Self::extract): draws what it made into `target`, the window's image, with the
     /// GPU of [`Context::gpu`], without the world. The host shows the image once this method
     /// returns.

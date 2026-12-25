@@ -40,9 +40,9 @@ pub trait Editing: Simulation {
     }
 
     /// Answers what a tool asks of an editor through the development channel, `author` the agent
-    /// that asks, at the start of a frame (`docs/adr/0135-the-editors-program.md`). A page of a
+    /// that asks, between two steps, once the frame's commands are applied (`docs/adr/0135-the-editors-program.md`). A page of a
     /// list that it gives, the journal's, is bounded by `page`, the request's, and by `time_up`,
-    /// which says whether the page's share of the frame's start has passed
+    /// which says whether the page's share of the frame has passed
     /// (`slime_channel::page::Pager`). A fault that keeps its code, as a stale cursor, is answered
     /// as [`Reply::Failed`](slime_channel::Reply).
     ///
@@ -79,7 +79,7 @@ pub trait Editing: Simulation {
     ) -> Result<Option<slime_channel::Reply>, AppError>;
 
     /// The person took away, at the prompt or the mark, what `agent`, carried by `client`, may do
-    /// here, down to `limit`, at the start of a frame: an editor takes it away in the game that it
+    /// here, down to `limit`: an editor takes it away in the game that it
     /// plays too
     /// (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
     /// By default, nothing.
@@ -102,8 +102,8 @@ pub trait Editing: Simulation {
         None
     }
 
-    /// Which agents' sessions are still there, `here` saying so of each by its number, at the start
-    /// of each frame of a run that has a development channel: what an editor holds for a session,
+    /// Which agents' sessions are still there, `here` saying so of each by its number, in each frame
+    /// of a run that has a development channel: what an editor holds for a session,
     /// a step that it proposed, goes with it
     /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
     /// By default, nothing.
@@ -150,11 +150,6 @@ impl Rules<'_> {
     /// [`Simulation::save`].
     pub(crate) fn save(&mut self, world: &World, file: &Path) -> Result<(), AppError> {
         self.simulation().save(world, file)
-    }
-
-    /// [`Simulation::load`].
-    pub(crate) fn load(&mut self, world: &mut World, file: &Path) -> Result<(), AppError> {
-        self.simulation().load(world, file)
     }
 
     /// [`Simulation::scenes`].

@@ -10,6 +10,7 @@ use uwui::host::TargetId;
 use uwui::tree::Ui;
 
 use crate::context::{AppHost, ExitReason};
+use crate::controls::Controls;
 use crate::diagnostics::{error_chain, init_diagnostics};
 use crate::drawing::InterfaceRenderer;
 #[cfg(feature = "development")]
@@ -37,7 +38,7 @@ use crate::windowed::{next_due, run_windowed};
 ///     ..slime_app::AppConfig::default()
 /// };
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AppConfig {
     /// The window to open, or `None` to run headless. Default: `None`, so that the default
     /// configuration runs anywhere, including on machines without a display.
@@ -49,6 +50,10 @@ pub struct AppConfig {
     pub frame_limit: Option<u64>,
     /// How the simulation's host cuts time into frames and fixed steps.
     pub host: HostConfig,
+    /// Which keys and mouse buttons give the game's actions their values, which its simulation
+    /// reads: from the window's events, and from the keys that a tool presses through the
+    /// development channel, without a window too. Default: none.
+    pub controls: Controls,
     /// With a window, the highest average number of frames per second that the engine asks for:
     /// frames are scheduled at this rate and the loop sleeps between them. This schedule paces the
     /// frames (`docs/adr/0021-frame-pacing.md`); the windowing system can ask for more, for
@@ -93,6 +98,7 @@ impl Default for AppConfig {
             window: None,
             frame_limit: None,
             host: HostConfig::default(),
+            controls: Controls::new(),
             max_frame_rate: 60,
             present_mode: PresentMode::default(),
             restore_lost_device: false,
@@ -149,7 +155,8 @@ impl Default for AppConfig {
 ///   left to finish, no frame runs but, without an image, for a wake or the development channel,
 ///   every 100 ms at most, and the end of the run waits for those images for one second at most
 ///   (`docs/adr/0344-images-that-never-queue-up.md`). Each frame runs the host's phases
-///   ([`Host::frame`](crate::Host::frame)), then [`Presentation::extract`] and, when the window can
+///   ([`Host`](crate::Host)), [`Presentation::update`] before the simulation's update, then
+///   [`Presentation::extract`] and, when the window can
 ///   show a new image, [`Presentation::render`], whose image the engine then shows as
 ///   [`AppConfig::present_mode`] says. Between frames, the loop sleeps until the next frame is due
 ///   or an event arrives. On Wayland, a frame also waits for the compositor's signal that the
@@ -162,12 +169,14 @@ impl Default for AppConfig {
 ///   channel, after a short wait, each such frame, and the one that ends the hold, representing one
 ///   period of the schedule at most (`docs/adr/0187-a-hidden-window-at-rest.md`). Each event is
 ///   passed to the presentation's interface ([`Presentation::ui`]), then, unless the interface took
-///   it, to [`Presentation::on_event`], then to the host's input. After each frame
+///   it, to [`Presentation::on_event`], then to the game's actions ([`AppConfig::controls`]), with
+///   when it came. After each frame
 ///   drawn, the window shows the pointer's shape that the interface asks, and allows the input
 ///   method while one of its fields takes text.
 ///
 /// Each frame is recorded as a `trace`-level profiling span named `frame`, containing one
-/// `fixed_step` span per fixed step, one `update` span and, with a window, an `extract` span, an
+/// `fixed_step` span per fixed step, one `update` span, one `commands` span, one `transforms` span
+/// and, with a window, a `presentation_update` span before the `update` one, an `extract` span, an
 /// `acquire` span unless the GPU is behind and, when the frame is drawn, a `render` span (containing `submit`, recorded by
 /// `slime-gfx`) and a `present` span.
 ///
@@ -214,9 +223,9 @@ impl Default for AppConfig {
 /// a failure.
 ///
 /// Built with the `development` feature, a run whose environment gives a token listens for the
-/// tools that drive it, before its `start` methods, and answers them at the start of each frame,
-/// a request that waits for a change of the simulation once it ran in the frame that brings it,
-/// and one that waits on the presentation's interface once the frame framed it, after
+/// tools that drive it, before its `start` methods, and answers them in each frame, between two
+/// steps, once the frame's commands are applied, a request that waits for a change of the
+/// simulation in the frame that brings it, and one that waits on the presentation's interface once the frame framed it, after
 /// [`Presentation::extract`] or [`Presentation::render`] (the crate's documentation says what
 /// they ask). It stops, as at a termination signal, once its
 /// standard input closes, which the tool that started it holds as a pipe, unless that input is a
@@ -576,8 +585,9 @@ impl Frames {
         }
     }
 
-    /// Runs one frame that represents `raw_delta` of time: the host's phases, then, with a
-    /// window's `surface`, the presentation's extraction and, when the surface can show a new
+    /// Runs one frame that represents `raw_delta` of time: its steps, its logic, the
+    /// presentation's then the simulation's, the commands, the tools' requests and the world's
+    /// transforms; then, with a window's `surface`, the presentation's extraction and, when the surface can show a new
     /// image and the GPU has `room` for one, its rendering into it. Returns whether it presented an
     /// image.
     pub(crate) fn run_one(
@@ -594,6 +604,16 @@ impl Frames {
         let _frame_span = tracing::trace_span!("frame", index).entered();
         #[cfg(feature = "development")]
         self.listen_as_asked(host);
+        host.sim.steps(rules.simulation(), raw_delta);
+        if surface.is_some() {
+            let _span = tracing::trace_span!("presentation_update").entered();
+            let (world, mut ctx) = host.world_and_context();
+            presentation.update(&mut ctx, world);
+        }
+        host.sim.update(rules.simulation());
+        host.sim.apply_commands(rules.simulation());
+        // The tools', after the game's own commands, so that this frame's image shows what they
+        // change; the keys that they press and the steps that they ask for are the next frame's.
         #[cfg(feature = "development")]
         if let Some(channel) = &mut self.channel {
             channel.answer(
@@ -605,13 +625,13 @@ impl Frames {
                 surface.is_some(),
             );
         }
-        host.sim.frame(rules.simulation(), raw_delta);
-        // What waits for a change of the simulation, as soon as its phases ran, before the frame
-        // is drawn: nothing after them changes what it waits for.
+        // What waits for a change of the simulation, before the frame is drawn: nothing after
+        // changes what it waits for.
         #[cfg(feature = "development")]
         if let Some(channel) = &mut self.channel {
             channel.answer_waits(rules);
         }
+        host.sim.settle();
         let mut presented = false;
         if let Some(surface) = surface {
             {

@@ -3006,15 +3006,25 @@ impl Presentation for Window {
         self.model.as_mut().map(|model| &mut model.ui)
     }
 
+    fn update(&mut self, ctx: &mut Context, world: &World) {
+        // What the user asked is answered in this frame; what it opens, a menu, is drawn in it, and
+        // may ask for more in the next.
+        if let Some(model) = &mut self.model
+            && model.act(world, |origin| ctx.author(origin))
+        {
+            ctx.request_frame();
+        }
+    }
+
     fn extract(&mut self, ctx: &mut Context, world: &World) {
         let Some(model) = &mut self.model else {
             return;
         };
-        // What the user asked is answered, and what it opened shown, at the next frame.
-        let mut again = model.act(world, |origin| ctx.author(origin));
+        let mut again = false;
         if let Some(window) = ctx.window() {
             self.display = Some(model.frame(world).0);
-            // What the interface did as it laid out, a submenu opened by the pointer's rest.
+            // What the interface did as it laid out, a submenu opened by the pointer's rest, and
+            // what the core asked the window to run: answered, and shown, at the next frame.
             again |= model.act(world, |origin| ctx.author(origin));
             if let Some(choice) = model.dialog_wanted() {
                 model.dialog_opened(window.choose_file(choice), Instant::now());
@@ -4482,7 +4492,7 @@ mod tests {
             Ok(())
         }
 
-        fn update(&mut self, _: &mut slime_app::SimulationContext<'_>, world: &mut World) {
+        fn update(&mut self, _: &mut slime_app::SimulationContext<'_>, world: &World) {
             self.tell(world);
             self.frames += 1;
             if self.frames == 50 && self.assets.join("crash").exists() {
