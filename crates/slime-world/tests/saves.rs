@@ -366,6 +366,51 @@ fn to_the_cave(world: &mut World, key: &str, scenes: &mut SceneLibrary) {
     world.spawn_scene("level", &cave).expect("spawned");
 }
 
+/// A copy holds all that a save says of its world, and saves what is done to it since as its world
+/// does.
+#[test]
+fn a_copy_saves_as_its_world_does() {
+    let mut scenes = levels();
+    let mut run = in_town(&mut scenes);
+    let lives = |run: &mut World, scenes: &mut SceneLibrary| {
+        run.despawn(entity(run, "level/floor"));
+        let hero = scenes.resolve(run.registry(), HERO).expect("resolved");
+        run.spawn_placement(&hero, None).expect("placed");
+        run.adopt(entity(run, "level/companion"), "companion")
+            .expect("adopted");
+        let made = run.spawn();
+        run.insert(made, Name("made".to_owned()));
+        let cave = scenes.resolve(run.registry(), CAVE).expect("resolved");
+        run.spawn_scene("level", &cave)
+            .expect("the town unloaded first");
+        run.despawn(entity(run, "level/rock"));
+    };
+    let saved = |world: &World| world.save(&Default::default()).expect("saved");
+    let mut early = run.copy();
+    lives(&mut run, &mut scenes);
+    let copy = run.copy();
+    assert_eq!(saved(&copy), saved(&run));
+    assert_eq!(run.first_difference(&copy), None);
+    assert_ne!(saved(&early), saved(&run), "it lived meanwhile");
+    lives(&mut early, &mut scenes);
+    assert_eq!(saved(&early), saved(&run));
+    // The town again, as it was left, in both.
+    let town = scenes.resolve(run.registry(), TOWN).expect("resolved");
+    let mut copy = copy;
+    for world in [&mut run, &mut copy] {
+        world.spawn_scene("level", &town).expect("spawned");
+    }
+    assert_eq!(saved(&copy), saved(&run));
+    assert_eq!(run.first_difference(&copy), None);
+    // What a save refuses, its copy refuses.
+    let mut start = World::new();
+    start.spawn();
+    start.settle();
+    let refused = start.save(&Default::default()).expect_err("refused");
+    let copy = start.copy().save(&Default::default());
+    assert_eq!(copy.expect_err("refused").to_string(), refused.to_string());
+}
+
 #[test]
 fn an_adopted_entity_outlives_the_level_that_replaced_its_own_through_a_save_and_a_load() {
     let mut scenes = levels();
