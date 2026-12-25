@@ -275,6 +275,9 @@ part not merged when M6d.10a is ready follows the move, but M7.2b1: M6d.11 waits
   - Two runs in one process, in turns on a thread or on two, each give what they give alone.
   - Found by the way and written as debt: *Hunna Wood*'s rules still build the window, and many
     deletions in one frame are slow.
+  - Measured ([`measurements.md`](measurements.md#m72a-the-simulations-host-apart)): a game does the
+    same work as before, and a server compiles 28 crates where `slime-app` compiles 201. The times,
+    disturbed by other sessions, are to be read again on a machine at rest.
 
 ### M7.2b1 — Steps and commands alone change the world
 
