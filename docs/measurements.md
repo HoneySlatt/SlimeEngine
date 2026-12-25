@@ -1778,7 +1778,7 @@ GitHub's hosted runners, on 2026-11-06, commit `0a1ba51`, its run green.
 What [ADR-0180](adr/0180-one-canvas-and-the-frameworks-foundations.md) asks that M6d.0a left: an
 application's start to its first useful frame, and its rest under Wayland and under Xwayland. The
 `widgets` example in a release build, the tree of `5390db2`, measured from outside by uwui's
-[`scripts/measure.py`](https://github.com/HoneySlatt/uwui/blob/main/scripts/measure.py)
+[`scripts/measure.py`](https://github.com/Slime-Corp/uwui/blob/main/scripts/measure.py)
 ([ADR-0200](adr/0200-applications-measured-from-outside.md)), on 2026-11-06: an AMD Ryzen 7 5800X,
 an RX 6900 XT on RADV, Linux 7.3; sway 1.12 without a screen, one output of 3840 × 2160 at 240 Hz,
 scale 1.5, the window alone on it, drawn on the GPU. 10 starts after one not counted, the median
@@ -1804,7 +1804,7 @@ Its steps wait for a still frame that never comes, 60 s, before the memory and t
 What it says:
 
 - The first frame comes within the editor's budget of 150 ms, and 9 ms over uwui's 100 ms for a
-  typical application ([uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#budgets)).
+  typical application ([uwui's quality bar](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#budgets)).
 - The example is never at rest: its two progress bars, "cooking textures" and "indexing", move
   without end, and it draws 60 frames a second, its schedule's rate. No still frame follows to
   compare its frames with: whether its first frame is its first useful one is not checked. Its
@@ -1815,7 +1815,7 @@ What it says:
 ## M6d.1b2, the bench on the control
 
 The bench's figures, the control's, are uwui's: its
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#the-control-on-m6d1bs-bench-2026-11-06).
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#the-control-on-m6d1bs-bench-2026-11-06).
 Here, CI's times for the change kept on `main`, the benchmarks' allocator counting bytes.
 
 ### CI's runners
@@ -1837,7 +1837,7 @@ GitHub's hosted runners, on 2026-11-06, commit `db1821e`, its run green.
 ## M6d.1b3a, three models on the bench
 
 The bench's figures, the four models', are uwui's: its
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#three-models-beside-the-control-on-m6d1bs-bench-2026-11-07).
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#three-models-beside-the-control-on-m6d1bs-bench-2026-11-07).
 The milestone kept only documents on `main`, which run CI's job of documents alone: no code
 changed there, so the jobs of code did not run.
 
@@ -1853,7 +1853,7 @@ GitHub's hosted runners, each run green:
 ## M6d.1c1, signals named across a reload
 
 The prototype's figures are uwui's: its
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#signals-named-across-a-reload-2026-11-07).
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#signals-named-across-a-reload-2026-11-07).
 The prototype lives on the branch `m6d1c-bench`, which runs no CI; `main` kept only documents,
 which run CI's job of documents alone.
 
@@ -1867,7 +1867,7 @@ GitHub's hosted runners, on 2026-11-07, each run green:
 ## M6d.1c2, the interface's executor and other threads
 
 The prototype's figures are uwui's: its
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#the-interfaces-executor-and-other-threads-2026-11-07).
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#the-interfaces-executor-and-other-threads-2026-11-07).
 The prototype lives on the branch `m6d1c-bench`, which runs no CI. `main` took ADR-0211 and the
 milestone marked done, pushed with the new logo, whose README ran CI whole.
 
@@ -1886,7 +1886,7 @@ GitHub's hosted runners, on 2026-11-07, each run green:
 ## M6d.1c3a, a function's body reloaded through subsecond
 
 The prototype's figures are uwui's: its
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#a-functions-body-reloaded-through-subsecond-2026-11-07).
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#a-functions-body-reloaded-through-subsecond-2026-11-07).
 The prototype lives on the branch `m6d1c-bench`, which runs no CI. `main` took ADR-0212 and the
 milestone marked done, documents alone, which run the `docs` job.
 
@@ -1938,7 +1938,7 @@ What it says:
 ## M6d.1c3b, the rivals' reloads timed
 
 The rivals' figures are uwui's: its
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#the-rivals-reloads-2026-11-07).
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#the-rivals-reloads-2026-11-07).
 `main` took the milestone marked done, a document alone, which runs the `docs` job.
 
 GitHub's hosted runners, on 2026-11-07, each run green:
@@ -2096,7 +2096,7 @@ as long, the runner slower, which took it over its limit of 20 minutes.
 ## M6d.1d1, themes and styles written in code
 
 A style sheet's change seen is uwui's figure: its
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#a-style-sheets-change-seen-2026-11-09).
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#a-style-sheets-change-seen-2026-11-09).
 The prototype lives on the branch `m6d1c-bench`, which runs no CI. `main` took ADR-0222 to
 ADR-0224, documents alone, and `rmcp` raised to 3.9.0, past RUSTSEC-2026-0457 and
 RUSTSEC-2026-0462, which ran every job.
@@ -2120,7 +2120,7 @@ limit of 20 minutes".
 ## M6d.1d2a, layouts, their notation and their reload
 
 A layout's change seen, and the notations counted, are uwui's figures: its
-[`docs/measurements.md`](https://github.com/HoneySlatt/uwui/blob/main/docs/measurements.md#a-layouts-change-seen-2026-11-09).
+[`docs/measurements.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/measurements.md#a-layouts-change-seen-2026-11-09).
 The prototype lives on the branch `m6d1c-bench`, which runs no CI. `main` took ADR-0225 and the
 documents it changes alone, which run the Docs workflow and not CI's jobs; the engine's code is as
 M6d.1d1 left it.
@@ -3024,7 +3024,7 @@ its margin 2 min 24 s; on `32b3f0b`, before the review's changes, it took 17 min
 
 The canvas's *layouts*, the ways it hands its items to its shaders, drawn by the prototype of
 [ADR-0243](adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md), at
-[`744dce3`](https://github.com/HoneySlatt/SlimeEngine/tree/744dce3373481e0ee054e665165a0fc5b4fc4faf/crates/canvas-prototype)
+[`744dce3`](https://github.com/Slime-Corp/SlimeEngine/tree/744dce3373481e0ee054e665165a0fc5b4fc4faf/crates/canvas-prototype)
 on the branch `m6d4a-prototype`, on 2026-11-12. S is today's storage buffer, each fragment reading
 its whole item; S2 the same buffer, fields read one by one; T a texture read by index, fields one
 by one; I instances, one format for each kind. 30 frames of each layout after 10 of warm-up, the

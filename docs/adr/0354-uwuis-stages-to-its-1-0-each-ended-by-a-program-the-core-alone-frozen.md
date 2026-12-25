@@ -40,7 +40,7 @@ estimates in milestones, a program's own port apart.
 | 5 | Pluto on Android phones | it is at least as good as its Kotlin application on each figure | 12 |
 | 6 | Opium on the desktop, then the 1.0 | Opium runs on it, and no program asked a break of the core for four weeks | 8 |
 
-What each holds is in [uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages).
+What each holds is in [uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#4-stages).
 
 **Stage 2 in two halves:** the drawing and the motion, played by the keyboard on a scene that stands
 for the game's; then the gamepad, several players and screens written in files

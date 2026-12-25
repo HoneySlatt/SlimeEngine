@@ -12,7 +12,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 6b — The engine's interface → 0.6
 
 - Released as 0.6 on 2026-10-27, tag
-  [`v0.6.0`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.6.0), with the Windows
+  [`v0.6.0`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.6.0), with the Windows
   programs that CI built on its GitHub release.
 - Decisions: [ADR-0131](adr/0131-stage-6b-and-stage-6c.md) to
   [ADR-0154](adr/0154-floating-panels-and-held-keys.md).
@@ -38,7 +38,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 6a — What the editor stands on → 0.5
 
 - Released as 0.5 on 2026-10-22, with the audit pass and the foundations pass, tag
-  [`v0.5.0`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.5.0), with the Windows
+  [`v0.5.0`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.5.0), with the Windows
   programs that CI built on its GitHub release.
 - Decisions: [ADR-0116](adr/0116-stage-6-in-two-halves.md) to [ADR-0130](adr/0130-picking.md);
   measurements in [`measurements.md`](measurements.md), under the milestones that measured.
@@ -82,7 +82,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 5b — Scenes and prefabs → 0.4
 
 - Released as 0.4 on 2026-10-18, tag
-  [`v0.4.0`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.4.0), with the Windows
+  [`v0.4.0`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.4.0), with the Windows
   programs that CI built on its GitHub release.
 - Decisions: [ADR-0089](adr/0089-scenes-and-prefabs.md) to
   [ADR-0095](adr/0095-cooked-scene-files.md); the measurements of spawning scenes are in ADR-0091.
@@ -99,7 +99,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 5a — The world → 0.3
 
 - Released as 0.3 on 2026-10-17, with Stage 4b, tag
-  [`v0.3.0`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.3.0), with the Windows
+  [`v0.3.0`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.3.0), with the Windows
   programs that CI built, `world.exe` among them, on its GitHub release.
 - Decisions: [ADR-0078](adr/0078-stage-5-in-two-halves.md) to
   [ADR-0088](adr/0088-saving-and-resuming-a-run.md); the measurements of the world's storage,
@@ -132,7 +132,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 4a — Cooked assets → 0.2
 
 - Released as 0.2 on 2026-10-15, tag
-  [`v0.2.0`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.2.0), with the Windows
+  [`v0.2.0`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.2.0), with the Windows
   programs that CI built on its GitHub release, *Hunna Wood* with its zone cooked and the notice
   that credits its assets among them.
 - Decisions: [ADR-0067](adr/0067-hunna-wood-replaces-nightwatch.md) to
@@ -176,7 +176,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 3b — Physically based renderer → 0.1
 
 - Released as 0.1 on 2026-10-14, tag
-  [`v0.1.0`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.1.0), the first GitHub
+  [`v0.1.0`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.1.0), the first GitHub
   release, with the Windows examples that CI built from its commit.
 - Decisions: [ADR-0033](adr/0033-gpu-layer-for-multi-pass-rendering.md) to
   [ADR-0054](adr/0054-image-tests-allow-0-2-percent-on-other-drivers.md).
@@ -191,7 +191,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 3a — First renderer → 0.0.3
 
 - Released as 0.0.3 on 2026-10-13, tag
-  [`v0.0.3`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.0.3), on the commit "Release
+  [`v0.0.3`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.0.3), on the commit "Release
   0.0.3".
 - Decisions: [ADR-0023](adr/0023-dependency-checks-for-the-supported-targets.md) to
   [ADR-0032](adr/0032-mipmaps-computed-at-texture-creation.md).
@@ -205,7 +205,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 2 — GPU layer → 0.0.2
 
 - Released as 0.0.2 on 2026-10-12, tag
-  [`v0.0.2`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.0.2), on the commit "Release
+  [`v0.0.2`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.0.2), on the commit "Release
   0.0.2".
 - Decisions: [ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-windows.md) to
   [ADR-0022](adr/0022-losing-the-gpu-device.md).
@@ -219,7 +219,7 @@ and its decisions. [`PLAN.md`](PLAN.md) holds the stage in progress, its whole p
 ## Stage 1 — Core and platform → 0.0.1
 
 - Released as 0.0.1 on 2026-10-12, before Windows joined CI, tag
-  [`v0.0.1`](https://github.com/HoneySlatt/SlimeEngine/releases/tag/v0.0.1), on the commit "Release
+  [`v0.0.1`](https://github.com/Slime-Corp/SlimeEngine/releases/tag/v0.0.1), on the commit "Release
   0.0.1".
 - Decisions: [ADR-0008](adr/0008-errors-logging-and-assertions.md) to
   [ADR-0013](adr/0013-windowed-smoke-test-in-weston.md).

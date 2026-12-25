@@ -161,7 +161,7 @@ on a GPU in an agent's run. None is judged by a duration.
   at again when every driver served has it.
 - **Both**: two paths to test for no gain seen.
 - **uwui on a device or in a process of its own**: refused by Yuna's
-  [ADR-0106](https://github.com/HoneySlatt/Yuna/blob/main/docs/adr/0106-vulkan-alone-and-uwui-hosted-for-what-yuna-draws.md).
+  [ADR-0106](https://github.com/Slime-Corp/Yuna/blob/main/docs/adr/0106-vulkan-alone-and-uwui-hosted-for-what-yuna-draws.md).
 - **Effects lowered alone**: always fluid, but an interface still too costly makes the whole screen
   miss frames. **The rate alone**: simpler, but less fluid on modest machines, which Yuna refuses.
 - **A delay at the opening alone**: a list that moves later still shares the wrong window. **A

@@ -258,7 +258,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   M6c.Q2d's figures came from the inputs that arrived, some three in four apart and one in two in a row.
   Followed at M6c.Q2f, which measures input to present again, with one pointer and one keyboard held for the whole run, as uwui's `scripts/wayland.py` holds a pointer.
   `scripts/compositor-input.py` holds both for a whole run, in sway, KWin, Mutter and X11 ([ADR-0240](adr/0240-the-series-input-its-table-and-its-jobs.md)): M6c.Q2f can give its inputs through it.
-- **Frames are not synchronized with the display's refresh** (ADR-0021; issue [#1](https://github.com/HoneySlatt/SlimeEngine/issues/1)).
+- **Frames are not synchronized with the display's refresh** (ADR-0021; issue [#1](https://github.com/Slime-Corp/SlimeEngine/issues/1)).
   With Mailbox, the default, the schedule paces frames.
   On Wayland, a frame also waits for the compositor's frame callback: a display slower than the schedule paces them, every image shown ([ADR-0187](adr/0187-a-hidden-window-at-rest.md)).
   At 60 Hz, an image is now and then shown twice and the next one dropped.
@@ -301,7 +301,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   KDE Plasma's KWin recovers: on 2026-10-16, after a forced reset, *Hunna Wood* had a new device 70 ms after it found the loss and drew its zone again 2 s later, its run kept.
   The terminal it was started from and Plasma's panel ended.
   On Windows, the desktop's compositor survives resets: the game went on after a forced timeout detection and recovery (TDR) in the owner's virtual machine.
-- **A lost GPU device is replaced only for the applications that ask for it** (ADR-0075; issue [#2](https://github.com/HoneySlatt/SlimeEngine/issues/2)).
+- **A lost GPU device is replaced only for the applications that ask for it** (ADR-0075; issue [#2](https://github.com/Slime-Corp/SlimeEngine/issues/2)).
   The others stop with an error; winit allows one event loop per process, so carrying on means starting the process again.
   An application that asks drops and creates its GPU objects again itself, as *Hunna Wood* does.
   A real driver reset is checked by hand only (previous item).
@@ -324,7 +324,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Seen with RADV in a headless Weston, where only lavapipe can present.
 - **No title text in client-side decorations.**
   On compositors that do not draw decorations (GNOME), the title bar has no text: winit's text renderer depends on an unmaintained crate (ADR-0011).
-- **Input not reported yet** (issue [#3](https://github.com/HoneySlatt/SlimeEngine/issues/3)): touch, touchpad gestures, gamepads, dropped files.
+- **Input not reported yet** (issue [#3](https://github.com/Slime-Corp/SlimeEngine/issues/3)): touch, touchpad gestures, gamepads, dropped files.
   The window cannot go fullscreen.
   On Windows, winit 0.30 reports as raw motion the positions that a virtual machine's tablet or a remote desktop gives ([ADR-0157](adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md)).
   M6c.7 brings files dropped on Windows and X11.
