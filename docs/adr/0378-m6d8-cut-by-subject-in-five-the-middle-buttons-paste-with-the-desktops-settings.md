@@ -31,8 +31,7 @@ The owner's decisions of 2026-12-25.
 **M6d.8 is cut by subject,** each part in a session of its own, in this order:
 
 - **M6d.8a1 — Copy and paste on Wayland and Windows,** with the contract of the layer
-  ([ADR-0377](0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)),
-  and Windows' cursor of a program that starts.
+  ([ADR-0377](0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
 - **M6d.8a2 — Copy and paste on X11.**
 - **M6d.8b — Input methods on Wayland,** opened by a throwaway trial on Wayland and on Windows, which
   fixes the contract for both.

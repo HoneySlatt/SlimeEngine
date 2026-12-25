@@ -250,9 +250,17 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Both tests now name the cursor shown and the window under it.
   On 2026-12-25, on M6d.9a3b2's run of `94bd0d68`, the second test failed so again, and named
   Windows' cursor of a program that starts (`IDC_APPSTARTING`), not an arrow of resizing, over the
-  example's own window: the feedback that Windows gives as a process starts may explain it, not the
-  resize; not confirmed. Followed at M6d.8, the next milestone on Windows: whether the example, or
-  the test that starts it, turns that feedback off.
+  example's own window: the feedback that Windows gives as a process starts. M6d.8a1
+  looked for it on a hosted machine: in six starts, the example showed the cursor of waiting, then the
+  arrow within 0.7 s, never that one. Another program that starts on the runner may show it, over any
+  window; not confirmed. If it comes again, the test may wait for that cursor to end, the owner's
+  choice, as it waits longer.
+- **A test of a covered window fails where another program's window lies above its own**
+  (`crates/uwui-windowing/src/windows/cover.rs`).
+  `a_window_under_a_topmost_one_of_its_size_is_covered` expects its window seen once its own cover
+  moved away: run after the `windows` tests of `uwui-desktop`, on a hosted machine on 2026-12-25, a
+  window of the runner's covered it. CI runs it before them. To fix with the next change there: the
+  test's walk kept to the test's windows.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
   Each window's swap chain holds its images: the memory of several windows at 4K, and the turns and wakes of ten windows that move, are not measured; the quality bar sets no figure for them.

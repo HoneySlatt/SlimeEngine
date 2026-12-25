@@ -3865,13 +3865,23 @@ check no longer waits for the owner nor for a virtual machine.
 - **Delivers.** The layer's contract, `write_clipboard` and `read_clipboard`, their answers told with a
   turn; Wayland's data device; Windows' clipboard; the run's end, which lets a desktop keep the last
   copy ([ADR-0377](adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
-  Windows' cursor of a program that starts, ended as the first window opens.
 - **Done when.** A text goes between two programs in Yuna, sway, KWin and Mutter, and with another
   program on CI's Windows; a program that never answers holds nothing; CI is green.
 - **How to test.** `cargo test -p uwui-windowing`; `uwui-desktop`'s tests `rest`, in the series, and
   `windows`, in CI.
 - **By hand.** Between uwui's example and the owner's own programs; Windows 11's Win+V.
-@@RESULT@@
+- **Result.** Done on 2026-12-25.
+  - Every read goes through the system, so that a copy refused is never pasted as if it had been made.
+    The first design kept the program's copy in its memory; the attack on it found that.
+  - Found in Mutter: a second copy after one press is refused without a word. The program gives the
+    last text through whichever copy the compositor kept.
+  - Checked between two programs in Yuna, sway, KWin and Mutter, and with a program of the test's own on
+    Windows, its clipboard held open and a promised text late among the cases.
+  - Windows' cursor of a program that starts, seen once by a test: on a hosted machine, the example
+    never showed it in six starts, and calling `GetMessage` changed nothing. The code stays as it was
+    ([`debt.md`](debt.md)).
+  - Left for later ([`debt.md`](debt.md)): a text past 16 MiB, a copy lost with its program where the
+    desktop keeps none, the middle button.
 
 ### M6d.8a2 — Copy and paste on X11
 

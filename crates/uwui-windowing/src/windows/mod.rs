@@ -121,16 +121,16 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
     DispatchMessageW, ENDSESSION_CLOSEAPP, EndMenu, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO,
-    FlashWindowEx, GWLP_USERDATA, GetMessageW, GetQueueStatus, GetWindowLongPtrW, GetWindowRect,
-    HWND_MESSAGE, IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE,
-    KillTimer, LoadCursorW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW,
-    PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER, QS_TOUCH,
-    RegisterClassExW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYCAPTION,
-    SM_CYSIZEFRAME, SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
-    USER_TIMER_MINIMUM, UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY,
-    WM_NULL, WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    FlashWindowEx, GWLP_USERDATA, GetQueueStatus, GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE,
+    IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, KillTimer,
+    LoadCursorW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE,
+    PeekMessageW, PostMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER, QS_TOUCH, RegisterClassExW,
+    SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME,
+    SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
+    SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, USER_TIMER_MINIMUM,
+    UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY, WM_SYSCOMMAND, WM_TIMER,
+    WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 use self::clipboard::Clipboard;
@@ -739,24 +739,6 @@ impl Run {
             }
         }
         self.turn_within();
-    }
-
-    /// Ends the cursor that Windows shows over the program's windows while it starts, an arrow with
-    /// a wheel (`STARTF_FORCEONFEEDBACK`): Windows shows it for seconds, or until the program first
-    /// calls `GetMessage`, which the layer's loop never does, reading with `PeekMessage` alone. So
-    /// it is called once, on a message posted for it, so that it never waits.
-    fn started(&self) {
-        let messages = self.messages.get();
-        let mut message = MSG::default();
-        // SAFETY: the live window of messages, of this thread; a live message, which the call
-        // fills, then reads: that one, or one of the layer's own that came before it.
-        unsafe {
-            if PostMessageW(messages, WM_NULL, 0, 0) != 0
-                && GetMessageW(&raw mut message, messages, 0, 0) > 0
-            {
-                DispatchMessageW(&raw const message);
-            }
-        }
     }
 
     /// Opens a window as `opening` says, the run's `first` where Windows places it, a later one
@@ -1425,7 +1407,6 @@ impl Platform {
         // Before the first window shows, which gives it the focus and the keys.
         *run.layout.borrow_mut() = keyboard::table(keyboard::current());
         run.open_window(&opening, true)?;
-        run.started();
         Ok(platform)
     }
 }
