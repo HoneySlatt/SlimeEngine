@@ -15,6 +15,8 @@ mod panels;
 mod picking;
 mod play;
 mod program;
+mod proposal;
+mod proposal_bar;
 mod recent;
 mod session;
 mod shared;

@@ -29,8 +29,8 @@ M6d.9a3b1: the level of a session, and the one that each request asks
 M6d.9a3b2: the level that the person chooses, which the welcome says, and a detach that holds for
 the run
 ([ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
-Previews before applying come with M6d.9a's last part
-([`stage-6d.md`](../../docs/stage-6d.md#m6d9a--one-core-for-agents-and-its-mcp-server)).
+Previews before applying are a program's own, in a zone of `uwui` that no agent presses
+([ADR-0377](../../docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
 
 ## Role
 

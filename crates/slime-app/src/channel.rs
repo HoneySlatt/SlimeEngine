@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::io::{IsTerminal as _, Write as _};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use slime_channel::page::{Listing, Page, Pager, cut};
 use slime_channel::{
@@ -88,11 +88,15 @@ pub(crate) struct DevChannel {
     /// simulation said that they wait ([`Simulation::edits_wait`]), in their order: answered at the
     /// first frame at which it no longer does.
     edits: VecDeque<Incoming>,
-    /// The requests that wait for a change, a page of the journal from its end with `wait`, which
-    /// the simulation answers ([`Simulation::wait`]): asked again once each frame's simulation ran
-    /// ([`DevChannel::answer_waits`]), and not counted in [`DevChannel::waiting`], so that a run at
-    /// rest runs no frame for them. A cancel, or a connection that closes, wakes the run, whose
-    /// next frame answers it.
+    /// The steps that agents propose, each checked in a frame of its own at most, behind the edits
+    /// and never before them ([`Simulation::proposals_wait`]): the first is the next one checked,
+    /// and what is left of its session goes behind the others'.
+    proposals: VecDeque<Incoming>,
+    /// The requests that wait for a change, a page of the journal from its end or a proposal's
+    /// answer, with `wait`, which the simulation answers ([`Simulation::wait`]): asked again once
+    /// each frame's simulation ran ([`DevChannel::answer_waits`]), and not counted in
+    /// [`DevChannel::waiting`], so that a run at rest runs no frame for them. A cancel, or a
+    /// connection that closes, wakes the run, whose next frame answers it.
     waits: Vec<Incoming>,
     /// The waits on the elements of the presentation's interface, `interface/wait`, which uwui
     /// holds, each on the window's target: checked after each point of a frame where the
@@ -252,6 +256,7 @@ impl DevChannel {
             windowed: true,
             captures: Vec::new(),
             edits: VecDeque::new(),
+            proposals: VecDeque::new(),
             waits: Vec::new(),
             elements: Waits::default(),
             on_elements: Vec::new(),
@@ -290,6 +295,7 @@ impl DevChannel {
     ) {
         self.tend_person(host, simulation, presentation);
         self.let_go(host);
+        simulation.sessions(&|session| self.listener.level(session).is_some());
         let views = presentation.views();
         self.frames.push_back(real);
         if self.frames.len() > FRAMES_MEASURED {
@@ -313,11 +319,13 @@ impl DevChannel {
         {
             incoming.cancel();
         }
-        let mut edits: Vec<_> = self.edits.drain(..).collect();
-        for incoming in edits.extract_if(.., |incoming| incoming.cancelled()) {
-            incoming.cancel();
+        for line in [&mut self.edits, &mut self.proposals] {
+            let mut waiting: Vec<_> = line.drain(..).collect();
+            for incoming in waiting.extract_if(.., |incoming| incoming.cancelled()) {
+                incoming.cancel();
+            }
+            *line = waiting.into();
         }
-        self.edits = edits.into();
         // The waits cancelled, answered so in the frame that the cancel wakes, and uwui's let go.
         // A cancelled wait counts no more as it waits for this ([`DevChannel::held_of`]).
         for incoming in self.waits.extract_if(.., |incoming| incoming.cancelled()) {
@@ -385,6 +393,55 @@ impl DevChannel {
                 );
             },
         );
+        if let Some(incoming) = self.next_proposal(simulation, host.context_mut()) {
+            let reply = self.reply(
+                host,
+                simulation,
+                presentation,
+                &views,
+                frames,
+                &incoming,
+                windowed,
+                REQUESTS_BUDGET,
+            );
+            incoming.answer(reply);
+            // The next one runs in a frame of its own, once the simulation takes it.
+            if !self.proposals.is_empty() {
+                let next = simulation.proposals_wait().unwrap_or_else(Instant::now);
+                host.context_mut().request_frame_at(next);
+            }
+        }
+    }
+
+    /// The step that an agent proposes and that `simulation` checks in this frame, if one: none
+    /// while an edit waits, whose end runs the next frame, nor while the simulation rests from the
+    /// check before ([`Simulation::proposals_wait`]), at the end of which `context` gives a frame.
+    /// The others of its session go behind those of the other sessions, so that they take turns.
+    fn next_proposal(
+        &mut self,
+        simulation: &dyn Simulation,
+        context: &mut Context,
+    ) -> Option<Incoming> {
+        if self.proposals.is_empty() {
+            return None;
+        }
+        if simulation.edits_wait() || !self.edits.is_empty() {
+            context.request_frame();
+            return None;
+        }
+        if let Some(until) = simulation.proposals_wait()
+            && until > Instant::now()
+        {
+            context.request_frame_at(until);
+            return None;
+        }
+        let next = self.proposals.pop_front()?;
+        let (same, others): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.proposals)
+            .into_iter()
+            .partition(|each| each.session() == next.session());
+        self.proposals = others;
+        self.proposals.extend(same);
+        Some(next)
     }
 
     /// Answers the steps asked for that have all run, `run` being the count of those run, and the
@@ -414,16 +471,24 @@ impl DevChannel {
                 .level(session)
                 .is_some_and(|level| level >= Level::Act)
         };
+        // An edit that asks to look alone, a proposal, waits as those that act.
+        let allowed = |incoming: &Incoming| {
+            listener
+                .level(incoming.session())
+                .is_some_and(|level| level >= incoming.request().asks())
+        };
         let refuse = |incoming: Incoming| {
             let refused = not_allowed(incoming.request().asks(), incoming.level());
             incoming.answer(Reply::from(refused));
         };
         // One that its tool cancelled is answered as such, by the tick.
-        for incoming in std::mem::take(&mut self.edits) {
-            if incoming.cancelled() || acts(incoming.session()) {
-                self.edits.push_back(incoming);
-            } else {
-                refuse(incoming);
+        for line in [&mut self.edits, &mut self.proposals] {
+            for incoming in std::mem::take(line) {
+                if incoming.cancelled() || allowed(&incoming) {
+                    line.push_back(incoming);
+                } else {
+                    refuse(incoming);
+                }
             }
         }
         let let_go: Vec<_> = self
@@ -524,6 +589,15 @@ impl DevChannel {
         windowed: bool,
         share: Duration,
     ) {
+        if matches!(
+            incoming.request(),
+            Request::Edit {
+                edit: Edit::Propose { .. }
+            }
+        ) {
+            self.proposals.push_back(incoming);
+            return;
+        }
         // An edit waits while the simulation says so, and behind those that wait already.
         if changes_an_editor(incoming.request())
             && (simulation.edits_wait() || !self.edits.is_empty())
@@ -1238,14 +1312,24 @@ fn edited(edit: &Edit) -> Option<String> {
         Edit::Select { selection } => format!("selected {} entities", selection.len()),
         Edit::Write => "wrote the level".to_owned(),
         Edit::Run { name, .. } => format!("ran the operation {name:?}"),
-        Edit::History | Edit::Journal { .. } | Edit::Operations | Edit::Played => return None,
+        Edit::Propose { commands, .. } => {
+            format!("proposed a step of {} commands", commands.len())
+        }
+        Edit::History
+        | Edit::Journal { .. }
+        | Edit::Operations
+        | Edit::Played
+        | Edit::Proposal { .. } => return None,
     })
 }
 
-/// Whether `edit` waits for a change rather than being answered at once: a page of the journal
-/// with `wait`, which [`Simulation::wait`] answers.
+/// Whether `edit` waits for a change rather than being answered at once: a page of the journal or a
+/// proposal with `wait`, which [`Simulation::wait`] answers.
 fn waits(edit: &Edit) -> bool {
-    matches!(edit, Edit::Journal { wait: true, .. })
+    matches!(
+        edit,
+        Edit::Journal { wait: true, .. } | Edit::Proposal { wait: true, .. }
+    )
 }
 
 /// The reply of what [`Simulation::wait`] answered: none while it waits, a refusal saying why it
@@ -1733,7 +1817,6 @@ fn apply(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
 
     use super::*;
 
@@ -3159,6 +3242,144 @@ mod tests {
         assert!(!down(&mut bench, KeyCode::KeyA), "it left");
         assert_eq!(bench.host.context().steps_asked(), 0);
         drop((first, last));
+    }
+
+    /// An editor that is busy or not, that rests from checking proposals or not, which notes the
+    /// edits that reach it, each with its session, and which of the sessions `known` are there.
+    #[derive(Default)]
+    struct Proposed {
+        busy: bool,
+        rests: Option<Instant>,
+        edits: Vec<(u64, Edit)>,
+        known: Vec<u64>,
+        here: Vec<u64>,
+    }
+
+    impl Simulation for Proposed {
+        fn edits_wait(&self) -> bool {
+            self.busy
+        }
+
+        fn edit(
+            &mut self,
+            _world: &mut World,
+            edit: &Edit,
+            author: &Author,
+            _page: Page,
+            _time_up: &mut dyn FnMut() -> bool,
+        ) -> Result<Reply, crate::AppError> {
+            let Author::Agent(agent) = author else {
+                panic!("an agent's");
+            };
+            let session = agent.session;
+            self.edits.push((session, edit.clone()));
+            Ok(Reply::Proposed { proposal: 1 })
+        }
+
+        fn proposals_wait(&self) -> Option<Instant> {
+            self.rests
+        }
+
+        fn sessions(&mut self, here: &dyn Fn(u64) -> bool) {
+            let known = self.known.iter().copied();
+            self.here = known.filter(|&session| here(session)).collect();
+        }
+    }
+
+    /// What an agent that looks proposes waits behind the edits that wait, and stays when the
+    /// person lets its agent look alone, whose other edit is refused; the editor is told of the
+    /// sessions that are there, at each frame.
+    #[test]
+    fn a_proposal_waits_as_an_edit_and_stays_with_an_agent_that_looks() {
+        let mut bench = Bench::new();
+        let (one, looks) = bench.agent("one", Level::Look);
+        let (two, lowered) = bench.agent("two", Level::Act);
+        let mut editor = Proposed {
+            busy: true,
+            known: vec![looks, lowered],
+            ..Proposed::default()
+        };
+        let propose = Edit::Propose {
+            title: "Light the gate".to_owned(),
+            words: String::new(),
+            commands: Vec::new(),
+        };
+        let asked = Request::Edit {
+            edit: propose.clone(),
+        };
+        let first = bench.ask(&one, &asked, &mut editor);
+        let undo = bench.ask(&two, &Request::Edit { edit: Edit::Undo }, &mut editor);
+        let second = bench.ask(&two, &asked, &mut editor);
+        let kept = |bench: &Bench| (bench.channel.edits.len(), bench.channel.proposals.len());
+        assert_eq!((kept(&bench), editor.edits.len()), ((1, 2), 0));
+        assert!(bench.host.context_mut().take_frame_request());
+        assert_eq!(editor.here, [looks, lowered]);
+        let listener = &bench.channel.listener;
+        assert!(
+            listener
+                .decide(slime_channel::Decision::LookOnly(lowered))
+                .is_some()
+        );
+        bench.start(&mut editor, &mut ());
+        assert_eq!(refused(undo).0, Fault::NOT_ALLOWED);
+        assert_eq!(kept(&bench), (0, 2), "the proposals wait on");
+        editor.busy = false;
+        bench.start(&mut editor, &mut ());
+        assert_eq!(kept(&bench), (0, 1), "one a frame");
+        let due = bench.host.context_mut().take_frame_due();
+        assert!(due.is_some(), "a frame for the next");
+        bench.start(&mut editor, &mut ());
+        for answered in [first, second] {
+            assert!(matches!(replied(answered), Ok(Reply::Proposed { .. })));
+        }
+        assert_eq!(editor.edits, [(looks, propose.clone()), (lowered, propose)]);
+        drop(one);
+        bench.until(|channel| channel.listener.attached().len() == 1);
+        bench.start(&mut editor, &mut ());
+        assert_eq!(editor.here, [lowered]);
+    }
+
+    /// An agent that only looks, by all the requests that it may have in flight, holds up neither
+    /// the edits of the agents that act nor the proposals of the others, which take turns with
+    /// its own; and an editor that rests from a check is asked again at the end of its rest alone.
+    #[test]
+    fn proposals_hold_up_no_edit_and_the_sessions_take_turns() {
+        let mut bench = Bench::new();
+        let (floods, many) = bench.agent("floods", Level::Look);
+        let (looks, few) = bench.agent("looks", Level::Look);
+        let (acts, acting) = bench.agent("acts", Level::Act);
+        let until = Instant::now() + Duration::from_secs(3600);
+        let mut editor = Proposed {
+            rests: Some(until),
+            ..Proposed::default()
+        };
+        let asked = Request::Edit {
+            edit: Edit::Propose {
+                title: "again".to_owned(),
+                words: String::new(),
+                commands: Vec::new(),
+            },
+        };
+        let mut waiting = Vec::new();
+        for asks in [&floods, &floods, &floods, &floods, &looks, &looks] {
+            waiting.push(bench.ask(asks, &asked, &mut editor));
+        }
+        assert_eq!(bench.channel.proposals.len(), 6);
+        assert_eq!(bench.host.context_mut().take_frame_due(), Some(until));
+        assert!(!bench.channel.waiting(), "at rest until then");
+        let undo = bench.ask(&acts, &Request::Edit { edit: Edit::Undo }, &mut editor);
+        assert_eq!(editor.edits, [(acting, Edit::Undo)], "at once");
+        drop(undo);
+        editor.rests = None;
+        editor.edits.clear();
+        for _ in 0..6 {
+            bench.start(&mut editor, &mut ());
+        }
+        let order: Vec<u64> = editor.edits.iter().map(|(session, _)| *session).collect();
+        assert_eq!(order, [many, few, many, few, many, many]);
+        for answered in waiting {
+            assert!(matches!(replied(answered), Ok(Reply::Proposed { .. })));
+        }
     }
 
     /// The steps of an agent that acts still are kept, whatever another one asked for

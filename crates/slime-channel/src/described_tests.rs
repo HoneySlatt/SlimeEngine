@@ -79,7 +79,7 @@ fn the_family_of_editing_is_described() {
 }
 
 /// Every request of the engine's families, with parameters that read, and the level that it asks.
-const ASKED: [(&str, &str, Level); 37] = [
+const ASKED: [(&str, &str, Level); 39] = [
     ("play/state", "null", Level::Look),
     ("play/capture", r#"{"view": ""}"#, Level::Look),
     ("play/pick", r#"{"view": "", "x": 1, "y": 1}"#, Level::Look),
@@ -117,6 +117,12 @@ const ASKED: [(&str, &str, Level); 37] = [
     ("editing/journal", "{}", Level::Look),
     ("editing/operations", "null", Level::Look),
     ("editing/played", "null", Level::Look),
+    (
+        "editing/propose",
+        r#"{"title": "a step", "words": "", "commands": []}"#,
+        Level::Look,
+    ),
+    ("editing/proposal", r#"{"proposal": 1}"#, Level::Look),
     (
         "editing/step",
         r#"{"label": "a step", "commands": []}"#,

@@ -182,8 +182,9 @@ in git.
   [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then M6d.9a3b, cut in three on the same day
   ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)): done,
   [M6d.9a3b1](#m6d9a3b1--an-agent-looks-or-acts), then
-  [M6d.9a3b2](#m6d9a3b2--the-persons-choice) on 2026-12-25; next,
-  [M6d.9a3b3](#m6d9a3b3--previews-in-the-editor).
+  [M6d.9a3b2](#m6d9a3b2--the-persons-choice) and
+  [M6d.9a3b3](#m6d9a3b3--previews-in-the-editor) on 2026-12-25, closing M6d.9a; next,
+  [M6d.9b](#m6d9b--actions-declared-once).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
   compiling within its budgets ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
 - The bench's branch, `m6d1b-bench`, waits for the owner's go to be deleted: uwui's measurements
@@ -5001,13 +5002,34 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
   the scene, applied or refused by the person, and nothing of the level, the history, the journal
   nor the played game changed until then; the agent told what became of it; the step applied signed
   by the agent.
-- **To settle at its start**, with the owner: where proposals are listed, and what applies one that
-  the level has changed under. The editor's [mock-ups](mockups/editor/README.md) show an answer to the
-  first, for the editor to come: compared over the view, kept or refused there or in the agent's tile
-  ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md)). The preview is a state of its own in `Editor`, never the open
-  gesture's, and is taken away before the person edits, saves, undoes or plays; proposals are
-  bounded, and gone with their session or their level.
+- **Settled at its start**, by the owner: a bar at the foot of the viewports, which the agent's tile
+  joins later ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md));
+  a proposal follows the level, tried again on it as it is, and the person's work never waits for
+  it; kept whole or refused; the zone that no agent presses in uwui, the rest in the editor.
 - **Done when.** A step proposed changes nothing until applied; CI is green, closing M6d.9a.
+- **Result.** Done on 2026-12-25
+  ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)):
+  - `editing/propose` and `editing/proposal`, tools `propose_step` and `read_proposal`, of the level
+    *look*: the step is tried on a copy of the level's world, which the viewports draw when the
+    person asks to see it. Kept, it is a step signed by the agent.
+  - The bar says who proposes, what the editor counts and its first changes, never the agent's words
+    alone; *Now* and *Proposed* compare the two, what it touches boxed in pink; *Keep* comes once the
+    viewports drew it, and waits half a second after what it would do changed.
+  - Beyond the card, `uwui` (`Element::guarded`), `slime-world` and `slime-reflect` (`World::copy`),
+    `slime-app` (`Simulation::sessions`).
+  - The card, by `slime-mcp`'s `attach` test in a headless Yuna, the person's clicks through the
+    seat: an agent lowered to *look* proposes; the level and the game played stay as they were; its
+    own press on the bar is refused; the person shows the proposal and keeps it; the step is the
+    agent's, and the game played gets it.
+  - The closing review found, and the milestone settled: a press or a key held kept what the person
+    had not seen; what a deletion took could change unsaid; an agent that only looks held up those
+    that act, and could keep *Refuse* out of reach by proposing again and again; the bar covered what
+    it showed, and took the foot of the viewports from the pointer. A second look found, settled too:
+    another agent at work beside a proposal could keep it from ever being kept; a second Enter in the
+    palette, or a click that closed a menu, kept one; the agent's texts could end their quotes.
+  - What it costs is in [`measurements.md`](measurements.md#m6d9a3b3-what-a-proposal-costs).
+  - Left for later ([`debt.md`](debt.md)): ticking some of the changes, the border dragged between
+    the two sides, a copy of the whole world at each change while the person looks.
 
 ### M6d.9b — Actions declared once
 

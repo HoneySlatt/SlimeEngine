@@ -84,6 +84,9 @@ tells how game time stands to a connection that subscribed to it. Only programs 
   the welcome lists
   ([ADR-0254](../../docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)):
   `play/time`, which a game publishes at the end of a frame.
+- `editing/propose` gives an editor a step that changes nothing until the person keeps it, and
+  `editing/proposal` tells what became of it, or waits for it; both ask the level *look*
+  ([ADR-0377](../../docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
 - The messages of `play`, `world` and `editing` are described in `families/`, and held to their
   versions by a test, as `uwui_agent::description` says
   ([ADR-0308](../../docs/adr/0308-m6d9a2c-cut-in-four-each-familys-messages-described-in-lines-read-from-its-types-a-kept-copy-for-each-version.md)). The replies, which the three

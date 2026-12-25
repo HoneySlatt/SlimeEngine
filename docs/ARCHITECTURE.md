@@ -1646,6 +1646,30 @@ holds it apart from what makes frames run, and asks it again in each frame once 
 ran, so that the step that grows the journal answers it before the frame is drawn
 ([ADR-0310](adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md)).
 
+A step that an agent proposes changes nothing until the person keeps it
+([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)). It is tried on a
+copy of the level's world, which the viewports draw in the level's place:
+
+```text
+the agent, of any level                      the core (proposal.rs)
+editing/propose ───────────────────────────▶ World::copy; each command read, bounded and applied to
+                                             the copy as a step's are (Editor::try_on)
+◀── Reply::Proposed, or why it is refused    kept with what each command found: one of each session
+the person, by the bar (proposal_bar.rs), under Element::guarded
+Show in the view, Now, Proposed ───────────▶ the look: tried on a new copy, and again after the level
+                                             changes outside a gesture, once it rested
+the viewports draw the copy ◀─────────────── shared: the copy, what to mark, what the bar says
+Keep shows once they drew it whole
+Keep, with the number of what the bar showed ▶ Editor::apply_text on the level, signed by the agent
+Refuse ────────────────────────────────────▶ let go
+◀── editing/proposal: waiting, kept, refused, replaced, gone; held by Simulation::wait if asked
+```
+
+The channel keeps the proposals in a line of their own, behind the edits, one checked in a frame, each
+session in its turn; the editor says until when the next waits (`Simulation::proposals_wait`). It
+tells the editor at each frame which sessions are there (`Simulation::sessions`), and a proposal goes
+with its own.
+
 The window's panels lie in the regions of `uwui`'s dock
 ([ADR-0172](adr/0172-regions-of-tabs.md)): the dock's builder runs again only as its layout
 changed, its elements matched by their keys, and at each frame each panel that shows, its tab

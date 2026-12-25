@@ -8,6 +8,8 @@ use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Instant;
 
 use slime_app::{AppError, Simulation, SimulationContext, Waker};
 use slime_assets::{AssetId, CookedAssets};
@@ -30,7 +32,11 @@ use crate::history::HistoryStep;
 use crate::operation::{self, Changes, OPERATIONS};
 use crate::play::{Control, Event, Game, Player};
 use crate::program::{Options, Program};
-use crate::shared::{Asked, BuildMark, CONSOLE_LINES, Notice, Playing, Request, Shared, ShownStep};
+use crate::proposal::{Outcome, Proposals, Side, paragraph};
+use crate::shared::{
+    Asked, BuildMark, CONSOLE_LINES, Notice, Playing, Request, Shared, ShownLook, ShownProposal,
+    ShownStep, State, named_agent,
+};
 use crate::signature::Signature;
 use crate::{arrange, handles};
 use crate::{journal, level, panels, recent};
@@ -85,9 +91,19 @@ pub(crate) struct Session {
     waker: Option<Waker>,
     /// Where the game that Play runs listens, and its token, once it runs.
     played: Option<(String, String)>,
+    /// What the agents propose, and the person's look at it.
+    proposals: Proposals,
 }
 
 impl Session {
+    /// Lets the check of a proposal take `most`, and the next one wait `resting` times as long: a
+    /// test's answer is no matter of how busy its machine is.
+    #[cfg(test)]
+    pub(crate) fn check_proposals_within(&mut self, most: std::time::Duration, resting: u32) {
+        self.proposals.most = most;
+        self.proposals.resting = resting;
+    }
+
     /// The session of `program`, run with `options`, sharing `shared` with its window, keeping
     /// the levels opened last in `recent` and the levels' journals in `journals`, but the one that
     /// `--journal` names.
@@ -117,6 +133,7 @@ impl Session {
             plays: 0,
             waker: None,
             played: None,
+            proposals: Proposals::default(),
         }
     }
 
@@ -324,6 +341,7 @@ impl Session {
         *world = fresh;
         self.editor = Some(editor);
         self.journal = journal;
+        self.proposals.level_opened();
         // The picker reads the cooked data opened again with the level; what the user hid and
         // locked was the other level's.
         self.picker = None;
@@ -360,7 +378,49 @@ impl Session {
             shared.unwritten = editor.unwritten();
             shared.selection = editor.selection().to_vec();
         }
+        self.show_proposal(&mut shared);
         shared.revision += 1;
+    }
+
+    /// Writes into `shared` the proposal that the person answers first, the one looked at or the
+    /// oldest that waits, and what the viewports show of it.
+    fn show_proposal(&self, shared: &mut State) {
+        let look = self.proposals.look();
+        let waiting = self.proposals.waiting();
+        let first = look
+            .and_then(|look| waiting.iter().find(|each| each.id == look.id))
+            .or(waiting.first());
+        shared.proposal = first.map(|proposal| ShownProposal {
+            id: proposal.id,
+            session: proposal.agent.session,
+            by: named_agent(&proposal.agent),
+            after: waiting.len() - 1,
+            effects: proposal.effects.said(),
+            first: proposal.effects.first.clone(),
+            more: proposal.effects.more,
+            title: paragraph(&proposal.title),
+            words: paragraph(&proposal.words),
+            moved: proposal.effects.moved.clone(),
+            look: look.map(|look| ShownLook {
+                side: look.side,
+                refused: look.tried.as_ref().err().cloned(),
+                answer: look.answer,
+                seen: look.seen,
+            }),
+        });
+        shared.draft = look.and_then(|look| {
+            let draft = look.tried.as_ref().ok()?;
+            Some((self.side_shown(look.side), Rc::clone(draft)))
+        });
+    }
+
+    /// The side that the viewports show where the person chose `side`: the level during a gesture.
+    fn side_shown(&self, side: Side) -> Side {
+        if self.editor.as_ref().is_some_and(Editor::in_gesture) {
+            Side::Now
+        } else {
+            side
+        }
     }
 
     /// Answers `request`, made by `by`, whether the window or the development channel made it, and
@@ -380,6 +440,7 @@ impl Session {
         by: Option<Author>,
     ) -> Result<Reply, AppError> {
         let answered = self.answer(world, request, &Signature::now(by));
+        self.forget_scenes();
         self.send_applied();
         self.publish();
         answered
@@ -507,12 +568,86 @@ impl Session {
                     .collect(),
             }),
             Request::Run { name, arguments } => return self.run(world, &name, arguments, by),
+            Request::Propose {
+                title,
+                words,
+                commands,
+            } => {
+                let Some(agent) = by.agent().cloned() else {
+                    return Err("an agent alone proposes a step: the person makes it".into());
+                };
+                // Nobody could answer it.
+                if !self.shared.borrow().window {
+                    return Err("the editor has no window, where the person would answer".into());
+                }
+                let editor = self.editor.as_mut().ok_or(NOT_OPENED)?;
+                self.proposals
+                    .propose(editor, world, agent, (title, words, commands))
+                    .map(|proposal| Reply::Proposed { proposal })
+            }
+            Request::Proposal(proposal) => return self.proposal(proposal),
+            Request::Look { proposal, side } => {
+                the_person_s(by)?;
+                let editor = self.editor.as_mut().ok_or(NOT_OPENED)?;
+                if !self.proposals.show(editor, world, proposal, side) {
+                    return Err(NO_LONGER_WAITS.into());
+                }
+                Ok(Reply::Done)
+            }
+            Request::Keep { proposal, answer } => {
+                the_person_s(by)?;
+                let editor = self.editor.as_mut().ok_or(NOT_OPENED)?;
+                let (agent, title, commands) =
+                    self.proposals.kept(editor, world, proposal, answer)?;
+                let texts: Vec<&str> = commands.iter().map(String::as_str).collect();
+                // The agent's step, made now, as the person keeps it.
+                let by = Signature::now(Some(Author::Agent(agent)));
+                let made = editor.apply_text(world, by, &title, &texts, None);
+                // One that the journal could not take is made all the same.
+                if matches!(made, Ok(()) | Err(EditError::Journal(_))) {
+                    self.proposals.answered(proposal, Outcome::Kept);
+                }
+                made.map(|()| Reply::Done)
+            }
+            Request::Refuse(proposal) => {
+                the_person_s(by)?;
+                if self
+                    .proposals
+                    .answered(proposal, Outcome::Refused)
+                    .is_none()
+                {
+                    return Err(NO_LONGER_WAITS.into());
+                }
+                Ok(Reply::Done)
+            }
         };
         match reply {
             // What was asked is made: the program stops, as `broke` says.
             Err(EditError::Journal(why)) => Err(self.broke(why)),
             reply => reply.map_err(Into::into),
         }
+    }
+
+    /// What became of the proposal numbered `id`, which any agent reads.
+    fn proposal(&self, id: u64) -> Result<Reply, AppError> {
+        let state = |state: &str, why: Option<&str>| Reply::Proposal {
+            state: state.to_owned(),
+            why: why.map(str::to_owned),
+        };
+        Ok(match self.proposals.state(id) {
+            Some(Ok(why)) => state("waiting", why),
+            Some(Err(Outcome::Kept)) => state("kept", None),
+            Some(Err(Outcome::Refused)) => state("refused", None),
+            Some(Err(Outcome::Replaced)) => state("replaced", None),
+            Some(Err(Outcome::Gone(why))) => state("gone", Some(why)),
+            None => {
+                return Err(format!(
+                    "no proposal numbered {id} is known: those of an agent that left are \
+                     forgotten, and all but the last of each"
+                )
+                .into());
+            }
+        })
     }
 
     /// Runs the operation `name` with `arguments`, asked as `by` says, as [`Session::handle`] says.
@@ -1321,6 +1456,35 @@ impl Session {
         Ok(commands)
     }
 
+    /// Tries again the proposal that the person looks at if the level changed since, so that the
+    /// viewports show what keeping it would make, and shows the level during a gesture.
+    fn follow_the_look(&mut self, world: &World) {
+        self.shared.borrow_mut().draft_due = None;
+        let (Some(editor), Some(look)) = (&mut self.editor, self.proposals.look()) else {
+            return;
+        };
+        let tried = look.level;
+        match self.proposals.follows_at(editor, world) {
+            Some(at) if at > Instant::now() => self.shared.borrow_mut().draft_due = Some(at),
+            _ => self.proposals.follow(editor, world),
+        }
+        let Some(look) = self.proposals.look() else {
+            return self.publish();
+        };
+        let shown = self.shared.borrow().draft.as_ref().map(|(side, _)| *side);
+        let shows = look.tried.is_ok().then(|| self.side_shown(look.side));
+        if look.level != tried || shown != shows {
+            self.publish();
+        }
+    }
+
+    /// Lets go the scenes that the editor read for proposals that wait no more.
+    fn forget_scenes(&mut self) {
+        if let Some(editor) = &mut self.editor {
+            self.proposals.forget_scenes(editor.scenes());
+        }
+    }
+
     /// Tells the window `text`, a failure or not.
     fn tell(&self, failure: bool, text: String) {
         self.shared
@@ -1407,6 +1571,18 @@ fn authors(step: HistoryStep<'_>, agents: &mut Vec<StepAgent>) -> StepAuthors {
     }
 }
 
+/// Why the person's answer reaches no proposal.
+const NO_LONGER_WAITS: &str = "the proposal no longer waits for an answer";
+
+/// Refuses what `by` asks unless they are the person: no agent answers a proposal, nor changes what
+/// the person looks at.
+fn the_person_s(by: &Signature) -> Result<(), AppError> {
+    match by.author {
+        Some(Author::Person) => Ok(()),
+        _ => Err("the person alone answers what an agent proposes".into()),
+    }
+}
+
 /// The request that the development channel's `edit` makes.
 fn request_of(edit: &Edit) -> Result<Request, AppError> {
     let identities = |texts: &[String]| -> Result<Vec<PersistentId>, AppError> {
@@ -1438,6 +1614,16 @@ fn request_of(edit: &Edit) -> Result<Request, AppError> {
         Edit::Write => Request::Write,
         Edit::Operations => Request::Operations,
         Edit::Played => Request::Played,
+        Edit::Propose {
+            title,
+            words,
+            commands,
+        } => Request::Propose {
+            title: title.clone(),
+            words: words.clone(),
+            commands: commands.clone(),
+        },
+        Edit::Proposal { proposal, .. } => Request::Proposal(*proposal),
         // Listening is the person's to turn on or off: an agent that did would open the door to
         // every agent that the person once granted always
         // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
@@ -1554,6 +1740,7 @@ impl Simulation for Session {
                 break;
             }
         }
+        self.follow_the_look(world);
         if self.quit {
             ctx.request_exit();
         }
@@ -1604,6 +1791,27 @@ impl Simulation for Session {
                 .any(|asked| matches!(asked.request, Request::Gesture(_)))
     }
 
+    /// A check that took long is followed by a rest, so that agents never take the editor's thread
+    /// by proposing.
+    fn proposals_wait(&self) -> Option<Instant> {
+        self.proposals.rests()
+    }
+
+    /// What an agent proposed goes with its session: nobody would learn the person's answer. The
+    /// person who was looking at it is told why the viewports show the level again.
+    fn sessions(&mut self, here: &dyn Fn(u64) -> bool) {
+        let before = self.proposals.waiting().len();
+        if let Some(proposal) = self.proposals.sessions(here) {
+            let by = named_agent(&proposal.agent);
+            let text = format!("{by} left: what it proposed went with it, and nothing changed");
+            self.tell(false, text);
+        }
+        if self.proposals.waiting().len() != before {
+            self.forget_scenes();
+            self.publish();
+        }
+    }
+
     /// The game that the editor plays gives an agent no more than the editor does: it is told what
     /// the person took away here, once it answers if it builds or starts. What the person gives
     /// back here, they give there at its own mark
@@ -1631,25 +1839,36 @@ impl Simulation for Session {
         if let Edit::Journal { cursor, bytes, .. } = edit {
             return self.journal_page(cursor.as_deref(), *bytes, page, time_up);
         }
+        // Nor does reading what became of a proposal.
+        if let Edit::Proposal { proposal, .. } = edit {
+            return self.proposal(*proposal);
+        }
         let request = request_of(edit)?;
         self.handle(world, request, Some(author.clone()))
     }
 
     /// A page of the journal from its end with `wait` is answered once the editor wrote past it,
-    /// read as `edit` reads one, which the channel asks again in each frame.
+    /// read as `edit` reads one, which the channel asks again in each frame; a proposal with
+    /// `wait`, once it no longer waits, or the level refuses it.
     fn wait(
         &self,
         edit: &Edit,
         page: Page,
         time_up: &mut dyn FnMut() -> bool,
     ) -> Result<Option<Reply>, AppError> {
-        let Edit::Journal {
-            cursor,
-            bytes,
-            wait,
-        } = edit
-        else {
-            return Err("only a page of the journal waits".into());
+        let (cursor, bytes, wait) = match edit {
+            Edit::Journal {
+                cursor,
+                bytes,
+                wait,
+            } => (cursor, bytes, wait),
+            Edit::Proposal { proposal, wait } => {
+                let reply = self.proposal(*proposal)?;
+                let waits =
+                    matches!(&reply, Reply::Proposal { state, why: None } if state == "waiting");
+                return Ok((!(*wait && waits)).then_some(reply));
+            }
+            _ => return Err("only a page of the journal and a proposal wait".into()),
         };
         if *wait && let Some(cursor) = cursor {
             match self.kept_journal()?.at_end(cursor, page.program) {

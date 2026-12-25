@@ -26,15 +26,15 @@ editor.hierarchy.100k	elements visited by a frame standing still	638
 editor.hierarchy.100k	items of a frame standing still	142
 editor.window.entities	allocations of a frame standing still, 100k	70
 editor.window.entities	allocations of a frame standing still, 10k	70
-editor.window.entities	elements visited by a frame standing still, 100k	492
-editor.window.entities	elements visited by a frame standing still, 10k	492
-editor.window.entities	elements, 100k	246
-editor.window.entities	elements, 10k	246
+editor.window.entities	elements visited by a frame standing still, 100k	496
+editor.window.entities	elements visited by a frame standing still, 10k	496
+editor.window.entities	elements, 100k	248
+editor.window.entities	elements, 10k	248
 editor.window.entities	items of a frame standing still, 100k	194
 editor.window.entities	items of a frame standing still, 10k	194
 editor.window.zone	allocations of a frame standing still	68
-editor.window.zone	elements	150
-editor.window.zone	elements visited by a frame standing still	300
+editor.window.zone	elements	152
+editor.window.zone	elements visited by a frame standing still	304
 editor.window.zone	items of a frame standing still	138
 render.canvas	draws, the editor's screen at 1280 × 800	17
 render.canvas	draws, the editor's screen at 1920 × 1080	17

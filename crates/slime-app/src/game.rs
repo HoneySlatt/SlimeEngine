@@ -190,8 +190,9 @@ pub trait Simulation {
         Err(NOT_AN_EDITOR.into())
     }
 
-    /// Answers what a tool asks of an editor that waits, a page of the journal from its end with
-    /// `wait` ([`Edit::Journal`](slime_channel::Edit::Journal)): `None` while what it waits for has
+    /// Answers what a tool asks of an editor that waits, a page of the journal from its end or a
+    /// proposal, with `wait` ([`Edit::Journal`](slime_channel::Edit::Journal),
+    /// [`Edit::Proposal`](slime_channel::Edit::Proposal)): `None` while what it waits for has
     /// not come, which the development channel asks again in each frame that runs, once its phases
     /// ran, until it gives a reply, its tool cancels it or its connection closes. It only reads:
     /// the channel asks it as often as it likes. Its page and `time_up` are as
@@ -227,6 +228,27 @@ pub trait Simulation {
         limit: slime_channel::AgentLimit,
     ) {
         let _ = (agent, client, limit);
+    }
+
+    /// Until when a step that an agent proposes waits, checking the last one having taken long: the
+    /// development channel keeps the proposals in a line of their own, gives one a frame at most,
+    /// the sessions taking turns, once no edit waits, and asks for a frame at that time, so that no
+    /// proposal holds up what the agents that act change
+    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
+    /// By default, none waits.
+    #[cfg(feature = "development")]
+    fn proposals_wait(&self) -> Option<std::time::Instant> {
+        None
+    }
+
+    /// Which agents' sessions are still there, `here` saying so of each by its number, at the start
+    /// of each frame of a run that has a development channel: what an editor holds for a session,
+    /// a step that it proposed, goes with it
+    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
+    /// By default, nothing.
+    #[cfg(feature = "development")]
+    fn sessions(&mut self, here: &dyn Fn(u64) -> bool) {
+        let _ = here;
     }
 
     /// The library of scenes through which the commands that a tool sends place prefabs, as an

@@ -15,6 +15,7 @@ use slime_world::{
 use crate::history::{Held, History, HistoryStep, Step};
 use crate::journal::{self, Entry, Journal};
 use crate::level::{self, Level};
+use crate::proposal::Trial;
 use crate::signature::Signature;
 
 /// The editor's core, without its interface: a level, a scene file opened into a world, changed
@@ -581,30 +582,7 @@ impl Editor {
             let Some(command) = next(world, &mut self.scenes, index) else {
                 break;
             };
-            let applied = command.and_then(|command| {
-                self.check(index, &command)?;
-                let text = command
-                    .write(world)
-                    .map_err(|error| text_error(index, error))?;
-                let inverse = world.apply(&command).map_err(|error| EditError::Refused {
-                    index,
-                    error: Box::new(error),
-                })?;
-                match held(world, inverse) {
-                    Ok(inverse) => Ok((text, inverse)),
-                    Err(failed) => {
-                        let (inverse, error) = *failed;
-                        world
-                            .apply(&inverse)
-                            .expect("a command's inverse applies right after it");
-                        Err(EditError::Text {
-                            index,
-                            error: Box::new(error),
-                        })
-                    }
-                }
-            });
-            match applied {
+            match command.and_then(|command| self.apply_one(world, index, &command)) {
                 Ok((text, inverse)) => {
                     texts.push(text);
                     undo.push(inverse);
@@ -652,6 +630,73 @@ impl Editor {
                 &texts,
             )
         })
+    }
+
+    /// Applies `command`, the step's `index`, to `world` once it is checked, and gives its text and
+    /// what undoes it, as the history holds them; `world` is as it was when it is refused.
+    fn apply_one(
+        &self,
+        world: &mut World,
+        index: usize,
+        command: &Command,
+    ) -> Result<(String, Held), EditError> {
+        self.check(index, command)?;
+        let text = command
+            .write(world)
+            .map_err(|error| text_error(index, error))?;
+        let inverse = world.apply(command).map_err(|error| EditError::Refused {
+            index,
+            error: Box::new(error),
+        })?;
+        match held(world, inverse) {
+            Ok(inverse) => Ok((text, inverse)),
+            Err(failed) => {
+                let (inverse, error) = *failed;
+                world
+                    .apply(&inverse)
+                    .expect("a command's inverse applies right after it");
+                Err(EditError::Text {
+                    index,
+                    error: Box::new(error),
+                })
+            }
+        }
+    }
+
+    /// Applies to `draft`, a copy of the level's world ([`World::copy`]), the commands that `texts`
+    /// write, each checked and applied as a step's are ([`Editor::apply_text`]), and gives what
+    /// they change of it: the level, the history and the journal stay as they are. When a command
+    /// is refused, or passes what a proposal may change, `draft` holds those before it, and is to
+    /// be dropped. `time_up` says whether the time that it may take has passed, asked before each
+    /// command.
+    ///
+    /// # Errors
+    ///
+    /// As [`Editor::apply_text`] refuses a step, and [`EditError::Proposal`] past a bound.
+    pub(crate) fn try_on(
+        &mut self,
+        draft: &mut World,
+        texts: &[String],
+        time_up: &mut dyn FnMut() -> bool,
+    ) -> Result<Trial, EditError> {
+        if texts.is_empty() {
+            return Err(EditError::Empty);
+        }
+        let mut trial = Trial::default();
+        for (index, text) in texts.iter().enumerate() {
+            if time_up() {
+                return Err(EditError::Proposal(format!(
+                    "it takes too long to check, past command {index}: propose it in parts"
+                )));
+            }
+            let command = Command::read(text, draft, &mut self.scenes)
+                .map_err(|error| text_error(index, error))?;
+            let expected = trial.expects(draft, &command)?;
+            let (_, inverse) = self.apply_one(draft, index, &command)?;
+            trial.applied(draft, &command, &inverse, expected);
+        }
+        trial.ends(draft);
+        Ok(trial)
     }
 
     /// Refuses `command`, the step's `index`, if it would change what is not under the level's
@@ -1230,6 +1275,9 @@ pub enum EditError {
     /// until the gesture ends or is cancelled ([`Editor::gesture`]).
     #[error("a gesture is under way: it ends or is cancelled first")]
     Gesture,
+    /// What an agent proposes cannot be shown to the person: why.
+    #[error("the proposal is refused: {0}")]
+    Proposal(String),
     /// What is to be copied cannot be ([`Editor::copy`]): why.
     #[error("it cannot be copied: {0}")]
     Copy(String),

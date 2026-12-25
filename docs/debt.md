@@ -786,6 +786,16 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   So an ID of six letters that the editor made stays, `torch-abcdef`, and grows a suffix at each copy.
   With a window, an agent's `edit.paste` is answered before the window pastes, two frames later: the host answers the window's read of the clipboard after the frame that asked it, and the window makes its request at the next ([ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)).
   A shortcut that a field of one line does not take reaches the editor while the field holds the focus: Ctrl and the up arrow in a number of the world panel nudge what is selected, and Ctrl+D duplicates it.
+- **What an agent proposes** ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
+  It is kept or refused whole; ticking some of its changes waits for the agent's tile ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md)).
+  While the person looks at one, a level that changes is copied again on the editor's thread, a tenth of its time at most: a few frames lost at each at 100,000 entities ([`measurements.md`](measurements.md#m6d9a3b3-what-a-proposal-costs)).
+  The two sides show one after the other, not across a border dragged over the view as in the editor's [mock-ups](mockups/editor/README.md).
+  An entity counts as in view by the point where it stands, not by its meshes, and one behind another counts as in view.
+  A button that waits its half second looks as one that takes a press: a click made too early seems lost, where the agents' prompt greys its buttons.
+  No reference image holds the bar nor the pink boxes: tests read the elements, the marks and the lines.
+  `read_proposal` with `wait` answers at once while the level refuses the proposal, so an agent that asks in a loop never waits.
+  No test holds the figures of its limits of time, nor that the window asks its viewports whether they drew: the tests give their own limits, and `slime-mcp`'s `attach` test sees *Keep* come, not wait for the meshes.
+  The bar shows in the viewport's panel alone: with that panel closed or behind its tab, only the status bar says that a step is proposed.
 - **Placing prefabs and the history panel** ([ADR-0163](adr/0163-placing-prefabs-and-the-history-panel.md)).
   A prefab placed takes a transform of its own at its root, which replaces the turn and the scale that its prefab gives its root.
   The palette names the prefabs by their source files, without thumbnails, which wait for the asset browser.
