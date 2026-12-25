@@ -76,9 +76,10 @@ use common::{ADD, example, traced};
 const START: Duration = Duration::from_secs(30);
 /// How long what it does may go on drawing, before it is watched.
 const DRAWS: Duration = Duration::from_secs(3);
-/// How long after its launch macOS wakes it for its own records.
-const LAUNCHED: Duration = Duration::from_secs(60);
-/// How long it may take to be still, once launched for that long.
+/// How long macOS may wake it for its own records, after its launch and, as CI's Macs suggest, after
+/// its surface is made again: for 30 s after a launch.
+const RECORDS: Duration = Duration::from_secs(60);
+/// How long it may take to be still, once that is over.
 const SETTLE: Duration = Duration::from_secs(30);
 /// How long it is watched at rest.
 const REST: Duration = Duration::from_secs(10);
@@ -490,8 +491,8 @@ struct Example {
     commands: File,
     /// The height of its window's title bar, in logical pixels.
     bar: f64,
-    /// When it was opened.
-    opened: Instant,
+    /// When its surface was last made: as it was opened, or after a loss.
+    surfaced: Instant,
 }
 
 impl Example {
@@ -541,7 +542,7 @@ impl Example {
             .write(true)
             .open(&input)
             .expect("the named pipe opens");
-        let opened = Instant::now();
+        let surfaced = Instant::now();
         let started = Command::new("open")
             .arg("-n")
             .arg("--stdin")
@@ -580,7 +581,7 @@ impl Example {
             trace,
             commands,
             bar: 0.0,
-            opened,
+            surfaced,
         };
         let started = example.lines.recv_timeout(START);
         assert_eq!(
@@ -654,10 +655,10 @@ impl Example {
         fs::read_to_string(&self.trace).unwrap_or_default()
     }
 
-    /// Waits until it stays still for [`STILL`], for at most [`SETTLE`], or until [`LAUNCHED`]
-    /// after its launch: its threads then.
+    /// Waits until it stays still for [`STILL`], for at most [`SETTLE`], or until [`RECORDS`]
+    /// after its surface was last made: its threads then.
     fn settled(&self) -> Threads {
-        let deadline = (Instant::now() + SETTLE).max(self.opened + LAUNCHED);
+        let deadline = (Instant::now() + SETTLE).max(self.surfaced + RECORDS);
         let mut before = threads(self.pid);
         loop {
             std::thread::sleep(STILL);
@@ -1535,6 +1536,7 @@ fn it_draws_again_after_its_device_and_its_surface_are_lost() {
         let took = example.drawn_after(before, command);
         println!("{command}: drawn again in {} ms", took.as_millis());
     }
+    example.surfaced = Instant::now();
     example.rests("after its losses");
     signal(example.pid, libc::SIGTERM);
     assert_eq!(example.ended(), ENDED);
