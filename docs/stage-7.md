@@ -174,6 +174,23 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
 - **Done when.** The owner has validated each decision; no profile is blocked by a contract, or the
   ADR says which is and why; this file holds the stage's milestones. If
   [D1](stage-6d.md#d1--the-decisions-consolidated) is done first, these ADRs follow its topics.
+- **Where it stands**, on 2026-12-25: the field surveyed, a proposal written, then attacked by two
+  reviewers. Nothing is decided. The decisions, in the order in which they are put to the owner:
+  1. the world changes in its steps, and by commands applied between two of them, alone;
+  2. how a game uses every core: each system says what it reads and writes, and runs in the order written;
+  3. the same bits on every system by default, where
+     [ADR-0208](adr/0208-the-engines-promises-and-systems.md) makes it an option;
+  4. what the player drives drawn at the present, the rest between its last two steps;
+  5. going back, and the save's file: in parts, larger, losing nothing that a version does not know;
+  6. the physics library;
+  7. the skeleton that a game's characters share;
+  8. the face's controls, and the file of a performance;
+  9. what a game's update never breaks;
+  10. the figures of physics, sound and animation;
+  11. the stage's milestones.
+- **To try before 3 and 6**, on code thrown away, with the owner's go: the trial's hashes on hosted
+  Windows and macOS; Jolt with its corrections made after 5.7.0, whose notes say that in double precision
+  a ray or a swept body could miss a body far from the origin; its large step again on a quiet machine.
 
 ## The foundations
 
