@@ -96,6 +96,9 @@ pub(crate) struct Session<A> {
     /// The run ends: the application allowed the whole program to close, or its last window
     /// closes.
     ending: bool,
+    /// Whether the platform leads the person back to a program without a window, which an
+    /// application may then stay as ([`App::stays_open`]): macOS alone, by its Dock and its menu bar.
+    may_stay: bool,
 }
 
 impl<A: App> Session<A> {
@@ -136,6 +139,7 @@ impl<A: App> Session<A> {
             windows,
             app: app.into_inner(),
             ending: false,
+            may_stay: cfg!(target_os = "macos"),
         })
     }
 
@@ -201,9 +205,17 @@ impl<A: App> Session<A> {
         self.settle_ending();
     }
 
-    /// The run ends once no window stays open, those that open counted.
+    /// The person opened the application again: it is told where no window stays open.
+    pub(crate) fn reopened(&mut self) {
+        if !self.windows.any_stays() {
+            self.app.reopened(&mut self.ui, &mut self.windows);
+        }
+    }
+
+    /// The run ends once no window stays open, those that open counted, unless the application
+    /// stays open without one.
     fn settle_ending(&mut self) {
-        self.ending |= !self.windows.any_stays();
+        self.ending |= !self.windows.any_stays() && !(self.may_stay && self.app.stays_open());
     }
 
     /// Whether the run ends.
@@ -211,9 +223,10 @@ impl<A: App> Session<A> {
         self.ending
     }
 
-    /// Closes the windows that close after this step, while one stays: each taken from the windows,
-    /// told to the application ([`App::window_closed`]), its outputs served by `serve`, then its
-    /// target removed from the interface. The targets closed, which the host closes on the
+    /// Closes the windows that close after this step, while one stays or the application does
+    /// without any: each taken from the windows, told to the application
+    /// ([`App::window_closed`]), its outputs served by `serve`, then its target removed from the
+    /// interface. The targets closed, which the host closes on the
     /// platform, in their order. Nothing goes as the run ends: the platform closes every window,
     /// and [`stop`](Self::stop) then finds the interface whole, every window's target and roots.
     pub(crate) fn close_windows(
@@ -264,6 +277,8 @@ mod tests {
         opens_second: bool,
         /// That root.
         second_root: Option<uwui::tree::ElementId>,
+        /// Stays open without a window.
+        stays: bool,
     }
 
     impl App for &mut Told {
@@ -311,6 +326,15 @@ mod tests {
                 windows.len(),
                 if whole { "its target whole" } else { "" }
             ));
+        }
+
+        fn stays_open(&self) -> bool {
+            self.stays
+        }
+
+        fn reopened(&mut self, _: &mut Ui, windows: &mut Windows) {
+            self.calls.push(format!("reopened among {}", windows.len()));
+            windows.open(WindowSettings::new("again", "org.example.Test"));
         }
 
         fn stop(&mut self, _: &mut Ui) {
@@ -485,6 +509,47 @@ mod tests {
                 "stop"
             ]
         );
+    }
+
+    /// Where the platform leads back to a program without a window, one that stays open is told
+    /// that its last window closed, runs on, and is told that it is opened again, only while it
+    /// has no window; elsewhere its last window ends it as any other.
+    #[test]
+    fn an_application_that_stays_open_outlives_its_last_window_where_the_platform_leads_back() {
+        for may_stay in [true, false] {
+            let mut app = Told {
+                stays: true,
+                ..Told::default()
+            };
+            let mut session = start(&mut app).expect("it starts");
+            session.may_stay = may_stay;
+            session.close_requested(Asked::Window(TargetId::MAIN));
+            assert_eq!(session.ending(), !may_stay);
+            let closed = session.close_windows(|_, _| {});
+            if !may_stay {
+                assert!(closed.is_empty(), "the run ends whole");
+                continue;
+            }
+            assert_eq!(closed, [TargetId::MAIN]);
+            session.step();
+            assert!(!session.ending(), "it runs without a window");
+            session.reopened();
+            assert_eq!(session.windows.take_opening(), [TargetId(1)]);
+            session.reopened();
+            session.close_requested(Asked::Application);
+            assert!(session.ending(), "Quit ends it all the same");
+            assert_eq!(
+                app.calls,
+                [
+                    "start",
+                    "close_requested Window(TargetId(0))",
+                    "window_closed 0 among 0, ",
+                    "step",
+                    "reopened among 0",
+                    "close_requested Application",
+                ]
+            );
+        }
     }
 
     #[test]

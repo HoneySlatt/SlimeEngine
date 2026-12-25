@@ -55,11 +55,16 @@ libc.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
     "NSApplication",
+    "NSCursor",
     "NSEvent",
     "NSGraphics",
     "NSGraphicsContext",
+    "NSImage",
+    "NSMenu",
+    "NSMenuItem",
     "NSResponder",
     "NSRunningApplication",
+    "NSScreen",
     "NSTrackingArea",
     "NSView",
     "NSWindow",

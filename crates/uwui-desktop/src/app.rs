@@ -73,7 +73,8 @@ impl WindowSettings {
         self
     }
 
-    /// Whether the window opens filling the screen, without borders; not on macOS yet.
+    /// Whether the window opens filling the screen, without borders; on macOS, it goes there once
+    /// it shows.
     #[must_use]
     pub fn fullscreen(mut self, fullscreen: bool) -> Self {
         self.fullscreen = fullscreen;
@@ -117,6 +118,10 @@ pub(crate) struct Requests {
     pub(crate) min_size: bool,
     /// The application asked to fill the screen, or to stop.
     pub(crate) fullscreen: Option<bool>,
+    /// The application asked the window maximized, or restored.
+    pub(crate) maximized: Option<bool>,
+    /// The application asked the window minimized.
+    pub(crate) minimize: bool,
     /// The application asked the window to be brought to the front, or to ask for attention: the
     /// last request made.
     pub(crate) activation: Option<Activation>,
@@ -202,10 +207,22 @@ impl Window {
         self.fullscreen
     }
 
-    /// Asks the compositor to fill the screen with the window, without borders, or to stop. Does
-    /// nothing on macOS yet, where the person's own button does.
+    /// Asks the compositor to fill the screen with the window, without borders, or to stop. On
+    /// macOS, it is the system's own full screen, in a space of its own.
     pub fn set_fullscreen(&mut self, fullscreen: bool) {
         self.requests.fullscreen = Some(fullscreen);
+    }
+
+    /// Asks the system to maximize the window, or to restore the size that it had: on macOS, its
+    /// zoom.
+    pub fn set_maximized(&mut self, maximized: bool) {
+        self.requests.maximized = Some(maximized);
+    }
+
+    /// Asks the system to minimize the window, which the person brings back from the task bar or
+    /// the Dock. On macOS, nothing while the window fills the screen.
+    pub fn minimize(&mut self) {
+        self.requests.minimize = true;
     }
 
     /// Asks the system to bring the window to the front and give it the focus. The system chooses:
@@ -421,7 +438,8 @@ impl Windows {
         self.windows.len()
     }
 
-    /// Whether no window is open: never during a call of the application's.
+    /// Whether no window is open: during a call of the application's, only for one that stays open
+    /// without a window ([`App::stays_open`]).
     pub fn is_empty(&self) -> bool {
         self.windows.is_empty()
     }
@@ -464,7 +482,8 @@ impl Windows {
 /// whole program, to close; [`window_closed`](Self::window_closed) as a window closes during the
 /// run; and [`stop`](Self::stop) once, as the run ends, after a failure of the host too. The run
 /// ends with its last window
-/// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
+/// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`),
+/// unless the application stays open without one on macOS ([`stays_open`](Self::stays_open)).
 /// Nothing runs while nothing happens: a step runs on an event, a wake of the interface's waker
 /// ([`Ui::waker`](uwui::tree::Ui::waker)), a frame of the interface, or a time that it waits for.
 pub trait App {
@@ -498,10 +517,29 @@ pub trait App {
     /// close, or the platform could not open it. Its roots and the interface's target are whole
     /// still, so that the application may keep what they hold; they go once this returns
     /// ([`Ui::remove_target`]), and the window is no longer among `windows`. The last window's
-    /// close ends the run instead, through [`stop`](Self::stop), the interface whole. By default,
-    /// nothing.
+    /// close ends the run instead, through [`stop`](Self::stop), the interface whole, unless the
+    /// application [stays open](Self::stays_open). By default, nothing.
     fn window_closed(&mut self, ui: &mut Ui, windows: &mut Windows, target: TargetId) {
         let _ = (ui, windows, target);
+    }
+
+    /// Whether the application stays open once its last window closed, as macOS' own do that a
+    /// person comes back to: its icon stays in the Dock and its menu bar at the top, by which they
+    /// open it again ([`reopened`](Self::reopened)) or quit it. On macOS alone: elsewhere nothing
+    /// would lead back to it, and the run ends with its last window whatever this answers. Asked as
+    /// the last window closes, which [`window_closed`](Self::window_closed) then tells as any other;
+    /// the interface goes on without a target, and the GPU's device goes until the next window. By
+    /// default, no
+    /// (`docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md`).
+    fn stays_open(&self) -> bool {
+        false
+    }
+
+    /// The person opened the application again while it has no window, by its icon in macOS' Dock:
+    /// it opens the one that they expect ([`Windows::open`]). Called for an application that
+    /// [stays open](Self::stays_open) alone. By default, nothing.
+    fn reopened(&mut self, ui: &mut Ui, windows: &mut Windows) {
+        let _ = (ui, windows);
     }
 
     /// The run ends: the last window closed, the application allowed the whole program to close,

@@ -174,20 +174,28 @@ onto it.
   through `performance_count` ([ADR-0341](../../docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 - Holds macOS's layer (`macos`), on AppKit, from macOS 15
   ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)):
-  one window, with AppKit's own title bar, at its display's scale; the layer's wait is AppKit's own
-  run, `NSApplication`'s, and an observer of the main run loop turns the host as the loop is about
+  the windows, each with AppKit's own title bar, at its display's scale, a later one below and right
+  of the one in use; the layer's wait is AppKit's own run, `NSApplication`'s, and an observer of the main run loop turns the host as the loop is about
   to wait, within AppKit's loops of a resize or a menu too; a wake and the deadline come to that
-  loop. What the host asks of AppKit that may call the layer back, a window shown or brought to the
-  front, is done once its turn is off the stack; a window closed goes once no loop of AppKit's own
-  runs either, and the person holds no button of the mouse's. Its frames follow the display's link of
+  loop. What the host asks of AppKit that may call the layer back, a window shown, brought to the
+  front, zoomed, minimized or taken to full screen, is done once its turn is off the stack, a wish
+  of full screen once the change under way ends; a window closed goes once no loop of AppKit's own
+  runs either, the person holds no button of the mouse's, and it is not on its way to full screen or
+  back. Its frames follow the display's link of
   the view, paused while no image waits for it, made again as the window shows. A window's size is
   drawn within its change: each size turns the host at once, its image presented within the same
   Core Animation transaction as the window's new edge, and so is the first image, before the
   window shows. The mouse's moves, buttons, Control's among them, and wheel, by lines or pixels,
-  each at AppKit's time on the host's clock. Its closing told to the host; the Dock's Quit told as
-  a termination; the session's end, a restart, a shutdown or a log-off, never refused:
+  each at AppKit's time on the host's clock, a trackpad's momentum as its scroll; the cursor's
+  shapes, the system's. Its closing told to the host. The menu bar, a Mac's usual menus, unless the
+  program gave AppKit one; the application opened again without a window told
+  (`Happened::reopened`); Quit, the Dock's or the menu bar's, told as a termination
+  ([ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); the session's end, a restart, a shutdown or a log-off, never refused:
   `Handler::session_ends`, then the process's end. A panic in a call of AppKit's ends the run, then
   is resumed.
+- Holds the host lent to the system's own calls (`lent`), for Windows' and macOS's layers, which it
+  calls back from within their wait: reached within the wait alone, never within its own call, nor
+  while a panic of one of those calls is held for the wait to resume.
 - Holds the translation of macOS's mouse (`appkit_pointer`), which knows AppKit by its numbers
   alone, so that every platform compiles and tests it.
 - Holds the rules of a window covered by others on Windows (`win32_cover`), which know Win32 by its
@@ -201,9 +209,8 @@ onto it.
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: on macOS, full screen, the zoom and the minimized window asked by the
-host, a later window's place, the cursor's shapes and the menu bar (M6d.7d2b), the keyboard, the
-focus and the wake that the system tells (M6d.7d3); the clipboard and input methods (M6d.8), an
+What waits for its milestone: on macOS, the keyboard, the focus and the wake that the system tells
+(M6d.7d3); the clipboard and input methods (M6d.8), an
 input method's text reaching Windows' layer meanwhile as an unnamed key's
 ([`debt.md`](../../docs/debt.md)).
 

@@ -67,7 +67,9 @@ MIT OR Apache-2.0.
     ends.
   - `session`: the application's run, its interface and its windows, in the order of its calls:
     a close asked of a window or of the whole program, the windows that close while another stays
-    told and their targets removed, the run's end with the last.
+    told and their targets removed, the run's end with the last, or its going on without one on
+    macOS, where the application stays open
+    ([ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
   - `crash`: what it keeps of the runs that did not end well, in the application's crash
     directory under the user's state directory
     ([ADR-0306](../../docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)):
@@ -140,7 +142,7 @@ MIT OR Apache-2.0.
   tells it; `UWUI_COVERED_DRAWS`, set neither empty nor `0`, keeps such a window drawing
   ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
-What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d2b and M6d.7d3
+What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d3
 ([`uwui-windowing`](../uwui-windowing/README.md)); the clipboard, input methods and screen readers (M6d.8).
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
@@ -165,8 +167,10 @@ application with a token of its own.
   and state once `F11` was pressed; with `--commands`, the losses, a panic, a window kept open, an
   endless bar of progress (`spin`), each step made longer than a refresh (`slow`), another window
   opened (`window`) and a window closed
-  (`close <n>`), an element's place by its path, the prompt's buttons among them (`where <path>`),
-  and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
+  (`close <n>`), its first window filling the display, maximized, minimized or brought back
+  (`fill`, `unfill`, `maximize`, `restore`, `minimize`, `front`), the application staying open
+  without a window (`stay`), an element's place by its path, the prompt's buttons among them
+  (`where <path>`), and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
   input. Built with the feature `agents`, its bar holds *Agents*, which has it listen for agents,
   or stop.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its
@@ -283,12 +287,17 @@ a time, opened as a person opens an application, in a bundle of its own by the s
 rest after its start, by each thread's time on the processor; the mouse posted onto *Add*, its hover
 drawn, at rest again; the wheel over its list; closed by its window's button; its bar of progress
 at the display's rate, and while its border is dragged, held still and dragged past its smallest
-width, the display captured meanwhile; its buttons that zoom it, minimize it and fill the display;
-a second window closed while its title is dragged; SIGTERM within a drag of the border or the title,
+width, the display captured meanwhile; its buttons that zoom it, minimize it and fill the display,
+then the same asked by the application, its image whole on the display; a second window closed while
+its title is dragged; a second and a third placed below and right of the one in use, one closed, the
+others drawing on; the application staying open without a window, at rest, then opened again as the
+Dock does; ⌘M, ⌃⌘F, ⌘H, ⌘W and ⌘Q through its menu bar; the cursor over a field and over a button;
+a trackpad's scroll and its momentum, then at rest; SIGTERM within a drag of the border or the title,
 the button held; SIGTERM without a bundle, with status 0; the Dock's Quit, allowed, and refused
 twice by an application that keeps its window; the session's end; a panic in the application's step;
 its device then its surface lost; with the feature `agents`, a tool allowed by clicks on *Agents* and the prompt, then
-detached ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
+detached ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md),
+[ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
 CI's `macos` job runs it; `scripts/check.sh lint` lints it for macOS.
 
 ## Dependencies

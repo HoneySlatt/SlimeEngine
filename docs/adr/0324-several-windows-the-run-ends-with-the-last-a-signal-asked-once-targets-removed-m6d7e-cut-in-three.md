@@ -7,7 +7,8 @@
   (the notifications' target, the active target once its target is removed) and
   [0264](0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)
   (a target removed); superseded in part by
-  [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) (what M6d.7e2 delivers)
+  [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) (what M6d.7e2 delivers) and
+  [0361](0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md) (the run ends with the last window, on macOS)
 - Date: 2026-12-13
 
 ## Context

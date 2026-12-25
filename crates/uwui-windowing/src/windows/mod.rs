@@ -443,6 +443,7 @@ impl Run {
             terminated: asks.is_some_and(|asks| asks.take_terminated()),
             woken: asks.is_some_and(|asks| asks.take_woken()),
             resumed,
+            reopened: false,
         }
     }
 

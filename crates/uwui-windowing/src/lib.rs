@@ -149,7 +149,7 @@ pub struct Opening {
     pub size: [u32; 2],
     /// The smallest that the person may make it, in logical pixels.
     pub min_size: Option<[u32; 2]>,
-    /// Whether it opens filling the screen, without borders: not on macOS yet (M6d.7d2b).
+    /// Whether it opens filling the screen, without borders: on macOS, once its first image shows.
     pub fullscreen: bool,
     /// The height, in logical pixels, of the bar that the host draws itself where the platform
     /// draws none, which the layer adds to `size` and `min_size` there, so that they stay the
@@ -459,6 +459,9 @@ pub struct Happened {
     /// on Modern Standby
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     pub resumed: Option<Duration>,
+    /// The person opened the application again while it had no window, by its icon in macOS' Dock:
+    /// never told elsewhere.
+    pub reopened: bool,
 }
 
 /// What came to one window since the host's last turn.
@@ -644,8 +647,8 @@ impl Layer<'_> {
         self.has(window) && self.platform.set_min_size(window, size)
     }
 
-    /// Asks the platform to fill the screen with `window`, without borders, or to stop. Nothing on
-    /// macOS yet (M6d.7d2b).
+    /// Asks the platform to fill the screen with `window`, without borders, or to stop. On macOS, in
+    /// a space of the system's own, once the change that the system makes ends.
     pub fn set_fullscreen(&mut self, window: WindowId, fullscreen: bool) {
         if self.has(window) {
             self.platform.set_fullscreen(window, fullscreen);
@@ -662,7 +665,7 @@ impl Layer<'_> {
     }
 
     /// Shows `shape` while a pointer lies in `window`, where the platform shows shapes: on macOS,
-    /// the arrow alone yet (M6d.7d2b).
+    /// while the window has the keyboard, the arrow otherwise.
     pub fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
         if self.has(window) {
             self.platform.set_cursor(window, shape);
@@ -696,16 +699,16 @@ impl Layer<'_> {
         }
     }
 
-    /// Maximizes `window`, or restores it: on Windows, after the host's turn. Nothing on macOS yet
-    /// (M6d.7d2b).
+    /// Maximizes `window`, or restores it: on Windows and macOS, whose zoom it is, after the
+    /// host's turn; on macOS, nothing while the window fills the screen.
     pub fn set_maximized(&mut self, window: WindowId, maximized: bool) {
         if self.has(window) {
             self.platform.set_maximized(window, maximized);
         }
     }
 
-    /// Minimizes `window`, on Windows after the host's turn; the platform may not tell when it
-    /// shows again. Nothing on macOS yet (M6d.7d2b).
+    /// Minimizes `window`, on Windows and macOS after the host's turn; the platform may not tell
+    /// when it shows again. On macOS, nothing while the window fills the screen.
     pub fn minimize(&mut self, window: WindowId) {
         if self.has(window) {
             self.platform.minimize(window);
