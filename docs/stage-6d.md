@@ -4933,6 +4933,10 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
     through the seat: an agent let in to look, refused without a prompt, acts once *Act* is clicked
     in the mark; a grant gives *Act* back in the next run; an agent lowered in the editor is refused
     by the game that it plays, a check seen to fail without the link.
+  - The closing review found that a new grant revived those before it, that *asked to act* could
+    slide *Act* under a click for *Detach*, that a double click on *Detach* reached the next agent,
+    that a newcomer refused in the editor took the first out of the game, and rules that no test
+    held: settled, each with its test.
   - Left for later ([`debt.md`](debt.md)): two runs of one program share their grants' file, not a
     lowering made meanwhile.
 

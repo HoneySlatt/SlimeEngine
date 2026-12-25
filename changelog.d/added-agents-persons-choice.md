@@ -12,4 +12,5 @@
   `Listener::look_only` and `detach_agent` take an agent's names (ADR-0360).
 - uwui: in the mark, *Look*, *Detach* and *Forget this agent* act at the click that brings the
   window forward, which the half second without actions swallowed; *Act* still waits, and waits
-  again as the mark's rows change (ADR-0360).
+  again as the mark's rows change, as the others do where the change moved them. *Look* clicked
+  again answers an agent that asked to act (ADR-0360).

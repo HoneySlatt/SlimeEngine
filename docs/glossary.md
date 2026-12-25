@@ -713,8 +713,8 @@ bloom's passes summed) with the CPU time of its part of the call (`slime_render:
 
 **Grant (agents).** The credential of 128 bits that the person gives an agent by *Always allow
 this agent* on the *prompt*: the welcome gives it the tool, which gives it as its hello's secret in
-a later run to be welcomed without a prompt, from the executable that it was given to; the program
-keeps its hash by BLAKE3 with the *level (agents)* that it gives back
+a later run to be welcomed without a prompt, from the executable and under the names that it was
+given to; the program keeps its hash by BLAKE3 with the *level (agents)* that it gives back
 (`uwui_channel::Grants`), the tool the grant itself (`uwui_channel::Keys`)
 ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
 [ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md),
