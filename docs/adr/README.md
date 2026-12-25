@@ -175,7 +175,7 @@ the ADR linking to it.
 | [0089](0089-scenes-and-prefabs.md) | Scenes and prefabs | Accepted; amends 0087; amended by 0101, 0112, 0134 and 0155 |
 | [0090](0090-stage-5b-scenes-and-prefabs.md) | Stage 5b: scenes and prefabs | Accepted; amends 0078; amended by 0097, 0116 and 0131 |
 | [0091](0091-scene-documents-and-placements.md) | Scene documents and placements | Accepted; superseded in part by 0362; amends 0086; amended by 0102, 0112 and 0155 |
-| [0092](0092-a-world-written-back-as-a-scene.md) | A world written back as a scene | Accepted; amends 0087; amended by 0101, 0108, 0109 and 0134 |
+| [0092](0092-a-world-written-back-as-a-scene.md) | A world written back as a scene | Accepted; superseded in part by 0362; amends 0087; amended by 0101, 0108, 0109 and 0134 |
 | [0093](0093-saves-and-hot-reload-with-placements.md) | Saves and hot reload with placements | Accepted; amends 0087; amended by 0101, 0109, 0112 and 0125 |
 | [0094](0094-the-binary-encoding-of-documents.md) | The binary encoding of documents | Accepted |
 | [0095](0095-cooked-scene-files.md) | Cooked scene files | Accepted |
@@ -443,5 +443,5 @@ the ADR linking to it.
 | [0357](0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md) | Screens written in Rust; in files for games' interfaces, from uwui's second stage | Accepted; supersedes in part 0190, 0222, 0225 and 0241 |
 | [0358](0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md) | A calibration at `profile_peak`, each benchmark at the commit that recorded it | Accepted; supersedes in part 0335 |
 | [0359](0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md) | The contract between uwui and Yuna: the GPU lent, the images and the failures | Accepted |
-| [0362](0362-levels-of-several-files.md) | Levels of several files, each entity in a block of its own | Accepted; supersedes in part 0091, 0112 and 0155 |
+| [0362](0362-levels-of-several-files.md) | Levels of several files, each entity in a block of its own | Accepted; supersedes in part 0091, 0092, 0112 and 0155 |
 | [0363](0363-windows-checked-by-hand-on-hosted-machines.md) | Windows checked by hand on hosted machines | Accepted; supersedes in part 0015 |

@@ -1,8 +1,9 @@
 # 0362. Levels of several files, each entity in a block of its own
 
 - Status: Accepted; supersedes in part [0091](0091-scene-documents-and-placements.md) (the layout of a
-  scene file), [0112](0112-levels-saves-and-worlds-for-open-worlds.md) (what a part of a level is) and
-  [0155](0155-the-editors-design.md) (how a level names its parts)
+  scene file), [0092](0092-a-world-written-back-as-a-scene.md) (the order of the records written, and
+  the IDs that the world gives), [0112](0112-levels-saves-and-worlds-for-open-worlds.md) (what a part
+  of a level is) and [0155](0155-the-editors-design.md) (how a level names its parts)
 - Date: 2026-12-25
 
 ## Context
@@ -68,10 +69,13 @@ level's root. For a placement whose inner entities had some, it is a table by th
 - Two entities of the level's files, one that has a path and one that says it had it, are refused,
   both named. When a world makes such a pair, `World::write_scene` drops the former identity and
   reports it.
-- A prefab that gains an entity never closes a level: if a level's entity says that it had that path,
-  this is set aside and reported, and the prefab's entity keeps the path.
-- Prefabs' former identities are followed where they are, not copied for each placement, so that a
-  small file cannot fill the memory.
+- A prefab that gains an entity never closes a level, even if a level's entity says that it had that
+  path. This is set aside and reported: a save that names the path names the prefab's entity. The
+  level's own files, whose author wrote both, still name theirs by it, and the writer then drops it.
+- The cooker refuses such a pair in a level's files, as a merge of two branches gives; it reads no
+  prefab, so those within placements wait for the game.
+- Prefabs' former identities are followed where they are, not copied for each placement, and an ID
+  takes at most 255 bytes, so that a small file cannot fill the memory.
 - They stay as long as the entity: a shipped version's saves load in every later one
   ([ADR-0100](0100-updates-of-shipped-games.md)).
 

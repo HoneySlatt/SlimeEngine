@@ -280,21 +280,23 @@ tried yet.
 
 A scene file, `.scene`, is TOML that places entities and other scenes, glTF scenes or scene files,
 as prefabs, each placement with values of its own
-([ADR-0091](docs/adr/0091-scene-documents-and-placements.md)); the rustdoc of
+([ADR-0362](docs/adr/0362-levels-of-several-files.md)); the rustdoc of
 `slime_world::SceneLibrary` lays out its keys. `examples/assets/yard.scene` places the sample scene
 and four lamps of `lamp.scene`:
 
 ```toml
+layout = 2
+
 [assets]
 lamp = { id = "6647a9c8-d378-4f9a-89d7-3ec9fc2b172a", path = "lamp.scene" }
 
-[entities]
-"lamp 2" = { prefab = "lamp" }
+[entities."lamp 2"]
+prefab = "lamp"
 
-[changed."lamp 2".Transform]
+[entities."lamp 2".changed.".".Transform]
 translation = { x = -3.5, z = 3.5 }
 
-[changed."lamp 2/light".Light.Point]
+[entities."lamp 2".changed.light.Light.Point]
 color = { r = 1.0, g = 0.1, b = 0.05 }
 ```
 
@@ -314,6 +316,23 @@ number for a tuple struct of one field, which the cooker keeps typed. A type pas
 the version that its value is written in in the node's property `slime:$versions`,
 `{ "hunnawood::Collider" = 2 }`, as an entity of a scene file does under `versions`: a type left out is at
 version 1, and its value is brought through the type's upgrades.
+
+A level is cut in several files so that several people change it at once. Its own file names the
+others, its parts, which hold entities alone:
+
+```toml
+layout = 2
+
+[assets]
+north = { id = "<the ID in north.scene.meta>", path = "yard/north.scene" }
+
+[parts.north]
+scene = "north"
+```
+
+An entity's ID is unique in all the files of a level, and says nothing of the file that holds it: one
+moved to another part keeps its saves and its links. One that is renamed says what it was,
+`former = ["old name"]`. The editor does not open such a level yet: change its files by hand.
 
 ### Changing assets while a game runs
 

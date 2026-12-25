@@ -630,6 +630,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   M6c.6a3 keeps the text ([`stage-6c.md`](stage-6c.md#m6c6--levels-of-several-files-and-links)).
 - **The place of an entity inside its prefab cannot be changed by the file that places it** (ADR-0092, [ADR-0362](adr/0362-levels-of-several-files.md)).
   An entity of a placement moved, or put in another order, while a world runs is written at its prefab's place, and reported.
+  What the level put under it may so come in another order once read again, or under the root if its place is removed, without a report of its own.
 - **A node renamed in a glTF file has nowhere to say its former identity** ([ADR-0362](adr/0362-levels-of-several-files.md)).
   Overrides, links and saves that name it lose it, unless each placement says it under `former`.
   Its metadata file could hold it; followed at M6c.7, which cooks from the editor.
@@ -637,11 +638,15 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   `slime-cook upgrade` converts the file.
 - **The conversion of a scene file of layout 1 writes a type's version in each record that holds it, and loses some comments** ([ADR-0362](adr/0362-levels-of-several-files.md)).
   A file of thousands of entities whose types have versions grows, and one that comes to hold more values than a reader reads is refused, left as it was.
-  Comments inside an array of tables, or a value written on several lines, are lost, and those of the list of removed entities go before the first entity; the copy beside keeps them all.
+  Comments inside an array of tables, or inside a value written on several lines or after its end, are lost, and those of the list of removed entities go before the first entity; the copy beside keeps them all.
 - **A journal of the editor's kept on a level of scene layout 1, written since it started, is refused once the level is converted** ([ADR-0362](adr/0362-levels-of-several-files.md)).
   The writer now gives other bytes than the one of then. The journal and the copy of the old file stay, which the editor before opens.
 - **The editor opens a part of a level as a level of its own** ([ADR-0362](adr/0362-levels-of-several-files.md)).
   An ID that it gives twice in the level is refused at the cook; M6c.6a2 opens a part with its level.
+  Its palette also offers the parts of other levels as prefabs, which the cook then refuses.
+- **Two costs grow as the square of what one file holds** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  Loading a save of 8 000 adopted placements takes 16 s in a release build; writing back 20 000 overrides that a file gives one placement, 0.6 s.
+  Both are older than scene layout 2, and far past what a level or a run holds today.
 - **`World::write_scene` drops a scene file's comments** (ADR-0089): it writes the canonical form.
   The editor puts them back (`slime_serialize::keep_comments`, [ADR-0134](adr/0134-the-editors-core.md)), within the limit of "A comment within a value written on several lines is lost", below.
 - **The cooked glTF scene is a format apart from the binary encoding** (ADR-0089, ADR-0095).
@@ -773,8 +778,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Grouping refuses an entity that a placement holds but for its root.
   A copy carries every component of what it creates but placements, of which it carries what differs from their prefabs, and the entities that saves leave out too.
   Pasting reads any text in the system's clipboard, and refuses what is not a copy or changes what it does not create.
-  A copy keeps an ID's last word of four letters, and drops one that holds a digit, as the editor's IDs end.
-  So an ID of four letters that the editor made stays, `torch-abcd`, and grows a suffix at each copy.
+  A copy keeps an ID's last word of four or six letters, and drops one that holds a digit, as the editor's IDs end.
+  So an ID of six letters that the editor made stays, `torch-abcdef`, and grows a suffix at each copy.
   With a window, an agent's `edit.paste` is answered before the window pastes, two frames later: the host answers the window's read of the clipboard after the frame that asked it, and the window makes its request at the next ([ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)).
   A shortcut that a field of one line does not take reaches the editor while the field holds the focus: Ctrl and the up arrow in a number of the world panel nudge what is selected, and Ctrl+D duplicates it.
 - **Placing prefabs and the history panel** ([ADR-0163](adr/0163-placing-prefabs-and-the-history-panel.md)).
@@ -1354,9 +1359,6 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
   *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
   Its rules also work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
   Followed at Stage 7's design session, among ADR-0345's questions.
-- **The editor's identities are short enough to meet across branches.**
-  `World::new_id` adds four characters of base 36 to a name, unique within one world alone (`crates/slime-world/src/write_back.rs`); two branches that each add k entities of one name meet about k² / 36⁴ times, which a scene file then holds as one key written twice.
-  Followed at Stage 6c's rest, before the tool that merges levels: longer identities for new entities, the old ones read as they are; Stage 7's seeded randomness leaves them to the editor.
 - **Six public functions return their errors as text.**
   Three of `slime-assets` and three of the editor's window return `Result<_, String>`, against [ADR-0282](adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md); a caller cannot tell their cases apart.
   Followed by each milestone that touches one of them; a check once none is left.

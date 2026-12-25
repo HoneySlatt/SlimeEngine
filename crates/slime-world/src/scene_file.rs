@@ -408,7 +408,8 @@ pub struct OutlineAsset {
     pub id: AssetId,
     /// Where its source was, relative to the scene file's directory, if the table says.
     pub path: Option<String>,
-    /// The line of its entry, from 1; `None` in a file of layout 1.
+    /// The line of its entry, from 1; `None` in a file of layout 1, and past the first thousand
+    /// lines looked for in one file.
     pub line: Option<usize>,
 }
 
@@ -419,7 +420,7 @@ pub struct OutlinePart {
     pub id: String,
     /// The scene file that it is.
     pub scene: AssetId,
-    /// The line of its record, from 1; `None` in a file of layout 1.
+    /// The line of its record, from 1; `None` as for an asset's ([`OutlineAsset::line`]).
     pub line: Option<usize>,
 }
 
@@ -433,7 +434,7 @@ pub struct OutlineEntity {
     /// The identities that the file says it had before, by their paths from the scene's root; for a
     /// placement, those of its own alone.
     pub former: Vec<String>,
-    /// The line of its record, from 1; `None` in a file of layout 1.
+    /// The line of its record, from 1; `None` as for an asset's ([`OutlineAsset::line`]).
     pub line: Option<usize>,
 }
 

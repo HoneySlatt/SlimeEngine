@@ -1,6 +1,7 @@
 # 0092. A world written back as a scene
 
-- Status: Accepted; amends [0087](0087-the-worlds-documents.md) (a rotation changed is a difference
+- Status: Accepted; superseded in part by [0362](0362-levels-of-several-files.md) (the order of the
+  records written, and the IDs that the world gives); amends [0087](0087-the-worlds-documents.md) (a rotation changed is a difference
   whole); amended by [0101](0101-saves-and-identities-that-never-mislead.md) (`Unsaved` in a level
   written back), [0108](0108-what-the-world-knows-of-its-changes.md) (driven components),
   [0109](0109-stable-references-and-undo.md) (what the editor creates is named for good) and

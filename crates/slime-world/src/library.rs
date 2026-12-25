@@ -54,8 +54,8 @@ pub(crate) const NO_RECORD: u64 = u64::MAX;
 /// - `[parts.<ID>]`: another file of the level, `scene` its short name in the table of assets.
 /// - `[root]`: the scene's root, its `components` by their types' names.
 /// - `[entities.<ID>]`: an entity that the file makes, or a placement, under an ID which is not
-///   empty, holds no `/`, does not start with `#` and is neither `.` nor `..`; their order is that
-///   of siblings. An entity's record may hold:
+///   empty, takes at most 255 bytes, holds no `/`, does not start with `#` and is neither `.` nor
+///   `..`; their order is that of siblings. An entity's record may hold:
 ///   - `parent`: another entity's ID, a path into a placement, `porch/post`, or `.`, the root,
 ///     which a record without a parent has;
 ///   - `former`: the identities it had before, `["door"]`, which saves and links may still name,

@@ -24,12 +24,12 @@ pub struct Upgraded {
 
 /// Converts each scene file of layout 1 of the directory `root`, and of every directory inside it,
 /// to the layout now ([`slime_world::upgrade_scene`]): its comments kept, but those inside a value
-/// written on several lines or in an array of tables; those of the list of removed entities go before
-/// the file's first entity. What it held before is kept beside it, `yard.scene.layout-1`, or
-/// `yard.scene.layout-1.2`, a name that nothing has. The files converted are returned, in the order
-/// of their paths; those of the layout now are left alone, so a second run writes nothing, and so
-/// are those that a cooker wrote, in the binary encoding. Files keep their IDs, so nothing that
-/// names them changes.
+/// written on several lines or after its end, or in an array of tables; those of the list of removed
+/// entities go before the file's first entity. What it held before is kept beside it,
+/// `yard.scene.layout-1`, or `yard.scene.layout-1.2`, a name that nothing has. The files converted
+/// are returned, in the order of their paths; those of the layout now are left alone, so a second
+/// run writes nothing, and so are those that a cooker wrote, in the binary encoding. Files keep
+/// their IDs, so nothing that names them changes.
 ///
 /// Every file is converted in memory before one is written, so that one that cannot be leaves all as
 /// they were. Each is written whole or not at all, its copy first: a run cut in its middle leaves
