@@ -6083,6 +6083,9 @@ of the cursor after a resize, is in [`debt.md`](debt.md).
 | `compositors (kwin)` | 17 min 20 s |
 | `compositors (x11)` | 20 min 32 s |
 
+`compositors (x11)` passed the limit of 20 minutes by 32 s; this milestone adds nothing to what it
+runs but the prompt's choice clicked in the agents' test.
+
 ## F1, images that never queue up
 
 What issue 38 was, then what [ADR-0344](adr/0344-images-that-never-queue-up.md) made of it. A
