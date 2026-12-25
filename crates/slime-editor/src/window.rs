@@ -1790,6 +1790,11 @@ impl Model {
             return;
         };
         let shared = self.shared.borrow();
+        if shared.proposal.is_none() {
+            let nothing = proposal_bar::Shown::default();
+            self.proposal.build(&mut self.ui, slot, None, nothing);
+            return;
+        }
         let views: Vec<(&Pane, Rect)> = (0..self.panes.len())
             .filter_map(|pane| Some((&self.panes[pane], self.viewport_rect(pane)?)))
             .collect();

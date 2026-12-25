@@ -24,8 +24,8 @@ editor.hierarchy.100k	elements that the waits read after a pointer's move to ano
 editor.hierarchy.100k	elements that the waits read after an entity renamed	2
 editor.hierarchy.100k	elements visited by a frame standing still	638
 editor.hierarchy.100k	items of a frame standing still	142
-editor.window.entities	allocations of a frame standing still, 100k	71
-editor.window.entities	allocations of a frame standing still, 10k	71
+editor.window.entities	allocations of a frame standing still, 100k	70
+editor.window.entities	allocations of a frame standing still, 10k	70
 editor.window.entities	elements visited by a frame standing still, 100k	496
 editor.window.entities	elements visited by a frame standing still, 10k	496
 editor.window.entities	elements, 100k	248
