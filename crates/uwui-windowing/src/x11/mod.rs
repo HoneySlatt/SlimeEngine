@@ -9,11 +9,11 @@
 //! and unseen while the loop waits.
 //!
 //! - *The window*: its title (`_NET_WM_NAME` and `WM_NAME`), its class, the app id twice, its
-//!   minimum size (`WM_NORMAL_HINTS`), filling the screen through `_NET_WM_STATE`, its closing
-//!   (`WM_DELETE_WINDOW`) told to the host rather than done, the window manager's pings answered,
-//!   its process and machine named, its focus given by the window manager (`WM_HINTS`). Its size
-//!   is the window manager's; without a window manager, as under Xvfb, it opens at the size asked
-//!   and its requests do nothing.
+//!   minimum size (`WM_NORMAL_HINTS`), filling the screen and maximized through `_NET_WM_STATE`,
+//!   minimized through `WM_CHANGE_STATE`, its closing (`WM_DELETE_WINDOW`) told to the host
+//!   rather than done, the window manager's pings answered, its process and machine named, its
+//!   focus given by the window manager (`WM_HINTS`). Its size is the window manager's; without a
+//!   window manager, as under Xvfb, it opens at the size asked and its requests do nothing.
 //! - *Its scale*: the X resources' `Xft.dpi` over 96, the root window's `RESOURCE_MANAGER`, read
 //!   again each time the window takes the keyboard's focus: following the property itself would
 //!   wake the loop at each change of any property of the root window, as a status bar that writes
@@ -96,18 +96,23 @@ x11rb::atom_manager! {
         _NET_WM_PING,
         _NET_WM_STATE,
         _NET_WM_STATE_FULLSCREEN,
+        _NET_WM_STATE_MAXIMIZED_VERT,
+        _NET_WM_STATE_MAXIMIZED_HORZ,
         _NET_WM_STATE_DEMANDS_ATTENTION,
         _NET_ACTIVE_WINDOW,
         _NET_STARTUP_ID,
         _NET_STARTUP_INFO_BEGIN,
         _NET_STARTUP_INFO,
         _NET_SUPPORTING_WM_CHECK,
+        WM_CHANGE_STATE,
     }
 }
 
 /// `_NET_WM_STATE`'s actions, from the extended window manager hints.
 const STATE_REMOVE: u32 = 0;
 const STATE_ADD: u32 = 1;
+/// `WM_CHANGE_STATE`'s state of a window minimized, from the inter-client conventions.
+const ICONIC_STATE: u32 = 3;
 /// A request's source in the extended window manager hints: an application.
 const FROM_APPLICATION: u32 = 1;
 /// XInput2's device id for every master device.
@@ -1267,6 +1272,7 @@ impl running::Platform for Platform {
             terminated: self.asks.take_terminated(),
             woken: self.asks.take_woken(),
             resumed,
+            reopened: false,
         })
     }
 
@@ -1430,8 +1436,35 @@ impl running::Platform for Platform {
     fn start_move(&mut self, _: WindowId, _: Pointer) {}
     fn start_resize(&mut self, _: WindowId, _: Pointer, _: Edge) {}
     fn show_menu(&mut self, _: WindowId, _: Pointer, _: [f32; 2]) {}
-    fn set_maximized(&mut self, _: WindowId, _: bool) {}
-    fn minimize(&mut self, _: WindowId) {}
+
+    fn set_maximized(&mut self, window: WindowId, maximized: bool) {
+        let Some(window) = self.window(window) else {
+            return;
+        };
+        let action = if maximized { STATE_ADD } else { STATE_REMOVE };
+        self.tell_window_manager(
+            window.window,
+            self.atoms._NET_WM_STATE,
+            [
+                action,
+                self.atoms._NET_WM_STATE_MAXIMIZED_VERT,
+                self.atoms._NET_WM_STATE_MAXIMIZED_HORZ,
+                FROM_APPLICATION,
+                0,
+            ],
+        );
+    }
+
+    fn minimize(&mut self, window: WindowId) {
+        let Some(window) = self.window(window) else {
+            return;
+        };
+        self.tell_window_manager(
+            window.window,
+            self.atoms.WM_CHANGE_STATE,
+            [ICONIC_STATE, 0, 0, 0, 0],
+        );
+    }
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {
         let Some(window) = self.windows.iter_mut().find(|each| each.id == window) else {

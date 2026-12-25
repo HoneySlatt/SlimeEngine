@@ -53,6 +53,13 @@
 //! - `where <path>` finds the element at a path of the interface, the prompt's buttons and the
 //!   mark's among them: `at <x> <y> enabled`, or `disabled`, its middle in pixels of its window's
 //!   image, or `nowhere`, as before the first frame that shows it.
+//! - `fill` asks the system to fill the display with the first window, `unfill` to leave it
+//!   (`Window::set_fullscreen`): `filling`, `unfilling`. `maximize` and `restore` ask it maximized,
+//!   or back (`Window::set_maximized`): `maximizing`, `restoring`. `minimize` asks it minimized
+//!   (`Window::minimize`): `minimizing`. `front` brings it to the front: `asking for the front`.
+//! - `stay` has the program stay open without a window from now on, on macOS alone
+//!   (`App::stays_open`): `staying open`. Opened again from the Dock, it writes `reopened` and opens
+//!   another window, as `window` does.
 //! - On Windows, `cloak` hides its window as Windows hides one on another virtual desktop, and
 //!   `uncloak` shows it again (`DWMWA_CLOAK`): `cloaking`, `uncloaking`.
 //!
@@ -137,6 +144,8 @@ struct Application {
     seen: Option<([u32; 2], bool)>,
     /// Whether `F11` was pressed: the window's changes are written from then on.
     filling_asked: bool,
+    /// Whether it stays open without a window, with `stay`.
+    stays: bool,
     /// Whether the bar of progress without a share shows, with `spin`.
     spinning: bool,
     /// Whether each step lasts [`SLOW`], with `slow`.
@@ -233,6 +242,15 @@ impl App for Application {
                 command if command.starts_with("where ") => {
                     println!("{}", place(ui, command["where ".len()..].trim()));
                 }
+                command @ ("fill" | "unfill" | "maximize" | "restore" | "minimize" | "front") => {
+                    if let Some(window) = first(windows) {
+                        println!("{}", ask(window, command));
+                    }
+                }
+                "stay" => {
+                    println!("staying open");
+                    self.stays = true;
+                }
                 "panic" => {
                     println!("panicking");
                     panic!("the application was made to panic by its command");
@@ -261,6 +279,8 @@ impl App for Application {
                 other => eprintln!("unknown command: {other:?}"),
             }
         }
+        // Taken without a window too: an agent's or a notification's would wait for the next one.
+        let actions = ui.take_actions();
         let Some(window) = first(windows) else {
             return;
         };
@@ -280,7 +300,7 @@ impl App for Application {
         let mut closing = Vec::new();
         #[cfg(feature = "agents")]
         let mut agents_pressed = false;
-        for action in ui.take_actions() {
+        for action in actions {
             let element = action.element;
             match action.kind {
                 ActionKind::Press if element.is_some() && element == self.buttons.add => {
@@ -385,6 +405,15 @@ impl App for Application {
         }
     }
 
+    fn stays_open(&self) -> bool {
+        self.stays
+    }
+
+    fn reopened(&mut self, ui: &mut Ui, windows: &mut Windows) {
+        println!("reopened");
+        self.open_window(ui, windows);
+    }
+
     fn stop(&mut self, _: &mut Ui) {
         if self.panic_in.as_deref() == Some("stop") {
             panic!("the application was made to panic in its stop");
@@ -402,6 +431,36 @@ impl Drop for Application {
 /// The first window still open: the one that the commands, the keys and the asks act on.
 fn first(windows: &mut Windows) -> Option<&mut Window> {
     windows.iter_mut().next()
+}
+
+/// Asks of `window` what `command` names: the line that tells it.
+fn ask(window: &mut Window, command: &str) -> &'static str {
+    match command {
+        "fill" => {
+            window.set_fullscreen(true);
+            "filling"
+        }
+        "unfill" => {
+            window.set_fullscreen(false);
+            "unfilling"
+        }
+        "maximize" => {
+            window.set_maximized(true);
+            "maximizing"
+        }
+        "restore" => {
+            window.set_maximized(false);
+            "restoring"
+        }
+        "minimize" => {
+            window.minimize();
+            "minimizing"
+        }
+        _ => {
+            window.bring_to_front();
+            "asking for the front"
+        }
+    }
 }
 
 impl Application {

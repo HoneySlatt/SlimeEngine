@@ -825,6 +825,88 @@ fn a_window_maximized_does_not_fill_the_screen() {
     );
 }
 
+/// Asks its window maximized, restored then minimized as it opens, and ends soon after; it keeps
+/// the window's id.
+#[derive(Default)]
+struct Asks {
+    window: u32,
+    end: Option<HostInstant>,
+}
+
+impl Handler for Asks {
+    fn opened(&mut self, layer: &mut Layer<'_>, id: WindowId, _: Drawn) -> Result<(), Stopped> {
+        if let Some((_, RawWindowHandle::Xcb(handle))) = layer.raw_handles(id) {
+            self.window = handle.window.get();
+        }
+        layer.set_maximized(id, true);
+        layer.set_maximized(id, false);
+        layer.minimize(id);
+        Ok(())
+    }
+
+    fn turn(&mut self, layer: &mut Layer<'_>, _: Happened) -> Control {
+        // The layer sends what was asked as it waits.
+        let end = *self
+            .end
+            .get_or_insert(layer.now() + Duration::from_millis(100));
+        if layer.now() < end {
+            Control::Wait(Some(end))
+        } else {
+            Control::Exit
+        }
+    }
+
+    fn closing(&mut self, _: WindowId) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
+}
+
+/// The window maximized, restored and minimized by its application asks it of the window manager,
+/// by the messages of the hints that every one reads on the root window.
+#[test]
+fn a_window_maximized_restored_and_minimized_asks_the_window_manager() {
+    server_settles();
+    let (connection, screen) = x11rb::connect(None).expect("the X server");
+    let root = connection.setup().roots[screen].root;
+    connection
+        .change_window_attributes(
+            root,
+            &ChangeWindowAttributesAux::new().event_mask(EventMask::SUBSTRUCTURE_NOTIFY),
+        )
+        .unwrap()
+        .check()
+        .unwrap();
+    let atom = |name: &[u8]| {
+        let asked = connection.intern_atom(false, name).unwrap();
+        asked.reply().unwrap().atom
+    };
+    let (state, change) = (atom(b"_NET_WM_STATE"), atom(b"WM_CHANGE_STATE"));
+    let vertical = atom(b"_NET_WM_STATE_MAXIMIZED_VERT");
+    let horizontal = atom(b"_NET_WM_STATE_MAXIMIZED_HORZ");
+    let (asks, ran) = uwui_windowing::run(opening(false), Asks::default());
+    ran.expect("the run");
+    // What the window's client sent before it left reached the server; a reply comes after it.
+    let _ = atom(b"_NET_WM_STATE");
+    let mut messages = Vec::new();
+    while let Some(event) = connection.poll_for_event().unwrap() {
+        if let Event::ClientMessage(message) = event
+            && message.window == asks.window
+        {
+            messages.push((message.type_, message.data.as_data32()));
+        }
+    }
+    assert_eq!(
+        messages,
+        [
+            (state, [1, vertical, horizontal, 1, 0]),
+            (state, [0, vertical, horizontal, 1, 0]),
+            (change, [3, 0, 0, 0, 0]),
+        ]
+    );
+}
+
 /// Runs `xdotool` with `arguments`, which gives the server's input through XTest.
 fn xdotool(arguments: &[&str]) {
     let status = std::process::Command::new("xdotool")

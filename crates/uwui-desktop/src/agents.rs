@@ -41,6 +41,10 @@ const REQUESTS_BUDGET: Duration = Duration::from_micros(500);
 const ASKS_PERSON: &str = "the program asks the person whether an agent may drive it: no agent's \
                            act is taken until the person answered";
 
+/// What an agent's act is refused with while no window shows the mark of the agents attached.
+const NO_WINDOW: &str = "no window of the program shows now that an agent is attached: no agent's \
+                         act is taken until one does";
+
 /// What a capture is refused with.
 const NO_CAPTURE: &str = "a program on uwui's desktop host gives no capture of its windows yet";
 
@@ -77,6 +81,8 @@ pub(crate) struct Agents {
     held: Vec<(Incoming<Interface>, WaitId, TargetId)>,
     /// The window that last took the keyboard's focus, where a prompt opens first.
     active: Option<TargetId>,
+    /// Whether a window showed at the last turn, with the mark of the agents attached.
+    marked: bool,
 }
 
 impl Agents {
@@ -110,6 +116,7 @@ impl Agents {
             waits: Waits::default(),
             held: Vec::new(),
             active: None,
+            marked: false,
         }
     }
 
@@ -220,6 +227,7 @@ impl Agents {
             }
             // On every window, the one that asks or not: the person's answer comes first.
             Request::Act { .. } if self.person.asks() => refused(ASKS_PERSON),
+            Request::Act { .. } if !self.marked => refused(NO_WINDOW),
             Request::CaptureElement { .. } => refused(NO_CAPTURE),
             request => {
                 let (agent, page) = (incoming.session(), incoming.page());
@@ -279,7 +287,8 @@ impl Agents {
     /// listening on or off as the application asked of `windows`, and tells it whether it listens;
     /// then shows the person the prompt on the window that they last used, for which it asks the
     /// system for their attention, and a mark on each window while an agent is attached. While no
-    /// window shows, a grant lets no agent in, which no mark would name, and the agents wait.
+    /// window shows, a grant lets no agent in, which no mark would name, and the agents wait; those
+    /// attached read the interface, but act on nothing.
     pub(crate) fn tend(&mut self, ui: &mut Ui, windows: &mut Windows, shown: &[TargetId]) {
         if let Some(listen) = windows.take_agents_asked() {
             self.set_listening(listen);
@@ -288,7 +297,8 @@ impl Agents {
         let Some(listener) = &self.listener else {
             return;
         };
-        listener.set_marked(!shown.is_empty());
+        self.marked = !shown.is_empty();
+        listener.set_marked(self.marked);
         let mut targets = shown.to_vec();
         // The window last used first, the others in their order.
         targets.sort_by_key(|&target| self.active != Some(target));
@@ -803,6 +813,41 @@ mod tests {
         let (_client, _) = again.join().expect("joined").expect("its grant holds");
         bench.turn();
         assert!(bench.ui.element_by_path("agents-mark").is_some(), "marked");
+    }
+
+    /// While no window shows its mark, an agent attached reads, and acts on nothing, until one does.
+    #[test]
+    fn an_agent_attached_acts_only_while_a_window_shows_its_mark() {
+        let Some(mut bench) = Bench::new() else {
+            return;
+        };
+        let client = bench.attached();
+        let cancel = Request::Act {
+            element: String::new(),
+            action: Action::Cancel,
+        };
+        assert_eq!(bench.answer(&client, &cancel), Ok(Reply::Done));
+        let _ = bench.ui.take_actions();
+        bench.windows.remove(TargetId::MAIN);
+        bench.agents.window_closed(&mut bench.ui, TargetId::MAIN);
+        bench.ui.remove_target(TargetId::MAIN);
+        bench.turn();
+        assert_eq!(refused(bench.answer(&client, &cancel)), NO_WINDOW);
+        assert!(bench.ui.take_actions().is_empty(), "the program reads it");
+        let reads = Request::Elements {
+            role: String::new(),
+            name: String::new(),
+            cursor: None,
+            limit: None,
+            bytes: None,
+        };
+        assert!(bench.answer(&client, &reads).is_ok(), "it reads nothing");
+
+        let settings = WindowSettings::new("another", "org.example.Test");
+        let target = bench.windows.open(settings);
+        bench.shows(target);
+        bench.turn();
+        assert_eq!(bench.answer(&client, &cancel), Ok(Reply::Done));
     }
 
     /// A prompt asks the system for the person's attention on its window, once; its window closed,

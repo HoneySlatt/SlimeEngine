@@ -772,6 +772,7 @@ impl running::Platform for Platform {
             terminated: self.asks.take_terminated(),
             woken: self.asks.take_woken(),
             resumed,
+            reopened: false,
         })
     }
 
