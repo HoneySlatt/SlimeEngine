@@ -93,8 +93,9 @@ impl<'a> Composer<'a> {
     ///
     /// # Errors
     ///
-    /// As [`write`](crate::write), the path of the part at fault from the root; and when `place`
-    /// goes through a value put, or holds one already.
+    /// As [`write`](crate::write), the path of the part at fault from the root; when `place` goes
+    /// through a value put, or holds one already; and when its first key starts with `$`, which the
+    /// format keeps for itself.
     pub fn put(&mut self, place: &[&str], ty: &str, value: &Value) -> Result<(), ReflectError> {
         self.put_value(place, ty, value, false)
     }
@@ -120,7 +121,8 @@ impl<'a> Composer<'a> {
     ///
     /// # Errors
     ///
-    /// When `place` is empty, holds a value put, or goes through one.
+    /// When `place` is empty, holds a value put, or goes through one, or when its first key starts
+    /// with `$`.
     pub fn table(&mut self, place: &[&str]) -> Result<(), ReflectError> {
         let occupied = || {
             place.iter().rev().fold(
@@ -133,6 +135,7 @@ impl<'a> Composer<'a> {
         if place.is_empty() {
             return Err(occupied());
         }
+        not_reserved(place[0])?;
         let places = &mut self.places;
         let mut table = &mut self.root;
         let mut keys = Vec::with_capacity(place.len());
@@ -182,7 +185,12 @@ impl<'a> Composer<'a> {
                 return Err(occupied());
             }
             match document {
-                Value::Struct(fields) => self.root = fields,
+                Value::Struct(fields) => {
+                    for (key, _) in &fields {
+                        not_reserved(key)?;
+                    }
+                    self.root = fields;
+                }
                 other => self.root.push((VALUE.to_owned(), other)),
             }
             for (index, (key, _)) in self.root.iter().enumerate() {
@@ -190,6 +198,7 @@ impl<'a> Composer<'a> {
             }
             return Ok(());
         };
+        not_reserved(place[0])?;
         let places = &mut self.places;
         let mut table = &mut self.root;
         let mut keys = Vec::with_capacity(place.len());
@@ -263,6 +272,17 @@ impl<'a> Composer<'a> {
         }
         Ok(text)
     }
+}
+
+/// Refuses `key`, one of the root's, if a reader keeps it for the format: those that start with `$`.
+fn not_reserved(key: &str) -> Result<(), ReflectError> {
+    if !key.starts_with('$') {
+        return Ok(());
+    }
+    Err(ReflectError::new(Problem::Invalid(
+        "the keys of a document's root that start with `$` are the format's".to_owned(),
+    ))
+    .within(Step::Field(key.to_owned())))
 }
 
 /// How deep `value` nests, as a reader counts it: 1 for a value that holds no other, one more for

@@ -181,6 +181,16 @@ impl Writer<'_> {
                 },
             ));
         }
+        if let Some((_, (twice, _))) = values
+            .iter()
+            .enumerate()
+            .find(|(index, (name, _))| values[..*index].iter().any(|(before, _)| before == name))
+        {
+            return Err(ReflectError::at(
+                path.clone(),
+                Problem::DuplicateField(twice.clone()),
+            ));
+        }
         let given = |field: &FieldInfo| {
             values
                 .iter()
@@ -317,17 +327,32 @@ impl Reader<'_> {
                 self.fits(info, Value::Int(number)).map_err(fail)?;
                 within(Number::Int(number), Value::Int(number))?
             }
-            (Kind::UInt { .. }, document @ (Value::Int(_) | Value::Text(_))) => {
-                let number = match &document {
-                    Value::Int(number) => u64::try_from(*number).ok(),
-                    Value::Text(digits) if digits.bytes().all(|byte| byte.is_ascii_digit()) => {
-                        digits.parse().ok()
-                    }
-                    _ => None,
-                }
-                .ok_or_else(|| wrong(&document))?;
-                self.fits(info, Value::UInt(number)).map_err(fail)?;
-                within(Number::UInt(number), Value::UInt(number))?
+            (Kind::UInt { bits }, Value::Int(number)) => {
+                let read = u64::try_from(number).map_err(|_| {
+                    fail(Problem::OutOfRange {
+                        value: Number::Int(number),
+                        range: Range {
+                            min: 0.0,
+                            min_excluded: false,
+                            max: ((1_u128 << bits) - 1) as f64,
+                        },
+                    })
+                })?;
+                self.fits(info, Value::UInt(read)).map_err(fail)?;
+                within(Number::UInt(read), Value::UInt(read))?
+            }
+            // Integers past TOML's are text.
+            (Kind::UInt { .. }, Value::Text(digits))
+                if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) =>
+            {
+                let read = digits.parse().map_err(|_| {
+                    fail(Problem::Invalid(format!(
+                        "{digits} is past {}, the largest integer that a document holds",
+                        u64::MAX
+                    )))
+                })?;
+                self.fits(info, Value::UInt(read)).map_err(fail)?;
+                within(Number::UInt(read), Value::UInt(read))?
             }
             (Kind::F32, Value::F64(number)) => {
                 // A NaN keeps its sign, which a cast does not promise.

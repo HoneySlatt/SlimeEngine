@@ -679,11 +679,24 @@ fn errors_say_where_the_value_is_wrong() {
             (1, 12),
             "300 is not from 0 to 255",
         ),
+        ("\"$value\" = -1", "u8", (1, 12), "-1 is not from 0 to 255"),
         (
             "\"$value\" = -1",
             "u64",
             (1, 12),
-            "a value of `u64` is expected, not an integer",
+            "-1 is not from 0 to 18446744073709552000",
+        ),
+        (
+            "\"$value\" = \"18446744073709551616\"",
+            "u64",
+            (1, 12),
+            "18446744073709551616 is past 18446744073709551615",
+        ),
+        (
+            "\"$value\" = \"\"",
+            "u64",
+            (1, 12),
+            "a value of `u64` is expected, not text",
         ),
         (
             "\"$value\" = \"zz\"",
@@ -1284,6 +1297,41 @@ fn a_document_larger_or_deeper_than_a_reader_reads_is_not_written() {
         .expect("a text");
     let text = composer.finish().expect("as deep as a reader reads");
     assert!(Document::parse(&registry, &text, slime_serialize::Mode::Lenient).is_ok());
+}
+
+#[test]
+fn a_document_that_a_reader_refuses_is_not_written() {
+    let mut registry = Registry::new();
+    registry.register::<String>();
+    registry.register::<Tint>();
+    let text = Value::Text("a".to_owned());
+    let mut composer = Composer::new(&registry);
+    for place in [&["$format"][..], &["$versions", "String"], &["$later"]] {
+        let error = composer.put(place, "String", &text).unwrap_err();
+        assert!(error.to_string().contains("the format's"), "{error}");
+        let error = composer.table(place).unwrap_err();
+        assert!(error.to_string().contains("the format's"), "{error}");
+    }
+    composer
+        .put(&["lamps", "$porch"], "String", &text)
+        .expect("only the root's keys are the format's");
+    let twice = Value::Struct(
+        ["r", "g", "b", "g"]
+            .map(|name| (name.to_owned(), Value::F32(0.5)))
+            .to_vec(),
+    );
+    for partial in [false, true] {
+        let error = if partial {
+            composer.put_part(&["tint"], "test::Tint", &twice)
+        } else {
+            composer.put(&["tint"], "test::Tint", &twice)
+        }
+        .unwrap_err();
+        assert!(
+            matches!(error.problem(), Problem::DuplicateField(name) if name == "g"),
+            "{error}"
+        );
+    }
 }
 
 /// Names one asset, `lamp`, whose ID is 7, as a scene file names the assets of its table; no entity.
