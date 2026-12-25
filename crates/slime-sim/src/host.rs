@@ -274,7 +274,9 @@ impl Host {
     /// `slime_app::run` does not
     /// (`docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md`).
     pub fn stop(&mut self, simulation: &mut (impl Simulation + ?Sized)) {
-        self.apply_commands(simulation);
+        if self.control.has_commands() {
+            self.apply_commands(simulation);
+        }
         let (mut ctx, world) = self.simulation_context();
         simulation.stop(&mut ctx, world);
     }

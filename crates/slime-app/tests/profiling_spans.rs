@@ -62,8 +62,5 @@ fn each_frame_is_a_span_containing_its_fixed_steps_and_its_update() {
         "exit frame/transforms",
         "exit frame",
     ];
-    // As the run stops, the commands that no frame will apply.
-    let stop = ["enter commands", "exit commands"];
-    let expected = [&frame[..], &frame, &stop].concat();
-    assert_eq!(*log.lock().expect("the log"), expected);
+    assert_eq!(*log.lock().expect("the log"), [frame, frame].concat());
 }
