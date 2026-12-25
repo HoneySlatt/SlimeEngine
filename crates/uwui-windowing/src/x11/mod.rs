@@ -33,7 +33,10 @@
 //!   server's times; where the server gives XInput 2.1 alone, none.
 //! - *The keyboard*: its keymap, keys, modifiers and focus (`keyboard`), the keys with the server's
 //!   times, the rest with their reception's.
+//! - *The clipboard* (`clipboard`): the selection `CLIPBOARD`, its text given and read event by
+//!   event within the loop's own wait.
 
+mod clipboard;
 mod cursor;
 mod frames;
 mod keyboard;
@@ -72,10 +75,11 @@ use crate::fingers::Fingers;
 use crate::wait::Waits;
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, Configured, Drawn, Edge, Error, Happened, Input, Opening, WindowHappened, WindowId,
-    running,
+    Activation, ClipboardRead, Configured, Drawn, Edge, Error, Happened, Input, Opening,
+    WindowHappened, WindowId, running,
 };
 
+use clipboard::Clipboard;
 use cursor::Cursors;
 use frames::Frames;
 use keyboard::Keys;
@@ -86,7 +90,7 @@ use pointer::Pointers;
 const PRESENT_TIME_RANGE: Duration = Duration::from_secs(1);
 
 x11rb::atom_manager! {
-    /// The atoms that the window's properties and messages name.
+    /// The atoms that the window's properties and messages name, and the clipboard's.
     Atoms: AtomsCookie {
         WM_PROTOCOLS,
         WM_DELETE_WINDOW,
@@ -105,6 +109,18 @@ x11rb::atom_manager! {
         _NET_STARTUP_INFO,
         _NET_SUPPORTING_WM_CHECK,
         WM_CHANGE_STATE,
+        CLIPBOARD,
+        CLIPBOARD_MANAGER,
+        TARGETS,
+        TIMESTAMP,
+        MULTIPLE,
+        SAVE_TARGETS,
+        INCR,
+        NULL,
+        TEXT,
+        TEXT_PLAIN: b"text/plain",
+        TEXT_PLAIN_UTF8: b"text/plain;charset=utf-8",
+        _UWUI_CLIPBOARD,
     }
 }
 
@@ -120,12 +136,25 @@ const ALL_MASTER_DEVICES: u16 = 1;
 /// The server's focus that follows the pointer, as `GetInputFocus` names it.
 const POINTER_ROOT: xproto::Window = 1;
 
+/// The events of the clipboard read in one pass before the host has its turn, a megabyte of its
+/// own text at most: a program that pastes its own long copy has always another waiting.
+const CLIPBOARD_AT_A_TIME: usize = 2;
+
 /// The X resources' dots per inch at a scale of 1, as Xft and the toolkits that read it count.
 const DPI_AT_SCALE_ONE: f64 = 96.0;
 
 /// The scales that `Xft.dpi` may give, beyond which it is held: a resource mistyped still leaves an
 /// interface that the person can read and use.
 const SCALES: (f64, f64) = (0.5, 8.0);
+
+/// What reading the server's events found.
+#[derive(Clone, Copy, Debug, Default)]
+struct Read {
+    /// Whether any came.
+    any: bool,
+    /// Whether any told the host something.
+    told: bool,
+}
 
 /// What came to one window since the last turn, gathered from the events as they are read.
 #[derive(Debug, Default)]
@@ -226,6 +255,10 @@ pub(crate) struct Platform {
     resources: Vec<u8>,
     /// The server's time of the person's last press, which activation names.
     last_press: u32,
+    /// The server's time of the person's last key, button or finger, down or up, which a copy
+    /// names; none before the first.
+    last_input: Option<u32>,
+    clipboard: Clipboard,
     /// The clock that Present's times are on: Linux's monotonic one.
     present_clock: Option<Clock>,
     /// The windows opened since the core last asked, with how each draws.
@@ -288,6 +321,8 @@ impl Platform {
             scale,
             resources,
             last_press: 0,
+            last_input: None,
+            clipboard: Clipboard::default(),
             present_clock: Clock::from_raw(1),
             sized: Vec::new(),
             next: WindowId::FIRST,
@@ -617,21 +652,77 @@ impl Platform {
 
     /// Reads every event that the server sent, without waiting: whether any tells the host
     /// something, an input, a change of a window, or the frames' signal. Another client's
-    /// property of the root window, a modifier held in another window, or a window manager's
-    /// ping tell it nothing.
-    fn read_events(&mut self) -> Result<bool, Error> {
-        let mut told = false;
+    /// property of the root window, a modifier held in another window, a window manager's ping, or
+    /// a piece of the clipboard's text tell it nothing, unless a read of the clipboard ends. Past
+    /// [`CLIPBOARD_AT_A_TIME`], leaves the rest for the next pass, and the host turns.
+    fn read_events(&mut self) -> Result<Read, Error> {
+        let mut read = Read::default();
+        let mut moved = 0;
         while let Some(event) = self
             .connection
             .poll_for_event()
             .map_err(|cause| Error::new("the connection to the X server", cause))?
         {
+            read.any = true;
+            let now = clock::now();
+            if self
+                .clipboard
+                .event(&self.connection, &self.atoms, &event, now)
+            {
+                moved += 1;
+                if moved == CLIPBOARD_AT_A_TIME {
+                    read.told = true;
+                    break;
+                }
+                continue;
+            }
             let frames = touches_frames(&event);
             let before = self.gathered();
-            self.event(event, clock::now());
-            told |= frames || self.gathered() != before;
+            self.event(event, now);
+            read.told |= frames || self.gathered() != before;
         }
-        Ok(told)
+        read.told |= self.clipboard.ends_wait(moved);
+        Ok(read)
+    }
+
+    /// Sends every request, and reads every event, until none is left: whether any told the host
+    /// something. Events come to libxcb's queue, unseen on the socket, while it waits for a reply
+    /// or for a full socket to empty, and an event read may ask of the server: the socket tells
+    /// all that comes only once a pass reads nothing.
+    fn settle(&mut self) -> Result<bool, Error> {
+        loop {
+            self.connection
+                .flush()
+                .map_err(|cause| Error::new("the connection to the X server", cause))?;
+            let read = self.read_events()?;
+            if read.told || !read.any {
+                return Ok(read.told);
+            }
+        }
+    }
+
+    /// Waits until the server sent something that tells the host something, the loop is woken,
+    /// `deadline` passes, or a read of the clipboard ends. The clipboard's text moves within the
+    /// wait, without ending it.
+    fn wait_for(&mut self, deadline: Option<Instant>) -> Result<(), Error> {
+        // Events that tell the host nothing, as another client's property of the root window,
+        // leave the loop waiting, without a turn of the host: only a wake, the deadline, the
+        // kernel's notice of a resume or a clock set, or an event that tells it something end the
+        // wait.
+        loop {
+            if self.settle()? {
+                return Ok(());
+            }
+            // At each step: the clipboard's own moves with its text.
+            let deadline = deadline.into_iter().chain(self.clipboard.deadline()).min();
+            let readable = self
+                .waits
+                .wait(self.connection.as_fd(), deadline, false, std::iter::empty())
+                .map_err(|cause| Error::new("the loop's wait", cause))?;
+            if !readable || self.waits.interrupted() {
+                return Ok(());
+            }
+        }
     }
 
     /// What `event`, received at `received`, tells: an event of a window that the layer no longer
@@ -657,9 +748,11 @@ impl Platform {
             }
             Event::XinputButtonPress(press) => {
                 self.last_press = press.time;
+                self.last_input = Some(press.time);
                 self.button(&press, ButtonState::Pressed, received);
             }
             Event::XinputButtonRelease(release) => {
+                self.last_input = Some(release.time);
                 self.button(&release, ButtonState::Released, received);
             }
             Event::XinputEnter(enter) => {
@@ -701,10 +794,12 @@ impl Platform {
             }
             Event::XinputKeyPress(press) => {
                 self.last_press = press.time;
+                self.last_input = Some(press.time);
                 let repeat = press.flags.contains(xinput::KeyEventFlags::KEY_REPEAT);
                 self.key(&press, ButtonState::Pressed, repeat, received);
             }
             Event::XinputKeyRelease(release) => {
+                self.last_input = Some(release.time);
                 self.key(&release, ButtonState::Released, false, received);
             }
             Event::FocusIn(focus) => {
@@ -747,10 +842,14 @@ impl Platform {
             }
             Event::XinputTouchBegin(event) => {
                 self.last_press = event.time;
+                self.last_input = Some(event.time);
                 self.touch(touch::Phase::Began, &event, received);
             }
             Event::XinputTouchUpdate(event) => self.touch(touch::Phase::Moved, &event, received),
-            Event::XinputTouchEnd(event) => self.touch(touch::Phase::Ended, &event, received),
+            Event::XinputTouchEnd(event) => {
+                self.last_input = Some(event.time);
+                self.touch(touch::Phase::Ended, &event, received);
+            }
             Event::PresentCompleteNotify(complete) => {
                 let placed = self
                     .present_clock
@@ -1244,6 +1343,7 @@ impl running::Platform for Platform {
         }
         self.read_events()?;
         let now = clock::now();
+        self.clipboard.advance(&self.connection, now);
         let mut windows = Vec::new();
         for at in 0..self.windows.len() {
             if self.windows[at].period_stale {
@@ -1273,7 +1373,7 @@ impl running::Platform for Platform {
             woken: self.asks.take_woken(),
             resumed,
             reopened: false,
-            clipboard: Vec::new(),
+            clipboard: self.clipboard.take_answers(),
         })
     }
 
@@ -1291,31 +1391,33 @@ impl running::Platform for Platform {
             (Some(deadline), Some(signal)) => Some(deadline.min(signal)),
             (deadline, signal) => deadline.or(signal),
         };
-        let flush = |connection: &XCBConnection| {
-            connection
-                .flush()
-                .map_err(|cause| Error::new("the connection to the X server", cause))
-        };
-        flush(&self.connection)?;
-        // Events that a reply's wait read are in libxcb's queue, not on the socket: read first.
-        if self.read_events()? {
-            return Ok(running::Waited::Ready);
+        self.wait_for(deadline)?;
+        Ok(running::Waited::Ready)
+    }
+
+    fn write_clipboard(&mut self, text: String) {
+        self.clipboard
+            .copy(&self.connection, &self.atoms, text, self.last_input);
+    }
+
+    fn read_clipboard(&mut self) -> Option<ClipboardRead> {
+        self.clipboard.read(&self.connection, &self.atoms)
+    }
+
+    fn end(&mut self) {
+        // The person sees the program gone at once.
+        for window in std::mem::take(&mut self.windows) {
+            let _ = self.connection.destroy_window(window.window);
         }
-        // Events that tell the host nothing, as another client's property of the root window,
-        // leave the loop waiting, without a turn of the host: only a wake, the deadline, the
-        // kernel's notice of a resume or a clock set, or an event that tells it something end the
-        // wait.
-        loop {
-            // What the events read asked, as a ping's answer, goes before each wait, the first
-            // included.
-            flush(&self.connection)?;
-            let readable = self
-                .waits
-                .wait(self.connection.as_fd(), deadline, false, std::iter::empty())
-                .map_err(|cause| Error::new("the loop's wait", cause))?;
-            let told = readable && self.read_events()?;
-            if told || !readable || self.waits.interrupted() {
-                return Ok(running::Waited::Ready);
+        let ending = clock::now();
+        self.clipboard.hand_over(&self.connection, &self.atoms);
+        while let Some(until) = self.clipboard.end_waits(ending, clock::now()) {
+            let waited = self
+                .wait_for(Some(until))
+                .and_then(|()| running::Platform::happened(self).map(drop));
+            if let Err(error) = waited {
+                tracing::debug!(%error, "the program ends without handing its copy over");
+                return;
             }
         }
     }

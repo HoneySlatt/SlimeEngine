@@ -233,14 +233,17 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The bar's height is a constant of uwui's, `BAR_HEIGHT`, not a token of its themes: the host adds it to a window's size before the interface is styled.
   The bar's direction is the window's root's as the frame is first given; a root that changes its direction later leaves the buttons where they were.
   A finger that moves a window is tested on the layer's records alone, not in the series, which gives no touch: by hand on the Deck ([`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner)).
-- **uwui's desktop host has no clipboard on X11 and macOS, no input method on X11, and loses a copy where the desktop keeps none** ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md), [ADR-0380](adr/0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
-  Under X11 and on macOS, fields copy and paste nothing: X11's follows at [M6d.8a2](stage-6d.md#m6d8a2--copy-and-paste-on-x11), macOS's at M6d.7d3.
+- **uwui's desktop host has no clipboard on macOS, no input method on X11, and loses a copy where the desktop keeps none** ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md), [ADR-0384](adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md), [ADR-0380](adr/0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
+  On macOS, fields copy and paste nothing until M6d.7d3.
   On X11, a person who composes, Chinese, Japanese or Korean, on Xfce, MATE, i3 or KDE's X11 session, composes nothing there; dead keys and Compose work. Left out, the owner's choice; reopened if a person asks for it.
-  On Wayland, a copy goes as its program ends, unless the desktop has a manager of the clipboard; one made before a window of the program had the keyboard or a press does nothing, nor what `App::stop` copies.
+  On Linux, a copy goes as its program ends, unless the desktop has a manager of the clipboard; one made before a press of the person's does nothing, on Wayland before a window of the program had the keyboard or a press, nor what `App::stop` copies. A copy asked without a press, as an assistive technology does, names the last press: it does nothing once another program copied since.
   A text past 16 MiB, or as many units of Windows' UTF-16, is not pasted, and nothing but the log tells the person.
   On Wayland, a paste asked within some 50 ms of its holder's end may give nothing; an old X11 program that offers `STRING` alone, in Latin-1, has its accents replaced.
   The middle button pastes nothing: with the desktop's settings, at uwui's first stage.
-  A program that never answers is tested on pipes alone, and a seat without a keyboard by no test: in a compositor, both were seen by hand.
+  On Wayland, a program that was stopped while others gave up reading it counts those readers among its sixteen until its next wait: a paste asked as it goes on may give nothing. Found by M6d.8a2's test, left to the next milestone that touches Wayland's pipes.
+  A seat without a keyboard is tested by no test: seen by hand in a compositor.
+  On X11, a program on Tk does not paste a text of 400,001 to 524,289 bytes, given on one property for GTK 4's sake ([ADR-0384](adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)).
+  X11's hand-over is tested with a clipboard manager that the test plays, not with a desktop's own.
 - **uwui's desktop host reads one Wayland seat** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The outputs and the seats that come or go during the run are followed since M6d.7e1a, but the layer reads one seat at a time, the first that the compositor names, another once it goes: a second seat's pointer and keyboard, as sway's several seats give, reach no window.
   An output that comes or goes, a seat replaced, and the period read from the output that an image was in step with are not tested: their objects are a compositor's, which no unit test makes, and the series adds no output during a run; Yuna can, through `yuna msg request`.

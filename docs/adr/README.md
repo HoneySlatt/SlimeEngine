@@ -467,3 +467,4 @@ the ADR linking to it.
 | [0381](0381-an-input-a-named-value-placed-in-its-step-a-games-own-commands-and-the-frame-after-a-change.md) | An input a named value placed in its step, a game's own commands, and the frame after a change | Accepted; supersedes in part 0378 |
 | [0382](0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md) | The declared action: a name, typed parameters, the person's by default, checked against three systems | Accepted; supersedes in part 0293 |
 | [0383](0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md) | A level of several files saved whole, through a record beside it | Accepted |
+| [0384](0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md) | X11's clipboard: a copy at the person's time, a read at the server's | Accepted |

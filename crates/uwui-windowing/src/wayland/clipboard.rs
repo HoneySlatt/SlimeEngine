@@ -17,7 +17,6 @@
 
 use std::os::fd::AsFd;
 use std::sync::Arc;
-use std::time::Duration;
 
 use rustix::pipe::{PipeFlags, pipe_with};
 use uwui_time::Instant;
@@ -31,7 +30,7 @@ use wayland_client::{
 use super::protocol::Told;
 use crate::ClipboardRead;
 use crate::clock;
-use crate::transfer::{MOST_AT_ONCE, Transfers};
+use crate::transfer::{MOST_AT_ONCE, Transfers, end_waits};
 
 /// The types that name a text, given and read as UTF-8, the best first: the web's, then X11's names,
 /// which the programs of its days still ask, and the compositors' bridges to it. `STRING` was Latin-1
@@ -48,11 +47,6 @@ const TYPES: [&str; 5] = [
 /// replaced them. It says nothing of one that it refused, and an earlier one may still hold the
 /// clipboard then: past this many, the oldest goes.
 const MOST_SOURCES: usize = 4;
-
-/// How long after a copy the program, ending, lets a clipboard manager read it; and how long it
-/// goes on, at most, writing to a program that reads.
-const HANDED_OVER: Duration = Duration::from_millis(200);
-const LONGEST_END: Duration = Duration::from_secs(1);
 
 /// The place in [`TYPES`] of the type `mime`, if it is one: some programs write the charset in
 /// capitals.
@@ -233,25 +227,13 @@ impl Clipboard {
     /// copy of a program that went: a desktop whose clipboard manager reads it as it is made keeps
     /// it.
     pub(super) fn end_waits(&self, ending: Instant, now: Instant) -> Option<Instant> {
-        until(
+        end_waits(
             ending,
             now,
             self.copied.filter(|_| self.holds()),
             self.transfers.writes(),
         )
     }
-}
-
-/// [`Clipboard::end_waits`], from when the program `copied` what it still holds and whether it
-/// `writes` it to another.
-fn until(ending: Instant, now: Instant, copied: Option<Instant>, writes: bool) -> Option<Instant> {
-    let longest = ending + LONGEST_END;
-    let due = if writes {
-        longest
-    } else {
-        (copied? + HANDED_OVER).min(longest)
-    };
-    (now < due).then_some(due)
 }
 
 delegate_noop!(Told: ignore wl_data_device_manager::WlDataDeviceManager);
@@ -373,27 +355,12 @@ mod tests {
     }
 
     #[test]
-    fn the_programs_end_waits_for_a_fresh_copy_or_a_reader_alone_and_never_long() {
-        let at = |millis: u64| Instant::from_nanos((10_000 + millis) * 1_000_000);
-        let end = at(0);
-        // Nothing copied, or long ago: at once.
-        assert_eq!(until(end, end, None, false), None);
-        assert_eq!(until(at(300), at(300), Some(at(0)), false), None);
-        // Copied just before: what remains of a clipboard manager's time.
-        assert_eq!(until(at(50), at(50), Some(at(0)), false), Some(at(200)));
-        assert_eq!(until(at(50), at(200), Some(at(0)), false), None);
-        // A program reads: until it ends, a second at most.
-        assert_eq!(until(end, at(500), None, true), Some(at(1000)));
-        assert_eq!(until(end, at(1000), None, true), None);
-    }
-
-    #[test]
     fn the_programs_end_waits_for_the_program_that_reads_its_copy() {
         let now = clock::now();
         let mut clipboard = Clipboard::default();
         assert_eq!(clipboard.end_waits(now, now), None);
         let (_theirs, ours) = pipe_with(PipeFlags::CLOEXEC).expect("a pipe");
         clipboard.transfers.write("a text".into(), ours, now);
-        assert_eq!(clipboard.end_waits(now, now), Some(now + LONGEST_END));
+        assert!(clipboard.end_waits(now, now).is_some());
     }
 }

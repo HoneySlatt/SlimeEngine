@@ -30,8 +30,8 @@
 //! and the termination signals (`wake`), and the host lent to the system's calls on Windows and
 //! macOS, a panic held meanwhile (`lent`). Linux has two layers, Wayland's (`wayland`) and X11's
 //! (`x11`), which share the loop's wait (`wait`), the host's clock (`clock`) and the keyboard's code
-//! of libxkbcommon (`xkb`); the clipboard's text goes through pipes within that wait (`transfer`),
-//! on Wayland.
+//! of libxkbcommon (`xkb`); the clipboard's text goes from program to program within that wait,
+//! under one set of limits (`transfer`).
 //! Windows has its own, on Win32 (`windows`), which shares the clock; its keyboard's translation
 //! (`win32_keys`) knows Win32 by its numbers alone, so that every platform tests it
 //! (`docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md`).
@@ -761,28 +761,28 @@ impl Layer<'_> {
         Some(self.platform.ask_signal(window))
     }
 
-    /// Puts `text` on the clipboard, in place of what it held; on macOS and X11, nothing yet. The
-    /// system may refuse it, and does not always say so: on Wayland, every compositor refuses a
-    /// program that never had the keyboard nor a press, or whose last is older than another
-    /// program's copy, and some refuse one that has not the keyboard now, whose copy before then
-    /// gives the new text if it still holds the clipboard. A read gives what the clipboard holds.
+    /// Puts `text` on the clipboard, in place of what it held; on macOS, nothing yet. The system
+    /// may refuse it, and does not always say so. On Linux, a program that never had a press of the
+    /// person's copies nothing, nor one whose last is older than another program's copy. On Wayland,
+    /// having the keyboard counts as a press, and some compositors refuse a program that has not
+    /// the keyboard now, whose copy before then gives the new text if it still holds the clipboard.
+    /// A read gives what the clipboard holds.
     ///
-    /// On Wayland, the clipboard's text lives with the program that copied it. A run that ends
-    /// just after a copy waits a fifth of a second, its windows gone, so that a desktop whose
-    /// clipboard manager keeps the copies reads it, and a second at most for a program that is
-    /// reading it.
+    /// On Linux, the clipboard's text lives with the program that copied it. A run that ends just
+    /// after a copy waits a fifth of a second, its windows gone, so that a desktop whose clipboard
+    /// manager keeps the copies reads it, and a second at most for a program that is reading it, or
+    /// for the manager that X11 has the layer hand it to.
     pub fn write_clipboard(&mut self, text: String) {
         self.platform.write_clipboard(text);
     }
 
     /// Asks the clipboard's text, after what the host wrote before: answered once, at a later turn
     /// that the answer starts ([`Happened::clipboard`]), its lines ended by a line feed alone. None
-    /// where the platform gives no clipboard, macOS and X11 yet among them, or while sixteen reads
-    /// wait.
+    /// where the platform gives no clipboard, macOS yet among them, or while sixteen reads wait.
     ///
     /// The program that holds the text gives it at its own pace, the loop turning meanwhile. It is
     /// given up, and the read answered with no text, past 16 MiB, or as many units of Windows'
-    /// UTF-16; on Wayland, after 5 seconds of silence or 30 in all; on Windows, once the system gives
+    /// UTF-16; on Linux, after 5 seconds of silence or 30 in all; on Windows, once the system gives
     /// it up, after 30 seconds, the reads asked meanwhile waiting their turn.
     pub fn read_clipboard(&mut self) -> Option<ClipboardRead> {
         self.platform.read_clipboard()

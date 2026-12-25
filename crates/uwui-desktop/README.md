@@ -102,7 +102,8 @@ MIT OR Apache-2.0.
   opened asked of the layer, those that close told to it and closed; the text that a window's outputs
   copy written on the clipboard, then each read that they ask passed to the layer, answered to the
   interface at a later turn, or at once with no text where the layer has no clipboard or sixteen wait
-  ([ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)); each window's requests made;
+  ([ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md),
+  [ADR-0384](../../docs/adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)); each window's requests made;
   where the platform draws no bar, each window's frame told to the interface, which draws it, and
   what the frame asks served, a move, a resize, the window's menu, a maximize or a minimize on the
   layer, a close asked of the application as the platform's own would, the window's size the
@@ -149,8 +150,8 @@ MIT OR Apache-2.0.
   ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
 What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d3
-([`uwui-windowing`](../uwui-windowing/README.md)); the clipboard on X11 (M6d.8a2), input
-methods (M6d.8b, M6d.8c) and screen readers (M6d.8d).
+([`uwui-windowing`](../uwui-windowing/README.md)); input methods (M6d.8b, M6d.8c) and screen
+readers (M6d.8d).
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
 [`debt.md`](../../docs/debt.md) holds the rest.
@@ -221,15 +222,16 @@ more, built with the feature `agents`, where the compositor takes input: *Agents
 that attaches, *Act* then *Allow this time* clicked in the prompt, the tool then pressing *Agents*
 without effect, finding and pressing *Add*, a capture refused, at rest with the mark shown, and the
 mark's *Detach* clicked, which ends the
-tool's connection. One more, on Wayland where the compositor takes input, on the clipboard: a text
+tool's connection. One more, where the display takes input, on the clipboard: a text
 copied by the keys in a field and pasted by them, a long one copied by one program and read by
-another, a copy replaced, and what is left of a copy once its program ended. The last:
+another, a copy replaced, a program stopped while others read it, and what is left of a copy once its
+program ended. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
 Yuna, whose seat's virtual pointer and keyboard click and type as a person, and `scripts/compositors.sh` the first three, the two of several windows and the clipboard's in Yuna,
 sway, KWin and Mutter, the third on an output at 1.5; the bar's and the frame's in all four too,
-which run where uwui draws them, under Mutter alone (ADR-0326, ADR-0337); and the first two and the
-two of several windows under Xvfb, where the window's images' presentations are not told
+which run where uwui draws them, under Mutter alone (ADR-0326, ADR-0337); and the first two, the
+two of several windows and the clipboard's under Xvfb, where the window's images' presentations are not told
 ([`compositors.md`](../../docs/compositors.md)). `scripts/check.sh lint` checks that its tree
 holds no engine crate but `slime-color` and `slime-input`, that no other crate of the workspace
 depends on it, that `uwui` pulls no windowing library nor wgpu, and that its platform layer

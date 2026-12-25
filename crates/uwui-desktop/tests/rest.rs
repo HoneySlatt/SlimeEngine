@@ -27,9 +27,9 @@
 //! run ends with status 101, without another call, each with its report. The third keeps the
 //! window open when asked to close: a second termination signal ends it with status 130.
 //!
-//! On Wayland where the compositor takes a person's input, one runs the example twice and copies
-//! and pastes between the two, by the keys in a field and as a program does; it writes `clipboard:
-//! copied and pasted, kept after its program's end`, or `lost`, or why it did not run.
+//! Where the display takes a person's input, one runs the example twice and copies and pastes
+//! between the two, by the keys in a field and as a program does; it writes `clipboard: copied and
+//! pasted, kept after its program's end`, or `lost`, or why it did not run.
 //!
 //! Where the compositor draws no bar and takes a person's input, one more moves the example's
 //! window by uwui's bar, resizes it by its corner from its frame's margin, clicks in the margin
@@ -59,7 +59,7 @@
 //! the host above: it presents its first image, writes it in its trace, and ends on SIGTERM with
 //! status 0.
 //!
-//! On X11, the first two run under Xvfb, without a window manager: the window lies at the screen's
+//! On X11, the first two and the clipboard's run under Xvfb, without a window manager: the window lies at the screen's
 //! top left, and the pointer and the keys reach it through `scripts/compositor-input.py`'s XTest,
 //! which gives the window under the pointer the focus. The cursor's shapes are seen by
 //! `uwui-windowing`'s own test under the same server, as another client sees them: this test
@@ -575,11 +575,16 @@ impl Example {
         );
     }
 
-    /// Gives it `command` on its input: the line that it writes as it takes it.
-    fn asked(&mut self, command: &str) -> String {
+    /// Gives it `command` on its input.
+    fn send(&mut self, command: &str) {
         let input = self.commands.as_mut().expect("started with its commands");
         writeln!(input, "{command}").expect("the command is written");
         input.flush().expect("the command is sent");
+    }
+
+    /// Gives it `command` on its input: the line that it writes as it takes it.
+    fn asked(&mut self, command: &str) -> String {
+        self.send(command);
         self.lines
             .recv_timeout(Duration::from_secs(10))
             .unwrap_or_else(|_| panic!("the example did not take {command:?}"))
@@ -1190,24 +1195,16 @@ fn opened(example: &Example) {
     }
 }
 
-/// The clipboard on Wayland, between two programs and within each, as a person copies and pastes
+/// The clipboard between two programs and within each, as a person copies and pastes
 /// by the keys in a field and as a program does: a text with an accent, another of over a megabyte
 /// each way, one that replaces another, several after one press, or from behind another program's
-/// window; the program at rest after it; a copy that the program makes in the step that ends it, or
+/// window; more reads than the layer takes of a program that answers none, the one too many told
+/// at once; the program at rest after it; a copy that the program makes in the step that ends it, or
 /// as it is asked to close. It writes
 /// `clipboard: copied and pasted, kept after its program's end`, or `lost`, as the compositor
 /// keeps a text or not once its program went.
 #[test]
 fn a_text_is_copied_and_pasted_between_programs() {
-    if display() == Display::X11 {
-        // The layer refuses the read: the program is told so at once, though no event comes.
-        let mut only = Example::start_with("clipboard-first.log", "", true);
-        opened(&only);
-        assert_eq!(only.asked("paste"), "pasted nothing");
-        let _ = only.end_on_sigterm();
-        println!("clipboard: not run, M6d.8a2's");
-        return;
-    }
     let mut first = Example::start_with("clipboard-first.log", "", true);
     opened(&first);
     if std::env::var_os("SLIME_COMPOSITOR_INPUT").is_none() {
@@ -1259,8 +1256,32 @@ fn a_text_is_copied_and_pasted_between_programs() {
     }
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(second.asked("paste"), "pasted 8 behind 5", "from behind");
-    // Replaced by the second, the first's copies are let go of, but for one that the compositor
-    // refused without a word.
+    // The first stops answering. Of 17 reads, the layer refuses the last, which the program is told
+    // though no event comes, and uwui drops the first for it; the others are given up in time.
+    first.signal("STOP");
+    let asked = Instant::now();
+    for _ in 0..16 {
+        second.send("paste");
+    }
+    // Once the layer has them: asked in the same step, uwui would drop one before the layer sees it.
+    second.command("where nothing", "nowhere");
+    second.send("paste");
+    for at in 0..17 {
+        assert_eq!(second.next_line("a read answered"), "pasted nothing");
+        let took = asked.elapsed();
+        assert_eq!(took < Duration::from_secs(4), at < 2, "read {at}: {took:?}");
+    }
+    first.signal("CONT");
+    // Its time to drop the readers gone: on Wayland, they count among the sixteen until then
+    // (`docs/debt.md`).
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        second.asked("paste"),
+        "pasted 8 behind 5",
+        "once it goes on"
+    );
+    // Replaced by the second, the first's copies are let go of, on Wayland but for one that the
+    // compositor refused without a word; `uwui-windowing`'s own tests check X11's.
     second.command("copy other", "copying");
     assert_eq!(second.asked("paste"), "pasted 5 other");
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -1294,8 +1315,10 @@ fn a_text_is_copied_and_pasted_between_programs() {
         "the end took {took:?}"
     );
     let log = second.read_log();
-    let copies = log.matches(".set_selection(wl_data_source").count();
-    assert_eq!(copies, 2, "the last copy reached the compositor");
+    let copies = |log: &str| log.matches(".set_selection(wl_data_source").count();
+    if second.display == Display::Wayland {
+        assert_eq!(copies(&log), 2, "the last copy reached the compositor");
+    }
     // The first takes the focus back, by a click where the second lay above it.
     click_at(place(FIELD));
     std::thread::sleep(Duration::from_millis(500));
@@ -1305,14 +1328,19 @@ fn a_text_is_copied_and_pasted_between_programs() {
         other => panic!("another text: {other:?}"),
     };
     println!("clipboard: copied and pasted, {kept} after its program's end");
-    // Copied as the program is asked to close.
+    // Copied as the program is asked to close: it reaches the compositor, and the program's end
+    // waits for its readers.
     first.command("closing with goodbye", "copying once asked to close");
-    let copies = |log: &str| log.matches(".set_selection(wl_data_source").count();
     let before = copies(&first.read_log());
-    let log = first.log.clone();
+    let (log, shown) = (first.log.clone(), first.display);
+    let asked = Instant::now();
     let _ = first.end_on_sigterm();
-    let log = std::fs::read_to_string(log).expect("the example's log reads");
-    assert_eq!(copies(&log), before + 1, "the copy as it closed");
+    let took = asked.elapsed();
+    assert!(took >= Duration::from_millis(200), "the end took {took:?}");
+    if shown == Display::Wayland {
+        let log = std::fs::read_to_string(log).expect("the example's log reads");
+        assert_eq!(copies(&log), before + 1, "the copy as it closed");
+    }
 }
 
 /// A token of activation that no compositor gave, which the example's start passes on all the same.
