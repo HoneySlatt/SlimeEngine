@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use slime_app::{AppConfig, AppError, Simulation, SimulationContext, run};
+use slime_app::{AppConfig, AppError, Editing, Simulation, SimulationContext, run, run_editor};
 use slime_channel::{
     ANNOUNCEMENT, ChannelError, Client, Event, GameTime, MAX_WAITS, Named, Notice, Pending, Reply,
     Request, TOKEN_ENV_VAR, Token, launch,
@@ -521,7 +521,9 @@ impl Simulation for Holder {
         self.gesture = ctx.input().keys().held(KeyCode::KeyW);
         thread::sleep(Duration::from_millis(1));
     }
+}
 
+impl Editing for Holder {
     fn edit(
         &mut self,
         world: &mut World,
@@ -565,7 +567,7 @@ impl Simulation for Holder {
 #[test]
 fn a_tool_s_edits_wait_while_the_simulation_says_so() {
     if std::env::var_os(CHILD_ENV).is_some() {
-        run(&mut Holder::default(), &mut (), &AppConfig::default()).expect("the run starts");
+        run_editor(&mut Holder::default(), &mut (), &AppConfig::default()).expect("the run starts");
         return;
     }
     let mut launched = launch(
@@ -670,7 +672,7 @@ fn a_tool_s_edits_wait_while_the_simulation_says_so() {
 #[test]
 fn a_read_passes_a_waiting_edit_and_a_cancelled_edit_is_never_applied() {
     if std::env::var_os(CHILD_ENV).is_some() {
-        run(&mut Holder::default(), &mut (), &AppConfig::default()).expect("the run starts");
+        run_editor(&mut Holder::default(), &mut (), &AppConfig::default()).expect("the run starts");
         return;
     }
     let mut launched = launch(
@@ -1040,6 +1042,13 @@ impl Simulation for Follower {
         self.journal.push_str(&later);
     }
 
+    fn save(&mut self, _world: &World, file: &Path) -> Result<(), AppError> {
+        std::fs::write(file, self.asked.get().to_string())?;
+        Ok(())
+    }
+}
+
+impl Editing for Follower {
     fn edit(
         &mut self,
         _world: &mut World,
@@ -1081,11 +1090,6 @@ impl Simulation for Follower {
             lossy: false,
         }))
     }
-
-    fn save(&mut self, _world: &World, file: &Path) -> Result<(), AppError> {
-        std::fs::write(file, self.asked.get().to_string())?;
-        Ok(())
-    }
 }
 
 /// A page of the journal that waits, in a run on demand: held as a request in flight, at most
@@ -1102,7 +1106,7 @@ fn a_page_that_waits_holds_its_place_at_rest_until_the_step_after_it() {
             on_demand: true,
             ..AppConfig::default()
         };
-        run(&mut Follower::default(), &mut (), &config).expect("the run starts");
+        run_editor(&mut Follower::default(), &mut (), &config).expect("the run starts");
         return;
     }
     let mut launched = launch(

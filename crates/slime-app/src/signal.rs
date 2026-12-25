@@ -55,7 +55,7 @@ pub(crate) fn install_handler() {
             let _ = FIRST.set(Instant::now());
             // A run whose frames run on demand, or whose window holds its frames, may be waiting:
             // it stops at its next look.
-            crate::wake::wake_current();
+            crate::runs::stop_all();
             let _ = std::thread::Builder::new()
                 .name("signal log".to_owned())
                 .spawn(|| {

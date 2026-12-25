@@ -113,10 +113,6 @@ Applications normally do not call this crate directly: `slime-app` drives it whe
   `KeyCode::from_name` give a key's code as text and back, as tools name keys. `MouseButton`,
   `ButtonState` and `ScrollDelta` describe the mouse; `Ime`, what an input method composes;
   `CursorShape`, the pointer's shape that a program asks for.
-- `Input` is the input as data: the keys and the mouse buttons held, and those pressed and released
-  since the last frame (`Buttons`), which `Input::handle` follows from the events and
-  `Input::end_frame` ends, or that a test presses and releases itself. `slime-app`'s host keeps it
-  for a game's simulation (`docs/adr/0107-the-execution-model.md`).
 - `PlatformError` says why the event loop could not run: `Connect` (no windowing system can be
   reached), `SecondEventLoop` (one was already requested in this process), `CreateWindow` or
   `EventLoop`, why `Clipboard::open` found no clipboard (`Clipboard`), or why the cursor cannot be

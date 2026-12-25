@@ -413,7 +413,7 @@ pub fn log_run(game: &Game, world: &World, what: &str) {
 
 #[cfg(test)]
 mod tests {
-    use slime_app::{AppConfig, Host};
+    use slime_app::{Host, HostConfig};
 
     use slime_render::glam::Vec2;
 
@@ -435,7 +435,7 @@ mod tests {
             Err("a test saves nothing".to_owned()),
             None,
         );
-        let mut host = Host::new(&AppConfig::default());
+        let mut host = Host::new(&HostConfig::default());
         host.start(&mut rules).expect("the rules start");
         (host, rules)
     }
@@ -456,7 +456,7 @@ mod tests {
         assert!(look.ground_axes().0.abs_diff_eq(Vec2::X, 1e-5), "{look:?}");
         // Five seconds of game time, W held: the hero walks forward, along where the player looks.
         host.input_mut().keys_mut().press(KeyCode::KeyW);
-        let step = AppConfig::default().fixed_step;
+        let step = HostConfig::default().fixed_step;
         for _ in 0..300 {
             host.frame(&mut rules, step);
         }
@@ -466,12 +466,12 @@ mod tests {
             "{walked}"
         );
         // Paused, the hero stays where it is, W held or not; one step walks one step.
-        host.context_mut().pause();
+        host.control_mut().pause();
         for _ in 0..60 {
             host.frame(&mut rules, step);
         }
         assert_eq!(hero(&host, &rules), walked);
-        host.context_mut().step();
+        host.control_mut().step();
         host.frame(&mut rules, step);
         let stepped = hero(&host, &rules).x - walked.x;
         assert!((stepped - HERO_SPEED / 60.0).abs() < 1e-4, "{stepped}");
@@ -487,10 +487,10 @@ mod tests {
         host.frame(&mut rules, step);
         assert_eq!(hero(&host, &rules), Vec2::ZERO);
         assert_eq!(host.world().get::<Look>(entity), Some(&look));
-        assert!(!host.context().exit_requested());
+        assert!(!host.control().exit_requested());
         host.input_mut().keys_mut().press(KeyCode::Escape);
         host.frame(&mut rules, step);
-        assert!(host.context().exit_requested());
+        assert!(host.control().exit_requested());
     }
 
     #[test]

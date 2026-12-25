@@ -391,13 +391,16 @@ impl Interface {
                         // What changes the world leaves the interface as a command, applied at
                         // the start of the next frame.
                         self.presses += 1;
-                        ctx.send(Command::SetProperty {
+                        let sent = ctx.send(Command::SetProperty {
                             entity: PersistentId::new([PRESSES]),
                             component: "Presses".to_owned(),
                             path: slime_reflect::Path::default().field("count"),
                             value: Value::UInt(self.presses),
                         });
-                        self.tell(format!("pressed {label}, {} presses", self.presses));
+                        self.tell(sent.map_or_else(
+                            |full| full.to_string(),
+                            |()| format!("pressed {label}, {} presses", self.presses),
+                        ));
                     } else {
                         self.tell(format!("pressed {label}"));
                     }

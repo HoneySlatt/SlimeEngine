@@ -1,14 +1,13 @@
 # slime-app
 
-Running a game: its rules as a simulation and what the player sees as a presentation, run by a
-host through the phases of each frame, on real time and on game time; the main loop, starting and
-stopping.
+Running a game's program: its rules, which the simulation's host of `slime-sim` steps, and what the
+player sees, a presentation; the window, the GPU and the interface around them; the main loop,
+starting and stopping.
 
 ## Status
 
 Games run headless or with one window that receives keyboard and mouse input and that they draw
-into with the GPU; the phases of a frame, game time that pauses, slows down and steps, the input
-as data, commands applied at the start of a frame, the main loop, exit requests, errors at
+into with the GPU; the main loop, exit requests, errors at
 startup, clean shutdown on Ctrl+C and other termination signals, profiling spans and diagnostics
 work; a windowed run that asks for it goes on with a new GPU device after a lost one; a run
 built with the `development` feature and started with a token answers the tools that drive it
@@ -25,12 +24,14 @@ missing is listed in `docs/debt.md`, the known debt.
   `docs/adr/0121-a-game-as-a-simulation-and-a-presentation.md`): the simulation changes it, the
   presentation reads it, and asks for changes as commands, which the host applies at the start of
   the next frame.
-- Owns the game's world (`slime-world`), its real time and its game time, its input and the
-  commands queued for it: the *host*. Tells the world before and after each fixed step, so that
-  what moves during a step is drawn between its two transforms
-  (`docs/adr/0084-what-the-world-draws.md`).
+- Drives the simulation's *host* (`slime-sim`), which owns the game's world, its two times, its
+  input and the commands queued for it: decides when a frame runs and how much time it represents,
+  and gives the window's keys and buttons to the input.
 - Runs with or without a window. Running without one (headless) is a normal configuration, which
-  automated tests use, and dedicated servers could; a test drives a host itself, without a GPU.
+  automated tests use. This crate builds the window, the GPU and uwui all the same: a server or a
+  tool that must not builds `slime-sim`, and drives a host itself.
+- Passes on to every run in progress what the whole process hears, a termination signal and the end
+  of the tool that started the program: runs share nothing else (`src/runs.rs`).
 - With a window, opens the GPU that draws into it, and gives each frame an image of the window to
   draw into, which it then shows.
 - With its `development` feature, which a game turns on by default and a build for shipping leaves
@@ -119,25 +120,26 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
 - `Simulation`: a game's rules, which change its world on game time from the input given as data,
   without a GPU or a window: `start` once, then for each frame `fixed_step` once per fixed step
   of game time due and `update` once, then `stop` once. Each receives the world, to change, and a
-  `SimulationContext`: the input (`slime_platform::Input`, the keys and mouse buttons held and
-  those pressed and released since the last frame), both times, and the run's stop: it asks to
+  `SimulationContext`: the input (`Input`, the keys and mouse buttons held and those pressed and
+  released since the last frame), both times, and the run's stop: it asks to
   stop (`request_exit`), or fails the run (`exit_with_error`), and its host decides what stopping
   means. A game that saves its runs implements `save` and `load` too, to a file given, which the
   development channel asks for (`docs/adr/0125-saves-per-scene.md`); by default they refuse.
   `apply` applies each command that the host receives, from the presentation, the dev overlay or
   a tool, at the start of a frame: by default to the world, while the editor makes steps of them;
-  `apply_for`, with the `development` feature, does the same for a tool, given its agent, which the
-  editor keeps with the step; `edit`, with the same feature, answers an editor's requests, which a
-  game leaves to its default refusal (`docs/adr/0135-the-editors-program.md`), and `edits_wait`
-  says when those that change the level or the selection wait, with the values that tools set and
-  the commands that they apply, as while a person drags a handle in the editor, the channel keeping
-  them meanwhile
-  (`docs/adr/0161-the-open-step-and-the-handles.md`); `wait`, with the `development` feature,
-  answers an editor's request that waits for a change, a page of its journal from its end, which
-  the channel asks again in each frame that runs, once its phases ran, without running one for it;
-  `scenes`, with the `development` feature,
-  gives the game's library of scenes, through which the commands that an editor sends the game
-  that it plays place prefabs (`docs/adr/0165-editing-while-playing.md`).
+  `scenes` gives the game's library of scenes, through which the commands that an editor sends the
+  game that it plays place prefabs (`docs/adr/0165-editing-while-playing.md`). It is `slime-sim`'s,
+  given again here, as all that a game names of its host.
+- `Editing`, with the `development` feature: what the simulation of an editor answers besides, which
+  `run_editor` runs in place of `run`. A game implements none of it: its run refuses what a tool
+  asks of an editor. `edit` answers the requests (`docs/adr/0135-the-editors-program.md`);
+  `edits_wait` says when those that change the level or the selection wait, with the values that
+  tools set and the commands that they apply, as while a person drags a handle, the channel keeping
+  them meanwhile (`docs/adr/0161-the-open-step-and-the-handles.md`); `wait` answers a request that
+  waits for a change, a page of the journal from its end, which the channel asks again in each frame
+  that runs, once its phases ran, without running one for it; `apply_for` applies a tool's command,
+  given its agent, which the editor keeps with the step; `limit_agent` hears what the person took
+  away from an agent.
 - `Presentation`: what the player sees, which reads the world and never writes it: every method
   receives it as `&World` or not at all, so that a presentation that writes the world does not
   compile. `start` once the window and the GPU are open; `on_event` for each event of the window
@@ -200,13 +202,6 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
     not ready in time on Vulkan (on Direct3D 12, wgpu waits up to one second for it, then the frame
     is drawn late; on Windows with Vulkan, wgpu treats a wait of more than one second as a lost
     device, and the run stops).
-- `Host`: what runs a simulation, and owns its world, real time and game time, its input and the
-  commands queued for it. `Host::new(&config)` makes one around an empty world (`Host::world_mut`),
-  and `Host::start` and `Host::stop` call the simulation's. `Host::frame(&mut simulation, real)`
-  runs the first four phases of a frame: the commands applied, in the order they came; the fixed
-  steps that game time holds; the update; the world's transforms. A test, or one day a dedicated
-  server, drives it itself: it presses and releases keys (`Host::input_mut`), pauses, slows down and
-  steps game time and sends commands (`Host::context_mut`), without a GPU.
 - `run(&mut simulation, &mut presentation, &config)`: the host of a game's program. It sets up
   diagnostics and a handler for termination signals, then runs the game until it requests an exit,
   the window is closed, the process receives SIGINT (Ctrl+C), SIGTERM or SIGHUP, or
@@ -286,23 +281,23 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   - On Windows, Ctrl+C and Ctrl+Break in a console stop the run the same way; closing the console
     window ends the process at once, without the `stop` methods, and logging off and shutting down
     end it without them too.
-- `AppConfig`: the window (`None`, the default, runs headless), the frame limit, the fixed step, the
-  most fixed steps per frame, the longest frame delta, the most frames per second, whether frames
-  run only when something asks for one (`on_demand`, as the editor's program runs), the present mode
-  and whether a windowed run replaces a lost GPU device (`restore_lost_device`); each field's
-  rustdoc gives its default. Write it as a struct literal ending with `..AppConfig::default()`.
-- `Context`: what the presentation, and whoever drives a host, can ask from the engine: the window
-  (`Context::window`), the GPU that draws into it (`Context::gpu`) and the format of its images
-  (`Context::surface_format`), all `None` when headless; both times (`Context::time`); game time's
-  speed, pause and one step (`set_speed`, `pause`, `resume`, `step`), applied from the next frame,
-  and its hold, which a game sets while it is not ready to be played, apart from the pause
-  (`hold`, `held`);
-  the commands (`Context::send`), and those that the simulation refused at this frame's start
-  (`Context::refused`); stopping the run (`request_exit`), or failing it (`exit_with_error`); and
-  whether it is going to stop (`exit_requested`), which reports a termination signal as soon as it
-  arrives, even during a `start` or in the middle of a frame, and, with the `development` feature,
-  the end of the tool that started the game with a token, whose pipe on the game's standard input
-  closed.
+- `AppConfig`: the window (`None`, the default, runs headless), the frame limit, how the
+  simulation's host cuts time (`host`, a `HostConfig`: the fixed step, the most fixed steps per
+  frame, the longest frame delta), the most frames per second, whether frames run only when
+  something asks for one (`on_demand`, as the editor's program runs), the present mode and whether a
+  windowed run replaces a lost GPU device (`restore_lost_device`); each field's rustdoc gives its
+  default. Write it as a struct literal ending with `..AppConfig::default()`.
+- `Context`: what each method of the presentation receives: what the host's `Control` does, and what the run adds to
+  it, the window (`window`), the GPU that draws into it (`gpu`) and the format of its images
+  (`surface_format`), all `None` when headless. It gives both times (`time`); game time's speed, pause and one step (`set_speed`, `pause`,
+  `resume`, `step`), applied from the next frame, and its hold, which a game sets while it is not
+  ready to be played, apart from the pause (`hold`, `held`);
+  the commands (`send`, which hands back one past `slime_sim::MAX_COMMANDS`), and those that the
+  simulation refused at this frame's start (`refused`); stopping the run (`request_exit`), or
+  failing it (`exit_with_error`); and whether it is going to stop (`exit_requested`), which reports
+  a termination signal as soon as it arrives, even during a `start` or in the middle of a frame,
+  and, with the `development` feature, the end of the tool that started the game with a token, whose
+  pipe on the game's standard input closed.
 - `InterfaceRenderer`: the engine's bridge to uwui, through which presentations, the dev overlay,
   the editor's window and the benchmarks draw their interfaces
   (`docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md`). Made for the format of
@@ -315,15 +310,7 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   submitted by the door, the device checked once after; `uwui-render`'s errors come back as
   `GfxError`s. A program drops it when the GPU device is lost, and makes it again with the new
   one.
-- `time`: `Time` holds a frame's real time, `FrameShown` (index, delta, elapsed time), and its game
-  time, `GameTime`: the fixed steps run, the game time the frame added, and the fraction of a step
-  accumulated but not run (`alpha`), at which the world draws what moved during the last step
-  between its last two transforms (`World::interpolated_transform`). Game time advances at a
-  speed, 1 by default, not at all while paused, and its fixed steps keep their duration at every
-  speed, so that a simulation gives the same results at every speed. `FrameClock` turns the time
-  between frames into a `FrameShown` and limits how much time one frame can represent; `FixedStep`
-  splits time into steps of a fixed duration. Both take durations rather than reading a clock
-  (`docs/adr/0009-frame-timing.md`).
+- `Host`, `Control`, `Input`, `Waker` and `time`: `slime-sim`'s, given again here.
 - `init_diagnostics()`: installs the log subscriber (output on standard error, filtered by the
   `SLIME_LOG` environment variable; events that cannot be written because standard error is gone
   are dropped) and a panic hook that logs panics, then logs the engine version, operating system,
@@ -360,7 +347,7 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   `set_view_settings`, `reports`, `pick` and `ui`,
   the last lines of its log (`slime_channel::MAX_LOG_LINES`), which only such a run keeps, and its
   run saved to a file and loaded from one, by the simulation's `save` and `load`, and an editor's
-  requests, by the simulation's `edit`; a page of an editor's journal that waits, by its `wait`,
+  requests, by its `edit` (`Editing`); a page of an editor's journal that waits, by its `wait`,
   and a wait on the interface's elements, by uwui's `agents::Waits`, each held without running
   frames and answered in the frame that brings what it waits for. At the end of each frame, it tells the tools subscribed to
   `play/time` how game time stands, when it changed in the frame or a subscription started, whose
@@ -388,7 +375,7 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   lowers, or that ends, lets go its keys, its steps not run and its edits that wait
   (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`).
   What the person takes away from an agent, its right to act or its place, the run tells its
-  simulation too (`Simulation::limit_agent`), as an editor passes it on to the game that it plays,
+  simulation too (`Editing::limit_agent`), as an editor passes it on to the game that it plays,
   which takes it by `play/limit_agent` from the tool that drives it for the person alone
   (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
   The log says what an agent changed in the world, in an editor or on the interface, with the
@@ -407,21 +394,20 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
 
 Engine code and games log through the `tracing` macros. The conventions for errors, log levels and
 assertions are in `docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md`; why the engine owns the main
-loop is in `docs/adr/0010-main-loop-ownership.md`. With `SLIME_LOG=slime_app=trace,slime_gfx=trace`,
-each frame's profiling spans are logged with the time spent in them: `frame`, containing
-`fixed_step`, `update`, and with a window `extract`, `acquire` (waiting for the window's image),
-`render` (with `submit`, recorded by `slime-gfx`) and `present`. Each line is written to standard
-error when its span closes, while the enclosing span is still open, so a span's time includes
-writing the lines of the spans it contains; with `slime_gfx=trace`, the renderer's
-`RenderStats::cpu_time` likewise includes the `submit` lines of its submissions. Take timing
-baselines with `SLIME_LOG` unset, and use the span lines, or a trace (`SLIME_TRACE`), which writes
-no line, for where the time goes. A bare
-`SLIME_LOG=trace` logs them too, but also turns on the trace logs of wgpu and of its shader
-compiler, among them a line for each command of each draw, written while a pass is encoded: they
-flood standard error, and the time spent writing them counts in the spans. In GPU capture tools
-such as RenderDoc, the render passes that draw the window's image of each frame, and their command
-buffers, are named `window, frame <index>`, the index of the `frame` span; the image itself keeps
-the name the graphics API gives it.
+loop is in `docs/adr/0010-main-loop-ownership.md`. With
+`SLIME_LOG=slime_app=trace,slime_sim=trace,slime_gfx=trace`, each frame's profiling spans are logged
+with the time spent in them: `frame`, containing `fixed_step`, `update`, and with a window
+`extract`, `acquire` (waiting for the window's image), `render` (with `submit`, recorded by
+`slime-gfx`) and `present`. Each line is written to standard error when its span closes, while the
+enclosing span is still open, so a span's time includes writing the lines of the spans it contains;
+with `slime_gfx=trace`, the renderer's `RenderStats::cpu_time` likewise includes the `submit` lines
+of its submissions. Take timing baselines with `SLIME_LOG` unset, and use the span lines, or a trace
+(`SLIME_TRACE`), which writes no line, for where the time goes. A bare `SLIME_LOG=trace` logs them
+too, but also turns on the trace logs of wgpu and of its shader compiler, among them a line for each
+command of each draw, written while a pass is encoded: they flood standard error, and the time spent
+writing them counts in the spans. In GPU capture tools such as RenderDoc, the render passes that
+draw the window's image of each frame, and their command buffers, are named `window, frame <index>`,
+the index of the `frame` span; the image itself keeps the name the graphics API gives it.
 
 ## Dependencies
 
@@ -433,8 +419,9 @@ the name the graphics API gives it.
   unbiased interrupt time, three calls in `unsafe`, ADR-0251).
 - `slime-gfx`: the GPU and the window's surface, for windowed runs; with its `wgpu` feature, the
   guarded door through which `InterfaceRenderer` lends uwui's renderer the device (ADR-0244).
-- `slime-platform`: the window and its events, for windowed runs, and the input as data.
-- `slime-world`: the game's world, which it owns, and its commands.
+- `slime-platform`: the window and its events, for windowed runs.
+- `slime-sim`: the simulation's host, which a run drives, and what a game names of it.
+- `slime-world`: the game's world, which the presentation reads and the development channel changes.
 - `slime-reflect`: the settings and the reports of a presentation, described to the tools that
   read and change them; the world depends on it in every build.
 - `uwui`: the interface that a presentation gives, which the run connects to the window and

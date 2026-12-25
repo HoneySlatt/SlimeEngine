@@ -362,6 +362,31 @@ fn a_signal_stops_every_later_run_in_the_process() {
     );
 }
 
+/// Two runs side by side share nothing but the process: a signal stops both.
+#[test]
+fn a_signal_stops_every_run_in_progress() {
+    if is_child() {
+        // Each prints `ready` as it starts: the parent waits for the first, and the second then
+        // starts before the signal or after it, which stops it all the same.
+        let other = thread::spawn(|| run_child_app(false));
+        run_child_app(false);
+        other.join().expect("the other run stopped");
+        return;
+    }
+    let (child, lines) = spawn_child(
+        "a_signal_stops_every_run_in_progress",
+        false,
+        Stdio::null(),
+        &[],
+    );
+    // Leaves the second run time to start too.
+    thread::sleep(Duration::from_millis(200));
+    send_signal(&child, "INT");
+    let (status, output) = wait_for_end(child, &lines);
+    assert!(status.success(), "{status}");
+    assert_eq!(output.matches("stop frames").count(), 2, "{output}");
+}
+
 /// A handler installed through the `ctrlc` crate before `run`, by the game, is kept: the signal
 /// goes to it and does not stop the run.
 #[test]

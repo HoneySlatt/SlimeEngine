@@ -1238,10 +1238,14 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   [ADR-0208](adr/0208-the-engines-promises-and-systems.md) promises a simulation that runs in parallel and replays bit for bit, its randomness seeded by the engine.
   Each system written before these rules is one more to change; meanwhile a simulation reads no clock and no randomness of the system ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
   Decided by [ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md) and [ADR-0366](adr/0366-the-same-bits-on-every-system-by-default.md); followed at [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system) for identities, randomness and order, at [M7.6](stage-7.md#what-follows-cut-when-it-begins) for the cores.
-- **`slime-app` always builds the GPU, the window and uwui.**
-  Its manifest takes `slime-gfx` with wgpu, `slime-platform`, `uwui` and `uwui-render` in every build.
-  A server, or the replay check that ADR-0208 puts in CI, would build them all.
-  Followed at [M7.2a](stage-7.md#m72a--the-simulations-host-apart).
+- **No game's rules are built without the window yet.**
+  *Hunna Wood*'s rules lie in one crate with its view, on `slime-app`: they take `slime_app::error_chain` (`games/hunnawood/src/saves.rs`), `slime_platform::KeyCode` and glam through `slime-render`.
+  `slime-sim` runs a simulation without a window, a GPU or uwui; a server of that game, or its replay in CI, would build them all.
+  Followed at [M7.2b3](stage-7.md#m72b3--recordings), which replays it.
+- **Entities deleted one by one walk the world once each.**
+  Once a component type may refer to an entity, each deletion looks for who refers to it among every entity (`crates/slime-world/src/deletion.rs`): 4,096 of them, the most that a frame applies, took 5.4 to 7.8 s in a world of 100,000, against 0.4 s without such a type, on a loaded machine.
+  No game nor example has such a type yet. One walk could serve all the deletions of a frame.
+  Followed at [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world), which moves when commands are applied.
 - **The editor's operations are names, and one without a request compiles.**
   Its 60 operations are strings (`crates/slime-editor/src/operation.rs`), matched in six places.
   A name that `Session` cannot answer ends on `unreachable!` at run time (`session.rs`); the test that runs every operation covers those of the selection and the window.
@@ -1359,9 +1363,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 A review of the engine's architecture of 2026-11-17, read-only too, added these:
 
 - **The process's threads and queues have no end and, most, no bound.**
-  `slime-tasks`' pool starts its threads once for the process and never stops them, its count fixed, its two queues unbounded (`crates/slime-tasks/src/lib.rs`); the renderer's lane of loads, `Context`'s commands and the asset cache's loads are unbounded too.
+  `slime-tasks`' pool starts its threads once for the process and never stops them, its count fixed, its two queues unbounded (`crates/slime-tasks/src/lib.rs`); the renderer's lane of loads and the asset cache's loads are unbounded too.
   The threads that read standard input, the system's dialogs and Play's log are not joined; the channel's thread that accepts connections ends with its `Listener` since M6d.9a3a2b, but is not joined either (`crates/uwui-channel/src/listener.rs`).
-  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2, for the pool, its queues and the loads; at [M7.2a](stage-7.md#m72a--the-simulations-host-apart) for the commands. No milestone holds the threads that are not joined yet.
+  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2, for the pool, its queues and the loads. No milestone holds the threads that are not joined yet.
 - **The pool takes only work that owns its data.**
   `slime_tasks::map` and `run` ask for `'static` work (`crates/slime-tasks/src/lib.rs`): a system that walks the world on every core cannot borrow it there, and would copy it or share it by reference counts.
   M7.0b's trial went round it with `unsafe`: that code, or a library that holds it, belongs in the pool alone, and is put to the owner first ([ADR-0005](adr/0005-lints-and-unsafe-policy.md)).

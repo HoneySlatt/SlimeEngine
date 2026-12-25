@@ -33,7 +33,7 @@ const ROW_HEIGHT: f32 = 22.0;
 /// filter keeps the entities whose names hold its text, ignoring case.
 ///
 /// The panel changes nothing: it gives each change as a [`Command`], which names the entity by its
-/// persistent identity, and which the caller sends to its host (`slime_app::Context::send`), or
+/// persistent identity, and which the caller sends to its host (`slime_app::Control::send`), or
 /// applies ([`World::apply`]); the world refuses a value out of its field's range or that breaks a
 /// rule of its type, and the caller hands the refusal back ([`WorldPanel::refused`]) to show it
 /// until the next edit or selection. An entity without an identity, which a world has only while a

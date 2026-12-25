@@ -251,15 +251,16 @@ and its hexadecimal code (`uwui::tree::Kind::ColorWell`,
 
 **Command.** A change of the world asked for outside the *phases* of a frame that may make it, by
 the editor, the dev *overlay*, a tool, a load or a *presentation*: a value that names its entities
-by their *persistent identities* (`slime_world::Command`), queued by the *host*, and applied at the
-start of the next frame ([ADR-0107](adr/0107-the-execution-model.md),
+by their *persistent identities* (`slime_world::Command`), queued by the *host*, up to a bound, and
+applied at the start of the next frame ([ADR-0107](adr/0107-the-execution-model.md),
 [ADR-0109](adr/0109-stable-references-and-undo.md),
 [ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md),
 [ADR-0134](adr/0134-the-editors-core.md)): a property set, an entity created, a prefab placed, an
 entity deleted, a parent and a *rank* given, a component attached or detached, and what a deletion
 took out restored. Applying one gives back the command that undoes it, which the editor's history
 keeps; it is written as text, which the editor's *journal* holds. Decided, not built yet: applied
-before the image of its frame, and a game registers its own ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
+before the image of its frame, and a game registers its own
+([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
 
 **Command (interface).** A name, such as `page.close`, that a *shortcut* or an element of a
 *layout (screen)* gives, and whose handler the program gives: a press or a chord runs it
@@ -599,7 +600,7 @@ possibly still loading ([ADR-0189](adr/0189-first-measures-of-time.md)). A *leve
 until its viewports draw it whole.
 
 **Fixed step.** A duration of time, constant for a run, in which code that must not depend on
-the frame rate advances (`slime_app::time::FixedStep`). A frame runs zero or more fixed steps.
+the frame rate advances (`slime_sim::time::FixedStep`). A frame runs zero or more fixed steps.
 
 **Floor (of limits).** The least that the engine needs of a GPU adapter's limits, such as how many
 textures a shader reads or how large a buffer is: WebGPU's default limits. A device opens with
@@ -644,7 +645,7 @@ the window *holds its frames*, or the GPU has more than one image left to finish
 ([ADR-0344](adr/0344-images-that-never-queue-up.md)).
 
 **Frame.** One iteration of the main loop. Its *delta* is the time it represents: the time since
-the previous frame, limited to a maximum (`slime_app::time::FrameClock`).
+the previous frame, limited to a maximum (`slime_sim::time::FrameClock`).
 
 **Frame's time (interface).** The time at which a frame of uwui is expected to show, which its
 motion reads, one for each window that presents. Its *source* says how the host knows it: given by
@@ -682,7 +683,7 @@ and disappear into it: any loss or gain of light shows.
 **Game time.** The time of a game's *simulation*, apart from *real time*: it advances at a
 speed, 1 by default, less to slow the game down, more to hasten it, and not at all while it is
 paused, when the *host* runs one fixed step at a time on demand; its fixed steps keep their
-duration at every speed (`slime_app::time::GameTime`, [ADR-0107](adr/0107-the-execution-model.md)).
+duration at every speed (`slime_sim::time::GameTime`, [ADR-0107](adr/0107-the-execution-model.md)).
 The frame's real time times the speed is what it advances by.
 
 **Gizmo.** The *handles* that an editor draws over a selection to move, turn or scale it with the
@@ -782,11 +783,12 @@ schedule of its own, but to make the surface again, and runs a frame only for wh
 outside, an event, a wake or the development channel
 ([ADR-0187](adr/0187-a-hidden-window-at-rest.md), [ADR-0264](adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)).
 
-**Host.** What runs a game's *simulation*, and its *presentation* when it has one: it owns the loop,
-the world, *game time* and *real time*, the input, the *commands* queued and the decision to stop
-(`slime_app::Host`). The game's program (`slime_app::run`), which the editor is to start as its
-child process and drive through the *development channel*, a test and one day a dedicated server
-are hosts ([ADR-0107](adr/0107-the-execution-model.md),
+**Host.** What runs a game's *simulation*: it owns the world, *game time* and *real time*, the
+input, the *commands* queued and the decision to stop (`slime_sim::Host`), and runs the *phases* of
+a frame that change the world. What drives it says when a frame runs: the game's program
+(`slime_app::run`), which adds the *presentation* and which the editor starts as its child process
+and drives through the *development channel*, a test, and one day a dedicated server
+([ADR-0107](adr/0107-the-execution-model.md),
 [ADR-0110](adr/0110-how-the-editor-runs-a-games-code.md)).
 
 **Host (uwui).** What embeds *uwui* and calls it, owning the loop: it gives uwui its surface, its
@@ -854,8 +856,8 @@ engine's, and those that a game or another crate adds (`slime_cook::Cooker`,
 vertices (`slime_gfx::IndexBuffer`).
 
 **Input (as data).** The keys and mouse buttons held, and those pressed and released since the last
-frame (`slime_platform::Input`), which the *host* keeps from the window's events, or a test from its
-script, and the *simulation* reads ([ADR-0107](adr/0107-the-execution-model.md)).
+frame (`slime_sim::Input`), which the *host* keeps, from the window's events or a test's script, and
+the *simulation* reads ([ADR-0107](adr/0107-the-execution-model.md)).
 
 **Input method (IME).** The system's means of typing what a keyboard has no keys for, Chinese,
 Japanese or Korean: the keys compose a text, shown in a field under a line, which the user then
@@ -1736,8 +1738,8 @@ each character's length, place and width, and where its words start (`uwui::tree
 
 **Run.** Several things. The running of a game by `slime_app::run`, from its `start` methods to its
 `stop` methods; and, in a game, a play from a new game on, which R starts again, a *save* holds and
-a resume goes on with. Decided, not built yet, a third: a run as a value, a world with its physics, its
-seed and its count of steps, of which one process holds several
+a resume goes on with. A third, a run as a value: a *host*, with its world and its count of steps,
+of which one process holds several that never meet; decided, not built yet, its physics and its seed
 ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
 
 **Sample (multisampling).** One of the points of a pixel at which *multisample anti-aliasing*
@@ -1881,7 +1883,7 @@ known is said so, never taken for the person
 **Simulated time.** Frame deltas supplied as a constant duration instead of being measured, so
 that a run gives the same results on every machine. Headless runs use it.
 
-**Simulation.** The part of a game that holds its rules (`slime_app::Simulation`): it changes the
+**Simulation.** The part of a game that holds its rules (`slime_sim::Simulation`): it changes the
 world on *game time*, from *input* given as data, without a GPU or a window, and asks its *host* to
 stop rather than ending the process ([ADR-0107](adr/0107-the-execution-model.md)).
 

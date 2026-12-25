@@ -122,8 +122,8 @@ impl Presentation for Statistics {
 - `WorldPanel::build(&mut ui, parent, &world)`: the world panel built under `parent`, a panel's
   slot, again only once what it shows changed; `WorldPanel::act(&mut actions)` takes from the
   actions those of the panel's elements, and gives the commands that they ask for, which the
-  program sends to its host (`slime_app::Context::send`). The host hands each refusal back
-  (`slime_app::Context::refused`), which the program gives the panel with `WorldPanel::refused`.
+  program sends to its host (`slime_app::Control::send`). The host hands each refusal back
+  (`slime_app::Control::refused`), which the program gives the panel with `WorldPanel::refused`.
   The panel keeps the entity selected by its identity too, and finds it again when a load or a hot
   reload replaced the world. `games/hunnawood` and the `world` example show it on F2.
 - `ValueEditor::build(&mut ui, slot, label, &value)`: the editors of a value outside a world, in a

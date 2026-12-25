@@ -25,6 +25,8 @@ slime-reflect.workspace = true
 # (ADR-0244); scripts/check.sh keeps it to slime-app and the engine's tests.
 slime-gfx = { workspace = true, features = ["wgpu"] }
 slime-platform.workspace = true
+# The simulation's host, which the run drives, and which games take from here (ADR-0364).
+slime-sim.workspace = true
 # The interface that a presentation gives, which the development channel reads and acts on
 # (ADR-0143).
 uwui.workspace = true

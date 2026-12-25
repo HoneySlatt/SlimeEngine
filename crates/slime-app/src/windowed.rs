@@ -2,18 +2,22 @@
 //! windowing system lets the window draw.
 
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::Arc;
+use std::task::Wake;
 use std::time::{Duration, Instant};
 
 use slime_gfx::{Gpu, PresentMode, Surface};
-use slime_platform::{Event, EventHandler, LoopControl, Window, WindowConfig};
+use slime_platform::{ButtonState, Event, EventHandler, LoopControl, Window, WindowConfig};
+use slime_sim::{Buttons, Input};
 use uwui::host::{TargetId, TargetSize, TargetSizeError};
 use uwui::time::{EventTime, FrameShown, FrameSource};
 
 use crate::app::{AppConfig, Frames};
+use crate::context::{AppHost, ExitReason};
+use crate::editing::Rules;
 use crate::error::RunError;
-use crate::game::{Presentation, Simulation};
-use crate::host::{ExitReason, Host};
-use crate::time::HostClock;
+use crate::game::Presentation;
+use crate::host_clock::HostClock;
 
 /// How many devices the run opens to replace lost ones within `RESTORE_WINDOW`: at the next loss
 /// within it, it gives up, since a device lost again at once, or soon after each new one, will not
@@ -41,7 +45,7 @@ const SUSPEND_TOLD: Duration = Duration::from_secs(1);
 const FIRST_REMAKE_WAIT: Duration = Duration::from_secs(1);
 
 pub(crate) fn run_windowed(
-    simulation: &mut impl Simulation,
+    rules: Rules<'_>,
     presentation: &mut impl Presentation,
     config: &AppConfig,
     window: &WindowConfig,
@@ -51,11 +55,11 @@ pub(crate) fn run_windowed(
         "the maximum frame rate must not be zero"
     );
     let now = Instant::now();
-    let host = Host::new(config);
-    let frames = Frames::new(config, &host.context);
-    let ui_waker = host.context.waker().task_waker();
+    let host = AppHost::new(config);
+    let frames = Frames::new(config, &host);
+    let ui_waker = host.sim.control().waker().task_waker();
     let mut driver = WindowedDriver {
-        simulation,
+        rules,
         presentation,
         host,
         frames,
@@ -92,10 +96,10 @@ pub(crate) fn run_windowed(
     driver.error.map_or(Ok(()), Err)
 }
 
-struct WindowedDriver<'a, S, P> {
-    simulation: &'a mut S,
+struct WindowedDriver<'a, 'r, P> {
+    rules: Rules<'r>,
     presentation: &'a mut P,
-    host: Host,
+    host: AppHost,
     frames: Frames,
     /// The window's surface; the GPU that draws into it is in the host's context.
     surface: Option<Surface>,
@@ -168,18 +172,21 @@ struct WindowedDriver<'a, S, P> {
     panicked: bool,
 }
 
-impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
+impl<P: Presentation> WindowedDriver<'_, '_, P> {
     /// Opens the GPU for the window, then starts the simulation and the presentation.
     fn start(&mut self, window: &Window) -> Result<(), RunError> {
         let size = window.inner_size();
         let (gpu, surface) =
             Gpu::new_for_window(window.clone(), size.width, size.height, self.present_mode)?;
-        self.host.context.set_gpu(Some(gpu), Some(surface.format()));
+        self.host.shell.set_gpu(Some(gpu), Some(surface.format()));
         self.surface = Some(surface);
-        self.host.start(self.simulation).map_err(RunError::Init)?;
-        let host = &mut self.host;
+        self.host
+            .sim
+            .start(self.rules.simulation())
+            .map_err(RunError::Init)?;
+        let (world, mut ctx) = self.host.world_and_context();
         self.presentation
-            .start(&mut host.context, &host.world)
+            .start(&mut ctx, world)
             .map_err(RunError::Init)
     }
 
@@ -231,7 +238,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             || self.stop.is_some()
             || self
                 .frames
-                .check_stop(&mut self.host.context, self.restore_lost_device)
+                .check_stop(&mut self.host, self.restore_lost_device)
                 .is_some()
         {
             return;
@@ -265,13 +272,13 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         let room = self.has_room();
         let presented = self.frames.run_one(
             &mut self.host,
-            self.simulation,
+            &mut self.rules,
             self.presentation,
             now - self.last_frame,
             self.surface.as_mut(),
             room,
         );
-        if self.host.context.take_lose_surface()
+        if self.host.shell.take_lose_surface()
             && let Some(surface) = &mut self.surface
         {
             surface.lose();
@@ -281,7 +288,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         // input method, and the reads that the frame asked, the editor's paste among them,
         // answered at once, whose paste the next frame shows.
         let ui = self.presentation.ui();
-        let answered = match self.host.context.window() {
+        let answered = match self.host.shell.window() {
             Some(window) => {
                 let time = EventTime::received(self.clock.now());
                 self.frames.shown.show(window, ui, time)
@@ -300,7 +307,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             .and_then(|ui| ui.next_frame_due(TargetId::MAIN))
             .map(|due| now + due.saturating_duration_since(shown));
         // The earlier of the interface's change and the time that the presentation asked for.
-        self.change_due = match (interface_due, self.host.context.take_frame_due()) {
+        self.change_due = match (interface_due, self.host.shell.take_frame_due()) {
             (Some(interface), Some(asked)) => Some(interface.min(asked)),
             (due, None) | (None, due) => due,
         };
@@ -308,9 +315,9 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         self.wanted = !room
             || answered
             || ui.is_some_and(|ui| interface_asks(ui, presented))
-            || self.host.context.take_frame_request()
+            || self.host.sim.take_frame_request()
             || self.frames.waiting()
-            || self.host.context.steps_asked() > 0;
+            || self.host.sim.control().steps_asked() > 0;
     }
 
     /// The size of the window's target: its images', which may be smaller than the window
@@ -319,7 +326,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
     /// window and its surface exist
     /// (`docs/adr/0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md`).
     fn target_size(&mut self) -> Option<TargetSize> {
-        let (surface, window) = (self.surface.as_ref()?, self.host.context.window()?);
+        let (surface, window) = (self.surface.as_ref()?, self.host.shell.window()?);
         let scale = window.scale_factor();
         match TargetSize::new(surface.size(), scale as f32) {
             Ok(size) => {
@@ -359,7 +366,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
     /// into, as a minimized window on Windows; the system says that it is covered whole, on X11 and
     /// macOS; or its surface was given up, until it is made again.
     fn holds_frames(&self) -> bool {
-        let empty = self.host.context.window().is_some_and(|window| {
+        let empty = self.host.shell.window().is_some_and(|window| {
             let size = window.inner_size();
             size.width == 0 || size.height == 0
         });
@@ -385,7 +392,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
                      minutes: the run stops",
                     RESTORE_WINDOW.as_secs() / 60
                 );
-                self.host.context.exit_because(ExitReason::SurfaceLost);
+                self.host.exit_because(ExitReason::SurfaceLost);
                 return;
             }
             tracing::warn!("the window holds its frames until its surface is made again");
@@ -406,7 +413,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
                 tracing::warn!(%error, "the window's surface cannot be made again yet");
                 if !self.remake.failed(now) {
                     tracing::error!("the run stops: the window's surface cannot be made again");
-                    self.host.context.exit_because(ExitReason::SurfaceLost);
+                    self.host.exit_because(ExitReason::SurfaceLost);
                 }
             }
         }
@@ -450,12 +457,12 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
     /// nothing asks for one.
     fn next_wake(&mut self) -> LoopControl {
         let now = Instant::now();
-        let woken = self.host.context.waker().take();
+        let woken = self.host.sim.take_wake();
         self.asked_from_outside |= woken;
         self.woken |= woken;
-        if self.host.context.on_demand() {
+        if self.host.shell.on_demand() {
             self.wanted |= woken
-                | self.host.context.take_frame_request()
+                | self.host.sim.take_frame_request()
                 | self.change_due.is_some_and(|due| due <= now);
             if !self.wanted {
                 // An event, a wake, a signal, the tool's end or the interface's change runs this
@@ -485,7 +492,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             }
             // The frame runs when the redraw arrives, which wakes the loop. Nothing else needs a
             // deadline: a termination signal, the tool's end and the development channel wake it.
-            if let Some(window) = self.host.context.window() {
+            if let Some(window) = self.host.shell.window() {
                 window.request_redraw();
                 self.redraw_asked = Some(now);
             }
@@ -501,10 +508,13 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
     /// run, once `MAX_RESTORES` devices were opened within `RESTORE_WINDOW`; and when no device
     /// opens, stops the run with that error.
     fn restore(&mut self) {
-        if !self.restore_lost_device || self.stop.is_some() || self.host.context.exit_requested() {
+        if !self.restore_lost_device
+            || self.stop.is_some()
+            || self.host.sim.control().exit_requested()
+        {
             return;
         }
-        let Some(Err(loss)) = self.host.context.gpu().map(Gpu::check) else {
+        let Some(Err(loss)) = self.host.shell.gpu().map(Gpu::check) else {
             return;
         };
         if !self
@@ -527,11 +537,11 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         }
         // Nothing may hold the lost device when the new one opens: Direct3D 12 would not open it on
         // the same adapter (ADR-0075). The application drops its objects, then the run its own.
-        self.presentation.gpu_lost(&mut self.host.context);
+        self.presentation.gpu_lost(&mut self.host.context());
         self.frames.drop_gpu();
         let lost = self
             .host
-            .context
+            .shell
             .take_gpu()
             .expect("the device that was found lost");
         let surface = self.surface.take().expect("checked above");
@@ -547,15 +557,13 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
                 self.wanted = true;
                 tracing::warn!(%loss, "the GPU device was lost; a new one replaces it");
                 let host = &mut self.host;
-                host.context.set_gpu(Some(gpu), Some(surface.format()));
+                host.shell.set_gpu(Some(gpu), Some(surface.format()));
                 self.surface = Some(surface);
                 // A loss of the new device that it returns is handled as any other
                 // (`Context::exit_with_error`).
-                if let Err(error) = self
-                    .presentation
-                    .gpu_restored(&mut host.context, &host.world)
-                {
-                    host.context.exit_with_error(error);
+                let (world, mut ctx) = host.world_and_context();
+                if let Err(error) = self.presentation.gpu_restored(&mut ctx, world) {
+                    ctx.exit_with_error(error);
                 }
             }
             Err(error) => {
@@ -563,13 +571,13 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
                 tracing::error!(%error, "no new GPU device replaces the lost one");
                 self.error.get_or_insert(RunError::Gfx(error));
                 self.restore_lost_device = false;
-                self.host.context.exit_because(ExitReason::DeviceLost);
+                self.host.exit_because(ExitReason::DeviceLost);
             }
         }
     }
 }
 
-impl<S: Simulation, P: Presentation> EventHandler for WindowedDriver<'_, S, P> {
+impl<P: Presentation> EventHandler for WindowedDriver<'_, '_, P> {
     fn window_created(&mut self, window: &Window) {
         self.guarded((), |driver| driver.created(window));
     }
@@ -594,7 +602,7 @@ impl<S: Simulation, P: Presentation> EventHandler for WindowedDriver<'_, S, P> {
     }
 }
 
-impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
+impl<P: Presentation> WindowedDriver<'_, '_, P> {
     /// What `call` returns, `otherwise` once the run panicked, in `call` or before: a panic is
     /// caught here, before it reaches the platform's loop, and ends the run without `stop`, nor any
     /// other call of the game's, so that the state that panicked is never handed back to be kept
@@ -617,8 +625,10 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
     }
 
     fn created(&mut self, window: &Window) {
-        self.host.context.set_window(Some(window.clone()));
-        self.host.context.waker().set_window(window.waker());
+        self.host.shell.set_window(Some(window.clone()));
+        self.host
+            .sim
+            .set_window_waker(Arc::new(WindowWaker(window.waker())).into());
         match self.start(window) {
             Ok(()) => {
                 self.started = true;
@@ -664,7 +674,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         // What a screen reader asks reaches the interface alone.
         #[cfg(feature = "accessibility")]
         if let Event::Accessibility(asked) = &event {
-            if let Some(window) = self.host.context.window() {
+            if let Some(window) = self.host.shell.window() {
                 self.frames
                     .screen_readers
                     .asked(window, self.presentation.ui(), asked);
@@ -680,7 +690,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
                 let taken = self.input.give(ui, &event, time);
                 // What the event asked of the window and the clipboard, at once: a paste lands
                 // in the step of its key.
-                if taken && let Some(window) = self.host.context.window() {
+                if taken && let Some(window) = self.host.shell.window() {
                     self.frames.shown.show(window, Some(ui), time);
                 }
                 taken
@@ -688,10 +698,10 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             None => false,
         };
         let taken =
-            taken_by_interface || self.presentation.on_event(&mut self.host.context, &event);
-        self.host.input_mut().handle(&event, taken);
+            taken_by_interface || self.presentation.on_event(&mut self.host.context(), &event);
+        follow(self.host.sim.input_mut(), &event, taken);
         if event == Event::CloseRequested {
-            self.host.context.exit_because(ExitReason::WindowClosed);
+            self.host.exit_because(ExitReason::WindowClosed);
         }
     }
 
@@ -716,7 +726,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             // While the person resizes the window on Windows, only another redraw runs a frame
             // (`EventHandler::redraw_requested`).
             if cfg!(windows)
-                && let Some(window) = self.host.context.window()
+                && let Some(window) = self.host.shell.window()
             {
                 std::thread::sleep(wait);
                 window.request_redraw();
@@ -745,7 +755,7 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
         if self.stop.is_none() {
             self.stop = self
                 .frames
-                .check_stop(&mut self.host.context, self.restore_lost_device);
+                .check_stop(&mut self.host, self.restore_lost_device);
         }
         if self.stop.is_some() {
             return LoopControl::Exit;
@@ -761,22 +771,22 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
             let reason = self.stop.unwrap_or("the event loop ended");
             tracing::info!(frames = self.frames.count(), "stopping: {reason}");
             self.frames.stop(&mut *self.presentation);
-            self.presentation.stop(&mut self.host.context);
-            self.host.stop(self.simulation);
+            self.presentation.stop(&mut self.host.context());
+            self.host.sim.stop(self.rules.simulation());
         }
         // The game's error comes first, before the error of a restore that failed; not before the
         // error of a `start`, which `run` returns rather than any later one.
-        if let Some(error) = self.host.context.take_error()
+        if let Some(error) = self.host.sim.take_error()
             && !matches!(self.error, Some(RunError::Init(_)))
         {
             self.error = Some(RunError::App(error));
         }
-        if let Some(Err(error)) = self.host.context.gpu().map(Gpu::check) {
+        if let Some(Err(error)) = self.host.shell.gpu().map(Gpu::check) {
             self.error.get_or_insert(RunError::Gfx(error));
         }
         // A surface given up is the run's error only when it stopped the run: one that waits to be
         // made again as the run stops for another reason is not.
-        if self.host.context.exit_reason() == Some(ExitReason::SurfaceLost)
+        if self.host.exit_reason() == Some(ExitReason::SurfaceLost)
             && let Some(Err(error)) = self.surface.as_ref().map(Surface::check)
         {
             self.error.get_or_insert(RunError::Gfx(error));
@@ -787,11 +797,52 @@ impl<S: Simulation, P: Presentation> WindowedDriver<'_, S, P> {
     /// is still open: the surface keeps the window alive. A GPU far behind is not waited for.
     fn release(&mut self) {
         self.frames.drop_gpu();
-        if let (Some(surface), Some(gpu)) = (self.surface.take(), self.host.context.take_gpu()) {
+        if let (Some(surface), Some(gpu)) = (self.surface.take(), self.host.shell.take_gpu()) {
             surface.close(gpu, EXIT_WAIT);
         }
-        self.host.context.set_gpu(None, None);
-        self.host.context.set_window(None);
+        self.host.shell.set_gpu(None, None);
+        self.host.shell.set_window(None);
+    }
+}
+
+/// The window's event loop, which the run's waker wakes too.
+struct WindowWaker(slime_platform::Waker);
+
+impl Wake for WindowWaker {
+    fn wake(self: Arc<Self>) {
+        self.0.wake();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.wake();
+    }
+}
+
+/// Follows in `input` a key or a mouse button that `event` puts down or lets go; every other event
+/// changes nothing, nor do the presses that the keyboard's auto-repeat sends. When `taken`, as when
+/// the presentation took the event for itself, a key put down is not followed, and one let go is, so
+/// that none stays held. The window's keys and buttons pair up ([`Event::Key`]): one still down when
+/// the window loses the focus is released then.
+fn follow(input: &mut Input, event: &Event, taken: bool) {
+    fn button<B: Copy + PartialEq>(
+        buttons: &mut Buttons<B>,
+        button: B,
+        state: ButtonState,
+        taken: bool,
+    ) {
+        match state {
+            ButtonState::Pressed if taken => {}
+            ButtonState::Pressed => buttons.press(button),
+            ButtonState::Released => buttons.release(button),
+        }
+    }
+    match event {
+        Event::Key(key) if !key.repeat => button(input.keys_mut(), key.physical, key.state, taken),
+        Event::MouseButton {
+            button: which,
+            state,
+        } => button(input.mouse_mut(), *which, *state, taken),
+        _ => {}
     }
 }
 
@@ -1044,6 +1095,44 @@ mod tests {
     use super::*;
 
     const PERIOD: Duration = Duration::from_millis(16);
+
+    /// What the window reports reaches the simulation's input, but the presses that the presentation
+    /// took; a release always does, so that no key stays held.
+    #[test]
+    fn a_window_s_keys_and_buttons_reach_the_input_but_the_presses_taken() {
+        use ButtonState::{Pressed, Released};
+        use slime_platform::{Key, KeyCode, KeyEvent, MouseButton};
+
+        let key = |physical, state, repeat| {
+            Event::Key(KeyEvent {
+                physical,
+                logical: Key::Unidentified,
+                text: None,
+                state,
+                repeat,
+            })
+        };
+        let left = |state| Event::MouseButton {
+            button: MouseButton::Left,
+            state,
+        };
+        let mut input = Input::default();
+        // A key typed into a field of an overlay, and a click on a panel: neither held nor pressed.
+        follow(&mut input, &key(KeyCode::KeyR, Pressed, false), true);
+        follow(&mut input, &left(Pressed), true);
+        // The keyboard's auto-repeat is no press, as one that began in the overlay's field.
+        follow(&mut input, &key(KeyCode::KeyR, Pressed, true), false);
+        assert_eq!(input, Input::default());
+        follow(&mut input, &key(KeyCode::KeyW, Pressed, false), false);
+        follow(&mut input, &left(Pressed), false);
+        assert_eq!(input.keys().all_held(), [KeyCode::KeyW]);
+        assert_eq!(input.mouse().all_held(), [MouseButton::Left]);
+        // Put down for the game, let go while the overlay takes the keyboard and the mouse.
+        follow(&mut input, &key(KeyCode::KeyW, Released, false), true);
+        follow(&mut input, &left(Released), true);
+        assert!(input.keys().released(KeyCode::KeyW) && input.keys().all_held().is_empty());
+        assert!(input.mouse().released(MouseButton::Left) && input.mouse().all_held().is_empty());
+    }
 
     #[test]
     fn the_oldest_input_waits_until_an_image_is_presented() {

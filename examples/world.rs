@@ -332,7 +332,9 @@ impl YardView {
     fn build_overlay(&mut self, ctx: &mut Context, world: &World) {
         let mut actions = self.overlay.take_actions();
         for command in self.panel.act(&mut actions) {
-            ctx.send(command);
+            if let Err(full) = ctx.send(command) {
+                self.panel.refused(&full);
+            }
         }
         for (editor, settings) in self.editors.iter_mut().zip(&mut self.settings) {
             editor.apply(&actions, settings);

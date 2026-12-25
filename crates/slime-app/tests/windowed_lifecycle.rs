@@ -821,7 +821,7 @@ mod linux {
             deltas[0],
             times[0]
         );
-        let max_delta = config("calls").max_frame_delta.as_micros();
+        let max_delta = config("calls").host.max_frame_delta.as_micros();
         let max_delta = u64::try_from(max_delta).expect("microseconds");
         for i in 1..times.len() {
             let measured = (times[i] - times[i - 1]).min(max_delta);
