@@ -458,6 +458,9 @@ fn a_proposal_past_its_bounds_is_refused_and_checks_leave_the_editor_its_time() 
         "a check a frame"
     );
     yard.frame();
+    yard.session.check_proposals_within(Duration::ZERO);
+    let late = yard.ask_as(AGENT, &proposed(&[named("a")]));
+    assert!(late.expect_err("refused").contains("too long"));
 }
 
 /// The time of what a proposal costs the editor's thread, by the entities of the level: the copy of

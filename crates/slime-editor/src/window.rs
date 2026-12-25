@@ -3248,6 +3248,7 @@ mod tests {
                 Some(directory.join("editor.recent")),
                 Some(directory.join("journals")),
             );
+            session.check_proposals_within(Duration::MAX);
             let mut host = Host::new(&AppConfig::default());
             host.start(&mut session).expect("the yard opens");
             let mut model = Model::new(shared.clone());

@@ -95,6 +95,13 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    /// Lets the check of a proposal take `most`: a test's answer is no matter of how busy its
+    /// machine is.
+    #[cfg(test)]
+    pub(crate) fn check_proposals_within(&mut self, most: std::time::Duration) {
+        self.proposals.most = most;
+    }
+
     /// The session of `program`, run with `options`, sharing `shared` with its window, keeping
     /// the levels opened last in `recent` and the levels' journals in `journals`, but the one that
     /// `--journal` names.

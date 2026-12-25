@@ -31,7 +31,7 @@ const SAID: usize = 3;
 
 /// The time that checking a proposal takes at most, past the copy of the world: the editor stands
 /// still meanwhile.
-pub(crate) const MAX_CHECK: Duration = Duration::from_millis(250);
+const MAX_CHECK: Duration = Duration::from_millis(250);
 
 /// How many times as long as a check took the next edits of agents wait after it: whatever agents
 /// propose, checking it takes a fifth of the editor's time at most.
@@ -402,8 +402,11 @@ pub(crate) struct Look {
 
 /// The proposals of the agents attached, one of each session at most, and what became of the last
 /// ones.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Proposals {
+    /// The time that a check takes at most, [`MAX_CHECK`] but in tests, which no busy machine may
+    /// decide.
+    pub(crate) most: Duration,
     /// How many were made in the run.
     made: u64,
     /// Those that wait, the oldest first.
@@ -417,6 +420,21 @@ pub(crate) struct Proposals {
     /// agents wait.
     checked: bool,
     rests: Option<Instant>,
+}
+
+impl Default for Proposals {
+    fn default() -> Self {
+        Self {
+            most: MAX_CHECK,
+            made: 0,
+            waiting: Vec::new(),
+            ended: VecDeque::new(),
+            look: None,
+            answers: 0,
+            checked: false,
+            rests: None,
+        }
+    }
 }
 
 impl Proposals {
@@ -483,7 +501,8 @@ impl Proposals {
         let start = Instant::now();
         let mut draft = world.copy();
         let copied = Instant::now();
-        let tried = editor.try_on(&mut draft, &commands, &mut || copied.elapsed() > MAX_CHECK);
+        let most = self.most;
+        let tried = editor.try_on(&mut draft, &commands, &mut || copied.elapsed() >= most);
         drop(draft);
         self.checked = true;
         self.rests = Some(Instant::now() + start.elapsed() * RESTS);
