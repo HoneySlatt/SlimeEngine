@@ -6397,25 +6397,25 @@ change not kept, medians of 30 frames:
 
 On 2026-12-25, for [M7.0b](stage-7.md#m70b--the-trial): Rapier 0.36.1 (Apache-2.0) and Jolt 5.7.0
 (MIT, through a thin layer of C++ of the trial's own), on code that `main` never takes. It lives on
-the branch `m7-0b`, in `trial/`, at commit `811585c3`; it runs no CI. There, `LIMITS.md` holds each
+the branch `m7-0b`, in `trial/`, at commit `67b59e61`; it runs no CI. There, `LIMITS.md` holds each
 limit and each question, committed before any run, and what changed since; `answers.txt` and
-`times.tsv` hold the results. Linux 7.3.9, rustc 1.100.0, both libraries built for `x86-64-v3`, as a
-game ships, and in the mode that each names for the same bits everywhere.
+`times.tsv` hold the results, `review/` further probes. Linux 7.3.9, rustc 1.100.0, both libraries built for `x86-64-v3`,
+Rust's code as a game ships, Jolt's without optimisation across its files, and in the mode that each names for the same bits everywhere.
 
-**The times are disturbed, and no reference.** The closing review found that the first ones measured
-the trial's own faults. They were taken again beside other sessions' builds: five rounds, of which
-each measure keeps the three with the least load, 0 to 10 cores. They tell what is far from a limit,
-not what is near it.
+**The times are disturbed, and no reference.** The first ones measured faults of the trial's own, since
+corrected. The second were taken while other programs worked: five rounds, of which each measure keeps
+the three with the least load, 0 to 10 cores. They tell what is far from a limit, not what is near it.
 
 How to read them:
 
 - A limit comes from [the minutes of play](minutes-of-play.md#the-limits-that-come-out), given for the
   Ryzen 7 5800X; the tables give it divided by 1.66, the calibration's ratio.
 - *Usual* is the median of a run's samples, *worst* their 99th percentile; each is the median of three
-  rounds. **Over** is a usual time over the limit; *open*, a usual time within it and a worst one
-  over. In L6, L14 and L15 a sample is a mean over the steps or sub-steps of one run, which hides the
+  rounds. The worst is judged: a frame is lost by its worst step. **Over** is a usual time over the
+  limit too; **over at worst**, the worst alone, in every round taken. Both are a no. *Open* is a worst
+  time that the rounds do not agree on: a busy machine lengthens the worst first. In L6, L14 and L15 a sample is a mean over the steps or sub-steps of one run, which hides the
   worst of them.
-- What several threads take, the million things and the game's state alone are from the first runs, on
+- What several threads take in L1 and L3, the million things and the game's state alone are from the first runs, on
   a quiet machine, `times-first.tsv`: the review's corrections do not touch them, but for Jolt, which
   they can only make faster.
 - Every figure is from a cache of 96 MB: nothing here speaks for a small one.
@@ -6434,7 +6434,8 @@ What it says:
   with Jolt, **nor its copy, nor 1,000 loose bodies.** On 8 threads the step passes with both.
 - **A large world's copy is nearest with Jolt,** without the bodies that never move: 0.56 ms against
   0.48. Rapier's takes 2.9 ms: every body is copied, in some 30,000 allocations.
-- **Jolt is ahead where the world is copied and run again; Rapier where many bodies are awake.**
+- **Jolt is ahead where the world is copied and run again; Rapier where many bodies are awake on one
+  thread.** On 8 threads, that lead shrinks or turns.
 - **A body at its own speed, struck by another,** breaks the rules of a blow in every way tried.
 
 ### The questions
@@ -6444,7 +6445,7 @@ What it says:
 | Question | Rapier | Jolt | Figures |
 |---|---|---|---|
 | Q1, a car of its own code, 1,020 sub-steps a second, within 10 cm of itself 16 times finer | Yes | Yes | 2.8 cm; 2.9 cm |
-| Q2, the same car in a faster world of the library | Yes | Yes | 3.1 cm from its finest run in double precision, 13 cm from the one in single, which drifts by its rounding; double 3.6 cm. Jolt 4.8 cm, double 4.6 cm |
+| Q2, the same car in a faster world of the library | Yes | Yes | 3.1 cm from its finest run in double precision, 13 cm from the one in single, which drifts by its rounding; double 3.6 cm. Jolt 4.8 cm, double 4.6 cm; but 32 cm from Rapier's finest run, for want of a force, below |
 | Q3, the car meets the world once a step: loose bodies pushed, a wall not passed through | Yes | Yes | Launched at 83 m/s, both ways of making the car; it strikes the wall at some 67 m/s, slowed by the loose bodies |
 | Q4, a jointed body follows a clip, 5 cm and 10° | Yes | Yes | 99.1 % of steps, double 96.5 %; Jolt 99.5 % |
 | Q5, struck, it gives way and rises | Yes | Yes | Back on the clip 1.4 s after it starts to rise; double and Jolt 1.1 s |
@@ -6455,7 +6456,7 @@ What it says:
 | Q10, two bodies held 6 steps go on with the same bits | **No** | **No** | Not one step the same, but 0.1 mm apart at most; the others undisturbed |
 | Q11, a weaker pull of a body's own, 1 cm in 1 s | Yes | Yes | 0.2 cm; 0.8 cm |
 | Q11, a "down" of its own, 1 cm in 1.5 s | **No** | **No** | 3.1 cm; 12 cm: a pull added step by step is not the exact curve, as in Q19 |
-| Q12, one body put back and run again alone, 300 times | **No** | Yes | Touching nothing, the same bits 132 times of 272, and 265 of 265. Something within reach, under 5 cm 24 times of 28, 8.4 cm at worst, and 35 of 35, 0.1 cm. Double: Rapier never the same bits, Jolt always |
+| Q12, one body put back and run again alone, 300 times | **No** | Yes | Touching nothing, the same bits 132 times of 272, 0.1 cm off at most, and 265 of 265. Something within reach, under 5 cm 24 times of 28, 8.4 cm at worst, and 35 of 35. From ten times as many starts and more, 62 of 67, and 396 of 396, 2.4 cm at worst |
 | Q12, its time | **No** | Yes | L6 below; with the near ones alone, yes for both |
 | Q13, loose bodies beside the copied world leave its hash alone | Yes | Yes | The two worlds share their shapes alone |
 | Q13, 1,000 of them within the time | **No** | **No** | L13 below |
@@ -6467,12 +6468,16 @@ What it says:
 | Q19, the same under a constant pull | **No** | **No** | Double too: 0.20 m and 0.82 m |
 | Q19, a wall of 1 m struck at 300 m/s, not passed through | Yes | Yes | Of 50 starts, none; Jolt not swept, 35 |
 | Q20, standing and walking on a truck that turns and brakes | Yes; double **no** | Yes | Walking, 3.5 cm from the same walk at rest, double 16 cm; Jolt 0.8 cm. Rapier's walker is carried by the trial: the library's own way leaves it 54 m behind |
-| Q21, 2D | Yes | Yes | Rapier's own 2D; Jolt held to a plane, which it never leaves |
+| Q21, 2D | Yes | Yes | Rapier's own 2D; Jolt held to a plane, which it never leaves. The trial moves the box with its lift |
 | Q22, jointed bodies far from the origin, 1 mm | **No**; double yes | **No**; double yes | Single: 1 cm and 0.7 cm at 10 km. Double: 0.1 mm at most, up to 10⁷ km |
 | Q22, a loose heap there | **No** | **No** | At a hundred places from 1 m to 1,000 km, double: over 1 mm at 43 and at 23 of them, 8 mm and 11 mm at worst. A few boxes stand at a tie that any rounding tips |
 
-- **Jolt loses a wheel's ray now and then,** where it meets the edge between two triangles: 2 to 4 in the
+- **Jolt loses a wheel's ray now and then,** where it meets the edge between two triangles: 1 to 3 in the
   650,000 of a finest run. The car casts it again a millimetre aside.
+- **Jolt leaves out the gyroscopic force,** by which a body that spins turns its own axis, unless asked;
+  Rapier and the car's own code have it, and the trial did not ask. With it, Q2's car ends 2.3 cm from
+  Rapier's finest run, not 32, for 1 to 2 % more instructions. Of Q2, Q4, Q5, Q9 to Q12, Q19, Q20 and
+  Q22, asked again, Q12 alone changes: one contact of 393, in 10,000 starts, ends 7.3 cm off.
 - **The jointed body** is held at the pelvis and the chest, by 1,000 N at most each, and its feet never
   touch the ground: no balance was tried.
 
@@ -6492,30 +6497,34 @@ In microseconds, usual / worst, on one thread unless said.
 | Limit | What | Limit | Rapier | Jolt |
 |---|---|---|---|---|
 | L1 | A step, 20,000 bodies, 2,000 awake | 1,330 | **Over**, 1,887 / 2,315 | **Over**, 3,189 / 3,886 |
-| L1 | The same, 4 threads on 4 cores | 1,330 | 943 / 1,286 | *Open*, 1,206 / 1,460 |
+| L1 | The same, 4 threads on 4 cores | 1,330 | 943 / 1,286 | **Over at worst**, 1,206 / 1,460 |
 | L1 | The same, 8 threads | 1,330 | 824 / 1,113 | 863 / 982 |
 | L3 | A step, 5,000 bodies, 200 awake | 540 | 161 / 213 | 224 / 360 |
+| L3 | The same, 4 threads on 4 cores | 540 | 135 / 196 | 101 / 142 |
+| L3 | The same, 8 threads | 540 | 159 / 224 | 83 / 110 |
 | L4 | A step and its copy, a small world | 180 | 77 / 97 | 51 / 59 |
-| L5 | Put back, eight steps again, the present one | 1,750 | 691 / 725 | 436 / 480 |
+| L5 | Put back, eight steps again, the present one | 1,750 | 691 / 725 | 436 / 479 |
 | L6 | One body again alone, 209 others led | 54 | **Over**, 71 / 95 | 41 / 45 |
-| L6 | The same, only those within 10 m led | 54 | 40 / 45 | 39 / 41 |
-| L6 | A walker by casts alone, no body | 54 | 5 / 12 | 2 / 3 |
+| L6 | The same, only those within 10 m led | 54 | 39 / 44 | 39 / 41 |
+| L6 | A walker by casts alone, no body | 54 | 5 / 12 | 1 / 3 |
 | L7 | A copy, a small world | 18 | *Open*, 11 / 19 | 10 / 14 |
 | L8 | A copy, a world tried among thousands | 60 | **Over**, 78 / 236 | 33 / 39 |
 | L8 | The same, without the bodies that never move | 60 | not tried | 19 / 23 |
-| L9 | A copy, a large world | 480 | **Over**, 2,874 / 10,564 | **Over**, 825 / 2,052 |
+| L9 | A copy, a large world | 480 | **Over**, 2,874 / 10,557 | **Over**, 824 / 2,052 |
 | L9 | The same, without the bodies that never move | 480 | not tried | **Over**, 564 / 662 |
 | L9 | The game's 8 MB alone | 480 | 283 / 373 | 130 / 270 |
 | L11 | Put back, a small world | 30 | 12 / 16 | 10 / 14 |
-| L12 | Put back, a large world | 15,000 | 2,814 / 10,115 | 1,056 / 3,734 |
+| L12 | Put back, a large world | 15,000 | 2,814 / 10,112 | 1,056 / 3,734 |
 | L13 | 1,000 loose bodies, a frame | 480 | **Over**, 894 / 1,170 | **Over**, 1,688 / 2,376 |
-| L13 | 1,000 of them, 8 threads | 480 | *Open*, 370 / 587 | *Open*, 471 / 525 |
-| L13 | 500 of them | 480 | *Open*, 426 / 579 | **Over**, 822 / 1,130 |
-| L13 | 250 of them | 480 | 209 / 306 | *Open*, 394 / 578 |
+| L13 | 1,000 of them, 8 threads | 480 | **Over at worst**, 370 / 587 | **Over at worst**, 471 / 525 |
+| L13 | 500 of them | 480 | **Over at worst**, 426 / 579 | **Over**, 822 / 1,130 |
+| L13 | 500 of them, 8 threads | 480 | 242 / 346 | 247 / 280 |
+| L13 | 250 of them | 480 | 209 / 306 | **Over at worst**, 394 / 578 |
 | L14 | A sub-step of a car, among 31 | 4.2 | 1.3 / 1.9 | 1.4 / 2.0 |
 | L15 | A sub-step of a car, alone, its own code | 7.8 | 1.3 / 2.0 | 1.4 / 2.2 |
 | L15 | The same in a faster world of the library | 7.8 | 2.9 / 3.5 | 2.5 / 3.4 |
 | Q21 | A step in 2D, 300 awake | 1,160 | 69 / 100 | 219 / 230 |
+| Q21 | The same, 4 threads on 4 cores | 1,160 | 69 / 93 | 97 / 118 |
 
 - **A library's share.** A game's rules take their part of a step: a library that takes more than half of
   a limit alone is over its share. At worst, both are in L1 on 8 threads, 1,091 and 951, and Jolt in
@@ -6524,8 +6533,10 @@ In microseconds, usual / worst, on one thread unless said.
   body of the trial may fall asleep.
 - **A car's cost** follows its rate: 17 sub-steps of one car take 23 µs a step, 7 sub-steps 10 µs. At
   420 a second the car stays within 9 cm of its finest run; at 240, 13 cm.
-- **Rapier built with its threads** hands each step to another thread and waits, even asked for one: a
-  sub-step of L15's faster world then takes 6.8 µs, not 2.9. A small world wants it built without.
+- **Rapier built with its threads** hands each step to another thread and waits, even asked for one, when
+  it is called from outside its pool: a sub-step of L15's faster world then takes 6.8 µs, not 2.9.
+  Called from inside the pool, it does not wait, and that sub-step takes 19 % more instructions.
+- **Rapier's worst copies** are partly the trial's, which makes the new one before it drops the old.
 
 A million things, 128 MB, 100,000 that move; the others looked at once in 5 s, or once a second:
 
@@ -6554,8 +6565,9 @@ over by the size of what the trial gave the game.
 
 ### What the modes cost
 
-- **The same bits everywhere:** some 7 % of the large step for each library, against a build without it, where
-  Rapier takes its wide instructions, which the mode forbids; nothing that shows in the small one.
+- **The same bits everywhere:** some 8 % of the large step with Rapier and 2 to 5 % with Jolt, against a
+  build without it, where Rapier takes its wide instructions, which the mode forbids; nothing that
+  shows in the small one.
 - **Positions in double precision:** the large step takes 21 % more with Rapier, nothing that shows with
   Jolt; the copy, 1.6 times and 1.2 times the memory.
 
