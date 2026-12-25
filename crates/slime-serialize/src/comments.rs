@@ -1,7 +1,7 @@
 //! The comments of a document written by hand, kept when a program writes the document again
 //! (`docs/adr/0134-the-editors-core.md`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// `after`, a document that a program wrote in place of `before`, with the comments of `before`
 /// put back where they were: what the editor writes when it writes again a level that people
@@ -37,6 +37,67 @@ use std::collections::HashMap;
 /// ```
 pub fn keep_comments(before: &str, after: &str) -> String {
     put_back(Kept::of(before), before.len(), after)
+}
+
+/// As [`keep_comments`], for one of several documents between which a program moves the entries of
+/// the table `table`, as a level of several files does its entities: an entry that `after` holds
+/// and `before` did not brings its comments with it, from the first of `others`, the documents as
+/// they were, that held it. The other comments of `others` stay with them.
+///
+/// It costs [`keep_comments`], and a reading of each line of `others` when `after` holds an entry
+/// that `before` did not.
+///
+/// ```
+/// let north = "# The north.\n\n[entities.lever]\n\n# Creaks.\n[entities.door] # oak\n";
+/// assert_eq!(
+///     slime_serialize::keep_comments_among(
+///         "# The south.\n\n[entities.well]\n",
+///         &[north],
+///         "entities",
+///         "[entities.well]\n\n[entities.door]\n",
+///     ),
+///     "# The south.\n\n[entities.well]\n\n# Creaks.\n[entities.door] # oak\n"
+/// );
+/// ```
+pub fn keep_comments_among(before: &str, others: &[&str], table: &str, after: &str) -> String {
+    let mut kept = Kept::of(before);
+    let mut come = entries(after, table);
+    if !others.is_empty() {
+        let had = entries(before, table);
+        come.retain(|entry| !had.contains(entry));
+    }
+    let mut length = before.len();
+    for other in others {
+        if come.is_empty() {
+            break;
+        }
+        let held = entries(other, table);
+        let moved = |path: &[String]| {
+            matches!(path, [first, entry, ..]
+                if first == table && come.contains(entry) && held.contains(entry))
+        };
+        let from = Kept::of(other);
+        let blocks = from.blocks.into_iter().filter(|block| moved(&block.path));
+        kept.blocks.extend(blocks);
+        kept.ends
+            .extend(from.ends.into_iter().filter(|(path, _)| moved(path)));
+        come.retain(|entry| !held.contains(entry));
+        length += other.len();
+    }
+    put_back(kept, length, after)
+}
+
+/// The keys of the table `table` of the document `text`, whichever way it writes them.
+fn entries(text: &str, table: &str) -> HashSet<String> {
+    let lines = scan(text).into_iter();
+    lines
+        .filter_map(|line| match line.kind {
+            Kind::Header(path) | Kind::Key(path) if path.first()? == table => {
+                path.into_iter().nth(1)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// As [`keep_comments`], for a program that moved what `before` held: `moved` gives, for the keys
@@ -607,6 +668,51 @@ translation = { x = 4.0 } # a step east
             keep_comments("[a]\nx = 1\n\n# The end.\n", "[a]\nx = 1\n"),
             "[a]\nx = 1\n\n# The end.\n"
         );
+    }
+
+    #[test]
+    fn an_entry_that_comes_from_another_document_brings_its_own_comments_alone() {
+        let own = "# Own.\n\n[entities.wall]\n# Old.\nheight = 2\n\n# The end.\n";
+        let north = "# North.\n\n[entities.wall]\n# Not this one.\nheight = 3\n\n\
+                     # Dim.\n[entities.lamp.changed.light]\npower = 4 # watts\n\n# North's end.\n";
+        let south = "# South's.\n[entities.lamp]\n# Not the first.\nprefab = 1\n";
+        let after = "[entities.wall]\nheight = 2\n\n[entities.lamp.changed.light]\npower = 4\n";
+        assert_eq!(
+            keep_comments_among(own, &[north, south], "entities", after),
+            "# Own.\n\n[entities.wall]\n# Old.\nheight = 2\n\n\
+             # Dim.\n[entities.lamp.changed.light]\npower = 4 # watts\n\n# The end.\n"
+        );
+        // An entry that no document held, and a document made for what comes to it.
+        assert_eq!(
+            keep_comments_among(
+                "",
+                &[north],
+                "entities",
+                "[entities.new]\n\n[entities.wall]\n"
+            ),
+            "[entities.new]\n\n[entities.wall]\n",
+            "the comment of a key that is gone goes with it"
+        );
+    }
+
+    /// Each text is read once whatever the number of its entries: read again for each, the texts of
+    /// this test take minutes.
+    #[test]
+    fn a_document_of_many_entries_takes_a_reading_of_each_text() {
+        let entries = |from: usize, to: usize| -> String {
+            let one = |index| format!("# The {index}th.\n[entities.post{index}]\nheight = 2\n\n");
+            (from..to).map(one).collect()
+        };
+        let bare = |text: &str| -> String {
+            let lines = text.lines().filter(|line| !line.starts_with('#'));
+            lines.map(|line| format!("{line}\n")).collect()
+        };
+        let (own, other) = (entries(0, 20_000), entries(20_000, 40_000));
+        let all = own.clone() + &other;
+        let started = std::time::Instant::now();
+        let kept = keep_comments_among(&own, &[&other], "entities", &bare(&all));
+        assert_eq!(kept, all);
+        assert!(started.elapsed() < std::time::Duration::from_secs(30));
     }
 
     #[test]

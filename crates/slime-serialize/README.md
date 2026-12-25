@@ -53,7 +53,8 @@ comments of the levels that it writes again (`crates/slime-editor`,
   byte. `is_binary` tells them from a text. The module `format` lays out its bytes.
 - `keep_comments`: the comments of a document written by hand, put back where they were in the
   document that a program writes in its place, as the editor writes a level again
-  (`docs/adr/0134-the-editors-core.md`).
+  (`docs/adr/0134-the-editors-core.md`). `keep_comments_among` does so for a document whose tables may
+  come from others, as an entity moved from one file of a level to another keeps its comments.
 
 ## Entry points
 

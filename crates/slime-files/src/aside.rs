@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::beside;
+use crate::write::rename;
 
 /// Moves `file` aside, to `<file>.<why>`, or `<file>.<why>.2`, `.3` and on, the first of these
 /// names that nothing has, so that a file set aside later does not write over it, and returns where:
@@ -21,7 +22,7 @@ pub fn set_aside(file: &Path, why: &str) -> io::Result<PathBuf> {
         })
         .find(|aside| std::fs::symlink_metadata(aside).is_err())
         .ok_or_else(|| io::Error::other("every name to set it aside under is taken"))?;
-    std::fs::rename(file, &aside)?;
+    rename(file, &aside)?;
     Ok(aside)
 }
 

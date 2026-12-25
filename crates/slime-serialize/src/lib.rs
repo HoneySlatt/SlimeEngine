@@ -12,7 +12,7 @@ use std::io::Read as _;
 
 use slime_reflect::{Path, Reflect, ReflectError, Registry, Value};
 
-pub use crate::comments::keep_comments;
+pub use crate::comments::{keep_comments, keep_comments_among};
 pub use crate::compose::{Composer, Document, upgrade_text};
 use crate::compose::{line_breaks, parsed, position, too_large};
 pub use crate::error::{ReadError, ReadProblem};
