@@ -97,6 +97,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 scripts/check.sh                                          # everything above, plus the checks below
 cargo run -p slime-cook -- cook examples/assets target/cooked/examples  # cook what the scene, world and interface examples read
 cargo run --release -p slime-cook -- watch <sources> <output>  # cook again each change (ADR-0076)
+cargo run -p slime-cook -- upgrade <directory>  # convert its scene files of layout 1, a copy of each kept (ADR-0362)
 cargo run --example <name>                                # run an example (list in examples/README.md)
 cargo run --release -p slime-benches -- [<name>...]       # run the benchmarks (benches/README.md)
 taskset -c 0-3 cargo run --release -p slime-benches -- [<name>...]  # the CPU benchmarks on 4 cores, the handheld tier's proxy (ADR-0175)
@@ -311,7 +312,7 @@ Blender node gives a game's component as a custom property named `slime:<type na
 holds the component's value in the same notation, on one line, `{ height = 2.6 }`, or a boolean or a
 number for a tuple struct of one field, which the cooker keeps typed. A type past version 1 gives
 the version that its value is written in in the node's property `slime:$versions`,
-`{ "hunnawood::Collider" = 2 }`, as a scene file does under `$versions`: a type left out is at
+`{ "hunnawood::Collider" = 2 }`, as an entity of a scene file does under `versions`: a type left out is at
 version 1, and its value is brought through the type's upgrades.
 
 ### Changing assets while a game runs

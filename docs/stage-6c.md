@@ -19,11 +19,12 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 - Left: the rest of the [quality milestones](#the-quality-milestones)
   ([ADR-0175](adr/0175-the-quality-bar.md)),
   [M6c.Q2f](#m6cq2f--the-editor-at-the-displays-rate), M6c.Q3 and M6c.Q4;
-  [M6c.5f](#m6c5f--the-inspector), the inspector; M6c.6a, M6c.6b, M6c.7, Checkpoint B, M6c.8,
+  [M6c.5f](#m6c5f--the-inspector), the inspector; M6c.6a2, M6c.6a3, M6c.M,
+  M6c.6b, M6c.7, Checkpoint B, M6c.8,
   M6c.Q5, the stage's audit, and M6c.9. Those that draw panels keep this order.
 - What each milestone left waits for ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)):
-  - M6c.6a is one of [Stage 7's foundations](stage-7.md#the-order), and may begin now, its changes to
-    `slime-editor` agreed with Track A first;
+  - M6c.6a and M6c.M are of [Stage 7's foundations](stage-7.md#the-order), a track of their own, their
+    changes to `slime-editor` agreed with Track A first;
   - M6c.Q3 and M6c.Q4 draw no new panel, and run beside Stage 7's systems;
   - M6c.5f, M6c.6b, M6c.7 and M6c.8 draw panels: they wait for uwui's Stage 1, which delivers the
     element's contract and ends with the editor ported to it
@@ -47,7 +48,8 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 - Added on 2026-11-06: M6c.Q2f, the editor at the display's rate; its rule is
   designed with uwui's desktop host, at Stage 6d
   ([ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md)).
-- M6c.6 is cut in two, M6c.6a and M6c.6b.
+- M6c.6 is cut in two, M6c.6a and M6c.6b; M6c.6a into 6a1, 6a2 and 6a3, and the merge tool of levels,
+  M6c.M, comes after it (2026-12-25).
 
 ## Status
 
@@ -83,7 +85,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 | [M6c.Q3 — The hierarchy's search over frames](#m6cq3--the-hierarchys-search-over-frames) | Planned |
 | [M6c.Q4 — Fuzzing and crash reports](#m6cq4--fuzzing-and-crash-reports) | Planned |
 | [M6c.5f — The inspector](#m6c5f--the-inspector) | Planned |
-| [M6c.6 — Levels of several files, and links](#m6c6--levels-of-several-files-and-links) | Planned |
+| [M6c.6 — Levels of several files, and links](#m6c6--levels-of-several-files-and-links) | M6c.6a1 done 2026-12-25, [ADR-0362](adr/0362-levels-of-several-files.md); M6c.6a2, M6c.6a3, M6c.M and M6c.6b planned |
 | [M6c.7 — Build from a kit](#m6c7--build-from-a-kit) | Planned |
 | [Checkpoint B — The exit rehearsal](#checkpoint-b--the-exit-rehearsal) | Planned |
 | [M6c.8 — Panels dragged to dock](#m6c8--panels-dragged-to-dock) | Planned |
@@ -344,32 +346,55 @@ Once uwui's desktop host follows the rule
 - **Delivers.** As [ADR-0112](adr/0112-levels-saves-and-worlds-for-open-worlds.md) decides too, in
   two parts, each a milestone; the first part's ADR amends
   [ADR-0091](adr/0091-scene-documents-and-placements.md) for the layout.
-  - *M6c.6a, levels of several files.* It starts with two unproven risks: writing several files
-    whole or not at all, beside `World::carry` and saves per scene, and opening leniently by
-    splicing text back. The new layout of scene files, whole, in one change: the level's parts in a
-    table of their own, former identities, the absolute identities that `EntityRef` writes, and
-    whether a file says the parents and the order of a placement's entities. The core over several
-    files: a step across files, the journal's entries naming their files, every file written or
-    those named, all or none. A level holding a component or a field that the program does not
-    know opens, its text written back byte for byte. A check before writing that the placements of
-    a changed prefab still spawn. Prefabs changed on disk followed; a prefab opened in context. The
-    yard and the zone, *Hunna Wood*'s until `games/open-world` takes it, written in the new layout.
+  - *M6c.6a, levels of several files*, cut in three at its start, each part of use alone, by
+    [ADR-0362](adr/0362-levels-of-several-files.md), which holds the layout and the owner's choices.
+    Its two risks were tried first and hold.
+    - *M6c.6a1, the format.* The layout of scene files, whole: the level's parts, one block for an
+      entity, versions and former identities in it. A level cut by hand is read, cooked, played,
+      saved and written back; the files of layout 1 are read, and converted when asked; the yard and
+      the zone are. The editor opens a level of one file, and refuses the others as they are.
+    - *M6c.6a2, the editor on several files.* A level opened, whole or some of its parts, and
+      changed: a step across files, an entity moved from one file to another, a new entity in the
+      file of its parent, every file written or none. The conversion proposed at opening. A part
+      opened alone is refused, or opened with its level: today it opens as a level of its own.
+      - A power cut between two renames must leave a set of files that the next start finishes.
+        Before the first, the journal forces to the disk an entry that holds each file's old and new
+        fingerprint; the files staged stay until the entry that says them written. The files that
+        gain entities are renamed first, then the level's, then those that lose them.
+      - Writing some files alone is refused when it would cut a move, the missing file named.
+      - The journal says the level's text in one entry for each file: a level of 100 000 placements
+        exceeds a document's limits in one.
+      - The text of a comment follows its entity to another file.
+    - *M6c.6a3, what the editor does not know.* A level holding a component or a field that the
+      program does not know opens, its text written back byte for byte. A reference or a parent into
+      what is missing is kept as text, and written back, rather than emptied. A check before writing
+      that the placements of a changed prefab still spawn. Prefabs changed on disk followed; a prefab
+      opened in context. The layout may change until this part ends.
+  - *M6c.M, the merge tool of levels*, just after M6c.6a: two people's or agents' edits of one level
+    merged by entity and component rather than by line, as a merge driver that Git runs. It answers
+    what text cannot: two entities added at one place, whose like lines Git keeps once.
   - *M6c.6b, links.* `EntityRef`, and its picker in the inspector: an eyedropper in the viewport, a
     drag from the hierarchy, and a search over the parts loaded or not; a prefab made of a
     selection; Apply to prefab.
-- **Done when, M6c.6a.** `slime-world`'s round trips on fixtures of the new layout; tests of the
-  core's steps across files; a failure injected between two renames leaves the files as they were,
-  or names those written; one edit changes one hunk of a file; a level with an unknown component
-  opened, changed and written back with that component's text unchanged; an agent splits the yard
-  into parts; CI is green.
+- **Done when, M6c.6a1.** `slime-world`'s round trips on levels of several files; one edit changes one
+  hunk of a file; a save made before a change of identity loads after it; the yard and the zone
+  converted, and played; CI is green.
+- **Done when, M6c.6a2.** Tests of the core's steps across files; a failure injected between two
+  renames leaves the files as they were, or names those written; an agent splits the yard into
+  parts; CI is green.
+- **Done when, M6c.6a3.** A level with an unknown component opened, changed and written back with that
+  component's text unchanged; CI is green.
+- **Done when, M6c.M.** Two edits of one part merged, those that conflict named by entity and
+  component; CI is green.
 - **Done when, M6c.6b.** An agent links an entity across two parts of the yard; Play's time to control measured again in a debug
   build on a level of 100 000 entities in parts, to say whether the editor's writing or the game's
   spawning needs work, as the owner chose on 2026-10-29; CI is green.
 - **How to test.** `cargo test -p slime-world -p slime-serialize -p slime-editor`; the MCP server's
   session tests.
 - **By hand.** The owner moves an entity from one part of the zone to another, and links two parts.
-- **Debt settled.** G31, G42, G43 and G45; the parents and the order of a placement's
-  entities; the editor not following the prefabs that change on disk.
+- **Debt settled.** By M6c.6a1, G31, G42, G43 and G45; the parents and the order of a placement's
+  entities, which stay their prefab's. By M6c.6a3, the editor not following the prefabs that change
+  on disk, and what a world loses of references into what is missing.
 
 ### M6c.7 — Build from a kit
 

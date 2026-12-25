@@ -11,8 +11,8 @@ use std::collections::HashMap;
 /// by its path of keys, whichever way each text writes it: `[changed."lamp 1".Transform]` and a key
 /// `Transform` of the table `[changed."lamp 1"]` are one place, and the comment goes before that
 /// key's line even when the header that holds it now comes right above. The comment of a table that
-/// `after` names in the headers of what it holds alone goes before the first of them. The comment of a key that
-/// `after` holds within a value written on its parent's line, `translation.x` within
+/// `after` names in the headers of what it holds alone goes before the first of them. The comment of
+/// a key that `after` holds within a value written on its parent's line, `translation.x` within
 /// `translation = { x = 4.0 }`, goes before that line. The comments at the top of `before`, before
 /// a blank line and any key, stay at the top, and those at its end after every key, at the end. A
 /// comment at the end of a line goes back to the end of its key's line. The comments of what

@@ -174,7 +174,7 @@ the ADR linking to it.
 | [0088](0088-saving-and-resuming-a-run.md) | Saving and resuming a run | Accepted; amends 0087; amended by 0101, 0108, 0112 and 0125 |
 | [0089](0089-scenes-and-prefabs.md) | Scenes and prefabs | Accepted; amends 0087; amended by 0101, 0112, 0134 and 0155 |
 | [0090](0090-stage-5b-scenes-and-prefabs.md) | Stage 5b: scenes and prefabs | Accepted; amends 0078; amended by 0097, 0116 and 0131 |
-| [0091](0091-scene-documents-and-placements.md) | Scene documents and placements | Accepted; amends 0086; amended by 0102, 0112 and 0155 |
+| [0091](0091-scene-documents-and-placements.md) | Scene documents and placements | Accepted; superseded in part by 0362; amends 0086; amended by 0102, 0112 and 0155 |
 | [0092](0092-a-world-written-back-as-a-scene.md) | A world written back as a scene | Accepted; amends 0087; amended by 0101, 0108, 0109 and 0134 |
 | [0093](0093-saves-and-hot-reload-with-placements.md) | Saves and hot reload with placements | Accepted; amends 0087; amended by 0101, 0109, 0112 and 0125 |
 | [0094](0094-the-binary-encoding-of-documents.md) | The binary encoding of documents | Accepted |
@@ -195,7 +195,7 @@ the ADR linking to it.
 | [0109](0109-stable-references-and-undo.md) | Stable references and undo | Accepted; amends 0079, 0081, 0092, 0093 and 0101; amended by 0116, 0124, 0134 and 0217 |
 | [0110](0110-how-the-editor-runs-a-games-code.md) | How the editor runs a game's code | Accepted; amends 0055; amended by 0116, 0121, 0122, 0134, 0155, 0175 and 0246 |
 | [0111](0111-the-frame-contract.md) | The frame contract | Accepted; amends 0027, 0035, 0041 and 0084; amended by 0115, 0120, 0126, 0127 and 0129 |
-| [0112](0112-levels-saves-and-worlds-for-open-worlds.md) | Levels, saves and worlds for open worlds | Accepted; amends 0079, 0087, 0088, 0089, 0091, 0093, 0097 and 0101; amended by 0125, 0155 and 0217 |
+| [0112](0112-levels-saves-and-worlds-for-open-worlds.md) | Levels, saves and worlds for open worlds | Accepted; superseded in part by 0362; amends 0079, 0087, 0088, 0089, 0091, 0093, 0097 and 0101; amended by 0125, 0155 and 0217 |
 | [0113](0113-asset-requests-residency-and-priorities.md) | Asset requests, residency and priorities | Accepted; amends 0073 and 0084; amended by 0120 and 0128 |
 | [0114](0114-hardware-tiers-and-the-gpus-limits.md) | Hardware tiers and the GPU's limits | Accepted; superseded in part by 0335; amends 0016, 0097, 0098 and 0104; amended by 0120, 0138, 0175, 0208, 0215, 0216 and 0245 |
 | [0115](0115-what-the-gpu-layer-gives-the-editor.md) | What the GPU layer gives the editor | Accepted; amends 0026, 0041, 0059 and 0111; amended by 0117, 0129, 0130, 0132, 0159 and 0216 |
@@ -238,7 +238,7 @@ the ADR linking to it.
 | [0152](0152-the-dev-overlay-on-the-engines-interface.md) | The dev overlay on the engine's interface | Accepted; supersedes 0031 and 0105; amends 0131, 0137 and 0142; amended by 0153 |
 | [0153](0153-tab-and-f6-in-a-games-interface.md) | Tab and F6 in a game's interface | Accepted; amends 0142 and 0152; amended by 0172 |
 | [0154](0154-floating-panels-and-held-keys.md) | Floating panels and held keys | Accepted; amends 0142 and 0150 |
-| [0155](0155-the-editors-design.md) | The editor's design | Accepted; amends 0021, 0072, 0076, 0089, 0091, 0110, 0112, 0121, 0122, 0123, 0131 and 0134; amended by 0156, 0158, 0159, 0160, 0161, 0162, 0172, 0174, 0175, 0177 and 0228 |
+| [0155](0155-the-editors-design.md) | The editor's design | Accepted; superseded in part by 0362; amends 0021, 0072, 0076, 0089, 0091, 0110, 0112, 0121, 0122, 0123, 0131 and 0134; amended by 0156, 0158, 0159, 0160, 0161, 0162, 0172, 0174, 0175, 0177 and 0228 |
 | [0156](0156-the-editors-window-and-its-operations.md) | The editor's window and its operations | Accepted; amends 0021, 0135, 0143 and 0155; amended by 0185 and 0267 |
 | [0157](0157-dialogs-the-cursor-held-and-the-gpus-identity.md) | Dialogs, the cursor held and the GPU's identity | Accepted; amends 0150 |
 | [0158](0158-the-viewport.md) | The viewport | Accepted; amends 0041, 0127 and 0155; amended by 0159 and 0160 |
@@ -442,3 +442,4 @@ the ADR linking to it.
 | [0356](0356-one-base-look-in-uwui-every-other-look-its-programs.md) | One base look in uwui; every other look its program's | Accepted; supersedes in part 0190, 0213, 0215, 0220, 0222 and 0226 |
 | [0357](0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md) | Screens written in Rust; in files for games' interfaces, from uwui's second stage | Accepted; supersedes in part 0190, 0222, 0225 and 0241 |
 | [0358](0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md) | A calibration at `profile_peak`, each benchmark at the commit that recorded it | Accepted; supersedes in part 0335 |
+| [0362](0362-levels-of-several-files.md) | Levels of several files, each entity in a block of its own | Accepted; supersedes in part 0091, 0112 and 0155 |

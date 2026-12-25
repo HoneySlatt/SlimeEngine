@@ -25,7 +25,8 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 - An asset kind is made in one place: [M7.1](#m71--an-asset-kind-in-one-place).
 - Next: [M7.0b](#m70b--the-trial), whose limits come from
   [the time that each minute leaves](minutes-of-play.md#the-limits-that-come-out), and beside the
-  design [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links).
+  design, a track of its own, [levels of several files](stage-6c.md#m6c6--levels-of-several-files-and-links),
+  whose first part, M6c.6a1, is done.
 
 ## The order
 

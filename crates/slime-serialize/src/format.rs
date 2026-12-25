@@ -15,8 +15,8 @@
 //!   ([`slime_reflect::Upgrade`]), as this document holds it, before the type reads it; a later
 //!   version is refused. A table may hold instead the versions of what it holds, under a key that
 //!   the document's layout gives it, as a scene file's entities do
-//!   ([`Composer::versions_at`](crate::Composer::versions_at)). `$format` gives the version of the format itself, [`VERSION`] if left out:
-//!   a later one is refused.
+//!   ([`Composer::versions_at`](crate::Composer::versions_at)). `$format` gives the version of the
+//!   format itself, [`VERSION`] if left out: a later one is refused.
 //! - **Structs** are tables of their fields, in the order of their declarations, by their names; a
 //!   reader takes their aliases too. A tuple struct is an array of its fields, and a tuple struct
 //!   of one field that field's value: `Name("door")` is `"door"`. A unit struct is an empty table,

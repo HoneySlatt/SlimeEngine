@@ -625,10 +625,18 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   ADR-0089 orders the remedies, inside the world: typed components copied rather than made from values, identities that share their parts, scenes prepared on another thread.
 - **A world written back writes what it holds of what spawning set aside** (ADR-0092).
   A reference, or a parent, that a scene file wrote into a placement whose prefab no longer had its entity is written as the world holds it, no entity or the root: what it named is lost, as a save loses it.
-  An entity of a placement moved out of the place that its prefab gives it is written in that place.
-  The children of a placement's entity are written in its prefab's order, then the file's.
-  Both are reported: a scene file has no parents for a placement's entities, nor an order among them.
-  M6c.6 decides whether a file says them, with the new layout of scene files ([ADR-0155](adr/0155-the-editors-design.md)).
+  M6c.6a3 keeps the text ([`stage-6c.md`](stage-6c.md#m6c6--levels-of-several-files-and-links)).
+- **The place of an entity inside its prefab cannot be changed by the file that places it** (ADR-0092, [ADR-0362](adr/0362-levels-of-several-files.md)).
+  An entity of a placement moved, or put in another order, while a world runs is written at its prefab's place, and reported.
+- **A node renamed in a glTF file has nowhere to say its former identity** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  Overrides, links and saves that name it lose it, unless each placement says it under `former`.
+  Its metadata file could hold it; followed at M6c.7, which cooks from the editor.
+- **An error in a scene file of layout 1 names no line** ([ADR-0362](adr/0362-levels-of-several-files.md)): it is read as the layout now, whose places are not the text's.
+  `slime-cook upgrade` converts the file.
+- **A journal of the editor's kept on a level of scene layout 1, written since it started, is refused once the level is converted** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  The writer now gives other bytes than the one of then. The journal and the copy of the old file stay, which the editor before opens.
+- **The editor opens a part of a level as a level of its own** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  An ID that it gives twice in the level is refused at the cook; M6c.6a2 opens a part with its level.
 - **`World::write_scene` drops a scene file's comments** (ADR-0089): it writes the canonical form.
   The editor puts them back (`slime_serialize::keep_comments`, [ADR-0134](adr/0134-the-editors-core.md)), within the limit of "A comment within a value written on several lines is lost", below.
 - **The cooked glTF scene is a format apart from the binary encoding** (ADR-0089, ADR-0095).
@@ -725,7 +733,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   `world.undo.1k` measures the world's commands on a subtree of 1 000 entities, of types that refer to none, not the editor's step.
 - **The editor does not follow the prefabs that change on disk while it edits** ([ADR-0134](adr/0134-the-editors-core.md)).
   Its library holds the cooked scenes as it opened them.
-  M6c.6 follows them.
+  M6c.6a3 follows them.
 - **The editor's viewport shows every light that a level places** ([ADR-0158](adr/0158-the-viewport.md)).
   Which lights shine is a game's rules', which the editor runs none of.
   *Hunna Wood*'s zone shows its night's lanterns lit by day, and its moon, the one light in its sky, as the sky's sun.
@@ -833,8 +841,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   On Windows, the copy that runs left the build free to replace the program, and no console window opened, on a hosted machine on 2026-12-24 ([H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines)); no test keeps it.
 - **Play's time to control** ([`docs/measurements.md`](measurements.md), M6c.4d).
   A level of 100 000 entities gives control far over ADR-0110's budget in a debug build: the editor writes the level, and the game reads and spawns it, without optimizations.
-  Such a level fits one scene file only with entities that hold little (`slime_serialize::MAX_VALUES`), which levels of several files, M6c.6, are to settle.
-  The owner chose, on 2026-10-29, to leave it until M6c.6 measures it again.
+  Such a level fits one scene file only with entities that hold little (`slime_serialize::MAX_VALUES`), which a level cut in several files does not have to.
+  The owner chose, on 2026-10-29, to leave it until M6c.6b measures it again.
 - **Compiling** ([ADR-0221](adr/0221-compiling-within-its-budgets.md), [`measurements.md`](measurements.md#c1-after-ryzen-7-5800x)).
   A change of a game's code runs again in a debug build within [ADR-0215](adr/0215-the-engine-measured-against-the-market.md)'s budget by a tenth of it, and only with mold, in the Nix shell on Linux: rustc's own lld, outside it, misses the budget, and Windows is not measured.
   The figure is a sum of the build's time and Play's time to control, not one interval timed end to end.
@@ -1173,15 +1181,10 @@ The audit did not cover NVIDIA and Intel GPUs, X11, a game outside the workspace
 - **Masked foliage loses its coverage in its smaller mip levels** (G30, medium; Stage 9a).
   The cooker averages alpha from one level to the next: the share of texels above the cutoff falls in the levels drawn far away, down to none, and trees fade in the distance.
   Preserving coverage per level for textures that a masked material reads is to do before large exteriors.
-- **`World::write_scene` writes, without an error, a level that cannot be opened again** (G31, medium; M6c.6).
-  It never counts the entities that the file gives once its placements resolve, which the reader refuses beyond `MAX_ENTITIES`, nor what they take, refused beyond `MAX_SCENE_SIZE`.
 - **Between two fixed steps, the children of a turning parent cut the arc's chord while their siblings stay on it** (G38, low; Stage 7).
   A child moved by its parent is drawn in a straight line between its two positions.
   Interpolating through the hierarchy is to decide before skeletal animation turns many hierarchies.
-- **A negative integer, or one too large, for an unsigned field gives a wrong message** (G42, low; M6c.6): "not an integer" or "not text", rather than its range.
-- **The writer of documents accepts what the reader refuses** (G43, low; M6c.6): a reserved key `$…` at the root, and a field given twice, the second lost.
 - **A camera target farther than about 2 × 10¹⁹ m draws nothing, without a message** (G44, low; later): `view_from_eye` squares the direction in `f32`.
-- **`World::write_scene` loops without end when more than 1 679 616 entities need IDs from one base** (G45, low; M6c.6): it draws four base-36 characters until one is free.
 - **`Registry::register_dynamic` accepts version 0, which the derive refuses** (G48, low; Stage 8): the values are written, then never read back, with a wrong message.
 - **Two cooks in one process share their temporary files** (G49, low; M6c.7, before the editor cooks).
   Named after the process, they separate processes, not threads: one cook fails at random, naming a file that exists.
