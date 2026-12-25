@@ -25,11 +25,13 @@ use slime_world::{
     Command, Entity, GlobalTransform, Name, PersistentId, SceneLibrary, Transform, World,
 };
 use slime_world_render::Picker;
+use uwui::declaration::{Asks, Call};
 
+use crate::arrange::Way;
 use crate::editor::{EditError, Editor};
 use crate::eyes::Eyes;
 use crate::history::HistoryStep;
-use crate::operation::{self, Changes, OPERATIONS};
+use crate::operation::{self, Changes, Operation};
 use crate::play::{Control, Event, Game, Player};
 use crate::program::{Options, Program};
 use crate::proposal::{Outcome, Proposals, Side, paragraph};
@@ -51,6 +53,10 @@ const NO_DATA_DIRECTORY: &str =
 /// The directory of the user's data and state directories where the editor keeps its journals and
 /// its lists of recent levels.
 pub(crate) const DIRECTORY: &str = "slime-editor";
+
+/// Of how many people and agents the editor keeps the last operation that made a step, which
+/// `edit.repeat` runs again: past it, the one who made a step the longest ago has none.
+const REPEATERS: usize = 16;
 
 /// What the first run of a program tells the user, once: the palette's chord, as the platform
 /// writes it.
@@ -81,8 +87,9 @@ pub(crate) struct Session {
     /// What casts the rays that drop what is selected, made at the first drop
     /// (`edit.drop`).
     picker: Option<Picker>,
-    /// The last operation that made a step, with its arguments, which `edit.repeat` runs again.
-    last: Option<(&'static str, Vec<String>)>,
+    /// The last operation that made a step for each of those who asked for one, the latest last, at
+    /// most [`REPEATERS`]: `edit.repeat` runs again that of who asks it, never another's.
+    last: Vec<(Option<Author>, Call)>,
     /// The game that Play runs, while it runs, and how many times Play started, which names its
     /// directories (`docs/adr/0164-play.md`).
     player: Option<Player>,
@@ -128,7 +135,7 @@ impl Session {
             recent,
             journals,
             picker: None,
-            last: None,
+            last: Vec::new(),
             player: None,
             plays: 0,
             waker: None,
@@ -553,21 +560,21 @@ impl Session {
                     .collect(),
             }),
             Request::Operations => Ok(Reply::Operations {
-                operations: OPERATIONS
+                operations: operation::actions()
                     .iter()
                     .map(|operation| OperationSummary {
-                        name: operation.name.to_owned(),
-                        label: operation.label.to_owned(),
+                        name: operation.name().to_owned(),
+                        label: operation.label().to_owned(),
                         parameters: operation
-                            .parameters
+                            .parameters()
                             .iter()
-                            .map(|&parameter| parameter.to_owned())
+                            .map(|parameter| parameter.name().to_owned())
                             .collect(),
-                        changes: operation.changes.word().to_owned(),
+                        changes: operation.family().to_owned(),
                     })
                     .collect(),
             }),
-            Request::Run { name, arguments } => return self.run(world, &name, arguments, by),
+            Request::Run(call) => return self.run(world, call, by),
             Request::Propose {
                 title,
                 words,
@@ -650,86 +657,62 @@ impl Session {
         })
     }
 
-    /// Runs the operation `name` with `arguments`, asked as `by` says, as [`Session::handle`] says.
-    fn run(
-        &mut self,
-        world: &mut World,
-        name: &str,
-        arguments: Vec<String>,
-        by: &Signature,
-    ) -> Result<Reply, AppError> {
-        let Some(operation) = operation::operation(name) else {
-            return Err(format!("the editor has no operation `{name}`").into());
-        };
-        if arguments.len() != operation.parameters.len() {
-            return Err(format!(
-                "`{name}` takes {} arguments, {}, not {}",
-                operation.parameters.len(),
-                operation.parameters.join(", "),
-                arguments.len()
-            )
-            .into());
+    /// Runs the operation that `call` names, asked as `by` says, as [`Session::handle`] says.
+    fn run(&mut self, world: &mut World, call: Call, by: &Signature) -> Result<Reply, AppError> {
+        let operation = Operation::of(&call)
+            .filter(|_| operation::actions().declares(&call))
+            .ok_or_else(|| format!("the editor has no operation `{}`", call.name()))?;
+        if operation.changes().asks() == Asks::Person && by.author != Some(Author::Person) {
+            let name = operation.name();
+            return Err(format!("`{name}` is the person's alone: no agent runs it").into());
         }
-        // A window pastes what the system's clipboard holds, which it reads.
-        if operation.changes == Changes::Window
-            || (operation.name == "edit.paste" && self.shared.borrow().window)
-        {
-            if operation.changes == Changes::Level {
-                self.last = Some((operation.name, arguments.clone()));
-            }
-            panels::check(operation.name, &arguments)?;
-            let mut shared = self.shared.borrow_mut();
-            if !shared.window {
-                return Err(
-                    format!("`{name}` needs the editor's window, which it runs without").into(),
-                );
-            }
-            shared
-                .window_operations
-                .push_back((operation.name, arguments, by.author.clone()));
-            return Ok(Reply::Done);
-        }
-        let request = match operation.name {
-            "file.open" => {
-                self.open_other(world, Path::new(&arguments[0]))?;
+        let label = operation.label().to_owned();
+        let request = match operation {
+            Operation::FileOpen => {
+                self.open_other(world, Path::new(call.text("path")))?;
                 return Ok(Reply::Done);
             }
-            "file.quit" => {
+            Operation::FileQuit => {
                 self.quit = true;
                 return Ok(Reply::Done);
             }
-            "file.save" => Request::Write,
-            "edit.undo" => Request::Undo,
-            "edit.redo" => Request::Redo,
-            "edit.select_none" => Request::Select(Vec::new()),
-            "edit.drop" | "edit.drop_bottom" => {
-                let bottom = operation.name == "edit.drop_bottom";
+            Operation::FileSave => Request::Write,
+            Operation::EditUndo => Request::Undo,
+            Operation::EditRedo => Request::Redo,
+            Operation::EditSelectNone => Request::Select(Vec::new()),
+            Operation::EditDrop | Operation::EditDropBottom => {
+                let bottom = operation == Operation::EditDropBottom;
                 Request::Apply {
-                    label: operation.label.to_owned(),
+                    label,
                     commands: self.drops(world, bottom)?,
                     selection: None,
                 }
             }
-            "edit.copy" => {
+            Operation::EditCopy => {
                 let text = self.copied(world)?;
                 let mut shared = self.shared.borrow_mut();
                 shared.clipboard = Some(text);
                 shared.copies += 1;
                 return Ok(Reply::Done);
             }
-            "edit.paste" => {
+            // A window pastes what the system's clipboard holds, which it reads.
+            Operation::EditPaste if self.shared.borrow().window => {
+                self.keep_last(call.clone(), by);
+                return self.run_in_the_window(call, by);
+            }
+            Operation::EditPaste => {
                 let text = self.shared.borrow().clipboard.clone();
                 Request::Paste {
-                    label: operation.label.to_owned(),
+                    label,
                     text: text.ok_or("nothing was copied")?,
                 }
             }
-            "edit.duplicate" => Request::Paste {
-                label: operation.label.to_owned(),
+            Operation::EditDuplicate => Request::Paste {
+                label,
                 text: self.copied(world)?,
             },
-            "edit.create" => self.created(world)?,
-            "edit.delete" => {
+            Operation::EditCreate => self.created(world)?,
+            Operation::EditDelete => {
                 let commands: Vec<Command> = self
                     .outermost(world)?
                     .into_iter()
@@ -737,52 +720,102 @@ impl Session {
                     .map(|entity| Command::Delete { entity })
                     .collect();
                 Request::Apply {
-                    label: operation.label.to_owned(),
+                    label,
                     commands,
                     selection: Some(Vec::new()),
                 }
             }
-            "edit.group" => self.grouped(world)?,
-            "hierarchy.move_up"
-            | "hierarchy.move_down"
-            | "hierarchy.outdent"
-            | "hierarchy.indent" => Request::Apply {
-                label: operation.label.to_owned(),
-                commands: self.rearranged(world, operation.name)?,
-                selection: None,
-            },
-            "edit.place" => self.placed(world, &arguments[0])?,
-            "edit.go_to_step" => return self.go_to_step(world, &arguments[0], by),
-            "play.start" => return self.play(world),
-            "play.pause" | "play.step" | "play.speed" | "play.stop" => {
-                return self.control(operation.name, &arguments);
+            Operation::EditGroup => self.grouped(world)?,
+            Operation::HierarchyMoveUp => self.rearranged(world, label, Way::Up)?,
+            Operation::HierarchyMoveDown => self.rearranged(world, label, Way::Down)?,
+            Operation::HierarchyOutdent => self.rearranged(world, label, Way::Out)?,
+            Operation::HierarchyIndent => self.rearranged(world, label, Way::In)?,
+            Operation::EditPlace => self.placed(world, call.text("prefab"))?,
+            Operation::EditGoToStep => return self.go_to_step(world, call.whole("steps"), by),
+            Operation::PlayStart => return self.play(world),
+            Operation::PlayPause
+            | Operation::PlayStep
+            | Operation::PlaySpeed
+            | Operation::PlayStop => return self.control(operation, &call),
+            Operation::EditRepeat => {
+                let last = self.last.iter().find(|(author, _)| *author == by.author);
+                let (_, last) = last.ok_or("no operation that you ran made a step yet")?;
+                return self.run(world, last.clone(), by);
             }
-            "edit.repeat" => {
-                let (name, arguments) = self.last.clone().ok_or("no operation made a step yet")?;
-                return self.run(world, name, arguments, by);
+            Operation::EditNudgeLeft => self.nudged(world, label, DVec3::NEG_X)?,
+            Operation::EditNudgeRight => self.nudged(world, label, DVec3::X)?,
+            Operation::EditNudgeForward => self.nudged(world, label, DVec3::NEG_Z)?,
+            Operation::EditNudgeBack => self.nudged(world, label, DVec3::Z)?,
+            Operation::EditNudgeUp => self.nudged(world, label, DVec3::Y)?,
+            Operation::EditNudgeDown => self.nudged(world, label, DVec3::NEG_Y)?,
+            Operation::FileChoose
+            | Operation::FileListenForAgents
+            | Operation::EditChoosePrefab
+            | Operation::EditHandlesMove
+            | Operation::EditHandlesTurn
+            | Operation::EditHandlesScale
+            | Operation::EditHandlesLocal
+            | Operation::EditSnap
+            | Operation::ViewFrameSelection
+            | Operation::ViewShadeLit
+            | Operation::ViewShadeBaseColor
+            | Operation::ViewShadeLight
+            | Operation::ViewShadeNormals
+            | Operation::ViewShadeShadows
+            | Operation::ViewWireframe
+            | Operation::EditRename
+            | Operation::HierarchyPrevious
+            | Operation::HierarchyNext
+            | Operation::HierarchyFold
+            | Operation::HierarchyUnfold
+            | Operation::ViewSplit
+            | Operation::ViewMovePanel
+            | Operation::ViewClosePanel
+            | Operation::ViewOpenPanel
+            | Operation::ViewResetLayout
+            | Operation::ViewKeysDefault
+            | Operation::ViewKeysBlender
+            | Operation::ViewPalette
+            | Operation::ViewShortcuts => {
+                return self.run_in_the_window(call, by);
             }
-            name if name.starts_with("edit.nudge_") => {
-                let direction = match name {
-                    "edit.nudge_left" => DVec3::NEG_X,
-                    "edit.nudge_right" => DVec3::X,
-                    "edit.nudge_forward" => DVec3::NEG_Z,
-                    "edit.nudge_back" => DVec3::Z,
-                    "edit.nudge_up" => DVec3::Y,
-                    _ => DVec3::NEG_Y,
-                };
-                Request::Apply {
-                    label: operation.label.to_owned(),
-                    commands: self.nudged(world, direction * handles::SNAP_DISTANCE)?,
-                    selection: None,
-                }
-            }
-            name => unreachable!("the operation `{name}` has no request"),
         };
         let reply = self.answer(world, request, by)?;
-        if operation.changes == Changes::Level {
-            self.last = Some((operation.name, arguments));
+        if operation.changes() == Changes::Level {
+            self.keep_last(call, by);
         }
         Ok(reply)
+    }
+
+    /// Keeps `call`, which made a step as `by` says, for `edit.repeat`.
+    fn keep_last(&mut self, call: Call, by: &Signature) {
+        self.last.retain(|(author, _)| *author != by.author);
+        if self.last.len() == REPEATERS {
+            self.last.remove(0);
+        }
+        self.last.push((by.author.clone(), call));
+    }
+
+    /// Has the window run `call`, asked as `by` says, at its next frame.
+    ///
+    /// # Errors
+    ///
+    /// For a panel moved to itself, and without a window.
+    fn run_in_the_window(&mut self, call: Call, by: &Signature) -> Result<Reply, AppError> {
+        if Operation::of(&call) == Some(Operation::ViewMovePanel) {
+            panels::panel_move(call.text("panel"), call.text("to"))?;
+        }
+        let mut shared = self.shared.borrow_mut();
+        if !shared.window {
+            let name = call.name();
+            return Err(
+                format!("`{name}` needs the editor's window, which it runs without").into(),
+            );
+        }
+        shared
+            .window_operations
+            .push_back((call, by.author.clone()));
+        Ok(Reply::Done)
     }
 
     /// The outermost of the entities selected below the level's root, each without an ancestor
@@ -924,20 +957,24 @@ impl Session {
         })
     }
 
-    /// The commands of the hierarchy's operation `name` on the outermost of what is selected
-    /// ([`arrange::moves`]).
+    /// The step, `label`, that moves the outermost of what is selected the way `way` in the
+    /// hierarchy ([`arrange::moves`]).
     ///
     /// # Errors
     ///
     /// As [`Session::outermost`], and when nothing selected moves, as when what is selected is
     /// first among its siblings already, or belongs to a placement.
-    fn rearranged(&self, world: &World, name: &str) -> Result<Vec<Command>, AppError> {
+    fn rearranged(&self, world: &World, label: String, way: Way) -> Result<Request, AppError> {
         let selected = arrange::tree_order(world, &self.outermost(world)?);
-        let commands = arrange::moved(world, &arrange::moves(world, &selected, name));
+        let commands = arrange::moved(world, &arrange::moves(world, &selected, way));
         if commands.is_empty() {
             return Err("nothing selected moves so".into());
         }
-        Ok(commands)
+        Ok(Request::Apply {
+            label,
+            commands,
+            selection: None,
+        })
     }
 
     /// The step that places the prefab `prefab`, its asset ID or its name, as the palette shows
@@ -1070,35 +1107,35 @@ impl Session {
         Ok(Reply::Done)
     }
 
-    /// Asks the game that Play runs to pause or resume, step, run at a speed or stop, as the
-    /// operation `name` says, `arguments` the speed's.
+    /// Asks the game that Play runs to pause or resume, step, run at a speed or stop, as
+    /// `operation` says, `call` its call.
     ///
     /// # Errors
     ///
     /// When no game plays, while one starts but to stop it, and for a speed that is not a finite
     /// number above zero.
-    fn control(&mut self, name: &str, arguments: &[String]) -> Result<Reply, AppError> {
+    fn control(&mut self, operation: Operation, call: &Call) -> Result<Reply, AppError> {
         let player = self
             .player
             .as_ref()
             .ok_or("no game plays: Play starts one")?;
         let mut shared = self.shared.borrow_mut();
-        if name == "play.stop" {
+        if operation == Operation::PlayStop {
             player.control(Control::Stop);
             return Ok(Reply::Done);
         }
         let Playing::Running { paused, speed } = shared.play else {
             return Err("the game starts: it runs first".into());
         };
-        shared.play = match name {
-            "play.pause" => {
+        shared.play = match operation {
+            Operation::PlayPause => {
                 player.control(Control::Pause(!paused));
                 Playing::Running {
                     paused: !paused,
                     speed,
                 }
             }
-            "play.step" => {
+            Operation::PlayStep => {
                 player.control(Control::Step);
                 Playing::Running {
                     paused: true,
@@ -1106,11 +1143,10 @@ impl Session {
                 }
             }
             _ => {
-                let speed: f64 = arguments[0]
-                    .parse()
-                    .ok()
-                    .filter(|speed: &f64| speed.is_finite() && *speed > 0.0)
-                    .ok_or_else(|| format!("`{}` is not a speed above zero", arguments[0]))?;
+                let speed = call.number("speed");
+                if speed <= 0.0 {
+                    return Err(format!("{speed} is not a speed above zero").into());
+                }
                 player.control(Control::Speed(speed));
                 Playing::Running { paused, speed }
             }
@@ -1343,27 +1379,25 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Without a level open, for a count that is not a number or that is more than the steps done
-    /// and undone, and as an undo or a redo fails: the level then stays at the step reached, the
+    /// Without a level open, for a count below zero or above the steps done and undone, and as an undo or a redo fails: the level then stays at the step reached, the
     /// undos and redos before journaled.
     fn go_to_step(
         &mut self,
         world: &mut World,
-        steps: &str,
+        steps: i64,
         by: &Signature,
     ) -> Result<Reply, AppError> {
         let editor = self.editor.as_ref().ok_or("no level is open")?;
         let (done, undone) = (editor.done().count(), editor.undone().count());
-        let steps: usize = steps
-            .parse()
-            .map_err(|_| format!("`{steps}` is not a count of steps"))?;
-        if steps > done + undone {
-            return Err(format!(
-                "the history holds {} steps, done and undone: none goes to {steps}",
-                done + undone
-            )
-            .into());
-        }
+        let steps = usize::try_from(steps)
+            .ok()
+            .filter(|&steps| steps <= done + undone)
+            .ok_or_else(|| {
+                format!(
+                    "the history holds {} steps, done and undone: none goes to {steps}",
+                    done + undone
+                )
+            })?;
         for _ in steps..done {
             self.answer(world, Request::Undo, by)?;
         }
@@ -1373,9 +1407,11 @@ impl Session {
         Ok(Reply::Done)
     }
 
-    /// The commands that move the outermost of what is selected by `by`, in the world.
-    fn nudged(&self, world: &World, by: DVec3) -> Result<Vec<Command>, AppError> {
-        Ok(self
+    /// The step, `label`, that moves the outermost of what is selected by a snap's distance
+    /// towards `direction`, in the world.
+    fn nudged(&self, world: &World, label: String, direction: DVec3) -> Result<Request, AppError> {
+        let by = direction * handles::SNAP_DISTANCE;
+        let commands = self
             .outermost(world)?
             .into_iter()
             .filter_map(|entity| {
@@ -1386,7 +1422,12 @@ impl Session {
                 moved.translation = handles::into_parent(&parent, at.translation + by);
                 Some(handles::set_transform(id, &moved))
             })
-            .collect())
+            .collect();
+        Ok(Request::Apply {
+            label,
+            commands,
+            selection: None,
+        })
     }
 
     /// The commands that drop each entity selected onto what lies below its origin, or below its
@@ -1624,21 +1665,11 @@ fn request_of(edit: &Edit) -> Result<Request, AppError> {
             commands: commands.clone(),
         },
         Edit::Proposal { proposal, .. } => Request::Proposal(*proposal),
-        // Listening is the person's to turn on or off: an agent that did would open the door to
-        // every agent that the person once granted always
-        // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
-        Edit::Run { name, .. } if name == operation::LISTEN_FOR_AGENTS => {
-            return Err(format!(
-                "`{}` is the person's alone: an agent does not turn the editor's \
-                 listening on or off",
-                operation::LISTEN_FOR_AGENTS
-            )
-            .into());
+        Edit::Run { name, arguments } => {
+            let operation = Operation::named(name)
+                .ok_or_else(|| format!("the editor has no operation `{name}`"))?;
+            Request::Run(operation.call_with_words(arguments.iter().cloned())?)
         }
-        Edit::Run { name, arguments } => Request::Run {
-            name: name.clone(),
-            arguments: arguments.clone(),
-        },
     })
 }
 
@@ -1928,6 +1959,8 @@ mod tests {
     use slime_app::{Host, HostConfig};
     use slime_assets::AssetKind;
 
+    use uwui::declaration::{ParameterKind, Value};
+
     use super::*;
     use crate::signature::tests::agent;
 
@@ -1935,22 +1968,28 @@ mod tests {
     /// person alone does, from the menu.
     #[test]
     fn no_agent_runs_the_operation_that_listens_for_agents() {
-        let refused = request_of(&Edit::Run {
-            name: operation::LISTEN_FOR_AGENTS.to_owned(),
-            arguments: Vec::new(),
-        })
+        let yard = Yard::new("listens");
+        let (mut host, mut session) = yard.start(&[]).expect("started");
+        session.shared.borrow_mut().window = true;
+        let refused = edit(
+            &mut host,
+            &mut session,
+            &Edit::Run {
+                name: "file.listen_for_agents".to_owned(),
+                arguments: Vec::new(),
+            },
+        )
         .expect_err("refused");
         assert!(
             refused.to_string().contains("the person's alone"),
             "{refused}"
         );
-        assert!(
-            request_of(&Edit::Run {
-                name: "file.save".to_owned(),
-                arguments: Vec::new(),
-            })
-            .is_ok()
-        );
+        assert!(session.shared.borrow().window_operations.is_empty());
+        let listen = Request::run("file.listen_for_agents", &[]);
+        session
+            .handle(host.world_mut(), listen, Some(Author::Person))
+            .expect("the person's");
+        assert_eq!(session.shared.borrow().window_operations.len(), 1);
     }
 
     /// The prefabs that a level can place: the scenes and the scene files of the cooked data but the
@@ -2300,15 +2339,81 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
         };
         run(&mut session, "edit.create", &[], &by(1));
-        run(&mut session, "edit.repeat", &[], &by(2));
-        run(&mut session, "edit.repeat", &[], &by(3));
+        run(&mut session, "edit.group", &[], &by(2));
+        run(&mut session, "edit.repeat", &[], &by(1));
         run(&mut session, "edit.go_to_step", &["0"], &by(4));
         run(&mut session, "edit.go_to_step", &["1"], &by(5));
         let made = |by: u64, moved: u64| ("agent".to_owned(), Some(by), Some(moved));
         assert_eq!(
             authors_of(&mut host, &mut session),
-            [made(1, 5), made(2, 4), made(3, 4)]
+            [made(1, 5), made(2, 4), made(1, 4)]
         );
+        let labels: Vec<String> = {
+            let shared = session.shared.borrow();
+            let steps = shared.done.iter().chain(&shared.undone);
+            steps.map(|step| step.label.clone()).collect()
+        };
+        assert_eq!(labels[0], labels[2], "its own last, not the other's");
+        assert_ne!(labels[0], labels[1]);
+        // One who made no step has none to repeat.
+        let refused = session
+            .handle(
+                host.world_mut(),
+                Request::run("edit.repeat", &[]),
+                Some(Author::Person),
+            )
+            .expect_err("nothing to repeat");
+        assert!(refused.to_string().contains("that you ran"), "{refused}");
+    }
+
+    /// Every operation that takes parameters reads them by the names and the kinds that it declares:
+    /// one read by another name would panic. Those of the window are run by its own tests.
+    #[test]
+    fn every_operation_reads_the_parameters_that_it_declares() {
+        let yard = Yard::new("parameters");
+        let (mut host, mut session) = yard.start(&[]).expect("started");
+        let mut ran = 0;
+        for declared in operation::actions().iter() {
+            let values = declared.parameters().iter().map(|parameter| {
+                let value = match parameter.kind() {
+                    ParameterKind::Whole => Value::Whole(0),
+                    ParameterKind::Number => Value::Number(1.0),
+                    ParameterKind::OneOf(choices) => Value::from(choices[0].value()),
+                    _ => Value::from("nothing.scene.toml"),
+                };
+                (parameter.name(), value)
+            });
+            if values.len() == 0 {
+                continue;
+            }
+            let call = operation::actions()
+                .call(declared.name(), values)
+                .expect("its own kinds");
+            // Refused or done: what no such file, no game or no window answers.
+            let _ = session.handle(host.world_mut(), Request::Run(call), Some(Author::Person));
+            ran += 1;
+        }
+        assert_eq!(ran, 7, "an operation gained or lost its parameters");
+    }
+
+    /// Without a window, what works in it alone is refused, saying so, and nothing else is for that:
+    /// the declaration says which are.
+    #[test]
+    fn without_a_window_what_is_declared_to_need_one_is_refused_and_that_alone() {
+        let yard = Yard::new("no window");
+        let (mut host, mut session) = yard.start(&[]).expect("started");
+        for declared in operation::actions().iter() {
+            let Ok(call) = operation::actions().bare_call(declared.name()) else {
+                // Those that move, close and open a panel take the names of panels.
+                assert!(declared.needs_window() == declared.name().starts_with("view."));
+                continue;
+            };
+            let run = Request::Run(call);
+            let answer = session.handle(host.world_mut(), run, Some(Author::Person));
+            let refused =
+                answer.is_err_and(|why| why.to_string().contains("needs the editor's window"));
+            assert_eq!(refused, declared.needs_window(), "{}", declared.name());
+        }
     }
 
     /// A journal of version 1, sound, that the disk has no room to write again: the person is told

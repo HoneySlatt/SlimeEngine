@@ -508,20 +508,22 @@ impl State {
 /// What an agent may do to the element that `meaning` says: what it takes, but setting a secret,
 /// which the person alone types
 /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
-fn agent_actions(meaning: &Meaning) -> impl Iterator<Item = ElementAction> + '_ {
+fn agent_actions(ui: &Ui, meaning: &Meaning) -> impl Iterator<Item = ElementAction> {
     let secret = meaning.role == Role::PasswordInput;
+    // The focus too, which the person's next key would press.
+    let persons = ui.runs_for_the_person(meaning.id);
     meaning
         .actions
         .iter()
         .copied()
-        .filter(move |&action| !(secret && action == ElementAction::SetValue))
+        .filter(move |&action| !(secret && action == ElementAction::SetValue || persons))
 }
 
 /// What `meaning` says, as the family gives it, each of its texts cut to `text_bytes` of JSON. A
 /// secret's value, its mask, is left out.
 fn summary(ui: &Ui, meaning: Meaning, text_bytes: usize) -> ElementSummary {
     let target = ui.input_target(meaning.id);
-    let actions = agent_actions(&meaning)
+    let actions = agent_actions(ui, &meaning)
         .map(|action| action.name().to_owned())
         .collect();
     let Meaning {
@@ -668,7 +670,8 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
                 .to_owned(),
         );
     }
-    // Nor on what the program asks of the person alone (`Element::guarded`).
+    // Nor on what the program asks of the person alone (`Element::guarded`), a button whose action
+    // asks the person among it.
     if id.is_some_and(|id| ui.is_guarded(id)) {
         return Err(guarded(path));
     }
@@ -695,10 +698,12 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
                      others out"
             )
         })?;
-        if agent_actions(&meaning).any(|action| action == wanted) {
+        if agent_actions(ui, &meaning).any(|action| action == wanted) {
             Ok(id)
         } else {
-            let takes: Vec<_> = agent_actions(&meaning).map(ElementAction::name).collect();
+            let takes: Vec<_> = agent_actions(ui, &meaning)
+                .map(ElementAction::name)
+                .collect();
             Err(format!(
                 "the element `{path}` takes no `{}` now; it takes {}",
                 wanted.name(),
@@ -776,7 +781,14 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
         AgentAction::Right => ActionKind::Intent(Intent::Right),
         AgentAction::Accept => ActionKind::Intent(Intent::Accept),
         AgentAction::Cancel => ActionKind::Intent(Intent::Cancel),
-        AgentAction::Command { name } => ActionKind::Command(name.clone()),
+        AgentAction::Command { name } => {
+            let call = ui.actions().bare_call(name);
+            let call = call.map_err(|refused| refused.to_string())?;
+            if !ui.may_run(&call, origin) {
+                return Err(format!("`{name}` is the person's alone: no agent runs it"));
+            }
+            ActionKind::Run(call)
+        }
         // An action that `uwui-agent` gained and that this program does not do yet.
         _ => return Err("the program does not do this action".to_owned()),
     };
@@ -799,6 +811,7 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::declaration::{Actions, Declaration};
     use crate::host::TargetSize;
     use crate::host::{Event, Input};
     use crate::style::{Dimension, FlexDirection, StyleBuilder};
@@ -980,19 +993,12 @@ mod tests {
             Ok(Reply::Done)
         );
         assert_eq!(act(&mut ui, "", AgentAction::Next), Ok(Reply::Done));
-        let command = AgentAction::Command {
-            name: "undo".to_owned(),
-        };
-        assert_eq!(act(&mut ui, "", command), Ok(Reply::Done));
         let kinds: Vec<_> = ui
             .take_actions()
             .into_iter()
             .map(|action| action.kind)
             .collect();
-        assert_eq!(
-            kinds,
-            [ActionKind::Press, ActionKind::Command("undo".to_owned())]
-        );
+        assert_eq!(kinds, [ActionKind::Press]);
         ui.frame(TargetId::MAIN);
         let buttons = found(&mut ui, "Button", "");
         assert_eq!(buttons[2].states, ["focused"], "over the disabled button");
@@ -1001,6 +1007,77 @@ mod tests {
         // The fraction of a pixel that a bound covers counts whole.
         let part = covering(TargetId::MAIN, Rect::new(10.5, 0.25, 20.0, 9.5));
         assert_eq!((part.x, part.y, part.width, part.height), (10, 0, 21, 10));
+    }
+
+    /// A button whose action asks the person takes no press of an agent, and says so; the person's
+    /// own press runs it, and an agent's press runs the action of another.
+    #[test]
+    fn an_agent_presses_no_button_whose_action_asks_the_person() {
+        let mut ui = interface();
+        let actions = Actions::new([
+            Declaration::new("save", "Save", "file")
+                .described("Saves.")
+                .for_agents(),
+            Declaration::new("listen", "Let agents in", "file"),
+        ])
+        .expect("a set of actions");
+        let calls =
+            ["save", "listen"].map(|name| actions.bare_call(name).expect("a declared action"));
+        ui.set_actions(actions);
+        let root = ui.add_root("main", settings(TargetId::MAIN), |s| s);
+        ui.build(root, 0, |children| {
+            for call in &calls {
+                let button = Element::button(call.name()).style(sized).runs(call.clone());
+                children.add(call.name(), button, |_| {});
+            }
+        });
+        ui.frame(TargetId::MAIN);
+        let shown = found(&mut ui, "Button", "");
+        assert_eq!(shown[0].actions, ["press", "focus"]);
+        assert_eq!(shown[1].actions, [""; 0]);
+        // Nor its focus, which the person's next key would press.
+        for action in [AgentAction::Press, AgentAction::Focus] {
+            let why = refusal(act(&mut ui, "main/listen", action));
+            assert!(why.contains("the person alone"), "{why}");
+        }
+        assert_eq!(ui.focus(), None);
+        assert_eq!(ui.take_actions(), []);
+        assert_eq!(
+            act(&mut ui, "main/save", AgentAction::Press),
+            Ok(Reply::Done)
+        );
+        let given = ui.take_actions();
+        assert_eq!(given.len(), 1);
+        assert_eq!(given[0].kind, ActionKind::Run(calls[0].clone()));
+        assert!(given[0].origin.is_agent());
+    }
+
+    /// An agent's command runs a declared action, by its name, and is refused, saying why, where the
+    /// program declares none such or keeps it for the person.
+    #[test]
+    fn a_command_that_names_no_declared_action_is_refused() {
+        let mut ui = interface();
+        let declared = Actions::new([
+            Declaration::new("save", "Save", "file")
+                .described("Saves.")
+                .for_agents(),
+            Declaration::new("listen", "Let agents in", "file"),
+        ]);
+        ui.set_actions(declared.expect("a set of actions"));
+        let command = |name: &str| AgentAction::Command {
+            name: name.to_owned(),
+        };
+        let why = refusal(act(&mut ui, "", command("erase")));
+        assert!(why.contains("declares no action `erase`"), "{why}");
+        let why = refusal(act(&mut ui, "", command("listen")));
+        assert!(why.contains("the person's alone"), "{why}");
+        assert_eq!(ui.take_actions(), []);
+        assert_eq!(act(&mut ui, "", command("save")), Ok(Reply::Done));
+        let given = ui.take_actions();
+        assert!(
+            matches!(&given[..], [Action { kind: ActionKind::Run(call), .. }]
+            if call.name() == "save")
+        );
     }
 
     /// An agent reads a secret field's role and name, never its text nor its mask, and does not

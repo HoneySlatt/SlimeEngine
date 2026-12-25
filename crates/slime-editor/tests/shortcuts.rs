@@ -10,6 +10,7 @@
 //! it again: a change of a table changes it on purpose; a change of the reader must not.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use slime_editor::{BLENDER_SHORTCUTS, SHORTCUTS};
 use uwui::shortcuts::{Platform, Shortcuts};
@@ -36,6 +37,8 @@ fn lines() -> String {
         let mut ui = Ui::new(Fonts::new());
         // As Linux and Windows write them, which the fixture recorded: `Primary` is Ctrl there.
         ui.set_platform(Platform::Linux);
+        ui.set_actions(Arc::clone(slime_editor::actions()));
+        ui.set_gestures(slime_editor::GESTURES);
         ui.set_shortcuts(&tables)
             .unwrap_or_else(|error| panic!("{heading}: {error}"));
         out.push_str(&format!("# {heading}\n"));

@@ -103,11 +103,11 @@ impl Presentation for Statistics {
 - `Overlay::new()`: an overlay without panels, its interface in the editor's dark look, which
   leaves Tab to the game (`uwui::tree::Ui::set_tab_enters`). `Overlay::ui_mut()` is the
   interface that the presentation gives its host (`slime_app::Presentation::ui`).
-- `Overlay::add_panel(spec)`: a panel, closed, of a title, a chord and a command that open and
+- `Overlay::add_panel(spec)`: a panel, closed, of a title, a chord and an action that open and
   close it, a corner that it first opens at, and a size. `Overlay::open`, `Overlay::close` and
   `Overlay::toggle` open and close it from the program; a panel keeps its place while it is closed.
 - `Overlay::take_actions()`: the actions of the overlay's interface since the last frame, but the
-  commands of the panels' chords, which open and close them; the program reads the others, and
+  panels' own, which open and close them; the program reads the others, and
   gives them to its `WorldPanel` and `ValueEditor`s. Taken each frame before the panels are
   built, it opens a panel that was opened before the window's size was known. The overlay reads
   that size, and its scale, from its interface's target, which its host gives

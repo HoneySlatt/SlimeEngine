@@ -2,7 +2,8 @@
 //! held by a pressed button, the focus and its moves, the shortcuts, and the queue of actions that
 //! the program reads (`docs/adr/0142-input-and-focus.md`).
 
-use std::sync::LazyLock;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
 use slime_input::{
     ButtonState, Key, KeyEvent, Modifiers, MouseButton, NamedKey, Pointer, PointerDevice,
@@ -11,9 +12,10 @@ use slime_input::{
 
 use super::field::DRAG_THRESHOLD;
 use super::meaning::Mark;
-use super::{ElementId, ElementState, Kind, LayoutDirection, Node, Place, Ui};
+use super::{Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, Node, Place, Ui};
 use crate::DocumentErrors;
 use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
+use crate::declaration::{Actions, Asks, Call, Declaration};
 use crate::host::TargetId;
 use crate::shortcuts::{self, Binding, Platform, Shortcuts};
 use crate::style::Display;
@@ -54,6 +56,14 @@ pub(super) struct Interaction {
     /// Who does what the interface does now: the person, but while an agent's action or answer
     /// runs ([`Ui::as_origin`]).
     pub(super) origin: Origin,
+    /// The actions that the program declares, which the shortcuts, the palette and what names an
+    /// action run.
+    pub(super) actions_declared: Arc<Actions>,
+    /// Those that cannot run now, by their names, and why.
+    unavailable: HashMap<String, String>,
+    /// What the buttons of the mouse do, by the commands that name it in the tables, and what a
+    /// person reads for each.
+    gestures: HashMap<String, String>,
     /// The shortcuts, in the order of their tables.
     bindings: Vec<Binding>,
     /// The platform whose ways the keys follow.
@@ -904,12 +914,18 @@ impl Ui {
             if event.repeat {
                 return true;
             }
+            // The host's mark takes no action of the program's: one given there names no element.
             let element = self.interaction.of(t).focus;
-            self.act(Action {
-                element,
-                kind: ActionKind::Command(command),
-                origin: self.interaction.origin,
-            });
+            let element = element.filter(|&focus| modal || !self.is_persons(focus));
+            match self.interaction.actions_declared.bare_call(&command) {
+                Ok(call) => self.act(Action {
+                    element,
+                    kind: ActionKind::Run(call),
+                    origin: self.interaction.origin,
+                }),
+                // A table read before the program declared other actions may name one that is gone.
+                Err(refused) => tracing::warn!("a shortcut runs nothing: {refused}"),
+            }
             return true;
         }
         let Key::Named(named) = event.logical else {
@@ -1143,7 +1159,7 @@ impl Ui {
                     Some(Kind::MenuItem { .. }) => self.press_menu_item(id),
                     Some(Kind::Choice { .. }) => self.press_choice(id),
                     Some(Kind::ColorWell { .. }) => self.press_well(id),
-                    _ => self.queue(action.element, action.kind),
+                    _ => self.give_press(id),
                 }
             }
             ActionKind::Intent(Intent::Accept) => {
@@ -1164,7 +1180,7 @@ impl Ui {
             // Cancel closes the top layer that closes as the user leaves it, as Escape does.
             ActionKind::Intent(Intent::Cancel) if self.dismiss_top(t) => {}
             ActionKind::Intent(Intent::Cancel)
-            | ActionKind::Command(_)
+            | ActionKind::Run(_)
             | ActionKind::Changed(_)
             | ActionKind::Committed(_)
             | ActionKind::ContextMenu { .. }
@@ -1293,6 +1309,151 @@ impl Ui {
         }
     }
 
+    /// Takes the actions that the program declares, in place of those before: what the shortcuts,
+    /// the palette of commands and the elements that name an action run, and what agents run by
+    /// name. A program gives them before its shortcuts ([`Ui::set_shortcuts`]), which name them; a
+    /// component adds its own to those given ([`Actions::with`]).
+    pub fn set_actions(&mut self, actions: impl Into<Arc<Actions>>) {
+        let asked = |ui: &Self| -> Vec<(ElementId, Option<u64>)> {
+            let asked_by = |(id, node): (ElementId, &Node)| (id, ui.asked_by(&node.element));
+            ui.running().map(asked_by).collect()
+        };
+        let before = asked(self);
+        self.interaction.actions_declared = actions.into();
+        for (asks, (id, answer)) in before.into_iter().zip(asked(self)) {
+            if asks.1 != answer {
+                self.guard_given(id, answer);
+            }
+        }
+    }
+
+    /// The elements whose press runs an action ([`Element::runs`]).
+    fn running(&self) -> impl Iterator<Item = (ElementId, &Node)> {
+        self.slots.iter().enumerate().filter_map(|(index, slot)| {
+            let node = slot.node.as_ref()?;
+            node.element.runs.as_ref()?;
+            let id = ElementId {
+                index: index as u32,
+                generation: slot.generation,
+            };
+            Some((id, node))
+        })
+    }
+
+    /// The program says that its action `name` cannot run now, and why, or, for `None`, that it can,
+    /// as every action until then: the program's undo while nothing is to be undone. The elements
+    /// that run it ([`Element::runs`]) show disabled meanwhile. It greys, and refuses nothing: a key
+    /// pressed before the program said that it can run again still reaches the program, which answers
+    /// for itself.
+    pub fn set_unavailable(&mut self, name: &str, why: Option<&str>) {
+        let unavailable = &mut self.interaction.unavailable;
+        if unavailable.get(name).map(String::as_str) == why {
+            return;
+        }
+        match why {
+            Some(why) => unavailable.insert(name.to_owned(), why.to_owned()),
+            None => unavailable.remove(name),
+        };
+        let runs = |node: &Node| {
+            node.element
+                .runs
+                .as_ref()
+                .is_some_and(|call| call.name() == name)
+        };
+        let ids: Vec<ElementId> = self
+            .running()
+            .filter_map(|(id, node)| runs(node).then_some(id))
+            .collect();
+        for id in ids {
+            self.change_state(id, |state| state.disabled = why.is_some());
+        }
+    }
+
+    /// Why the action `name` cannot run now, if the program said so ([`Ui::set_unavailable`]).
+    pub fn unavailable(&self, name: &str) -> Option<&str> {
+        self.interaction.unavailable.get(name).map(String::as_str)
+    }
+
+    /// `id` was given an action to run, or another: it shows disabled if that one cannot run now.
+    pub(super) fn grey_as_its_action(&mut self, id: ElementId) {
+        let runs = self.node(id).and_then(|node| node.element.runs.as_ref());
+        if let Some(call) = runs {
+            let disabled = self.unavailable(call.name()).is_some();
+            self.change_state(id, |state| state.disabled = disabled);
+        }
+    }
+
+    /// Takes what the buttons of the mouse do in the program, each the command that a table of
+    /// shortcuts names and what a person reads for it, `navigate.orbit` and `Turn around the
+    /// selection`: the program reads them itself, as buttons held, and they are no actions to run.
+    /// They are given before the shortcuts ([`Ui::set_shortcuts`]), whose tables may name no other.
+    pub fn set_gestures(&mut self, gestures: &[(&str, &str)]) {
+        self.interaction.gestures = gestures
+            .iter()
+            .map(|&(command, label)| (command.to_owned(), label.to_owned()))
+            .collect();
+    }
+
+    /// What a person reads for `command`, an action that the program declares or a gesture of the
+    /// mouse's ([`Ui::set_gestures`]); none for another.
+    pub(super) fn command_label(&self, command: &str) -> Option<&str> {
+        let declared = self.interaction.actions_declared.get(command);
+        let gesture = || self.interaction.gestures.get(command).map(String::as_str);
+        declared.map(Declaration::label).or_else(gesture)
+    }
+
+    /// The actions that the program declares ([`Ui::set_actions`]); none until it gives them.
+    pub fn actions(&self) -> &Arc<Actions> {
+        &self.interaction.actions_declared
+    }
+
+    /// The item of a menu that runs `call`, its label the declaration's and its chord the
+    /// shortcuts', marked with `mark`: one home for what a menu says of an action. An action that
+    /// takes arguments shows none of them: the program gives such an item its own label
+    /// ([`Element::menu_item`], [`Element::runs`]).
+    pub fn menu_item_for(&self, call: Call, mark: ItemMark) -> Element {
+        let declared = self.interaction.actions_declared.get(call.name());
+        let label = declared.map_or(call.name(), |declared| declared.label());
+        let chord = self.command_chord(call.name()).unwrap_or_default();
+        Element::menu_item(label, chord, mark).runs(call)
+    }
+
+    /// A press of `id`, a button or an item of a menu, reaches the program: as the action that it
+    /// runs ([`Element::runs`]), or as a press.
+    pub(super) fn give_press(&mut self, id: ElementId) {
+        let runs = self.node(id).and_then(|node| node.element.runs.clone());
+        if let Some(call) = &runs
+            && self.is_guarded(id)
+            && self.may_run(call, Origin::Agent(0))
+        {
+            tracing::error!(
+                action = call.name(),
+                "a guarded element runs an action that agents run by its name: declare it the \
+                 person's"
+            );
+        }
+        self.queue(Some(id), runs.map_or(ActionKind::Press, ActionKind::Run));
+    }
+
+    /// Whether a press of `id` runs an action that asks the person ([`Asks::Person`]), which no
+    /// agent gives.
+    pub(crate) fn runs_for_the_person(&self, id: ElementId) -> bool {
+        self.node(id)
+            .and_then(|node| node.element.runs.as_ref())
+            .is_some_and(|call| !self.may_run(call, Origin::Agent(0)))
+    }
+
+    /// Whether `origin` may have the program run `call`: one that this interface's set declares,
+    /// and, for an agent, that does not ask the person ([`Asks::Person`]).
+    pub(crate) fn may_run(&self, call: &Call, origin: Origin) -> bool {
+        let actions = &self.interaction.actions_declared;
+        actions.declares(call)
+            && !(origin.is_agent()
+                && actions
+                    .get(call.name())
+                    .is_none_or(|declared| declared.asks() == Asks::Person))
+    }
+
     /// Reads the shortcuts of `tables`, in their order, those of a later table winning over an
     /// earlier one's for one chord in one scope, as the platform resolves it ([`Ui::platform`]).
     ///
@@ -1302,10 +1463,25 @@ impl Ui {
     /// ([`Shortcuts::VERSION`]), which the error keeps
     /// ([`DocumentError::later`](crate::DocumentError::later)), or writes its version wrongly; if
     /// it is not a document of scopes, of chords and the names of
-    /// commands, a chord names no key or modifier, or two chords of a scope are the same keys on
-    /// some platform ([`Shortcuts`]): the interface keeps the shortcuts it had.
+    /// commands, a key's chord names no action that the program declares ([`Ui::set_actions`]), or
+    /// one that takes parameters, a button's names no gesture ([`Ui::set_gestures`]), a chord names
+    /// no key or modifier, or two chords of a scope are the same keys on some platform ([`Shortcuts`]): the interface keeps the shortcuts it had.
     pub fn set_shortcuts(&mut self, tables: &[Shortcuts]) -> Result<(), DocumentErrors> {
-        self.interaction.bindings = shortcuts::bindings(tables)?;
+        let Interaction {
+            actions_declared: actions,
+            gestures,
+            ..
+        } = &self.interaction;
+        self.interaction.bindings = shortcuts::bindings(tables, |command, button| {
+            if button {
+                return match gestures.contains_key(command) {
+                    true => Ok(()),
+                    false => Err(format!("the program names no gesture `{command}`")),
+                };
+            }
+            let call = actions.bare_call(command);
+            call.map(drop).map_err(|refused| refused.to_string())
+        })?;
         Ok(())
     }
 

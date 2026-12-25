@@ -106,9 +106,24 @@ impl Ui {
 
     /// Queues the action `kind` on `element`, done by the origin of what the interface does now
     /// ([`Action::origin`]): left out for an element of a person's root that an agent reaches, or
-    /// that takes no action yet ([`PERSON_ROOT_DELAY`]).
+    /// that takes no action yet ([`PERSON_ROOT_DELAY`]), and for an action to run that the program
+    /// does not declare, or that asks the person and that an agent runs, by whatever way it came
+    /// ([`Ui::may_run`]).
     pub(super) fn queue(&mut self, element: Option<ElementId>, kind: ActionKind) {
         let origin = self.interaction.origin;
+        if let ActionKind::Run(call) = &kind
+            && !self.may_run(call, origin)
+        {
+            tracing::warn!(
+                action = call.name(),
+                by_an_agent = origin.is_agent(),
+                "an action left out: the program declares none such, or it is the person's alone"
+            );
+            return;
+        }
+        if matches!(kind, ActionKind::Changed(_) | ActionKind::Committed(_)) {
+            self.palette_searched_by(element, origin);
+        }
         // A choice among segments is the act of the one chosen.
         let chosen = match (element, &kind) {
             (
@@ -144,8 +159,12 @@ impl Ui {
         std::mem::take(&mut self.persons.actions)
     }
 
-    /// Does `act` as `origin` did it: every action that it queues carries that origin.
-    pub(crate) fn as_origin<R>(&mut self, origin: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
+    /// Does `act` as `origin` did it: every action that it queues carries that origin, and an
+    /// agent's moves no focus from what is the person's alone, nor chooses in the palette what the
+    /// person's next key would run. A program that runs an action for an agent
+    /// ([`Action::origin`]) does so within it whatever it does to its interface: opening the
+    /// palette, a dialog, giving the focus.
+    pub fn as_origin<R>(&mut self, origin: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
         let before = std::mem::replace(&mut self.interaction.origin, origin);
         let done = act(self);
         self.interaction.origin = before;
@@ -194,6 +213,20 @@ impl Ui {
             at = self.node(id)?.parent;
         }
         None
+    }
+
+    /// What `element` asks of the person alone: its own answer ([`Element::guarded`]), or the action
+    /// that its press runs, if that asks the person. Without agents to keep out, an action guards
+    /// nothing: its half second would only slow the person down.
+    ///
+    /// [`Element::guarded`]: super::Element::guarded
+    pub(super) fn asked_by(&self, element: &super::Element) -> Option<u64> {
+        let action = || {
+            let call = element.runs.as_ref()?;
+            (cfg!(feature = "agents") && !self.may_run(call, Origin::Agent(0)))
+                .then(|| call.number_of_answer())
+        };
+        element.guard.or_else(action)
     }
 
     /// `id` asks `answer` of the person alone, or nothing: it takes no action until the next frame

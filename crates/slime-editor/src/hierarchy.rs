@@ -16,6 +16,7 @@ use uwui::tree::{Element, ElementId, Role, Ui};
 use crate::arrange::{self, Spot};
 use crate::eyes::Eyes;
 use crate::handles;
+use crate::operation::Operation;
 use crate::shared::Request;
 
 /// The height of a row, in logical pixels.
@@ -588,29 +589,29 @@ impl Hierarchy {
         vec![entity]
     }
 
-    /// Runs the hierarchy's operation `name` on what is selected, `selection`: the row above or
+    /// Runs `operation`, one of the hierarchy's, on what is selected, `selection`: the row above or
     /// below selected, a row folded or its parent selected, unfolded or its first child selected,
     /// the rename of the entity selected started. Gives the core's requests that it makes; none for
     /// an operation that is not the hierarchy's.
     pub(crate) fn run(
         &mut self,
-        name: &str,
+        operation: Operation,
         world: &World,
         selection: &[Entity],
     ) -> Option<Vec<Request>> {
         let current = selection.last().copied();
         let at = current.and_then(|entity| self.index_of(entity));
-        let chosen = match name {
-            "hierarchy.previous" => match at {
+        let chosen = match operation {
+            Operation::HierarchyPrevious => match at {
                 Some(at) => at.checked_sub(1),
                 None => self.rows.len().checked_sub(1),
             }
             .map(|index| self.rows[index].entity),
-            "hierarchy.next" => at
+            Operation::HierarchyNext => at
                 .map_or(Some(0), |at| (at + 1 < self.rows.len()).then_some(at + 1))
                 .filter(|&index| index < self.rows.len())
                 .map(|index| self.rows[index].entity),
-            "hierarchy.fold" => {
+            Operation::HierarchyFold => {
                 let entity = current?;
                 if self.open.remove(&entity) && self.has_children(entity) {
                     self.changes += 1;
@@ -619,7 +620,7 @@ impl Hierarchy {
                     world.parent(entity)
                 }
             }
-            "hierarchy.unfold" => {
+            Operation::HierarchyUnfold => {
                 let entity = current?;
                 if !self.has_children(entity) {
                     None
@@ -630,7 +631,7 @@ impl Hierarchy {
                     world.children(entity).next()
                 }
             }
-            "edit.rename" => {
+            Operation::EditRename => {
                 // Again on the entity renamed, its rename goes on, with what was typed.
                 if self.renaming != current {
                     self.end_rename();

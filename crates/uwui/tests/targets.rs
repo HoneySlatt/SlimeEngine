@@ -6,6 +6,8 @@
 //! target to another; and each target's own frame and frame's time
 //! (`docs/adr/0258-each-target-its-frame-and-its-time-a-change-asks-for-its-targets-frame.md`).
 
+mod declared;
+
 use std::time::Duration;
 
 use slime_input::{
@@ -23,8 +25,8 @@ use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
 use uwui::time::{EventTime, FrameShown, FrameSource, Instant};
 use uwui::tree::{
-    Along, Element, ElementId, FrameStats, Layer, Notification, NotificationKind, PaletteCommand,
-    Place, RootSettings, Side, Ui,
+    Along, Element, ElementId, FrameStats, Layer, Notification, NotificationKind, Place,
+    RootSettings, Side, Ui,
 };
 
 /// The two targets of the tests, neither of them the main one.
@@ -496,11 +498,8 @@ fn a_key_on_one_target_stays_out_of_the_palette_open_on_another() {
     // A press on `a` makes it active: the palette opens there, its field taking `a`'s focus.
     assert!(click(&mut ui, A, 50.0, 20.0));
     let _ = ui.take_actions();
-    let commands = vec![PaletteCommand {
-        name: "Save".to_owned(),
-        command: "save".to_owned(),
-    }];
-    ui.open_palette("Type a command", commands);
+    ui.set_actions(declared::actions(&["save"]));
+    ui.open_palette("Type a command");
     frame_each(&mut ui);
     assert!(ui.palette_open());
     // The person moves to `b`, whose field takes `b`'s focus; `a`'s layers stay.
@@ -515,7 +514,7 @@ fn a_key_on_one_target_stays_out_of_the_palette_open_on_another() {
     assert!(
         !actions
             .iter()
-            .any(|action| matches!(action.kind, ActionKind::Command(_))),
+            .any(|action| matches!(action.kind, ActionKind::Run(_))),
         "{actions:?}"
     );
 }
@@ -730,6 +729,7 @@ fn a_known_target_without_roots_takes_a_release_whose_press_it_took_and_its_shor
         buttons,
         ..
     } = two_targets();
+    ui.set_actions(declared::actions(&["rename"]));
     ui.set_shortcuts(&[uwui::shortcuts::Shortcuts::from_text(
         "test.keys.kdl",
         "scope global {\n    F2 rename\n}\n",
@@ -750,12 +750,15 @@ fn a_known_target_without_roots_takes_a_release_whose_press_it_took_and_its_shor
     assert!(give(&mut ui, B, primary(ButtonState::Released)).taken());
     let f2 = key(Key::Named(NamedKey::F2), None);
     assert!(give(&mut ui, B, Input::Key(&f2)).taken());
-    let commands: Vec<ActionKind> = ui
+    let commands: Vec<String> = ui
         .take_actions()
         .into_iter()
-        .map(|action| action.kind)
+        .filter_map(|action| match action.kind {
+            ActionKind::Run(call) => Some(call.name().to_owned()),
+            _ => None,
+        })
         .collect();
-    assert_eq!(commands, [ActionKind::Command("rename".to_owned())]);
+    assert_eq!(commands, ["rename"]);
 }
 
 #[test]
@@ -1313,7 +1316,7 @@ fn what_is_told_without_a_target_waits_for_the_next_one() {
     });
     ui.write_clipboard("a path");
     let read = ui.read_clipboard();
-    ui.open_palette("Find a command", Vec::new());
+    ui.open_palette("Find a command");
     assert!(!ui.palette_open(), "no window shows it");
     for target in [A, B, TargetId::MAIN] {
         assert!(!ui.needs_frame(target) && ui.next_frame_due(target).is_none());

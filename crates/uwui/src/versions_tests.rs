@@ -65,12 +65,14 @@ fn styled(sheet: &str, theme: &str) -> Result<String, DocumentErrors> {
 
 /// The shortcuts that `table` binds, one a line.
 fn bound(table: &str) -> Result<String, DocumentErrors> {
-    shortcuts::bindings(&[Shortcuts::from_text("1.keys.kdl", table)]).map(|bindings| {
-        bindings
-            .iter()
-            .map(|binding| format!("binding {binding:?}\n"))
-            .collect()
-    })
+    shortcuts::bindings(&[Shortcuts::from_text("1.keys.kdl", table)], |_, _| Ok(())).map(
+        |bindings| {
+            bindings
+                .iter()
+                .map(|binding| format!("binding {binding:?}\n"))
+                .collect()
+        },
+    )
 }
 
 /// The one error of `result`, whose version it keeps, at `line`, naming both versions.
@@ -286,7 +288,8 @@ fn a_later_version_is_told_whatever_else_its_node_holds() {
 fn a_later_document_in_a_stack_is_refused_the_others_read() {
     let later = Shortcuts::from_text("later.keys.kdl", "version 2\nscope global { F2 later; }\n");
     let known = Shortcuts::from_text("known.keys.kdl", "scope global { Hyper+Z undo; }\n");
-    let errors = shortcuts::bindings(&[later, known]).expect_err("two tables refused");
+    let errors =
+        shortcuts::bindings(&[later, known], |_, _| Ok(())).expect_err("two tables refused");
     let found: Vec<_> = errors
         .errors()
         .iter()
@@ -324,11 +327,14 @@ fn a_later_version_is_kept_past_the_most_errors() {
     let wrong = (0..DocumentErrors::MOST)
         .map(|number| format!("not-a-scope-{number}\n"))
         .collect::<String>();
-    let errors = shortcuts::bindings(&[
-        Shortcuts::from_text("wrong.keys.kdl", wrong),
-        Shortcuts::from_text("later.keys.kdl", "version 2\n"),
-        Shortcuts::from_text("also-later.keys.kdl", "version 3\n"),
-    ])
+    let errors = shortcuts::bindings(
+        &[
+            Shortcuts::from_text("wrong.keys.kdl", wrong),
+            Shortcuts::from_text("later.keys.kdl", "version 2\n"),
+            Shortcuts::from_text("also-later.keys.kdl", "version 3\n"),
+        ],
+        |_, _| Ok(()),
+    )
     .expect_err("refused");
     let later: Vec<_> = errors
         .errors()

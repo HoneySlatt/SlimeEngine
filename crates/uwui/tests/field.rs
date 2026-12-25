@@ -7,6 +7,8 @@
 //! which replaces the user's only when it changes; the keys and presses that a field takes; the
 //! pointer's shapes.
 
+mod declared;
+
 use slime_input::{
     ButtonState, CursorShape, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey,
 };
@@ -424,6 +426,7 @@ fn words_are_moved_through_as_they_show_in_text_from_right_to_left() {
 fn a_field_takes_what_it_types_before_the_shortcuts_and_leaves_tab_to_the_focus() {
     let (mut ui, _, field, button) = interface(Element::text_field("").style(style));
     let table = Shortcuts::from_text("keys", "scope global { T theme; }\n");
+    ui.set_actions(declared::actions(&["theme"]));
     ui.set_shortcuts(&[table]).expect("a table");
     ui.set_focus(Some(field));
     assert!(ui.key(&typed("t")));
@@ -431,7 +434,7 @@ fn a_field_takes_what_it_types_before_the_shortcuts_and_leaves_tab_to_the_focus(
     assert!(
         !ui.take_actions()
             .iter()
-            .any(|action| matches!(action.kind, ActionKind::Command(_))),
+            .any(|action| matches!(action.kind, ActionKind::Run(_))),
         "no shortcut while a field types"
     );
     // Tab moves the focus, which commits the field.
@@ -636,6 +639,7 @@ fn on_macos_a_field_copies_and_undoes_with_command_moves_by_words_with_option_an
     // Option types a character of its own; ⌘Z undoes, ⇧⌘Z and ⌘Y redo, the field's own, which no
     // shortcut of the program's reaches while it holds the focus.
     let table = "scope global {\n    Primary+Y redo-level\n}\n";
+    ui.set_actions(declared::actions(&["redo-level"]));
     ui.set_shortcuts(&[Shortcuts::from_text("keys", table)])
         .expect("a table");
     assert!(chord(&mut ui, option, &typed("π")));
@@ -650,7 +654,7 @@ fn on_macos_a_field_copies_and_undoes_with_command_moves_by_words_with_option_an
     assert_eq!(ui.field_text(field), Some("one π"));
     assert!(
         !ui.take_actions().iter().any(
-            |action| matches!(&action.kind, ActionKind::Command(name) if name == "redo-level")
+            |action| matches!(&action.kind, ActionKind::Run(call) if call.name() == "redo-level")
         ),
         "the field's redo, not the program's"
     );

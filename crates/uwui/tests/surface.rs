@@ -5,6 +5,8 @@
 //! buttons that a program reads from a table of shortcuts, with more modifiers held, the most named
 //! winning (`docs/adr/0160-two-viewports-and-blenders-way.md`).
 
+mod declared;
+
 use slime_input::{
     ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey, ScrollDelta,
 };
@@ -24,6 +26,7 @@ fn interface() -> (Ui, ElementId, ElementId) {
     let mut ui = Ui::new(Fonts::new());
     ui.set_platform(Platform::Linux);
     let table = "scope global {\n    T theme\n    Primary+S save\n}\n";
+    ui.set_actions(declared::actions(&["theme", "save"]));
     ui.set_shortcuts(&[Shortcuts::from_text("keys", table)])
         .expect("a table");
     ui.set_target_size(
@@ -162,7 +165,7 @@ fn the_keys_that_fly_through_a_surface_reach_the_program_while_it_holds_the_poin
     assert!(
         ui.take_actions()
             .iter()
-            .all(|action| action.kind != ActionKind::Command("theme".to_owned()))
+            .all(|action| !matches!(&action.kind, ActionKind::Run(call) if call.name() == "theme"))
     );
     // A chord with Control still runs its shortcut.
     let mut control = Modifiers::default();
@@ -173,7 +176,7 @@ fn the_keys_that_fly_through_a_surface_reach_the_program_while_it_holds_the_poin
     assert!(
         ui.take_actions()
             .iter()
-            .any(|action| action.kind == ActionKind::Command("save".to_owned()))
+            .any(|action| matches!(&action.kind, ActionKind::Run(call) if call.name() == "save"))
     );
     // Let go, T types in the field again.
     ui.pointer_button(MouseButton::Right, ButtonState::Released);
@@ -267,6 +270,7 @@ fn a_button_s_chord_holds_with_more_modifiers_held_and_the_most_named_wins() {
     ui.set_platform(Platform::Linux);
     let table = "scope viewport {\n    LeftButton select\n    Alt+LeftButton orbit\n    \
                  MiddleButton pan\n    Shift+MiddleButton slide\n}\n";
+    ui.set_gestures(&["select", "orbit", "pan", "slide"].map(|name| (name, name)));
     ui.set_shortcuts(&[Shortcuts::from_text("keys", table)])
         .expect("a table");
     let held = |shift: bool, alt: bool| {

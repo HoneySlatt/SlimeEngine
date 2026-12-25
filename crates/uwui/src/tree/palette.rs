@@ -1,12 +1,16 @@
 //! The palette of commands and the sheet of shortcuts (`docs/adr/0151-rich-widgets.md`): layers that
-//! the interface opens for the program, the palette finding the commands that the program names by
+//! the interface opens for the program, the palette finding the actions that the program declares by
 //! what is typed, ranked by a match of the engine's own, the sheet listing the shortcuts of the
 //! tables by scope.
+
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use slime_input::{Key, KeyEvent, NamedKey};
 
 use super::{ElementId, ItemMark, Kind, Layer, Place, Role, Ui};
-use crate::action::ActionKind;
+use crate::action::{ActionKind, Origin};
+use crate::declaration::Call;
 use crate::host::TargetId;
 use crate::style::{Dimension, FlexDirection, StyleBuilder};
 
@@ -15,14 +19,8 @@ use crate::style::{Dimension, FlexDirection, StyleBuilder};
 const WIDTH: f32 = 520.0;
 const TOP: f32 = 64.0;
 
-/// A command that the palette of commands finds, or that the sheet of shortcuts names.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PaletteCommand {
-    /// Its name, as the user reads it and the palette finds it by: `Save the level`.
-    pub name: String,
-    /// The command, as a table of shortcuts names it and the program reads it: `save`.
-    pub command: String,
-}
+/// A command of the palette: what the user reads and finds it by, and the action that it runs.
+type Command = (String, Call);
 
 /// The palette of commands, open.
 pub(super) struct Palette {
@@ -30,12 +28,15 @@ pub(super) struct Palette {
     pub(super) root: ElementId,
     field: ElementId,
     list: ElementId,
-    /// The commands that the program named.
-    commands: Vec<PaletteCommand>,
-    /// The commands found, by their places among those named, the best first.
+    /// The commands that it finds.
+    commands: Vec<Command>,
+    /// The commands found, by their places among those, the best first.
     found: Vec<usize>,
     /// The place among those found of the one that Enter gives.
     chosen: usize,
+    /// Whether an agent opened it, or wrote in its field: the person's Enter then runs nothing that
+    /// asks the person, since it may be meant for what stood there before.
+    by_an_agent: bool,
     /// The revision of the rows of the commands found.
     revision: u64,
     /// What the field held as the commands were last found.
@@ -43,18 +44,35 @@ pub(super) struct Palette {
 }
 
 impl Ui {
-    /// Opens the palette of commands, which finds the commands of `commands` by what the user types
-    /// in its field, of which `hint` is the placeholder, the commands named again if it is open: a
+    /// Opens the palette of commands on every action that the program declares
+    /// ([`Ui::set_actions`]) and that takes no parameter, by their labels, in their order, as
+    /// [`Ui::open_palette_of`] opens it.
+    pub fn open_palette(&mut self, hint: &str) {
+        let actions = Arc::clone(&self.interaction.actions_declared);
+        let commands = actions
+            .iter()
+            .filter_map(|action| {
+                let call = actions.bare_call(action.name()).ok()?;
+                Some((action.label().to_owned(), call))
+            })
+            .collect();
+        self.open_palette_of(hint, commands);
+    }
+
+    /// Opens the palette of commands, which finds the actions to run of `commands`, each under the
+    /// name before it, by what the user types
+    /// in its field, of which `hint` is the placeholder, the commands given again if it is open: a
     /// layer below the window's top, its field holding the focus, then the commands found, each
     /// with the chord that the tables of shortcuts give it ([`Ui::command_chord`]), found again as
     /// what the field holds changes, which tells the program nothing. The arrows up and down choose
-    /// among them, Enter or a press gives the chosen one, which the program reads as
-    /// [`ActionKind::Command`], as a shortcut's, and closes the palette; Escape and a press outside
+    /// among them, Enter or a press runs the chosen one, which the program reads as
+    /// [`ActionKind::Run`], as a shortcut's, and closes the palette; Escape and a press outside
     /// close it. A command is found where the letters typed come in its name in their order,
     /// whatever their case, the names where they start words and follow each other first; with
     /// nothing typed, every command, in their order. They scroll within most of the window's
-    /// height, the chosen one kept in sight.
-    pub fn open_palette(&mut self, hint: &str, commands: Vec<PaletteCommand>) {
+    /// height, the chosen one kept in sight. Once an agent opened it or wrote in its field, Enter
+    /// runs no action that asks the person ([`Asks::Person`](crate::declaration::Asks)).
+    pub fn open_palette_of(&mut self, hint: &str, commands: Vec<(String, Call)>) {
         self.close_palette();
         let t = self.interaction.active();
         let Some(root) = self.own_layer(t, "palette") else {
@@ -91,6 +109,7 @@ impl Ui {
             found: (0..commands.len()).collect(),
             commands,
             chosen: 0,
+            by_an_agent: self.interaction.origin.is_agent(),
             revision: 0,
             query: String::new(),
         });
@@ -124,22 +143,24 @@ impl Ui {
     }
 
     /// Opens the sheet of shortcuts, titled `title`: a layer below the window's top that lists the
-    /// shortcuts of the tables by scope ([`Ui::shortcuts`]), each chord and the name that
-    /// `commands` gives its command, or the command itself where they give none, in a box that
-    /// scrolls within the window's height. Escape and a press outside close it.
-    pub fn open_shortcut_sheet(&mut self, title: &str, commands: &[PaletteCommand]) {
+    /// shortcuts of the tables by scope ([`Ui::shortcuts`]), each chord and the label of the action
+    /// that it runs, or of the gesture that a button of the mouse makes ([`Ui::set_gestures`]), in a
+    /// box that scrolls within the window's height. Escape and a press outside close it.
+    pub fn open_shortcut_sheet(&mut self, title: &str) {
         self.close_shortcut_sheet();
         let t = self.interaction.active();
         let Some(root) = self.own_layer(t, "shortcuts") else {
             return;
         };
         let scopes = self.shortcuts();
-        let name = |command: &str| {
-            commands
-                .iter()
-                .find(|each| each.command == command)
-                .map_or_else(|| command.to_owned(), |each| each.name.clone())
-        };
+        let names: HashMap<&str, String> = scopes
+            .iter()
+            .flat_map(|(_, chords)| chords)
+            .map(|(_, command)| {
+                let label = self.command_label(command).unwrap_or(command);
+                (command.as_str(), label.to_owned())
+            })
+            .collect();
         let title = title.to_owned();
         // The content area at the size that the frame that lays the palette out reads.
         let content = self.content_rect_at(t, self.coming_size(t));
@@ -182,7 +203,7 @@ impl Ui {
                                     .style(|s| s.min_width(Dimension::Pixels(140.0)).shrink(0.0))
                                     .class("fixed");
                                 row.add("chord", keys, |_| {});
-                                let text = super::Element::label(name(command));
+                                let text = super::Element::label(names[command.as_str()].as_str());
                                 row.add("name", text, |_| {});
                             });
                         }
@@ -301,16 +322,34 @@ impl Ui {
                 true
             }
             Key::Named(NamedKey::Enter) => {
-                let chosen = self
-                    .palette
-                    .as_ref()
-                    .and_then(|palette| palette.found.get(palette.chosen).copied());
-                if let Some(chosen) = chosen {
-                    self.give_command(chosen);
-                }
+                self.accept_chosen();
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Enter gives the chosen command, but one that asks the person in a palette that an agent had a
+    /// hand in: the person opens it again, or presses its row.
+    fn accept_chosen(&mut self) {
+        let Some(palette) = self.palette.as_ref() else {
+            return;
+        };
+        let Some(&chosen) = palette.found.get(palette.chosen) else {
+            return;
+        };
+        let (_, call) = &palette.commands[chosen];
+        if !palette.by_an_agent || self.may_run(call, Origin::Agent(0)) {
+            self.give_command(chosen);
+        }
+    }
+
+    /// `origin` changed what `field` holds, the palette's or another.
+    pub(super) fn palette_searched_by(&mut self, field: Option<ElementId>, origin: Origin) {
+        if let Some(palette) = self.palette.as_mut()
+            && field == Some(palette.field)
+        {
+            palette.by_an_agent |= origin.is_agent();
         }
     }
 
@@ -402,18 +441,18 @@ impl Ui {
         true
     }
 
-    /// Gives the program the command named at `place`, and closes the palette.
+    /// Has the program run the command at `place`, and closes the palette.
     fn give_command(&mut self, place: usize) {
-        let Some(command) = self
+        let Some((_, call)) = self
             .palette
             .as_ref()
             .and_then(|palette| palette.commands.get(place))
-            .map(|command| command.command.clone())
+            .cloned()
         else {
             return;
         };
         self.close_palette();
-        self.queue(None, ActionKind::Command(command));
+        self.queue(None, ActionKind::Run(call));
     }
 
     /// Finds the commands again for what the palette's field holds, the best chosen.
@@ -425,7 +464,7 @@ impl Ui {
         let names: Vec<&str> = palette
             .commands
             .iter()
-            .map(|command| command.name.as_str())
+            .map(|(name, _)| name.as_str())
             .collect();
         let found = rank(&query, &names);
         if let Some(palette) = self.palette.as_mut() {
@@ -441,13 +480,13 @@ impl Ui {
             return;
         };
         let list = palette.list;
-        let rows: Vec<(String, String)> = palette
+        let rows: Vec<(String, String, Call)> = palette
             .found
             .iter()
             .map(|&place| {
-                let command = &palette.commands[place];
-                let chord = self.command_chord(&command.command).unwrap_or_default();
-                (command.name.clone(), chord)
+                let (name, call) = &palette.commands[place];
+                let chord = self.command_chord(call.name()).unwrap_or_default();
+                (name.clone(), chord, call.clone())
             })
             .collect();
         let revision = palette.revision + 1;
@@ -455,9 +494,10 @@ impl Ui {
             palette.revision = revision;
         }
         self.build(list, revision, |children| {
-            for (place, (name, chord)) in rows.into_iter().enumerate() {
+            for (place, (name, chord, call)) in rows.into_iter().enumerate() {
                 let row = super::Element::menu_item(name, chord, ItemMark::None)
-                    .role(Role::ListBoxOption);
+                    .role(Role::ListBoxOption)
+                    .runs(call);
                 children.add(place, row, |_| {});
             }
         });

@@ -11,7 +11,7 @@ impl Ui {
     /// A press of the item of a menu `id`: an option of a list to choose from is chosen; an item
     /// that opens a submenu reaches the program, which opens it, the submenus of the other items of
     /// its menu closing, or gives the submenu open the focus, to the keyboard; another reaches the
-    /// program and closes the menus that led to it.
+    /// program, as the action that it runs where it names one, and closes the menus that led to it.
     pub(super) fn press_menu_item(&mut self, id: ElementId) {
         let t = self.input_target(id);
         if self.palette_row(id) {
@@ -26,7 +26,7 @@ impl Ui {
             return;
         };
         if *mark != ItemMark::Submenu {
-            self.queue(Some(id), ActionKind::Press);
+            self.give_press(id);
             self.close_menus(id);
             return;
         }

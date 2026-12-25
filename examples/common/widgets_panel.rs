@@ -40,6 +40,7 @@
 
 use slime_color::{LinearColor, linear_to_srgb8};
 use uwui::action::{ActionKind, FieldValue, Intent};
+use uwui::declaration::{Actions, Declaration};
 use uwui::display::DisplayList;
 use uwui::host::TargetId;
 use uwui::look::{self, Colors, Density};
@@ -49,7 +50,7 @@ use uwui::text::Fonts;
 use uwui::theme::Theme;
 use uwui::tree::{
     Along, Children, Element, ElementId, ItemMark, Layer, LayoutDirection, Notification,
-    NotificationKind, PaletteCommand, Place, Role, RootSettings, Side, Ui, Units,
+    NotificationKind, Place, Role, RootSettings, Side, Ui, Units,
 };
 
 /// The rows of the list of entities.
@@ -83,8 +84,8 @@ const TAB_TIPS: [&str; 3] = [
 const QUALITIES: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 /// The levels that *File*'s submenu offers.
 const RECENT: [&str; 3] = ["yard.scene", "lamp.scene", "zone.scene"];
-/// The commands that the palette finds and the sheet of shortcuts names: each its name and the
-/// command, as the table of shortcuts names it.
+/// The actions that the example declares, each its label and its name: what the palette finds, and
+/// what the shortcuts and the menus run.
 const COMMANDS: [(&str, &str); 11] = [
     ("New level", "new-level"),
     ("Open a level", "open"),
@@ -197,7 +198,7 @@ enum Menu {
 /// What an item of a menu does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Item {
-    /// The command that a shortcut names too.
+    /// The action that a shortcut runs too.
     Command(&'static str),
     /// Opens a submenu.
     Submenu(Menu),
@@ -257,6 +258,8 @@ impl WidgetsPanel {
         let mut fonts = Fonts::new();
         look::register_fonts(&mut fonts);
         let mut ui = Ui::new(fonts);
+        let declared = COMMANDS.map(|(label, name)| Declaration::new(name, label, "example"));
+        ui.set_actions(Actions::new(declared).expect("the example's actions make a set"));
         ui.set_shortcuts(&[Shortcuts::from_text("widgets.keys", KEYS)])
             .expect("the example's shortcuts are valid");
         let settings = RootSettings {
@@ -517,7 +520,7 @@ impl WidgetsPanel {
                     let [r, g, b] = [color.r, color.g, color.b].map(linear_to_srgb8);
                     self.tell(format!("light color #{r:02x}{g:02x}{b:02x}"));
                 }
-                (ActionKind::Command(command), _) => stop |= self.command(&command),
+                (ActionKind::Run(call), _) => stop |= self.command(call.name()),
                 (ActionKind::Intent(Intent::Cancel), _) if action.element.is_some() => {
                     self.ui.set_focus(None);
                 }
@@ -552,12 +555,11 @@ impl WidgetsPanel {
                 return false;
             }
             "palette" => {
-                self.ui.open_palette("Type a command", palette_commands());
+                self.ui.open_palette("Type a command");
                 return false;
             }
             "shortcuts" => {
-                self.ui
-                    .open_shortcut_sheet("Keyboard shortcuts", &palette_commands());
+                self.ui.open_shortcut_sheet("Keyboard shortcuts");
                 return false;
             }
             "statistics" => {
@@ -1101,17 +1103,6 @@ fn position_row(
             targets.push((children.add(prefix, field, |_| {}), Target::Position(axis)));
         }
     });
-}
-
-/// The commands that the palette finds and the sheet of shortcuts names.
-fn palette_commands() -> Vec<PaletteCommand> {
-    COMMANDS
-        .iter()
-        .map(|&(name, command)| PaletteCommand {
-            name: name.to_owned(),
-            command: command.to_owned(),
-        })
-        .collect()
 }
 
 /// The name of the entity `entity`, as the list shows it.

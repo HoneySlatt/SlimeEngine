@@ -3,13 +3,14 @@
 
 use std::time::Duration;
 
-use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
+use slime_input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
 use uwui_agent::Fault;
 use uwui_agent::interface::{Action as AgentAction, Request};
 use uwui_agent::page::Page;
 
 use super::{Element, ElementId, PERSON_ROOT_DELAY, RootSettings, Ui};
 use crate::action::{Action, ActionKind, Intent, Origin};
+use crate::declaration::{Actions, Declaration};
 use crate::host::{Event, Input, Person as _, TargetId, TargetSize};
 use crate::style::Dimension;
 use crate::text::Fonts;
@@ -287,12 +288,21 @@ fn clicked(asked: &mut Asked) -> Vec<ElementId> {
 /// The Enter key, `state`, a repeat of the one held if `repeat`.
 fn enter(asked: &mut Asked, state: ButtonState, repeat: bool) {
     asked.ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(NamedKey::Enter),
-        text: None,
         state,
         repeat,
+        ..pressed(Key::Named(NamedKey::Enter))
     });
+}
+
+/// The press of the key `logical`.
+fn pressed(logical: Key) -> KeyEvent {
+    KeyEvent {
+        physical: KeyCode::Unidentified,
+        logical,
+        text: None,
+        state: ButtonState::Pressed,
+        repeat: false,
+    }
 }
 
 /// A press begun for one answer, let go long after the bar asked for another.
@@ -490,13 +500,11 @@ fn it_waits_once_the_focus_comes_back_to_it() {
     let keep = asked.button("ask/keep");
     asked.at(PERSON_ROOT_DELAY * 4);
     asked.ui.set_focus(Some(keep));
-    asked.ui.open_palette(
-        "Find an operation",
-        vec![super::PaletteCommand {
-            command: "file.save".to_owned(),
-            name: "Save the level".to_owned(),
-        }],
-    );
+    let save = Declaration::new("file.save", "Save the level", "file");
+    asked
+        .ui
+        .set_actions(Actions::new([save]).expect("a set of actions"));
+    asked.ui.open_palette("Find an operation");
     asked.at(PERSON_ROOT_DELAY * 8);
     assert!(asked.ui.palette_open());
     enter(&mut asked, ButtonState::Pressed, false);
@@ -576,4 +584,202 @@ fn a_click_that_closes_a_menu_answers_nothing() {
     );
     let pressed = asked.pressed();
     assert!(!pressed.contains(&keep), "and it pressed Keep");
+}
+
+/// An interface whose program declares `save`, for agents, and `listen`, the person's alone, each
+/// run by a button of its name.
+struct Declared {
+    ui: Ui,
+}
+
+impl Declared {
+    fn new() -> Self {
+        let mut ui = Ui::new(Fonts::new());
+        let size = TargetSize::new([800, 600], 1.0).expect("a size");
+        ui.set_target_size(TargetId::MAIN, size);
+        ui.set_actions(Self::actions(false));
+        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+        let calls = ["save", "listen"].map(|name| ui.actions().bare_call(name).expect("declared"));
+        ui.build(root, 1, |children| {
+            for call in calls {
+                let name = call.name().to_owned();
+                children.add(name.clone(), Element::button(name).runs(call), |_| {});
+            }
+        });
+        let mut declared = Self { ui };
+        declared.at(Duration::ZERO);
+        declared
+    }
+
+    fn actions(listen_for_agents: bool) -> Actions {
+        let listen = Declaration::new("listen", "Listen for agents", "file").described("Listens.");
+        Actions::new([
+            Declaration::new("save", "Save", "file")
+                .described("Saves.")
+                .for_agents(),
+            if listen_for_agents {
+                listen.for_agents()
+            } else {
+                listen
+            },
+        ])
+        .expect("a set of actions")
+    }
+
+    fn at(&mut self, after: Duration) {
+        self.ui
+            .set_frame_shown(TargetId::MAIN, FrameShown::simulated(SHOWN + after));
+        self.ui.frame(TargetId::MAIN);
+    }
+
+    fn button(&self, name: &str) -> ElementId {
+        let path = format!("main/{name}");
+        self.ui.element_by_path(&path).expect("its button")
+    }
+
+    /// The person's press of Enter, and the names of the actions that the program then reads.
+    fn enter(&mut self) -> Vec<String> {
+        self.ui.key(&pressed(Key::Named(NamedKey::Enter)));
+        self.ran()
+    }
+
+    fn ran(&mut self) -> Vec<String> {
+        let actions = self.ui.take_actions().into_iter();
+        actions
+            .filter_map(|action| match action.kind {
+                ActionKind::Run(call) => Some(call.name().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn by_an_agent(&mut self, act: impl FnOnce(&mut Ui)) {
+        self.ui.as_origin(Origin::Agent(1), act);
+    }
+}
+
+#[test]
+fn an_agent_puts_no_action_of_the_person_s_under_the_person_s_next_key() {
+    let mut declared = Declared::new();
+    declared.at(PERSON_ROOT_DELAY);
+    let [save, listen] = ["save", "listen"].map(|name| declared.button(name));
+    declared.by_an_agent(|ui| ui.set_focus(Some(listen)));
+    assert_eq!(declared.enter(), [""; 0], "the focus did not move there");
+    declared.by_an_agent(|ui| ui.set_focus(Some(save)));
+    assert_eq!(declared.enter(), ["save"]);
+    declared.ui.set_focus(Some(listen));
+    assert_eq!(declared.enter(), ["listen"], "the person's own focus");
+}
+
+#[test]
+fn what_an_agent_searched_in_the_palette_the_person_s_enter_runs_only_if_the_agent_may() {
+    let mut declared = Declared::new();
+    let search = |ui: &mut Ui, text: &str| {
+        let field = ui.focus().expect("the palette's field");
+        assert!(ui.set_value(field, text));
+    };
+    let mut opened = |by_an_agent: bool, text: &str| {
+        declared.ui.open_palette("Find");
+        if by_an_agent {
+            declared.by_an_agent(|ui| search(ui, text));
+        } else {
+            search(&mut declared.ui, text);
+        }
+        declared.at(PERSON_ROOT_DELAY * 2);
+        declared.at(PERSON_ROOT_DELAY * 4);
+        let ran = declared.enter();
+        declared.ui.close_palette();
+        ran
+    };
+    assert_eq!(opened(true, "listen"), [""; 0]);
+    assert_eq!(opened(true, "save"), ["save"]);
+    assert_eq!(opened(false, "listen"), ["listen"]);
+    // Opened by an agent on a set whose first is the person's, whatever the field holds.
+    let listen = declared.ui.actions().bare_call("listen").expect("declared");
+    declared.by_an_agent(|ui| ui.open_palette_of("Find", vec![("Listen".to_owned(), listen)]));
+    declared.at(PERSON_ROOT_DELAY * 6);
+    declared.at(PERSON_ROOT_DELAY * 8);
+    assert_eq!(declared.enter(), [""; 0]);
+    // The person's own, opened over it, answers at once.
+    declared.ui.open_palette("Find");
+    declared.ui.key(&pressed(Key::Named(NamedKey::ArrowDown)));
+    assert_eq!(declared.enter(), ["listen"]);
+}
+
+#[test]
+fn a_notification_s_button_waits_and_refuses_as_any_that_runs_an_action_of_the_person_s() {
+    let mut declared = Declared::new();
+    let call = declared.ui.actions().bare_call("listen").expect("declared");
+    declared.ui.notify(super::Notification {
+        kind: super::NotificationKind::Information,
+        text: "An agent asks.".to_owned(),
+        progress: None,
+        buttons: vec![("Let it in".to_owned(), call)],
+    });
+    declared.at(Duration::ZERO);
+    let button = declared
+        .ui
+        .slots
+        .iter()
+        .enumerate()
+        .filter_map(|(index, slot)| Some((index, slot.generation, slot.node.as_ref()?)))
+        .filter(|(.., node)| node.element.runs.is_some())
+        .map(|(index, generation, _)| ElementId {
+            index: index as u32,
+            generation,
+        })
+        .next_back()
+        .expect("its button");
+    let press = |ui: &mut Ui, origin: Origin| {
+        ui.act(Action {
+            element: Some(button),
+            kind: ActionKind::Press,
+            origin,
+        });
+    };
+    press(&mut declared.ui, Origin::Person);
+    assert_eq!(declared.ran(), [""; 0], "as it first shows");
+    declared.at(PERSON_ROOT_DELAY * 2);
+    press(&mut declared.ui, Origin::Agent(1));
+    assert_eq!(declared.ran(), [""; 0]);
+    press(&mut declared.ui, Origin::Person);
+    assert_eq!(declared.ran(), ["listen"]);
+}
+
+#[test]
+fn a_set_given_later_guards_and_frees_the_elements_there() {
+    let mut declared = Declared::new();
+    let listen = declared.button("listen");
+    assert!(declared.ui.is_guarded(listen));
+    assert!(!declared.ui.is_guarded(declared.button("save")));
+    declared.ui.set_actions(Declared::actions(true));
+    assert!(!declared.ui.is_guarded(listen));
+    declared.ui.set_actions(Declared::actions(false));
+    assert!(declared.ui.is_guarded(listen));
+}
+
+#[test]
+fn an_action_that_cannot_run_greys_what_runs_it_and_refuses_no_key() {
+    let mut declared = Declared::new();
+    let save = declared.button("save");
+    let table = "version 1\nscope global {\n    \"Ctrl+S\" \"save\"\n}\n";
+    let table = crate::shortcuts::Shortcuts::from_text("save.keys.kdl", table);
+    declared.ui.set_shortcuts(&[table]).expect("a table");
+    declared.ui.set_unavailable("save", Some("nothing changed"));
+    assert_eq!(declared.ui.unavailable("save"), Some("nothing changed"));
+    let disabled = |ui: &Ui, id| ui.node(id).expect("there").state.disabled;
+    assert!(disabled(&declared.ui, save));
+    declared.ui.act(Action {
+        element: Some(save),
+        kind: ActionKind::Press,
+        origin: Origin::Person,
+    });
+    assert_eq!(declared.ran(), [""; 0]);
+    let mut held = Modifiers::default();
+    held.control = true;
+    declared.ui.modifiers(held);
+    declared.ui.key(&pressed(Key::Character("s".into())));
+    assert_eq!(declared.ran(), ["save"]);
+    declared.ui.set_unavailable("save", None);
+    assert!(!disabled(&declared.ui, save));
 }

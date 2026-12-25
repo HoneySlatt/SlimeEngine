@@ -3,6 +3,8 @@
 //! its scope, a modal root that keeps it and gives it back, shortcuts read by the key's meaning in
 //! their scopes, and the queue of actions that the program reads.
 
+mod declared;
+
 use slime_input::{
     ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey, ScrollDelta,
 };
@@ -13,6 +15,18 @@ use uwui::style::{Dimension, Display, FlexDirection, Sides, StyleBuilder, Track}
 use uwui::text::{Alignment, Fonts};
 use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::{Element, ElementId, ElementState, LayoutDirection, RootSettings, Ui};
+
+/// The actions that the tests' tables of shortcuts name.
+const COMMANDS: &[&str] = &[
+    "undo",
+    "redo",
+    "delete",
+    "delete-everything",
+    "theme",
+    "talk",
+    "zoom",
+    "first",
+];
 
 /// Settings of a root on the main target, modal or not.
 fn settings(modal: bool) -> RootSettings {
@@ -582,9 +596,10 @@ fn shortcuts_name_commands_by_the_key_s_meaning_in_the_scopes_of_the_focus() {
         buttons.push(children.add("outside", button(), |_| {}));
     });
     ui.frame(TargetId::MAIN);
-    let table = "scope global {\n    Primary+Z undo\n    Delete \"delete everything\"\n    T theme\n}\n\
+    let table = "scope global {\n    Primary+Z undo\n    Delete delete-everything\n    T theme\n}\n\
                  scope hierarchy {\n    Delete delete\n}\n";
     ui.set_platform(Platform::Linux);
+    ui.set_actions(declared::actions(COMMANDS));
     ui.set_shortcuts(&[Shortcuts::from_text("editor.keys", table)])
         .expect("a table of shortcuts");
     let command = |ui: &mut Ui, event: KeyEvent| {
@@ -592,7 +607,7 @@ fn shortcuts_name_commands_by_the_key_s_meaning_in_the_scopes_of_the_focus() {
         ui.take_actions()
             .into_iter()
             .map(|action| match action.kind {
-                ActionKind::Command(name) => name,
+                ActionKind::Run(call) => call.name().to_owned(),
                 other => format!("{other:?}"),
             })
             .collect::<Vec<_>>()
@@ -624,7 +639,7 @@ fn shortcuts_name_commands_by_the_key_s_meaning_in_the_scopes_of_the_focus() {
     ui.set_focus(Some(buttons[1]));
     assert_eq!(
         command(&mut ui, named(NamedKey::Delete)),
-        ["delete everything"]
+        ["delete-everything"]
     );
     // A later table wins for one chord in one scope; a wrong chord is refused by its place.
     let later = Shortcuts::from_text("game.keys", "scope global { T talk; }\n");
@@ -663,6 +678,7 @@ fn shift_is_left_out_of_a_character_without_case_and_a_letter_of_another_script_
     let table = "scope global {\n    Primary++ zoom\n    \"Primary+1\" first\n    Primary+Z undo\n    \
                  Primary+Shift+Z redo\n}\n";
     ui.set_platform(Platform::Linux);
+    ui.set_actions(declared::actions(COMMANDS));
     ui.set_shortcuts(&[Shortcuts::from_text("editor.keys", table)])
         .expect("a table of shortcuts");
     let command = |ui: &mut Ui, shift: bool, event: KeyEvent| {
@@ -673,7 +689,10 @@ fn shift_is_left_out_of_a_character_without_case_and_a_letter_of_another_script_
         ui.key(&event);
         ui.take_actions()
             .into_iter()
-            .map(|action| format!("{:?}", action.kind))
+            .map(|action| match action.kind {
+                ActionKind::Run(call) => call.name().to_owned(),
+                other => format!("{other:?}"),
+            })
             .collect::<Vec<_>>()
     };
     let character = |code: KeyCode, text: &str| press(code, Key::Character(text.to_owned()));
@@ -682,22 +701,22 @@ fn shift_is_left_out_of_a_character_without_case_and_a_letter_of_another_script_
     for shift in [true, false] {
         assert_eq!(
             command(&mut ui, shift, character(KeyCode::Equal, "+")),
-            [r#"Command("zoom")"#]
+            ["zoom"]
         );
         assert_eq!(
             command(&mut ui, shift, character(KeyCode::Digit1, "1")),
-            [r#"Command("first")"#]
+            ["first"]
         );
     }
     // A letter's case is its own: Shift chooses between them.
     assert_eq!(
         command(&mut ui, true, character(KeyCode::KeyZ, "Z")),
-        [r#"Command("redo")"#]
+        ["redo"]
     );
     // A Cyrillic layout types `я` at the place of Z.
     assert_eq!(
         command(&mut ui, false, character(KeyCode::KeyZ, "я")),
-        [r#"Command("undo")"#]
+        ["undo"]
     );
     assert!(command(&mut ui, false, character(KeyCode::KeyX, "ч")).is_empty());
 }

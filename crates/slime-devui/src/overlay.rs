@@ -6,6 +6,7 @@ use slime_app::InterfaceRenderer;
 use slime_gfx::{GfxError, Gpu, RenderTarget};
 use slime_render::RenderStats;
 use uwui::action::{Action, ActionKind, Intent};
+use uwui::declaration::{Actions, Declaration};
 use uwui::host::TargetId;
 use uwui::look::{self, Colors, Density};
 use uwui::shortcuts::Shortcuts;
@@ -67,7 +68,8 @@ pub struct PanelSpec {
     pub title: &'static str,
     /// The chord that opens and closes it, a shortcut of the overlay's interface: `F1`.
     pub chord: &'static str,
-    /// The command that its chord gives, by which an agent opens and closes it too: `statistics`.
+    /// The name of the action that opens and closes it, which its chord runs, and an agent too:
+    /// `statistics`.
     pub command: &'static str,
     /// The corner of the window that it first opens at.
     pub corner: Corner,
@@ -119,20 +121,21 @@ impl Overlay {
     }
 
     /// The overlay's interface, to build its panels in, and to give its host
-    /// (`slime_app::Presentation::ui`). The overlay holds its tables of shortcuts, its panels'
-    /// chords ([`Overlay::add_panel`]), and reads its actions ([`Overlay::take_actions`]): a
-    /// program that sets other shortcuts there replaces them.
+    /// (`slime_app::Presentation::ui`). The overlay holds its tables of shortcuts, which a program
+    /// that sets others there replaces, and declares its panels' actions beside the program's
+    /// ([`Overlay::add_panel`]); it reads what they give ([`Overlay::take_actions`]).
     pub fn ui_mut(&mut self) -> &mut Ui {
         &mut self.ui
     }
 
-    /// Adds a panel as `spec` describes it, closed, which its chord and its command open and close
+    /// Adds a panel as `spec` describes it, closed, which its chord and its action open and close
     /// ([`Overlay::take_actions`]): at its corner, of its width, and at most its height, less where
     /// the window is smaller.
     ///
     /// # Panics
     ///
-    /// If its chord names no key, or another panel's chord or command is the same.
+    /// If its chord names no key, its command no action or one that the program declares already
+    /// ([`Actions::with`]), or another panel's chord or command is the same.
     pub fn add_panel(&mut self, spec: PanelSpec) -> PanelId {
         assert!(
             self.panels.iter().all(|panel| {
@@ -142,12 +145,23 @@ impl Overlay {
             spec.chord,
             spec.command
         );
+        let title = spec.title;
+        let label = format!("{title}, shown or hidden");
+        let declared = Declaration::new(spec.command, label, "panels")
+            .described(format!(
+                "Opens the panel `{title}` over the view, or closes it."
+            ))
+            .for_agents();
         self.panels.push(Panel {
             spec,
             open: None,
             waiting: false,
             place: None,
         });
+        let actions = Actions::clone(self.ui.actions())
+            .with([declared])
+            .unwrap_or_else(|error| panic!("{error}"));
+        self.ui.set_actions(actions);
         let mut table = format!("version {}\nscope global {{\n", Shortcuts::VERSION);
         for panel in &self.panels {
             table.push_str(&format!(
@@ -163,7 +177,7 @@ impl Overlay {
     }
 
     /// The actions that the overlay's interface queued since they were last taken, as
-    /// [`Ui::take_actions`] gives them, but the commands of the panels' chords, which open and
+    /// [`Ui::take_actions`] gives them, but the panels' own, which open and
     /// close them. Escape, the intent to cancel, while one of the panels' elements holds the focus,
     /// takes the focus away, a field committing what it holds, and gives the keys back to the
     /// game; its action stays among those given. A program takes them at each frame before it
@@ -181,13 +195,13 @@ impl Overlay {
             self.ui.set_focus(None);
         }
         actions.retain(|action| {
-            let ActionKind::Command(command) = &action.kind else {
+            let ActionKind::Run(call) = &action.kind else {
                 return true;
             };
             let Some(at) = self
                 .panels
                 .iter()
-                .position(|panel| panel.spec.command == command)
+                .position(|panel| panel.spec.command == call.name())
             else {
                 return true;
             };
@@ -251,7 +265,7 @@ impl Overlay {
             modal: false,
             dismiss: false,
         };
-        // Named in paths by the command that opens it: `statistics/panel/content/speed`.
+        // Named in paths by the action that opens it: `statistics/panel/content/speed`.
         let root = self.ui.open_layer(spec.command, layer, |s| s);
         let mut slot = None;
         self.ui.build(root, 0, |children| {
@@ -449,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn a_panel_opens_by_its_chord_or_its_command_at_its_corner_and_again_where_it_was() {
+    fn a_panel_opens_by_its_chord_or_its_action_at_its_corner_and_again_where_it_was() {
         let (mut overlay, statistics, _) = overlay();
         assert!(
             overlay.ui_mut().key(&press(NamedKey::F1)),
@@ -459,10 +473,11 @@ mod tests {
         assert!(overlay.is_open(statistics));
         let open = panel_box(&overlay, "Statistics");
         assert_eq!((open.x, open.y, open.width), (12.0, 12.0, 300.0));
-        // An agent's command, as the chord gives it.
+        // An agent runs its action, as the chord does.
+        let world = overlay.ui().actions().bare_call("world").expect("declared");
         overlay.ui_mut().act(Action {
             element: None,
-            kind: ActionKind::Command("world".to_owned()),
+            kind: ActionKind::Run(world),
             origin: Origin::Agent(1),
         });
         frame(&mut overlay, statistics);

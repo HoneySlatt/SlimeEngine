@@ -13,6 +13,7 @@ use slime_color::LinearColor;
 
 use crate::DocumentErrors;
 use crate::Rect;
+use crate::declaration::Call;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
@@ -71,7 +72,6 @@ pub use meaning::{
     RUN_CHARACTERS, Role, RunCharacter, TextRun, ValueRange,
 };
 pub use notify::{Notification, NotificationId, NotificationKind};
-pub use palette::PaletteCommand;
 pub use person::PERSON_ROOT_DELAY;
 
 /// An element of a [`Ui`]: the place it holds in the tree's arena, and the generation of that
@@ -681,6 +681,9 @@ pub struct Element {
     /// The number of the answer that it and what it holds ask of the person alone, whom no agent
     /// answers for ([`Element::guarded`]); `None` for an element that asks nothing so.
     pub guard: Option<u64>,
+    /// The action that a press of it runs ([`Element::runs`]); `None` for an element whose press
+    /// the program reads itself.
+    pub runs: Option<Call>,
 }
 
 impl Element {
@@ -958,6 +961,7 @@ impl Element {
             drop_target: false,
             pane: false,
             guard: None,
+            runs: None,
         }
     }
 
@@ -1031,6 +1035,20 @@ impl Element {
     #[must_use]
     pub fn guarded(mut self, answer: u64) -> Self {
         self.guard = Some(answer);
+        self
+    }
+
+    /// The element, a button or an item of a menu, whose press runs `call`: the program reads
+    /// [`ActionKind::Run`](crate::action::ActionKind::Run) in place of a press. It shows disabled
+    /// while the program says that the action cannot run ([`Ui::set_unavailable`]). Where the action
+    /// asks the person ([`Asks::Person`](crate::declaration::Asks)), it is guarded as
+    /// [`Element::guarded`] says, in a program that serves agents (the feature `agents`): no agent
+    /// presses it nor gives it the focus, for the person's next key to press, and the person's own
+    /// press waits for its half second.
+    /// An item that opens a submenu, and any other element, is pressed as without it.
+    #[must_use]
+    pub fn runs(mut self, call: Call) -> Self {
+        self.runs = Some(call);
         self
     }
 
@@ -2363,7 +2381,7 @@ impl Ui {
 
     fn insert(&mut self, mut node: Node) -> ElementId {
         node.number = self.number();
-        let guard = node.element.guard;
+        let guard = self.asked_by(&node.element);
         let id = match self.free.pop() {
             Some(index) => {
                 let slot = &mut self.slots[index as usize];
@@ -2385,6 +2403,7 @@ impl Ui {
             }
         };
         self.guard_given(id, guard);
+        self.grey_as_its_action(id);
         self.mark_meaning(id);
         id
     }
@@ -3168,10 +3187,15 @@ impl<'a> Children<'a> {
                         || node.element.name != element.name
                         || node.element.tooltip != element.tooltip
                         || node.element.placeholder != element.placeholder;
-                    let guard = (node.element.guard != element.guard).then_some(element.guard);
-                    node.element = element;
-                    if let Some(guard) = guard {
+                    let runs = node.element.runs != element.runs;
+                    let before = self.ui.asked_by(&self.ui.node(id).expect("kept").element);
+                    let guard = self.ui.asked_by(&element);
+                    self.ui.node_mut(id).expect("kept").element = element;
+                    if guard != before {
                         self.ui.guard_given(id, guard);
+                    }
+                    if runs {
+                        self.ui.grey_as_its_action(id);
                     }
                     if meant {
                         self.ui.mark_meaning(id);

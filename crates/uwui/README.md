@@ -159,8 +159,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   Each target draws its own frame (`Ui::frame(target)`), at its own time, and asks for it when it
   changes (`docs/adr/0258-each-target-its-frame-and-its-time-a-change-asks-for-its-targets-frame.md`). With the feature `test-input`, which tests
   and benchmarks turn on, `host::Person` gives a person's input at no time of its own. `Ui` turns
-  the input into `action::Action`s: a button pressed, an intent of navigation, the
-  command of a shortcut. The program reads them from a queue (`Ui::take_actions`); an agent sends
+  the input into `action::Action`s: a button pressed, an intent of navigation, an
+  action of the program's to run. The program reads them from a queue (`Ui::take_actions`); an agent sends
   them (`Ui::act`). Each carries its origin (`action::Origin`): the person, or an agent by the
   number of its session, which what follows from an action keeps, a field's commit after an
   agent's `Accept` an agent's. The interface moves the focus itself, by Tab in the order of the tree and by the
@@ -192,9 +192,20 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   went, or a layer of its window closed, nor one begun before, nor a key held
   ([ADR-0377](../../docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)). An element's
   description, its tooltip, and whether a press opens a layer beside it, are part of what it means.
+- `declaration::Declaration` declares an action of the program's once: its name, its label, what it
+  does, its typed parameters, its family, whether agents may run it, and whether undo takes it back.
+  `declaration::Actions` checks the set, and alone makes a `declaration::Call`; `Ui::set_actions`
+  gives it to the interface, whose shortcuts, palette, menus, buttons (`Element::runs`) and
+  notifications run calls, which the program reads as `action::ActionKind::Run`. An action asks the
+  person until it is declared for agents: no agent runs it, by its name nor through what shows it,
+  nor puts it under the person's next key, and what a program does for an agent it does within
+  `Ui::as_origin`. `Ui::set_unavailable` greys what runs an action that cannot run now. Undo is the
+  program's: uwui keeps no history
+  ([ADR-0381](../../docs/adr/0381-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
 - `shortcuts::Shortcuts` is a table of shortcuts, a document of KDL: chords of the keys' meaning
-  that name commands, in scopes, the classes of the elements around the focus; `Ui::set_shortcuts`
-  takes them. A chord's `Primary` is Ctrl, or ⌘ on macOS, after the platform that the interface
+  that name declared actions, in scopes, the classes of the elements around the focus;
+  `Ui::set_shortcuts` takes them, after `Ui::set_actions`, and refuses one that names none.
+  What a button of the mouse does is a gesture, named by `Ui::set_gestures`. A chord's `Primary` is Ctrl, or ⌘ on macOS, after the platform that the interface
   follows (`shortcuts::Platform`, `Ui::set_platform`), which a field's keys follow too; a menu
   shows a chord as that platform writes it, as `shortcuts::shown` writes one for a hint. A chord may name a button of the mouse, whose command the program reads,
   `Ui::button_command`, as the editor reads which button orbits its viewport
@@ -277,8 +288,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
 - What the editor tells and finds (`docs/adr/0151-rich-widgets.md`): notifications stacked at
   the bottom end of the window that the person used last, the active target's
   (`Ui::notify`, `tree::Notification`); the palette of commands, which
-  finds a program's commands by name, scrolling past what the window's height holds, and gives the
-  chosen one as a shortcut's command (`Ui::open_palette`, `tree::PaletteCommand`); the sheet of
+  finds a program's actions by their labels, scrolling past what the window's height holds, and runs
+  the chosen one (`Ui::open_palette`; `Ui::open_palette_of` for calls that the program makes); the sheet of
   shortcuts
   (`Ui::open_shortcut_sheet`); a command's chord and the shortcuts by scope (`Ui::command_chord`,
   `Ui::shortcuts`).
