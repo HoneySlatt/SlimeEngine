@@ -26,8 +26,8 @@ use slime_input::{CursorShape, Pointer};
 use uwui_time::Instant;
 
 use crate::{
-    Activation, Control, Drawn, Edge, Error, Handler, Happened, Layer, Opening, Region, Shape,
-    Stopped, WindowId,
+    Activation, ClipboardRead, Control, Drawn, Edge, Error, Handler, Happened, Layer, Opening,
+    Region, Shape, Stopped, WindowId,
 };
 
 /// A platform's layer, its first window asked open: what the loop reads and waits for, and the
@@ -83,6 +83,19 @@ pub(crate) trait Platform {
     fn set_maximized(&mut self, window: WindowId, maximized: bool);
     /// [`Layer::minimize`].
     fn minimize(&mut self, window: WindowId);
+
+    /// [`Layer::write_clipboard`]: nothing on a platform whose clipboard the layer has not yet.
+    fn write_clipboard(&mut self, text: String) {
+        drop(text);
+    }
+    /// [`Layer::read_clipboard`].
+    fn read_clipboard(&mut self) -> Option<ClipboardRead> {
+        None
+    }
+
+    /// The run ended by the host's own will, every window told closing: the platform's last wait,
+    /// for the programs that read what this one copied, its windows destroyed first.
+    fn end(&mut self) {}
 
     /// Asks the signal for `window`'s image presented next: its number.
     fn ask_signal(&mut self, window: WindowId) -> u64;
@@ -243,6 +256,9 @@ impl<H: Handler, P: Platform> Running<H, P> {
     fn run(&mut self) -> Result<(), Error> {
         let ran = self.turns();
         self.host.closing_all();
+        if ran.is_ok() {
+            self.platform.end();
+        }
         ran
     }
 

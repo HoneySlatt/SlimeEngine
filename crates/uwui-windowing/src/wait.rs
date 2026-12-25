@@ -68,12 +68,14 @@ impl Waits {
 
     /// Waits until `display` can be read, the loop is woken, `deadline` passes, none for no
     /// deadline, or the kernel tells a resume or a clock set; and, when `write`, until `display`
-    /// can be written to, its socket full before. Answers whether `display` can be read, or ended.
-    pub(crate) fn wait(
+    /// can be written to, its socket full before; or until one of `others` is ready. Answers whether
+    /// `display` can be read, or ended.
+    pub(crate) fn wait<'a>(
         &mut self,
         display: BorrowedFd<'_>,
         deadline: Option<Instant>,
         write: bool,
+        others: impl Iterator<Item = PollFd<'a>>,
     ) -> io::Result<bool> {
         if deadline != self.armed {
             // An absolute time of zero disarms the timer: a deadline is one nanosecond at least.
@@ -85,7 +87,7 @@ impl Waits {
             arm(&self.timer, TimerfdTimerFlags::empty(), value)?;
             self.armed = deadline;
         }
-        let mut fds = [
+        let mut fds = vec![
             PollFd::new(
                 &display,
                 if write {
@@ -98,6 +100,9 @@ impl Waits {
             PollFd::new(&self.timer, PollFlags::IN),
             PollFd::new(&self.clock_set, PollFlags::IN),
         ];
+        for other in others {
+            fds.push(other);
+        }
         loop {
             match poll(&mut fds, None) {
                 Ok(_) => break,
@@ -106,7 +111,8 @@ impl Waits {
                 Err(error) => return Err(error.into()),
             }
         }
-        let [display, wake, timer, clock_set] = fds.map(|fd| fd.revents());
+        let [display, wake, timer, clock_set] = [0, 1, 2, 3].map(|at: usize| fds[at].revents());
+        drop(fds);
         let mut count = [0_u8; 8];
         if wake.contains(PollFlags::IN) {
             let _ = rustix::io::read(self.wake.as_fd(), &mut count);
@@ -191,29 +197,50 @@ mod tests {
     #[test]
     fn a_wait_tells_what_ended_it() {
         let mut waits = Waits::new().expect("the waits");
-        let display = display();
+        let (display, other) = (display(), display());
         // The display alone.
         write(&display);
-        assert!(waits.wait(display.as_fd(), None, false).expect("waited"));
+        assert!(
+            waits
+                .wait(display.as_fd(), None, false, std::iter::empty())
+                .expect("waited")
+        );
         assert!(!waits.interrupted());
         let mut count = [0_u8; 8];
         rustix::io::read(&display, &mut count).expect("read");
         // A wake from another thread.
         waits.notifier()();
-        assert!(!waits.wait(display.as_fd(), None, false).expect("waited"));
+        assert!(
+            !waits
+                .wait(display.as_fd(), None, false, std::iter::empty())
+                .expect("waited")
+        );
         assert!(waits.interrupted());
         // A deadline passed.
         let past = Instant::from_nanos(1);
         assert!(
             !waits
-                .wait(display.as_fd(), Some(past), false)
+                .wait(display.as_fd(), Some(past), false, std::iter::empty())
                 .expect("waited")
         );
         assert!(waits.interrupted());
+        // Another pipe, ready alone: neither.
+        write(&other);
+        let others = [PollFd::new(&other, PollFlags::IN)];
+        assert!(
+            !waits
+                .wait(display.as_fd(), None, false, others.into_iter())
+                .expect("waited")
+        );
+        assert!(!waits.interrupted());
         // The display and a wake together: both told.
         write(&display);
         waits.notifier()();
-        assert!(waits.wait(display.as_fd(), None, false).expect("waited"));
+        assert!(
+            waits
+                .wait(display.as_fd(), None, false, std::iter::empty())
+                .expect("waited")
+        );
         assert!(waits.interrupted());
     }
 
@@ -254,7 +281,7 @@ mod tests {
         let deadline = start + std::time::Duration::from_secs(2);
         assert!(
             !waits
-                .wait(display.as_fd(), Some(deadline), false)
+                .wait(display.as_fd(), Some(deadline), false, std::iter::empty())
                 .expect("waited")
         );
         assert!(waits.interrupted());
@@ -296,7 +323,7 @@ mod tests {
             });
             let deadline = start + std::time::Duration::from_secs(10);
             let readable = waits
-                .wait(display.as_fd(), Some(deadline), false)
+                .wait(display.as_fd(), Some(deadline), false, std::iter::empty())
                 .expect("waited");
             setter.join().expect("the clock set");
             assert!(!readable);

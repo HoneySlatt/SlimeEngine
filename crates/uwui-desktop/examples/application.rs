@@ -57,6 +57,12 @@
 //!   (`Window::set_fullscreen`): `filling`, `unfilling`. `maximize` and `restore` ask it maximized,
 //!   or back (`Window::set_maximized`): `maximizing`, `restoring`. `minimize` asks it minimized
 //!   (`Window::minimize`): `minimizing`. `front` brings it to the front: `asking for the front`.
+//! - `copy <text>` puts a text on the clipboard as a program does without a field
+//!   (`Ui::write_clipboard`): `copying`; `copy lines <count>` puts that many numbered lines.
+//!   `quit with <text>` copies it and closes every window in the same step: `copying and closing`.
+//! - `paste` reads the clipboard as a program does (`Ui::read_clipboard`): `pasted <bytes>
+//!   <text>`, the text's first [`SHOWN`] characters, its line breaks written `\n`; `pasted nothing`
+//!   where it holds no text.
 //! - `stay` has the program stay open without a window from now on, on macOS alone
 //!   (`App::stays_open`): `staying open`. Opened again from the Dock, it writes `reopened` and opens
 //!   another window, as `window` does.
@@ -89,6 +95,9 @@ const ASK_AFTER: Duration = Duration::from_secs(5);
 
 /// How long each step lasts at least after `slow`: longer than a refresh at 20 Hz and above.
 const SLOW: Duration = Duration::from_millis(50);
+
+/// How many characters of a text pasted `paste` writes.
+const SHOWN: usize = 60;
 
 /// The keys that ask of the system, as a table of shortcuts names them. Function keys, which the
 /// focused field does not take as text; not F6, F10 nor Escape, which uwui keeps.
@@ -247,6 +256,28 @@ impl App for Application {
                         println!("{}", ask(window, command));
                     }
                 }
+                "paste" => {
+                    // Its answer is an action, at a later step.
+                    let _ = ui.read_clipboard();
+                }
+                command if command.starts_with("copy ") => {
+                    println!("copying");
+                    let text = &command["copy ".len()..];
+                    match text.strip_prefix("lines ").map(str::parse::<usize>) {
+                        Some(Ok(count)) => {
+                            let lines: String = (0..count).map(|at| format!("{at}\n")).collect();
+                            ui.write_clipboard(&lines);
+                        }
+                        _ => ui.write_clipboard(text),
+                    }
+                }
+                command if command.starts_with("quit with ") => {
+                    println!("copying and closing");
+                    ui.write_clipboard(&command["quit with ".len()..]);
+                    for window in windows.iter_mut() {
+                        window.close();
+                    }
+                }
                 "stay" => {
                     println!("staying open");
                     self.stays = true;
@@ -352,6 +383,7 @@ impl App for Application {
                 ActionKind::Resumed { suspended } => {
                     println!("resumed after {} s", suspended.as_secs());
                 }
+                ActionKind::ClipboardText { text, .. } => println!("{}", pasted(text.as_deref())),
                 _ => {}
             }
         }
@@ -431,6 +463,15 @@ impl Drop for Application {
 /// The first window still open: the one that the commands, the keys and the asks act on.
 fn first(windows: &mut Windows) -> Option<&mut Window> {
     windows.iter_mut().next()
+}
+
+/// The line that tells what the clipboard gave.
+fn pasted(text: Option<&str>) -> String {
+    let Some(text) = text else {
+        return "pasted nothing".to_owned();
+    };
+    let shown: String = text.chars().take(SHOWN).collect();
+    format!("pasted {} {}", text.len(), shown.replace('\n', "\\n"))
 }
 
 /// Asks of `window` what `command` names: the line that tells it.

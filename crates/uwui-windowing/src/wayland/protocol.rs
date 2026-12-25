@@ -36,6 +36,7 @@ use wayland_protocols::xdg::decoration::zv1::client::{
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
+use super::clipboard::Clipboard;
 use super::repeat::Repeat;
 use crate::anchor::Anchor;
 use crate::clock::{self, Clock};
@@ -256,6 +257,7 @@ pub(super) struct Told {
     /// allows.
     pub(super) serial: Option<u32>,
     pub(super) cursor: Cursor,
+    pub(super) clipboard: Clipboard,
     pub(super) keys: Keys,
 }
 
@@ -328,6 +330,7 @@ impl Told {
             tokens: Vec::new(),
             serial: None,
             cursor: Cursor::default(),
+            clipboard: Clipboard::default(),
             keys: Keys {
                 xkb,
                 keyboard: None,
@@ -857,8 +860,14 @@ impl Told {
     }
 
     /// Reads the devices of `seat`, of the registry's name `name`, in place of a seat gone.
-    pub(super) fn take_seat(&mut self, name: u32, seat: wl_seat::WlSeat) {
+    pub(super) fn take_seat(
+        &mut self,
+        name: u32,
+        seat: wl_seat::WlSeat,
+        queue: &QueueHandle<Self>,
+    ) {
         tracing::debug!(name, "the windows read the seat");
+        self.clipboard.take_seat(&seat, queue);
         self.seat = Some(Seat { name, proxy: seat });
     }
 
@@ -867,6 +876,9 @@ impl Told {
         self.pointer_gone(received);
         self.touch_gone(received);
         self.keyboard_gone(received);
+        self.clipboard.seat_gone();
+        // Its last press names nothing on another seat.
+        self.serial = None;
         if let Some(seat) = self.seat.take() {
             seat.proxy.release();
         }
@@ -1002,7 +1014,7 @@ pub(super) fn bind_seat(
         return;
     }
     let seat = registry.bind(name, version.min(*SEAT_VERSIONS.end()), queue, ());
-    told.take_seat(name, seat);
+    told.take_seat(name, seat, queue);
 }
 
 /// Binds the outputs and the first seat that the registry lists as the layer starts.

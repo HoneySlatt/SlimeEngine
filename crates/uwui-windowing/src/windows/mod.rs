@@ -70,6 +70,8 @@
 //!   `SC_KEYMENU` answered by the layer. The focus, `WM_SETFOCUS` and `WM_KILLFOCUS`; the keys held
 //!   forgotten as it goes, and at the end of a modal loop, which takes the keys meanwhile; at each
 //!   turn, a Shift or Windows key found up told released.
+//! - *The clipboard* (`clipboard`): its Unicode text, given whole at the copy, read on a thread that
+//!   ends with the read.
 //! - *The clock*: the performance counter, which counts sleep (`crate::clock`); a resume is told at
 //!   the turn that Windows' notice of it starts, or at the first turn after it, measured against
 //!   the unbiased interrupt time, else from Windows' notice of the suspend.
@@ -80,6 +82,7 @@
 
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
 
+mod clipboard;
 mod cover;
 mod frame;
 mod keyboard;
@@ -118,18 +121,19 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
     DispatchMessageW, ENDSESSION_CLOSEAPP, EndMenu, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO,
-    FlashWindowEx, GWLP_USERDATA, GetQueueStatus, GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE,
-    IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, KillTimer,
-    LoadCursorW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE,
-    PeekMessageW, PostMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER, QS_TOUCH, RegisterClassExW,
-    SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME,
-    SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
-    SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, USER_TIMER_MINIMUM,
-    UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY, WM_SYSCOMMAND, WM_TIMER,
-    WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    FlashWindowEx, GWLP_USERDATA, GetMessageW, GetQueueStatus, GetWindowLongPtrW, GetWindowRect,
+    HWND_MESSAGE, IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE,
+    KillTimer, LoadCursorW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW,
+    PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER, QS_TOUCH,
+    RegisterClassExW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYCAPTION,
+    SM_CYSIZEFRAME, SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
+    USER_TIMER_MINIMUM, UnregisterClassW, WM_APP, WM_CANCELMODE, WM_NCCREATE, WM_NCDESTROY,
+    WM_NULL, WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
+use self::clipboard::Clipboard;
 use self::cover::Cover;
 use self::life::{CloakHook, Hidden, Notices};
 use self::signal::Signals;
@@ -142,18 +146,24 @@ use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::win32_cover as rules;
 use crate::win32_keys::{Keys, Layout, Stamp};
-use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, Region, WindowId};
+use crate::{
+    Activation, ClipboardRead, Control, Drawn, Edge, Error, Happened, Input, Opening, Region,
+    WindowId,
+};
 
 /// The layer's own messages, all posted to its window of messages: another thread woke the loop
 /// (no parameter), a display's refresh came (the display's number, the refresh's count), the
 /// deadline passed (none), other windows cover a window or no longer do (the window's number, 1
-/// where covered).
+/// where covered), a read of the clipboard ended (none).
 const WAKE: u32 = WM_APP;
 const SIGNAL: u32 = WM_APP + 1;
 const DEADLINE: u32 = WM_APP + 2;
 const COVERED: u32 = WM_APP + 3;
+const CLIPBOARD: u32 = WM_APP + 4;
 /// The timer of the window of messages that a turn put off for input waits for.
 const PUT_OFF: usize = 1;
+/// Its timer that a copy refused by another program's open clipboard waits for.
+const CLIPBOARD_AGAIN: usize = 2;
 
 /// The mouse left the window, as `TrackMouseEvent` asked: `windows-sys` declares it among the
 /// common controls, a feature the layer needs nothing else of.
@@ -236,6 +246,7 @@ struct Run {
     /// None where it did not start, or where `UWUI_COVERED_DRAWS` keeps a covered window drawing.
     cover: RefCell<Option<Cover>>,
     signals: RefCell<Option<Signals>>,
+    clipboard: Clipboard,
     cloak: RefCell<Option<CloakHook>>,
     deadline: Cell<Option<Instant>>,
     /// The keyboard: the focus, the modifiers told, the keys held, what waits for its characters.
@@ -278,6 +289,7 @@ impl Run {
             deadlines: RefCell::default(),
             cover: RefCell::default(),
             signals: RefCell::default(),
+            clipboard: Clipboard::default(),
             cloak: RefCell::default(),
             deadline: Cell::new(None),
             keys: RefCell::default(),
@@ -445,6 +457,7 @@ impl Run {
             woken: asks.is_some_and(|asks| asks.take_woken()),
             resumed,
             reopened: false,
+            clipboard: self.clipboard.take_answers(),
         }
     }
 
@@ -660,6 +673,14 @@ impl Run {
                 }
                 Some(0)
             }
+            CLIPBOARD => {
+                self.pending.set(true);
+                Some(0)
+            }
+            WM_TIMER if wparam == CLIPBOARD_AGAIN => {
+                self.clipboard.again(self.messages.get(), &self.wakes);
+                Some(0)
+            }
             _ => None,
         }
     }
@@ -718,6 +739,24 @@ impl Run {
             }
         }
         self.turn_within();
+    }
+
+    /// Ends the cursor that Windows shows over the program's windows while it starts, an arrow with
+    /// a wheel (`STARTF_FORCEONFEEDBACK`): Windows shows it for seconds, or until the program first
+    /// calls `GetMessage`, which the layer's loop never does, reading with `PeekMessage` alone. So
+    /// it is called once, on a message posted for it, so that it never waits.
+    fn started(&self) {
+        let messages = self.messages.get();
+        let mut message = MSG::default();
+        // SAFETY: the live window of messages, of this thread; a live message, which the call
+        // fills, then reads: that one, or one of the layer's own that came before it.
+        unsafe {
+            if PostMessageW(messages, WM_NULL, 0, 0) != 0
+                && GetMessageW(&raw mut message, messages, 0, 0) > 0
+            {
+                DispatchMessageW(&raw const message);
+            }
+        }
     }
 
     /// Opens a window as `opening` says, the run's `first` where Windows places it, a later one
@@ -1278,6 +1317,15 @@ impl running::Platform for View<'_> {
         self.command(window, SC_MINIMIZE);
     }
 
+    fn write_clipboard(&mut self, text: String) {
+        let run = self.0;
+        run.clipboard.write(run.messages.get(), &run.wakes, &text);
+    }
+
+    fn read_clipboard(&mut self) -> Option<ClipboardRead> {
+        self.0.clipboard.read(&self.0.wakes)
+    }
+
     fn ask_signal(&mut self, window: WindowId) -> u64 {
         self.0
             .window(window)
@@ -1377,6 +1425,7 @@ impl Platform {
         // Before the first window shows, which gives it the focus and the keys.
         *run.layout.borrow_mut() = keyboard::table(keyboard::current());
         run.open_window(&opening, true)?;
+        run.started();
         Ok(platform)
     }
 }
@@ -1458,6 +1507,25 @@ impl running::Platform for Platform {
 
     fn minimize(&mut self, window: WindowId) {
         View(&self.run).minimize(window);
+    }
+
+    fn write_clipboard(&mut self, text: String) {
+        View(&self.run).write_clipboard(text);
+    }
+
+    fn read_clipboard(&mut self) -> Option<ClipboardRead> {
+        View(&self.run).read_clipboard()
+    }
+
+    /// What the program copied is Windows' already, unless another program holds the clipboard.
+    fn end(&mut self) {
+        let run = &self.run;
+        if run.clipboard.waits() {
+            for window in run.windows() {
+                run.destroy_window(window.id);
+            }
+            run.clipboard.end(run.messages.get());
+        }
     }
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {

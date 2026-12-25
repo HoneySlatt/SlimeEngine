@@ -20,6 +20,8 @@
 //! - *Touch*: each finger of `wl_touch` a pointer of its own, named anew at each touch.
 //! - *The keyboard*: its keys through libxkbcommon (`crate::xkb`), their times anchored as the
 //!   pointer's; their repeat, the layer's own (`repeat`); the focus and the modifiers.
+//! - *The clipboard* (`clipboard`): the core protocol's data device; its text read and written
+//!   through pipes within the loop's own wait (`crate::transfer`).
 //! - *The scale*: `wp_fractional_scale_v1` with `wp_viewporter`, the image
 //!   `round(logical × scale)` pixels and the viewport the surface's logical size; else the
 //!   surface's preferred integer scale; else the largest integer scale of the outputs that it lies
@@ -34,6 +36,7 @@
 //! - *Activation*: the start's `XDG_ACTIVATION_TOKEN`, and the host's requests, through
 //!   `xdg_activation_v1`.
 
+mod clipboard;
 mod protocol;
 mod repeat;
 
@@ -63,8 +66,8 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 use crate::clock::{self, Suspends};
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, Allows, Configured, Drawn, Edge, Error, Happened, Opening, Shape, WindowHappened,
-    WindowId, running,
+    Activation, Allows, ClipboardRead, Configured, Drawn, Edge, Error, Happened, Opening, Shape,
+    WindowHappened, WindowId, running,
 };
 
 use crate::wait::Waits;
@@ -382,6 +385,10 @@ impl Platform {
                 "the compositor gives no wp_cursor_shape_v1: its own cursor shows over the windows"
             );
         }
+        told.clipboard.manager = globals.bind(&handle, 1..=3, ()).ok();
+        if told.clipboard.manager.is_none() {
+            tracing::warn!("the compositor gives no wl_data_device_manager: no copy, no paste");
+        }
         protocol::bind_globals(
             &mut told,
             globals.registry(),
@@ -660,6 +667,63 @@ impl Platform {
         }
         happened
     }
+
+    /// Waits until the compositor sent something, which it reads, the loop is woken, `deadline`
+    /// passes, a key held repeats, or a read of the clipboard ends. The clipboard's text moves
+    /// through its pipes within the wait, which a pipe ready alone does not end.
+    fn wait_for(&mut self, deadline: Option<Instant>) -> Result<(), Error> {
+        let deadline = deadline
+            .into_iter()
+            .chain(self.told.keys.repeat.deadline())
+            .min();
+        loop {
+            // Events already read, by Vulkan's driver among others, are dispatched first.
+            let Some(guard) = self.queue.prepare_read() else {
+                return Ok(());
+            };
+            // A full socket: the wait ends too once it can be written to, and the next turn sends
+            // what waits.
+            let full = match self.connection.flush() {
+                Ok(()) => false,
+                Err(wayland_client::backend::WaylandError::Io(error))
+                    if error.kind() == std::io::ErrorKind::WouldBlock =>
+                {
+                    true
+                }
+                Err(cause) => return Err(Error::new("the connection to the compositor", cause)),
+            };
+            let transfers = &mut self.told.clipboard.transfers;
+            let readable = self
+                .waits
+                .wait(
+                    guard.connection_fd(),
+                    deadline.into_iter().chain(transfers.deadline()).min(),
+                    full,
+                    transfers.pipes(),
+                )
+                .map_err(|cause| Error::new("the loop's wait", cause))?;
+            if readable {
+                match guard.read() {
+                    Ok(_) => {}
+                    Err(wayland_client::backend::WaylandError::Io(error))
+                        if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                    Err(cause) => {
+                        return Err(Error::new("the connection to the compositor", cause));
+                    }
+                }
+                return Ok(());
+            }
+            // Let go of before the pipes move: another thread's read waits for it.
+            drop(guard);
+            if self.waits.interrupted() || full || !transfers.under_way() {
+                return Ok(());
+            }
+            transfers.advance(clock::now());
+            if transfers.answered() {
+                return Ok(());
+            }
+        }
+    }
 }
 
 impl Window {
@@ -737,7 +801,9 @@ impl running::Platform for Platform {
         self.queue
             .dispatch_pending(&mut self.told)
             .map_err(|cause| Error::new("the connection to the compositor", cause))?;
-        self.told.repeat(clock::now());
+        let now = clock::now();
+        self.told.repeat(now);
+        self.told.clipboard.transfers.advance(now);
         for (window, token) in std::mem::take(&mut self.told.tokens) {
             if let (Some(activation), Some(window)) =
                 (&self.globals.activation, self.window(window))
@@ -773,48 +839,47 @@ impl running::Platform for Platform {
             woken: self.asks.take_woken(),
             resumed,
             reopened: false,
+            clipboard: self.told.clipboard.transfers.take_answers(),
         })
     }
 
     /// Waits for the compositor, a wake, `deadline` or the next repeat of a key held, then reads
-    /// what the compositor sent.
+    /// what the compositor sent ([`Platform::wait_for`]).
     fn wait(
         &mut self,
         deadline: Option<Instant>,
         _: &mut dyn running::Turn,
     ) -> Result<running::Waited, Error> {
-        let deadline = match (deadline, self.told.keys.repeat.deadline()) {
-            (Some(deadline), Some(repeat)) => Some(deadline.min(repeat)),
-            (deadline, repeat) => deadline.or(repeat),
-        };
-        // Events already read, by Vulkan's driver among others, are dispatched first.
-        let Some(guard) = self.queue.prepare_read() else {
-            return Ok(running::Waited::Ready);
-        };
-        // A full socket: the wait ends too once it can be written to, and the next turn sends
-        // what waits.
-        let full = match self.connection.flush() {
-            Ok(()) => false,
-            Err(wayland_client::backend::WaylandError::Io(error))
-                if error.kind() == std::io::ErrorKind::WouldBlock =>
-            {
-                true
-            }
-            Err(cause) => return Err(Error::new("the connection to the compositor", cause)),
-        };
-        let readable = self
-            .waits
-            .wait(guard.connection_fd(), deadline, full)
-            .map_err(|cause| Error::new("the loop's wait", cause))?;
-        if readable {
-            match guard.read() {
-                Ok(_) => {}
-                Err(wayland_client::backend::WaylandError::Io(error))
-                    if error.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(cause) => return Err(Error::new("the connection to the compositor", cause)),
+        self.wait_for(deadline)?;
+        Ok(running::Waited::Ready)
+    }
+
+    fn write_clipboard(&mut self, text: String) {
+        let serial = self.told.serial;
+        self.told.clipboard.copy(text, serial, &self.handle);
+        // At once: how long the program's end waits is counted from the copy.
+        self.flush();
+    }
+
+    fn read_clipboard(&mut self) -> Option<ClipboardRead> {
+        self.told.clipboard.read(&self.connection, &self.handle)
+    }
+
+    fn end(&mut self) {
+        // The person sees the program gone at once.
+        for window in std::mem::take(&mut self.windows) {
+            self.told.closed(window.id);
+        }
+        let ending = clock::now();
+        while let Some(until) = self.told.clipboard.end_waits(ending, clock::now()) {
+            let waited = self
+                .wait_for(Some(until))
+                .and_then(|()| self.happened().map(drop));
+            if let Err(error) = waited {
+                tracing::debug!(%error, "the program ends without handing its copy over");
+                return;
             }
         }
-        Ok(running::Waited::Ready)
     }
 
     fn sized(&mut self) -> Vec<(WindowId, Drawn)> {

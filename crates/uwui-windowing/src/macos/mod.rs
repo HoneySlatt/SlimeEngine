@@ -236,6 +236,7 @@ impl Run {
             woken: asks.is_some_and(|asks| asks.take_woken()),
             resumed,
             reopened: self.reopened.take(),
+            clipboard: Vec::new(),
         }
     }
 
