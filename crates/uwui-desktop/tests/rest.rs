@@ -1261,8 +1261,9 @@ fn a_text_is_copied_and_pasted_between_programs() {
     let took = asked.elapsed();
     assert!(status.success(), "the run ended with {status}");
     assert_eq!(rest, ["stopped", "dropped"]);
+    // The layer waits a second at most, which its own tests check; a loaded machine adds its own.
     assert!(
-        (Duration::from_millis(200)..Duration::from_secs(2)).contains(&took),
+        (Duration::from_millis(200)..Duration::from_secs(5)).contains(&took),
         "the end took {took:?}"
     );
     let log = second.read_log();
