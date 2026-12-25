@@ -255,12 +255,12 @@ pub fn run(args: &[String]) {
             time(&mut changed, &mut || bytes = w.copy_changed(&mut kept, w.step - 1));
         }
         let mut bytes_second = 0;
-        for _ in 0..12 {
+        for _ in 0..40 {
             let since = w.step;
             (0..60).for_each(|_| w.step(threads));
             time(&mut second, &mut || bytes_second = w.copy_changed(&mut kept, since));
         }
-        for _ in 0..40 {
+        for _ in 0..200 {
             w.step(threads);
             time(&mut whole, &mut || w.copy_whole(&mut kept, threads));
             w.step(threads);

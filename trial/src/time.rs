@@ -124,13 +124,22 @@ fn world<P: Phys>(mut sim: Sim<P>, threads: usize, name: &str, step_limit: (&str
     let mut kept = sim.copy();
     let mut state = State::default();
     sim.state.copy_into(&mut state);
-    for _ in 0..40 {
+    for _ in 0..200 {
         sim.step();
         timed(&mut own, || sim.state.copy_into(&mut state));
         timed(&mut copy, || sim.copy_into(&mut kept));
         sim.step();
         timed(&mut back, || sim.restore(&kept));
     }
+    let (mut lean, mut lean_back) = (Samples::new(), Samples::new());
+    let leans = sim.w.lean(true);
+    for _ in 0..if leans { 200 } else { 0 } {
+        sim.step();
+        timed(&mut lean, || sim.copy_into(&mut kept));
+        sim.step();
+        timed(&mut lean_back, || sim.restore(&kept));
+    }
+    sim.w.lean(false);
     let rate = |us: f64, bytes: usize| bytes as f64 / us / 1000.0;
     let (library_bytes, own_bytes) = (weigh(&sim), sim.state.bytes());
     let (middle, own_middle) = (copy.at(0.5), own.at(0.5));
@@ -139,6 +148,10 @@ fn world<P: Phys>(mut sim: Sim<P>, threads: usize, name: &str, step_limit: (&str
     tell(copy_limit.0, P::NAME, threads, &format!("{name}: a copy"), copy, copy_limit.1);
     tell(copy_limit.0, P::NAME, threads, &format!("{name}: a copy of the game's state alone"), own, copy_limit.1);
     tell(back_limit.0, P::NAME, threads, &format!("{name}: put back"), back, back_limit.1);
+    if leans {
+        tell(copy_limit.0, P::NAME, threads, &format!("{name}: a copy without the bodies that never move"), lean, copy_limit.1);
+        tell(back_limit.0, P::NAME, threads, &format!("{name}: that copy put back"), lean_back, back_limit.1);
+    }
     println!("L17\t{}\t{threads}\t{name}: bytes of a copy, the library's, the game's; GB/s whole, the game's\t{library_bytes}\t{own_bytes}\t{:.1}\t{:.1}", P::NAME, rate(middle, library_bytes + own_bytes), rate(own_middle, own_bytes));
 }
 

@@ -127,6 +127,10 @@ pub trait Phys: Sized + Send {
     /// Leads a joint: `q` is the pose of `b` seen from `a`, `spin` its speed in `b`'s frame.
     fn joint_lead(&mut self, joint: u32, q: Quat, spin: Vec3, hold: Hold);
 
+    /// Leaves the bodies that never move out of the copies, or not; false where the library cannot.
+    fn lean(&mut self, _on: bool) -> bool {
+        false
+    }
     fn copy(&self) -> Self::Copy;
     /// Copies again into a former copy, whose memory is used again where the library allows it.
     fn copy_into(&self, copy: &mut Self::Copy);

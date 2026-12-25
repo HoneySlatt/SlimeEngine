@@ -102,7 +102,7 @@ pub struct World {
     /// The shapes of the bodies, kept alive as long as a copy may make one again.
     shapes: Vec<Shape>,
     /// Leaves the bodies that never move out of the copies.
-    pub moving_only: bool,
+    moving_only: bool,
     /// Holds the bodies added next to the plane of x and y.
     pub flat: bool,
 }
@@ -248,6 +248,10 @@ impl Phys for World {
         }
     }
 
+    fn lean(&mut self, on: bool) -> bool {
+        self.moving_only = on;
+        true
+    }
     fn copy(&self) -> Copy {
         let mut copy = Copy { bytes: Vec::new(), size: 0, given: 0 };
         self.copy_into(&mut copy);

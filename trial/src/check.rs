@@ -264,7 +264,7 @@ fn scenes<P: Phys>() -> [Scene<P>; 6] {
 
 fn copies<P: Phys>() {
     for (name, make) in scenes::<P>() {
-        for at in [30u64, 125] {
+        for (at, lean) in [(30u64, false), (125, false), (125, true)] {
             let added = |sim: &mut Sim<P>| {
                 let desc = Desc::loose(DVec3::new(0.3, 3.0, 0.2), 5.0);
                 sim.adds = vec![(at + 2, desc, P::boxed(Vec3::splat(0.25)))];
@@ -272,6 +272,9 @@ fn copies<P: Phys>() {
             let mut sim = make(1);
             for _ in 0..at {
                 sim.step();
+            }
+            if sim.w.lean(lean) != lean && lean {
+                continue;
             }
             let copy = sim.copy();
             let start = sim.hash();
@@ -291,7 +294,7 @@ fn copies<P: Phys>() {
             let parts = [("put back", put_back), ("eight again", first == again)];
             let lost = without.iter().zip(&never).position(|(a, b)| a != b);
             let yes = parts.iter().all(|p| p.1) && lost.is_none();
-            say::<P>("Q6", Some(yes), format!("{name}, copied at {at}: {parts:?}; without the body added, the same as never: {}", lost.map_or("60 steps of 60".into(), |n| format!("parts at step {} of 60", n + 1))));
+            say::<P>("Q6", Some(yes), format!("{name}, copied at {at}{}: {parts:?}; without the body added, the same as never: {}", if lean { ", the bodies that never move left out" } else { "" }, lost.map_or("60 steps of 60".into(), |n| format!("parts at step {} of 60", n + 1))));
         }
     }
 }
