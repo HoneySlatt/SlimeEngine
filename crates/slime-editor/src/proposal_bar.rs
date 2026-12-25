@@ -237,6 +237,11 @@ fn asked(proposal: &ShownProposal, views: Shown) -> u64 {
     number.wrapping_mul(3).wrapping_add(kind)
 }
 
+/// The agent's `text` between quotes, which it holds none of.
+fn quoted(text: &str) -> String {
+    format!("“{}”", crate::proposal::isolated(text.to_owned()))
+}
+
 /// `text`, whose words longer than [`WORD`] characters may break.
 fn breakable(text: &str) -> String {
     let mut broken = String::with_capacity(text.len());
@@ -306,10 +311,10 @@ fn lines(proposal: &ShownProposal, views: Shown) -> Vec<Line> {
         }
     }
     if !proposal.title.is_empty() {
-        lines.push(agent(format!("“{}”", proposal.title)));
+        lines.push(agent(quoted(&proposal.title)));
     }
     if proposal.look.is_some() && !proposal.words.is_empty() {
-        lines.push(agent(format!("“{}”", proposal.words)));
+        lines.push(agent(quoted(&proposal.words)));
     }
     match proposal.after {
         0 => {}

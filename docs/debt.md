@@ -794,6 +794,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   A button that waits its half second looks as one that takes a press: a click made too early seems lost, where the agents' prompt greys its buttons.
   No reference image holds the bar nor the pink boxes: tests read the elements, the marks and the lines.
   `read_proposal` with `wait` answers at once while the level refuses the proposal, so an agent that asks in a loop never waits.
+  No test holds the figures of its limits of time, nor that the window asks its viewports whether they drew: the tests give their own limits, and `slime-mcp`'s `attach` test sees *Keep* come, not wait for the meshes.
   The bar shows in the viewport's panel alone: with that panel closed or behind its tab, only the status bar says that a step is proposed.
 - **Placing prefabs and the history panel** ([ADR-0163](adr/0163-placing-prefabs-and-the-history-panel.md)).
   A prefab placed takes a transform of its own at its root, which replaces the turn and the scale that its prefab gives its root.

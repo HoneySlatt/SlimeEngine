@@ -326,7 +326,8 @@ fn a_look_that_takes_too_long_keeps_nothing() {
 }
 
 /// What a proposal that is refused, by the editor or by the person, brought into the editor's
-/// library of scenes goes with it; not what another that waits needs, nor what one kept brought.
+/// library of scenes goes with it, not what one kept brought; another that waits and needs it
+/// reads it again.
 #[test]
 fn a_proposal_that_goes_leaves_no_scene_in_the_library() {
     let mut yard = Yard::new("scenes go");
@@ -376,10 +377,12 @@ fn a_proposal_that_goes_leaves_no_scene_in_the_library() {
         Reply::Proposed { proposal } => proposal,
         other => panic!("{other:?}"),
     };
-    // The other found it there: it needs it still.
+    // The other found it there, which goes: its look reads it again.
     yard.person(Request::Refuse(first)).expect("refused");
+    assert_eq!(held(&mut yard), before, "refused by the person");
     yard.look(other, Side::Proposed);
     assert!(yard.shown_look().refused.is_none());
+    assert_eq!(held(&mut yard), with, "read again");
     yard.person(Request::Refuse(other)).expect("refused");
     assert_eq!(held(&mut yard), before, "refused by the person");
     let kept = yard.propose(&[place("c")]);
@@ -391,4 +394,93 @@ fn a_proposal_that_goes_leaves_no_scene_in_the_library() {
     })
     .expect("kept");
     assert_eq!(held(&mut yard), with);
+}
+
+/// Where the viewports do not show, nothing counts as drawn: *Keep* waits, once they come back,
+/// until they drew the proposal as it became meanwhile.
+#[test]
+fn what_no_viewport_drew_is_not_offered() {
+    let mut yard = Yard::new("nothing drawn");
+    // A frame whose viewports draw nothing whole: their meshes load.
+    let frame = |yard: &mut Yard| {
+        yard.host
+            .frame(&mut yard.session, Duration::from_millis(16));
+        yard.model.act(yard.host.world(), who);
+        yard.model.frame(yard.host.world());
+        yard.model.viewports_drew(|_| false);
+    };
+    let proposal = yard.propose(&[named("new well")]);
+    yard.look(proposal, Side::Proposed);
+    assert!(yard.in_bar("Keep").is_some());
+    yard.model.dock.close("viewport");
+    frame(&mut yard);
+    frame(&mut yard);
+    let before = yard.shown_look().answer;
+    yard.agent_steps(named("old well"));
+    frame(&mut yard);
+    assert_ne!(yard.shown_look().answer, before);
+    yard.model.dock.show("viewport");
+    frame(&mut yard);
+    assert!(yard.in_bar("Refuse").is_some());
+    assert!(yard.in_bar("Keep").is_none(), "{:?}", yard.bar_texts());
+    yard.frame();
+    yard.frame();
+    assert!(yard.in_bar("Keep").is_some(), "drawn");
+}
+
+/// An entity that the proposal does not touch goes, whose number one that it makes takes: nothing
+/// of what it does changed.
+#[test]
+fn what_it_does_not_touch_asks_nothing_again() {
+    let mut yard = Yard::new("unrelated deletion");
+    yard.person_steps(vec![created("gate", "yard")]);
+    let made = ["a", "b"].map(|name| format!("{}{PLACED}", created(name, "yard")));
+    let proposal = yard.propose(&made);
+    yard.look(proposal, Side::Proposed);
+    let before = yard.shown_look();
+    yard.person_steps(vec!["[Delete]\nentity = \"yard/gate\"\n".to_owned()]);
+    assert_eq!(yard.shown_look(), before);
+}
+
+/// Another agent makes and deletes an entity of its own every tenth of a second: the person still
+/// keeps the proposal, which does not touch it.
+#[test]
+fn an_agent_at_work_beside_it_does_not_hold_it_back() {
+    let mut yard = Yard::new("work beside");
+    yard.frame_at(0);
+    let made = ["a", "b"].map(|name| format!("{}{PLACED}", created(name, "yard")));
+    let proposal = yard.propose(&made);
+    yard.look(proposal, Side::Proposed);
+    let kept = (1..=20).find(|turn| {
+        yard.frame_at(100 * turn);
+        yard.agent_steps(match turn % 2 {
+            1 => created("scratch", "yard"),
+            _ => "[Delete]\nentity = \"yard/scratch\"\n".to_owned(),
+        });
+        yard.frame_at(100 * turn + 10);
+        yard.click("Keep");
+        yard.state(proposal).0 == "kept"
+    });
+    assert!(kept.is_some(), "not in two seconds");
+}
+
+/// The person moves what a proposal gives another parent: said, and asked again.
+#[test]
+fn a_parent_changed_is_said_and_asks_again() {
+    let mut yard = Yard::new("parent changed");
+    yard.person_steps(vec![
+        created("gate", "yard"),
+        created("post", "yard"),
+        created("bolt", "yard/well"),
+    ]);
+    let under =
+        |parent: &str| format!("[Reparent]\nentity = \"yard/bolt\"\nparent = \"yard/{parent}\"\n");
+    let proposal = yard.propose(&[under("post")]);
+    yard.look(proposal, Side::Proposed);
+    let before = yard.shown_look().answer;
+    yard.person_steps(vec![under("gate")]);
+    assert_ne!(yard.shown_look().answer, before);
+    let texts = yard.bar_texts();
+    let said = texts.iter().any(|text| text.contains("changed since"));
+    assert!(said, "{texts:?}");
 }

@@ -56,7 +56,7 @@ enum Before {
         count: usize,
         hash: u64,
     },
-    /// A value, a component or a parent, which `what` names, `Light.intensity of yard/lamp 1`: its
+    /// A value, a component or a parent, which `what` names, `Light.intensity of yard/lamp`: its
     /// hash, and the value written, for a number, a text or a boolean.
     Held {
         what: String,
@@ -242,10 +242,16 @@ impl Trial {
                 Before::Deleted { hash, .. } | Before::Held { hash, .. } => hash.hash(&mut hasher),
             }
         }
-        for entity in marked(&self.made_roots, &self.changed) {
+        // By their identities, not by their numbers, which another entity made or deleted in the
+        // level changes.
+        let marked = marked(&self.made_roots, &self.changed).into_iter();
+        let mut marked: Vec<_> = marked
+            .map(|entity| (draft.persistent_id(entity), entity))
+            .collect();
+        marked.sort_unstable();
+        for (identity, entity) in marked {
             let place = draft.interpolated_transform(entity, 1.0);
-            // Not its number, which another entity made in the level may take from it.
-            draft.persistent_id(entity).hash(&mut hasher);
+            identity.hash(&mut hasher);
             let _ = write!(HashWriter(&mut hasher), "{place:?}");
         }
         hasher.finish()
@@ -292,14 +298,55 @@ fn fingerprint(world: &World, entities: &[Entity]) -> u64 {
             .hash(&mut hasher);
         for name in world.component_names(entity) {
             name.hash(&mut hasher);
-            let value = world.component_value(entity, name);
-            let _ = write!(HashWriter(&mut hasher), "{value:?}");
+            if let Some(value) = world.component_value(entity, name) {
+                hash_value(world, &value, &mut hasher);
+            }
         }
     }
     hasher.finish()
 }
 
-/// What `command` changes, as the person reads it, on one line: `Light.intensity of yard/lamp 1`.
+/// Hashes `value`, which `world` holds: an entity it names by its identity, not by its number,
+/// which changes as the entity is deleted and made again.
+fn hash_value(world: &World, value: &Value, hasher: &mut DefaultHasher) {
+    std::mem::discriminant(value).hash(hasher);
+    match value {
+        Value::Entity(bits) => Entity::from_bits(*bits)
+            .and_then(|entity| world.persistent_id(entity))
+            .hash(hasher),
+        Value::Struct(fields) => hash_fields(world, fields, hasher),
+        Value::Enum(variant, fields) => {
+            variant.hash(hasher);
+            hash_fields(world, fields, hasher);
+        }
+        Value::Option(held) => {
+            held.is_some().hash(hasher);
+            if let Some(held) = held {
+                hash_value(world, held, hasher);
+            }
+        }
+        Value::List(values) => {
+            values.len().hash(hasher);
+            for value in values {
+                hash_value(world, value, hasher);
+            }
+        }
+        plain => {
+            let _ = write!(HashWriter(hasher), "{plain:?}");
+        }
+    }
+}
+
+/// Hashes `fields`, each by its name and its value.
+fn hash_fields(world: &World, fields: &[(String, Value)], hasher: &mut DefaultHasher) {
+    fields.len().hash(hasher);
+    for (name, value) in fields {
+        name.hash(hasher);
+        hash_value(world, value, hasher);
+    }
+}
+
+/// What `command` changes, as the person reads it, on one line: `Light.intensity of yard/lamp`.
 fn named(command: &Command) -> String {
     let entity = entity_name(command.entity());
     match command {
@@ -317,14 +364,26 @@ fn named(command: &Command) -> String {
 }
 
 /// The identity of an entity as the person reads it: cleaned, and cut in its middle when it is
-/// long, since neighbours differ at their end.
+/// long, since neighbours differ at their end. An agent may choose it: one that could read as a
+/// sentence of the editor's, by its spaces or its signs, stands between quotes.
 fn entity_name(entity: &PersistentId) -> String {
-    isolated(uwui::agents::consent::shown_path(&entity.to_string()))
+    let name = uwui::agents::consent::shown_path(&entity.to_string());
+    let plain = |c: char| c.is_alphanumeric() || "/_-.#…".contains(c);
+    if name.chars().all(plain) {
+        isolated(name)
+    } else {
+        format!("“{}”", isolated(unquoted(&name)))
+    }
+}
+
+/// `text`, which an agent may choose, without the quotes that would end those it stands between.
+fn unquoted(text: &str) -> String {
+    text.replace(['“', '”', '"'], "'")
 }
 
 /// `text`, which an agent may choose, set apart from the direction of what stands around it, so
 /// that no text written from right to left turns the sentence that holds it.
-fn isolated(text: String) -> String {
+pub(crate) fn isolated(text: String) -> String {
     if text.is_ascii() {
         text
     } else {
@@ -333,7 +392,7 @@ fn isolated(text: String) -> String {
 }
 
 /// What `command` does, as the person reads it, on one line, `expected` what it finds:
-/// `Light.intensity of yard/lamp 1: 400 → 500`, `deletes yard/gate and 2 under it`.
+/// `Light.intensity of yard/lamp: 400 → 500`, `deletes yard/gate and 2 under it`.
 fn done(command: &Command, expected: &Expected) -> String {
     let what = named(command);
     match command {
@@ -374,7 +433,7 @@ fn written(value: &Value) -> Option<String> {
         Value::F32(value) => value.to_string(),
         Value::F64(value) => value.to_string(),
         Value::Text(value) => {
-            let text = paragraph(value).replace(['“', '”', '"'], "'");
+            let text = paragraph(value);
             let mut shown: String = text.chars().take(SHOWN_VALUE).collect();
             if shown.len() < text.len() {
                 shown.push('…');
@@ -395,12 +454,12 @@ pub(crate) fn one_line(text: &str) -> String {
 /// The most characters of a text that a proposal reads or writes that the bar shows.
 const SHOWN_VALUE: usize = 48;
 
-/// An agent's words, `text`, as the bar shows them: whole, one paragraph, cleaned as a name is;
-/// empty for none.
+/// An agent's words, `text`, as the bar shows them between quotes: whole, one paragraph, cleaned as
+/// a name is, without quotes of its own; empty for none.
 pub(crate) fn paragraph(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     let shown = uwui::agents::consent::shown_text(&words.join(" "));
-    shown.trim().to_owned()
+    unquoted(shown.trim())
 }
 
 /// Why the level refuses a proposal now, for the person: a command, counted from 0 for tools, is a
@@ -949,5 +1008,40 @@ fn effects(trial: &Trial, before: &[Before]) -> Effects {
         more: trial.before.len() - first.len(),
         first,
         moved: moved.collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use slime_reflect::Reflect;
+
+    use super::*;
+
+    /// What an entity looks at.
+    #[derive(Clone, Copy, Reflect)]
+    #[reflect(name = "test::Gaze")]
+    struct Gaze {
+        at: Option<Entity>,
+    }
+    impl slime_world::Component for Gaze {}
+
+    /// An entity deleted, then made again by an undo, has another number: what names it holds the
+    /// same; another entity named is a change.
+    #[test]
+    fn a_reference_counts_by_the_identity_it_names() {
+        let mut world = World::new();
+        let cat = world.spawn_keyed("cat").expect("a key");
+        let gate = world.spawn_keyed("gate").expect("a key");
+        let bird = world.spawn_keyed("bird").expect("a key");
+        let gazing = |world: &mut World, at: Entity| {
+            world.insert(cat, Gaze { at: Some(at) });
+            fingerprint(world, &[cat])
+        };
+        let before = gazing(&mut world, gate);
+        world.despawn(gate);
+        let again = world.spawn_keyed("gate").expect("free again");
+        assert_ne!(again, gate);
+        assert_eq!(gazing(&mut world, again), before);
+        assert_ne!(gazing(&mut world, bird), before);
     }
 }

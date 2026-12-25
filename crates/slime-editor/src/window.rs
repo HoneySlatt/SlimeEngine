@@ -649,10 +649,17 @@ impl Model {
         (*side == proposal::Side::Proposed).then(|| Rc::clone(draft))
     }
 
-    /// The viewports drew what they show, whole or not, as `whole` says: *Keep* shows once they
-    /// drew so what the proposal makes of the level. Gives whether it comes now, at the next frame.
-    fn viewports_drew(&mut self, whole: bool) -> bool {
-        if !whole || self.drawn().is_none() {
+    /// The viewports drew: `whole` says whether the one of a pane shows all that it draws. *Keep*
+    /// shows once those on screen, one at least, drew so what the proposal makes of the level.
+    /// Gives whether it comes now, at the next frame.
+    fn viewports_drew(&mut self, whole: impl Fn(usize) -> bool) -> bool {
+        if self.drawn().is_none() {
+            return false;
+        }
+        let mut on_screen =
+            (0..self.panes.len()).filter(|&pane| self.viewport_rect(pane).is_some());
+        let first = on_screen.next();
+        if !first.is_some_and(&whole) || !on_screen.all(whole) {
             return false;
         }
         let shared = self.shared.borrow();
@@ -2467,7 +2474,7 @@ impl Offscreen {
                     )?;
                 }
             }
-            self.model.viewports_drew(true);
+            self.model.viewports_drew(|_| true);
             self.gpu.render(
                 &RenderPassDescriptor {
                     target: &self.target,
@@ -2865,9 +2872,8 @@ impl Window {
                 }
             }
         }
-        let whole = (0..self.viewports.len())
-            .filter(|&pane| model.viewport_rect(pane).is_some())
-            .all(|pane| self.viewports[pane].shows(drawn));
+        let viewports = &self.viewports;
+        let whole = |pane: usize| viewports.get(pane).is_some_and(|each| each.shows(drawn));
         if model.viewports_drew(whole) {
             ctx.request_frame();
         }
@@ -3376,7 +3382,7 @@ mod tests {
             self.model.ui.set_target_size(TargetId::MAIN, size);
             self.model.act(self.host.world(), who);
             // As if the viewports drew at once, without a GPU device.
-            self.model.viewports_drew(true);
+            self.model.viewports_drew(|_| true);
             self.model.frame(self.host.world());
             let _ = self.model.ui.serve_clipboard(&mut self.board);
         }

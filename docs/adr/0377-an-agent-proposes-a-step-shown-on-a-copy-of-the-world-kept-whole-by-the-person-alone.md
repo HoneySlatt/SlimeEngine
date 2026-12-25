@@ -30,7 +30,8 @@ view*, whose place the two sides *Now* and *Proposed* take once pressed; *Keep* 
 viewports drew what the proposal does, its meshes loaded. Shown, the bar also says its first three
 changes in the editor's own words, deletions first, how many follow, and how many entities no
 viewport shows, those that the bar covers among them: a view cannot show a name changed, or a lamp
-deleted behind the camera. The texts that the agent chose stand between quotes. The bar takes a third
+deleted behind the camera. The texts that the agent chose stand between quotes, which they
+cannot end; so does an entity's name that could read as a sentence. The bar takes a third
 of the view at most, its text scrolling past that. On both sides, what the proposal touches is boxed
 in the pink of what agents do, and what is selected stays outlined, since the editing keys act on it.
 
@@ -38,8 +39,9 @@ in the pink of what agents do, and what is selected stays outlined, since the ed
 While they look, each change of the level tries the proposal again on the level as it is. What it
 changes that is no longer as it was when proposed is said, *400 when proposed, 500 now*. If anything
 that it changes, replaces or deletes, what lies below a deletion included, differs from what the
-person saw, *Keep* waits half a second again, or goes until they look again. If the level refuses it now, the bar says why, offers *Refuse* alone, and the agent is told;
-it can be kept again once the level takes it again.
+person saw, *Keep* waits half a second again, or goes until they look again; what it does not touch
+never holds it back. If the level refuses it now, the bar says why, offers *Refuse* alone, and the
+agent is told; it can be kept again once the level takes it again.
 
 **All of it, or none of it.** The commands stay numbered in their order, so that a tile of the agent's
 ([ADR-0375](0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md))
@@ -47,9 +49,9 @@ can later let the person untick some.
 
 **uwui holds the zone, the editor holds the rest.** `Element::guarded` makes an element, and what it
 holds, the person's alone: no agent acts on it nor moves the focus into it, and it takes no press in
-the half second after it showed, moved, asked for another answer, its window took the focus, or
-what covered it was pressed or went. A press begun before, however late it is let go, and a key held
-answer nothing. It is what [a person's root](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)
+the half second after it showed, moved, asked for another answer, its window took the focus, what
+covered it was pressed, moved or went, or a menu or a dialog closed, wherever it stood. A press begun
+before, however late it is let go, and a key held answer nothing. It is what [a person's root](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)
 does, for a part of the program's own interface, but that its buttons do not grey while they wait.
 *Refuse* has a zone of its own, which a newer proposal of the same agent does not make wait again: the
 half second guards what gives, not what refuses. What a proposal is, how it is shown and what the
