@@ -6422,6 +6422,32 @@ change not kept, medians of 30 frames:
 - **Not explained:** that bloom, tone mapping and the interface gain nothing. No figure of each pass on
   the RX 6900 XT is left at this commit to compare with.
 
+## M6c.6a1, levels of several files, Ryzen 7 7800X3D
+
+On 2026-12-25, a release build: scene layout 1 at commit `2559dc5`, then layout 2. Other programs loaded
+the machine, a load average of 40 to 90 on 16 logical CPUs. The instructions, which a load does not
+change, compare the two; the times are the shortest of five runs or more of the same code, longer than
+on a machine at rest.
+
+| Instructions, counted by `perf stat -e instructions:u` | Layout 1 | Layout 2 |
+|---|---|---|
+| `world.placements`: 2 000 then 8 000 placements resolved, three times each | 5.57 G | 6.61 G |
+| 10 000 entities created outside scenes, written | 0.36 G | 0.48 G |
+| `slime-world`'s measurement of scenes, whole | 23.6 G | 25.6 G |
+
+| Time | Layout 1 | Layout 2 |
+|---|---|---|
+| 1 000 placements of 10 entities, resolved | 55 ms | 85 ms |
+| 1 000 placements of 10 entities, written | 56 ms | 65 ms |
+| 1 000 placements of 100 entities, resolved | 296 ms | 392 ms |
+| 1 000 placements of 100 entities, written | 478 ms | 519 ms |
+| 10 000 entities created outside scenes, written | 20 ms | 25 ms |
+| 80 000 entities created outside scenes, written | 271 ms | 371 ms |
+
+The times come from `cargo test --release -p slime-world -- --ignored --nocapture what_resolving`. The
+files written take 163 kB for the 1 000 placements, 137 kB in layout 1; 4.7 MB for the 80 000 entities,
+4.5 MB in layout 1.
+
 ## M7.0b, the trial of physics and of the world's copies, Ryzen 7 7800X3D
 
 On 2026-12-25, for [M7.0b](stage-7.md#m70b--the-trial): Rapier 0.36.1 (Apache-2.0) and Jolt 5.7.0 (MIT,

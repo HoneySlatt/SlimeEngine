@@ -630,10 +630,26 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   ADR-0089 orders the remedies, inside the world: typed components copied rather than made from values, identities that share their parts, scenes prepared on another thread.
 - **A world written back writes what it holds of what spawning set aside** (ADR-0092).
   A reference, or a parent, that a scene file wrote into a placement whose prefab no longer had its entity is written as the world holds it, no entity or the root: what it named is lost, as a save loses it.
-  An entity of a placement moved out of the place that its prefab gives it is written in that place.
-  The children of a placement's entity are written in its prefab's order, then the file's.
-  Both are reported: a scene file has no parents for a placement's entities, nor an order among them.
-  M6c.6 decides whether a file says them, with the new layout of scene files ([ADR-0155](adr/0155-the-editors-design.md)).
+  M6c.6a3 keeps the text ([`stage-6c.md`](stage-6c.md#m6c6--levels-of-several-files-and-links)).
+- **The place of an entity inside its prefab cannot be changed by the file that places it** (ADR-0092, [ADR-0362](adr/0362-levels-of-several-files.md)).
+  An entity of a placement moved, or put in another order, while a world runs is written at its prefab's place, and reported.
+  What the level put under it may so come in another order once read again, or under the root if its place is removed, without a report of its own.
+- **A node renamed in a glTF file has nowhere to say its former identity** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  Overrides, links and saves that name it lose it, unless each placement says it under `former`.
+  Its metadata file could hold it; followed at M6c.7, which cooks from the editor.
+- **An error in a scene file of layout 1 names no line** ([ADR-0362](adr/0362-levels-of-several-files.md)): it is read as the layout now, whose places are not the text's.
+  `slime-cook upgrade` converts the file.
+- **The conversion of a scene file of layout 1 writes a type's version in each record that holds it, and loses some comments** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  A file of thousands of entities whose types have versions grows, and one that comes to hold more values than a reader reads is refused, left as it was.
+  Comments inside an array of tables, or inside a value written on several lines or after its end, are lost, and those of the list of removed entities go before the first entity; the copy beside keeps them all.
+- **A journal of the editor's kept on a level of scene layout 1, written since it started, is refused once the level is converted** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  The writer now gives other bytes than the one of then. The journal and the copy of the old file stay, which the editor before opens.
+- **The editor opens a part of a level as a level of its own** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  An ID that it gives twice in the level is refused at the cook; M6c.6a2 opens a part with its level.
+  Its palette also offers the parts of other levels as prefabs, which the cook then refuses.
+- **Two costs grow as the square of what one file holds** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  Loading a save of 8 000 adopted placements takes 16 s in a release build; writing back 20 000 overrides that a file gives one placement, 0.6 s.
+  Both are older than scene layout 2, and far past what a level or a run holds today.
 - **`World::write_scene` drops a scene file's comments** (ADR-0089): it writes the canonical form.
   The editor puts them back (`slime_serialize::keep_comments`, [ADR-0134](adr/0134-the-editors-core.md)), within the limit of "A comment within a value written on several lines is lost", below.
 - **The cooked glTF scene is a format apart from the binary encoding** (ADR-0089, ADR-0095).
@@ -730,7 +746,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   `world.undo.1k` measures the world's commands on a subtree of 1 000 entities, of types that refer to none, not the editor's step.
 - **The editor does not follow the prefabs that change on disk while it edits** ([ADR-0134](adr/0134-the-editors-core.md)).
   Its library holds the cooked scenes as it opened them.
-  M6c.6 follows them.
+  M6c.6a3 follows them.
 - **The editor's viewport shows every light that a level places** ([ADR-0158](adr/0158-the-viewport.md)).
   Which lights shine is a game's rules', which the editor runs none of.
   *Hunna Wood*'s zone shows its night's lanterns lit by day, and its moon, the one light in its sky, as the sky's sun.
@@ -765,8 +781,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Grouping refuses an entity that a placement holds but for its root.
   A copy carries every component of what it creates but placements, of which it carries what differs from their prefabs, and the entities that saves leave out too.
   Pasting reads any text in the system's clipboard, and refuses what is not a copy or changes what it does not create.
-  A copy keeps an ID's last word of four letters, and drops one that holds a digit, as the editor's IDs end.
-  So an ID of four letters that the editor made stays, `torch-abcd`, and grows a suffix at each copy.
+  A copy keeps an ID's last word of four or six letters, and drops one that holds a digit, as the editor's IDs end.
+  So an ID of six letters that the editor made stays, `torch-abcdef`, and grows a suffix at each copy.
   With a window, an agent's `edit.paste` is answered before the window pastes, two frames later: the host answers the window's read of the clipboard after the frame that asked it, and the window makes its request at the next ([ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)).
   A shortcut that a field of one line does not take reaches the editor while the field holds the focus: Ctrl and the up arrow in a number of the world panel nudge what is selected, and Ctrl+D duplicates it.
 - **Placing prefabs and the history panel** ([ADR-0163](adr/0163-placing-prefabs-and-the-history-panel.md)).
@@ -838,8 +854,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   On Windows, the copy that runs left the build free to replace the program, and no console window opened, on a hosted machine on 2026-12-24 ([H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines)); no test keeps it.
 - **Play's time to control** ([`docs/measurements.md`](measurements.md), M6c.4d).
   A level of 100 000 entities gives control far over ADR-0110's budget in a debug build: the editor writes the level, and the game reads and spawns it, without optimizations.
-  Such a level fits one scene file only with entities that hold little (`slime_serialize::MAX_VALUES`), which levels of several files, M6c.6, are to settle.
-  The owner chose, on 2026-10-29, to leave it until M6c.6 measures it again.
+  Such a level fits one scene file only with entities that hold little (`slime_serialize::MAX_VALUES`), which a level cut in several files does not have to.
+  The owner chose, on 2026-10-29, to leave it until M6c.6b measures it again.
 - **Compiling** ([ADR-0221](adr/0221-compiling-within-its-budgets.md), [`measurements.md`](measurements.md#c1-after-ryzen-7-5800x)).
   A change of a game's code runs again in a debug build within [ADR-0215](adr/0215-the-engine-measured-against-the-market.md)'s budget by a tenth of it, and only with mold, in the Nix shell on Linux: rustc's own lld, outside it, misses the budget, and Windows is not measured.
   The figure is a sum of the build's time and Play's time to control, not one interval timed end to end.
@@ -1178,15 +1194,10 @@ The audit did not cover NVIDIA and Intel GPUs, X11, a game outside the workspace
 - **Masked foliage loses its coverage in its smaller mip levels** (G30, medium; Stage 9a).
   The cooker averages alpha from one level to the next: the share of texels above the cutoff falls in the levels drawn far away, down to none, and trees fade in the distance.
   Preserving coverage per level for textures that a masked material reads is to do before large exteriors.
-- **`World::write_scene` writes, without an error, a level that cannot be opened again** (G31, medium; M6c.6).
-  It never counts the entities that the file gives once its placements resolve, which the reader refuses beyond `MAX_ENTITIES`, nor what they take, refused beyond `MAX_SCENE_SIZE`.
 - **Between two fixed steps, the children of a turning parent cut the arc's chord while their siblings stay on it** (G38, low; Stage 7).
   A child moved by its parent is drawn in a straight line between its two positions.
   Interpolating through the hierarchy is to decide before skeletal animation turns many hierarchies.
-- **A negative integer, or one too large, for an unsigned field gives a wrong message** (G42, low; M6c.6): "not an integer" or "not text", rather than its range.
-- **The writer of documents accepts what the reader refuses** (G43, low; M6c.6): a reserved key `$…` at the root, and a field given twice, the second lost.
 - **A camera target farther than about 2 × 10¹⁹ m draws nothing, without a message** (G44, low; later): `view_from_eye` squares the direction in `f32`.
-- **`World::write_scene` loops without end when more than 1 679 616 entities need IDs from one base** (G45, low; M6c.6): it draws four base-36 characters until one is free.
 - **`Registry::register_dynamic` accepts version 0, which the derive refuses** (G48, low; Stage 8): the values are written, then never read back, with a wrong message.
 - **Two cooks in one process share their temporary files** (G49, low; M6c.7, before the editor cooks).
   Named after the process, they separate processes, not threads: one cook fails at random, naming a file that exists.
@@ -1357,9 +1368,6 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
   *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
   Its rules also work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
   Followed at Stage 7's design session, among ADR-0345's questions.
-- **The editor's identities are short enough to meet across branches.**
-  `World::new_id` adds four characters of base 36 to a name, unique within one world alone (`crates/slime-world/src/write_back.rs`); two branches that each add k entities of one name meet about k² / 36⁴ times, which a scene file then holds as one key written twice.
-  Followed at Stage 6c's rest, before the tool that merges levels: longer identities for new entities, the old ones read as they are; Stage 7's seeded randomness leaves them to the editor.
 - **Six public functions return their errors as text.**
   Three of `slime-assets` and three of the editor's window return `Result<_, String>`, against [ADR-0282](adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md); a caller cannot tell their cases apart.
   Followed by each milestone that touches one of them; a check once none is left.

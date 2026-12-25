@@ -35,7 +35,8 @@
   default is set aside, not only against an older one),
   [0175](0175-the-quality-bar.md) (the quality milestones, and an idle editor that wakes itself
   not at all) and [0177](0177-audits-and-releases.md) (M6c.9 follows the release's checklist), then by
-  [0228](0228-ci-split-again-each-job-within-20-minutes.md) (the Linux checks in four jobs)
+  [0228](0228-ci-split-again-each-job-within-20-minutes.md) (the Linux checks in four jobs); superseded in part by
+  [0362](0362-levels-of-several-files.md) (how a level names its parts)
 - Date: 2026-10-27
 
 ## Context

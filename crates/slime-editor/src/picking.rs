@@ -209,7 +209,8 @@ mod tests {
     const YARD: AssetId = AssetId::from_u128(1);
 
     /// A lamp: a post, a cage on it, and a light in the cage.
-    const LAMP_FILE: &str = r#"
+    const LAMP_FILE: &str = r#"layout = 2
+
 [entities.post.components]
 Name = "post"
 
@@ -227,7 +228,8 @@ Name = "light"
 "#;
 
     /// A lamp by the gate, and a well that no prefab places.
-    const YARD_FILE: &str = r#"
+    const YARD_FILE: &str = r#"layout = 2
+
 [assets]
 lamp = { id = "00000000-0000-0000-0000-000000000002", path = "lamp.scene" }
 

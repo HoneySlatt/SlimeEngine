@@ -104,7 +104,11 @@ pub(crate) fn yard_with(directory: &Path, entities: usize) -> Result<PathBuf, St
             );
         }
     }
-    let text = text.replacen("[entities]\n", &added, 1);
+    added.push('\n');
+    let first = text
+        .find("[entities.")
+        .ok_or("the yard holds no entity under a header of its own")?;
+    let text = format!("{}{added}{}", &text[..first], &text[first..]);
     fs::write(&level, text).map_err(|error| error.to_string())?;
     Ok(level)
 }

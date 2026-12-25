@@ -268,6 +268,10 @@ impl Session {
                          written to go on from it: {error}; it is as it was, and nothing is lost: \
                          start again once it can be written"
                     ),
+                    // Of the level's file, before the journal is read.
+                    error @ (EditError::EarlierLayout(_) | EditError::SeveralFiles(_)) => {
+                        error.to_string()
+                    }
                     error => format!("the journal {shown} cannot be played again: {error}"),
                 })?;
                 tracing::info!(
@@ -1792,7 +1796,7 @@ mod tests {
             .expect("an empty manifest");
             fs::write(
                 directory.join("yard.scene"),
-                "# The yard.\n\n[entities]\nwell = { components = { Name = \"well\" } }\n",
+                "# The yard.\n\nlayout = 2\n\n[entities]\nwell = { components = { Name = \"well\" } }\n",
             )
             .expect("the yard");
             fs::write(
@@ -1929,7 +1933,7 @@ mod tests {
         drop(session);
         let journal = fs::read(yard.journal()).expect("the journal");
         // The level changed apart from the editor: its journal cannot be played on it.
-        fs::write(yard.directory.join("yard.scene"), "[entities]\n").expect("changed by hand");
+        fs::write(yard.directory.join("yard.scene"), "layout = 2\n").expect("changed by hand");
         let Err(why) = yard.start(&[]) else {
             panic!("a journal of another text of the level played again");
         };
@@ -2265,7 +2269,7 @@ mod tests {
         fs::write(
             yard.directory.join("yard.scene"),
             format!(
-                "# {}\n\n[entities]\nwell = {{ components = {{ Name = \"well\" }} }}\n",
+                "# {}\n\nlayout = 2\n\n[entities]\nwell = {{ components = {{ Name = \"well\" }} }}\n",
                 "a \"quoted\" \\ yard ".repeat((10 << 20) / 20)
             ),
         )
@@ -2304,7 +2308,7 @@ mod tests {
         let yard = Yard::new("journal-stale");
         fs::write(
             yard.directory.join("court.scene"),
-            "[entities]\nbench = { components = { Name = \"bench\" } }\n",
+            "layout = 2\n\n[entities]\nbench = { components = { Name = \"bench\" } }\n",
         )
         .expect("the court");
         fs::write(
@@ -2386,7 +2390,7 @@ mod tests {
         let yard = Yard::new("journal-wait");
         fs::write(
             yard.directory.join("court.scene"),
-            "[entities]\nbench = { components = { Name = \"bench\" } }\n",
+            "layout = 2\n\n[entities]\nbench = { components = { Name = \"bench\" } }\n",
         )
         .expect("the court");
         fs::write(
@@ -2592,7 +2596,7 @@ mod tests {
             fs::write(
                 yard.directory.join("yard.scene"),
                 format!(
-                    "# {}\n\n[entities]\nwell = {{ components = {{ Name = \"well\" }} }}\n",
+                    "# {}\n\nlayout = 2\n\n[entities]\nwell = {{ components = {{ Name = \"well\" }} }}\n",
                     "a yard of text ".repeat(size / 15)
                 ),
             )

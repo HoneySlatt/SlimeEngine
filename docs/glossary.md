@@ -613,11 +613,10 @@ an interface gives way to them, its shapes kept. Not the *roles* of screen reade
 uwui, built in its Stage 1
 ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
 
-**Former identity.** What an entity was called before it left its scene: before a game *adopted* it,
-which the world keeps and saves write, so that references written before find it
-([ADR-0125](adr/0125-saves-per-scene.md)); or before the editor moved it out of its file, which the
-file that holds it then writes, so that saves, overrides and references that named it find it
-([ADR-0112](adr/0112-levels-saves-and-worlds-for-open-worlds.md)), decided and not built yet.
+**Former identity.** What an entity was called before: before a game *adopted* it, which the world
+keeps and saves write ([ADR-0125](adr/0125-saves-per-scene.md)); or before it was renamed, or moved
+into a *prefab* or out of one, which its *scene file* says under `former`. Saves, overrides and
+references that named it so find it ([ADR-0362](adr/0362-levels-of-several-files.md)).
 
 **Frame callback.** A Wayland compositor's signal that a window can show a new image, sent in step
 with the display while the window shows, and seldom or never while it is hidden. On Wayland, a
@@ -1344,10 +1343,10 @@ its files. Parts are drawn alone: the component keeps its behaviour, focus, keys
 component without parts in its theme takes the core's ([ADR-0222](adr/0222-what-a-theme-is.md)).
 Decided, not built yet.
 
-**Part (level).** A scene file that a level places and that the editor edits in place, writing it to
-its own file, named in a table of the level's file of its own, `[parts.<id>]`; what a level places
-otherwise is a *prefab* ([ADR-0112](adr/0112-levels-saves-and-worlds-for-open-worlds.md),
-[ADR-0155](adr/0155-the-editors-design.md)). Decided, not built yet.
+**Part (level).** Another file that holds a level's entities, named in the level's file, `[parts.<ID>]`,
+so that several people change one level at once. It is storage alone: no file is in an entity's
+*persistent identity*, a part is of one level, and what several share is a *prefab*
+([ADR-0362](adr/0362-levels-of-several-files.md)). The editor does not change a level of several files yet.
 
 **Partial value.** A *value* that leaves some of its fields out, those of its structs and variants
 at any depth, its tuples, lists and options whole: what changed of a value, as a save holds it. An
@@ -1743,11 +1742,12 @@ at each frame ([ADR-0084](adr/0084-what-the-world-draws.md)).
 
 **Scene file.** A scene written as TOML, with the extension `.scene`: its entities under IDs of the
 file, their parents and components, the *prefabs* that it places with their *overrides*, and the
-assets that it uses, by short names; the rustdoc of `slime_world::SceneLibrary` lays out its keys.
+assets that it uses, by short names, and for a level of several files its *parts*; the rustdoc of
+`slime_world::SceneLibrary` lays out its keys.
 Written by hand, or from a world, its placements kept as placements
 (`slime_world::World::write_scene`). The cooker checks its layout and cooks it into its *binary
 encoding*; a *scene library* reads it and resolves it
-([ADR-0089](adr/0089-scenes-and-prefabs.md), [ADR-0091](adr/0091-scene-documents-and-placements.md),
+([ADR-0089](adr/0089-scenes-and-prefabs.md), [ADR-0362](adr/0362-levels-of-several-files.md),
 [ADR-0092](adr/0092-a-world-written-back-as-a-scene.md),
 [ADR-0095](adr/0095-cooked-scene-files.md)).
 
