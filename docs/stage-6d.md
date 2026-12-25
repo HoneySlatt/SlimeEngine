@@ -3782,35 +3782,41 @@ check no longer waits for the owner nor for a virtual machine.
   - The `application` example: French's dead key, AltGr and both Shift keys, the international
     layout's dead key; Alt alone and F10 opening nothing; Alt+Space the system's menu; Alt+F4.
   - G20 corrected in [`debt.md`](debt.md), and a fault found: images that queue up on a slow GPU.
-- **Result, second part.** On 2026-12-25, five machines driven step by step, at
-  `2559dc50`, then with the two corrections below.
-  - The engine's editor, in the yard and the zone: two viewports and Blender's way; each handle's
-    drag one step, undone by one undo, given up by Escape, kept whole when Alt+Tab took the focus
-    mid-drag; grouping, placing a prefab, the history panel; a drop landing on locked ground and
-    passing through hidden ground, as [ADR-0169](adr/0169-the-eye-and-the-lock.md) decides; tabs moved, a panel floated,
+- **Result, second part.** On 2026-12-25, machines driven step by step, at
+  `2559dc50`, then with the corrections below; what the closing review doubted, made again.
+  - The engine's editor, in the yard and the zone: two viewports and Blender's way; an
+    arrow, a square, a ring and the cubes each dragged in one step, undone by one undo, given up by
+    Escape, an arrow's drag kept whole when Alt+Tab took the focus; grouping, placing a prefab, the
+    history panel; a drop landing on locked ground and passing through hidden ground, as [ADR-0169](adr/0169-the-eye-and-the-lock.md) decides; tabs moved, a panel floated,
     moved, sized, closed and opened again where it was, across starts; the window minimized and
     restored, maximized or not, at its place and size, no processor used meanwhile; a layout of the editor before
-    0.7 shown as it was, each editor keeping its own file afterwards; its text and its entities
-    through the clipboard, with Notepad on the other side; Microsoft's Japanese input method, the
+    0.7 shown as it was, each editor keeping its own file afterwards; its text
+    through the clipboard to Notepad and back, its entities copied and pasted within it;
+    Microsoft's Japanese input method, the
     candidates beside the caret, a composition ended as the focus moves.
   - Play: the toolbar following the dev overlay's pause; five steps asked, five fixed steps run;
-    Stop in 2.75 s, the run saved, the game's end seen at once; a paused game taking no processor;
+    Stop in 2.75 s, the run saved, the game's end seen at once; a paused game taking no processor,
+    covered too once drawn the image that the pointer's leaving asks, and drawn again once seen;
     the surface lost by the overlay's button, made again in about a second.
   - Agents: attaching to `interface`, the prompt read, *Allow this time*, *Detach*;
     `wait_for_elements` answering once a dialog and a panel closed.
   - The lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, on the `application` example: the media
     keys; a dead key kept from one window to the other; `F8` and `F9`; `F11` across changes of scale
     and of resolution; another virtual desktop, the display off, the session locked and
-    disconnected; a real log-off, `stop` run; covered by ordinary, topmost and translucent windows
-    and by a browser in full screen; a new window focused, but during a drag; the bar sharp at three
-    scales, the taskbar hidden under a maximized window, one title bar for a screen reader.
+    disconnected; a real log-off, `stop` run; covered by ordinary, topmost and translucent windows,
+    at 150 % too, and by a browser in full screen; a new window focused, but during a drag; the bar
+    sharp at three
+    scales, the taskbar hidden under a maximized window.
 - **Two faults corrected.** A window covered whole stayed still in the previews of Alt+Tab, the
   tasks' view and the taskbar, whose windows the rule of
   [ADR-0322](adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md) took for the shell's own; and
   a window's size drifted at each change of its display's scale. Tests in CI's `windows (host)` keep
-  both: Alt+Tab held over a covered window, and the scale changed there and back.
-- **Two faults left**, in [`debt.md`](debt.md): a window seen through a translucent Windows Terminal is
-  held; the engine's own host draws while covered.
+  both: Alt+Tab held over a covered window, open before it draws or after, and the scale changed
+  by one step and two, there and back. Which previews show is asked of Windows at each walk of the
+  windows, as its events alone would miss a view open already, or its end.
+- **Three faults left**, in [`debt.md`](debt.md): a window seen through a translucent Windows Terminal is
+  held; the engine's own host draws a running game while covered; a snapped window may come a few
+  pixels off its place as the scale changes.
 - **The owner's.** What [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner) lists for a Windows PC:
   no hosted machine has a graphics card, a second display, a touch screen, a pen, Windows 11's Win+V
   and Game Bar, a sleep, or a restart that the job survives.

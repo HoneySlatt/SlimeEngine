@@ -107,7 +107,7 @@ names that virtual machine. The owner keeps what those machines cannot tell.
   ([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 - **A Windows PC with a graphics card, where there is one** (H1): speed and a real driver, sixteen
   passes to a submission included; the raw motion and the cursor held; displays of two scales and
-  rates; Windows 11 itself, Win+V and Game Bar; Narrator's voice, a password never spelled; a sleep
+  rates; Windows 11 itself, Win+V and Game Bar; Narrator reading the editor's hierarchy, one title bar, and a password never spelled; a sleep
   and a hibernation, their time told in the log; a restart with the example open; a touch screen and a pen.
 
 - **The very modest laptop** (M6d.0c): its inventory, given on 2026-11-06 from `lshw -short` and

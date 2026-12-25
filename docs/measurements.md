@@ -6191,6 +6191,22 @@ On GitHub's hosted runners, on 2026-12-24, on `96a5f864`, the code of this miles
 Every job stays within its limit of 20 minutes. Compositors did not run: the milestone changes none of
 the files that start it.
 
+## H1, CI's Windows jobs
+
+On GitHub's hosted runners, on 2026-12-25, on `a2e88127`: CI's run 51711521138, with the two tests
+that H1 adds to the desktop host's, Alt+Tab over a covered window and the display's scale changed.
+
+| Job | Time |
+|---|---|
+| `windows (tests)` | 14 min 53 s |
+| `windows (render)` | 6 min 19 s |
+| `windows (game)` | 6 min 13 s |
+| `windows (host)` | 10 min 56 s |
+| `windows (times)` | 3 min 57 s |
+| `windows-release` | 17 min 24 s |
+
+Each stays within its limit of 20 minutes. The desktop host's 23 tests took 320 s, the 2 of touch 29 s.
+
 ## Calibration, RX 9070 XT and Ryzen 7 7800X3D
 
 On 2026-12-25, the first calibration of the *measuring machine*
