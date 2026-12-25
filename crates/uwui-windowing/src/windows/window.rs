@@ -14,7 +14,9 @@ use std::time::Duration;
 
 use slime_input::{ButtonState, MouseButton, Pointer};
 use uwui_time::{EventTime, Instant};
-use windows_sys::Win32::Foundation::{E_NOINTERFACE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{
+    E_NOINTERFACE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
+};
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_VISIBLE_FRAME_BORDER_THICKNESS, DwmGetWindowAttribute,
 };
@@ -44,8 +46,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON,
     TrackPopupMenu, WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE, WM_CAPTURECHANGED,
     WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE,
-    WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_GETOBJECT,
-    WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST,
+    WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETDPISCALEDSIZE, WM_GETMINMAXINFO,
+    WM_GETOBJECT, WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST,
     WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE, WM_NCPOINTERDOWN, WM_NCPOINTERUP,
     WM_NCPOINTERUPDATE, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_PAINT,
     WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
@@ -635,6 +637,12 @@ impl Window {
 
     /// The window's outer size that gives a client area of `pixels`, at its display's scale.
     pub(super) fn outer(&self, pixels: [u32; 2]) -> [i32; 2] {
+        self.outer_at(pixels, self.dpi.get())
+    }
+
+    /// The window's outer size that gives a client area of `pixels`, its frame drawn for a display
+    /// of `dpi` dots an inch.
+    fn outer_at(&self, pixels: [u32; 2], dpi: u32) -> [i32; 2] {
         let [width, height] = pixels.map(|side| i32::try_from(side).unwrap_or(i32::MAX));
         let mut rect = RECT {
             left: 0,
@@ -646,7 +654,7 @@ impl Window {
         unsafe {
             let style = GetWindowLongPtrW(self.hwnd(), GWL_STYLE) as u32;
             let extended = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE) as u32;
-            AdjustWindowRectExForDpi(&raw mut rect, style, 0, extended, self.dpi.get());
+            AdjustWindowRectExForDpi(&raw mut rect, style, 0, extended, dpi);
             // Windows' caption taken out: a frame of the window's style keeps its top alone, as
             // the window is not maximized, so that a size kept for its place is that place's.
             if self.bar > 0 && style & WS_CAPTION == WS_CAPTION {
@@ -1020,6 +1028,25 @@ impl Window {
                     self.tell_size();
                 }
                 Some(0)
+            }
+            // The size that `WM_DPICHANGED` then suggests: Windows' own scales the frame with the
+            // rest, whose borders are not proportional to the scale, and each change of scale would
+            // take a pixel or two from the client area, or give them.
+            WM_GETDPISCALEDSIZE => {
+                if self.restore.get().is_some()
+                    || self.zoomed()
+                    || self.hiding.get().has(Hidden::Minimized)
+                {
+                    return None;
+                }
+                let dpi = u32::try_from(wparam).unwrap_or(self.dpi.get());
+                let logical = self
+                    .client_pixels()
+                    .map(|side| f64::from(side) / self.scale());
+                let [cx, cy] = self.outer_at(pixels_at(logical, f64::from(dpi) / DPI_OF_ONE), dpi);
+                // SAFETY: Windows gives the size to fill, live during the message.
+                unsafe { *(lparam as *mut SIZE) = SIZE { cx, cy } };
+                Some(1)
             }
             WM_DPICHANGED => {
                 self.dpi.set(u32::from((wparam >> 16) as u16));

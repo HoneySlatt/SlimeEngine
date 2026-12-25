@@ -106,12 +106,13 @@ impl Rect {
 pub(crate) enum Class {
     /// The taskbar, `Shell_TrayWnd`, which covers though a tool window.
     Taskbar,
-    /// The views of the windows' live previews, Alt+Tab's (`MultitaskingViewFrame`) and the
-    /// taskbar's (`TaskListThumbnailWnd`): while one shows, no window is held.
+    /// The views of the windows' live previews: while one shows, no window is held. In Windows 11's
+    /// shell and Windows Server 2025's, Alt+Tab's, the tasks' view, the taskbar's and Snap
+    /// Assist's are all `XamlExplorerHostIslandWindow`s; in Windows 10's, Alt+Tab's is
+    /// `MultitaskingViewFrame` and the taskbar's `TaskListThumbnailWnd`.
     Previews,
-    /// Another surface of the shell's that may fill a display and show what lies behind it: Windows
-    /// 11's views of the tasks (`XamlExplorerHostIslandWindow`), the start menu, search and the
-    /// notifications (`Windows.UI.Core.CoreWindow`).
+    /// Another surface of the shell's that may fill a display and show what lies behind it: the
+    /// start menu, search and the notifications (`Windows.UI.Core.CoreWindow`).
     Shell,
     Other,
 }
@@ -122,9 +123,12 @@ impl Class {
         let is = |class: &str| name.iter().copied().eq(class.encode_utf16());
         if is("Shell_TrayWnd") {
             Self::Taskbar
-        } else if is("MultitaskingViewFrame") || is("TaskListThumbnailWnd") {
+        } else if is("XamlExplorerHostIslandWindow")
+            || is("MultitaskingViewFrame")
+            || is("TaskListThumbnailWnd")
+        {
             Self::Previews
-        } else if is("XamlExplorerHostIslandWindow") || is("Windows.UI.Core.CoreWindow") {
+        } else if is("Windows.UI.Core.CoreWindow") {
             Self::Shell
         } else {
             Self::Other
@@ -404,9 +408,9 @@ pub(crate) enum Event {
     /// The person began to move or size the window itself, which is then seen until it ends.
     OwnMoveStarted,
     OwnMoveEnded,
-    /// The live previews of the windows shown, and hidden.
-    PreviewsShown,
-    PreviewsHidden,
+    /// A view of the windows' live previews shown, and hidden.
+    PreviewsShown(Handle),
+    PreviewsHidden(Handle),
 }
 
 /// What an event of Windows, of `kind` on a top-level `window`, means for the window followed,
@@ -423,13 +427,13 @@ pub(crate) fn classify(
         // A window that went reads nothing: its last walk tells.
         EVENT_OBJECT_DESTROY => return covered.map(|_| Event::Uncovered),
         EVENT_OBJECT_HIDE if window.class() == Class::Previews => {
-            return Some(Event::PreviewsHidden);
+            return Some(Event::PreviewsHidden(handle));
         }
         EVENT_OBJECT_HIDE | EVENT_SYSTEM_MINIMIZESTART | EVENT_OBJECT_CLOAKED => {
             return covered.map(|_| Event::Uncovered);
         }
         EVENT_OBJECT_SHOW if window.class() == Class::Previews => {
-            return Some(Event::PreviewsShown);
+            return Some(Event::PreviewsShown(handle));
         }
         EVENT_SYSTEM_MOVESIZESTART => {
             return Some(Event::MoveStarted {
@@ -504,7 +508,9 @@ pub(crate) struct Watch {
     walk_at: Option<Instant>,
     /// The walks made while held since the hold or the last event, which space the net's.
     net: usize,
-    previews: bool,
+    /// The view of the windows' previews shown last, until it hides: one may show before another
+    /// has hidden, as Alt+Tab's over the taskbar's.
+    previews: Option<Handle>,
     /// Another window that the person moves or sizes.
     moving: Option<Handle>,
     /// Whether the person moves or sizes the window itself.
@@ -582,12 +588,14 @@ impl Watch {
                 self.own_moving = false;
                 self.walk_soon(now);
             }
-            Event::PreviewsShown => {
-                self.previews = true;
+            Event::PreviewsShown(view) => {
+                self.previews = Some(view);
                 self.release();
             }
-            Event::PreviewsHidden => {
-                self.previews = false;
+            Event::PreviewsHidden(view) => {
+                if self.previews == Some(view) {
+                    self.previews = None;
+                }
                 self.walk_soon(now);
             }
         }
@@ -609,7 +617,7 @@ impl Watch {
         }
         self.walk_at = None;
         let was = self.covered;
-        if !covered || self.previews || self.own_moving {
+        if !covered || self.previews.is_some() || self.own_moving {
             self.release();
         } else if self.covered {
             let gap = NET[self.net.min(NET.len() - 1)];
@@ -971,15 +979,13 @@ mod tests {
     fn classes_are_told_by_their_names() {
         let name = |text: &str| text.encode_utf16().collect::<Vec<_>>();
         assert_eq!(Class::named(&name("Shell_TrayWnd")), Class::Taskbar);
-        assert_eq!(
-            Class::named(&name("MultitaskingViewFrame")),
-            Class::Previews
-        );
-        assert_eq!(Class::named(&name("TaskListThumbnailWnd")), Class::Previews);
-        assert_eq!(
-            Class::named(&name("XamlExplorerHostIslandWindow")),
-            Class::Shell
-        );
+        for previews in [
+            "XamlExplorerHostIslandWindow",
+            "MultitaskingViewFrame",
+            "TaskListThumbnailWnd",
+        ] {
+            assert_eq!(Class::named(&name(previews)), Class::Previews, "{previews}");
+        }
         assert_eq!(
             Class::named(&name("Windows.UI.Core.CoreWindow")),
             Class::Shell
@@ -1183,11 +1189,11 @@ mod tests {
         };
         assert_eq!(
             classify(EVENT_OBJECT_SHOW, 1, &previews, None, AREA),
-            Some(Event::PreviewsShown)
+            Some(Event::PreviewsShown(1))
         );
         assert_eq!(
             classify(EVENT_OBJECT_HIDE, 1, &previews, None, AREA),
-            Some(Event::PreviewsHidden)
+            Some(Event::PreviewsHidden(1))
         );
     }
 
@@ -1311,7 +1317,7 @@ mod tests {
     fn what_can_only_uncover_releases_at_once_then_walks() {
         for event in [
             Event::Uncovered,
-            Event::PreviewsShown,
+            Event::PreviewsShown(1),
             Event::OwnMoveStarted,
             Event::MoveStarted {
                 window: 1,
@@ -1336,11 +1342,11 @@ mod tests {
     #[test]
     fn while_the_previews_show_or_the_window_moves_it_is_never_held() {
         let mut watch = holding();
-        watch.event(Event::PreviewsShown, at(300));
+        watch.event(Event::PreviewsShown(1), at(300));
         assert_eq!(watch.walked(true, at(300)), None);
         assert_eq!(watch.walked(true, at(600)), None);
         assert!(!watch.covered());
-        assert_eq!(watch.event(Event::PreviewsHidden, at(700)), None);
+        assert_eq!(watch.event(Event::PreviewsHidden(1), at(700)), None);
         assert_eq!(watch.walk_at(), Some(at(716)));
         // The window's own move: no walk until it ends.
         let mut watch = holding();
@@ -1351,6 +1357,22 @@ mod tests {
         assert_eq!(watch.walk_at(), None);
         assert_eq!(watch.event(Event::OwnMoveEnded, at(900)), None);
         assert_eq!(watch.walk_at(), Some(at(916)));
+    }
+
+    #[test]
+    fn a_view_of_the_previews_hidden_after_another_showed_leaves_the_window_seen() {
+        let mut watch = holding();
+        // Alt+Tab's view shows over the taskbar's, which hides after it.
+        watch.event(Event::PreviewsShown(1), at(300));
+        watch.event(Event::PreviewsShown(2), at(400));
+        watch.event(Event::PreviewsHidden(1), at(500));
+        for walk in [516, 766, 1016] {
+            assert_eq!(watch.walked(true, at(walk)), None);
+        }
+        assert!(!watch.covered());
+        watch.event(Event::PreviewsHidden(2), at(1100));
+        watch.walked(true, at(1116));
+        assert_eq!(watch.walked(true, at(1366)), Some(true));
     }
 
     #[test]
