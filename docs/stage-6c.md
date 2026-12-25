@@ -372,6 +372,9 @@ Once uwui's desktop host follows the rule
       what is missing is kept as text, and written back, rather than emptied. A check before writing
       that the placements of a changed prefab still spawn. Prefabs changed on disk followed; a prefab
       opened in context. The layout may change until this part ends.
+      How what is not known is kept is written down apart from the editor and from its text: Stage 7's
+      saves, compact and no longer text, keep it whole and write it back too, by the same means
+      (decided on 2026-12-25; [M7.0c](stage-7.md#m70c--the-contracts-decided)).
   - *M6c.M, the merge tool of levels*, just after M6c.6a: two people's or agents' edits of one level
     merged by entity and component rather than by line, as a merge driver that Git runs. It answers
     what text cannot: two entities added at one place, whose like lines Git keeps once.
