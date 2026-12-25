@@ -190,8 +190,9 @@ pub trait Simulation {
         Err(NOT_AN_EDITOR.into())
     }
 
-    /// Answers what a tool asks of an editor that waits, a page of the journal from its end with
-    /// `wait` ([`Edit::Journal`](slime_channel::Edit::Journal)): `None` while what it waits for has
+    /// Answers what a tool asks of an editor that waits, a page of the journal from its end or a
+    /// proposal, with `wait` ([`Edit::Journal`](slime_channel::Edit::Journal),
+    /// [`Edit::Proposal`](slime_channel::Edit::Proposal)): `None` while what it waits for has
     /// not come, which the development channel asks again in each frame that runs, once its phases
     /// ran, until it gives a reply, its tool cancels it or its connection closes. It only reads:
     /// the channel asks it as often as it likes. Its page and `time_up` are as
@@ -229,6 +230,16 @@ pub trait Simulation {
         let _ = (agent, client, limit);
     }
 
+    /// Which agents' sessions are still there, `here` saying so of each by its number, at the start
+    /// of each frame of a run that has a development channel: what an editor holds for a session,
+    /// a step that it proposed, goes with it
+    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
+    /// By default, nothing.
+    #[cfg(feature = "development")]
+    fn sessions(&mut self, here: &dyn Fn(u64) -> bool) {
+        let _ = here;
+    }
+
     /// The library of scenes through which the commands that a tool sends place prefabs, as an
     /// editor's Play sends the steps made while the game runs
     /// (`docs/adr/0165-editing-while-playing.md`): a game that keeps one gives it, so that a prefab
@@ -241,7 +252,8 @@ pub trait Simulation {
 
     /// Whether what a tool asks of an editor that changes its level or what it selects waits: as
     /// an editor's requests do while a person's gesture is under way
-    /// (`docs/adr/0161-the-open-step-and-the-handles.md`). The development channel keeps them, the
+    /// (`docs/adr/0161-the-open-step-and-the-handles.md`), or for a while after it checked what an
+    /// agent proposes. The development channel keeps them, the
     /// editor's requests but those that read its history, its journal, its operations or the game
     /// that it plays, and the values set and commands applied, in their order, and answers them at
     /// the first frame at which it no longer does, through [`edit`](Self::edit) and
