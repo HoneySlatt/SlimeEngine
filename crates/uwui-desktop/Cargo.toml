@@ -65,16 +65,25 @@ windows-sys = { workspace = true, features = [
 ] }
 
 # The macOS test's reads of the example's process and threads, its window's place, the mouse and
-# the wheel that it posts, and the Dock's Quit (ADR-0342).
+# the wheel that it posts, and the Dock's Quit (ADR-0342); the keys that it posts, and the cursor
+# that the display shows.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 libc.workspace = true
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "libc"] }
+objc2-app-kit = { workspace = true, features = [
+    "NSApplication",
+    "NSCursor",
+    "NSImage",
+    "NSResponder",
+    "NSRunningApplication",
+    "libc",
+] }
 objc2-core-foundation = { workspace = true, features = ["CFArray", "CFCGTypes"] }
 objc2-core-graphics = { workspace = true, features = [
     "CGDirectDisplay",
     "CGEvent",
     "CGEventTypes",
+    "CGRemoteOperation",
     "CGWindow",
 ] }
 objc2-foundation = { workspace = true, features = [
