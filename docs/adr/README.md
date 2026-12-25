@@ -238,7 +238,7 @@ the ADR linking to it.
 | [0152](0152-the-dev-overlay-on-the-engines-interface.md) | The dev overlay on the engine's interface | Accepted; supersedes 0031 and 0105; amends 0131, 0137 and 0142; amended by 0153 |
 | [0153](0153-tab-and-f6-in-a-games-interface.md) | Tab and F6 in a game's interface | Accepted; amends 0142 and 0152; amended by 0172 |
 | [0154](0154-floating-panels-and-held-keys.md) | Floating panels and held keys | Accepted; amends 0142 and 0150 |
-| [0155](0155-the-editors-design.md) | The editor's design | Accepted; superseded in part by 0362; amends 0021, 0072, 0076, 0089, 0091, 0110, 0112, 0121, 0122, 0123, 0131 and 0134; amended by 0156, 0158, 0159, 0160, 0161, 0162, 0172, 0174, 0175, 0177 and 0228 |
+| [0155](0155-the-editors-design.md) | The editor's design | Accepted; superseded in part by 0362 and 0374; amends 0021, 0072, 0076, 0089, 0091, 0110, 0112, 0121, 0122, 0123, 0131 and 0134; amended by 0156, 0158, 0159, 0160, 0161, 0162, 0172, 0174, 0175, 0177 and 0228 |
 | [0156](0156-the-editors-window-and-its-operations.md) | The editor's window and its operations | Accepted; amends 0021, 0135, 0143 and 0155; amended by 0185 and 0267 |
 | [0157](0157-dialogs-the-cursor-held-and-the-gpus-identity.md) | Dialogs, the cursor held and the GPU's identity | Accepted; amends 0150 |
 | [0158](0158-the-viewport.md) | The viewport | Accepted; amends 0041, 0127 and 0155; amended by 0159 and 0160 |
@@ -255,9 +255,9 @@ the ADR linking to it.
 | [0169](0169-the-eye-and-the-lock.md) | The eye and the lock | Accepted |
 | [0170](0170-applications-on-the-ui-framework.md) | Applications on the engine's UI framework | Accepted; amends 0098, 0132 and 0149; amended by 0171, 0173, 0178, 0181, 0190 and 0194 |
 | [0171](0171-effects-of-the-interface.md) | Effects of the interface, at their lowest cost | Accepted; amends 0170; amended by 0190, 0194, 0227 and 0235 |
-| [0172](0172-regions-of-tabs.md) | Regions of tabs | Accepted; amends 0153 and 0155 |
+| [0172](0172-regions-of-tabs.md) | Regions of tabs | Accepted; superseded in part by 0374; amends 0153 and 0155 |
 | [0173](0173-the-platforms-of-applications.md) | The platforms of applications | Accepted; amends 0015, 0098, 0100 and 0170; amended by 0181, 0190 and 0213 |
-| [0174](0174-layouts-kept-floating-panels-and-closed-panels.md) | Layouts kept, floating panels and closed panels | Accepted; amends 0150 and 0155; amended by 0241 |
+| [0174](0174-layouts-kept-floating-panels-and-closed-panels.md) | Layouts kept, floating panels and closed panels | Accepted; superseded in part by 0374; amends 0150 and 0155; amended by 0241 |
 | [0175](0175-the-quality-bar.md) | The quality bar | Accepted; superseded in part by 0309; amends 0104, 0110, 0114, 0123, 0137, 0138, 0140 and 0155; amended by 0185, 0186, 0189, 0190, 0191, 0192, 0193 and 0215 |
 | [0176](0176-fuzzing-and-crash-reports.md) | Fuzzing and crash reports | Accepted; amends 0096 and 0102; amended by 0215 |
 | [0177](0177-audits-and-releases.md) | Audits and releases | Accepted; amends 0097 and 0155 |
@@ -292,7 +292,7 @@ the ADR linking to it.
 | [0206](0206-slatty-ported-again-the-daw-later.md) | Slatty ported again; the DAW later | Accepted; superseded in part by 0354; amends 0203 and 0205 |
 | [0207](0207-what-slimeengine-is-to-become.md) | What SlimeEngine is to become | Accepted; superseded in part by 0288 and 0346; amends 0098; amended by 0214, 0215, 0219 and 0220 |
 | [0208](0208-the-engines-promises-and-systems.md) | The engine's promises and systems | Accepted; superseded in part by 0366; amends 0098, 0107 and 0114; amended by 0215, 0216 and 0217 |
-| [0209](0209-platforms-the-editor-and-agents.md) | Platforms, the editor and agents | Accepted; superseded in part by 0343, 0347 and 0354; amends 0098, 0099, 0122 and 0190; amended by 0214, 0215, 0218, 0239 and 0269 |
+| [0209](0209-platforms-the-editor-and-agents.md) | Platforms, the editor and agents | Accepted; superseded in part by 0343, 0347, 0354 and 0375; amends 0098, 0099, 0122 and 0190; amended by 0214, 0215, 0218, 0239 and 0269 |
 | [0210](0210-signals-named-for-a-reload.md) | Signals named for a reload, through serde | Accepted; amends 0202 and 0205; amended by 0211, 0212 and 0225 |
 | [0211](0211-the-executor-and-other-threads-through-channels.md) | The interface's executor, and other threads through channels | Accepted; amends 0190, 0205 and 0210; amended by 0227 |
 | [0212](0212-a-functions-body-reloaded-through-subsecond-and-dx.md) | A function's body reloaded through subsecond and dx | Accepted; amends 0190, 0202 and 0210; amended by 0224 |
@@ -321,7 +321,7 @@ the ADR linking to it.
 | [0235](0235-content-from-outside-the-tree.md) | Content from outside the tree: the element is uwui's, the player the application's | Accepted; superseded in part by 0354; amends 0171 and 0190 |
 | [0236](0236-one-trial-of-content-from-outside-for-aerith-and-magnolia.md) | One trial of content from outside, for Aerith and Magnolia | Accepted; superseded in part by 0354; amends 0181 and 0213 |
 | [0237](0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md) | The user's layer: the size of text and less motion as preferences, density and contrast by names | Accepted; superseded in part by 0328; amends 0149, 0223, 0226, 0231 and 0232 |
-| [0238](0238-tokens-typed-named-in-code-declared-by-each-crate.md) | Tokens: the themes' values named in code, typed by kind, declared by each crate | Accepted; amends 0223, 0229, 0230, 0231 and 0232; amended by 0241 and 0242 |
+| [0238](0238-tokens-typed-named-in-code-declared-by-each-crate.md) | Tokens: the themes' values named in code, typed by kind, declared by each crate | Accepted; superseded in part by 0374; amends 0223, 0229, 0230, 0231 and 0232; amended by 0241 and 0242 |
 | [0239](0239-content-made-outside-and-maps-in-the-editor.md) | What a game's content needs: importers, characters, large sources, and maps in the editor | Accepted; superseded in part by 0347; amends 0209 and 0217 |
 | [0240](0240-the-series-input-its-table-and-its-jobs.md) | The series' input, its table and its jobs | Accepted; amends 0195 |
 | [0241](0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md) | Every document of uwui in KDL, read by a reader of its own | Accepted; superseded in part by 0357; amends 0080, 0085, 0141, 0142, 0174, 0181, 0220, 0225, 0229 and 0238 |
@@ -409,7 +409,7 @@ the ADR linking to it.
 | [0323](0323-a-radar-of-what-is-new-read-at-each-stages-audit-and-at-most-two-months-apart.md) | A radar of what is new, read at each stage's audit and at most two months apart | Accepted |
 | [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md) | Several windows: the run ends with the last, a signal asked once, targets removed; M6d.7e cut in three | Accepted; supersedes in part 0256, 0264 and 0270; superseded in part by 0326 and 0361 |
 | [0325](0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md) | Several windows on Windows: the run's state apart, a window of messages, a signal per display | Accepted; supersedes in part 0317, 0318, 0320 and 0322 |
-| [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) | uwui's bar in a frame of its own, the kinds of a point; M6d.7e2 cut in three | Accepted; supersedes in part 0249, 0255, 0256, 0264, 0268 and 0324; superseded in part by 0328, 0334 and 0337 |
+| [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) | uwui's bar in a frame of its own, the kinds of a point; M6d.7e2 cut in three | Accepted; supersedes in part 0249, 0255, 0256, 0264, 0268 and 0324; superseded in part by 0328, 0334, 0337 and 0376 |
 | [0327](0327-yunas-build-kept-in-cis-cache-an-exception-to-adr-0228.md) | Yuna's build kept in CI's cache, an exception to ADR-0228 | Accepted; amends 0228 |
 | [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md) | The frame's shape decided by uwui, four rounded corners, a solid frame; M6d.7e2b cut in two | Accepted; supersedes in part 0137, 0237, 0243 and 0326; superseded in part by 0334 and 0337 |
 | [0329](0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md) | The host's Windows job made reliable: a pool's release watched again, turns within a drag yield to input | Accepted; supersedes in part 0185 |
@@ -443,7 +443,7 @@ the ADR linking to it.
 | [0357](0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md) | Screens written in Rust; in files for games' interfaces, from uwui's second stage | Accepted; supersedes in part 0190, 0222, 0225 and 0241 |
 | [0358](0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md) | A calibration at `profile_peak`, each benchmark at the commit that recorded it | Accepted; supersedes in part 0335 |
 | [0359](0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md) | The contract between uwui and Yuna: the GPU lent, the images and the failures | Accepted |
-| [0360](0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md) | The person chooses *Look* or *Act*; a lowering kept with the grant, a detach for the run; the played game follows the editor | Accepted; supersedes in part 0321, 0333, 0336 and 0343 |
+| [0360](0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md) | The person chooses *Look* or *Act*; a lowering kept with the grant, a detach for the run; the played game follows the editor | Accepted; supersedes in part 0321, 0333, 0336 and 0343; superseded in part by 0376 |
 | [0361](0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md) | An application may stay open without a window on macOS alone; there, the usual menus and the system's own full screen | Accepted; supersedes in part 0324 |
 | [0362](0362-levels-of-several-files.md) | Levels of several files, each entity in a block of its own | Accepted; supersedes in part 0091, 0092, 0112 and 0155 |
 | [0363](0363-windows-checked-by-hand-on-hosted-machines.md) | Windows checked by hand on hosted machines | Accepted; supersedes in part 0015 |
@@ -457,3 +457,6 @@ the ADR linking to it.
 | [0371](0371-what-the-files-of-the-runtime-hold-units-names-surfaces-a-characters-recipe.md) | What the files of the runtime hold: units, names, surfaces, a character's recipe | Accepted |
 | [0372](0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md) | The figures of physics, sound and animation, and of light games | Accepted |
 | [0373](0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md) | Stage 7's order, its beginning cut, the rest when it starts | Accepted; supersedes in part 0345 |
+| [0374](0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md) | The editor's look, Carbon; tiles that close and open, named layouts, the view's modes | Accepted; supersedes in part 0155, 0172, 0174 and 0238 |
+| [0375](0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md) | Agents spoken to in the editor: five used as they are, any other by ACP; the engine's own later, in the same list | Accepted; supersedes in part 0209 |
+| [0376](0376-one-bar-for-the-window-and-its-program-the-mark-of-agents-folded-in-it.md) | One bar for the window and its program; the mark of agents folded in it | Accepted; supersedes in part 0326 and 0360 |

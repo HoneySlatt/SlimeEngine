@@ -5002,7 +5002,9 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
   nor the played game changed until then; the agent told what became of it; the step applied signed
   by the agent.
 - **To settle at its start**, with the owner: where proposals are listed, and what applies one that
-  the level has changed under. The preview is a state of its own in `Editor`, never the open
+  the level has changed under. The editor's [mock-ups](mockups/editor/README.md) show an answer to the
+  first, for the editor to come: compared over the view, kept or refused there or in the agent's tile
+  ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md)). The preview is a state of its own in `Editor`, never the open
   gesture's, and is taken away before the person edits, saves, undoes or plays; proposals are
   bounded, and gone with their session or their level.
 - **Done when.** A step proposed changes nothing until applied; CI is green, closing M6d.9a.

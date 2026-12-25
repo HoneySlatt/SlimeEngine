@@ -13,8 +13,9 @@
   [0328](0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)
   (what M6d.7e2b delivers, the edges outside the window), by
   [0334](0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)
-  (what M6d.7e2c delivers, Windows' layer doing nothing of the frame's requests) and by
-  [0337](0337-yuna-in-westons-place.md) (the compositors that the series tests uwui's bar in)
+  (what M6d.7e2c delivers, Windows' layer doing nothing of the frame's requests), by
+  [0337](0337-yuna-in-westons-place.md) (the compositors that the series tests uwui's bar in) and by
+  [0376](0376-one-bar-for-the-window-and-its-program-the-mark-of-agents-folded-in-it.md) (what the bar holds, and its height)
 - Date: 2026-12-13
 
 ## Context

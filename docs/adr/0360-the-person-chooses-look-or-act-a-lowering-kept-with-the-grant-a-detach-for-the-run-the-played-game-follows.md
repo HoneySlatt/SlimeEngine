@@ -8,7 +8,8 @@
   [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)
   (what the person decides of a level, and whom a pass lets in), and
   [0336](0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)
-  (the colors that the look gives, nine)
+  (the colors that the look gives, nine); superseded in part by
+  [0376](0376-one-bar-for-the-window-and-its-program-the-mark-of-agents-folded-in-it.md) (where the mark stands, what it shows before a press, and what waits as it opens)
 - Date: 2026-12-25
 
 ## Context

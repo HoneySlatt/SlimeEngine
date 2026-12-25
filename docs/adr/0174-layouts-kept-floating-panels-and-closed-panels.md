@@ -4,7 +4,8 @@
   tells the program as it lets go) and [0155](0155-the-editors-design.md) (a layout kept against
   any other default is set aside, not only against an older one); amended by
   [0241](0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md) (a layout file is KDL,
-  `<program's name>.layout.kdl`, migrated once from the TOML file, a later version left as it is)
+  `<program's name>.layout.kdl`, migrated once from the TOML file, a later version left as it is); superseded in part by
+  [0374](0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md) (one layout for each program, one arrangement for each default)
 - Date: 2026-11-05
 
 ## Context

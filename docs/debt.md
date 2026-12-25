@@ -1376,4 +1376,10 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
 - **The cooker never removes what no source makes any more.**
   The directory of cooked data grows with every change of a source (`crates/slime-cook/src/cook.rs`).
   Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2.
-
+- **The editor's look misses two criteria of WCAG 2.2, one by choice** ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)).
+  A field is told from its panel by a shade alone, about 1.1 to 1, where 1.4.11 asks 3 to 1: the owner's choice; the theme of high contrast draws the edge.
+  In the compact density, rows are 22 px high and fields 20, under the 24 px of 2.5.8; the balanced one, the default, meets it.
+  Decided, not built: followed at [M6c.L](stage-6c.md#m6cl--the-editors-look), and at the owner's trial, [Checkpoint B](stage-6c.md#checkpoint-b--the-exit-rehearsal).
+- **A level's file written by another program leaves the editor with no way on.**
+  Writing the level is refused from then on (`Level::write`, `crates/slime-editor/src/level.rs`), so that nothing is lost, but neither version can be chosen in the editor; after a restart, `--discard` alone opens the level, the steps not written set aside.
+  An agent that edits files, or a change of branch, is enough. Followed at [M7.17](stage-7.md#the-last-part), with the agent's tile, which asks the person ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md), [Stage 7](stage-7.md#the-last-part)).

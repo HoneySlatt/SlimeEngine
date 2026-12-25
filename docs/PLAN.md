@@ -68,7 +68,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | Done |
 | [M7.1 — An asset kind in one place](stage-7.md#m71--an-asset-kind-in-one-place) | Done |
 | [M7.2a to M7.3 — The simulation's host apart, its contract, what agents compare](stage-7.md#the-foundations) | Planned |
-| [M7.4 to M7.16 — The systems of Stage 7](stage-7.md#the-order) | Planned |
+| [M7.4 to M7.17 — The systems of Stage 7](stage-7.md#the-order) | Planned |
 
 ## Decisions for the owner's review
 
@@ -180,4 +180,4 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 
 ## Known debt
 
-The open known debt, 271 items, is in [`debt.md`](debt.md).
+The open known debt, 273 items, is in [`debt.md`](debt.md).

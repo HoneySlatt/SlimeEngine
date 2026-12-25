@@ -537,6 +537,7 @@ Before its criteria are judged: the scenes rebuilt alike in Unreal for physics, 
 - Games get the registry of operations that the editor has, and input actions that tester agents drive (ADR-0220); agents send mouse, gamepad and text, record images in sequence and sound, and read a trace (ADR-0349)
 - Several saves, and checkpoints, that a game offers (ADR-0081, ADR-0350); a game suspended, or its surface lost, a normal state (ADR-0350)
 - Each system with its format, its preview in the editor, its tools for agents and its check (ADR-0349)
+- The editor's named layouts, one for each kind of work, and the view's modes, once there are two of each (ADR-0374)
 - Before its systems, its design session, done on 2026-12-25: the simulation's contract, physics, what files hold, the figures (ADR-0364 to ADR-0373)
 - The simulation on every core in a fixed order, replayed bit for bit on every system, checked in CI by a hash of the world at each step (ADR-0366); time and random numbers from the engine, seeded (ADR-0208); the world's hour, apart from the count of steps, kept in saves, which may leap (ADR-0352)
 - Rewinding while a game is played in a development build: its last seconds kept, stepped frame by frame, each value read (ADR-0209); in a shipped game, a return to a past step, exact and within a budget (ADR-0350)
@@ -744,7 +745,7 @@ The stage is split in two halves when it is planned (ADR-0098).
 - Deprecation policy
 - macOS as a supported platform, unless a Mac has checked it sooner (ADR-0173)
 - User, SDK and engine documentation: a book from nothing to a game shipped, the API's reference, examples that run, a site, checked in CI; templates of games drawn from real ones (ADR-0207)
-- Several people and agents in one level at once; the editor's panel of agents, and an assistant within it as an optional crate; a visual editor of games' interfaces; Git within the editor, Lore and Perforce later (ADR-0209)
+- Several people and agents in one level at once; the engine's own agent in the editor, an optional crate, beside those installed on the machine, which come after 0.7 (ADR-0375); a visual editor of games' interfaces; Git within the editor, Lore and Perforce later (ADR-0209)
 - The engine announced, contributions opened, a policy of its name and marks, at 0.14 (ADR-0207); the engine's licence and the contributors' licence agreement in force (ADR-0214)
 - Documentation written for agents ships with the engine; a command that makes a new game and writes its `AGENTS.md`, and cooking that works outside this repository, before the first agent bench (ADR-0215, ADR-0220)
 
@@ -766,7 +767,7 @@ These run through every stage. They are never "a phase for later".
 | Diagnostics | Logs, assertions, crash reports, hours of use counted (ADR-0176, ADR-0215) |
 | Documentation | ADRs, architecture notes, API docs, sample walkthroughs |
 | Samples | One runnable example per stage, kept working; the test games, each grown by what its stage needs and run at its end (ADR-0219) |
-| Agents | From Stage 6 on, each system exposed to AI agents through the engine's MCP server as it is written (ADR-0099), on uwui's core for agents (ADR-0218), with rights for each agent, previews before applying, tools found by families and games replayed from a seed; a paired machine on the local network in development builds (ADR-0209). Agents of any provider: nothing asks more than MCP's basic tools, and the bench runs several, a cheap or local model among them (ADR-0349). *Tester agents* play the test games end to end through the MCP server at the end of each stage, and report what blocks, crashes or misses a budget; the agent bench runs at each release once it can (section 4); each new game gets an `AGENTS.md` (ADR-0215) |
+| Agents | From Stage 6 on, each system exposed to AI agents through the engine's MCP server as it is written (ADR-0099), on uwui's core for agents (ADR-0218), with rights for each agent, previews before applying, tools found by families and games replayed from a seed; a paired machine on the local network in development builds (ADR-0209). Just after 0.7, a conversation in the editor with the agent installed on the machine, five used as they are and any other by ACP (ADR-0375). Agents of any provider: nothing asks more than MCP's basic tools, and the bench runs several, a cheap or local model among them (ADR-0349). *Tester agents* play the test games end to end through the MCP server at the end of each stage, and report what blocks, crashes or misses a budget; the agent bench runs at each release once it can (section 4); each new game gets an `AGENTS.md` (ADR-0215) |
 
 ## 9. Horizon
 

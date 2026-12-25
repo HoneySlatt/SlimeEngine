@@ -37,7 +37,7 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 | Agents compare | [M7.3](#m73--what-agents-compare-and-find) | after [M6d.9b](stage-6d.md#m6d9b--actions-declared-once); before M6d.10a, or after the move |
 | The first new crates | [M7.5a to M7.5d](#the-new-crates-during-uwuis-move), side by side | from M6d.10a to M6d.12, on their branch, nothing merged |
 | The systems | [M7.4](#m74--gamesopen-world-in-hunna-woods-place), then [M7.6 to M7.11](#what-follows-cut-when-it-begins) | after uwui's move, M6d.11 and M6d.12 |
-| What draws an interface, and the end | [M7.12 to M7.16](#the-last-part) | panels after uwui's Stage 1, games' interfaces after its Stage 2 |
+| What draws an interface, and the end | [M7.12 to M7.17](#the-last-part) | panels after uwui's Stage 1, games' interfaces after its Stage 2 |
 
 M7.0c cut the stage: what comes first is written whole, the rest is cut when it begins
 ([ADR-0373](adr/0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md)). In the host's row, a
@@ -520,6 +520,7 @@ target, first and third person changed at any moment, a cockpit, a camera worn o
 | The simulation on every core, the same bits; the world's hour | M7.2b2; M7.6, 3 |
 | Rewinding, a return to a past step | M7.6, 5 |
 | Replays that find a commit | M7.2b3; M7.6, 6 |
+| The editor's named layouts, the view's modes | M7.12 |
 
 ## The last part
 
@@ -527,7 +528,10 @@ Cut when each begins, after the stage of uwui's that it needs
 ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)).
 
 - **M7.12 — Previews.** After uwui's Stage 1, which delivers the element's contract and the editor ported:
-  the systems' previews that waited, and the trace's panel.
+  the systems' previews that waited, and the trace's panel. Then, once they give at least two of each,
+  the editor's named layouts, and its view's modes in one menu
+  ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md),
+  [mock-ups](mockups/editor/README.md)).
 - **M7.13 — Interfaces of games.** After uwui's Stage 2, focus driven by gamepads and drawing in the host's
   pass, and before uwui's 1.0 freezes its core. A HUD and a pause menu driven by a gamepad alone; subtitles
   and accessibility; interfaces on surfaces in the world, 3D within them; the foundations of menus.
@@ -538,5 +542,10 @@ Cut when each begins, after the stage of uwui's that it needs
 - **M7.16 — The stage judged.** Stage 6e's tools and figures; CI's runners on the Steam Deck and on a
   desktop GPU; the scenes rebuilt alike in Unreal; the stage's criteria judged against its rivals.
 - **The stage's audit,** then 0.8.
+- **M7.17 — An agent in the editor.** Beside the others, after 0.7: of the agents' track, it holds back
+  neither 0.7 nor this stage. First, a file of the open level that another program writes is told at once
+  and asked about, where the editor refuses to write until then. Then a conversation with the agent
+  installed on the machine, five used as they are, any other by ACP
+  ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md)).
 
 Then [Stage 7b](ROADMAP.md#stage-7b--the-demo-in-2d), the free demo in 2D.

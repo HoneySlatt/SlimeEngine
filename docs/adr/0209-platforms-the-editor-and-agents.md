@@ -11,7 +11,8 @@
   [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)
   (what an agent's rights are),
   [0347](0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md) (a performance retouched in the editor),
-  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (when games' interfaces on uwui's core are confirmed)
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (when games' interfaces on uwui's core are confirmed),
+  [0375](0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md) (agents in the editor: the panel and the assistant)
 - Date: 2026-11-07
 
 ## Context
