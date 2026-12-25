@@ -3795,7 +3795,7 @@ check no longer waits for the owner nor for a virtual machine.
     candidates beside the caret, a composition ended as the focus moves.
   - Play: the toolbar following the dev overlay's pause; five steps asked, five fixed steps run;
     Stop in 2.75 s, the run saved, the game's end seen at once; a paused game taking no processor;
-    the surface lost by the overlay's button, made again in 1.1 s.
+    the surface lost by the overlay's button, made again in about a second.
   - Agents: attaching to `interface`, the prompt read, *Allow this time*, *Detach*;
     `wait_for_elements` answering once a dialog and a panel closed.
   - The lists of M6d.7c1 to M6d.7c4, M6d.7e1b and M6d.7e2c1, on the `application` example: the media
