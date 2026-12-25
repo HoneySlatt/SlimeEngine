@@ -27,6 +27,10 @@ const VALUE: &str = "$value";
 /// holds many costs time in proportion with its size.
 const PLACED: usize = 1000;
 
+/// The most keys of a table that a lookup compares one after the other: up to them, an index costs
+/// more than it saves.
+const SCANNED: usize = 16;
+
 /// Writes a document of several values, each a value of a registered type at its place: the keys
 /// of the tables that lead to it from the root, made where missing. One `$versions` holds the
 /// versions of the types of all of them. Putting a value costs a lookup per key of its place,
@@ -534,7 +538,7 @@ pub struct Document<'a> {
     versions: HashMap<String, u32>,
     /// Those that its tables say of what they hold, by the tables' keys from the root
     /// ([`Document::versions_at`]).
-    held_versions: HashMap<Vec<String>, HashMap<String, u32>>,
+    held_versions: VersionsWithin,
     mode: Mode,
     /// The first [`MAX_WARNINGS`] warnings.
     warnings: Vec<ReadError>,
@@ -542,11 +546,22 @@ pub struct Document<'a> {
     left_out: usize,
     /// How many errors and warnings were placed, up to [`PLACED`].
     placed: Cell<usize>,
-    /// The place of each key of each table that a lookup went through, by the keys of the table.
+    /// The place of each key of each table of more than [`SCANNED`] that a lookup went through, by
+    /// the keys that lead to the table.
     index: RefCell<HashMap<Vec<String>, HashMap<String, usize>>>,
     /// Whether the document's values were brought to a later layout ([`Document::upgrade`]),
     /// which places its errors nowhere.
     upgraded: bool,
+}
+
+/// The versions that a table of a document says of the types of its values, and those that the tables
+/// within it say ([`Document::versions_at`]): a value finds its own along its path, at the cost of
+/// a lookup per table that leads to one that says some.
+#[derive(Default)]
+struct VersionsWithin {
+    /// `None` for a table that says none of its own.
+    versions: Option<HashMap<String, u32>>,
+    tables: HashMap<String, VersionsWithin>,
 }
 
 impl<'a> Document<'a> {
@@ -624,7 +639,7 @@ impl<'a> Document<'a> {
             source,
             root,
             versions: HashMap::new(),
-            held_versions: HashMap::new(),
+            held_versions: VersionsWithin::default(),
             mode,
             warnings: Vec::new(),
             left_out: 0,
@@ -695,8 +710,10 @@ impl<'a> Document<'a> {
             }
             None => HashMap::new(),
         };
-        let holder = holder.iter().map(|&key| key.to_owned()).collect();
-        self.held_versions.insert(holder, versions);
+        let held = holder.iter().fold(&mut self.held_versions, |held, &key| {
+            held.tables.entry(key.to_owned()).or_default()
+        });
+        held.versions = Some(versions);
         Ok(())
     }
 
@@ -941,21 +958,17 @@ impl<'a> Document<'a> {
     /// The versions of the types of the value at `at`: those that the innermost table that holds it
     /// says, if one does, those at the document's top otherwise.
     fn versions_of(&self, at: &Path) -> &HashMap<String, u32> {
-        if self.held_versions.is_empty() {
-            return &self.versions;
+        let mut held = &self.held_versions;
+        let mut versions = held.versions.as_ref();
+        for step in at.steps() {
+            let Step::Field(key) = step else { break };
+            let Some(inner) = held.tables.get(key) else {
+                break;
+            };
+            held = inner;
+            versions = held.versions.as_ref().or(versions);
         }
-        let keys: Vec<String> = at
-            .steps()
-            .iter()
-            .map_while(|step| match step {
-                Step::Field(key) => Some(key.clone()),
-                Step::Index(_) => None,
-            })
-            .collect();
-        (1..=keys.len())
-            .rev()
-            .find_map(|length| self.held_versions.get(&keys[..length]))
-            .unwrap_or(&self.versions)
+        versions.unwrap_or(&self.versions)
     }
 
     /// Adds `warning` to what the document warns of ([`Document::warnings`]), as a reader that
@@ -980,15 +993,16 @@ impl<'a> Document<'a> {
         warnings
     }
 
-    /// The document's value at `place`, if it holds one: a lookup per key, each table's keys found
-    /// once, the first time a place goes through it.
+    /// The document's value at `place`, if it holds one: a lookup per key, the keys of each table of
+    /// more than [`SCANNED`] found once, the first time a place goes through it.
     fn at(&self, place: &[&str]) -> Option<&Value> {
         let mut index = self.index.borrow_mut();
-        let mut fields = &self.root;
-        let mut table = Vec::with_capacity(place.len());
-        let (last, parents) = place.split_last()?;
-        let mut find = |table: &[String], fields: &[(String, Value)], key: &str| {
-            let keys = index.entry(table.to_vec()).or_insert_with(|| {
+        let mut find = |table: &[&str], fields: &[(String, Value)], key: &str| {
+            if fields.len() <= SCANNED {
+                return fields.iter().position(|(name, _)| name == key);
+            }
+            let table = table.iter().map(|&key| key.to_owned()).collect();
+            let keys = index.entry(table).or_insert_with(|| {
                 fields
                     .iter()
                     .enumerate()
@@ -997,14 +1011,15 @@ impl<'a> Document<'a> {
             });
             keys.get(key).copied()
         };
-        for key in parents {
-            match find(&table, fields, key).map(|position| &fields[position].1) {
+        let mut fields = &self.root;
+        let (last, parents) = place.split_last()?;
+        for (depth, key) in parents.iter().enumerate() {
+            match find(&place[..depth], fields, key).map(|position| &fields[position].1) {
                 Some(Value::Struct(inner)) => fields = inner,
                 _ => return None,
             }
-            table.push((*key).to_owned());
         }
-        find(&table, fields, last).map(|position| &fields[position].1)
+        find(parents, fields, last).map(|position| &fields[position].1)
     }
 
     /// The error that `failure` makes, placed in the text: at the key of a field unknown or given
