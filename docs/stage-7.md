@@ -177,7 +177,7 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   ADR says which is and why; this file holds the stage's milestones. If
   [D1](stage-6d.md#d1--the-decisions-consolidated) is done first, these ADRs follow its topics.
 - **Where it stands**, on 2026-12-25: the field surveyed, a proposal written, then attacked by two
-  reviewers. Decisions 1 to 9 are taken. All of them, in the order of the proposal:
+  reviewers. Decisions 1 to 10 are taken; the last is asked. All of them, in the order of the proposal:
   1. **decided**: the world changes in its steps, and by commands applied between two of them, alone.
      At each image, a game reads the world and sends commands, applied at once, before the image; the
      editor's edits are such commands;
@@ -221,7 +221,18 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
      story, car settings, key bindings, ghosts and kept races are converted for ever; a recording by
      commands is exact on the version that made it, on any system, and another version plays it with a
      warning and names the first step that differs; a generated world keeps the recipe that began it;
-  10. the figures of physics, sound and animation;
+  10. **decided**, on a Ryzen 7 5800X, each confirmed at its system's first milestone, tightened freely,
+     loosened by the owner alone:
+     - physics: 1.1 ms of a large world's step, for some 900 bodies in motion on the handheld tier,
+       1,500 on the modest one, 2,000 on the high one; 0.3 ms for a small world's step and copy; ten
+       crates piled, awake, move by less than 1 mm; nothing passes through 10 cm of wall at 83 m/s but
+       long bodies that spin; a person walks on a truck without sliding;
+     - sound: 64 voices placed, of 500, for 5 % of a core; heard 20 ms at most after the step that
+       made it; no gap in an hour;
+     - animation: 100 characters in 1 ms of one core; a planted foot slides by less than 1 cm;
+     - 2D games at 60 images a second on the minimal tier; stylised 3D at 60 on the handheld tier, 120
+       on the modest one, 120 at 3840 × 2160 on the high one;
+     - hair, cloth and faces: measured first, then put to the owner;
   11. the stage's milestones.
 - **Tried before 3 and 6**, on code thrown away, on hosted Windows, macOS on ARM, and Linux on x86-64 and
   ARM, 2026-12-25. Six scenes, on one thread and on four, 600 steps: with the platform's mathematics,
