@@ -90,8 +90,8 @@ pub(crate) struct DevChannel {
     /// their order: answered at the first frame at which it no longer does.
     edits: VecDeque<Incoming>,
     /// The steps that agents propose, each checked in a frame of its own at most, behind the edits
-    /// and never before them ([`Editing::proposals_wait`](crate::Editing::proposals_wait)): the first is the next one checked,
-    /// and what is left of its session goes behind the others'.
+    /// and never before them ([`Editing::proposals_wait`](crate::Editing::proposals_wait)): the
+    /// first is the next one checked, and what is left of its session goes behind the others'.
     proposals: VecDeque<Incoming>,
     /// The requests that wait for a change, a page of the journal from its end or a proposal's
     /// answer, with `wait`, which the simulation answers ([`Editing::wait`](crate::Editing::wait)):
