@@ -177,7 +177,7 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   ADR says which is and why; this file holds the stage's milestones. If
   [D1](stage-6d.md#d1--the-decisions-consolidated) is done first, these ADRs follow its topics.
 - **Where it stands**, on 2026-12-25: the field surveyed, a proposal written, then attacked by two
-  reviewers. Decisions 1 to 10 are taken; the last is asked. All of them, in the order of the proposal:
+  reviewers. All are taken; their ADRs are being written. All of them, in the order of the proposal:
   1. **decided**: the world changes in its steps, and by commands applied between two of them, alone.
      At each image, a game reads the world and sends commands, applied at once, before the image; the
      editor's edits are such commands;
@@ -233,7 +233,7 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
      - 2D games at 60 images a second on the minimal tier; stylised 3D at 60 on the handheld tier, 120
        on the modest one, 120 at 3840 × 2160 on the high one;
      - hair, cloth and faces: measured first, then put to the owner;
-  11. the stage's milestones.
+  11. **decided**: the stage's order, its first milestones written whole, the others when each starts.
 - **Tried before 3 and 6**, on code thrown away, on hosted Windows, macOS on ARM, and Linux on x86-64 and
   ARM, 2026-12-25. Six scenes, on one thread and on four, 600 steps: with the platform's mathematics,
   each system ends elsewhere; with one crate's (`libm`) and vectors by plain arithmetic, every hash is
