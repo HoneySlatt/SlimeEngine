@@ -447,8 +447,19 @@ impl Level {
         let outline =
             slime_world::outline(&own.file.display().to_string(), &own.text).map_err(disagrees)?;
         let mut files = vec![own];
+        let theirs = apart.contains(&files[0].file);
         for part in &outline.parts {
             let draft = parts.iter().find(|draft| draft.file.scene == part.scene);
+            // Another program's own file may give the part another path, while a file of its ID stays
+            // where it was: what is written there, the level would not read.
+            if let Some(draft) = draft.filter(|draft| theirs && draft.changed)
+                && part_file(&self.file, &outline, &part.id, part.scene)? != draft.file.file
+            {
+                return Err(EditError::Unnamed {
+                    level: self.file.clone(),
+                    file: draft.file.file.clone(),
+                });
+            }
             files.push(match draft {
                 Some(draft) if !apart.contains(&draft.file.file) => draft.file.clone(),
                 _ => {
@@ -614,9 +625,13 @@ pub(crate) fn directory_of(file: &Path) -> &Path {
 fn is_a_device(name: &str) -> bool {
     let name = name.split('.').next().unwrap_or(name).trim_end();
     let name = name.to_ascii_lowercase();
+    // Windows takes a superscript digit for the digit.
     let numbered = |of: &str| {
-        let number = name.strip_prefix(of).map(str::as_bytes);
-        matches!(number, Some([b'1'..=b'9']))
+        let mut number = name.strip_prefix(of).unwrap_or_default().chars();
+        matches!(
+            (number.next(), number.next()),
+            (Some('1'..='9' | '¹' | '²' | '³'), None)
+        )
     };
     ["con", "prn", "aux", "nul"].contains(&name.as_str()) || numbered("com") || numbered("lpt")
 }
@@ -671,13 +686,33 @@ pub(crate) fn of_this_layout(file: &Path, text: &str) -> Result<(), EditError> {
 ///
 /// # Errors
 ///
-/// When the file is not written, the file system's error.
+/// When the file is not written, the file system's error, which does not name it: the caller does.
 pub(crate) fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    match slime_files::write(file, bytes) {
+    if_unwritten(slime_files::write(file, bytes))
+}
+
+/// As [`write_whole`], in place of the text `before` alone, none for a file that is not there:
+/// looked at once `after` is on the disk beside it, just before it takes its place, since forcing
+/// it there may take seconds. Another text is another program's, which stays, with an error.
+pub(crate) fn write_over(file: &Path, before: Option<&str>, after: &str) -> io::Result<()> {
+    let still = || {
+        let now = text_of(file).map_err(io::Error::other)?;
+        if now.as_deref() == before || now.as_deref() == Some(after) {
+            return Ok(());
+        }
+        Err(io::Error::other(saving::CHANGED_MEANWHILE))
+    };
+    if_unwritten(slime_files::write_if(file, after.as_bytes(), still))
+}
+
+/// The error of a file that is not written; one whose directory alone cannot be synced is.
+fn if_unwritten(written: Result<(), slime_files::WriteError>) -> io::Result<()> {
+    match written {
         Err(error) if error.is_written() => {
             tracing::warn!("{error}");
             Ok(())
         }
+        Err(slime_files::WriteError::NotWritten { source, .. }) => Err(source),
         written => written.map_err(io::Error::from),
     }
 }

@@ -251,7 +251,10 @@ impl Session {
         // Ended once no other editor has the level, whose save it may be, and before the cooker,
         // which refuses a level whose save was cut, and anything else reads it.
         if discard {
-            Editor::give_up_saving(level)?;
+            // Said until the person closes it: the level may lack something, or not open.
+            if let Some(said) = Editor::give_up_saving(level)? {
+                self.tell(true, said);
+            }
         } else {
             Editor::finish_saving(level)?;
         }
@@ -1207,9 +1210,9 @@ impl Session {
     }
 
     /// Starts the game that the program plays (`docs/adr/0164-play.md`), on the level as the editor
-    /// holds it: the level's scene file as writing it would give, written as a private copy into a
-    /// new directory of Play's own, which the game reads in place of its cooked file, whether the
-    /// cooked data is older than the file or not, the user's files left alone; and a save of the
+    /// holds it: each of its files as writing the level would give it, written as private copies into
+    /// a new directory of Play's own, which the game reads in place of the cooked ones, whether the
+    /// cooked data is older than the files or not, the user's files left alone; and a save of the
     /// editor's own there. Play's thread builds it, when the program says how, starts it, and tells
     /// the editor when it runs; it builds it again as its code changes
     /// (`docs/adr/0166-building-the-game-again.md`).
@@ -2495,11 +2498,21 @@ mod tests {
             why.contains("north.scene") && why.contains("--discard"),
             "{why}"
         );
-        let (host, _session) = yard.start(&["--discard"]).expect("started");
+        let (host, session) = yard.start(&["--discard"]).expect("started");
         assert_eq!(fs::read_to_string(&north).expect("read"), theirs);
         assert!(!record.exists());
         let gate = &"yard/gate".parse().expect("one");
         assert!(host.world().find(gate).is_some());
+        let kept = yard.directory.join("yard.scene.writing.discarded");
+        let text = fs::read_to_string(&kept).expect("kept");
+        assert!(text.contains("entities.post"));
+        let shared = session.shared.borrow();
+        let told = |notice: &crate::shared::Notice| {
+            notice.failure
+                && notice.text.contains("north.scene")
+                && notice.text.contains(&kept.display().to_string())
+        };
+        assert!(shared.notices.iter().any(told));
     }
 
     /// The files of a save that wait, and those that another program changed, are told to the

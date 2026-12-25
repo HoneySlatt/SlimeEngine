@@ -184,30 +184,40 @@ impl Editor {
     /// Gives up the save of the level `file` that was left under way, if there is one and it cannot
     /// be ended ([`Editor::finish_saving`]), as when another program changed one of its files since:
     /// each file that the save wrote takes back what it held before, one that it made is set aside,
-    /// `<file>.withdrawn`, and one that another program changed stays as it is. What the save held
-    /// is in the editor's journal alone then.
+    /// `<file>.withdrawn`, and one that another program changed stays as it is. An entity that moved
+    /// between that one and another may so be in both, or in none. The record is kept, as
+    /// `<file>.writing.discarded`, with the text of each file before and after the save, and what to
+    /// tell the person is given; nothing when no save was given up.
     ///
     /// # Errors
     ///
     /// [`EditError::Record`] for a record that does not read, or of a later version, nothing
     /// touched; [`EditError::Io`] for a file that cannot be read, or not be written, which another
     /// call does once it can.
-    pub fn give_up_saving(file: &Path) -> Result<(), EditError> {
+    pub fn give_up_saving(file: &Path) -> Result<Option<String>, EditError> {
         match Self::finish_saving(file) {
             Err(EditError::Record { .. }) => {}
             // Ended, or what waits may still be written: nothing is given up.
-            ended => return ended,
+            ended => return ended.map(|()| None),
         }
-        let (finished, others) = saving::give_up(file, &mut saving::free)?;
-        none_waits(finished.waiting)?;
-        tracing::warn!(
-            level = %file.display(),
-            files = finished.changed.len(),
-            left = ?others,
-            "a save of the level that was cut is given up: its files hold what they did before it, \
-             but for those left, which another program changed"
+        let given_up = saving::give_up(file, &mut saving::free)?;
+        none_waits(given_up.finished.waiting)?;
+        let Some(record) = given_up.record else {
+            return Ok(None);
+        };
+        let others = given_up
+            .others
+            .iter()
+            .map(|file| file.display().to_string());
+        let said = format!(
+            "A save of the level that was cut is given up: its files hold what they did before it, but \
+             {}, which another program changed. What moved between them may be in both, or in none: \
+             {} keeps what each file held",
+            others.collect::<Vec<_>>().join(", "),
+            record.display()
         );
-        Ok(())
+        tracing::warn!("{said}");
+        Ok(Some(said))
     }
 
     /// The level that the scene file `file` is a part of, if a scene file names it so: one of
@@ -1162,9 +1172,9 @@ impl Editor {
     /// written whose entities changed. The history stays: a step undone after the level is written
     /// changes the level since.
     ///
-    /// The journal is forced to the disk first, so that no file holds a step that it lost. Then the
+    /// The journal is forced to the disk first, so that no file holds a step that it lost. The
     /// files are written all or none, whenever the program or the machine stops: one alone
-    /// through a file beside it that is renamed ([`slime_files::write`]); several through a record
+    /// through a file beside it that is renamed ([`slime_files::write_if`]); several through a record
     /// of the save beside the level, `<level>.writing`, written so and removed once each file is
     /// (`docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`). A file
     /// that cannot be written once the record is there waits ([`Saved::waiting`]), and
@@ -1182,7 +1192,8 @@ impl Editor {
     /// write no more; [`EditError::Taken`] if another file is where one is to be made; the errors of
     /// [`Editor::finish_saving`], for a save before that waits; [`EditError::Io`] if a file, or the
     /// record, cannot be read or written; [`EditError::JournalFile`] if the journal cannot be
-    /// forced to the disk before the save: with any of these, no file is written.
+    /// forced to the disk before the save: with any of these, no file of
+    /// this save is written.
     /// [`EditError::Journal`] if the journal cannot be written, once the level is.
     pub fn write(&mut self, world: &mut World) -> Result<Saved, EditError> {
         self.write_guarded(world, &mut saving::free)
@@ -1314,14 +1325,10 @@ impl Editor {
         let level = Level::open_as(world, &mut scenes, key, opened)?;
         let mut editor = Self::of(level, scenes);
         let entries: Vec<_> = entries.collect();
-        // The files as the last writing left them, when the disk still holds them so: their own
-        // texts are taken there, whatever this version of the engine would write.
+        // The last writing whose files the disk still holds: their own texts are taken there,
+        // whatever this version of the engine would write.
         let last = entries.iter().rposition(|(_, entry)| {
             matches!(entry, Entry::Written(files) if !files.is_empty() && as_marked(directory, files))
-        });
-        let last = last.filter(|&last| {
-            let mut after = entries[last + 1..].iter();
-            !after.any(|(_, entry)| matches!(entry, Entry::Written(_)))
         });
         for (index, (line, entry)) in entries.into_iter().enumerate() {
             let read_there = match (&entry, last) {
@@ -1702,6 +1709,60 @@ mod tests {
             _ => "neither",
         });
         states.collect::<Vec<_>>().join(" ")
+    }
+
+    /// The cooker's scan, which gives an ID to a scene file without its metadata, at each operation
+    /// of a save that makes a file, then of one that withdraws it, refused alone or the save cut
+    /// there: the scene keeps the ID that its level names.
+    #[test]
+    fn a_scan_at_any_moment_of_a_save_gives_the_scene_no_other_id() {
+        let directory =
+            std::env::temp_dir().join(format!("slime-editor-scanned-{}", std::process::id()));
+        let level = directory.join("yard.scene");
+        for (withdrawn, alone, at) in (0..32).map(|case| (case < 16, case % 16 < 8, case % 8)) {
+            let case = format!("withdrawn {withdrawn}, alone {alone}, at {at}");
+            let _ = fs::remove_dir_all(&directory);
+            fs::create_dir_all(&directory).expect("a directory");
+            fs::write(&level, "layout = 2\n\n[entities.well]\n").expect("written");
+            let id = slime_cook::metadata::write(slime_assets::AssetId::from_u128(1));
+            fs::write(directory.join("yard.scene.meta"), id).expect("written");
+            let mut world = World::new();
+            let mut editor =
+                Editor::open(&mut world, SceneLibrary::new(), &level, "yard").expect("opened");
+            let part = editor.new_part(&world, "west").expect("a file");
+            let to_west = Command::Reparent {
+                entity: PersistentId::new(["yard", "well"]),
+                parent: Some(PersistentId::new(["yard"])),
+                rank: None,
+                file: Some("west".to_owned()),
+            };
+            let commands = vec![part, to_west];
+            editor
+                .apply(&mut world, Signature::UNKNOWN, "Cut", commands, None)
+                .expect("cut");
+            if withdrawn {
+                editor.write(&mut world).expect("saved");
+                editor.undo(&mut world, Signature::UNKNOWN).expect("undone");
+            }
+            let mut count = 0;
+            let _ = editor.write_guarded(&mut world, &mut |_| {
+                count += 1;
+                match count == at + 1 || !alone && count > at {
+                    true => Err(io::Error::other("refused")),
+                    false => Ok(()),
+                }
+            });
+            let scanned = slime_cook::scan(&directory, slime_cook::Mode::GiveIds).expect("read");
+            assert!(scanned.created.is_empty(), "{case}: {:?}", scanned.created);
+            Editor::finish_saving(&level).expect("ended");
+            let scanned = slime_cook::scan(&directory, slime_cook::Mode::Check).expect("read");
+            assert!(
+                scanned.problems.is_empty(),
+                "{case}: {:?}",
+                scanned.problems
+            );
+        }
+        let _ = fs::remove_dir_all(&directory);
     }
 
     /// A save across files refused by the disk at each of its operations in turn: every file is as

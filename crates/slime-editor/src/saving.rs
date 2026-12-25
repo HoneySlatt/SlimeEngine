@@ -21,10 +21,13 @@ use slime_reflect::Reflect;
 use slime_serialize::Mode;
 
 use crate::editor::EditError;
-use crate::level::write_whole;
+use crate::level::write_over;
 
 /// The version of the record's format, its first key.
 const VERSION: u64 = 1;
+
+/// Why a file that another program writes while a save is made is not written over.
+pub(crate) const CHANGED_MEANWHILE: &str = "another program changed it during the save";
 
 /// The word that ends the name of a file withdrawn from a level, `north.scene.withdrawn`.
 const WITHDRAWN: &str = "withdrawn";
@@ -70,6 +73,16 @@ pub(crate) struct Finished {
     pub(crate) changed: Vec<PathBuf>,
 }
 
+/// What [`give_up`] did.
+#[derive(Debug, Default)]
+pub(crate) struct GivenUp {
+    pub(crate) finished: Finished,
+    /// The files that another program changed, left as they are.
+    pub(crate) others: Vec<PathBuf>,
+    /// Where the record is kept.
+    pub(crate) record: Option<PathBuf>,
+}
+
 /// The first entry of a record, whose first key any version keeps.
 #[derive(Clone, Debug, PartialEq, Reflect)]
 #[reflect(name = "Saving")]
@@ -110,7 +123,8 @@ struct Text {
 /// # Errors
 ///
 /// [`EditError::Io`] for the record, or the only file, that cannot be written, or a file whose path
-/// a record cannot hold.
+/// a record cannot hold; [`EditError::Changed`] for the only file that another program changed
+/// since the caller looked at it.
 pub(crate) fn save(
     level: &Path,
     changes: &[Change],
@@ -120,16 +134,19 @@ pub(crate) fn save(
     if let [
         Change {
             file,
+            before,
             after: Some(after),
-            ..
         },
     ] = changes
     {
         guard(Operation::Write(file))
-            .and_then(|()| write_whole(file, after.as_bytes()))
-            .map_err(|error| EditError::Io {
-                path: file.clone(),
-                error,
+            .and_then(|()| write_over(file, before.as_deref(), after))
+            .map_err(|error| match text_of(file) {
+                Ok(now) if now != *before => EditError::Changed(file.clone()),
+                _ => EditError::Io {
+                    path: file.clone(),
+                    error,
+                },
             })?;
         return Ok(Finished {
             waiting: Vec::new(),
@@ -146,7 +163,7 @@ pub(crate) fn save(
     };
     let text = record_of(&record, changes).map_err(failed)?;
     guard(Operation::Record(&record))
-        .and_then(|()| write_whole(&record, text.as_bytes()))
+        .and_then(|()| write_over(&record, None, &text))
         .map_err(failed)?;
     // From here on the save is made: what stops its end, a file that cannot be read or that another
     // program changed this instant, makes it wait.
@@ -183,29 +200,29 @@ pub(crate) fn finish(level: &Path, guard: Guard<'_>) -> Result<Finished, EditErr
     if let Some(other) = others.iter().find(|other| other.after.is_some()) {
         return Err(wrong(format!(
             "{} changed since, and holds neither what it held before that save nor what it was to \
-             hold. Put it back as it was, or start with --discard, which gives up that save: the \
-             other files take back what they held, and this one stays as it is",
+             hold. Put it back as it was; or start with --discard, which gives up that save, and the \
+             steps not saved with it: the other files take back what they held, this one stays as it \
+             is, and what moved between them may then be in both, or in none; the record is kept \
+             beside the level, with what each file held",
             other.file.display()
         )));
     }
-    Ok(carry_out(&record, left, guard))
+    Ok(carry_out(&record, left, guard, &mut slime_files::remove))
 }
 
 /// Gives up the save of the level `level` that its record says is under way, if there is one: each
 /// file that holds what the save gave it takes back what it held before, one that the save made is
-/// set aside, and the record is removed once each is done. One that another program changed since
-/// stays as it is, and is given back, by its path, with what [`finish`] gives.
+/// set aside, and the record is set aside once each is done. One that another program changed since
+/// stays as it is: it may hold no more, or hold too, what moved between it and the others, whose
+/// texts the record keeps.
 ///
 /// # Errors
 ///
 /// As [`finish`], but for a file that another program changed.
-pub(crate) fn give_up(
-    level: &Path,
-    guard: Guard<'_>,
-) -> Result<(Finished, Vec<PathBuf>), EditError> {
+pub(crate) fn give_up(level: &Path, guard: Guard<'_>) -> Result<GivenUp, EditError> {
     let record = slime_cook::scan::saving_path(level);
     let Some(text) = text_of(&record)? else {
-        return Ok(Default::default());
+        return Ok(GivenUp::default());
     };
     let changes = changes_of(&record, &text).map_err(|reason| EditError::Record {
         record: record.clone(),
@@ -218,8 +235,16 @@ pub(crate) fn give_up(
         after: change.before,
     });
     let (left, others) = left_of(back.collect())?;
-    let others = others.into_iter().map(|other| other.file).collect();
-    Ok((carry_out(&record, left, guard), others))
+    let mut kept = None;
+    let finished = carry_out(&record, left, guard, &mut |record| {
+        kept = Some(slime_files::set_aside(record, "discarded")?);
+        Ok(())
+    });
+    Ok(GivenUp {
+        finished,
+        others: others.into_iter().map(|other| other.file).collect(),
+        record: kept,
+    })
 }
 
 /// Of `changes`, those left to make, whose files hold what they held before, and those whose files
@@ -248,9 +273,14 @@ fn are_a_pair(one: &Path, other: &Path) -> bool {
     metadata(one) == other || metadata(other) == one
 }
 
-/// Makes the changes `left`, whose files hold what they held before, then removes the record
-/// `record` if none waits.
-fn carry_out(record: &Path, left: Vec<Change>, guard: Guard<'_>) -> Finished {
+/// Makes the changes `left`, whose files hold what they held before, then has `forget` take the
+/// record `record` out of the way if none waits.
+fn carry_out(
+    record: &Path,
+    left: Vec<Change>,
+    guard: Guard<'_>,
+    forget: &mut dyn FnMut(&Path) -> io::Result<()>,
+) -> Finished {
     let mut finished = Finished::default();
     for Change {
         file,
@@ -265,25 +295,31 @@ fn carry_out(record: &Path, left: Vec<Change>, guard: Guard<'_>) -> Finished {
             finished.waiting.push((file, why));
             continue;
         }
-        let done = match after {
-            // Looked at again: writing the files before it took a while.
-            _ if text_of(&file).ok() != Some(before) => Err(io::Error::other(
-                "another program changed it during the save",
-            )),
-            Some(after) => {
-                guard(Operation::Write(&file)).and_then(|()| write_whole(&file, after.as_bytes()))
-            }
-            None => guard(Operation::Withdraw(&file))
-                .and_then(|()| slime_files::set_aside(&file, WITHDRAWN).map(drop)),
+        // Looked at again: writing the files before it took a while.
+        let done = match text_of(&file) {
+            Ok(now) if now == after => Ok(()),
+            Ok(now) if now == before => match &after {
+                Some(after) => guard(Operation::Write(&file))
+                    .and_then(|()| write_over(&file, before.as_deref(), after)),
+                None => guard(Operation::Withdraw(&file))
+                    .and_then(|()| slime_files::set_aside(&file, WITHDRAWN).map(drop)),
+            },
+            Ok(_) => Err(io::Error::other(CHANGED_MEANWHILE)),
+            Err(EditError::Io { error, .. }) => Err(error),
+            Err(error) => Err(io::Error::other(error)),
         };
         match done {
             Ok(()) => finished.changed.push(file),
+            // Another editor of the level ended the save meanwhile.
+            Err(_) if text_of(&file).is_ok_and(|now| now == after) => finished.changed.push(file),
             Err(error) => finished.waiting.push((file, error.to_string())),
         }
     }
     if finished.waiting.is_empty() {
-        let forgotten = guard(Operation::Forget(record)).and_then(|()| slime_files::remove(record));
-        if let Err(error) = forgotten {
+        let forgotten = guard(Operation::Forget(record)).and_then(|()| forget(record));
+        if let Err(error) = forgotten
+            && !matches!(text_of(record), Ok(None))
+        {
             finished
                 .waiting
                 .push((record.to_owned(), error.to_string()));
@@ -320,7 +356,12 @@ fn record_of(record: &Path, changes: &[Change]) -> io::Result<String> {
 
 /// What the record `text`, in the file `record`, says is to change, or why it cannot be followed.
 fn changes_of(record: &Path, text: &str) -> Result<Vec<Change>, String> {
-    let unread = |error: &dyn std::fmt::Display| format!("it does not read: {error}");
+    let unread = |error: &dyn std::fmt::Display| {
+        format!(
+            "it does not read: {error}. Once it is moved away the level opens from its files as they \
+             are, some of which that save may have written and others not"
+        )
+    };
     // No text of an entry starts a line with `# `: a string is written on one line.
     let mut starts = vec![0];
     starts.extend(text.match_indices("\n# ").map(|(at, _)| at + 1));
@@ -734,6 +775,42 @@ mod tests {
         assert_eq!(fs::read_to_string(&north).expect("read"), "another's\n");
     }
 
+    /// Another program writes the only file of a save once the caller looked at it, as while the
+    /// journal is forced to the disk.
+    #[test]
+    fn the_only_file_of_a_save_changed_meanwhile_is_not_written_over() {
+        let level = Level::new("alone-meanwhile");
+        let own = level.file();
+        let mut guard = |_: Operation<'_>| fs::write(&own, "another's\n");
+        let error = save(&own, &level.changes[..1], &mut guard).expect_err("refused");
+        assert!(
+            matches!(&error, EditError::Changed(file) if *file == own),
+            "{error}"
+        );
+        assert_eq!(fs::read_to_string(&own).expect("read"), "another's\n");
+    }
+
+    /// Another editor of the level, with a journal of its own, ends the save while it is made.
+    #[test]
+    fn a_save_ended_by_another_editor_meanwhile_has_nothing_that_waits() {
+        for at in 0..6 {
+            let level = Level::new("two-ends");
+            let mut seen = 0;
+            let mut guard = |operation: Operation<'_>| {
+                if !matches!(operation, Operation::Record(_)) {
+                    seen += 1;
+                    if seen == at + 1 {
+                        finish(&level.file(), &mut free).expect("ended by the other");
+                    }
+                }
+                Ok(())
+            };
+            let saved = save(&level.file(), &level.changes, &mut guard).expect("made");
+            assert_eq!(saved.waiting, [], "{at}");
+            assert_eq!(level.held(), (false, true), "{at}");
+        }
+    }
+
     #[test]
     fn a_file_that_a_record_cannot_name_is_refused_before_it_is_written() {
         let level = Level::new("unnamed");
@@ -773,8 +850,11 @@ mod tests {
         for file in &changed {
             fs::write(file, "another's\n").expect("written");
         }
-        let (_, others) = give_up(&level.file(), &mut free).expect("given up");
-        assert_eq!(others, [changed[1].clone(), changed[0].clone()]);
+        let given_up = give_up(&level.file(), &mut free).expect("given up");
+        assert_eq!(given_up.others, [changed[1].clone(), changed[0].clone()]);
+        // What moved between the files is in the record, kept aside.
+        let record = fs::read_to_string(given_up.record.expect("kept")).expect("read");
+        assert!(record.contains("gate"), "{record}");
         for file in &changed {
             assert_eq!(fs::read_to_string(file).expect("read"), "another's\n");
         }

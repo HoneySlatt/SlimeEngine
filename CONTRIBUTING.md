@@ -338,8 +338,10 @@ opens the level's own file, with all its parts; *File > Make a file of the level
 *Move to a file of the level…* moves what is selected there. A file `zone.scene.writing` beside a
 level is a save that was cut: open the level in the editor, which ends it, and do not remove it by
 hand. If a merge changed one of its files meanwhile, the editor says so, and `--discard` gives up that
-save. A file `north.scene.withdrawn` is one that an undo took out of a level: delete it once you are
-sure. Git ignores both.
+save, and the steps not saved with it: an entity that moved between the files may then be in two of
+them, or in none, and `zone.scene.writing.discarded` keeps what each file held. A file
+`north.scene.withdrawn` is one that an undo, or a save given up, took out of a level. Delete these
+two once you are sure. Git ignores all three.
 
 ### Changing assets while a game runs
 

@@ -39,15 +39,19 @@ form until something in it changes. A level of one file is written whenever it i
 - A file to write that another program changed since stops the save, before anything is written.
 - Another that changed is left as it is, and the save says so, once it checked that the level still
   reads with it. The check reads the level as opening it again would, from its own file on the disk:
-  a merge that adds a part, moves one or takes one out stops no save of the other files. A file to
-  write that the level names no more stops it, since its entities would be in no level.
+  a merge that adds a part, moves one or takes one out stops no save of the other files, but for one
+  that places a prefab not cooked yet ([`debt.md`](../debt.md)). A file to write that the level
+  names no more, or names at another path, stops it, since its entities would be in no level.
+- A file is looked at once more when its new text is on the disk beside it, just before the rename
+  that replaces it. Another program's change made between that look and the rename is written over:
+  no system offers the two as one operation.
 
 **A record makes the save whole.** Every save forces the editor's journal to the disk first, so that
 no file holds a step that a power cut took from the journal. A save of several files then:
 
-1. writes a *record* beside the level, `zone.scene.writing`, whole or not at all: for each file, what
-   it held and what it is to hold, each text a document of its own, since one for all would pass a
-   document's limits;
+1. writes a *record* beside the level, `zone.scene.writing`, whole or not at all: for each file,
+   what it held and what it is to hold, each text a document of its own, since one for all would
+   pass a document's limits;
 2. writes each file, whole or not at all, if it still holds what it held; a scene file and its
    metadata file go together, the metadata first, or last when they are withdrawn, so that a cook
    meanwhile gives the scene no other ID;
@@ -56,15 +60,20 @@ no file holds a step that a power cut took from the journal. A save of several f
 Before the record is there, every file is as it was, and the save failed. Once it is there, the save
 is made: a crash, a power cut or a refusal of the system only delays it. The next save, or the next
 opening of the level, ends it first, once the opening holds the journal: the save may be another
-editor's. It gives a file its new text only if the file still holds the
-old one; if it holds neither, someone else wrote it, and the opening stops, says which, and changes
-nothing. `--discard` then gives up the save as it sets the journal aside: each file that the save
-wrote takes back what it held, and the one that someone else wrote stays. A file that the system
-refuses is named, and waits. The cooker refuses a level with a record
-beside it, since its files may not be of one save. A save of one file needs no record.
+editor's. It gives a file its new text only if the file still holds the old one; if it holds neither,
+someone else wrote it, and the opening stops, says which, and changes nothing.
+
+`--discard` then gives up the save, as it sets the journal aside with the steps not saved: each file
+that the save wrote takes back what it held, and the one that someone else wrote stays. An entity
+that moved between that one and another may then be in both, and the level does not open until a hand
+takes it out of one; or in none. So the record is not removed but set aside,
+`zone.scene.writing.discarded`, with what each file held before and after, and the editor says so.
+
+A file that the system refuses is named, and waits. The cooker refuses a level with a record beside
+it, since its files may not be of one save. A save of one file needs no record.
 
 **The journal holds each file.** Version 3 of its format gives each file an entry of its own, since a
-large level passes a document's limits in one, as the record does, and its mark of a save names each file's fingerprint
+large level passes a document's limits in one; its mark of a save names each file's fingerprint
 (BLAKE3). A crash after the last file and before the mark is known by them. Journals of versions 1
 and 2 are read, and written again as version 3; a later one is refused and left as it is.
 

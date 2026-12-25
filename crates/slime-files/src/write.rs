@@ -43,6 +43,21 @@ static NEXT_PART: AtomicU64 = AtomicU64::new(0);
 /// file is renamed but its directory cannot be synced: `path` holds `bytes`, which a power cut may
 /// still undo.
 pub fn write(path: &Path, bytes: &[u8]) -> Result<(), WriteError> {
+    write_if(path, bytes, || Ok(()))
+}
+
+/// As [`write()`], once `still` allows it: it is called when `bytes` are on the disk, just before
+/// they take the place of what `path` holds, for a caller that writes over a text that it knows and
+/// no other.
+///
+/// # Errors
+///
+/// As [`write()`], and `still`'s, as [`WriteError::NotWritten`].
+pub fn write_if(
+    path: &Path,
+    bytes: &[u8],
+    still: impl FnOnce() -> io::Result<()>,
+) -> Result<(), WriteError> {
     let not_written = |source| WriteError::NotWritten {
         path: path.to_owned(),
         source,
@@ -63,6 +78,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), WriteError> {
             // On the disk before the rename, which a file system may otherwise put there first.
             file.sync_all()
         })
+        .and_then(|()| still())
         .and_then(|()| rename(&part, path));
     if let Err(error) = written {
         let _ = fs::remove_file(&part);
@@ -326,6 +342,26 @@ mod tests {
         );
         write(&file, b"").expect("emptied");
         assert_eq!(fs::read(&file).expect("read"), b"");
+        fs::remove_dir_all(&directory).expect("removed");
+    }
+
+    #[test]
+    fn a_file_is_replaced_only_if_the_caller_still_allows_it_once_the_new_text_is_beside() {
+        let directory = crate::test_directory("still");
+        let file = directory.join("save.toml");
+        write(&file, b"before").expect("written");
+        let refuse = || {
+            // Another program writes the file while the new text is forced to the disk.
+            assert_eq!(names(&directory).len(), 2);
+            fs::write(&file, "another's")?;
+            Err(io::Error::other("changed"))
+        };
+        let error = write_if(&file, b"after", refuse).expect_err("refused");
+        assert!(!error.is_written() && error.to_string().ends_with("changed"));
+        assert_eq!(fs::read(&file).expect("read"), b"another's");
+        assert_eq!(names(&directory), ["save.toml"]);
+        write_if(&file, b"after", || Ok(())).expect("written");
+        assert_eq!(fs::read(&file).expect("read"), b"after");
         fs::remove_dir_all(&directory).expect("removed");
     }
 

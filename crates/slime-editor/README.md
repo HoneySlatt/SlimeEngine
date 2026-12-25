@@ -40,8 +40,8 @@ editor's other panels come with Stage 6c's next milestones.
   (`EditError::Changed`). Of a level of several files, it writes those whose entities changed, through
   a record beside the level, `zone.scene.writing`, which the next writing or opening ends if a crash
   cut it (`Editor::finish_saving`, which a program calls before it cooks), or which
-  `Editor::give_up_saving` takes back where another program's change leaves it no end; `Saved` names the files
-  written, those that wait and those left as another program changed them
+  `Editor::give_up_saving` takes back where another program's change leaves it no end; `Saved` names
+  the files written, those that wait and those left as another program changed them
   (`docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`).
 - `Editor::keep_journal` keeps a journal of the steps, as text, written as they are made, from the
   level as it is before any step; `Editor::recover` opens the level from the journal and plays it
