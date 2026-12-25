@@ -1,0 +1,113 @@
+/* The values of the editor's look, "Carbon". A theme is a list of colours and a density a list of
+   lengths, as uwui's are (ADR-0222, ADR-0237). Every colour is here, and every length that a density or
+   the window's width changes; a length that belongs to one part and never changes stands with its part,
+   in look.css.
+
+   Carbonfox's black and its greys. The logo's turquoise says what is chosen, its pink says that an
+   agent did it. Three hues name the families of things, no more, so that they stay apart for a
+   color-blind reader. */
+
+/* Dark, the look's own. What is laid over an image keeps it in the light theme too: the image is
+   the level's, whatever the theme. uwui gives a theme to a whole root, never to a part: there, what
+   lies over the image has tokens of its own, with these values in both themes. */
+.carbon, .carbon.t-light :is(.vp, .pose, .prev) {
+  --bg: #0c0c0c;
+  --panel: #161616; --card: #1e1e1e; --float: #1c1c1c; --sunk: #101010; --well: #1c1c1c;
+  --raised: #212121; --raised-2: #2a2a2a; --field: #212121; --field-hover: #2a2a2a;
+  --fill: #353535; --fill-hover: #444444; --on: #353535;
+  --line: #252525; --hair: #1f1f1f; --edge-soft: #303030; --edge: #353535; --line-strong: #7b7c7e;
+  --grid-dot: #262626; --dot: #65676a; --off: #535353; --dim: #7b7c7e;
+  --text: #f2f4f8; --muted: #b6b8bb; --faint: #929498;
+  --hover: rgba(242, 244, 248, 0.055); --press: rgba(242, 244, 248, 0.1); --wash: rgba(242, 244, 248, 0.09); --rule: rgba(242, 244, 248, 0.42);
+  --accent: #30c0cd; --accent-fill: #30c0cd; --accent-hover: #55d0da; --accent-ink: #04191b; --sel: rgba(48, 192, 205, 0.17);
+  --focus: #7fe0ea; --outline: #30c0cd;
+  --agent: #f04487; --agent-ink: #ff9fc2; --agent-soft: rgba(240, 68, 135, 0.18); --agent-soft-2: rgba(240, 68, 135, 0.34); --agent-line: #ff6ea6;
+  --live: #25be6a; --live-fill: #25be6a; --live-ink: #03170b; --live-soft: #13301f; --live-edge: #1c7f49;
+  --warn: #e0b567; --warn-fill: #e0b567; --warn-ink: #1f1503; --warn-soft: #33280f; --err: #ff6b62; --err-soft: rgba(255, 107, 98, 0.14);
+  --fam-a: #30c0cd; --fam-b: #dba04a; --fam-c: #a78df5;
+  --fill-a: #1c5a61; --soft-a: #1b3c40; --bar-a: #2a7a83; --fill-c: #4b3f7a; --soft-c: #30294a; --bar-c: #6a57ad;
+  --ax-x: #ec6a5e; --ax-y: #62c073; --ax-z: #5a9bef;
+  --over: rgba(16, 16, 16, 0.88); --over-ink: #101010; --bars: rgba(0, 0, 0, 0.62); --close: #c4372f; --close-ink: #ffffff; --stage-1: #2b2b2b; --stage-2: #161616; --scroll: rgba(255, 255, 255, 0.16);
+  --shadow: 0 6px 18px rgba(0, 0, 0, 0.4); --shadow-pop: 0 16px 44px rgba(0, 0, 0, 0.55);
+  color: var(--text);
+}
+
+/* Light: the same hues, darkened where they are read as text or as a thin icon. */
+.carbon.t-light {
+  --bg: #dcdee2;
+  --panel: #f9fafb; --card: #f1f2f4; --float: #ffffff; --sunk: #f0f1f3; --well: #e9ebee;
+  --raised: #eaecef; --raised-2: #e0e3e6; --field: #eaecef; --field-hover: #e0e3e6;
+  --fill: #dfe2e6; --fill-hover: #d1d5da; --on: #ffffff;
+  --line: #e4e6e9; --hair: #e9ebed; --edge-soft: #dfe2e5; --edge: #cfd3d8; --line-strong: #7a7e85;
+  --grid-dot: #d7dade; --dot: #8a8e95; --off: #a4a8ae; --dim: #6d7177;
+  --text: #17191c; --muted: #44484e; --faint: #595d64;
+  --hover: rgba(23, 25, 28, 0.055); --press: rgba(23, 25, 28, 0.1); --wash: rgba(23, 25, 28, 0.08); --rule: rgba(23, 25, 28, 0.5);
+  --accent: #0a6c76; --accent-fill: #30c0cd; --accent-hover: #55d0da; --accent-ink: #04191b; --sel: rgba(16, 150, 163, 0.18);
+  --focus: #0b7f8b;
+  --agent: #b81a5b; --agent-ink: #9c1249; --agent-soft: rgba(212, 38, 110, 0.13); --agent-soft-2: rgba(212, 38, 110, 0.24);
+  --live: #0d7038; --live-fill: #2fc574; --live-ink: #03170b; --live-soft: #cdf0dc; --live-edge: #3f9f69;
+  --warn: #7d5200; --warn-fill: #e9bd6c; --warn-ink: #1f1503; --warn-soft: #f3e2bf; --err: #b92b22; --err-soft: rgba(200, 48, 38, 0.11);
+  --fam-a: #0a6c76; --fam-b: #8a5200; --fam-c: #6243c0;
+  --fill-a: #aadfe4; --soft-a: #cbecef; --bar-a: #2b93a0; --fill-c: #cfc3f4; --soft-c: #e2dbf9; --bar-c: #7b66c8;
+  --ax-x: #b9342a; --ax-y: #1f7534; --ax-z: #265fc0;
+  --scroll: rgba(0, 0, 0, 0.26);
+  --shadow: 0 6px 18px rgba(20, 24, 30, 0.16); --shadow-pop: 0 16px 44px rgba(20, 24, 30, 0.26);
+}
+
+/* High contrast: black, white, and an edge around everything that is a part. */
+.carbon.t-contrast {
+  --bg: #000000;
+  --panel: #000000; --card: #000000; --float: #0a0a0a; --sunk: #000000; --well: #1a1a1a;
+  --raised: #1a1a1a; --raised-2: #2c2c2c; --field: #000000; --field-hover: #2c2c2c;
+  --fill: #333333; --fill-hover: #505050; --on: #333333;
+  --line: #8a8a8a; --hair: #4a4a4a; --edge-soft: #a6a6a6; --edge: #b8b8b8; --line-strong: #e6e6e6;
+  --grid-dot: #3a3a3a; --dot: #b8b8b8; --off: #8f8f8f; --dim: #b8b8b8;
+  --text: #ffffff; --muted: #ececec; --faint: #d2d2d2;
+  --hover: rgba(255, 255, 255, 0.16); --press: rgba(255, 255, 255, 0.28); --wash: rgba(255, 255, 255, 0.18); --rule: rgba(255, 255, 255, 0.8);
+  --accent: #63e6f1; --accent-fill: #63e6f1; --accent-hover: #a6f4fa; --accent-ink: #000000; --sel: #0d4a51;
+  --focus: #ffffff; --outline: #63e6f1;
+  --agent: #ff9cc2; --agent-ink: #ffc4da; --agent-soft: #4a0d28; --agent-soft-2: #6b1a3d; --agent-line: #ff9cc2;
+  --live: #56e896; --live-fill: #56e896; --live-ink: #000000; --live-soft: #00391b; --live-edge: #56e896;
+  --warn: #ffd166; --warn-fill: #ffd166; --warn-ink: #000000; --warn-soft: #3a2a00; --err: #ffa199; --err-soft: #4d0f0a;
+  --fam-a: #63e6f1; --fam-b: #ffc06b; --fam-c: #cdbcff;
+  --fill-a: #0d5a62; --soft-a: #0d4a51; --bar-a: #4fc6d1; --fill-c: #4a3a8c; --soft-c: #36296b; --bar-c: #b19cff;
+  --ax-x: #ffa199; --ax-y: #8fe8a0; --ax-z: #9ccaff;
+  --over: #000000; --stage-1: #2b2b2b; --stage-2: #000000; --scroll: rgba(255, 255, 255, 0.6);
+  --shadow: 0 0 0 1px #b8b8b8; --shadow-pop: 0 0 0 1px #ffffff;
+}
+
+/* Balanced, the density of the look; then compact. */
+.carbon {
+  --t-xs: 11px; --t-s: 12px; --t-m: 13px; --t-l: 15px; --t-mono: 12px;
+  --i-s: 13px; --i-m: 15px; --i-l: 17px; --i-xl: 26px;
+  --top: 46px; --head: 38px; --foot: 28px; --gap: 6px;
+  --btn: 26px; --in: 24px; --row: 25px; --field-row: 28px; --control: 24px;
+  --indent: 14px; --tree-pad: 2px; --label-w: 38%; --field-gap: 3px; --tile: 92px; --tile-gap: 2px;
+}
+.carbon.c-compact {
+  --t-s: 11px; --t-m: 12px; --t-l: 14px; --t-mono: 11px;
+  --i-s: 12px; --i-m: 14px; --i-l: 16px;
+  --top: 40px; --head: 32px; --foot: 24px; --gap: 4px;
+  --btn: 24px; --in: 22px; --row: 22px; --field-row: 24px; --control: 20px;
+  --indent: 12px; --tile: 74px;
+}
+
+/* Where the tiles stand before the person moves a border. A side keeps its width and the foot its height,
+   and the view takes the rest: a wide window, one under 1,700 px, one under 1,400 px. */
+.carbon {
+  --w-tree: 272px; --w-insp: 348px; --w-agent: 392px; --h-low: 248px; --h-low-sequence: 288px; --h-low-profile: 232px;
+  --h-upper: 42%; /* the hierarchy over the inspector, in one column */
+}
+@container ed (max-width: 1700px) { .carbon .grid { --w-tree: 240px; --w-insp: 320px; } }
+@container ed (max-width: 1400px) { .carbon .grid { --w-insp: 304px; --h-low: 200px; --h-low-sequence: 236px; --h-low-profile: 200px; } }
+
+/* Shapes and motion, the same in each theme and density. What a radius of its height makes round (Play,
+   a state that anything enters) is not named. */
+.carbon {
+  --r-in: 5px; /* what stands within a control: a tick box, a key, a value of a node */
+  --r: 7px; /* a control, a row */
+  --r-tile: 9px; /* a tile, a group of controls, an asset */
+  --r-float: 12px; /* what floats: a menu, a card, a prompt */
+  --d-hover: 110ms; /* a colour under the pointer */
+  --d-tile: 190ms; /* a tile that opens or closes, along cubic-bezier(0.2, 0, 0, 1) */
+}

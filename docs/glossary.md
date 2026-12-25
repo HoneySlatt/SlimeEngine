@@ -1056,7 +1056,8 @@ Stage 1 ([ADR-0226](adr/0226-an-application-started-in-one-call-each-root-given-
 [ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)).
 
 **Look (the editor's).** The fonts and the style made for the interfaces of the engine's editor and
-of its dev overlay: Geist and Geist Mono, a style sheet, and *themes* stacked, a base of scales, one
+of its dev overlay. Its next one, *Carbon*, is decided and drawn, not built
+([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)). Today's: Geist and Geist Mono, a style sheet, and *themes* stacked, a base of scales, one
 of colors, dark, light or high contrast, and a compact one (`uwui::look`, built with
 `uwui`'s feature `editor-look`; [ADR-0148](adr/0148-widgets.md),
 [ADR-0149](adr/0149-the-looks-foundations.md)).
@@ -1183,6 +1184,10 @@ without the exposure, the bloom or the tone curve; or the light alone, the scene
 every surface white ([ADR-0127](adr/0127-the-settings-of-a-view.md),
 [ADR-0159](adr/0159-picking-and-the-selection.md)).
 
+**Mode of the view (editor).** What the pointer does on the level: *Place*, today's selecting and
+moving, or later drawing colliders, painting tile maps or terrain. One menu at the view's corner chooses
+it, and Escape goes back to *Place*. Decided, from Stage 7 ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)).
+
 **Multiple scattering.** Light that bounces between the microfacets of a rough surface before it
 leaves, which a single-scattering *BRDF* loses: a white rough metal would look grey. The renderer
 gives it back in the *environment*'s light, as the Khronos glTF Sample Viewer does, not in the
@@ -1192,6 +1197,10 @@ lights'.
 covers each pixel at several points, its *samples (multisampling)*, and shades the pixel once for
 the samples it covers; the *resolve (multisampling)* averages them into one pixel. It smooths the
 edges of triangles, not what a shader draws inside them.
+
+**Named layout (editor).** An arrangement of the editor's *tiles* kept under a name for a kind of work,
+as Level or Profile, which the window's bar shows once there are two. Decided, from Stage 7
+([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)).
 
 **Native backend.** An implementation of `slime-gfx`'s engine-owned API on a *graphics API*
 directly, Vulkan or Direct3D 12, without wgpu; planned at Stage 9c of the roadmap
@@ -2085,6 +2094,10 @@ memory or lost progress ([ADR-0096](adr/0096-the-files-the-engine-reads.md)).
 at which it last changed, and a reader asks what changed since the tick at which it last read
 ([ADR-0108](adr/0108-what-the-world-knows-of-its-changes.md),
 [ADR-0119](adr/0119-the-worlds-ticks-blocks-and-log.md)).
+
+**Tile (editor).** A region of the editor's dock (*docking*) as its look draws it, a *stack of tabs* on
+a rounded panel, which closes and opens whole ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)). Decided, not built: today a panel
+closes alone.
 
 **Timestamp query.** A GPU feature that writes the GPU's clock at a point of its command stream;
 two of them, around a render pass, give its *GPU time* (`slime_gfx::GpuTimer`). Optional: the

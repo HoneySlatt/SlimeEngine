@@ -98,6 +98,24 @@ The editor and games change their interfaces in two ways that applications rarel
 | Lists and trees of 100,000 rows changed by key, the focus, selection and scroll kept | The editor's hierarchy and asset browser | Indispensable: Stage 6c | Yes: a list fed by its changes by key |
 | Docking, floating panels as windows of the system, several windows | The editor ([ADR-0174](adr/0174-layouts-kept-floating-panels-and-closed-panels.md)); panels in windows of their own at Stage 11 | Indispensable: Stage 6c | Yes |
 
+### What the editor's look asks
+
+Found while drawing it, on 2026-12-25 ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md),
+[mock-ups](mockups/editor/README.md)). The dock's lengths alone hold back
+the look's first version, which does without the rest.
+
+| Need | The engine's use | Mark | In uwui's requirements |
+|---|---|---|---|
+| A bar of the window whose free place the program fills, uwui keeping its buttons and its moves; the program's own bar where the platform draws one | One bar in the editor in place of two; Slatty, Opium and Pluto's client | Wished: Stage 6c | New: [ADR-0376](adr/0376-one-bar-for-the-window-and-its-program-the-mark-of-agents-folded-in-it.md) says the rule |
+| The mark of agents folded into one button, in a place that the program reserves; the prompt and the mark drawn with the values of the program's look, as tokens, no rule of its reaching them | The mark in the editor's bar, which covers no tile | Wished: Stage 6c | New: ADR-0376 |
+| Images whose corners are rounded | Thumbnails of assets, the view in its tile | Wished: Stage 6c | New: a box has rounded corners, an image has none |
+| A size that moves, a box that opens or closes over a time, what lies in it cropped and laid out once at the end | Tiles that close and open | Wished: Stage 6c | Precision: a section's height moves already; motion at uwui's Stage 2 names transforms, not sizes |
+| In the dock, a child of a split with a length of its own, the others sharing what is left; a default layout with an arrangement for each width | Sides that keep their width as the window or another side changes | Indispensable: Stage 6c, M6c.L | New: ADR-0374 says the rule |
+| Values of a look for one part of the tree, under another theme | What lies over the 3D view stays dark in the light theme | Wished: Stage 6c | Precision: a theme is a root's; a part's is to say |
+| A component that changes with the width of what holds it, not of the window | A tile's head and tools, narrow or wide | Wished: Stage 6c | New |
+| A conversation: rows of any height in a list that grows at its end, long texts styled by ranges, code, differences of files, an answer that arrives by pieces | The agent's tile ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md)); Pluto's client | Indispensable: the agent's tile, after 0.7 | Precision: texts styled by ranges at uwui's Stage 2; the rest is to say, and its place, uwui or a crate that both programs share ([ADR-0355](adr/0355-a-heavy-component-built-by-the-program-that-asks-it-on-uwuis-public-contract.md)) |
+| Curves drawn from points, with their thickness and their hit | Links of graphs, the sequencer's curves | Indispensable: Stage 9b | Yes: paths, at uwui's Stage 2 |
+
 ### Text, themes and accessibility
 
 | Need | The engine's use | Mark | In uwui's requirements |
@@ -187,8 +205,8 @@ These stay in the engine. They ask uwui only for the general needs above.
 - **Menus spoken aloud** when no screen reader runs, as the Xbox Accessibility Guidelines ask, by
   reading uwui's tree of what an interface means; the game's sound lowered while it speaks.
 - **The editor's panels**: viewports, handles, the hierarchy, the inspector driven by reflection, the
-  asset browser, the history; at Stage 11 the visual editor of games' interfaces, the panel of
-  agents and the optional assistant, hosted and paid
+  asset browser, the history; after 0.7 the agent's tile ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md)); at Stage 11 the visual
+  editor of games' interfaces, the engine's own agent, and the hosted one, paid
   ([ADR-0214](adr/0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md)).
 - **The dev overlay** of games ([ADR-0152](adr/0152-the-dev-overlay-on-the-engines-interface.md)).
 - **The engine's colour**, `slime-color`'s `LinearColor` in linear light, which levels and saves

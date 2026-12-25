@@ -284,6 +284,12 @@ its own where a profile shows its cost, a buffer reused first
   previews that waited. After its Stage 2, focus driven by gamepads and drawing in the host's pass:
   games' interfaces, a HUD and a pause menu driven by a gamepad alone, before uwui's 1.0 freezes its
   core ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)).
+- The editor's named layouts, and its view's modes in one menu, once the previews give at least two of each
+  ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md), [mock-ups](mockups/editor/README.md)).
+- After 0.7, a conversation in the editor with the agent installed on the machine, five used as they are, any other by ACP
+  ([ADR-0375](adr/0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md)): of the agents' track, it holds back neither 0.7 nor this stage.
+  With it or before it, a file of the open level that another program writes is told at once and asked about, where
+  the editor refuses to write until then.
 - Stage 6e's tools and figures, then the stage's criteria judged against its rivals.
 - The stage's audit, then 0.8.
 

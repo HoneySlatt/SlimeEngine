@@ -19,19 +19,20 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 - Left: the rest of the [quality milestones](#the-quality-milestones)
   ([ADR-0175](adr/0175-the-quality-bar.md)),
   [M6c.Q2f](#m6cq2f--the-editor-at-the-displays-rate), M6c.Q3 and M6c.Q4;
-  [M6c.5f](#m6c5f--the-inspector), the inspector; M6c.6a2, M6c.6a3, M6c.M,
+  [M6c.L](#m6cl--the-editors-look), the editor's look; [M6c.5f](#m6c5f--the-inspector), the inspector; M6c.6a2, M6c.6a3, M6c.M,
   M6c.6b, M6c.7, Checkpoint B, M6c.8,
   M6c.Q5, the stage's audit, and M6c.9. Those that draw panels keep this order.
 - What each milestone left waits for ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)):
   - M6c.6a and M6c.M are of [Stage 7's foundations](stage-7.md#the-order), a track of their own, their
     changes to `slime-editor` agreed with Track A first;
   - M6c.Q3 and M6c.Q4 draw no new panel, and run beside Stage 7's systems;
-  - M6c.5f, M6c.6b, M6c.7 and M6c.8 draw panels: they wait for uwui's Stage 1, which delivers the
+  - M6c.L, M6c.5f, M6c.6b, M6c.7 and M6c.8 draw panels: they wait for uwui's Stage 1, which delivers the
     element's contract and ends with the editor ported to it
     ([ADR-0354](adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md));
-  - during that port, before M6c.5f, the owner and an agent rework the editor's look together: mock-ups
-    first, then the owner's choices. It is not carried over as it is, and it stays in the engine
-    ([ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md));
+  - the editor's look is not carried over as it is, and stays in the engine
+    ([ADR-0356](adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)). The owner chose the new
+    one on 2026-12-25, from [mock-ups](mockups/editor/README.md)
+    ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)); M6c.L builds it, with the port;
   - M6c.Q2f says at its start whether it waits for that port too.
 - After uwui's move *Hunna Wood* leaves this repository, at Stage 6e's first milestone; then `games/open-world`
   is the realistic test game, and its zone, the present one without *Hunna Wood*'s identity, is the
@@ -84,6 +85,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 | [M6c.Q2f — The editor at the display's rate](#m6cq2f--the-editor-at-the-displays-rate) | Planned |
 | [M6c.Q3 — The hierarchy's search over frames](#m6cq3--the-hierarchys-search-over-frames) | Planned |
 | [M6c.Q4 — Fuzzing and crash reports](#m6cq4--fuzzing-and-crash-reports) | Planned |
+| [M6c.L — The editor's look](#m6cl--the-editors-look) | Planned |
 | [M6c.5f — The inspector](#m6c5f--the-inspector) | Planned |
 | [M6c.6 — Levels of several files, and links](#m6c6--levels-of-several-files-and-links) | M6c.6a1 done 2026-12-25, [ADR-0362](adr/0362-levels-of-several-files.md); M6c.6a2, M6c.6a3, M6c.M and M6c.6b planned |
 | [M6c.7 — Build from a kit](#m6c7--build-from-a-kit) | Planned |
@@ -117,7 +119,8 @@ dependencies. Each milestone delivers what ADR-0155 decides for it, and:
 Out of scope: panels in windows of their own (one window per process); a highlight that follows
 the pointer; the world updated in place keeping a game's handles (Stage 8); files dropped on
 Wayland, and placed where they fall, which wait for winit 0.31 (a milestone of its own, not holding
-0.7 back); named layouts; a
+0.7 back); named layouts and the view's modes (Stage 7,
+[ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)); a
 start page or a manager of projects; modal keys G, R and S; a wireframe of the whole scene; a fix
 of [ADR-0041](adr/0041-render-graph.md)'s stall, unless the owner brings it in; editors of
 materials, animation, effects and sound (Stage 11); a game's own editing tools (Stage 8); story
@@ -319,6 +322,31 @@ Once uwui's desktop host follows the rule
 - **Debt settled.** An editor's journal that grows across recoveries, and read whole as a level
   opens ([`debt.md`](debt.md)).
 
+### M6c.L — The editor's look
+
+- **Goal.** The editor looks and is arranged as its [mock-ups](mockups/editor/README.md) show, for what
+  0.7 holds ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)).
+- **When.** With the editor's port onto uwui's Stage 1, so that no panel is drawn twice; before M6c.5f.
+- **Crates.** The engine's crate of the editor's look, which M6d.11 makes; `slime-editor`; `uwui`, for what
+  its Stage 1 holds, and its dock.
+- **Delivers.** The three themes and the two densities, their values taken from the mock-ups' `look/values.css`
+  and each part's own lengths from `look/look.css` into theme files, the only place that holds them from then
+  on; tokens of its own for what lies over the view; the rules of the parts, for the parts that
+  the editor has; the window's bar, with Play, its menus and the status line; tiles closed and opened whole,
+  by a cross, a key, a button of the bar, or a border dragged shut, a map of the tiles; the view's axes in
+  its corner; what is empty, waits or fails; the tile that has the keys told from the others. In the dock,
+  sides that keep a length, a default with an arrangement for each width, and the layout file's next version,
+  which holds what Stage 7's named layouts need. The bar that the window and the editor share
+  ([ADR-0376](adr/0376-one-bar-for-the-window-and-its-program-the-mark-of-agents-folded-in-it.md)), if uwui has it by then; two bars otherwise.
+- **Leaves.** Sizes that move, until uwui has them: a tile opens at once. Fields without an edge, a debt
+  accepted ([`debt.md`](debt.md)).
+- **Done when.** Each theme's contrasts are checked in CI, the pairs of the mock-ups' `tools/contrast.py`;
+  image tests of the window in the three themes and the two densities; an agent closes and opens a tile; the
+  editor at rest draws nothing, and its interface keeps its budget; CI is green.
+- **How to test.** `cargo test -p slime-editor`; its session in `scripts/check.sh`.
+- **By hand.** The owner, in front of the editor and the mock-ups, at 3840 × 2160.
+- **Measured.** The interface's CPU and GPU time, before and after.
+
 ### M6c.5f — The inspector
 
 - **Goal.** The user changes the components of what is selected in an inspector, and keeps a value
@@ -326,8 +354,8 @@ Once uwui's desktop host follows the rule
 - **Crates.** `slime-devui`, `slime-editor`.
 - **Delivers.** `slime-devui`'s builder of an entity's components made public, and the inspector
   on it: components added and removed; several entities selected, a mixed value shown as "—", a
-  check box's third state; overrides marked by a bar and a bold label, Revert and Apply for each
-  field; driven fields read-only; the interim world panel retired. "Keep this value", placed here by
+  check box's third state; overrides marked by a dot and a bold label, Revert and Apply for each
+  field, in its label's menu ([ADR-0374](adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md)); driven fields read-only; the interim world panel retired. "Keep this value", placed here by
   the owner on 2026-10-29: a value read in the game that Play runs made a step of the level; its
   design decides what a step keeps, a field's value, a component's or an entity's.
 - **Done when.** An agent reverts an override and keeps a value of the running game; image tests of
