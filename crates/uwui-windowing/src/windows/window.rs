@@ -1252,11 +1252,14 @@ impl Window {
         }
     }
 
-    /// Whether the window can be maximized or restored: while it fills its display or is minimized,
-    /// Windows would do it all the same, and break its place or bring it back.
-    pub(super) fn can_maximize(&self) -> bool {
-        // SAFETY: the live window.
-        self.restore.get().is_none() && unsafe { IsIconic(self.hwnd()) } == 0
+    /// Whether Windows is to maximize the window, or to restore it, as `maximized` asks: not where it
+    /// is so already, for a restore would activate it and move one snapped to a side; nor while it
+    /// fills its display or is minimized, for Windows would break its place or bring it back.
+    pub(super) fn to_maximize(&self, maximized: bool) -> bool {
+        let rests = self.restore.get().is_some()
+            // SAFETY: the live window.
+            || unsafe { IsIconic(self.hwnd()) } != 0;
+        !rests && self.zoomed() != maximized
     }
 
     /// Fills or leaves the window's display.

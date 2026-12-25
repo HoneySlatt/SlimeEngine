@@ -1267,7 +1267,7 @@ impl running::Platform for View<'_> {
         if self
             .0
             .window(window)
-            .is_some_and(|window| window.can_maximize())
+            .is_some_and(|window| window.to_maximize(maximized))
         {
             self.command(window, if maximized { SC_MAXIMIZE } else { SC_RESTORE });
         }
