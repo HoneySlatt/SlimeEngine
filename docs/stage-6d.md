@@ -3825,7 +3825,7 @@ check no longer waits for the owner nor for a virtual machine.
 - **Done when.** Copy and paste are tested on each compositor, Mutter's included; CI is
   green.
 - **How to test.** The series' job.
-- **By hand.** Orca on the owner's desktop, Narrator in the Windows virtual machine. macOS's part,
+- **By hand.** Orca on the owner's desktop, Narrator on a Windows PC. macOS's part,
   VoiceOver among it, comes with M6d.7d3, after uwui's 1.0
   ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 

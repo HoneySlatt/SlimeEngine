@@ -27,7 +27,7 @@ You remember no past session: the repository must hold what the next session nee
 ## Environment and commands
 
 - Builds and runs on NixOS under Wayland, and on Windows (x86_64, MSVC) (ADR-0015).
-- CI checks Windows on each push and pull request; windowed behaviour, by hand in a VM.
+- CI checks Windows on each push and pull request; what no test keeps, by hand on hosted ones (ADR-0363).
 - `scripts/check.sh` also compiles for Windows: most breakage shows on Linux.
 
 ```sh
