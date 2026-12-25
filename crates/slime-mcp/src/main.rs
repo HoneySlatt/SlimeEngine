@@ -214,15 +214,16 @@ impl Server {
         context: &RequestContext<RoleServer>,
     ) -> CallToolResult {
         match uwui_mcp::request::<Self, Reply>(self, request, context).await {
-            Ok(Answer {
-                outcome: Ok(reply),
-                bytes,
-            }) => describe(reply, bytes).await,
-            Ok(Answer {
-                outcome: Err(refused),
-                ..
-            }) => fault(refused),
+            Ok(answer) => self.told(answer).await,
             Err(why) => failure(why),
+        }
+    }
+
+    /// The result that tells `answer`, a reply of one of the engine's families or its refusal.
+    async fn told(&self, answer: Answer<Reply>) -> CallToolResult {
+        match answer.outcome {
+            Ok(reply) => describe(reply, answer.bytes).await,
+            Err(refused) => fault(refused),
         }
     }
 }
@@ -1178,7 +1179,7 @@ mod tests {
     #[test]
     fn the_server_is_built_each_tool_s_name_given_once() {
         let server = Server::new().expect("no name taken twice");
-        assert_eq!(server.tools.router().list_all().len(), 40);
+        assert_eq!(server.tools.router().list_all().len(), 42);
         let instructions = server.tools.instructions();
         let paragraphs: Vec<&str> = instructions.split("\n\n").collect();
         assert_eq!(

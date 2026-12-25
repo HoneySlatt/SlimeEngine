@@ -1,6 +1,7 @@
 //! The family `editing` as tools: an agent edits an editor's level, by steps of commands, by its
-//! history and its selection, by its operations, and reads its journal by pages, waiting at its
-//! end for the steps that the editor makes next.
+//! history and its selection, by its operations, or proposes a step to the person, whose answer it
+//! waits for; and it reads its journal by pages, waiting at its end for the steps that the editor
+//! makes next.
 
 use std::time::Duration;
 
@@ -18,7 +19,9 @@ use crate::Server;
 
 /// What the family `editing` tells an agent among the server's instructions.
 const INSTRUCTIONS: &str = "An editor's tools reach the editor, whatever the game's tools drive: \
-     `edit` makes a step of commands, `undo` and `redo` undo and make it again, `select` selects \
+     `edit` makes a step of commands, `propose_step` proposes one, which changes nothing until \
+     the person keeps it, for an agent that only looks or a change that the person should see \
+     first, and `read_proposal` waits for their answer, `undo` and `redo` undo and make it again, `select` selects \
      entities, `editor_history` says its steps and selection, `editor_journal` gives its journal \
      by pages and waits at its end for the next steps, `write_level` writes the level back to its \
      file, `list_operations` lists every action of its menus, shortcuts and palette, and \
@@ -80,6 +83,30 @@ pub(crate) struct EditorJournal {
     wait: Option<u64>,
 }
 
+/// What `propose_step` takes.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub(crate) struct ProposeStep {
+    /// The step's name, on one line of at most 120 characters, which the person reads and the
+    /// history shows once it is kept: `Light the gate`.
+    title: String,
+    /// What you say of it to the person, why rather than what, shown as text alone, at most 280
+    /// characters of it; left out for nothing.
+    #[serde(default)]
+    words: String,
+    /// The commands, each as text, as `edit` takes them, at most 1024.
+    commands: Vec<String>,
+}
+
+/// What `read_proposal` takes.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub(crate) struct ReadProposal {
+    /// The proposal's number, as `propose_step` gave it.
+    proposal: u64,
+    /// How many seconds to wait for the person's answer, at most 50; left out, or 0, to be answered
+    /// at once.
+    wait: Option<u64>,
+}
+
 #[tool_router(router = editing_tools, vis = "pub(crate)")]
 impl Server {
     #[tool(
@@ -101,6 +128,59 @@ impl Server {
             selection,
         };
         Ok(self.answer(&edit, &context).await)
+    }
+
+    #[tool(
+        description = "In an editor, proposes a step of commands to the person, which changes \
+                       nothing of the level nor of the game that it plays: the editor checks it as \
+                       `edit` checks one, on a copy, and the person sees what it would do in the \
+                       viewports, then keeps it whole, as a step that you made, or refuses it. One \
+                       proposal of yours waits at a time: a newer one takes its place, but not \
+                       while the person looks at it. It goes as you detach, or as another level \
+                       opens."
+    )]
+    async fn propose_step(
+        &self,
+        Parameters(ProposeStep {
+            title,
+            words,
+            commands,
+        }): Parameters<ProposeStep>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let edit = Edit::Propose {
+            title,
+            words,
+            commands,
+        };
+        Ok(self.answer(&edit, &context).await)
+    }
+
+    #[tool(
+        description = "What became of a step proposed in an editor: waiting for the person, kept, \
+                       refused, replaced or gone. With `wait`, in seconds, answers once the person \
+                       did, or once the level refuses it."
+    )]
+    async fn read_proposal(
+        &self,
+        Parameters(ReadProposal { proposal, wait }): Parameters<ReadProposal>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let seconds = wait.unwrap_or(0).min(MOST_WAIT);
+        let asked = |wait: bool| Edit::Proposal { proposal, wait };
+        if seconds == 0 {
+            return Ok(self.answer(&asked(false), &context).await);
+        }
+        let bound = Duration::from_secs(seconds);
+        Ok(
+            match waited::<Self, Reply>(self, &asked(true), bound, &context).await {
+                Ok(Some(answer)) => self.told(answer).await,
+                Ok(None) => uwui_mcp::text(format!(
+                    "waiting: the person did not answer within {seconds} s; ask again to wait on"
+                )),
+                Err(why) => failure(why),
+            },
+        )
     }
 
     #[tool(description = "In an editor, undoes the last step done.")]

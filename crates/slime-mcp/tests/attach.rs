@@ -14,7 +14,9 @@
 //! the agent takes, allowed this time then always, hold the same pixels where the mark lies, though
 //! it then shows a button more. Last, the person lowers by the mark an agent in the `editor`
 //! example, which plays the `world` example: the game refuses the agent's changes too
-//! (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+//! (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`);
+//! the agent, which only looks now, proposes a step, which the person shows, then keeps
+//! (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
 //!
 //! It needs a Yuna, which tells where the example's window lies (`yuna msg`), a person's keys and
 //! pointer given it on the socket that `SLIME_COMPOSITOR_INPUT` names
@@ -24,6 +26,11 @@
 //! runs it in a headless Yuna with lavapipe. It is not in the default run of `cargo test`
 //! (`test = false` in Cargo.toml), and has no harness, so that its failures print once.
 
+#[path = "common/bounds.rs"]
+mod bounds;
+#[path = "common/interface.rs"]
+#[expect(dead_code, reason = "this session reads no whole list of elements")]
+mod interface;
 #[path = "common/rest.rs"]
 #[expect(dead_code, reason = "this session reads a process's number alone")]
 mod rest;
@@ -38,6 +45,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use bounds::bounds;
 use session::{Session, image, server};
 
 /// How long the person takes to see the prompt before answering: past its half second without
@@ -273,9 +281,83 @@ fn lowered_with_the_editor(workspace: &Path, assets: &Path, home: &Path) {
     // Driven anew, the game takes the agent at the editor's level.
     let (said, _) = session.tool("drive_played_game", json!({ "played": true }));
     assert!(said[0].contains("looks alone"), "{said:?}");
+    proposes(workspace, &mut session, pid);
     session.tool("stop_game", json!({}));
     drop(session);
     let _ = server.wait();
+}
+
+/// The person's click on the element of the editor's interface of `role` named `name`, in the
+/// window of the process `pid`, where the agent of `session` reads that it lies.
+fn click_on(workspace: &Path, session: &mut Session, pid: u32, role: &str, name: &str) {
+    let path = interface::path_of(session, role, name);
+    let (said, _) = session.tool("find_elements", json!({ "role": role, "name": name }));
+    let line = said[0].lines().find(|line| line.starts_with(&path));
+    let [x, y, width, height] = bounds(line.expect("just found"));
+    let windows = windows(Some(pid));
+    let side = |side: &str| windows[0]["rect"][side].as_f64().expect("a window");
+    let at = [
+        side("x") + f64::from(x) + f64::from(width) / 2.0,
+        side("y") + f64::from(y) + f64::from(height) / 2.0,
+    ]
+    .map(|at| at.to_string());
+    input(workspace, &["move-to", &at[0], &at[1]]);
+    thread::sleep(Duration::from_millis(700));
+    input(workspace, &["click"]);
+}
+
+/// The agent of `session`, which the person lets look alone in the editor of the process `pid`,
+/// proposes a step (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`):
+/// neither the level nor the game that the editor plays changes, and the agent presses none of the
+/// bar's buttons; the person looks at it, then keeps it, by their clicks, and the step is the
+/// agent's, in the played game too.
+fn proposes(workspace: &Path, session: &mut Session, pid: u32) {
+    let lamp = |session: &mut Session, played: bool| {
+        session.tool("drive_played_game", json!({ "played": played }));
+        let (said, _) = session.tool("inspect_entity", json!({ "entity": "yard/lamp 1" }));
+        said.concat()
+    };
+    let raised = "\"raised lamp\"";
+    let command = "[SetProperty]\nentity = \"yard/lamp 1\"\ncomponent = \"Name\"\npath = \"0\"\n\
+                   value = \"raised lamp\"\n";
+    lamp(session, false);
+    let step = json!({ "title": "Name the lamp", "words": "It is the raised one.", "commands": [command] });
+    let (said, _) = session.tool("propose_step", step);
+    assert!(said[0].starts_with("proposal 1 waits"), "{said:?}");
+    let bar = interface::path_of(session, "Button", "Refuse");
+    let press = json!({ "action": "press", "element": bar });
+    let (said, result) = session.try_tool("act_on_interface", press);
+    assert_eq!(result["isError"], json!(true), "{said:?}");
+    assert!(!lamp(session, true).contains(raised), "the played game");
+    assert!(!lamp(session, false).contains(raised), "the level");
+    thread::sleep(SEEING);
+    click_on(workspace, session, pid, "Button", "Show in the view");
+    interface::path_of(session, "Button", "Keep");
+    // What the view cannot show, a name, in the editor's own words.
+    interface::path_of(
+        session,
+        "Label",
+        "Name.0 of yard/lamp 1: lamp 1 → raised lamp",
+    );
+    assert!(!lamp(session, true).contains(raised), "shown, not kept");
+    assert!(!lamp(session, false).contains(raised), "shown, not kept");
+    let waiting = session.send_tool("read_proposal", json!({ "proposal": 1, "wait": 50 }));
+    thread::sleep(SEEING);
+    assert!(!session.answered(waiting), "the person looks at it");
+    click_on(workspace, session, pid, "Button", "Keep");
+    let (said, _) = session.tool_answer(waiting);
+    assert!(said[0].starts_with("kept"), "{said:?}");
+    assert!(lamp(session, false).contains(raised), "the level");
+    let (said, _) = session.tool("editor_history", json!({}));
+    assert!(
+        said[0].contains("\"Name the lamp\" by agent 1, "),
+        "{said:?}"
+    );
+    let until = Instant::now() + Duration::from_secs(30);
+    while !lamp(session, true).contains(raised) {
+        assert!(Instant::now() < until, "the played game took no step");
+        thread::sleep(Duration::from_millis(200));
+    }
 }
 
 fn main() {
@@ -427,6 +509,6 @@ fn main() {
     lowered_with_the_editor(&workspace, &assets, &home);
     println!(
         "attach: looked, let act, refused, granted, the mark in no capture, \
-         lowered in the editor and its game"
+         lowered in the editor and its game, a step proposed and kept"
     );
 }
