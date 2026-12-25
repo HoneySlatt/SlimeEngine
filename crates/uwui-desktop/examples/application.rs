@@ -79,6 +79,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use uwui::action::{ActionKind, FieldValue, Intent};
+use uwui::declaration::{Actions, Declaration};
 use uwui::host::TargetId;
 use uwui::look::{self, Colors, Density};
 use uwui::shortcuts::Shortcuts;
@@ -195,6 +196,13 @@ impl App for Application {
         self.root = Some(ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| {
             s.direction(FlexDirection::Column)
         }));
+        // The person's alone, as an action is until it says that agents run it too.
+        let declared = [
+            Declaration::new("fullscreen", "Fill the screen, or not", "window"),
+            Declaration::new("front", "Come to the front", "window"),
+            Declaration::new("attention", "Ask for attention", "window"),
+        ];
+        ui.set_actions(Actions::new(declared)?);
         ui.set_shortcuts(&[Shortcuts::from_text("application.keys", KEYS)])?;
         self.build(ui);
         if matches!(self.commands, Commands::Asked) {
@@ -382,7 +390,7 @@ impl App for Application {
                 }
                 ActionKind::Intent(Intent::Cancel) => self.close_dialog(ui),
                 ActionKind::Committed(FieldValue::Text(name)) => self.name = name,
-                ActionKind::Command(command) => match command.as_str() {
+                ActionKind::Run(call) => match call.name() {
                     "fullscreen" => {
                         self.filling_asked = true;
                         window.set_fullscreen(!window.fullscreen());

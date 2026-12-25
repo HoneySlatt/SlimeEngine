@@ -28,7 +28,7 @@ mod window;
 pub use editor::{EditError, Editor};
 pub use hierarchy::{Hierarchy, SEARCH_PAUSE};
 pub use history::{HISTORY_BUDGET, HistoryStep};
-pub use operation::{BLENDER_SHORTCUTS, Changes, OPERATIONS, Operation, SHORTCUTS, operation};
+pub use operation::{BLENDER_SHORTCUTS, Changes, GESTURES, Operation, SHORTCUTS, actions};
 pub use panels::DEFAULT_LAYOUT;
 pub use program::{Build, Lighting, Played, Program, run};
 pub use signature::Signature;

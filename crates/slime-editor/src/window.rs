@@ -12,6 +12,7 @@ use std::collections::{HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use slime_app::{
@@ -28,6 +29,7 @@ use slime_render::{DebugMode, Pick, RenderError, Renderer};
 use slime_world::{Entity, Tick, World};
 use uwui::Rect;
 use uwui::action::{Action, ActionKind, FieldValue, Origin, SurfaceInput};
+use uwui::declaration::{Call, Value};
 use uwui::display::{BoxPrimitive, DisplayList, ImageKey};
 use uwui::dock::{Dock, Target};
 use uwui::host::{ReadId, TargetId, TargetSize};
@@ -38,12 +40,12 @@ use uwui::style::{Align, Dimension, Display, FlexDirection, Justify, StyleBuilde
 use uwui::text::Fonts;
 use uwui::tree::{
     Along, Element, ElementId, FrameStats, ItemMark, Key, Layer, Notification, NotificationKind,
-    PaletteCommand, Place, Role, RootSettings, Side, Ui,
+    Place, Role, RootSettings, Side, Ui,
 };
 
 use crate::handles::{Drag, Gizmo, Space, Tool};
 use crate::hierarchy::Hierarchy;
-use crate::operation::{self, BLENDER_SHORTCUTS, OPERATIONS, SHORTCUTS};
+use crate::operation::{self, BLENDER_SHORTCUTS, GESTURES, Operation, SHORTCUTS};
 use crate::pane::{Bound, Pane};
 use crate::panels::{self, FLOAT, LayoutFile, PANELS, panel_move, title};
 use crate::picking::{self, Wanted};
@@ -58,8 +60,8 @@ use crate::viewport::{self, Framing, Level, Marks, Viewport};
 /// An entry of a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Entry {
-    /// An operation without parameters, by its name.
-    Operation(&'static str),
+    /// An operation without parameters.
+    Operation(Operation),
     /// The submenu of the levels opened last, each running `file.open` with its path.
     Recent,
     /// The submenu of the window's panels, each of which shows its panel, opened where it was or
@@ -74,85 +76,82 @@ pub(crate) const MENUS: &[(&str, &[Entry])] = &[
     (
         "File",
         &[
-            Entry::Operation("file.choose"),
+            Entry::Operation(Operation::FileChoose),
             Entry::Recent,
-            Entry::Operation("file.save"),
+            Entry::Operation(Operation::FileSave),
             Entry::Separator,
-            Entry::Operation(operation::LISTEN_FOR_AGENTS),
+            Entry::Operation(Operation::FileListenForAgents),
             Entry::Separator,
-            Entry::Operation("file.quit"),
+            Entry::Operation(Operation::FileQuit),
         ],
     ),
     (
         "Edit",
         &[
-            Entry::Operation("edit.undo"),
-            Entry::Operation("edit.redo"),
-            Entry::Operation("edit.repeat"),
+            Entry::Operation(Operation::EditUndo),
+            Entry::Operation(Operation::EditRedo),
+            Entry::Operation(Operation::EditRepeat),
             Entry::Separator,
-            Entry::Operation("edit.create"),
-            Entry::Operation("edit.choose_prefab"),
-            Entry::Operation("edit.duplicate"),
-            Entry::Operation("edit.copy"),
-            Entry::Operation("edit.paste"),
-            Entry::Operation("edit.delete"),
-            Entry::Operation("edit.rename"),
-            Entry::Operation("edit.group"),
+            Entry::Operation(Operation::EditCreate),
+            Entry::Operation(Operation::EditChoosePrefab),
+            Entry::Operation(Operation::EditDuplicate),
+            Entry::Operation(Operation::EditCopy),
+            Entry::Operation(Operation::EditPaste),
+            Entry::Operation(Operation::EditDelete),
+            Entry::Operation(Operation::EditRename),
+            Entry::Operation(Operation::EditGroup),
             Entry::Separator,
-            Entry::Operation("edit.select_none"),
+            Entry::Operation(Operation::EditSelectNone),
             Entry::Separator,
-            Entry::Operation("edit.handles_move"),
-            Entry::Operation("edit.handles_turn"),
-            Entry::Operation("edit.handles_scale"),
-            Entry::Operation("edit.handles_local"),
-            Entry::Operation("edit.snap"),
+            Entry::Operation(Operation::EditHandlesMove),
+            Entry::Operation(Operation::EditHandlesTurn),
+            Entry::Operation(Operation::EditHandlesScale),
+            Entry::Operation(Operation::EditHandlesLocal),
+            Entry::Operation(Operation::EditSnap),
             Entry::Separator,
-            Entry::Operation("edit.drop"),
-            Entry::Operation("edit.drop_bottom"),
+            Entry::Operation(Operation::EditDrop),
+            Entry::Operation(Operation::EditDropBottom),
         ],
     ),
     (
         "View",
         &[
-            Entry::Operation("view.frame_selection"),
+            Entry::Operation(Operation::ViewFrameSelection),
             Entry::Separator,
-            Entry::Operation("view.shade_lit"),
-            Entry::Operation("view.shade_base_color"),
-            Entry::Operation("view.shade_light"),
-            Entry::Operation("view.shade_normals"),
-            Entry::Operation("view.shade_shadows"),
+            Entry::Operation(Operation::ViewShadeLit),
+            Entry::Operation(Operation::ViewShadeBaseColor),
+            Entry::Operation(Operation::ViewShadeLight),
+            Entry::Operation(Operation::ViewShadeNormals),
+            Entry::Operation(Operation::ViewShadeShadows),
             Entry::Separator,
-            Entry::Operation("view.wireframe"),
+            Entry::Operation(Operation::ViewWireframe),
             Entry::Separator,
-            Entry::Operation("view.split"),
+            Entry::Operation(Operation::ViewSplit),
             Entry::Separator,
             Entry::Panels,
-            Entry::Operation("view.reset_layout"),
+            Entry::Operation(Operation::ViewResetLayout),
             Entry::Separator,
-            Entry::Operation("view.keys_default"),
-            Entry::Operation("view.keys_blender"),
+            Entry::Operation(Operation::ViewKeysDefault),
+            Entry::Operation(Operation::ViewKeysBlender),
         ],
     ),
     (
         "Play",
         &[
-            Entry::Operation("play.start"),
-            Entry::Operation("play.pause"),
-            Entry::Operation("play.step"),
-            Entry::Operation("play.stop"),
+            Entry::Operation(Operation::PlayStart),
+            Entry::Operation(Operation::PlayPause),
+            Entry::Operation(Operation::PlayStep),
+            Entry::Operation(Operation::PlayStop),
         ],
     ),
     (
         "Help",
         &[
-            Entry::Operation("view.palette"),
-            Entry::Operation("view.shortcuts"),
+            Entry::Operation(Operation::ViewPalette),
+            Entry::Operation(Operation::ViewShortcuts),
         ],
     ),
 ];
-
-/// What the palette's command that places a prefab starts with, its asset ID following.
-const PLACE: &str = "edit.place:";
 
 /// The width of the layer that waits for the system's dialog to open a level, in logical pixels.
 const CHOOSING_WIDTH: f32 = 460.0;
@@ -174,13 +173,13 @@ const MARQUEE_BORDER: LinearColor = LinearColor::rgba(1.0, 1.0, 1.0, 0.7);
 /// The mode of the viewport's shading that the operation `name` shows, if it is one of the View
 /// menu's (`view.shade_lit`, `view.shade_base_color`, `view.shade_light`, `view.shade_normals`,
 /// `view.shade_shadows`).
-fn shading(name: &str) -> Option<DebugMode> {
-    match name {
-        "view.shade_lit" => Some(DebugMode::Off),
-        "view.shade_base_color" => Some(DebugMode::BaseColor),
-        "view.shade_light" => Some(DebugMode::Light),
-        "view.shade_normals" => Some(DebugMode::Normals),
-        "view.shade_shadows" => Some(DebugMode::Shadows),
+fn shading(operation: Operation) -> Option<DebugMode> {
+    match operation {
+        Operation::ViewShadeLit => Some(DebugMode::Off),
+        Operation::ViewShadeBaseColor => Some(DebugMode::BaseColor),
+        Operation::ViewShadeLight => Some(DebugMode::Light),
+        Operation::ViewShadeNormals => Some(DebugMode::Normals),
+        Operation::ViewShadeShadows => Some(DebugMode::Shadows),
         _ => None,
     }
 }
@@ -203,18 +202,38 @@ const TYPE_THE_PATH: &str = "Type the level's path.";
 /// then, for the level's path to be typed, where a cancel closes it.
 const NO_DIALOG: Duration = Duration::from_millis(500);
 
-/// What an item of an open menu does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Item {
-    /// Runs an operation with its arguments.
-    Run(&'static str, Vec<String>),
-    /// Opens the submenu of the recent levels.
-    Recent,
-    /// Opens the submenu of the window's panels.
-    Panels,
-    /// Opens the submenu of where the panel of this key moves
-    /// (`docs/adr/0172-regions-of-tabs.md`).
-    MoveTo(String),
+/// A line of a menu.
+enum Line {
+    /// A line that parts those before it from those after.
+    Separator,
+    /// An item, `element`, by the name `key`, which runs an operation ([`Element::runs`]) or opens
+    /// a submenu.
+    Item {
+        key: String,
+        element: Box<Element>,
+        opens: Option<Menu>,
+    },
+}
+
+impl Line {
+    /// The item `label` that runs `call`.
+    fn runs(label: impl Into<String>, call: Call) -> Self {
+        let key = label.into();
+        Self::Item {
+            element: Box::new(Element::menu_item(key.as_str(), "", ItemMark::None).runs(call)),
+            key,
+            opens: None,
+        }
+    }
+
+    /// The item `label` that opens `menu` beside it.
+    fn opens(label: &str, menu: Menu) -> Self {
+        Self::Item {
+            key: label.to_owned(),
+            element: Box::new(Element::menu_item(label, "", ItemMark::Submenu)),
+            opens: Some(menu),
+        }
+    }
 }
 
 /// The modal layer that waits over the window for the system's dialog to open a level, where the
@@ -252,8 +271,8 @@ pub(crate) struct Model {
     panel: WorldPanel,
     /// The items of the menu bar, each with the place of its menu in [`MENUS`].
     bar: Vec<(ElementId, usize)>,
-    /// The items of the menus open, each with what it does.
-    items: Vec<(ElementId, Item)>,
+    /// The items of the menus open that open another, each with the one that it opens.
+    items: Vec<(ElementId, Menu)>,
     /// The revision of the shared value that the window last built from.
     built: u64,
     /// How many levels the core opened in place of the first when the world panel was last made
@@ -290,16 +309,13 @@ pub(crate) struct Model {
     /// their order: a read answered lets those before it go, and uwui answers each of those that it
     /// drops, so that none stays (`Ui::read_clipboard`).
     pastes: VecDeque<(ReadId, Option<Author>)>,
-    /// The history panel's box of rows, while it shows, and its rows, each with the count of steps
+    /// The history panel's box of rows, while it shows, each row at the place of the count of steps
     /// done that it goes to (`edit.go_to_step`).
     history_slot: Option<ElementId>,
-    history: Vec<(ElementId, usize)>,
     /// The hierarchy, and its panel's box, while it shows (`docs/adr/0167-the-hierarchy.md`).
     hierarchy: Hierarchy,
     hierarchy_slot: Option<ElementId>,
-    /// The buttons of Play's toolbar, each with the operation that it runs, and its control of the
-    /// speeds of game time.
-    toolbar: Vec<(ElementId, &'static str)>,
+    /// The control of the speeds of game time, of Play's toolbar.
     speeds: Option<ElementId>,
     /// The bar through which the person answers what an agent proposes, and its box at the foot of
     /// the viewports, while their panel shows.
@@ -389,8 +405,6 @@ impl Model {
             history_slot: None,
             hierarchy: Hierarchy::default(),
             hierarchy_slot: None,
-            history: Vec::new(),
-            toolbar: Vec::new(),
             speeds: None,
             proposal: ProposalBar::default(),
             proposal_slot: None,
@@ -401,6 +415,8 @@ impl Model {
             locked: HashSet::new(),
             eyes_made: 0,
         };
+        model.ui.set_actions(Arc::clone(operation::actions()));
+        model.ui.set_gestures(GESTURES);
         model.set_keys(blender);
         model.style();
         model
@@ -847,63 +863,18 @@ impl Model {
                 _ => {}
             }
         }
-        // Listening for agents is the person's alone: an agent's command or press of it does
-        // nothing.
-        if action.origin.is_agent() {
-            let listens = match (&action.kind, action.element) {
-                (ActionKind::Command(name), _) => name == operation::LISTEN_FOR_AGENTS,
-                (ActionKind::Press, Some(id)) => self.items.iter().any(|(each, item)| {
-                    *each == id
-                        && matches!(item, Item::Run(name, _) if *name == operation::LISTEN_FOR_AGENTS)
-                }),
-                _ => false,
-            };
-            if listens {
-                return None;
-            }
-        }
         if let Some(request) = self.proposal.request(action) {
             return Some(request);
         }
         match (&action.kind, action.element) {
             (ActionKind::ClipboardText { text, .. }, None) => Some(self.paste(text.clone())),
-            // A prefab chosen in the palette, by its asset ID.
-            (ActionKind::Command(name), _) if name.starts_with(PLACE) => Some(Request::Run {
-                name: "edit.place".to_owned(),
-                arguments: vec![name[PLACE.len()..].to_owned()],
-            }),
-            (ActionKind::Command(name), _) => Some(Request::Run {
-                name: name.clone(),
-                arguments: Vec::new(),
-            }),
-            (ActionKind::Press, Some(id))
-                if let Some((_, name)) = self.toolbar.iter().find(|(button, _)| *button == id) =>
-            {
-                Some(Request::Run {
-                    name: (*name).to_owned(),
-                    arguments: Vec::new(),
-                })
-            }
+            (ActionKind::Run(call), _) => Some(Request::Run(call.clone())),
             (ActionKind::Committed(FieldValue::Chosen(place)), Some(id))
                 if Some(id) == self.speeds =>
             {
-                Some(Request::Run {
-                    name: "play.speed".to_owned(),
-                    arguments: vec![
-                        SPEEDS
-                            .get(*place)
-                            .map_or(1.0, |&(_, value)| value)
-                            .to_string(),
-                    ],
-                })
-            }
-            (ActionKind::Press, Some(id))
-                if let Some(&(_, steps)) = self.history.iter().find(|&&(row, _)| row == id) =>
-            {
-                Some(Request::Run {
-                    name: "edit.go_to_step".to_owned(),
-                    arguments: vec![steps.to_string()],
-                })
+                let speed = SPEEDS.get(*place).map_or(1.0, |&(_, value)| value);
+                let speed = Value::Number(speed);
+                Some(Request::Run(Operation::PlaySpeed.call_with([speed])))
             }
             // A panel's context menu, the second button or Shift+F10 on its tab or on its floating
             // panel's bar: where to move it, and closing it.
@@ -915,37 +886,18 @@ impl Model {
                     over: id,
                     point: *at,
                 };
-                self.open_menu(place, Menu::Panel(panel));
+                self.open_menu(action.origin, place, Menu::Panel(panel));
                 None
             }
             (ActionKind::Press, Some(id)) => {
                 if let Some(&(_, menu)) = self.bar.iter().find(|&&(item, _)| item == id) {
-                    self.open_menu(beside(id, Side::Below), Menu::Bar(menu));
+                    self.open_menu(action.origin, beside(id, Side::Below), Menu::Bar(menu));
                     return None;
                 }
-                let item = self
-                    .items
-                    .iter()
-                    .find(|(each, _)| *each == id)
-                    .map(|(_, item)| item.clone())?;
-                match item {
-                    Item::Run(name, arguments) => Some(Request::Run {
-                        name: name.to_owned(),
-                        arguments,
-                    }),
-                    Item::Recent => {
-                        self.open_menu(beside(id, Side::End), Menu::Recent);
-                        None
-                    }
-                    Item::Panels => {
-                        self.open_menu(beside(id, Side::End), Menu::Panels);
-                        None
-                    }
-                    Item::MoveTo(panel) => {
-                        self.open_menu(beside(id, Side::End), Menu::MoveTo(panel));
-                        None
-                    }
-                }
+                let (_, menu) = self.items.iter().find(|(each, _)| *each == id)?;
+                let menu = menu.clone();
+                self.open_menu(action.origin, beside(id, Side::End), menu);
+                None
             }
             // A menu closed: its items are forgotten.
             (ActionKind::Dismissed, _) => {
@@ -958,57 +910,49 @@ impl Model {
     }
 
     /// Opens `menu` where `place` says, in a layer that closes as the user leaves it.
-    fn open_menu(&mut self, place: Place, menu: Menu) {
-        let entries: Vec<(String, String, ItemMark, Option<Item>)> = match &menu {
+    fn open_menu(&mut self, by: Origin, place: Place, menu: Menu) {
+        let lines: Vec<Line> = match &menu {
             Menu::Bar(menu) => MENUS[*menu]
                 .1
                 .iter()
                 .map(|entry| match *entry {
-                    Entry::Operation(name) => {
-                        let label =
-                            operation::operation(name).map_or(name, |operation| operation.label);
-                        let chord = self.ui.command_chord(name).unwrap_or_default();
+                    Entry::Operation(operation) => {
                         // The modes of the active viewport and of the window, ticked where they are
                         // on.
                         let pane = &self.panes[self.active];
-                        let mark = match (name, shading(name)) {
-                            ("view.wireframe", _) => ItemMark::Check(pane.wireframe),
-                            ("view.split", _) => ItemMark::Check(self.panes.len() > 1),
-                            (operation::LISTEN_FOR_AGENTS, _) => {
+                        let mark = match (operation, shading(operation)) {
+                            (Operation::ViewWireframe, _) => ItemMark::Check(pane.wireframe),
+                            (Operation::ViewSplit, _) => ItemMark::Check(self.panes.len() > 1),
+                            (Operation::FileListenForAgents, _) => {
                                 ItemMark::Check(self.agents_listening)
                             }
-                            ("view.keys_default", _) => ItemMark::Check(!self.blender),
-                            ("edit.handles_move", _) => ItemMark::Check(self.tool == Tool::Move),
-                            ("edit.handles_turn", _) => ItemMark::Check(self.tool == Tool::Turn),
-                            ("edit.handles_scale", _) => ItemMark::Check(self.tool == Tool::Scale),
-                            ("edit.handles_local", _) => {
+                            (Operation::ViewKeysDefault, _) => ItemMark::Check(!self.blender),
+                            (Operation::EditHandlesMove, _) => {
+                                ItemMark::Check(self.tool == Tool::Move)
+                            }
+                            (Operation::EditHandlesTurn, _) => {
+                                ItemMark::Check(self.tool == Tool::Turn)
+                            }
+                            (Operation::EditHandlesScale, _) => {
+                                ItemMark::Check(self.tool == Tool::Scale)
+                            }
+                            (Operation::EditHandlesLocal, _) => {
                                 ItemMark::Check(self.space == Space::Selection)
                             }
-                            ("edit.snap", _) => ItemMark::Check(self.snap),
-                            ("view.keys_blender", _) => ItemMark::Check(self.blender),
+                            (Operation::EditSnap, _) => ItemMark::Check(self.snap),
+                            (Operation::ViewKeysBlender, _) => ItemMark::Check(self.blender),
                             (_, Some(debug)) => ItemMark::Check(pane.settings.debug == debug),
                             _ => ItemMark::None,
                         };
-                        (
-                            label.to_owned(),
-                            chord,
-                            mark,
-                            Some(Item::Run(name, Vec::new())),
-                        )
+                        Line::Item {
+                            key: operation.label().to_owned(),
+                            element: Box::new(self.ui.menu_item_for(operation.call(), mark)),
+                            opens: None,
+                        }
                     }
-                    Entry::Recent => (
-                        "Open a recent level".to_owned(),
-                        String::new(),
-                        ItemMark::Submenu,
-                        Some(Item::Recent),
-                    ),
-                    Entry::Panels => (
-                        "Panels".to_owned(),
-                        String::new(),
-                        ItemMark::Submenu,
-                        Some(Item::Panels),
-                    ),
-                    Entry::Separator => (String::new(), String::new(), ItemMark::None, None),
+                    Entry::Recent => Line::opens("Open a recent level", Menu::Recent),
+                    Entry::Panels => Line::opens("Panels", Menu::Panels),
+                    Entry::Separator => Line::Separator,
                 })
                 .collect(),
             Menu::Recent => self
@@ -1017,11 +961,10 @@ impl Model {
                 .recent
                 .iter()
                 .map(|level| {
-                    (
-                        level.display().to_string(),
-                        String::new(),
-                        ItemMark::None,
-                        Some(Item::Run("file.open", vec![level.display().to_string()])),
+                    let path = level.display().to_string();
+                    Line::runs(
+                        path.as_str(),
+                        Operation::FileOpen.call_with([path.as_str()]),
                     )
                 })
                 .collect(),
@@ -1030,38 +973,26 @@ impl Model {
             Menu::Panels => PANELS
                 .iter()
                 .map(|&(panel, title)| {
-                    (
-                        title.to_owned(),
-                        String::new(),
-                        ItemMark::None,
-                        Some(Item::Run("view.open_panel", vec![panel.to_owned()])),
-                    )
+                    Line::runs(title, Operation::ViewOpenPanel.call_with([panel]))
                 })
                 .collect(),
             Menu::Panel(panel) => vec![
-                (
-                    "Move to".to_owned(),
-                    String::new(),
-                    ItemMark::Submenu,
-                    Some(Item::MoveTo(panel.clone())),
-                ),
-                (
-                    "Close".to_owned(),
-                    String::new(),
-                    ItemMark::None,
-                    Some(Item::Run("view.close_panel", vec![panel.clone()])),
+                Line::opens("Move to", Menu::MoveTo(panel.clone())),
+                Line::runs(
+                    "Close",
+                    Operation::ViewClosePanel.call_with([panel.as_str()]),
                 ),
             ],
             Menu::MoveTo(panel) => {
-                let move_to = |to: &str| {
-                    Some(Item::Run(
-                        "view.move_panel",
-                        vec![panel.clone(), to.to_owned()],
-                    ))
+                let move_to = |label: &str, to: &str| {
+                    Line::runs(
+                        label,
+                        Operation::ViewMovePanel.call_with([panel.as_str(), to]),
+                    )
                 };
                 let layout = self.dock.layout();
                 // The other stacks that show, each by the titles of its panels open.
-                let mut entries: Vec<_> = layout
+                let mut lines: Vec<Line> = layout
                     .stacks()
                     .into_iter()
                     .filter(|stack| !stack.iter().any(|each| each == panel))
@@ -1069,16 +1000,11 @@ impl Model {
                         let open: Vec<&String> =
                             stack.iter().filter(|each| layout.is_open(each)).collect();
                         let titles: Vec<String> = open.iter().map(|each| title(each)).collect();
-                        Some((
-                            titles.join(", "),
-                            String::new(),
-                            ItemMark::None,
-                            move_to(open.first()?),
-                        ))
+                        Some(move_to(&titles.join(", "), open.first()?))
                     })
                     .collect();
-                if !entries.is_empty() {
-                    entries.push((String::new(), String::new(), ItemMark::None, None));
+                if !lines.is_empty() {
+                    lines.push(Line::Separator);
                 }
                 for (edge, label) in [
                     ("left", "The window's left edge"),
@@ -1086,23 +1012,13 @@ impl Model {
                     ("top", "The window's top"),
                     ("bottom", "The window's bottom"),
                 ] {
-                    entries.push((
-                        label.to_owned(),
-                        String::new(),
-                        ItemMark::None,
-                        move_to(edge),
-                    ));
+                    lines.push(move_to(label, edge));
                 }
                 if !layout.floats(panel) {
-                    entries.push((String::new(), String::new(), ItemMark::None, None));
-                    entries.push((
-                        "A floating panel".to_owned(),
-                        String::new(),
-                        ItemMark::None,
-                        move_to(FLOAT),
-                    ));
+                    lines.push(Line::Separator);
+                    lines.push(move_to("A floating panel", FLOAT));
                 }
-                entries
+                lines
             }
         };
         let layer = Layer {
@@ -1116,26 +1032,32 @@ impl Model {
             Menu::Panels => "panels",
             Menu::MoveTo(_) => "move to",
         };
-        let layer = self.ui.open_layer(key, layer, |s| s);
+        let open = |ui: &mut Ui| ui.open_layer(key, layer, |s| s);
+        let layer = self.ui.as_origin(by, open);
         let mut items = Vec::new();
         // A recent level's path holds `/`, which a key of a path cannot: its item is keyed by its
         // place, and named by its path.
         let by_place = matches!(menu, Menu::Recent);
         self.ui.build(layer, 0, |children| {
             children.add("menu", Element::menu(), |menu| {
-                for (place, (label, chord, mark, item)) in entries.into_iter().enumerate() {
-                    let Some(item) = item else {
+                for (place, line) in lines.into_iter().enumerate() {
+                    let Line::Item {
+                        key,
+                        element,
+                        opens,
+                    } = line
+                    else {
                         let line = Element::container().class("separator");
                         menu.add(format!("separator {place}"), line, |_| {});
                         continue;
                     };
-                    let element = Element::menu_item(label.as_str(), chord, mark);
                     let key = if by_place {
                         Key::from(place)
                     } else {
-                        Key::from(label.as_str())
+                        Key::from(key.as_str())
                     };
-                    items.push((menu.add(key, element, |_| {}), item));
+                    let item = menu.add(key, *element, |_| {});
+                    items.extend(opens.map(|opens| (item, opens)));
                 }
             });
         });
@@ -1144,7 +1066,7 @@ impl Model {
 
     /// Opens the layer that waits over the window, `size` logical pixels, for the system's dialog
     /// to open a level, which the window opens ([`Model::dialog_wanted`]); one at a time.
-    fn choose_level(&mut self, size: [f32; 2]) {
+    fn choose_level(&mut self, by: Origin, size: [f32; 2]) {
         if self.choosing.is_some() {
             return;
         }
@@ -1153,11 +1075,12 @@ impl Model {
             modal: true,
             dismiss: true,
         };
-        let layer = self.ui.open_layer("choose", layer, |s| s);
+        let open = |ui: &mut Ui| ui.open_layer("choose", layer, |s| s);
+        let layer = self.ui.as_origin(by, open);
         let dialogs = self.shared.borrow().dialogs;
         let said = if dialogs { CHOOSE } else { TYPE_THE_PATH };
         let (field, open, cancel) = self.build_choosing(layer, said, 0);
-        self.ui.set_focus(Some(field));
+        self.ui.as_origin(by, |ui| ui.set_focus(Some(field)));
         self.choosing = Some(Choosing {
             layer,
             field,
@@ -1226,10 +1149,7 @@ impl Model {
             return None;
         }
         self.close_choosing();
-        Some(Request::Run {
-            name: "file.open".to_owned(),
-            arguments: vec![path],
-        })
+        Some(Request::Run(Operation::FileOpen.call_with([path])))
     }
 
     fn close_choosing(&mut self) {
@@ -1287,10 +1207,10 @@ impl Model {
                 self.close_choosing();
                 let mut shared = self.shared.borrow_mut();
                 match file.into_os_string().into_string() {
-                    Ok(path) => shared.requests.push_back(Asked::by_person(Request::Run {
-                        name: "file.open".to_owned(),
-                        arguments: vec![path],
-                    })),
+                    Ok(path) => {
+                        let open = Request::Run(Operation::FileOpen.call_with([path]));
+                        shared.requests.push_back(Asked::by_person(open));
+                    }
                     Err(file) => shared.notices.push(Notice {
                         failure: true,
                         text: format!(
@@ -1314,26 +1234,32 @@ impl Model {
     /// logical pixels: the palette, the sheet of shortcuts, the system's dialog to open a level.
     fn run_window_operations(&mut self, size: [f32; 2], world: &World) {
         let operations = std::mem::take(&mut self.shared.borrow_mut().window_operations);
-        for (name, arguments, by) in operations {
-            let commands: Vec<PaletteCommand> = OPERATIONS
-                .iter()
-                .filter(|operation| operation.parameters.is_empty())
-                .map(|operation| PaletteCommand {
-                    name: operation.label.to_owned(),
-                    command: operation.name.to_owned(),
-                })
-                .collect();
-            match name {
-                "view.palette" => self.ui.open_palette("Find an operation", commands),
-                "edit.choose_prefab" => {
-                    let prefabs: Vec<PaletteCommand> = self
+        for (call, by) in operations {
+            let Some(operation) = Operation::of(&call) else {
+                continue;
+            };
+            // What an agent opens moves no focus from what asks the person, nor has the person's
+            // next key run what is the person's alone.
+            let origin = match &by {
+                Some(Author::Person) => Origin::Person,
+                Some(Author::Agent(agent)) => Origin::Agent(agent.session),
+                // Nobody that the editor knows: no one takes it for the person.
+                _ => Origin::Agent(0),
+            };
+            match operation {
+                Operation::ViewPalette => {
+                    self.ui
+                        .as_origin(origin, |ui| ui.open_palette("Find an operation"));
+                }
+                Operation::EditChoosePrefab => {
+                    let prefabs: Vec<(String, Call)> = self
                         .shared
                         .borrow()
                         .prefabs
                         .iter()
-                        .map(|(id, name)| PaletteCommand {
-                            name: name.clone(),
-                            command: format!("{PLACE}{id}"),
+                        .map(|(id, name)| {
+                            let place = Operation::EditPlace.call_with([id.to_string()]);
+                            (name.clone(), place)
                         })
                         .collect();
                     if prefabs.is_empty() {
@@ -1345,33 +1271,29 @@ impl Model {
                         });
                         shared.revision += 1;
                     } else {
-                        self.ui.open_palette("Find a prefab", prefabs);
+                        self.ui
+                            .as_origin(origin, |ui| ui.open_palette_of("Find a prefab", prefabs));
                     }
                 }
-                "view.shortcuts" => {
-                    // What the buttons do over a viewport too, by their names.
-                    let mut commands = commands;
-                    commands.extend(Bound::NAMES.iter().map(|&(command, name)| PaletteCommand {
-                        name: name.to_owned(),
-                        command: command.to_owned(),
-                    }));
-                    self.ui.open_shortcut_sheet("Shortcuts", &commands);
+                Operation::ViewShortcuts => {
+                    self.ui
+                        .as_origin(origin, |ui| ui.open_shortcut_sheet("Shortcuts"));
                 }
-                "file.choose" => self.choose_level(size),
-                "view.frame_selection" => self.panes[self.active].frame_wanted = true,
-                "view.wireframe" => {
+                Operation::FileChoose => self.choose_level(origin, size),
+                Operation::ViewFrameSelection => self.panes[self.active].frame_wanted = true,
+                Operation::ViewWireframe => {
                     let pane = &mut self.panes[self.active];
                     pane.wireframe = !pane.wireframe;
                 }
-                "view.split" => self.split(),
-                operation::LISTEN_FOR_AGENTS => {
+                Operation::ViewSplit => self.split(),
+                Operation::FileListenForAgents => {
                     self.agents_wanted = Some(!self.agents_listening);
                 }
-                "view.move_panel" => {
+                Operation::ViewMovePanel => {
                     // The core checked the names: it is refused only into its own stack, into a
                     // floating panel, or afloat again.
-                    if let [panel, to] = arguments.as_slice()
-                        && let Ok(target) = panel_move(panel, to)
+                    let (panel, to) = (call.text("panel"), call.text("to"));
+                    if let Ok(target) = panel_move(panel, to)
                         && !self.dock.move_panel(panel, &target)
                     {
                         let text = if target == Target::Float {
@@ -1390,23 +1312,25 @@ impl Model {
                     }
                 }
                 // Closed where it is, to come back there; nothing for a panel closed already.
-                "view.close_panel" => {
-                    if let [panel] = arguments.as_slice() {
-                        self.dock.close(panel);
-                    }
+                Operation::ViewClosePanel => {
+                    self.dock.close(call.text("panel"));
                 }
-                "view.open_panel" => {
-                    if let [panel] = arguments.as_slice() {
-                        self.dock.show(panel);
-                    }
+                Operation::ViewOpenPanel => {
+                    self.dock.show(call.text("panel"));
                 }
-                "view.reset_layout" => self.dock.set_layout(self.default_layout.layout.clone()),
-                "edit.rename" | "hierarchy.previous" | "hierarchy.next" | "hierarchy.fold"
-                | "hierarchy.unfold" => {
+                Operation::ViewResetLayout => {
+                    self.dock.set_layout(self.default_layout.layout.clone())
+                }
+                Operation::EditRename
+                | Operation::HierarchyPrevious
+                | Operation::HierarchyNext
+                | Operation::HierarchyFold
+                | Operation::HierarchyUnfold => {
                     // The hierarchy shows, its tab chosen, where the rename or the arrows act.
                     self.dock.show("hierarchy");
                     let selected = self.selected_entities(world);
-                    if let Some(requests) = self.hierarchy.run(name, world, &selected) {
+                    if let Some(requests) = self.hierarchy.run(operation, world, &selected, origin)
+                    {
                         let requests = requests.into_iter().map(|request| Asked {
                             request,
                             by: by.clone(),
@@ -1414,29 +1338,32 @@ impl Model {
                         self.shared.borrow_mut().requests.extend(requests);
                     }
                 }
-                "edit.handles_move" => self.tool = Tool::Move,
-                "edit.handles_turn" => self.tool = Tool::Turn,
-                "edit.handles_scale" => self.tool = Tool::Scale,
-                "edit.handles_local" => {
+                Operation::EditHandlesMove => self.tool = Tool::Move,
+                Operation::EditHandlesTurn => self.tool = Tool::Turn,
+                Operation::EditHandlesScale => self.tool = Tool::Scale,
+                Operation::EditHandlesLocal => {
                     self.space = match self.space {
                         Space::World => Space::Selection,
                         Space::Selection => Space::World,
                     };
                 }
-                "edit.snap" => self.snap = !self.snap,
+                Operation::EditSnap => self.snap = !self.snap,
                 // What the system's clipboard holds, read by the host, whose answer comes back as
                 // an action (`Window::paste`); a copy that the core made since the last frame
                 // written first, which the host writes before it reads.
-                "edit.paste" => {
+                Operation::EditPaste => {
                     self.put_copy();
                     let read = self.ui.read_clipboard();
                     self.pastes.push_back((read, by));
                 }
-                "view.keys_default" => self.choose_keys(false),
-                "view.keys_blender" => self.choose_keys(true),
-                name => match shading(name) {
+                Operation::ViewKeysDefault => self.choose_keys(false),
+                Operation::ViewKeysBlender => self.choose_keys(true),
+                _ => match shading(operation) {
                     Some(debug) => self.panes[self.active].settings.debug = debug,
-                    None => tracing::warn!(name, "the window has no operation of that name"),
+                    None => tracing::warn!(
+                        operation = operation.name(),
+                        "the window does not run this operation"
+                    ),
                 },
             }
         }
@@ -1580,9 +1507,8 @@ impl Model {
         let text = text
             .or_else(|| self.shared.borrow().clipboard.clone())
             .unwrap_or_default();
-        let label = operation::operation("edit.paste").map_or("Paste", |paste| paste.label);
         Request::Paste {
-            label: label.to_owned(),
+            label: Operation::EditPaste.label().to_owned(),
             text,
         }
     }
@@ -1604,6 +1530,13 @@ impl Model {
     fn follow_the_core(&mut self, world: &World) {
         self.put_copy();
         let shared = self.shared.borrow();
+        for (operation, steps, why) in [
+            (Operation::EditUndo, &shared.done, "no step is to undo"),
+            (Operation::EditRedo, &shared.undone, "no step is undone"),
+        ] {
+            let why = steps.is_empty().then_some(why);
+            self.ui.set_unavailable(operation.name(), why);
+        }
         if shared.opened != self.opened {
             self.opened = shared.opened;
             self.panel = WorldPanel::alone();
@@ -1785,7 +1718,7 @@ impl Model {
             self.proposal_slot = proposal;
         }
         if let Some(toolbar) = toolbar {
-            (self.toolbar, self.speeds) = toolbar;
+            self.speeds = toolbar;
             self.set_surfaces(&surfaces);
         }
     }
@@ -1873,7 +1806,9 @@ impl Model {
                     // One name for a screen reader, which the two texts show.
                     Some(by) => Element::button("").named(format!("{label}, by {by}")),
                 };
-                let mut row = row.class("row");
+                let steps_done = Value::Whole(i64::try_from(count).unwrap_or(i64::MAX));
+                let go = Operation::EditGoToStep.call_with([steps_done]);
+                let mut row = row.class("row").runs(go);
                 if undone {
                     row = row.class("undone");
                 }
@@ -1894,7 +1829,7 @@ impl Model {
                     let author = text(by).class("muted").class("row-end");
                     row.add("author", author, |_| {});
                 });
-                built.push((row, count));
+                built.push(row);
             }
             rows = Some(built);
         });
@@ -1903,7 +1838,7 @@ impl Model {
         };
         let done = shared.done.len();
         drop(shared);
-        for &(row, steps) in &rows {
+        for (steps, &row) in rows.iter().enumerate() {
             if let Some(mut state) = self.ui.state(row)
                 && state.selected != (steps == done)
             {
@@ -1911,7 +1846,6 @@ impl Model {
                 self.ui.set_state(row, state);
             }
         }
-        self.history = rows;
     }
 
     /// Builds the console's lines again when lines came: the last lines of the game's log, the
@@ -2068,14 +2002,12 @@ impl Model {
 /// Adds to `center` Play's toolbar as Play stands, `playing`: Play, Pause or Resume, Step, Stop,
 /// and the speeds of game time, one of four segments, the one in use chosen, 1× while no game runs
 /// (`docs/adr/0164-play.md`); then the mark of the game's build, `mark`, while cargo builds it or
-/// once it failed (`docs/adr/0166-building-the-game-again.md`). Gives its buttons, each with the
-/// operation that it runs, and its control of speeds.
+/// once it failed (`docs/adr/0166-building-the-game-again.md`). Gives its control of speeds.
 fn play_toolbar(
     center: &mut uwui::tree::Children<'_>,
     playing: Playing,
     mark: BuildMark,
-) -> (Vec<(ElementId, &'static str)>, Option<ElementId>) {
-    let mut buttons = Vec::new();
+) -> Option<ElementId> {
     let mut speeds = None;
     let bar = Element::container()
         .style(|s| s.column_gap(6.0))
@@ -2086,14 +2018,14 @@ fn play_toolbar(
             Playing::Starting | Playing::Stopped => (false, 1.0),
         };
         let pause = if paused { "Resume" } else { "Pause" };
-        for (key, label, name) in [
-            ("start", "Play", "play.start"),
-            ("pause", pause, "play.pause"),
-            ("step", "Step", "play.step"),
-            ("stop", "Stop", "play.stop"),
+        for (key, label, operation) in [
+            ("start", "Play", Operation::PlayStart),
+            ("pause", pause, Operation::PlayPause),
+            ("step", "Step", Operation::PlayStep),
+            ("stop", "Stop", Operation::PlayStop),
         ] {
-            let button = bar.add(key, Element::button(label), |_| {});
-            buttons.push((button, name));
+            let button = Element::button(label).runs(operation.call());
+            bar.add(key, button, |_| {});
         }
         let chosen = SPEEDS
             .iter()
@@ -2115,7 +2047,7 @@ fn play_toolbar(
             bar.add("build", Element::label(said), |_| {});
         }
     });
-    (buttons, speeds)
+    speeds
 }
 
 /// The speeds of game time that Play's toolbar offers, each with its label.
@@ -2320,13 +2252,17 @@ impl Offscreen {
     ///
     /// When the operation fails: why, as a sentence.
     pub fn run(&mut self, operation: &str) -> Result<(), String> {
-        let mut words = operation.split_whitespace().map(str::to_owned);
-        let run = Request::Run {
-            name: words.next().unwrap_or_default(),
-            arguments: words.collect(),
-        };
+        let mut words = operation.split_whitespace();
+        let name = words.next().unwrap_or_default();
+        let operation = Operation::named(name)
+            .ok_or_else(|| format!("the editor has no operation `{name}`"))?;
+        let call = operation.call_with_words(words.map(str::to_owned))?;
         self.session
-            .handle(self.host.world_mut(), run, Some(Author::Person))
+            .handle(
+                self.host.world_mut(),
+                Request::Run(call),
+                Some(Author::Person),
+            )
             .map(drop)
             .map_err(|error| slime_app::error_chain(&*error))
     }
@@ -3425,6 +3361,12 @@ mod tests {
             (labels(&shared.done), labels(&shared.undone))
         }
 
+        /// The rows of the history panel, which shows.
+        fn history_rows(&self) -> &[ElementId] {
+            let slot = self.model.history_slot.expect("shown");
+            self.model.ui.children(slot)
+        }
+
         fn key(&mut self, logical: Key, control: bool) {
             let mut modifiers = Modifiers::default();
             modifiers.control = control;
@@ -3452,20 +3394,18 @@ mod tests {
     }
 
     #[test]
-    fn every_entry_of_the_menus_and_of_the_shortcuts_names_an_operation() {
+    fn every_entry_of_the_menus_runs_and_every_shortcut_is_known() {
         for (title, entries) in MENUS {
             for entry in *entries {
-                if let Entry::Operation(name) = entry {
-                    let operation = operation::operation(name)
-                        .unwrap_or_else(|| panic!("{title}: `{name}` is no operation"));
-                    assert!(
-                        operation.parameters.is_empty(),
-                        "{title}: `{name}` takes arguments, which an item cannot give"
-                    );
+                if let Entry::Operation(operation) = entry {
+                    let run = operation::actions().bare_call(operation.name());
+                    assert!(run.is_ok(), "{title}: {run:?}, which an item cannot give");
                 }
             }
         }
         let mut ui = Ui::new(Fonts::new());
+        ui.set_actions(Arc::clone(operation::actions()));
+        ui.set_gestures(GESTURES);
         ui.set_shortcuts(&[
             Shortcuts::from_text("editor.keys.kdl", SHORTCUTS),
             Shortcuts::from_text("editor-blender.keys.kdl", BLENDER_SHORTCUTS),
@@ -3479,7 +3419,7 @@ mod tests {
                 let known = if scope == VIEWPORT_SCOPE {
                     Bound::named(&command).is_some()
                 } else {
-                    operation::operation(&command).is_some()
+                    Operation::named(&command).is_some()
                 };
                 assert!(known, "{scope}, {chord}: `{command}` is no operation");
             }
@@ -3609,10 +3549,7 @@ mod tests {
             yard.session
                 .handle(
                     yard.host.world_mut(),
-                    Request::Run {
-                        name: name.to_owned(),
-                        arguments: Vec::new(),
-                    },
+                    Request::run(name, &[]),
                     Some(Author::Person),
                 )
                 .expect("run");
@@ -3806,10 +3743,7 @@ mod tests {
             yard.session
                 .handle(
                     yard.host.world_mut(),
-                    Request::Run {
-                        name: name.to_owned(),
-                        arguments: Vec::new(),
-                    },
+                    Request::run(name, &[]),
                     Some(Author::Person),
                 )
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -4008,10 +3942,7 @@ mod tests {
             yard.session
                 .handle(
                     yard.host.world_mut(),
-                    Request::Run {
-                        name: name.to_owned(),
-                        arguments: Vec::new(),
-                    },
+                    Request::run(name, &[]),
                     Some(Author::Person),
                 )
                 .expect(name);
@@ -4040,17 +3971,17 @@ mod tests {
         run(&mut yard, "edit.create");
         run(&mut yard, "edit.create");
         let marked = |yard: &Yard| -> Vec<usize> {
-            yard.model
-                .history
+            yard.history_rows()
                 .iter()
-                .filter(|&&(row, _)| yard.model.ui.state(row).is_some_and(|state| state.selected))
-                .map(|&(_, steps)| steps)
+                .enumerate()
+                .filter(|&(_, &row)| yard.model.ui.state(row).is_some_and(|state| state.selected))
+                .map(|(steps, _)| steps)
                 .collect()
         };
-        assert_eq!(yard.model.history.len(), 3);
+        assert_eq!(yard.history_rows().len(), 3);
         assert_eq!(marked(&yard), [2]);
         // A press on the row before the first step undoes both.
-        let (row, _) = yard.model.history[0];
+        let row = yard.history_rows()[0];
         let rect = yard.model.ui.rect(row).expect("laid out");
         yard.model
             .ui
@@ -4074,10 +4005,7 @@ mod tests {
             yard.session
                 .handle(
                     yard.host.world_mut(),
-                    Request::Run {
-                        name: "edit.go_to_step".to_owned(),
-                        arguments: vec!["3".to_owned()],
-                    },
+                    Request::run("edit.go_to_step", &["3"]),
                     Some(Author::Person)
                 )
                 .is_err(),
@@ -4107,14 +4035,18 @@ mod tests {
         );
         let chosen = Action {
             element: None,
-            kind: ActionKind::Command(format!("{PLACE}{lamp}")),
+            kind: ActionKind::Run(Operation::EditPlace.call_with([lamp.to_string()])),
             origin: Origin::Person,
         };
-        assert!(matches!(
-            yard.model.request_of(&chosen),
-            Some(Request::Run { name, arguments })
-                if name == "edit.place" && arguments == [lamp.to_string()]
-        ));
+        // Read before the frame, which would run it.
+        yard.model.ui.key(&KeyEvent {
+            physical: KeyCode::Unidentified,
+            logical: Key::Named(NamedKey::Enter),
+            text: None,
+            state: ButtonState::Pressed,
+            repeat: false,
+        });
+        assert_eq!(yard.model.ui.take_actions(), [chosen]);
     }
 
     /// Who made each step, as the history panel shows it, by the step's name.
@@ -4141,7 +4073,7 @@ mod tests {
         let command = |yard: &mut Yard, name: &str, origin| {
             yard.model.ui.act(Action {
                 element: None,
-                kind: ActionKind::Command(name.to_owned()),
+                kind: ActionKind::Run(Operation::named(name).expect("an operation").call()),
                 origin,
             });
         };
@@ -4229,10 +4161,9 @@ mod tests {
         assert_eq!(shown, format!("agent claude-code{}…", "e".repeat(13)));
         let meaning = yard.model.ui.meaning();
         let rows: Vec<&str> = yard
-            .model
-            .history
+            .history_rows()
             .iter()
-            .map(|&(row, _)| {
+            .map(|&row| {
                 let one = meaning.iter().find(|meaning| meaning.id == row);
                 one.expect("a row that means something").name.as_str()
             })
@@ -4256,7 +4187,7 @@ mod tests {
         // Each step's name is written as the others, whoever made it, and each author stands clear
         // of the bar that scrolls the rows.
         let weight = |row: usize, child: Option<usize>| {
-            let (row, _) = yard.model.history[row];
+            let row = yard.history_rows()[row];
             let element = child.map_or(row, |child| yard.model.ui.children(row)[child]);
             let style = yard.model.ui.style(element).expect("styled");
             style.text.style.weight
@@ -4264,7 +4195,7 @@ mod tests {
         assert_eq!(weight(1, Some(0)), weight(2, None));
         assert_eq!(weight(3, Some(0)), weight(2, None));
         for row in [1, 3] {
-            let (row, _) = yard.model.history[row];
+            let row = yard.history_rows()[row];
             let author = yard.model.ui.children(row)[1];
             let (row, author) = (yard.model.ui.rect(row), yard.model.ui.rect(author));
             let (row, author) = (row.expect("laid out"), author.expect("laid out"));
@@ -4273,7 +4204,7 @@ mod tests {
         }
         // Undone, a step that names its author is dimmed as the person's are.
         let color = |yard: &Yard, row: usize, child: Option<usize>| {
-            let (row, _) = yard.model.history[row];
+            let row = yard.history_rows()[row];
             let element = child.map_or(row, |child| yard.model.ui.children(row)[child]);
             let style = yard.model.ui.style(element).expect("styled");
             style.text.color
@@ -4323,8 +4254,8 @@ mod tests {
             yard.frame();
             let slot = yard.model.history_slot.expect("shown");
             let list = yard.model.ui.rect(slot).expect("laid out");
-            assert_eq!(yard.model.history.len(), 5);
-            for &(row, _) in &yard.model.history[1..] {
+            assert_eq!(yard.history_rows().len(), 5);
+            for &row in &yard.history_rows()[1..] {
                 let author = yard.model.ui.children(row)[1];
                 let author = yard.model.ui.rect(author).expect("laid out");
                 assert!(
@@ -4391,16 +4322,48 @@ mod tests {
     #[test]
     fn no_agent_listens_for_agents_through_the_interface() {
         let mut yard = Yard::new("listen-for-agents");
-        let command = |origin| Action {
-            element: None,
-            kind: ActionKind::Command(operation::LISTEN_FOR_AGENTS.to_owned()),
-            origin,
-        };
-        assert!(yard.model.request_of(&command(Origin::Agent(1))).is_none());
-        assert!(matches!(
-            yard.model.request_of(&command(Origin::Person)),
-            Some(Request::Run { name, .. }) if name == operation::LISTEN_FOR_AGENTS
-        ));
+        yard.frame();
+        let bar = yard.model.bar[0].0;
+        let listen = Operation::FileListenForAgents.call();
+        let mut seconds = 1;
+        for origin in [Origin::Agent(AGENT), Origin::Person] {
+            for pressed in [false, true] {
+                // Opened each time: a press of an item closes its menu.
+                let place = beside(bar, Side::Below);
+                yard.model.open_menu(Origin::Person, place, Menu::Bar(0));
+                // Shown, then past the time that an item of the person's alone waits.
+                for _ in 0..2 {
+                    seconds += 1;
+                    let at = uwui::time::Instant::from_nanos(seconds * 1_000_000_000);
+                    let shown = uwui::time::FrameShown::simulated(at);
+                    yard.model.ui.set_frame_shown(TargetId::MAIN, shown);
+                    yard.model.ui.frame(TargetId::MAIN);
+                }
+                let item = yard
+                    .model
+                    .ui
+                    .element_by_path("menu/menu/Listen for agents")
+                    .expect("the item");
+                let (element, kind) = if pressed {
+                    (Some(item), ActionKind::Press)
+                } else {
+                    (None, ActionKind::Run(listen.clone()))
+                };
+                yard.model.ui.act(Action {
+                    element,
+                    kind,
+                    origin,
+                });
+                let ran = yard
+                    .model
+                    .ui
+                    .take_actions()
+                    .into_iter()
+                    .filter(|action| action.kind == ActionKind::Run(listen.clone()))
+                    .count();
+                assert_eq!(ran, usize::from(origin == Origin::Person), "{origin:?}");
+            }
+        }
     }
 
     /// Runs the operation `name` with `arguments`, then two frames.
@@ -4408,13 +4371,7 @@ mod tests {
         yard.session
             .handle(
                 yard.host.world_mut(),
-                Request::Run {
-                    name: name.to_owned(),
-                    arguments: arguments
-                        .iter()
-                        .map(|&argument| argument.to_owned())
-                        .collect(),
-                },
+                Request::run(name, arguments),
                 Some(Author::Person),
             )
             .unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -4600,10 +4557,18 @@ mod tests {
     /// The button of Play's toolbar that runs `name`.
     fn button(yard: &Yard, name: &str) -> ElementId {
         yard.model
-            .toolbar
-            .iter()
-            .find(|(_, each)| *each == name)
-            .map(|&(button, _)| button)
+            .ui
+            .meaning()
+            .into_iter()
+            .map(|meaning| meaning.id)
+            .find(|&id| {
+                let runs = yard
+                    .model
+                    .ui
+                    .element(id)
+                    .and_then(|each| each.runs.as_ref());
+                runs.is_some_and(|call| call.name() == name)
+            })
             .expect("on the toolbar")
     }
 
@@ -4628,10 +4593,7 @@ mod tests {
             .expect("opened");
         let refused = yard.session.handle(
             yard.host.world_mut(),
-            Request::Run {
-                name: "play.start".to_owned(),
-                arguments: Vec::new(),
-            },
+            Request::run("play.start", &[]),
             Some(Author::Person),
         );
         assert!(
@@ -4682,10 +4644,7 @@ mod tests {
         let other = yard.directory.join("other.scene");
         let refused = yard.session.handle(
             yard.host.world_mut(),
-            Request::Run {
-                name: "file.open".to_owned(),
-                arguments: vec![other.display().to_string()],
-            },
+            Request::run("file.open", &[&other.display().to_string()]),
             Some(Author::Person),
         );
         assert!(
@@ -5764,17 +5723,16 @@ mod tests {
         run(&mut yard, "edit.rename");
         yard.frame();
         assert!(yard.model.hierarchy_slot.is_some(), "its tab chosen");
-        for arguments in [["map", "left"], ["history", "map"], ["history", "history"]] {
-            let refused = yard.session.handle(
-                yard.host.world_mut(),
-                Request::Run {
-                    name: "view.move_panel".to_owned(),
-                    arguments: arguments.map(str::to_owned).to_vec(),
-                },
-                Some(Author::Person),
-            );
+        for arguments in [["map", "left"], ["history", "map"]] {
+            let refused = Operation::ViewMovePanel.call_with_words(arguments.map(str::to_owned));
             assert!(refused.is_err(), "{arguments:?}");
         }
+        let refused = yard.session.handle(
+            yard.host.world_mut(),
+            Request::run("view.move_panel", &["history", "history"]),
+            Some(Author::Person),
+        );
+        assert!(refused.is_err(), "into itself");
     }
 
     /// The layout kept in the user's state directory, written once it stood still, which the next
@@ -5918,21 +5876,14 @@ mod tests {
                 .any(|meaning| meaning.name.contains("editor.layout.kdl.unreadable")),
             "told in a notification"
         );
-        // Refused by the core: a panel that the window does not have.
-        for (name, arguments) in [
-            ("view.close_panel", vec!["map"]),
-            ("view.open_panel", vec!["map"]),
-            ("view.move_panel", vec!["map", "float"]),
+        // Refused by the declaration: a panel that the window does not have.
+        for (operation, arguments) in [
+            (Operation::ViewClosePanel, vec!["map"]),
+            (Operation::ViewOpenPanel, vec!["map"]),
+            (Operation::ViewMovePanel, vec!["map", "float"]),
         ] {
-            let refused = yard.session.handle(
-                yard.host.world_mut(),
-                Request::Run {
-                    name: name.to_owned(),
-                    arguments: arguments.into_iter().map(str::to_owned).collect(),
-                },
-                Some(Author::Person),
-            );
-            assert!(refused.is_err(), "{name}");
+            let refused = operation.call_with_words(arguments.into_iter().map(str::to_owned));
+            assert!(refused.is_err(), "{operation:?}");
         }
     }
 
@@ -6132,10 +6083,7 @@ mod tests {
             yard.session
                 .handle(
                     yard.host.world_mut(),
-                    Request::Run {
-                        name: name.to_owned(),
-                        arguments: Vec::new(),
-                    },
+                    Request::run(name, &[]),
                     Some(Author::Person),
                 )
                 .expect("run");
@@ -6217,10 +6165,7 @@ mod tests {
             yard.session
                 .handle(
                     yard.host.world_mut(),
-                    Request::Run {
-                        name: name.to_owned(),
-                        arguments: Vec::new(),
-                    },
+                    Request::run(name, &[]),
                     Some(Author::Person),
                 )
                 .expect("run");
@@ -6262,10 +6207,7 @@ mod tests {
         yard.session
             .handle(
                 yard.host.world_mut(),
-                Request::Run {
-                    name: "view.palette".to_owned(),
-                    arguments: Vec::new(),
-                },
+                Request::run("view.palette", &[]),
                 Some(Author::Person),
             )
             .expect("opened");
@@ -6299,6 +6241,10 @@ mod tests {
             .ui
             .element_by_path("menu/menu/Undo")
             .expect("the item Undo");
+        let redo = yard.model.ui.element_by_path("menu/menu/Redo");
+        let greyed = |id| yard.model.ui.state(id).expect("there").shows_disabled();
+        assert!(greyed(redo.expect("the item Redo")), "nothing is undone");
+        assert!(!greyed(undo));
         yard.model.ui.act(Action {
             element: Some(undo),
             kind: ActionKind::Press,
@@ -6310,6 +6256,38 @@ mod tests {
             yard.history(),
             (Vec::new(), vec!["Name the well d".to_owned()])
         );
+    }
+
+    /// The palette that an agent opens lets the person's Enter run no operation of the person's
+    /// alone; the person's own does.
+    #[test]
+    fn a_palette_that_an_agent_opened_gives_nothing_of_the_person_s_alone() {
+        let mut yard = Yard::new("an agent's palette");
+        for (by, listens) in [
+            (Author::Agent(agent("claude-code", AGENT)), None),
+            (Author::Person, Some(true)),
+        ] {
+            yard.session
+                .handle(
+                    yard.host.world_mut(),
+                    Request::run("view.palette", &[]),
+                    Some(by),
+                )
+                .expect("opened");
+            yard.frame();
+            assert!(yard.model.ui.palette_open());
+            for character in "listen for agents".chars() {
+                let key = match character {
+                    ' ' => Key::Named(NamedKey::Space),
+                    _ => Key::Character(character.to_string()),
+                };
+                yard.key(key, false);
+            }
+            yard.key(Key::Named(NamedKey::Enter), false);
+            yard.frame();
+            yard.frame();
+            assert_eq!(yard.model.agents_wanted, listens);
+        }
     }
 
     #[test]
@@ -6332,26 +6310,22 @@ mod tests {
         assert_eq!(yard.model.panel.selected(), Some(well), "the panel follows");
         let before = yard.history();
         // The hierarchy's arrows select, as they are for.
-        for operation in OPERATIONS.iter().filter(|operation| {
-            matches!(operation.changes, Changes::Selection | Changes::Window)
-                && !operation.name.starts_with("hierarchy.")
+        for operation in Operation::ALL.iter().filter(|operation| {
+            matches!(
+                operation.changes(),
+                Changes::Selection | Changes::Window | Changes::Agents
+            ) && !operation.name().starts_with("hierarchy.")
         }) {
+            // The ones that take arguments: a panel, moved to an edge.
+            let declared = operation::actions().get(operation.name());
+            let taken = declared.expect("declared").parameters().len();
             yard.session
                 .handle(
                     yard.host.world_mut(),
-                    Request::Run {
-                        name: operation.name.to_owned(),
-                        // The one that takes arguments: a panel moved to an edge.
-                        arguments: operation
-                            .parameters
-                            .iter()
-                            .zip(["history", "left"])
-                            .map(|(_, argument)| argument.to_owned())
-                            .collect(),
-                    },
+                    Request::run(operation.name(), &["history", "left"][..taken]),
                     Some(Author::Person),
                 )
-                .unwrap_or_else(|error| panic!("{}: {error}", operation.name));
+                .unwrap_or_else(|error| panic!("{}: {error}", operation.name()));
             yard.frame();
         }
         assert_eq!(yard.history(), before);
@@ -6416,10 +6390,10 @@ mod tests {
         yard.shared
             .borrow_mut()
             .requests
-            .push_back(Asked::by_person(Request::Run {
-                name: "file.open".to_owned(),
-                arguments: vec![garden.display().to_string()],
-            }));
+            .push_back(Asked::by_person(Request::run(
+                "file.open",
+                &[&garden.display().to_string()],
+            )));
         yard.frame();
         yard.frame();
         let shared = yard.shared.borrow();
@@ -6444,10 +6418,10 @@ mod tests {
             "the garden's journal is the session's directory's"
         );
         // The first level opened again keeps the journal that `--journal` names.
-        let reopen = Request::Run {
-            name: "file.open".to_owned(),
-            arguments: vec![yard.directory.join("yard.scene").display().to_string()],
-        };
+        let reopen = Request::run(
+            "file.open",
+            &[&yard.directory.join("yard.scene").display().to_string()],
+        );
         yard.shared
             .borrow_mut()
             .requests
@@ -6472,10 +6446,7 @@ mod tests {
             self.shared
                 .borrow_mut()
                 .requests
-                .push_back(Asked::by_person(Request::Run {
-                    name: "file.choose".to_owned(),
-                    arguments: Vec::new(),
-                }));
+                .push_back(Asked::by_person(Request::run("file.choose", &[])));
             self.frame();
             let choice = self
                 .model

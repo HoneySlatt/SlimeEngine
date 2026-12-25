@@ -81,6 +81,12 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   It is measured by a headless run's frames with agents at the channel's bounds; `scripts/input-to-present.sh` starts its programs without a channel, and gives no agent.
   A frame takes one request of each connection whatever the budget; a page of a list takes its share of it past a floor of visits, so that seven agents listing make frames of about 1.7 ms, 1 ms of it the measure's rest ([`measurements.md`](measurements.md#m6d9a1b3b1-lists)), where they made frames of about 4 ms before; a request of another kind that costs much, as a capture, still takes what it costs.
   Followed at uwui's first stage, whose measures of input to present run on uwui's own host, with its agents.
+- **A key that the interface keeps from the person's own action says nothing on the screen** ([ADR-0382](adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
+  Enter on what an agent focused, or in a palette that an agent had a hand in, runs nothing that asks the person: the log alone says why, and a person who does not read it presses again. The reason that an action cannot run now (`Ui::unavailable`) is not shown on what it greys either.
+  uwui writes no words of its own to a person but those that the program gives it; followed at uwui's first stage, with its own texts.
+- **Nothing checks that an action's name never comes back for another** ([ADR-0382](adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
+  `Actions::new` sees one version's set alone; a record of the names that a program gave, held by a test, would.
+  Followed at [M6d.12](stage-6d.md#m6d12--the-audit-of-stage-6d): no name is promised before a first stable version.
 - **Two helpers write an error and its causes on one line** ([ADR-0282](adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md)).
   `slime_app::error_chain`, for a program's log, and `slime_channel::why`, for a tool, which `slime-mcp` takes, write the same, the first leaving out a cause whose text the chain holds already.
   The build for shipping links no `slime-channel`, and `slime-channel` lies below `slime-app` and links no logging: neither can take the other's.
@@ -1270,10 +1276,6 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   Once a component type may refer to an entity, each deletion that can be undone looks for who refers to it among every entity (`crates/slime-world/src/deletion.rs`): 4,096 of them took 9.9 s in a world of 100,000, on a loaded machine.
   A run's deletions record nothing to undo, and walk nothing (`World::carry_out`). One walk could serve all the deletions of a step of the editor's.
   Followed by the first level whose deletions a person waits for: no component of the engine's refers to an entity yet.
-- **The editor's operations are names, and one without a request compiles.**
-  Its 60 operations are strings (`crates/slime-editor/src/operation.rs`), matched in six places.
-  A name that `Session` cannot answer ends on `unreachable!` at run time (`session.rs`); the test that runs every operation covers those of the selection and the window.
-  Followed at [M6d.9b](stage-6d.md#m6d9b--actions-declared-once), which declares every operation and runs it through the declaration ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)): its operations held by one Rust enum, matched whole, leave no name without its request.
 - **A game's own kinds of assets need a cooking program of their own** ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
   The program `slime-cook` and the editor, which cooks its data when it is missing (`crates/slime-editor/src/session.rs`), run the engine's importers alone.
   A game that adds an importer calls `slime_cook::Cooker` from a program of its own, and cooks before it opens its editor.
@@ -1360,9 +1362,6 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   *Look* reads everything, the paths of the code's files that `interface/style` gives included.
   The levels bind a program, not `slime-mcp`'s own tools (`start_game`, `cook`, `run_tests`), which the agent's client allows or not.
   Followed when a program shows agents what a person must be able to withhold, or when agents prove who they are.
-- **A command by its name is any text.**
-  `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`); only the tool that started the program may give one, at the level *Everything* ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
-  Followed at M6d.9b, which refuses one not declared ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)).
 - **A windowed run that panics is checked under Wayland alone** ([ADR-0298](adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md)).
   `slime-app`'s windowed driver catches a panic in each call that the event loop makes of it (`crates/slime-app/src/windowed.rs`); `windowed_lifecycle.rs` checks it in a headless Yuna.
   On Windows, while the user resizes or moves the window, the loop does not ask the driver whether to end until the user lets go: a panic then leaves the window on screen, undrawn, until that moment, which nobody has seen.

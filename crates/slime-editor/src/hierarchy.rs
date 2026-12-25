@@ -16,6 +16,7 @@ use uwui::tree::{Element, ElementId, Role, Ui};
 use crate::arrange::{self, Spot};
 use crate::eyes::Eyes;
 use crate::handles;
+use crate::operation::Operation;
 use crate::shared::Request;
 
 /// The height of a row, in logical pixels.
@@ -142,6 +143,8 @@ pub struct Hierarchy {
     anchor: Option<Entity>,
     /// The entity whose row holds a field of its name, while it is renamed.
     renaming: Option<Entity>,
+    /// Who asked the rename, in whose name its field takes the focus.
+    renaming_by: Origin,
     /// The rename's field once it was given the focus, and the one that it took the place of, which
     /// went as the rows moved or scrolled, giving what was typed in it as its commit; and
     /// that text, with who the commit came of, while no field holds the rename, which the next one
@@ -150,8 +153,9 @@ pub struct Hierarchy {
     rename_field: Option<ElementId>,
     rename_gone: Option<ElementId>,
     rename_typed: Option<(String, Origin)>,
-    /// The entity whose row takes the focus once it is built, as the arrows or a rename's end ask.
-    focus: Option<Entity>,
+    /// The entity whose row takes the focus once it is built, as the arrows or a rename's end ask, in
+    /// the name of who asked.
+    focus: Option<(Entity, Origin)>,
     /// Whether the selection that the core shows next is the hierarchy's own, which it shows
     /// already.
     quiet: bool,
@@ -228,7 +232,7 @@ impl Hierarchy {
             && let Some(focused) = ui.focus()
             && let Some(row) = self.built.iter().find(|row| row.name == focused)
         {
-            self.focus = Some(row.entity);
+            self.focus = Some((row.entity, ui.focus_given_by()));
             // A selection made elsewhere meanwhile shows first.
             self.reveal.get_or_insert(row.entity);
         }
@@ -349,7 +353,7 @@ impl Hierarchy {
             && let Some(row) = self.built.iter().find(|row| row.entity == entity)
         {
             if self.rename_field != Some(row.name) {
-                ui.set_focus(Some(row.name));
+                ui.as_origin(self.renaming_by, |ui| ui.set_focus(Some(row.name)));
                 self.rename_gone = self.rename_field.replace(row.name);
                 if let Some((text, _)) = self.rename_typed.take() {
                     ui.restore_typed(row.name, &text);
@@ -358,10 +362,10 @@ impl Hierarchy {
                 self.end_rename();
             }
         }
-        if let Some(entity) = self.focus
+        if let Some((entity, by)) = self.focus
             && let Some(row) = self.built.iter().find(|row| row.entity == entity)
         {
-            ui.set_focus(Some(row.name));
+            ui.as_origin(by, |ui| ui.set_focus(Some(row.name)));
             self.focus = None;
         }
         if let Some(entity) = self.reveal.take()
@@ -491,7 +495,7 @@ impl Hierarchy {
                     _ => return true,
                 }
                 self.end_rename();
-                self.focus = Some(row.entity);
+                self.focus = Some((row.entity, action.origin));
                 return false;
             }
             if action.kind != ActionKind::Press {
@@ -588,29 +592,30 @@ impl Hierarchy {
         vec![entity]
     }
 
-    /// Runs the hierarchy's operation `name` on what is selected, `selection`: the row above or
+    /// Runs `operation`, one of the hierarchy's, on what is selected, `selection`: the row above or
     /// below selected, a row folded or its parent selected, unfolded or its first child selected,
     /// the rename of the entity selected started. Gives the core's requests that it makes; none for
     /// an operation that is not the hierarchy's.
     pub(crate) fn run(
         &mut self,
-        name: &str,
+        operation: Operation,
         world: &World,
         selection: &[Entity],
+        by: Origin,
     ) -> Option<Vec<Request>> {
         let current = selection.last().copied();
         let at = current.and_then(|entity| self.index_of(entity));
-        let chosen = match name {
-            "hierarchy.previous" => match at {
+        let chosen = match operation {
+            Operation::HierarchyPrevious => match at {
                 Some(at) => at.checked_sub(1),
                 None => self.rows.len().checked_sub(1),
             }
             .map(|index| self.rows[index].entity),
-            "hierarchy.next" => at
+            Operation::HierarchyNext => at
                 .map_or(Some(0), |at| (at + 1 < self.rows.len()).then_some(at + 1))
                 .filter(|&index| index < self.rows.len())
                 .map(|index| self.rows[index].entity),
-            "hierarchy.fold" => {
+            Operation::HierarchyFold => {
                 let entity = current?;
                 if self.open.remove(&entity) && self.has_children(entity) {
                     self.changes += 1;
@@ -619,7 +624,7 @@ impl Hierarchy {
                     world.parent(entity)
                 }
             }
-            "hierarchy.unfold" => {
+            Operation::HierarchyUnfold => {
                 let entity = current?;
                 if !self.has_children(entity) {
                     None
@@ -630,11 +635,12 @@ impl Hierarchy {
                     world.children(entity).next()
                 }
             }
-            "edit.rename" => {
+            Operation::EditRename => {
                 // Again on the entity renamed, its rename goes on, with what was typed.
                 if self.renaming != current {
                     self.end_rename();
                     self.renaming = current;
+                    self.renaming_by = by;
                 }
                 if let Some(entity) = current {
                     self.reveal = Some(entity);
@@ -647,11 +653,11 @@ impl Hierarchy {
             Some(entity) => {
                 self.anchor = Some(entity);
                 self.reveal = Some(entity);
-                self.focus = Some(entity);
+                self.focus = Some((entity, by));
                 vec![Request::Select(identities(world, &[entity]))]
             }
             None => {
-                self.focus = current;
+                self.focus = current.map(|entity| (entity, by));
                 Vec::new()
             }
         })

@@ -26,17 +26,9 @@ pub(crate) enum Bound {
 }
 
 impl Bound {
-    /// What the table's command `name` binds a button to, if it is one of these, with how the
-    /// sheet of shortcuts names it.
-    pub(crate) const NAMES: [(&str, &str); 5] = [
-        ("fly", "Fly"),
-        ("orbit", "Orbit"),
-        ("pan", "Pan"),
-        ("select", "Select, Shift adding"),
-        ("through", "Select what lies behind"),
-    ];
-
-    /// What the command `name` binds a button to, if it is one of [`Bound::NAMES`].
+    /// What the command `name` binds a button to, if it is one of [`GESTURES`].
+    ///
+    /// [`GESTURES`]: crate::GESTURES
     pub(crate) fn named(name: &str) -> Option<Self> {
         match name {
             "select" => Some(Self::Select),

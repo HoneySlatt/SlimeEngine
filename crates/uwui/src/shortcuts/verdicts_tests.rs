@@ -58,7 +58,7 @@ fn random_tables_read_as_the_fixture_records() {
             .iter()
             .map(|(name, text)| Shortcuts::from_text(name.as_str(), text.as_str()))
             .collect();
-        let verdict = verdict(bindings(&tables));
+        let verdict = verdict(bindings(&tables, |_, _| Ok(())));
         refused += usize::from(verdict == "refused\n");
         verdicts_tests::check(&path, number, &verdict, &case.verdict);
     }
