@@ -1694,9 +1694,12 @@ an edge of the window or afloat, close it and open it again where it was
 ([ADR-0174](adr/0174-layouts-kept-floating-panels-and-closed-panels.md)). The window reads its
 layout as it starts, from the user's state directory, and writes it there once it stands still.
 
-The registry of operations (`slime_editor::OPERATIONS`) names every action; the menus are lists of
-them, the table of shortcuts, `editor.keys.kdl`, binds keys to their names, and the palette lists those
-without parameters. A window's operation, the palette, the sheet of shortcuts or the system's
+The operations (`slime_editor::Operation`) are one enum, matched whole, and the editor's declared
+actions (`slime_editor::actions`,
+[ADR-0381](adr/0381-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)),
+which it gives its interface: the menus are lists of them, the table of shortcuts,
+`editor.keys.kdl`, binds keys to their names, and the palette lists those without parameters. A
+window's operation, the palette, the sheet of shortcuts or the system's
 dialog to open a level, reaches the window through the shared value, and is refused without a
 window. The dialog fills in the path that an agent gives `file.open` itself
 ([ADR-0157](adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md)):

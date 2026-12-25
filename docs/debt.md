@@ -1257,10 +1257,6 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   Once a component type may refer to an entity, each deletion looks for who refers to it among every entity (`crates/slime-world/src/deletion.rs`): 4,096 of them, the most that a frame applies, took 5.4 to 7.8 s in a world of 100,000, against 0.4 s without such a type, on a loaded machine.
   No game nor example has such a type yet. One walk could serve all the deletions of a frame.
   Followed at [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world), which moves when commands are applied.
-- **The editor's operations are names, and one without a request compiles.**
-  Its 60 operations are strings (`crates/slime-editor/src/operation.rs`), matched in six places.
-  A name that `Session` cannot answer ends on `unreachable!` at run time (`session.rs`); the test that runs every operation covers those of the selection and the window.
-  Followed at [M6d.9b](stage-6d.md#m6d9b--actions-declared-once), which declares every operation and runs it through the declaration ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)): its operations held by one Rust enum, matched whole, leave no name without its request.
 - **A game's own kinds of assets need a cooking program of their own** ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
   The program `slime-cook` and the editor, which cooks its data when it is missing (`crates/slime-editor/src/session.rs`), run the engine's importers alone.
   A game that adds an importer calls `slime_cook::Cooker` from a program of its own, and cooks before it opens its editor.
@@ -1347,9 +1343,6 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   *Look* reads everything, the paths of the code's files that `interface/style` gives included.
   The levels bind a program, not `slime-mcp`'s own tools (`start_game`, `cook`, `run_tests`), which the agent's client allows or not.
   Followed when a program shows agents what a person must be able to withhold, or when agents prove who they are.
-- **A command by its name is any text.**
-  `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`); only the tool that started the program may give one, at the level *Everything* ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
-  Followed at M6d.9b, which refuses one not declared ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)).
 - **A windowed run that panics is checked under Wayland alone** ([ADR-0298](adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md)).
   `slime-app`'s windowed driver catches a panic in each call that the event loop makes of it (`crates/slime-app/src/windowed.rs`); `windowed_lifecycle.rs` checks it in a headless Yuna.
   On Windows, while the user resizes or moves the window, the loop does not ask the driver whether to end until the user lets go: a panic then leaves the window on screen, undrawn, until that moment, which nobody has seen.
