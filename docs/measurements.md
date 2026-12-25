@@ -6417,7 +6417,7 @@ How to read them:
   time that the rounds do not agree on: a busy machine lengthens the worst first. In L6, L14 and L15 a
   sample is a mean over the steps or sub-steps of one run, which hides the worst of them.
 - What several threads take in L1 and L3, the million things and the game's state alone are from the
-  first runs, on a quiet machine, `times-first.tsv`: the review's corrections do not touch them, but
+  first runs, on a quiet machine, `times-first.tsv`: the corrections made since do not touch them, but
   for Jolt, which they can only make faster.
 - Every figure is from a cache of 96 MB: nothing here speaks for a small one.
 
