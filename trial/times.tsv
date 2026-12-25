@@ -1,0 +1,1281 @@
+1	single	whole	0.03	L4	rapier	1	small: the library's step alone	86.77	112.86	260.67	0.00	-	3000
+1	single	whole	0.03	L4	rapier	1	small: a step and its copy	105.58	132.62	280.07	180.00	within	3000
+1	single	whole	0.03	L7	rapier	1	small: a copy	14.49	21.96	58.55	18.00	OVER	3000
+1	single	whole	0.03	L11	rapier	1	small: put back	16.04	23.98	29.60	30.00	within	400
+1	single	whole	0.03	L5	rapier	1	small: put back, eight steps again and the present one, copied	943.80	1080.44	1209.31	1750.00	within	400
+1	single	whole	0.03	L16	rapier	1	small: bytes of a copy, the library's, the game's	118094	100000
+1	single	4 cores	0.01	L4	rapier	1	small: the library's step alone	77.00	110.19	199.51	0.00	-	3000
+1	single	4 cores	0.01	L4	rapier	1	small: a step and its copy	96.35	133.28	232.17	180.00	within	3000
+1	single	4 cores	0.01	L7	rapier	1	small: a copy	14.98	23.83	55.22	18.00	OVER	3000
+1	single	4 cores	0.01	L11	rapier	1	small: put back	16.23	29.01	40.23	30.00	within	400
+1	single	4 cores	0.01	L5	rapier	1	small: put back, eight steps again and the present one, copied	882.81	1111.06	1197.83	1750.00	within	400
+1	single	4 cores	0.01	L16	rapier	1	small: bytes of a copy, the library's, the game's	118094	100000
+1	single	whole	0.00	-	rapier	1	tried: the library's step alone	39.60	57.90	78.71	0.00	-	600
+1	single	whole	0.00	-	rapier	1	tried: a step	40.46	58.82	79.54	0.00	-	600
+1	single	whole	0.00	L8	rapier	1	tried: a copy	84.25	251.29	602.71	60.00	OVER	200
+1	single	whole	0.00	L8	rapier	1	tried: a copy of the game's state alone	9.55	14.74	16.43	60.00	within	200
+1	single	whole	0.00	-	rapier	1	tried: put back	84.50	266.12	417.52	0.00	-	200
+1	single	whole	0.00	L17	rapier	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	1017240	600000	19.2	62.8
+1	single	4 cores	0.02	-	rapier	1	tried: the library's step alone	39.00	55.76	67.66	0.00	-	600
+1	single	4 cores	0.02	-	rapier	1	tried: a step	39.81	56.61	68.47	0.00	-	600
+1	single	4 cores	0.02	L8	rapier	1	tried: a copy	82.41	257.63	439.86	60.00	OVER	200
+1	single	4 cores	0.02	L8	rapier	1	tried: a copy of the game's state alone	9.46	12.83	26.28	60.00	within	200
+1	single	4 cores	0.02	-	rapier	1	tried: put back	82.52	250.03	321.35	0.00	-	200
+1	single	4 cores	0.02	L17	rapier	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	1017240	600000	19.6	63.4
+1	single	whole	0.18	L3	rapier	1	mid: the library's step alone	183.35	283.67	735.64	0.00	-	1000
+1	single	whole	0.18	L3	rapier	1	mid: a step	186.40	286.78	738.11	540.00	within	1000
+1	single	whole	0.18	-	rapier	1	mid: a copy	415.51	1119.95	3845.51	0.00	-	200
+1	single	whole	0.18	-	rapier	1	mid: a copy of the game's state alone	33.06	49.52	60.34	0.00	-	200
+1	single	whole	0.18	-	rapier	1	mid: put back	419.57	634.82	3096.79	0.00	-	200
+1	single	whole	0.18	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	22.0	60.5
+1	single	4 cores	0.07	L3	rapier	1	mid: the library's step alone	179.07	248.95	349.43	0.00	-	1000
+1	single	4 cores	0.07	L3	rapier	1	mid: a step	182.09	252.49	352.65	540.00	within	1000
+1	single	4 cores	0.07	-	rapier	1	mid: a copy	420.18	986.45	3380.89	0.00	-	200
+1	single	4 cores	0.07	-	rapier	1	mid: a copy of the game's state alone	32.69	43.31	54.82	0.00	-	200
+1	single	4 cores	0.07	-	rapier	1	mid: put back	422.51	510.08	3136.23	0.00	-	200
+1	single	4 cores	0.07	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	21.8	61.2
+1	single	whole	0.41	L1	rapier	1	large: the library's step alone	1999.91	2452.67	2655.16	0.00	-	600
+1	single	whole	0.41	L1	rapier	1	large: a step	2027.34	2481.53	2681.23	1330.00	OVER	600
+1	single	whole	0.41	L9	rapier	1	large: a copy	2759.66	5055.62	14868.79	480.00	OVER	200
+1	single	whole	0.41	L9	rapier	1	large: a copy of the game's state alone	282.61	375.89	407.94	480.00	within	200
+1	single	whole	0.41	L12	rapier	1	large: put back	2742.16	3404.26	12370.69	15000.00	within	200
+1	single	whole	0.41	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	13.8	28.3
+1	single	4 cores	0.49	L1	rapier	1	large: the library's step alone	1988.76	2486.96	2708.09	0.00	-	600
+1	single	4 cores	0.49	L1	rapier	1	large: a step	2015.56	2513.73	2734.27	1330.00	OVER	600
+1	single	4 cores	0.49	L9	rapier	1	large: a copy	2884.20	5201.65	16295.94	480.00	OVER	200
+1	single	4 cores	0.49	L9	rapier	1	large: a copy of the game's state alone	289.64	414.02	483.12	480.00	within	200
+1	single	4 cores	0.49	L12	rapier	1	large: put back	2882.97	3612.16	14468.52	15000.00	within	200
+1	single	4 cores	0.49	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	13.2	27.6
+1	single	whole	0.32	L6	rapier	1	one body again alone, a step of 13, the 209 others led	84.75	111.51	116.94	54.00	OVER	120
+1	single	whole	0.32	L6	rapier	1	one body again alone, a step of 13, the others within 10 m led	47.40	54.37	62.66	54.00	OVER	120
+1	single	whole	0.32	L6	rapier	1	a walker by casts alone, a step of 13	5.37	11.71	15.56	54.00	within	120
+1	single	whole	0.32	-	rapier	1	shooter: a whole step	265.15	458.43	511.67	0.00	-	140
+1	single	4 cores	0.11	L6	rapier	1	one body again alone, a step of 13, the 209 others led	83.59	107.51	113.97	54.00	OVER	120
+1	single	4 cores	0.11	L6	rapier	1	one body again alone, a step of 13, the others within 10 m led	47.94	59.45	59.74	54.00	OVER	120
+1	single	4 cores	0.11	L6	rapier	1	a walker by casts alone, a step of 13	5.22	11.44	15.65	54.00	within	120
+1	single	4 cores	0.11	-	rapier	1	shooter: a whole step	268.76	408.46	415.06	0.00	-	140
+1	single	whole	0.15	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	196.71	273.65	435.65	0.00	-	410
+1	single	whole	0.15	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	390.61	529.87	548.32	0.00	-	410
+1	single	whole	0.15	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	794.61	1083.28	1104.80	480.00	OVER	410
+1	single	4 cores	0.11	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	197.99	272.00	288.50	0.00	-	410
+1	single	4 cores	0.11	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	390.29	539.02	588.92	0.00	-	410
+1	single	4 cores	0.11	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	800.12	1101.76	1242.37	480.00	OVER	410
+1	single	whole	0.37	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.40	1.76	2.27	4.20	within	600
+1	single	whole	0.37	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.40	1.80	2.09	7.80	within	600
+1	single	whole	0.37	L15	rapier	1	a car in a faster world of the library: a sub-step	6.67	10.03	13.83	7.80	OVER	600
+1	single	4 cores	0.06	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.42	1.66	1.97	4.20	within	600
+1	single	4 cores	0.06	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.40	1.65	2.76	7.80	within	600
+1	single	4 cores	0.06	L15	rapier	1	a car in a faster world of the library: a sub-step	6.75	9.51	20.80	7.80	OVER	600
+1	single	whole	0.00	L4	rapier	8	small: the library's step alone	76.72	107.49	136.67	0.00	-	3000
+1	single	whole	0.00	L4	rapier	8	small: a step and its copy	95.84	127.77	188.84	180.00	within	3000
+1	single	whole	0.00	L7	rapier	8	small: a copy	13.39	24.46	66.74	18.00	OVER	3000
+1	single	whole	0.00	L11	rapier	8	small: put back	14.19	23.31	26.25	30.00	within	400
+1	single	whole	0.00	L5	rapier	8	small: put back, eight steps again and the present one, copied	863.29	1149.90	1190.75	1750.00	within	400
+1	single	whole	0.00	L16	rapier	8	small: bytes of a copy, the library's, the game's	118094	100000
+1	single	4 cores	0.00	L4	rapier	4	small: the library's step alone	75.65	104.19	515.59	0.00	-	3000
+1	single	4 cores	0.00	L4	rapier	4	small: a step and its copy	92.33	126.59	545.30	180.00	within	3000
+1	single	4 cores	0.00	L7	rapier	4	small: a copy	12.98	21.50	70.85	18.00	OVER	3000
+1	single	4 cores	0.00	L11	rapier	4	small: put back	13.95	24.98	36.39	30.00	within	400
+1	single	4 cores	0.00	L5	rapier	4	small: put back, eight steps again and the present one, copied	843.75	1111.66	1864.18	1750.00	within	400
+1	single	4 cores	0.00	L16	rapier	4	small: bytes of a copy, the library's, the game's	118094	100000
+1	single	whole	0.00	L3	rapier	8	mid: the library's step alone	152.38	222.01	327.32	0.00	-	1000
+1	single	whole	0.00	L3	rapier	8	mid: a step	154.98	224.34	330.29	540.00	within	1000
+1	single	whole	0.00	-	rapier	8	mid: a copy	429.40	942.52	3149.97	0.00	-	200
+1	single	whole	0.00	-	rapier	8	mid: a copy of the game's state alone	32.76	50.24	208.51	0.00	-	200
+1	single	whole	0.00	-	rapier	8	mid: put back	427.62	1849.34	2685.34	0.00	-	200
+1	single	whole	0.00	L17	rapier	8	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	21.3	61.1
+1	single	4 cores	0.00	L3	rapier	4	mid: the library's step alone	132.39	191.67	219.41	0.00	-	1000
+1	single	4 cores	0.00	L3	rapier	4	mid: a step	134.86	194.03	222.16	540.00	within	1000
+1	single	4 cores	0.00	-	rapier	4	mid: a copy	428.11	944.87	2870.23	0.00	-	200
+1	single	4 cores	0.00	-	rapier	4	mid: a copy of the game's state alone	32.03	42.60	56.23	0.00	-	200
+1	single	4 cores	0.00	-	rapier	4	mid: put back	428.25	1855.52	2454.16	0.00	-	200
+1	single	4 cores	0.00	L17	rapier	4	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	21.4	62.4
+1	single	whole	0.00	L1	rapier	8	large: the library's step alone	786.03	1043.11	1253.16	0.00	-	600
+1	single	whole	0.00	L1	rapier	8	large: a step	809.59	1066.06	1275.85	1330.00	within	600
+1	single	whole	0.00	L9	rapier	8	large: a copy	2590.37	5039.75	14816.44	480.00	OVER	200
+1	single	whole	0.00	L9	rapier	8	large: a copy of the game's state alone	257.97	314.18	341.45	480.00	within	200
+1	single	whole	0.00	L12	rapier	8	large: put back	2560.82	4534.59	12751.04	15000.00	within	200
+1	single	whole	0.00	L17	rapier	8	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	14.7	31.0
+1	single	4 cores	0.30	L1	rapier	4	large: the library's step alone	934.43	1302.46	2003.50	0.00	-	600
+1	single	4 cores	0.30	L1	rapier	4	large: a step	956.99	1343.34	2041.04	1330.00	OVER	600
+1	single	4 cores	0.30	L9	rapier	4	large: a copy	2706.34	11366.45	15924.16	480.00	OVER	200
+1	single	4 cores	0.30	L9	rapier	4	large: a copy of the game's state alone	275.53	432.97	435.51	480.00	within	200
+1	single	4 cores	0.30	L12	rapier	4	large: put back	2667.84	5496.35	13184.38	15000.00	within	200
+1	single	4 cores	0.30	L17	rapier	4	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	14.1	29.0
+1	single	whole	0.08	L13	rapier	8	250 loose bodies against 18,000 walls, a frame	171.86	226.27	309.40	0.00	-	410
+1	single	whole	0.08	L13	rapier	8	500 loose bodies against 18,000 walls, a frame	225.23	339.93	472.53	0.00	-	410
+1	single	whole	0.08	L13	rapier	8	1000 loose bodies against 18,000 walls, a frame	344.43	571.01	935.66	480.00	OVER	410
+1	single	4 cores	0.12	L13	rapier	4	250 loose bodies against 18,000 walls, a frame	142.46	188.97	201.38	0.00	-	410
+1	single	4 cores	0.12	L13	rapier	4	500 loose bodies against 18,000 walls, a frame	227.95	346.50	439.30	0.00	-	410
+1	single	4 cores	0.12	L13	rapier	4	1000 loose bodies against 18,000 walls, a frame	366.52	527.32	556.41	480.00	OVER	410
+1	fast	whole	0.34	L4	rapier	1	small: the library's step alone	77.57	122.33	161.68	0.00	-	3000
+1	fast	whole	0.34	L4	rapier	1	small: a step and its copy	98.21	147.67	191.85	180.00	within	3000
+1	fast	whole	0.34	L7	rapier	1	small: a copy	16.14	29.14	62.35	18.00	OVER	3000
+1	fast	whole	0.34	L11	rapier	1	small: put back	16.86	28.82	38.43	30.00	within	400
+1	fast	whole	0.34	L5	rapier	1	small: put back, eight steps again and the present one, copied	904.02	1205.88	1310.00	1750.00	within	400
+1	fast	whole	0.34	L16	rapier	1	small: bytes of a copy, the library's, the game's	122984	100000
+1	fast	whole	0.37	L3	rapier	1	mid: the library's step alone	178.91	281.51	344.74	0.00	-	1000
+1	fast	whole	0.37	L3	rapier	1	mid: a step	182.03	284.49	347.80	540.00	within	1000
+1	fast	whole	0.37	-	rapier	1	mid: a copy	420.00	1080.41	3639.86	0.00	-	200
+1	fast	whole	0.37	-	rapier	1	mid: a copy of the game's state alone	33.30	57.15	65.51	0.00	-	200
+1	fast	whole	0.37	-	rapier	1	mid: put back	421.84	967.86	2872.65	0.00	-	200
+1	fast	whole	0.37	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7542191	2000000	22.7	60.1
+1	fast	whole	0.13	L1	rapier	1	large: the library's step alone	1984.73	2557.51	2884.91	0.00	-	600
+1	fast	whole	0.13	L1	rapier	1	large: a step	2009.92	2587.43	2915.87	1330.00	OVER	600
+1	fast	whole	0.13	L9	rapier	1	large: a copy	2713.91	10418.17	15594.41	480.00	OVER	200
+1	fast	whole	0.13	L9	rapier	1	large: a copy of the game's state alone	271.43	342.50	346.48	480.00	within	200
+1	fast	whole	0.13	L12	rapier	1	large: put back	2715.92	10113.75	13391.28	15000.00	within	200
+1	fast	whole	0.13	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	31774774	8000000	14.7	29.5
+1	fast	whole	0.48	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	204.52	283.36	311.57	0.00	-	410
+1	fast	whole	0.48	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	393.13	529.45	553.81	0.00	-	410
+1	fast	whole	0.48	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	790.54	1100.83	1144.62	480.00	OVER	410
+1	fast	whole	0.94	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.42	1.54	1.76	4.20	within	600
+1	fast	whole	0.94	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.38	1.98	2.55	7.80	within	600
+1	fast	whole	0.94	L15	rapier	1	a car in a faster world of the library: a sub-step	6.76	9.72	46.73	7.80	OVER	600
+1	single	whole	1.02	L4	jolt	1	small: the library's step alone	40.81	57.30	84.33	0.00	-	3000
+1	single	whole	1.02	L4	jolt	1	small: a step and its copy	58.11	82.14	114.50	180.00	within	3000
+1	single	whole	1.02	L7	jolt	1	small: a copy	13.67	25.85	43.72	18.00	OVER	3000
+1	single	whole	1.02	L11	jolt	1	small: put back	10.42	14.03	23.63	30.00	within	400
+1	single	whole	1.02	L5	jolt	1	small: put back, eight steps again and the present one, copied	500.91	554.32	687.82	1750.00	within	400
+1	single	whole	1.02	L16	jolt	1	small: bytes of a copy, the library's, the game's	15134	100000
+1	single	4 cores	0.54	L4	jolt	1	small: the library's step alone	41.04	56.63	86.46	0.00	-	3000
+1	single	4 cores	0.54	L4	jolt	1	small: a step and its copy	57.94	81.78	119.89	180.00	within	3000
+1	single	4 cores	0.54	L7	jolt	1	small: a copy	13.36	24.75	39.58	18.00	OVER	3000
+1	single	4 cores	0.54	L11	jolt	1	small: put back	10.27	14.42	16.22	30.00	within	400
+1	single	4 cores	0.54	L5	jolt	1	small: put back, eight steps again and the present one, copied	496.78	529.45	728.52	1750.00	within	400
+1	single	4 cores	0.54	L16	jolt	1	small: bytes of a copy, the library's, the game's	15134	100000
+1	single	whole	0.86	-	jolt	1	tried: the library's step alone	52.47	100.40	267.65	0.00	-	600
+1	single	whole	0.86	-	jolt	1	tried: a step	53.04	101.24	268.44	0.00	-	600
+1	single	whole	0.86	L8	jolt	1	tried: a copy	53.44	96.16	117.70	60.00	OVER	200
+1	single	whole	0.86	L8	jolt	1	tried: a copy of the game's state alone	9.61	13.21	14.59	60.00	within	200
+1	single	whole	0.86	-	jolt	1	tried: put back	47.37	55.59	58.20	0.00	-	200
+1	single	whole	0.86	L8	jolt	1	tried: a copy without the bodies that never move	34.19	40.87	44.41	60.00	within	200
+1	single	whole	0.86	-	jolt	1	tried: that copy put back	27.24	35.86	36.89	0.00	-	200
+1	single	whole	0.86	L17	jolt	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	50667	600000	12.2	62.4
+1	single	4 cores	1.03	-	jolt	1	tried: the library's step alone	52.02	92.36	122.88	0.00	-	600
+1	single	4 cores	1.03	-	jolt	1	tried: a step	52.55	92.89	123.45	0.00	-	600
+1	single	4 cores	1.03	L8	jolt	1	tried: a copy	54.13	97.36	125.10	60.00	OVER	200
+1	single	4 cores	1.03	L8	jolt	1	tried: a copy of the game's state alone	9.60	13.34	13.86	60.00	within	200
+1	single	4 cores	1.03	-	jolt	1	tried: put back	46.33	55.43	71.11	0.00	-	200
+1	single	4 cores	1.03	L8	jolt	1	tried: a copy without the bodies that never move	34.52	40.42	43.69	60.00	within	200
+1	single	4 cores	1.03	-	jolt	1	tried: that copy put back	27.41	32.92	35.77	0.00	-	200
+1	single	4 cores	1.03	L17	jolt	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	50667	600000	12.0	62.5
+1	single	whole	0.52	L3	jolt	1	mid: the library's step alone	240.93	370.83	427.14	0.00	-	1000
+1	single	whole	0.52	L3	jolt	1	mid: a step	243.52	373.39	429.87	540.00	within	1000
+1	single	whole	0.52	-	jolt	1	mid: a copy	245.03	455.78	552.37	0.00	-	200
+1	single	whole	0.52	-	jolt	1	mid: a copy of the game's state alone	31.86	45.86	52.41	0.00	-	200
+1	single	whole	0.52	-	jolt	1	mid: put back	219.34	284.86	309.18	0.00	-	200
+1	single	whole	0.52	-	jolt	1	mid: a copy without the bodies that never move	141.72	155.04	160.32	0.00	-	200
+1	single	whole	0.52	-	jolt	1	mid: that copy put back	121.28	148.90	160.37	0.00	-	200
+1	single	whole	0.52	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.2	62.8
+1	single	4 cores	0.56	L3	jolt	1	mid: the library's step alone	248.57	379.93	441.70	0.00	-	1000
+1	single	4 cores	0.56	L3	jolt	1	mid: a step	251.12	382.47	444.18	540.00	within	1000
+1	single	4 cores	0.56	-	jolt	1	mid: a copy	243.28	463.95	554.04	0.00	-	200
+1	single	4 cores	0.56	-	jolt	1	mid: a copy of the game's state alone	31.38	37.80	51.91	0.00	-	200
+1	single	4 cores	0.56	-	jolt	1	mid: put back	219.20	236.29	286.54	0.00	-	200
+1	single	4 cores	0.56	-	jolt	1	mid: a copy without the bodies that never move	143.25	154.39	156.46	0.00	-	200
+1	single	4 cores	0.56	-	jolt	1	mid: that copy put back	120.59	139.07	143.08	0.00	-	200
+1	single	4 cores	0.56	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.2	63.7
+1	single	whole	1.40	L1	jolt	1	large: the library's step alone	3364.69	4063.07	4183.10	0.00	-	600
+1	single	whole	1.40	L1	jolt	1	large: a step	3392.00	4089.00	4211.56	1330.00	OVER	600
+1	single	whole	1.40	L9	jolt	1	large: a copy	1312.02	2451.74	2893.97	480.00	OVER	200
+1	single	whole	1.40	L9	jolt	1	large: a copy of the game's state alone	183.14	473.26	591.25	480.00	within	200
+1	single	whole	1.40	L12	jolt	1	large: put back	1117.01	1553.70	1622.67	15000.00	within	200
+1	single	whole	1.40	L9	jolt	1	large: a copy without the bodies that never move	1056.10	2061.91	2377.55	480.00	OVER	200
+1	single	whole	1.40	L12	jolt	1	large: that copy put back	973.89	1904.37	2448.67	15000.00	within	200
+1	single	whole	1.40	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.1	43.7
+1	single	4 cores	0.68	L1	jolt	1	large: the library's step alone	3342.64	4411.55	4679.55	0.00	-	600
+1	single	4 cores	0.68	L1	jolt	1	large: a step	3368.90	4443.41	4719.79	1330.00	OVER	600
+1	single	4 cores	0.68	L9	jolt	1	large: a copy	1280.30	2443.28	2916.54	480.00	OVER	200
+1	single	4 cores	0.68	L9	jolt	1	large: a copy of the game's state alone	134.37	339.80	406.62	480.00	within	200
+1	single	4 cores	0.68	L12	jolt	1	large: put back	1062.63	1401.20	1652.26	15000.00	within	200
+1	single	4 cores	0.68	L9	jolt	1	large: a copy without the bodies that never move	912.88	1086.95	1213.05	480.00	OVER	200
+1	single	4 cores	0.68	L12	jolt	1	large: that copy put back	685.33	802.02	981.81	15000.00	within	200
+1	single	4 cores	0.68	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.3	59.5
+1	single	whole	0.54	L6	jolt	1	one body again alone, a step of 13, the 209 others led	41.63	48.60	49.23	54.00	within	120
+1	single	whole	0.54	L6	jolt	1	one body again alone, a step of 13, the others within 10 m led	38.82	46.74	47.15	54.00	within	120
+1	single	whole	0.54	L6	jolt	1	a walker by casts alone, a step of 13	1.53	3.00	4.93	54.00	within	120
+1	single	whole	0.54	-	jolt	1	shooter: a whole step	124.87	668.89	700.74	0.00	-	140
+1	single	4 cores	0.04	L6	jolt	1	one body again alone, a step of 13, the 209 others led	41.30	45.27	45.92	54.00	within	120
+1	single	4 cores	0.04	L6	jolt	1	one body again alone, a step of 13, the others within 10 m led	38.31	41.90	42.31	54.00	within	120
+1	single	4 cores	0.04	L6	jolt	1	a walker by casts alone, a step of 13	1.50	2.70	3.67	54.00	within	120
+1	single	4 cores	0.04	-	jolt	1	shooter: a whole step	89.97	660.50	689.28	0.00	-	140
+1	single	whole	0.13	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	369.19	501.71	523.65	0.00	-	410
+1	single	whole	0.13	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	756.63	986.91	1048.04	0.00	-	410
+1	single	whole	0.13	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1576.71	2030.86	2333.35	480.00	OVER	410
+1	single	4 cores	0.16	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	368.53	555.11	645.76	0.00	-	410
+1	single	4 cores	0.16	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	763.46	1047.99	1226.37	0.00	-	410
+1	single	4 cores	0.16	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1594.94	2037.34	2710.55	480.00	OVER	410
+1	single	whole	0.08	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.33	1.45	1.50	4.20	within	600
+1	single	whole	0.08	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.33	1.53	1.64	7.80	within	600
+1	single	whole	0.08	L15	jolt	1	a car in a faster world of the library: a sub-step	2.53	2.87	5.37	7.80	within	600
+1	single	4 cores	0.08	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.34	1.46	2.51	4.20	within	600
+1	single	4 cores	0.08	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.34	1.56	1.60	7.80	within	600
+1	single	4 cores	0.08	L15	jolt	1	a car in a faster world of the library: a sub-step	2.52	2.86	5.00	7.80	within	600
+1	single	whole	0.00	L4	jolt	8	small: the library's step alone	34.92	46.56	84.25	0.00	-	3000
+1	single	whole	0.00	L4	jolt	8	small: a step and its copy	52.72	71.59	102.57	180.00	within	3000
+1	single	whole	0.00	L7	jolt	8	small: a copy	13.88	25.44	45.04	18.00	OVER	3000
+1	single	whole	0.00	L11	jolt	8	small: put back	11.87	16.63	20.73	30.00	within	400
+1	single	whole	0.00	L5	jolt	8	small: put back, eight steps again and the present one, copied	475.44	545.73	668.38	1750.00	within	400
+1	single	whole	0.00	L16	jolt	8	small: bytes of a copy, the library's, the game's	15134	100000
+1	single	4 cores	0.00	L4	jolt	4	small: the library's step alone	31.02	36.57	46.42	0.00	-	3000
+1	single	4 cores	0.00	L4	jolt	4	small: a step and its copy	48.60	58.86	76.59	180.00	within	3000
+1	single	4 cores	0.00	L7	jolt	4	small: a copy	13.87	21.88	37.26	18.00	OVER	3000
+1	single	4 cores	0.00	L11	jolt	4	small: put back	11.51	15.31	19.82	30.00	within	400
+1	single	4 cores	0.00	L5	jolt	4	small: put back, eight steps again and the present one, copied	438.43	497.03	571.52	1750.00	within	400
+1	single	4 cores	0.00	L16	jolt	4	small: bytes of a copy, the library's, the game's	15134	100000
+1	single	whole	0.00	L3	jolt	8	mid: the library's step alone	80.16	108.95	163.93	0.00	-	1000
+1	single	whole	0.00	L3	jolt	8	mid: a step	83.03	113.68	166.76	540.00	within	1000
+1	single	whole	0.00	-	jolt	8	mid: a copy	243.11	503.70	550.00	0.00	-	200
+1	single	whole	0.00	-	jolt	8	mid: a copy of the game's state alone	32.08	42.88	51.73	0.00	-	200
+1	single	whole	0.00	-	jolt	8	mid: put back	219.47	277.44	359.22	0.00	-	200
+1	single	whole	0.00	-	jolt	8	mid: a copy without the bodies that never move	145.10	172.21	222.94	0.00	-	200
+1	single	whole	0.00	-	jolt	8	mid: that copy put back	126.13	143.36	187.22	0.00	-	200
+1	single	whole	0.00	L17	jolt	8	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.2	62.3
+1	single	4 cores	0.00	L3	jolt	4	mid: the library's step alone	97.66	129.70	171.77	0.00	-	1000
+1	single	4 cores	0.00	L3	jolt	4	mid: a step	100.58	132.53	174.64	540.00	within	1000
+1	single	4 cores	0.00	-	jolt	4	mid: a copy	242.10	455.63	549.99	0.00	-	200
+1	single	4 cores	0.00	-	jolt	4	mid: a copy of the game's state alone	31.83	43.33	52.38	0.00	-	200
+1	single	4 cores	0.00	-	jolt	4	mid: put back	221.85	278.03	296.25	0.00	-	200
+1	single	4 cores	0.00	-	jolt	4	mid: a copy without the bodies that never move	144.53	188.81	226.01	0.00	-	200
+1	single	4 cores	0.00	-	jolt	4	mid: that copy put back	123.39	162.38	193.10	0.00	-	200
+1	single	4 cores	0.00	L17	jolt	4	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.3	62.8
+1	single	whole	0.00	L1	jolt	8	large: the library's step alone	824.38	925.74	1010.77	0.00	-	600
+1	single	whole	0.00	L1	jolt	8	large: a step	852.10	952.40	1039.99	1330.00	within	600
+1	single	whole	0.00	L9	jolt	8	large: a copy	1296.82	2519.57	2829.72	480.00	OVER	200
+1	single	whole	0.00	L9	jolt	8	large: a copy of the game's state alone	135.27	175.01	210.66	480.00	within	200
+1	single	whole	0.00	L12	jolt	8	large: put back	1074.77	1232.31	1410.26	15000.00	within	200
+1	single	whole	0.00	L9	jolt	8	large: a copy without the bodies that never move	944.13	1176.90	1224.94	480.00	OVER	200
+1	single	whole	0.00	L12	jolt	8	large: that copy put back	705.41	868.00	889.03	15000.00	within	200
+1	single	whole	0.00	L17	jolt	8	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.2	59.1
+1	single	4 cores	0.00	L1	jolt	4	large: the library's step alone	1187.33	1433.11	1811.13	0.00	-	600
+1	single	4 cores	0.00	L1	jolt	4	large: a step	1214.54	1459.68	1838.12	1330.00	OVER	600
+1	single	4 cores	0.00	L9	jolt	4	large: a copy	1293.35	2406.53	2838.93	480.00	OVER	200
+1	single	4 cores	0.00	L9	jolt	4	large: a copy of the game's state alone	137.91	195.51	302.12	480.00	within	200
+1	single	4 cores	0.00	L12	jolt	4	large: put back	1058.04	1146.45	1402.92	15000.00	within	200
+1	single	4 cores	0.00	L9	jolt	4	large: a copy without the bodies that never move	932.14	1016.80	1128.88	480.00	OVER	200
+1	single	4 cores	0.00	L12	jolt	4	large: that copy put back	699.82	782.77	1054.49	15000.00	within	200
+1	single	4 cores	0.00	L17	jolt	4	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.2	58.0
+1	single	whole	0.03	L13	jolt	8	250 loose bodies against 18,000 walls, a frame	137.95	170.29	233.09	0.00	-	410
+1	single	whole	0.03	L13	jolt	8	500 loose bodies against 18,000 walls, a frame	233.01	360.06	455.92	0.00	-	410
+1	single	whole	0.03	L13	jolt	8	1000 loose bodies against 18,000 walls, a frame	426.94	658.23	720.90	480.00	OVER	410
+1	single	4 cores	0.28	L13	jolt	4	250 loose bodies against 18,000 walls, a frame	160.26	194.12	212.83	0.00	-	410
+1	single	4 cores	0.28	L13	jolt	4	500 loose bodies against 18,000 walls, a frame	292.47	355.97	529.90	0.00	-	410
+1	single	4 cores	0.28	L13	jolt	4	1000 loose bodies against 18,000 walls, a frame	571.90	716.25	740.26	480.00	OVER	410
+1	fast	whole	0.18	L4	jolt	1	small: the library's step alone	39.32	45.91	135.22	0.00	-	3000
+1	fast	whole	0.18	L4	jolt	1	small: a step and its copy	56.81	74.36	154.41	180.00	within	3000
+1	fast	whole	0.18	L7	jolt	1	small: a copy	14.00	26.83	37.12	18.00	OVER	3000
+1	fast	whole	0.18	L11	jolt	1	small: put back	10.48	12.92	14.32	30.00	within	400
+1	fast	whole	0.18	L5	jolt	1	small: put back, eight steps again and the present one, copied	484.27	513.67	705.69	1750.00	within	400
+1	fast	whole	0.18	L16	jolt	1	small: bytes of a copy, the library's, the game's	15238	100000
+1	fast	whole	0.30	L3	jolt	1	mid: the library's step alone	239.14	369.45	426.42	0.00	-	1000
+1	fast	whole	0.30	L3	jolt	1	mid: a step	241.72	372.07	428.99	540.00	within	1000
+1	fast	whole	0.30	-	jolt	1	mid: a copy	250.58	274.43	569.48	0.00	-	200
+1	fast	whole	0.30	-	jolt	1	mid: a copy of the game's state alone	31.97	44.84	47.57	0.00	-	200
+1	fast	whole	0.30	-	jolt	1	mid: put back	218.16	235.86	276.95	0.00	-	200
+1	fast	whole	0.30	-	jolt	1	mid: a copy without the bodies that never move	145.45	160.56	162.40	0.00	-	200
+1	fast	whole	0.30	-	jolt	1	mid: that copy put back	120.52	138.31	141.93	0.00	-	200
+1	fast	whole	0.30	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	246525	2000000	9.0	62.6
+1	fast	whole	0.28	L1	jolt	1	large: the library's step alone	3245.50	3945.26	4121.94	0.00	-	600
+1	fast	whole	0.28	L1	jolt	1	large: a step	3273.01	3972.50	4149.09	1330.00	OVER	600
+1	fast	whole	0.28	L9	jolt	1	large: a copy	1296.82	2441.56	3113.78	480.00	OVER	200
+1	fast	whole	0.28	L9	jolt	1	large: a copy of the game's state alone	136.27	352.73	449.18	480.00	within	200
+1	fast	whole	0.28	L12	jolt	1	large: put back	1045.89	1376.67	1763.53	15000.00	within	200
+1	fast	whole	0.28	L9	jolt	1	large: a copy without the bodies that never move	921.32	980.68	1030.12	480.00	OVER	200
+1	fast	whole	0.28	L12	jolt	1	large: that copy put back	693.99	778.69	814.88	15000.00	within	200
+1	fast	whole	0.28	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1363559	8000000	7.2	58.7
+1	fast	whole	0.33	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	352.77	550.82	621.59	0.00	-	410
+1	fast	whole	0.33	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	740.35	1021.65	1063.29	0.00	-	410
+1	fast	whole	0.33	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1530.53	1973.30	2048.91	480.00	OVER	410
+1	fast	whole	0.47	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.37	1.48	1.55	4.20	within	600
+1	fast	whole	0.47	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.38	1.63	1.66	7.80	within	600
+1	fast	whole	0.47	L15	jolt	1	a car in a faster world of the library: a sub-step	2.60	3.00	6.05	7.80	within	600
+1	single	whole	0.21	L4	rapier-f64	1	small: the library's step alone	83.42	109.08	327.73	0.00	-	3000
+1	single	whole	0.21	L4	rapier-f64	1	small: a step and its copy	105.56	132.77	349.32	180.00	within	3000
+1	single	whole	0.21	L7	rapier-f64	1	small: a copy	17.46	29.57	91.85	18.00	OVER	3000
+1	single	whole	0.21	L11	rapier-f64	1	small: put back	18.49	24.39	30.33	30.00	within	400
+1	single	whole	0.21	L5	rapier-f64	1	small: put back, eight steps again and the present one, copied	969.03	1265.75	1394.72	1750.00	within	400
+1	single	whole	0.21	L16	rapier-f64	1	small: bytes of a copy, the library's, the game's	175276	100000
+1	double	whole	0.48	L4	jolt	1	small: the library's step alone	42.27	50.15	80.50	0.00	-	3000
+1	double	whole	0.48	L4	jolt	1	small: a step and its copy	59.70	77.42	100.74	180.00	within	3000
+1	double	whole	0.48	L7	jolt	1	small: a copy	13.79	26.29	35.45	18.00	OVER	3000
+1	double	whole	0.48	L11	jolt	1	small: put back	10.85	15.25	16.60	30.00	within	400
+1	double	whole	0.48	L5	jolt	1	small: put back, eight steps again and the present one, copied	509.68	609.70	900.23	1750.00	within	400
+1	double	whole	0.48	L16	jolt	1	small: bytes of a copy, the library's, the game's	17228	100000
+1	single	whole	0.02	L3	rapier-f64	1	mid: the library's step alone	212.75	288.72	418.27	0.00	-	1000
+1	single	whole	0.02	L3	rapier-f64	1	mid: a step	216.02	292.08	421.75	540.00	within	1000
+1	single	whole	0.02	-	rapier-f64	1	mid: a copy	488.54	765.78	4911.74	0.00	-	200
+1	single	whole	0.02	-	rapier-f64	1	mid: a copy of the game's state alone	33.60	52.48	290.55	0.00	-	200
+1	single	whole	0.02	-	rapier-f64	1	mid: put back	491.53	1169.05	4632.50	0.00	-	200
+1	single	whole	0.02	L17	rapier-f64	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	11177359	2000000	27.0	59.5
+1	double	whole	0.38	L3	jolt	1	mid: the library's step alone	250.41	369.08	733.74	0.00	-	1000
+1	double	whole	0.38	L3	jolt	1	mid: a step	253.05	371.88	736.36	540.00	within	1000
+1	double	whole	0.38	-	jolt	1	mid: a copy	240.47	293.40	729.36	0.00	-	200
+1	double	whole	0.38	-	jolt	1	mid: a copy of the game's state alone	31.62	38.25	51.62	0.00	-	200
+1	double	whole	0.38	-	jolt	1	mid: put back	224.26	281.93	287.36	0.00	-	200
+1	double	whole	0.38	-	jolt	1	mid: a copy without the bodies that never move	142.11	150.10	150.87	0.00	-	200
+1	double	whole	0.38	-	jolt	1	mid: that copy put back	121.20	128.80	130.37	0.00	-	200
+1	double	whole	0.38	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	313061	2000000	9.6	63.3
+1	single	whole	0.56	L1	rapier-f64	1	large: the library's step alone	2391.60	3011.92	4209.22	0.00	-	600
+1	single	whole	0.56	L1	rapier-f64	1	large: a step	2421.97	3039.44	4235.29	1330.00	OVER	600
+1	single	whole	0.56	L9	rapier-f64	1	large: a copy	3818.91	7041.26	22829.30	480.00	OVER	200
+1	single	whole	0.56	L9	rapier-f64	1	large: a copy of the game's state alone	309.29	423.01	552.88	480.00	within	200
+1	single	whole	0.56	L12	rapier-f64	1	large: put back	3739.04	5036.82	18847.98	15000.00	within	200
+1	single	whole	0.56	L17	rapier-f64	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	47097076	8000000	14.4	25.9
+1	double	whole	0.58	L1	jolt	1	large: the library's step alone	3375.27	4172.06	4334.27	0.00	-	600
+1	double	whole	0.58	L1	jolt	1	large: a step	3403.28	4199.80	4367.87	1330.00	OVER	600
+1	double	whole	0.58	L9	jolt	1	large: a copy	1305.11	1439.92	3183.70	480.00	OVER	200
+1	double	whole	0.58	L9	jolt	1	large: a copy of the game's state alone	155.70	204.87	219.09	480.00	within	200
+1	double	whole	0.58	L12	jolt	1	large: put back	1095.87	1305.27	1369.95	15000.00	within	200
+1	double	whole	0.58	L9	jolt	1	large: a copy without the bodies that never move	925.38	1146.47	1198.20	480.00	OVER	200
+1	double	whole	0.58	L12	jolt	1	large: that copy put back	698.86	1080.54	1444.49	15000.00	within	200
+1	double	whole	0.58	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1651731	8000000	7.4	51.4
+1	single	whole	0.88	L13	rapier-f64	1	250 loose bodies against 18,000 walls, a frame	226.59	316.01	322.35	0.00	-	410
+1	single	whole	0.88	L13	rapier-f64	1	500 loose bodies against 18,000 walls, a frame	457.10	619.26	724.98	0.00	-	410
+1	single	whole	0.88	L13	rapier-f64	1	1000 loose bodies against 18,000 walls, a frame	940.61	1284.35	1419.13	480.00	OVER	410
+1	double	whole	0.20	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	367.77	518.83	571.19	0.00	-	410
+1	double	whole	0.20	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	758.67	1025.57	1098.53	0.00	-	410
+1	double	whole	0.20	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1587.09	2042.68	2141.49	480.00	OVER	410
+1	single	whole	0.34	L14	rapier-f64	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.46	1.61	1.78	4.20	within	600
+1	single	whole	0.34	L15	rapier-f64	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.45	1.72	1.85	7.80	within	600
+1	single	whole	0.34	L15	rapier-f64	1	a car in a faster world of the library: a sub-step	6.69	9.88	19.14	7.80	OVER	600
+1	double	whole	0.22	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.34	1.48	1.61	4.20	within	600
+1	double	whole	0.22	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.34	1.57	1.71	7.80	within	600
+1	double	whole	0.22	L15	jolt	1	a car in a faster world of the library: a sub-step	2.58	3.80	5.58	7.80	within	600
+1	single	whole	0.02	Q21	rapier2d	1	2D: a step of 300 awake bodies	78.72	87.36	100.49	1160.00	within	1000
+1	single	whole	0.02	Q21	rapier2d	4	2D: a step of 300 awake bodies	64.52	77.88	97.63	1160.00	within	1000
+1	single	whole	0.02	Q21	jolt	1	2D, held to a plane: a step of 300 awake bodies	244.69	281.75	383.17	1160.00	within	1000
+1	single	whole	0.02	Q21	jolt	4	2D, held to a plane: a step of 300 awake bodies	101.38	122.47	132.21	1160.00	within	1000
+1	single	4 cores	0.03	Q21	rapier2d	1	2D: a step of 300 awake bodies	78.48	86.82	105.00	1160.00	within	1000
+1	single	4 cores	0.03	Q21	rapier2d	4	2D: a step of 300 awake bodies	68.69	86.04	126.18	1160.00	within	1000
+1	single	4 cores	0.03	Q21	jolt	1	2D, held to a plane: a step of 300 awake bodies	246.33	281.13	330.89	1160.00	within	1000
+1	single	4 cores	0.03	Q21	jolt	4	2D, held to a plane: a step of 300 awake bodies	100.94	113.79	128.35	1160.00	within	1000
+1	single	whole	0.22	L2	million	1	looked at every 5 s: a step	285.60	338.82	360.37	1140.00	within	600
+1	single	whole	0.22	L10	million	1	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	214.86	276.66	347.04	1000.00	within	600
+1	single	whole	0.22	L10	million	1	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3636.13	4391.79	4391.79	1000.00	OVER	40
+1	single	whole	0.22	L10	million	1	looked at every 5 s: a whole copy, 22.4 GB/s	5710.72	6614.02	6866.83	0.00	-	200
+1	single	whole	0.22	-	million	1	looked at every 5 s: put back whole	5706.44	6294.70	6658.25	0.00	-	200
+1	single	whole	0.22	L2	million	1	looked at every second: a step	719.84	972.54	1246.32	1140.00	within	600
+1	single	whole	0.22	L10	million	1	looked at every second: a copy kept up to date at each step, 11331072 bytes	628.02	791.72	1066.92	1000.00	within	600
+1	single	whole	0.22	L10	million	1	looked at every second: a copy of what a second changed, 68055040 bytes	4841.19	5031.31	5031.31	1000.00	OVER	40
+1	single	whole	0.22	L10	million	1	looked at every second: a whole copy, 22.6 GB/s	5673.50	6039.28	6235.10	0.00	-	200
+1	single	whole	0.22	-	million	1	looked at every second: put back whole	5655.33	5937.98	6017.82	0.00	-	200
+1	single	whole	0.22	L2	million	1	every 5 s, the movers scattered: a step	870.97	952.14	1024.22	1140.00	within	600
+1	single	whole	0.22	L10	million	1	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1339.34	1582.19	2299.14	1000.00	OVER	600
+1	single	whole	0.22	L10	million	1	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	6716.19	7366.81	7366.81	1000.00	OVER	40
+1	single	whole	0.22	L10	million	1	every 5 s, the movers scattered: a whole copy, 22.4 GB/s	5712.28	6669.24	7075.96	0.00	-	200
+1	single	whole	0.22	-	million	1	every 5 s, the movers scattered: put back whole	5686.39	6537.53	7004.24	0.00	-	200
+1	single	whole	1.07	L2	million	8	looked at every 5 s: a step	91.48	122.45	143.15	1140.00	within	600
+1	single	whole	1.07	L10	million	8	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	237.56	345.59	500.02	1000.00	within	600
+1	single	whole	1.07	L10	million	8	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3738.18	4027.16	4027.16	1000.00	OVER	40
+1	single	whole	1.07	L10	million	8	looked at every 5 s: a whole copy, 25.6 GB/s	5007.53	6202.74	6311.75	0.00	-	200
+1	single	whole	1.07	-	million	8	looked at every 5 s: put back whole	6229.31	8734.25	11813.45	0.00	-	200
+1	single	whole	1.07	L2	million	8	looked at every second: a step	238.51	364.78	827.78	1140.00	within	600
+1	single	whole	1.07	L10	million	8	looked at every second: a copy kept up to date at each step, 11331072 bytes	740.02	1099.19	1275.40	1000.00	OVER	600
+1	single	whole	1.07	L10	million	8	looked at every second: a copy of what a second changed, 68055040 bytes	6643.20	7705.35	7705.35	1000.00	OVER	40
+1	single	whole	1.07	L10	million	8	looked at every second: a whole copy, 27.4 GB/s	4680.02	5580.65	5986.70	0.00	-	200
+1	single	whole	1.07	-	million	8	looked at every second: put back whole	5813.07	7347.85	8889.52	0.00	-	200
+1	single	whole	1.07	L2	million	8	every 5 s, the movers scattered: a step	237.42	335.22	490.48	1140.00	within	600
+1	single	whole	1.07	L10	million	8	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	2064.28	3503.84	4856.23	1000.00	OVER	600
+1	single	whole	1.07	L10	million	8	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	8632.95	9536.84	9536.84	1000.00	OVER	40
+1	single	whole	1.07	L10	million	8	every 5 s, the movers scattered: a whole copy, 27.5 GB/s	4650.02	4969.83	4984.49	0.00	-	200
+1	single	whole	1.07	-	million	8	every 5 s, the movers scattered: put back whole	5767.73	6269.50	6421.88	0.00	-	200
+1	single	whole	0.62	L2	million	0	looked at every 5 s: a step	97.03	146.32	546.43	1140.00	within	600
+1	single	whole	0.62	L10	million	0	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	259.66	345.12	537.53	1000.00	within	600
+1	single	whole	0.62	L10	million	0	looked at every 5 s: a copy of what a second changed, 48267264 bytes	4505.42	5270.96	5270.96	1000.00	OVER	40
+1	single	whole	0.62	L10	million	0	looked at every 5 s: a whole copy, 26.9 GB/s	4765.68	5411.55	6119.07	0.00	-	200
+1	single	whole	0.62	-	million	0	looked at every 5 s: put back whole	5993.23	6798.63	7018.20	0.00	-	200
+1	single	whole	0.62	L2	million	0	looked at every second: a step	173.98	232.46	284.27	1140.00	within	600
+1	single	whole	0.62	L10	million	0	looked at every second: a copy kept up to date at each step, 11331072 bytes	617.59	885.74	1112.52	1000.00	within	600
+1	single	whole	0.62	L10	million	0	looked at every second: a copy of what a second changed, 68055040 bytes	4910.18	5898.12	5898.12	1000.00	OVER	40
+1	single	whole	0.62	L10	million	0	looked at every second: a whole copy, 27.7 GB/s	4616.06	5107.48	5747.63	0.00	-	200
+1	single	whole	0.62	-	million	0	looked at every second: put back whole	5831.45	6559.68	6773.07	0.00	-	200
+1	single	whole	0.62	L2	million	0	every 5 s, the movers scattered: a step	171.69	243.57	318.17	1140.00	within	600
+1	single	whole	0.62	L10	million	0	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1410.52	1805.32	2395.96	1000.00	OVER	600
+1	single	whole	0.62	L10	million	0	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	6992.98	7961.26	7961.26	1000.00	OVER	40
+1	single	whole	0.62	L10	million	0	every 5 s, the movers scattered: a whole copy, 26.4 GB/s	4841.06	5495.48	5776.88	0.00	-	200
+1	single	whole	0.62	-	million	0	every 5 s, the movers scattered: put back whole	6145.12	7869.00	8465.17	0.00	-	200
+1	single	4 cores	0.58	L2	million	1	looked at every 5 s: a step	343.45	478.24	641.65	1140.00	within	600
+1	single	4 cores	0.58	L10	million	1	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	245.77	328.72	522.75	1000.00	within	600
+1	single	4 cores	0.58	L10	million	1	looked at every 5 s: a copy of what a second changed, 48267264 bytes	4629.22	6558.53	6558.53	1000.00	OVER	40
+1	single	4 cores	0.58	L10	million	1	looked at every 5 s: a whole copy, 20.6 GB/s	6215.94	7894.35	8782.61	0.00	-	200
+1	single	4 cores	0.58	-	million	1	looked at every 5 s: put back whole	6191.99	7667.38	8784.45	0.00	-	200
+1	single	4 cores	0.58	L2	million	1	looked at every second: a step	783.87	962.02	1002.28	1140.00	within	600
+1	single	4 cores	0.58	L10	million	1	looked at every second: a copy kept up to date at each step, 11331072 bytes	649.43	797.81	1110.92	1000.00	within	600
+1	single	4 cores	0.58	L10	million	1	looked at every second: a copy of what a second changed, 68055040 bytes	5456.49	6110.00	6110.00	1000.00	OVER	40
+1	single	4 cores	0.58	L10	million	1	looked at every second: a whole copy, 22.2 GB/s	5763.64	6955.72	7313.82	0.00	-	200
+1	single	4 cores	0.58	-	million	1	looked at every second: put back whole	5754.55	6465.54	6789.98	0.00	-	200
+1	single	4 cores	0.58	L2	million	1	every 5 s, the movers scattered: a step	882.51	1231.13	1652.12	1140.00	OVER	600
+1	single	4 cores	0.58	L10	million	1	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1367.72	2290.13	3558.57	1000.00	OVER	600
+1	single	4 cores	0.58	L10	million	1	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	6856.57	7396.96	7396.96	1000.00	OVER	40
+1	single	4 cores	0.58	L10	million	1	every 5 s, the movers scattered: a whole copy, 22.3 GB/s	5727.98	6421.77	7452.36	0.00	-	200
+1	single	4 cores	0.58	-	million	1	every 5 s, the movers scattered: put back whole	5704.62	6358.42	7566.74	0.00	-	200
+1	single	4 cores	0.26	L2	million	4	looked at every 5 s: a step	111.74	160.15	356.01	1140.00	within	600
+1	single	4 cores	0.26	L10	million	4	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	222.77	294.53	517.45	1000.00	within	600
+1	single	4 cores	0.26	L10	million	4	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3585.93	3868.90	3868.90	1000.00	OVER	40
+1	single	4 cores	0.26	L10	million	4	looked at every 5 s: a whole copy, 27.9 GB/s	4585.27	5453.42	5526.00	0.00	-	200
+1	single	4 cores	0.26	-	million	4	looked at every 5 s: put back whole	5743.75	6921.05	7866.11	0.00	-	200
+1	single	4 cores	0.26	L2	million	4	looked at every second: a step	266.85	372.43	435.46	1140.00	within	600
+1	single	4 cores	0.26	L10	million	4	looked at every second: a copy kept up to date at each step, 11331072 bytes	621.16	811.16	1089.35	1000.00	within	600
+1	single	4 cores	0.26	L10	million	4	looked at every second: a copy of what a second changed, 68055040 bytes	4853.89	5767.67	5767.67	1000.00	OVER	40
+1	single	4 cores	0.26	L10	million	4	looked at every second: a whole copy, 27.4 GB/s	4671.62	5165.13	5303.42	0.00	-	200
+1	single	4 cores	0.26	-	million	4	looked at every second: put back whole	5893.03	6714.07	7264.82	0.00	-	200
+1	single	4 cores	0.26	L2	million	4	every 5 s, the movers scattered: a step	314.07	451.66	1578.93	1140.00	within	600
+1	single	4 cores	0.26	L10	million	4	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	2023.67	3207.92	4436.35	1000.00	OVER	600
+1	single	4 cores	0.26	L10	million	4	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	8031.68	8422.01	8422.01	1000.00	OVER	40
+1	single	4 cores	0.26	L10	million	4	every 5 s, the movers scattered: a whole copy, 28.1 GB/s	4552.60	5457.18	7712.39	0.00	-	200
+1	single	4 cores	0.26	-	million	4	every 5 s, the movers scattered: put back whole	5721.55	6813.43	7759.28	0.00	-	200
+2	single	whole	1.86	L4	rapier	1	small: the library's step alone	78.58	121.16	760.20	0.00	-	3000
+2	single	whole	1.86	L4	rapier	1	small: a step and its copy	99.07	147.15	785.04	180.00	within	3000
+2	single	whole	1.86	L7	rapier	1	small: a copy	15.72	29.96	68.17	18.00	OVER	3000
+2	single	whole	1.86	L11	rapier	1	small: put back	17.73	38.16	45.08	30.00	OVER	400
+2	single	whole	1.86	L5	rapier	1	small: put back, eight steps again and the present one, copied	930.38	1223.25	1473.42	1750.00	within	400
+2	single	whole	1.86	L16	rapier	1	small: bytes of a copy, the library's, the game's	118094	100000
+2	single	4 cores	1.67	L4	rapier	1	small: the library's step alone	79.94	128.11	1060.40	0.00	-	3000
+2	single	4 cores	1.67	L4	rapier	1	small: a step and its copy	102.50	158.49	1078.56	180.00	within	3000
+2	single	4 cores	1.67	L7	rapier	1	small: a copy	16.03	28.58	64.76	18.00	OVER	3000
+2	single	4 cores	1.67	L11	rapier	1	small: put back	16.98	28.21	37.49	30.00	within	400
+2	single	4 cores	1.67	L5	rapier	1	small: put back, eight steps again and the present one, copied	925.50	1273.11	1364.54	1750.00	within	400
+2	single	4 cores	1.67	L16	rapier	1	small: bytes of a copy, the library's, the game's	118094	100000
+2	single	whole	1.67	-	rapier	1	tried: the library's step alone	39.69	59.46	72.17	0.00	-	600
+2	single	whole	1.67	-	rapier	1	tried: a step	40.54	60.25	73.01	0.00	-	600
+2	single	whole	1.67	L8	rapier	1	tried: a copy	87.78	261.05	490.39	60.00	OVER	200
+2	single	whole	1.67	L8	rapier	1	tried: a copy of the game's state alone	10.19	17.52	18.91	60.00	within	200
+2	single	whole	1.67	-	rapier	1	tried: put back	89.70	284.94	363.80	0.00	-	200
+2	single	whole	1.67	L17	rapier	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	1017240	600000	18.4	58.9
+2	single	4 cores	1.47	-	rapier	1	tried: the library's step alone	40.73	66.51	76.97	0.00	-	600
+2	single	4 cores	1.47	-	rapier	1	tried: a step	41.65	67.51	78.46	0.00	-	600
+2	single	4 cores	1.47	L8	rapier	1	tried: a copy	90.17	278.25	620.45	60.00	OVER	200
+2	single	4 cores	1.47	L8	rapier	1	tried: a copy of the game's state alone	9.75	15.53	18.34	60.00	within	200
+2	single	4 cores	1.47	-	rapier	1	tried: put back	85.53	261.20	492.65	0.00	-	200
+2	single	4 cores	1.47	L17	rapier	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	1017240	600000	17.9	61.5
+2	single	whole	1.83	L3	rapier	1	mid: the library's step alone	187.34	285.07	551.93	0.00	-	1000
+2	single	whole	1.83	L3	rapier	1	mid: a step	190.60	289.26	555.22	540.00	within	1000
+2	single	whole	1.83	-	rapier	1	mid: a copy	439.20	1018.80	3713.71	0.00	-	200
+2	single	whole	1.83	-	rapier	1	mid: a copy of the game's state alone	35.04	55.18	68.83	0.00	-	200
+2	single	whole	1.83	-	rapier	1	mid: put back	445.90	820.11	3055.89	0.00	-	200
+2	single	whole	1.83	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	20.8	57.1
+2	single	4 cores	0.65	L3	rapier	1	mid: the library's step alone	186.27	319.43	393.06	0.00	-	1000
+2	single	4 cores	0.65	L3	rapier	1	mid: a step	189.39	322.40	397.33	540.00	within	1000
+2	single	4 cores	0.65	-	rapier	1	mid: a copy	445.81	1022.83	3516.24	0.00	-	200
+2	single	4 cores	0.65	-	rapier	1	mid: a copy of the game's state alone	32.46	48.17	63.84	0.00	-	200
+2	single	4 cores	0.65	-	rapier	1	mid: put back	425.40	632.65	2742.71	0.00	-	200
+2	single	4 cores	0.65	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	20.5	61.6
+2	single	whole	0.62	L1	rapier	1	large: the library's step alone	2000.74	2673.14	3189.57	0.00	-	600
+2	single	whole	0.62	L1	rapier	1	large: a step	2027.99	2701.33	3222.38	1330.00	OVER	600
+2	single	whole	0.62	L9	rapier	1	large: a copy	2762.21	5222.73	15489.85	480.00	OVER	200
+2	single	whole	0.62	L9	rapier	1	large: a copy of the game's state alone	286.00	372.65	481.32	480.00	within	200
+2	single	whole	0.62	L12	rapier	1	large: put back	2742.97	3298.62	13062.60	15000.00	within	200
+2	single	whole	0.62	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	13.8	28.0
+2	single	4 cores	0.93	L1	rapier	1	large: the library's step alone	2015.40	2543.81	2804.19	0.00	-	600
+2	single	4 cores	0.93	L1	rapier	1	large: a step	2041.61	2574.00	2828.55	1330.00	OVER	600
+2	single	4 cores	0.93	L9	rapier	1	large: a copy	3100.71	5065.42	15399.50	480.00	OVER	200
+2	single	4 cores	0.93	L9	rapier	1	large: a copy of the game's state alone	314.76	523.02	602.43	480.00	OVER	200
+2	single	4 cores	0.93	L12	rapier	1	large: put back	2993.38	5237.45	12719.76	15000.00	within	200
+2	single	4 cores	0.93	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	12.3	25.4
+2	single	whole	0.50	L6	rapier	1	one body again alone, a step of 13, the 209 others led	85.05	113.62	115.69	54.00	OVER	120
+2	single	whole	0.50	L6	rapier	1	one body again alone, a step of 13, the others within 10 m led	47.74	54.00	58.97	54.00	OVER	120
+2	single	whole	0.50	L6	rapier	1	a walker by casts alone, a step of 13	5.47	14.66	19.81	54.00	within	120
+2	single	whole	0.50	-	rapier	1	shooter: a whole step	279.00	450.73	470.00	0.00	-	140
+2	single	4 cores	0.23	L6	rapier	1	one body again alone, a step of 13, the 209 others led	83.62	105.29	113.29	54.00	OVER	120
+2	single	4 cores	0.23	L6	rapier	1	one body again alone, a step of 13, the others within 10 m led	48.23	56.17	62.58	54.00	OVER	120
+2	single	4 cores	0.23	L6	rapier	1	a walker by casts alone, a step of 13	5.21	11.90	16.06	54.00	within	120
+2	single	4 cores	0.23	-	rapier	1	shooter: a whole step	262.82	442.82	466.30	0.00	-	140
+2	single	whole	0.23	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	200.26	287.88	355.63	0.00	-	410
+2	single	whole	0.23	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	398.48	572.03	810.40	0.00	-	410
+2	single	whole	0.23	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	804.97	1094.89	1139.82	480.00	OVER	410
+2	single	4 cores	0.21	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	200.46	275.21	292.59	0.00	-	410
+2	single	4 cores	0.21	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	400.19	546.28	598.82	0.00	-	410
+2	single	4 cores	0.21	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	807.32	1186.37	1374.14	480.00	OVER	410
+2	single	whole	0.18	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.41	1.56	1.74	4.20	within	600
+2	single	whole	0.18	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.39	1.61	3.28	7.80	within	600
+2	single	whole	0.18	L15	rapier	1	a car in a faster world of the library: a sub-step	6.92	9.26	22.22	7.80	OVER	600
+2	single	4 cores	0.06	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.40	1.71	1.92	4.20	within	600
+2	single	4 cores	0.06	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.37	1.62	2.01	7.80	within	600
+2	single	4 cores	0.06	L15	rapier	1	a car in a faster world of the library: a sub-step	6.72	9.78	13.26	7.80	OVER	600
+2	single	whole	0.00	L4	rapier	8	small: the library's step alone	75.91	103.64	154.56	0.00	-	3000
+2	single	whole	0.00	L4	rapier	8	small: a step and its copy	92.87	123.34	204.50	180.00	within	3000
+2	single	whole	0.00	L7	rapier	8	small: a copy	12.94	21.18	68.98	18.00	OVER	3000
+2	single	whole	0.00	L11	rapier	8	small: put back	14.05	22.89	28.58	30.00	within	400
+2	single	whole	0.00	L5	rapier	8	small: put back, eight steps again and the present one, copied	853.03	993.82	1093.95	1750.00	within	400
+2	single	whole	0.00	L16	rapier	8	small: bytes of a copy, the library's, the game's	118094	100000
+2	single	4 cores	0.68	L4	rapier	4	small: the library's step alone	77.16	125.65	1069.55	0.00	-	3000
+2	single	4 cores	0.68	L4	rapier	4	small: a step and its copy	94.49	150.39	1089.04	180.00	within	3000
+2	single	4 cores	0.68	L7	rapier	4	small: a copy	13.26	27.44	83.54	18.00	OVER	3000
+2	single	4 cores	0.68	L11	rapier	4	small: put back	15.22	26.32	31.76	30.00	within	400
+2	single	4 cores	0.68	L5	rapier	4	small: put back, eight steps again and the present one, copied	879.31	1235.50	1742.84	1750.00	within	400
+2	single	4 cores	0.68	L16	rapier	4	small: bytes of a copy, the library's, the game's	118094	100000
+2	single	whole	0.55	L3	rapier	8	mid: the library's step alone	158.79	221.50	289.94	0.00	-	1000
+2	single	whole	0.55	L3	rapier	8	mid: a step	161.63	225.27	293.18	540.00	within	1000
+2	single	whole	0.55	-	rapier	8	mid: a copy	436.99	1003.35	3051.34	0.00	-	200
+2	single	whole	0.55	-	rapier	8	mid: a copy of the game's state alone	35.15	49.84	56.72	0.00	-	200
+2	single	whole	0.55	-	rapier	8	mid: put back	434.59	690.82	2544.39	0.00	-	200
+2	single	whole	0.55	L17	rapier	8	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	20.9	56.9
+2	single	4 cores	0.20	L3	rapier	4	mid: the library's step alone	141.19	205.31	1283.65	0.00	-	1000
+2	single	4 cores	0.20	L3	rapier	4	mid: a step	144.02	207.75	1287.00	540.00	within	1000
+2	single	4 cores	0.20	-	rapier	4	mid: a copy	427.29	1898.43	3489.83	0.00	-	200
+2	single	4 cores	0.20	-	rapier	4	mid: a copy of the game's state alone	33.09	47.48	56.01	0.00	-	200
+2	single	4 cores	0.20	-	rapier	4	mid: put back	451.35	2105.08	2697.66	0.00	-	200
+2	single	4 cores	0.20	L17	rapier	4	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	21.4	60.4
+2	single	whole	0.04	L1	rapier	8	large: the library's step alone	822.61	1110.32	1169.31	0.00	-	600
+2	single	whole	0.04	L1	rapier	8	large: a step	846.30	1136.34	1192.21	1330.00	within	600
+2	single	whole	0.04	L9	rapier	8	large: a copy	2634.21	5131.84	15063.14	480.00	OVER	200
+2	single	whole	0.04	L9	rapier	8	large: a copy of the game's state alone	265.95	373.21	500.36	480.00	within	200
+2	single	whole	0.04	L12	rapier	8	large: put back	2614.47	4965.66	12693.97	15000.00	within	200
+2	single	whole	0.04	L17	rapier	8	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	14.5	30.1
+2	single	4 cores	0.03	L1	rapier	4	large: the library's step alone	906.13	1264.72	1481.38	0.00	-	600
+2	single	4 cores	0.03	L1	rapier	4	large: a step	928.26	1285.96	1506.40	1330.00	within	600
+2	single	4 cores	0.03	L9	rapier	4	large: a copy	2615.94	7469.97	15157.32	480.00	OVER	200
+2	single	4 cores	0.03	L9	rapier	4	large: a copy of the game's state alone	257.99	330.53	358.46	480.00	within	200
+2	single	4 cores	0.03	L12	rapier	4	large: put back	2582.78	4968.98	12842.81	15000.00	within	200
+2	single	4 cores	0.03	L17	rapier	4	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	14.6	31.0
+2	single	whole	0.00	L13	rapier	8	250 loose bodies against 18,000 walls, a frame	168.94	256.94	464.79	0.00	-	410
+2	single	whole	0.00	L13	rapier	8	500 loose bodies against 18,000 walls, a frame	217.90	348.24	369.46	0.00	-	410
+2	single	whole	0.00	L13	rapier	8	1000 loose bodies against 18,000 walls, a frame	346.18	523.05	581.54	480.00	OVER	410
+2	single	4 cores	0.00	L13	rapier	4	250 loose bodies against 18,000 walls, a frame	137.74	192.24	200.90	0.00	-	410
+2	single	4 cores	0.00	L13	rapier	4	500 loose bodies against 18,000 walls, a frame	225.06	326.98	358.22	0.00	-	410
+2	single	4 cores	0.00	L13	rapier	4	1000 loose bodies against 18,000 walls, a frame	366.22	561.49	631.27	480.00	OVER	410
+2	fast	whole	0.01	L4	rapier	1	small: the library's step alone	76.13	93.61	145.20	0.00	-	3000
+2	fast	whole	0.01	L4	rapier	1	small: a step and its copy	95.87	115.56	185.17	180.00	within	3000
+2	fast	whole	0.01	L7	rapier	1	small: a copy	15.33	24.83	73.76	18.00	OVER	3000
+2	fast	whole	0.01	L11	rapier	1	small: put back	16.51	27.23	33.11	30.00	within	400
+2	fast	whole	0.01	L5	rapier	1	small: put back, eight steps again and the present one, copied	888.18	1081.46	1192.89	1750.00	within	400
+2	fast	whole	0.01	L16	rapier	1	small: bytes of a copy, the library's, the game's	122984	100000
+2	fast	whole	0.08	L3	rapier	1	mid: the library's step alone	178.44	246.31	470.11	0.00	-	1000
+2	fast	whole	0.08	L3	rapier	1	mid: a step	181.35	248.82	473.28	540.00	within	1000
+2	fast	whole	0.08	-	rapier	1	mid: a copy	422.09	1053.28	3666.49	0.00	-	200
+2	fast	whole	0.08	-	rapier	1	mid: a copy of the game's state alone	31.76	47.05	61.98	0.00	-	200
+2	fast	whole	0.08	-	rapier	1	mid: put back	421.34	954.72	3116.96	0.00	-	200
+2	fast	whole	0.08	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7542191	2000000	22.6	63.0
+2	fast	whole	0.05	L1	rapier	1	large: the library's step alone	1987.73	2487.55	2614.33	0.00	-	600
+2	fast	whole	0.05	L1	rapier	1	large: a step	2013.37	2513.74	2668.62	1330.00	OVER	600
+2	fast	whole	0.05	L9	rapier	1	large: a copy	2845.18	10874.61	15837.39	480.00	OVER	200
+2	fast	whole	0.05	L9	rapier	1	large: a copy of the game's state alone	283.28	336.99	381.34	480.00	within	200
+2	fast	whole	0.05	L12	rapier	1	large: put back	2864.00	10268.16	14635.19	15000.00	within	200
+2	fast	whole	0.05	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	31774774	8000000	14.0	28.2
+2	fast	whole	0.07	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	200.79	291.79	385.25	0.00	-	410
+2	fast	whole	0.07	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	397.53	542.53	687.45	0.00	-	410
+2	fast	whole	0.07	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	805.77	1076.91	1096.07	480.00	OVER	410
+2	fast	whole	0.02	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.42	1.50	1.71	4.20	within	600
+2	fast	whole	0.02	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.41	1.67	1.91	7.80	within	600
+2	fast	whole	0.02	L15	rapier	1	a car in a faster world of the library: a sub-step	6.50	9.27	13.80	7.80	OVER	600
+2	single	whole	0.07	L4	jolt	1	small: the library's step alone	40.50	50.31	106.95	0.00	-	3000
+2	single	whole	0.07	L4	jolt	1	small: a step and its copy	57.61	73.82	136.40	180.00	within	3000
+2	single	whole	0.07	L7	jolt	1	small: a copy	13.61	21.91	34.79	18.00	OVER	3000
+2	single	whole	0.07	L11	jolt	1	small: put back	10.36	14.24	25.50	30.00	within	400
+2	single	whole	0.07	L5	jolt	1	small: put back, eight steps again and the present one, copied	496.59	527.37	596.81	1750.00	within	400
+2	single	whole	0.07	L16	jolt	1	small: bytes of a copy, the library's, the game's	15134	100000
+2	single	4 cores	0.05	L4	jolt	1	small: the library's step alone	40.49	48.22	64.84	0.00	-	3000
+2	single	4 cores	0.05	L4	jolt	1	small: a step and its copy	57.55	70.59	91.68	180.00	within	3000
+2	single	4 cores	0.05	L7	jolt	1	small: a copy	13.57	20.00	35.37	18.00	OVER	3000
+2	single	4 cores	0.05	L11	jolt	1	small: put back	10.13	14.21	21.32	30.00	within	400
+2	single	4 cores	0.05	L5	jolt	1	small: put back, eight steps again and the present one, copied	495.82	516.25	544.01	1750.00	within	400
+2	single	4 cores	0.05	L16	jolt	1	small: bytes of a copy, the library's, the game's	15134	100000
+2	single	whole	0.03	-	jolt	1	tried: the library's step alone	51.63	89.91	117.58	0.00	-	600
+2	single	whole	0.03	-	jolt	1	tried: a step	52.18	90.48	118.15	0.00	-	600
+2	single	whole	0.03	L8	jolt	1	tried: a copy	53.54	96.81	122.12	60.00	OVER	200
+2	single	whole	0.03	L8	jolt	1	tried: a copy of the game's state alone	9.69	12.54	20.60	60.00	within	200
+2	single	whole	0.03	-	jolt	1	tried: put back	47.38	60.36	66.58	0.00	-	200
+2	single	whole	0.03	L8	jolt	1	tried: a copy without the bodies that never move	34.20	44.11	290.49	60.00	within	200
+2	single	whole	0.03	-	jolt	1	tried: that copy put back	27.77	36.16	50.03	0.00	-	200
+2	single	whole	0.03	L17	jolt	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	50667	600000	12.2	61.9
+2	single	4 cores	0.12	-	jolt	1	tried: the library's step alone	51.03	91.06	118.88	0.00	-	600
+2	single	4 cores	0.12	-	jolt	1	tried: a step	51.60	91.60	119.45	0.00	-	600
+2	single	4 cores	0.12	L8	jolt	1	tried: a copy	53.74	96.79	119.17	60.00	OVER	200
+2	single	4 cores	0.12	L8	jolt	1	tried: a copy of the game's state alone	9.63	12.92	16.91	60.00	within	200
+2	single	4 cores	0.12	-	jolt	1	tried: put back	46.28	58.66	70.69	0.00	-	200
+2	single	4 cores	0.12	L8	jolt	1	tried: a copy without the bodies that never move	34.34	43.61	54.23	60.00	within	200
+2	single	4 cores	0.12	-	jolt	1	tried: that copy put back	27.11	34.15	42.11	0.00	-	200
+2	single	4 cores	0.12	L17	jolt	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	50667	600000	12.1	62.3
+2	single	whole	0.42	L3	jolt	1	mid: the library's step alone	243.42	384.77	477.66	0.00	-	1000
+2	single	whole	0.42	L3	jolt	1	mid: a step	246.01	387.40	481.12	540.00	within	1000
+2	single	whole	0.42	-	jolt	1	mid: a copy	240.62	459.39	548.79	0.00	-	200
+2	single	whole	0.42	-	jolt	1	mid: a copy of the game's state alone	31.79	43.83	45.36	0.00	-	200
+2	single	whole	0.42	-	jolt	1	mid: put back	217.92	278.94	296.11	0.00	-	200
+2	single	whole	0.42	-	jolt	1	mid: a copy without the bodies that never move	142.06	196.98	246.63	0.00	-	200
+2	single	whole	0.42	-	jolt	1	mid: that copy put back	121.40	145.95	175.82	0.00	-	200
+2	single	whole	0.42	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.3	62.9
+2	single	4 cores	0.15	L3	jolt	1	mid: the library's step alone	244.47	373.10	641.11	0.00	-	1000
+2	single	4 cores	0.15	L3	jolt	1	mid: a step	247.06	375.63	643.76	540.00	within	1000
+2	single	4 cores	0.15	-	jolt	1	mid: a copy	241.95	457.69	542.98	0.00	-	200
+2	single	4 cores	0.15	-	jolt	1	mid: a copy of the game's state alone	31.71	38.03	45.37	0.00	-	200
+2	single	4 cores	0.15	-	jolt	1	mid: put back	217.37	248.19	275.68	0.00	-	200
+2	single	4 cores	0.15	-	jolt	1	mid: a copy without the bodies that never move	143.72	180.50	227.99	0.00	-	200
+2	single	4 cores	0.15	-	jolt	1	mid: that copy put back	121.74	168.98	201.10	0.00	-	200
+2	single	4 cores	0.15	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.3	63.1
+2	single	whole	0.12	L1	jolt	1	large: the library's step alone	3330.60	3992.64	4118.40	0.00	-	600
+2	single	whole	0.12	L1	jolt	1	large: a step	3358.29	4019.57	4144.81	1330.00	OVER	600
+2	single	whole	0.12	L9	jolt	1	large: a copy	1276.64	2420.58	2855.58	480.00	OVER	200
+2	single	whole	0.12	L9	jolt	1	large: a copy of the game's state alone	130.05	170.89	380.20	480.00	within	200
+2	single	whole	0.12	L12	jolt	1	large: put back	1060.44	1112.85	1369.47	15000.00	within	200
+2	single	whole	0.12	L9	jolt	1	large: a copy without the bodies that never move	917.23	947.81	965.04	480.00	OVER	200
+2	single	whole	0.12	L12	jolt	1	large: that copy put back	690.31	728.93	743.89	15000.00	within	200
+2	single	whole	0.12	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.3	61.5
+2	single	4 cores	0.42	L1	jolt	1	large: the library's step alone	3400.85	4110.35	4405.04	0.00	-	600
+2	single	4 cores	0.42	L1	jolt	1	large: a step	3428.79	4136.81	4432.97	1330.00	OVER	600
+2	single	4 cores	0.42	L9	jolt	1	large: a copy	1288.62	2443.02	2808.63	480.00	OVER	200
+2	single	4 cores	0.42	L9	jolt	1	large: a copy of the game's state alone	140.93	185.67	201.12	480.00	within	200
+2	single	4 cores	0.42	L12	jolt	1	large: put back	1068.91	1199.14	1355.01	15000.00	within	200
+2	single	4 cores	0.42	L9	jolt	1	large: a copy without the bodies that never move	922.37	1198.80	1344.14	480.00	OVER	200
+2	single	4 cores	0.42	L12	jolt	1	large: that copy put back	693.91	844.05	873.89	15000.00	within	200
+2	single	4 cores	0.42	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.3	56.8
+2	single	whole	0.50	L6	jolt	1	one body again alone, a step of 13, the 209 others led	41.54	48.30	60.55	54.00	within	120
+2	single	whole	0.50	L6	jolt	1	one body again alone, a step of 13, the others within 10 m led	38.66	44.28	44.64	54.00	within	120
+2	single	whole	0.50	L6	jolt	1	a walker by casts alone, a step of 13	1.54	2.77	4.16	54.00	within	120
+2	single	whole	0.50	-	jolt	1	shooter: a whole step	91.18	655.91	682.52	0.00	-	140
+2	single	4 cores	0.21	L6	jolt	1	one body again alone, a step of 13, the 209 others led	41.56	45.44	45.55	54.00	within	120
+2	single	4 cores	0.21	L6	jolt	1	one body again alone, a step of 13, the others within 10 m led	38.71	41.07	41.89	54.00	within	120
+2	single	4 cores	0.21	L6	jolt	1	a walker by casts alone, a step of 13	1.51	2.74	3.85	54.00	within	120
+2	single	4 cores	0.21	-	jolt	1	shooter: a whole step	91.45	645.61	680.54	0.00	-	140
+2	single	whole	0.43	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	373.90	514.20	647.37	0.00	-	410
+2	single	whole	0.43	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	775.79	1006.00	1036.79	0.00	-	410
+2	single	whole	0.43	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1610.25	2081.74	2139.35	480.00	OVER	410
+2	single	4 cores	0.44	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	376.86	514.89	535.07	0.00	-	410
+2	single	4 cores	0.44	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	766.51	1000.97	1054.17	0.00	-	410
+2	single	4 cores	0.44	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1603.14	2025.83	2069.53	480.00	OVER	410
+2	single	whole	0.44	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.36	1.50	1.57	4.20	within	600
+2	single	whole	0.44	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.34	1.55	1.73	7.80	within	600
+2	single	whole	0.44	L15	jolt	1	a car in a faster world of the library: a sub-step	2.58	3.18	5.67	7.80	within	600
+2	single	4 cores	0.41	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.35	1.53	1.64	4.20	within	600
+2	single	4 cores	0.41	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.34	2.09	3.78	7.80	within	600
+2	single	4 cores	0.41	L15	jolt	1	a car in a faster world of the library: a sub-step	2.56	2.95	5.88	7.80	within	600
+2	single	whole	0.00	L4	jolt	8	small: the library's step alone	35.74	48.26	72.36	0.00	-	3000
+2	single	whole	0.00	L4	jolt	8	small: a step and its copy	53.70	71.13	96.62	180.00	within	3000
+2	single	whole	0.00	L7	jolt	8	small: a copy	14.19	25.02	36.61	18.00	OVER	3000
+2	single	whole	0.00	L11	jolt	8	small: put back	12.64	19.54	20.60	30.00	within	400
+2	single	whole	0.00	L5	jolt	8	small: put back, eight steps again and the present one, copied	494.85	581.72	637.12	1750.00	within	400
+2	single	whole	0.00	L16	jolt	8	small: bytes of a copy, the library's, the game's	15134	100000
+2	single	4 cores	0.00	L4	jolt	4	small: the library's step alone	31.59	41.08	69.31	0.00	-	3000
+2	single	4 cores	0.00	L4	jolt	4	small: a step and its copy	49.37	69.60	93.18	180.00	within	3000
+2	single	4 cores	0.00	L7	jolt	4	small: a copy	13.91	26.49	49.15	18.00	OVER	3000
+2	single	4 cores	0.00	L11	jolt	4	small: put back	11.94	19.38	22.75	30.00	within	400
+2	single	4 cores	0.00	L5	jolt	4	small: put back, eight steps again and the present one, copied	445.21	583.35	608.42	1750.00	within	400
+2	single	4 cores	0.00	L16	jolt	4	small: bytes of a copy, the library's, the game's	15134	100000
+2	single	whole	0.00	L3	jolt	8	mid: the library's step alone	81.53	105.99	145.76	0.00	-	1000
+2	single	whole	0.00	L3	jolt	8	mid: a step	84.58	109.69	148.62	540.00	within	1000
+2	single	whole	0.00	-	jolt	8	mid: a copy	249.16	466.84	571.83	0.00	-	200
+2	single	whole	0.00	-	jolt	8	mid: a copy of the game's state alone	33.22	43.17	48.50	0.00	-	200
+2	single	whole	0.00	-	jolt	8	mid: put back	218.68	282.82	369.85	0.00	-	200
+2	single	whole	0.00	-	jolt	8	mid: a copy without the bodies that never move	148.36	202.08	282.69	0.00	-	200
+2	single	whole	0.00	-	jolt	8	mid: that copy put back	125.57	178.73	216.97	0.00	-	200
+2	single	whole	0.00	L17	jolt	8	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.0	60.2
+2	single	4 cores	0.00	L3	jolt	4	mid: the library's step alone	97.40	139.08	169.41	0.00	-	1000
+2	single	4 cores	0.00	L3	jolt	4	mid: a step	100.37	142.00	172.87	540.00	within	1000
+2	single	4 cores	0.00	-	jolt	4	mid: a copy	245.80	457.59	550.88	0.00	-	200
+2	single	4 cores	0.00	-	jolt	4	mid: a copy of the game's state alone	32.15	43.33	49.26	0.00	-	200
+2	single	4 cores	0.00	-	jolt	4	mid: put back	224.70	262.64	424.05	0.00	-	200
+2	single	4 cores	0.00	-	jolt	4	mid: a copy without the bodies that never move	145.36	216.35	279.97	0.00	-	200
+2	single	4 cores	0.00	-	jolt	4	mid: that copy put back	124.19	173.97	355.06	0.00	-	200
+2	single	4 cores	0.00	L17	jolt	4	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.1	62.2
+2	single	whole	0.00	L1	jolt	8	large: the library's step alone	835.56	950.91	1167.03	0.00	-	600
+2	single	whole	0.00	L1	jolt	8	large: a step	863.33	981.92	1194.92	1330.00	within	600
+2	single	whole	0.00	L9	jolt	8	large: a copy	1305.40	2462.62	2851.23	480.00	OVER	200
+2	single	whole	0.00	L9	jolt	8	large: a copy of the game's state alone	136.36	175.55	402.26	480.00	within	200
+2	single	whole	0.00	L12	jolt	8	large: put back	1052.04	1269.64	1349.40	15000.00	within	200
+2	single	whole	0.00	L9	jolt	8	large: a copy without the bodies that never move	933.49	1195.00	1506.45	480.00	OVER	200
+2	single	whole	0.00	L12	jolt	8	large: that copy put back	696.11	839.82	896.17	15000.00	within	200
+2	single	whole	0.00	L17	jolt	8	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.2	58.7
+2	single	4 cores	0.00	L1	jolt	4	large: the library's step alone	1177.57	1487.31	1659.11	0.00	-	600
+2	single	4 cores	0.00	L1	jolt	4	large: a step	1205.62	1516.36	1690.15	1330.00	OVER	600
+2	single	4 cores	0.00	L9	jolt	4	large: a copy	1296.60	2464.06	2855.28	480.00	OVER	200
+2	single	4 cores	0.00	L9	jolt	4	large: a copy of the game's state alone	136.98	165.39	167.94	480.00	within	200
+2	single	4 cores	0.00	L12	jolt	4	large: put back	1062.47	1334.47	1357.32	15000.00	within	200
+2	single	4 cores	0.00	L9	jolt	4	large: a copy without the bodies that never move	933.86	1071.90	1127.38	480.00	OVER	200
+2	single	4 cores	0.00	L12	jolt	4	large: that copy put back	698.62	830.84	971.27	15000.00	within	200
+2	single	4 cores	0.00	L17	jolt	4	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.2	58.4
+2	single	whole	0.00	L13	jolt	8	250 loose bodies against 18,000 walls, a frame	135.84	155.61	167.69	0.00	-	410
+2	single	whole	0.00	L13	jolt	8	500 loose bodies against 18,000 walls, a frame	233.85	260.40	277.20	0.00	-	410
+2	single	whole	0.00	L13	jolt	8	1000 loose bodies against 18,000 walls, a frame	427.90	511.86	522.07	480.00	OVER	410
+2	single	4 cores	0.06	L13	jolt	4	250 loose bodies against 18,000 walls, a frame	163.38	196.33	245.05	0.00	-	410
+2	single	4 cores	0.06	L13	jolt	4	500 loose bodies against 18,000 walls, a frame	294.01	348.05	361.33	0.00	-	410
+2	single	4 cores	0.06	L13	jolt	4	1000 loose bodies against 18,000 walls, a frame	575.40	688.31	796.26	480.00	OVER	410
+2	fast	whole	0.29	L4	jolt	1	small: the library's step alone	39.50	45.86	67.34	0.00	-	3000
+2	fast	whole	0.29	L4	jolt	1	small: a step and its copy	56.78	73.32	108.88	180.00	within	3000
+2	fast	whole	0.29	L7	jolt	1	small: a copy	13.73	26.00	37.82	18.00	OVER	3000
+2	fast	whole	0.29	L11	jolt	1	small: put back	10.52	14.47	16.38	30.00	within	400
+2	fast	whole	0.29	L5	jolt	1	small: put back, eight steps again and the present one, copied	482.22	505.03	695.18	1750.00	within	400
+2	fast	whole	0.29	L16	jolt	1	small: bytes of a copy, the library's, the game's	15238	100000
+2	fast	whole	0.54	L3	jolt	1	mid: the library's step alone	240.29	363.16	436.23	0.00	-	1000
+2	fast	whole	0.54	L3	jolt	1	mid: a step	243.17	365.90	438.92	540.00	within	1000
+2	fast	whole	0.54	-	jolt	1	mid: a copy	247.74	263.60	572.44	0.00	-	200
+2	fast	whole	0.54	-	jolt	1	mid: a copy of the game's state alone	31.73	37.91	38.80	0.00	-	200
+2	fast	whole	0.54	-	jolt	1	mid: put back	216.43	236.72	284.96	0.00	-	200
+2	fast	whole	0.54	-	jolt	1	mid: a copy without the bodies that never move	141.69	155.62	160.99	0.00	-	200
+2	fast	whole	0.54	-	jolt	1	mid: that copy put back	122.85	137.96	145.80	0.00	-	200
+2	fast	whole	0.54	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	246525	2000000	9.1	63.0
+2	fast	whole	0.39	L1	jolt	1	large: the library's step alone	3269.42	4043.16	4089.70	0.00	-	600
+2	fast	whole	0.39	L1	jolt	1	large: a step	3298.70	4071.30	4117.39	1330.00	OVER	600
+2	fast	whole	0.39	L9	jolt	1	large: a copy	1314.31	2481.58	3173.74	480.00	OVER	200
+2	fast	whole	0.39	L9	jolt	1	large: a copy of the game's state alone	137.80	173.54	224.31	480.00	within	200
+2	fast	whole	0.39	L12	jolt	1	large: put back	1053.17	1252.62	1364.38	15000.00	within	200
+2	fast	whole	0.39	L9	jolt	1	large: a copy without the bodies that never move	937.94	1115.65	1192.80	480.00	OVER	200
+2	fast	whole	0.39	L12	jolt	1	large: that copy put back	706.38	837.19	910.76	15000.00	within	200
+2	fast	whole	0.39	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1363559	8000000	7.1	58.1
+2	fast	whole	0.27	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	353.68	555.17	646.04	0.00	-	410
+2	fast	whole	0.27	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	744.99	1015.04	1080.61	0.00	-	410
+2	fast	whole	0.27	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1544.29	1965.45	2054.93	480.00	OVER	410
+2	fast	whole	0.44	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.42	1.56	1.58	4.20	within	600
+2	fast	whole	0.44	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.40	2.00	2.08	7.80	within	600
+2	fast	whole	0.44	L15	jolt	1	a car in a faster world of the library: a sub-step	2.60	3.28	5.60	7.80	within	600
+2	single	whole	0.07	L4	rapier-f64	1	small: the library's step alone	84.61	122.27	148.09	0.00	-	3000
+2	single	whole	0.07	L4	rapier-f64	1	small: a step and its copy	108.11	149.82	200.52	180.00	within	3000
+2	single	whole	0.07	L7	rapier-f64	1	small: a copy	18.56	32.85	99.15	18.00	OVER	3000
+2	single	whole	0.07	L11	rapier-f64	1	small: put back	18.44	24.66	39.57	30.00	within	400
+2	single	whole	0.07	L5	rapier-f64	1	small: put back, eight steps again and the present one, copied	979.93	1193.45	1312.13	1750.00	within	400
+2	single	whole	0.07	L16	rapier-f64	1	small: bytes of a copy, the library's, the game's	175276	100000
+2	double	whole	0.04	L4	jolt	1	small: the library's step alone	42.88	63.82	95.48	0.00	-	3000
+2	double	whole	0.04	L4	jolt	1	small: a step and its copy	60.46	91.94	157.14	180.00	within	3000
+2	double	whole	0.04	L7	jolt	1	small: a copy	13.90	27.22	53.60	18.00	OVER	3000
+2	double	whole	0.04	L11	jolt	1	small: put back	10.89	16.29	22.33	30.00	within	400
+2	double	whole	0.04	L5	jolt	1	small: put back, eight steps again and the present one, copied	510.76	612.60	730.01	1750.00	within	400
+2	double	whole	0.04	L16	jolt	1	small: bytes of a copy, the library's, the game's	17228	100000
+2	single	whole	0.00	L3	rapier-f64	1	mid: the library's step alone	210.99	277.64	405.33	0.00	-	1000
+2	single	whole	0.00	L3	rapier-f64	1	mid: a step	214.25	280.78	408.42	540.00	within	1000
+2	single	whole	0.00	-	rapier-f64	1	mid: a copy	487.28	759.78	4627.49	0.00	-	200
+2	single	whole	0.00	-	rapier-f64	1	mid: a copy of the game's state alone	32.86	47.83	56.11	0.00	-	200
+2	single	whole	0.00	-	rapier-f64	1	mid: put back	523.53	1199.29	4368.29	0.00	-	200
+2	single	whole	0.00	L17	rapier-f64	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	11177359	2000000	27.0	60.9
+2	double	whole	0.05	L3	jolt	1	mid: the library's step alone	252.06	356.08	396.62	0.00	-	1000
+2	double	whole	0.05	L3	jolt	1	mid: a step	254.79	359.01	399.29	540.00	within	1000
+2	double	whole	0.05	-	jolt	1	mid: a copy	239.47	273.29	567.01	0.00	-	200
+2	double	whole	0.05	-	jolt	1	mid: a copy of the game's state alone	31.95	46.99	59.96	0.00	-	200
+2	double	whole	0.05	-	jolt	1	mid: put back	220.14	243.10	292.65	0.00	-	200
+2	double	whole	0.05	-	jolt	1	mid: a copy without the bodies that never move	141.49	156.33	167.43	0.00	-	200
+2	double	whole	0.05	-	jolt	1	mid: that copy put back	120.98	143.97	155.25	0.00	-	200
+2	double	whole	0.05	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	313061	2000000	9.7	62.6
+2	single	whole	0.05	L1	rapier-f64	1	large: the library's step alone	2379.97	2919.24	4368.38	0.00	-	600
+2	single	whole	0.05	L1	rapier-f64	1	large: a step	2409.12	2949.49	4395.59	1330.00	OVER	600
+2	single	whole	0.05	L9	rapier-f64	1	large: a copy	3615.50	6715.95	22498.84	480.00	OVER	200
+2	single	whole	0.05	L9	rapier-f64	1	large: a copy of the game's state alone	300.38	369.60	437.47	480.00	within	200
+2	single	whole	0.05	L12	rapier-f64	1	large: put back	3578.25	4657.00	18709.88	15000.00	within	200
+2	single	whole	0.05	L17	rapier-f64	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	47097076	8000000	15.2	26.6
+2	double	whole	0.22	L1	jolt	1	large: the library's step alone	3320.30	4158.13	4294.70	0.00	-	600
+2	double	whole	0.22	L1	jolt	1	large: a step	3349.32	4186.15	4334.04	1330.00	OVER	600
+2	double	whole	0.22	L9	jolt	1	large: a copy	1303.06	1343.53	3212.33	480.00	OVER	200
+2	double	whole	0.22	L9	jolt	1	large: a copy of the game's state alone	133.98	172.29	211.05	480.00	within	200
+2	double	whole	0.22	L12	jolt	1	large: put back	1069.21	1162.43	1377.44	15000.00	within	200
+2	double	whole	0.22	L9	jolt	1	large: a copy without the bodies that never move	926.22	987.81	1154.92	480.00	OVER	200
+2	double	whole	0.22	L12	jolt	1	large: that copy put back	699.60	864.31	961.37	15000.00	within	200
+2	double	whole	0.22	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1651731	8000000	7.4	59.7
+2	single	whole	1.24	L13	rapier-f64	1	250 loose bodies against 18,000 walls, a frame	235.07	319.36	324.95	0.00	-	410
+2	single	whole	1.24	L13	rapier-f64	1	500 loose bodies against 18,000 walls, a frame	466.76	707.18	782.74	0.00	-	410
+2	single	whole	1.24	L13	rapier-f64	1	1000 loose bodies against 18,000 walls, a frame	956.65	1303.87	1375.17	480.00	OVER	410
+2	double	whole	0.84	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	371.59	539.88	586.24	0.00	-	410
+2	double	whole	0.84	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	775.45	1081.64	1158.47	0.00	-	410
+2	double	whole	0.84	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1598.06	2064.83	2121.42	480.00	OVER	410
+2	single	whole	0.90	L14	rapier-f64	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.50	1.83	2.21	4.20	within	600
+2	single	whole	0.90	L15	rapier-f64	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.48	1.88	2.20	7.80	within	600
+2	single	whole	0.90	L15	rapier-f64	1	a car in a faster world of the library: a sub-step	7.97	16.32	54.43	7.80	OVER	600
+2	double	whole	1.56	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.40	1.48	1.56	4.20	within	600
+2	double	whole	1.56	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.39	1.66	1.77	7.80	within	600
+2	double	whole	1.56	L15	jolt	1	a car in a faster world of the library: a sub-step	2.66	3.23	5.79	7.80	within	600
+2	single	whole	1.50	Q21	rapier2d	1	2D: a step of 300 awake bodies	78.41	117.93	872.40	1160.00	within	1000
+2	single	whole	1.50	Q21	rapier2d	4	2D: a step of 300 awake bodies	69.09	109.20	1318.99	1160.00	within	1000
+2	single	whole	1.50	Q21	jolt	1	2D, held to a plane: a step of 300 awake bodies	247.87	260.93	267.97	1160.00	within	1000
+2	single	whole	1.50	Q21	jolt	4	2D, held to a plane: a step of 300 awake bodies	105.17	126.30	182.02	1160.00	within	1000
+2	single	4 cores	0.62	Q21	rapier2d	1	2D: a step of 300 awake bodies	77.90	107.19	244.32	1160.00	within	1000
+2	single	4 cores	0.62	Q21	rapier2d	4	2D: a step of 300 awake bodies	73.02	98.00	123.81	1160.00	within	1000
+2	single	4 cores	0.62	Q21	jolt	1	2D, held to a plane: a step of 300 awake bodies	248.48	299.28	350.15	1160.00	within	1000
+2	single	4 cores	0.62	Q21	jolt	4	2D, held to a plane: a step of 300 awake bodies	104.30	121.94	129.70	1160.00	within	1000
+2	single	whole	0.80	L2	million	1	looked at every 5 s: a step	292.02	340.75	390.96	1140.00	within	600
+2	single	whole	0.80	L10	million	1	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	216.59	271.74	413.50	1000.00	within	600
+2	single	whole	0.80	L10	million	1	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3714.97	4288.98	4288.98	1000.00	OVER	40
+2	single	whole	0.80	L10	million	1	looked at every 5 s: a whole copy, 21.8 GB/s	5868.24	7420.83	7965.58	0.00	-	200
+2	single	whole	0.80	-	million	1	looked at every 5 s: put back whole	5860.24	7416.15	7682.64	0.00	-	200
+2	single	whole	0.80	L2	million	1	looked at every second: a step	926.62	1480.30	2506.19	1140.00	OVER	600
+2	single	whole	0.80	L10	million	1	looked at every second: a copy kept up to date at each step, 11331072 bytes	715.27	1019.33	1500.95	1000.00	OVER	600
+2	single	whole	0.80	L10	million	1	looked at every second: a copy of what a second changed, 68055040 bytes	5372.86	6326.41	6326.41	1000.00	OVER	40
+2	single	whole	0.80	L10	million	1	looked at every second: a whole copy, 22.3 GB/s	5747.14	6480.14	6510.14	0.00	-	200
+2	single	whole	0.80	-	million	1	looked at every second: put back whole	5729.75	6245.10	6390.36	0.00	-	200
+2	single	whole	0.80	L2	million	1	every 5 s, the movers scattered: a step	916.57	1132.57	1497.19	1140.00	within	600
+2	single	whole	0.80	L10	million	1	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1437.64	2269.80	3548.80	1000.00	OVER	600
+2	single	whole	0.80	L10	million	1	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	7411.38	8409.88	8409.88	1000.00	OVER	40
+2	single	whole	0.80	L10	million	1	every 5 s, the movers scattered: a whole copy, 21.6 GB/s	5937.15	7478.87	10605.44	0.00	-	200
+2	single	whole	0.80	-	million	1	every 5 s, the movers scattered: put back whole	5912.59	7424.51	10103.05	0.00	-	200
+2	single	whole	0.29	L2	million	8	looked at every 5 s: a step	93.71	126.56	311.63	1140.00	within	600
+2	single	whole	0.29	L10	million	8	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	228.83	353.75	483.59	1000.00	within	600
+2	single	whole	0.29	L10	million	8	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3880.40	4629.17	4629.17	1000.00	OVER	40
+2	single	whole	0.29	L10	million	8	looked at every 5 s: a whole copy, 27.3 GB/s	4684.17	5319.56	5328.68	0.00	-	200
+2	single	whole	0.29	-	million	8	looked at every 5 s: put back whole	5858.98	7950.01	8373.39	0.00	-	200
+2	single	whole	0.29	L2	million	8	looked at every second: a step	218.92	286.36	328.61	1140.00	within	600
+2	single	whole	0.29	L10	million	8	looked at every second: a copy kept up to date at each step, 11331072 bytes	681.07	889.50	1080.60	1000.00	within	600
+2	single	whole	0.29	L10	million	8	looked at every second: a copy of what a second changed, 68055040 bytes	5013.55	6771.68	6771.68	1000.00	OVER	40
+2	single	whole	0.29	L10	million	8	looked at every second: a whole copy, 27.3 GB/s	4689.53	5051.56	5142.97	0.00	-	200
+2	single	whole	0.29	-	million	8	looked at every second: put back whole	5829.06	6533.59	6753.79	0.00	-	200
+2	single	whole	0.29	L2	million	8	every 5 s, the movers scattered: a step	251.15	353.07	551.30	1140.00	within	600
+2	single	whole	0.29	L10	million	8	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	2209.99	3271.24	4632.44	1000.00	OVER	600
+2	single	whole	0.29	L10	million	8	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	8418.37	8827.89	8827.89	1000.00	OVER	40
+2	single	whole	0.29	L10	million	8	every 5 s, the movers scattered: a whole copy, 27.7 GB/s	4620.54	5064.11	5176.63	0.00	-	200
+2	single	whole	0.29	-	million	8	every 5 s, the movers scattered: put back whole	5760.65	6390.07	6662.57	0.00	-	200
+2	single	whole	0.25	L2	million	0	looked at every 5 s: a step	89.03	141.32	455.05	1140.00	within	600
+2	single	whole	0.25	L10	million	0	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	243.11	333.42	529.37	1000.00	within	600
+2	single	whole	0.25	L10	million	0	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3674.41	4455.53	4455.53	1000.00	OVER	40
+2	single	whole	0.25	L10	million	0	looked at every 5 s: a whole copy, 26.9 GB/s	4756.25	5282.20	5585.50	0.00	-	200
+2	single	whole	0.25	-	million	0	looked at every 5 s: put back whole	5946.48	6867.49	6990.06	0.00	-	200
+2	single	whole	0.25	L2	million	0	looked at every second: a step	179.67	229.12	462.17	1140.00	within	600
+2	single	whole	0.25	L10	million	0	looked at every second: a copy kept up to date at each step, 11331072 bytes	693.92	934.43	1028.27	1000.00	within	600
+2	single	whole	0.25	L10	million	0	looked at every second: a copy of what a second changed, 68055040 bytes	5024.18	5187.12	5187.12	1000.00	OVER	40
+2	single	whole	0.25	L10	million	0	looked at every second: a whole copy, 27.6 GB/s	4632.69	5501.23	5720.90	0.00	-	200
+2	single	whole	0.25	-	million	0	looked at every second: put back whole	5813.68	7528.68	11769.47	0.00	-	200
+2	single	whole	0.25	L2	million	0	every 5 s, the movers scattered: a step	170.93	263.64	364.96	1140.00	within	600
+2	single	whole	0.25	L10	million	0	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1316.50	1936.56	2299.04	1000.00	OVER	600
+2	single	whole	0.25	L10	million	0	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	6565.27	6751.12	6751.12	1000.00	OVER	40
+2	single	whole	0.25	L10	million	0	every 5 s, the movers scattered: a whole copy, 27.8 GB/s	4610.81	4934.25	5392.50	0.00	-	200
+2	single	whole	0.25	-	million	0	every 5 s, the movers scattered: put back whole	5839.66	6538.02	7046.27	0.00	-	200
+2	single	4 cores	0.36	L2	million	1	looked at every 5 s: a step	285.99	348.48	569.51	1140.00	within	600
+2	single	4 cores	0.36	L10	million	1	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	216.72	271.93	498.27	1000.00	within	600
+2	single	4 cores	0.36	L10	million	1	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3569.07	4069.37	4069.37	1000.00	OVER	40
+2	single	4 cores	0.36	L10	million	1	looked at every 5 s: a whole copy, 22.0 GB/s	5816.19	6392.23	6625.19	0.00	-	200
+2	single	4 cores	0.36	-	million	1	looked at every 5 s: put back whole	5800.27	6582.87	6753.98	0.00	-	200
+2	single	4 cores	0.36	L2	million	1	looked at every second: a step	801.62	1062.14	1128.55	1140.00	within	600
+2	single	4 cores	0.36	L10	million	1	looked at every second: a copy kept up to date at each step, 11331072 bytes	631.75	844.41	1072.78	1000.00	within	600
+2	single	4 cores	0.36	L10	million	1	looked at every second: a copy of what a second changed, 68055040 bytes	5256.72	6269.34	6269.34	1000.00	OVER	40
+2	single	4 cores	0.36	L10	million	1	looked at every second: a whole copy, 21.9 GB/s	5835.30	6821.28	7391.25	0.00	-	200
+2	single	4 cores	0.36	-	million	1	looked at every second: put back whole	5816.65	6601.96	7941.84	0.00	-	200
+2	single	4 cores	0.36	L2	million	1	every 5 s, the movers scattered: a step	886.32	1079.89	1148.29	1140.00	within	600
+2	single	4 cores	0.36	L10	million	1	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1370.33	1916.62	2670.19	1000.00	OVER	600
+2	single	4 cores	0.36	L10	million	1	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	6736.24	7171.52	7171.52	1000.00	OVER	40
+2	single	4 cores	0.36	L10	million	1	every 5 s, the movers scattered: a whole copy, 22.5 GB/s	5695.56	6921.88	8268.16	0.00	-	200
+2	single	4 cores	0.36	-	million	1	every 5 s, the movers scattered: put back whole	5681.09	7053.30	7699.05	0.00	-	200
+2	single	4 cores	0.27	L2	million	4	looked at every 5 s: a step	113.37	150.71	232.52	1140.00	within	600
+2	single	4 cores	0.27	L10	million	4	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	224.37	297.11	550.54	1000.00	within	600
+2	single	4 cores	0.27	L10	million	4	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3607.03	3915.25	3915.25	1000.00	OVER	40
+2	single	4 cores	0.27	L10	million	4	looked at every 5 s: a whole copy, 28.0 GB/s	4564.94	4942.55	5315.05	0.00	-	200
+2	single	4 cores	0.27	-	million	4	looked at every 5 s: put back whole	5692.93	6125.88	6212.86	0.00	-	200
+2	single	4 cores	0.27	L2	million	4	looked at every second: a step	265.78	354.96	443.54	1140.00	within	600
+2	single	4 cores	0.27	L10	million	4	looked at every second: a copy kept up to date at each step, 11331072 bytes	623.34	820.50	1040.36	1000.00	within	600
+2	single	4 cores	0.27	L10	million	4	looked at every second: a copy of what a second changed, 68055040 bytes	4812.86	6051.85	6051.85	1000.00	OVER	40
+2	single	4 cores	0.27	L10	million	4	looked at every second: a whole copy, 28.0 GB/s	4568.89	5054.62	5123.43	0.00	-	200
+2	single	4 cores	0.27	-	million	4	looked at every second: put back whole	5711.63	6234.25	6264.96	0.00	-	200
+2	single	4 cores	0.27	L2	million	4	every 5 s, the movers scattered: a step	346.74	644.25	2189.83	1140.00	within	600
+2	single	4 cores	0.27	L10	million	4	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	2196.43	2926.90	4044.01	1000.00	OVER	600
+2	single	4 cores	0.27	L10	million	4	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	8389.47	9601.72	9601.72	1000.00	OVER	40
+2	single	4 cores	0.27	L10	million	4	every 5 s, the movers scattered: a whole copy, 27.2 GB/s	4712.06	5941.37	6074.75	0.00	-	200
+2	single	4 cores	0.27	-	million	4	every 5 s, the movers scattered: put back whole	5833.82	7186.44	10240.88	0.00	-	200
+3	single	whole	0.93	L4	rapier	1	small: the library's step alone	78.66	119.25	197.59	0.00	-	3000
+3	single	whole	0.93	L4	rapier	1	small: a step and its copy	99.22	147.00	223.00	180.00	within	3000
+3	single	whole	0.93	L7	rapier	1	small: a copy	15.97	28.43	68.84	18.00	OVER	3000
+3	single	whole	0.93	L11	rapier	1	small: put back	16.77	26.07	42.73	30.00	within	400
+3	single	whole	0.93	L5	rapier	1	small: put back, eight steps again and the present one, copied	904.87	1154.41	1396.83	1750.00	within	400
+3	single	whole	0.93	L16	rapier	1	small: bytes of a copy, the library's, the game's	118094	100000
+3	single	4 cores	0.18	L4	rapier	1	small: the library's step alone	77.75	113.76	139.82	0.00	-	3000
+3	single	4 cores	0.18	L4	rapier	1	small: a step and its copy	97.95	137.33	176.79	180.00	within	3000
+3	single	4 cores	0.18	L7	rapier	1	small: a copy	15.62	25.32	54.88	18.00	OVER	3000
+3	single	4 cores	0.18	L11	rapier	1	small: put back	16.48	25.43	31.40	30.00	within	400
+3	single	4 cores	0.18	L5	rapier	1	small: put back, eight steps again and the present one, copied	896.13	1091.44	1212.92	1750.00	within	400
+3	single	4 cores	0.18	L16	rapier	1	small: bytes of a copy, the library's, the game's	118094	100000
+3	single	whole	0.18	-	rapier	1	tried: the library's step alone	39.34	56.11	61.94	0.00	-	600
+3	single	whole	0.18	-	rapier	1	tried: a step	40.15	57.19	62.72	0.00	-	600
+3	single	whole	0.18	L8	rapier	1	tried: a copy	83.15	257.03	499.02	60.00	OVER	200
+3	single	whole	0.18	L8	rapier	1	tried: a copy of the game's state alone	9.56	13.16	19.88	60.00	within	200
+3	single	whole	0.18	-	rapier	1	tried: put back	83.55	253.63	355.57	0.00	-	200
+3	single	whole	0.18	L17	rapier	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	1017240	600000	19.4	62.8
+3	single	4 cores	0.29	-	rapier	1	tried: the library's step alone	39.46	58.30	79.83	0.00	-	600
+3	single	4 cores	0.29	-	rapier	1	tried: a step	40.23	59.37	80.81	0.00	-	600
+3	single	4 cores	0.29	L8	rapier	1	tried: a copy	82.90	267.99	477.55	60.00	OVER	200
+3	single	4 cores	0.29	L8	rapier	1	tried: a copy of the game's state alone	9.57	14.22	17.81	60.00	within	200
+3	single	4 cores	0.29	-	rapier	1	tried: put back	83.30	288.81	364.36	0.00	-	200
+3	single	4 cores	0.29	L17	rapier	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	1017240	600000	19.5	62.7
+3	single	whole	0.19	L3	rapier	1	mid: the library's step alone	182.11	255.82	301.11	0.00	-	1000
+3	single	whole	0.19	L3	rapier	1	mid: a step	185.12	258.79	304.20	540.00	within	1000
+3	single	whole	0.19	-	rapier	1	mid: a copy	418.01	1019.84	3409.47	0.00	-	200
+3	single	whole	0.19	-	rapier	1	mid: a copy of the game's state alone	33.73	42.62	59.97	0.00	-	200
+3	single	whole	0.19	-	rapier	1	mid: put back	424.03	560.67	2601.45	0.00	-	200
+3	single	whole	0.19	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	21.9	59.3
+3	single	4 cores	0.25	L3	rapier	1	mid: the library's step alone	180.94	248.47	306.04	0.00	-	1000
+3	single	4 cores	0.25	L3	rapier	1	mid: a step	183.93	251.52	308.92	540.00	within	1000
+3	single	4 cores	0.25	-	rapier	1	mid: a copy	420.75	1009.49	3405.38	0.00	-	200
+3	single	4 cores	0.25	-	rapier	1	mid: a copy of the game's state alone	32.64	49.35	54.51	0.00	-	200
+3	single	4 cores	0.25	-	rapier	1	mid: put back	423.38	619.98	2605.13	0.00	-	200
+3	single	4 cores	0.25	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	21.7	61.3
+3	single	whole	0.30	L1	rapier	1	large: the library's step alone	1998.40	2492.38	2710.82	0.00	-	600
+3	single	whole	0.30	L1	rapier	1	large: a step	2025.23	2520.30	2745.11	1330.00	OVER	600
+3	single	whole	0.30	L9	rapier	1	large: a copy	2664.72	4999.74	15238.44	480.00	OVER	200
+3	single	whole	0.30	L9	rapier	1	large: a copy of the game's state alone	272.89	322.17	339.80	480.00	within	200
+3	single	whole	0.30	L12	rapier	1	large: put back	2628.18	3421.38	12682.94	15000.00	within	200
+3	single	whole	0.30	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	14.3	29.3
+3	single	4 cores	0.04	L1	rapier	1	large: the library's step alone	2037.86	2543.45	3089.01	0.00	-	600
+3	single	4 cores	0.04	L1	rapier	1	large: a step	2065.39	2575.76	3120.86	1330.00	OVER	600
+3	single	4 cores	0.04	L9	rapier	1	large: a copy	2779.06	5334.94	15344.91	480.00	OVER	200
+3	single	4 cores	0.04	L9	rapier	1	large: a copy of the game's state alone	284.19	358.93	583.15	480.00	within	200
+3	single	4 cores	0.04	L12	rapier	1	large: put back	2782.66	3149.45	13031.15	15000.00	within	200
+3	single	4 cores	0.04	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	13.7	28.2
+3	single	whole	0.13	L6	rapier	1	one body again alone, a step of 13, the 209 others led	81.82	92.19	111.14	54.00	OVER	120
+3	single	whole	0.13	L6	rapier	1	one body again alone, a step of 13, the others within 10 m led	47.42	59.46	63.84	54.00	OVER	120
+3	single	whole	0.13	L6	rapier	1	a walker by casts alone, a step of 13	5.31	12.45	15.85	54.00	within	120
+3	single	whole	0.13	-	rapier	1	shooter: a whole step	268.10	377.52	398.43	0.00	-	140
+3	single	4 cores	0.16	L6	rapier	1	one body again alone, a step of 13, the 209 others led	82.07	106.86	111.00	54.00	OVER	120
+3	single	4 cores	0.16	L6	rapier	1	one body again alone, a step of 13, the others within 10 m led	48.03	62.66	65.02	54.00	OVER	120
+3	single	4 cores	0.16	L6	rapier	1	a walker by casts alone, a step of 13	5.30	12.50	15.06	54.00	within	120
+3	single	4 cores	0.16	-	rapier	1	shooter: a whole step	262.76	354.46	364.36	0.00	-	140
+3	single	whole	0.16	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	198.19	287.04	356.68	0.00	-	410
+3	single	whole	0.16	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	389.25	555.21	648.56	0.00	-	410
+3	single	whole	0.16	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	796.69	1089.79	1123.33	480.00	OVER	410
+3	single	4 cores	0.13	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	195.53	272.01	301.41	0.00	-	410
+3	single	4 cores	0.13	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	389.04	536.30	595.30	0.00	-	410
+3	single	4 cores	0.13	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	799.57	1094.22	1138.35	480.00	OVER	410
+3	single	whole	0.05	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.41	1.51	1.91	4.20	within	600
+3	single	whole	0.05	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.40	2.14	2.42	7.80	within	600
+3	single	whole	0.05	L15	rapier	1	a car in a faster world of the library: a sub-step	6.80	9.81	12.21	7.80	OVER	600
+3	single	4 cores	0.07	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.41	1.49	1.56	4.20	within	600
+3	single	4 cores	0.07	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.40	1.62	2.20	7.80	within	600
+3	single	4 cores	0.07	L15	rapier	1	a car in a faster world of the library: a sub-step	6.56	8.49	11.55	7.80	OVER	600
+3	single	whole	0.13	L4	rapier	8	small: the library's step alone	76.90	114.65	168.63	0.00	-	3000
+3	single	whole	0.13	L4	rapier	8	small: a step and its copy	94.37	136.32	188.25	180.00	within	3000
+3	single	whole	0.13	L7	rapier	8	small: a copy	13.20	23.94	50.39	18.00	OVER	3000
+3	single	whole	0.13	L11	rapier	8	small: put back	15.06	21.91	38.25	30.00	within	400
+3	single	whole	0.13	L5	rapier	8	small: put back, eight steps again and the present one, copied	874.55	1227.64	1438.40	1750.00	within	400
+3	single	whole	0.13	L16	rapier	8	small: bytes of a copy, the library's, the game's	118094	100000
+3	single	4 cores	0.00	L4	rapier	4	small: the library's step alone	75.29	105.77	320.65	0.00	-	3000
+3	single	4 cores	0.00	L4	rapier	4	small: a step and its copy	91.88	128.13	337.82	180.00	within	3000
+3	single	4 cores	0.00	L7	rapier	4	small: a copy	12.82	22.41	58.44	18.00	OVER	3000
+3	single	4 cores	0.00	L11	rapier	4	small: put back	13.86	25.69	36.37	30.00	within	400
+3	single	4 cores	0.00	L5	rapier	4	small: put back, eight steps again and the present one, copied	843.77	1056.88	1187.87	1750.00	within	400
+3	single	4 cores	0.00	L16	rapier	4	small: bytes of a copy, the library's, the game's	118094	100000
+3	single	whole	0.00	L3	rapier	8	mid: the library's step alone	156.83	220.41	331.53	0.00	-	1000
+3	single	whole	0.00	L3	rapier	8	mid: a step	159.32	222.86	334.04	540.00	within	1000
+3	single	whole	0.00	-	rapier	8	mid: a copy	429.21	983.80	3246.91	0.00	-	200
+3	single	whole	0.00	-	rapier	8	mid: a copy of the game's state alone	32.68	51.46	58.35	0.00	-	200
+3	single	whole	0.00	-	rapier	8	mid: put back	426.85	1851.91	3173.08	0.00	-	200
+3	single	whole	0.00	L17	rapier	8	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	21.3	61.2
+3	single	4 cores	0.00	L3	rapier	4	mid: the library's step alone	131.83	193.68	205.51	0.00	-	1000
+3	single	4 cores	0.00	L3	rapier	4	mid: a step	134.20	196.15	207.91	540.00	within	1000
+3	single	4 cores	0.00	-	rapier	4	mid: a copy	426.10	976.25	3389.79	0.00	-	200
+3	single	4 cores	0.00	-	rapier	4	mid: a copy of the game's state alone	32.02	44.98	54.45	0.00	-	200
+3	single	4 cores	0.00	-	rapier	4	mid: put back	423.80	2009.89	2805.65	0.00	-	200
+3	single	4 cores	0.00	L17	rapier	4	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7141667	2000000	21.5	62.5
+3	single	whole	0.00	L1	rapier	8	large: the library's step alone	799.98	1090.99	1148.79	0.00	-	600
+3	single	whole	0.00	L1	rapier	8	large: a step	823.81	1113.28	1174.97	1330.00	within	600
+3	single	whole	0.00	L9	rapier	8	large: a copy	2627.69	4948.52	15025.45	480.00	OVER	200
+3	single	whole	0.00	L9	rapier	8	large: a copy of the game's state alone	264.32	419.29	474.03	480.00	within	200
+3	single	whole	0.00	L12	rapier	8	large: put back	2755.11	3581.59	12691.18	15000.00	within	200
+3	single	whole	0.00	L17	rapier	8	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	14.5	30.3
+3	single	4 cores	0.00	L1	rapier	4	large: the library's step alone	919.46	1251.62	1449.67	0.00	-	600
+3	single	4 cores	0.00	L1	rapier	4	large: a step	942.97	1282.74	1471.26	1330.00	within	600
+3	single	4 cores	0.00	L9	rapier	4	large: a copy	2592.87	10256.06	14999.96	480.00	OVER	200
+3	single	4 cores	0.00	L9	rapier	4	large: a copy of the game's state alone	252.30	315.75	489.27	480.00	within	200
+3	single	4 cores	0.00	L12	rapier	4	large: put back	2717.58	5652.93	13038.85	15000.00	within	200
+3	single	4 cores	0.00	L17	rapier	4	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	30128911	8000000	14.7	31.7
+3	single	whole	0.00	L13	rapier	8	250 loose bodies against 18,000 walls, a frame	165.44	220.01	370.67	0.00	-	410
+3	single	whole	0.00	L13	rapier	8	500 loose bodies against 18,000 walls, a frame	215.59	391.92	408.62	0.00	-	410
+3	single	whole	0.00	L13	rapier	8	1000 loose bodies against 18,000 walls, a frame	359.78	516.78	663.93	480.00	OVER	410
+3	single	4 cores	0.05	L13	rapier	4	250 loose bodies against 18,000 walls, a frame	131.00	190.33	225.51	0.00	-	410
+3	single	4 cores	0.05	L13	rapier	4	500 loose bodies against 18,000 walls, a frame	230.43	322.51	333.03	0.00	-	410
+3	single	4 cores	0.05	L13	rapier	4	1000 loose bodies against 18,000 walls, a frame	364.40	548.65	560.89	480.00	OVER	410
+3	fast	whole	0.02	L4	rapier	1	small: the library's step alone	76.48	100.86	279.02	0.00	-	3000
+3	fast	whole	0.02	L4	rapier	1	small: a step and its copy	96.31	126.67	299.39	180.00	within	3000
+3	fast	whole	0.02	L7	rapier	1	small: a copy	15.40	26.20	66.79	18.00	OVER	3000
+3	fast	whole	0.02	L11	rapier	1	small: put back	16.57	24.03	28.41	30.00	within	400
+3	fast	whole	0.02	L5	rapier	1	small: put back, eight steps again and the present one, copied	880.53	998.61	1096.47	1750.00	within	400
+3	fast	whole	0.02	L16	rapier	1	small: bytes of a copy, the library's, the game's	122984	100000
+3	fast	whole	0.00	L3	rapier	1	mid: the library's step alone	175.67	244.57	333.94	0.00	-	1000
+3	fast	whole	0.00	L3	rapier	1	mid: a step	178.95	248.01	337.13	540.00	within	1000
+3	fast	whole	0.00	-	rapier	1	mid: a copy	424.07	1100.40	3323.39	0.00	-	200
+3	fast	whole	0.00	-	rapier	1	mid: a copy of the game's state alone	32.38	45.98	58.04	0.00	-	200
+3	fast	whole	0.00	-	rapier	1	mid: put back	422.96	1178.06	2679.71	0.00	-	200
+3	fast	whole	0.00	L17	rapier	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	7542191	2000000	22.5	61.8
+3	fast	whole	0.00	L1	rapier	1	large: the library's step alone	1969.55	2460.91	2800.77	0.00	-	600
+3	fast	whole	0.00	L1	rapier	1	large: a step	1993.49	2487.44	2829.16	1330.00	OVER	600
+3	fast	whole	0.00	L9	rapier	1	large: a copy	2834.62	10750.00	15745.53	480.00	OVER	200
+3	fast	whole	0.00	L9	rapier	1	large: a copy of the game's state alone	255.63	301.55	367.68	480.00	within	200
+3	fast	whole	0.00	L12	rapier	1	large: put back	2670.43	10300.44	13231.54	15000.00	within	200
+3	fast	whole	0.00	L17	rapier	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	31774774	8000000	14.0	31.3
+3	fast	whole	0.25	L13	rapier	1	250 loose bodies against 18,000 walls, a frame	196.31	271.64	417.02	0.00	-	410
+3	fast	whole	0.25	L13	rapier	1	500 loose bodies against 18,000 walls, a frame	400.67	541.58	668.30	0.00	-	410
+3	fast	whole	0.25	L13	rapier	1	1000 loose bodies against 18,000 walls, a frame	792.95	1109.62	1145.40	480.00	OVER	410
+3	fast	whole	0.00	L14	rapier	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.42	1.49	1.55	4.20	within	600
+3	fast	whole	0.00	L15	rapier	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.40	1.73	1.85	7.80	within	600
+3	fast	whole	0.00	L15	rapier	1	a car in a faster world of the library: a sub-step	6.57	9.15	14.29	7.80	OVER	600
+3	single	whole	0.10	L4	jolt	1	small: the library's step alone	40.49	52.95	81.37	0.00	-	3000
+3	single	whole	0.10	L4	jolt	1	small: a step and its copy	57.26	77.76	106.80	180.00	within	3000
+3	single	whole	0.10	L7	jolt	1	small: a copy	13.25	20.15	39.02	18.00	OVER	3000
+3	single	whole	0.10	L11	jolt	1	small: put back	10.10	13.77	14.46	30.00	within	400
+3	single	whole	0.10	L5	jolt	1	small: put back, eight steps again and the present one, copied	491.20	533.82	566.73	1750.00	within	400
+3	single	whole	0.10	L16	jolt	1	small: bytes of a copy, the library's, the game's	15134	100000
+3	single	4 cores	0.32	L4	jolt	1	small: the library's step alone	40.56	48.42	95.94	0.00	-	3000
+3	single	4 cores	0.32	L4	jolt	1	small: a step and its copy	57.38	73.50	171.09	180.00	within	3000
+3	single	4 cores	0.32	L7	jolt	1	small: a copy	13.34	20.17	112.16	18.00	OVER	3000
+3	single	4 cores	0.32	L11	jolt	1	small: put back	10.19	12.45	16.50	30.00	within	400
+3	single	4 cores	0.32	L5	jolt	1	small: put back, eight steps again and the present one, copied	493.46	523.08	619.60	1750.00	within	400
+3	single	4 cores	0.32	L16	jolt	1	small: bytes of a copy, the library's, the game's	15134	100000
+3	single	whole	0.02	-	jolt	1	tried: the library's step alone	51.92	94.37	122.97	0.00	-	600
+3	single	whole	0.02	-	jolt	1	tried: a step	52.53	94.98	123.52	0.00	-	600
+3	single	whole	0.02	L8	jolt	1	tried: a copy	53.42	96.46	117.76	60.00	OVER	200
+3	single	whole	0.02	L8	jolt	1	tried: a copy of the game's state alone	9.78	13.53	24.49	60.00	within	200
+3	single	whole	0.02	-	jolt	1	tried: put back	47.05	67.19	71.59	0.00	-	200
+3	single	whole	0.02	L8	jolt	1	tried: a copy without the bodies that never move	33.91	42.49	45.98	60.00	within	200
+3	single	whole	0.02	-	jolt	1	tried: that copy put back	26.95	35.17	56.93	0.00	-	200
+3	single	whole	0.02	L17	jolt	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	50667	600000	12.2	61.3
+3	single	4 cores	0.35	-	jolt	1	tried: the library's step alone	51.77	93.63	116.99	0.00	-	600
+3	single	4 cores	0.35	-	jolt	1	tried: a step	52.37	94.28	117.54	0.00	-	600
+3	single	4 cores	0.35	L8	jolt	1	tried: a copy	53.20	96.51	116.85	60.00	OVER	200
+3	single	4 cores	0.35	L8	jolt	1	tried: a copy of the game's state alone	9.62	14.14	24.92	60.00	within	200
+3	single	4 cores	0.35	-	jolt	1	tried: put back	47.35	57.72	59.58	0.00	-	200
+3	single	4 cores	0.35	L8	jolt	1	tried: a copy without the bodies that never move	34.01	41.30	57.34	60.00	within	200
+3	single	4 cores	0.35	-	jolt	1	tried: that copy put back	27.69	42.31	51.72	0.00	-	200
+3	single	4 cores	0.35	L17	jolt	1	tried: bytes of a copy, the library's, the game's; GB/s whole, the game's	50667	600000	12.2	62.4
+3	single	whole	0.16	L3	jolt	1	mid: the library's step alone	242.01	380.78	435.76	0.00	-	1000
+3	single	whole	0.16	L3	jolt	1	mid: a step	244.84	383.38	438.93	540.00	within	1000
+3	single	whole	0.16	-	jolt	1	mid: a copy	240.46	451.84	552.08	0.00	-	200
+3	single	whole	0.16	-	jolt	1	mid: a copy of the game's state alone	31.86	42.05	58.01	0.00	-	200
+3	single	whole	0.16	-	jolt	1	mid: put back	216.54	268.81	463.54	0.00	-	200
+3	single	whole	0.16	-	jolt	1	mid: a copy without the bodies that never move	142.89	164.59	201.84	0.00	-	200
+3	single	whole	0.16	-	jolt	1	mid: that copy put back	120.84	167.22	194.13	0.00	-	200
+3	single	whole	0.16	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.3	62.8
+3	single	4 cores	0.06	L3	jolt	1	mid: the library's step alone	245.14	373.22	485.55	0.00	-	1000
+3	single	4 cores	0.06	L3	jolt	1	mid: a step	247.71	375.72	488.11	540.00	within	1000
+3	single	4 cores	0.06	-	jolt	1	mid: a copy	245.57	461.37	538.90	0.00	-	200
+3	single	4 cores	0.06	-	jolt	1	mid: a copy of the game's state alone	31.80	41.89	46.99	0.00	-	200
+3	single	4 cores	0.06	-	jolt	1	mid: put back	216.15	259.13	274.19	0.00	-	200
+3	single	4 cores	0.06	-	jolt	1	mid: a copy without the bodies that never move	143.56	164.95	175.78	0.00	-	200
+3	single	4 cores	0.06	-	jolt	1	mid: that copy put back	120.91	154.04	156.39	0.00	-	200
+3	single	4 cores	0.06	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.2	62.9
+3	single	whole	0.14	L1	jolt	1	large: the library's step alone	3323.81	4002.01	4135.23	0.00	-	600
+3	single	whole	0.14	L1	jolt	1	large: a step	3350.51	4028.71	4161.92	1330.00	OVER	600
+3	single	whole	0.14	L9	jolt	1	large: a copy	1274.42	2485.75	2831.52	480.00	OVER	200
+3	single	whole	0.14	L9	jolt	1	large: a copy of the game's state alone	129.48	270.48	325.33	480.00	within	200
+3	single	whole	0.14	L12	jolt	1	large: put back	1062.71	1391.10	2013.72	15000.00	within	200
+3	single	whole	0.14	L9	jolt	1	large: a copy without the bodies that never move	908.08	934.44	936.50	480.00	OVER	200
+3	single	whole	0.14	L12	jolt	1	large: that copy put back	683.15	705.85	720.50	15000.00	within	200
+3	single	whole	0.14	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.3	61.8
+3	single	4 cores	0.11	L1	jolt	1	large: the library's step alone	3312.47	3988.90	4110.27	0.00	-	600
+3	single	4 cores	0.11	L1	jolt	1	large: a step	3339.43	4015.83	4137.15	1330.00	OVER	600
+3	single	4 cores	0.11	L9	jolt	1	large: a copy	1267.22	2386.08	2805.37	480.00	OVER	200
+3	single	4 cores	0.11	L9	jolt	1	large: a copy of the game's state alone	129.43	168.17	214.54	480.00	within	200
+3	single	4 cores	0.11	L12	jolt	1	large: put back	1052.45	1268.68	1338.55	15000.00	within	200
+3	single	4 cores	0.11	L9	jolt	1	large: a copy without the bodies that never move	906.01	1041.68	1153.35	480.00	OVER	200
+3	single	4 cores	0.11	L12	jolt	1	large: that copy put back	675.30	773.50	828.06	15000.00	within	200
+3	single	4 cores	0.11	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.4	61.8
+3	single	whole	0.02	L6	jolt	1	one body again alone, a step of 13, the 209 others led	41.34	56.61	59.38	54.00	OVER	120
+3	single	whole	0.02	L6	jolt	1	one body again alone, a step of 13, the others within 10 m led	38.14	41.13	41.37	54.00	within	120
+3	single	whole	0.02	L6	jolt	1	a walker by casts alone, a step of 13	1.51	2.74	4.08	54.00	within	120
+3	single	whole	0.02	-	jolt	1	shooter: a whole step	88.51	861.04	917.50	0.00	-	140
+3	single	4 cores	0.09	L6	jolt	1	one body again alone, a step of 13, the 209 others led	41.07	46.69	46.70	54.00	within	120
+3	single	4 cores	0.09	L6	jolt	1	one body again alone, a step of 13, the others within 10 m led	38.22	43.16	44.56	54.00	within	120
+3	single	4 cores	0.09	L6	jolt	1	a walker by casts alone, a step of 13	1.54	4.12	7.13	54.00	within	120
+3	single	4 cores	0.09	-	jolt	1	shooter: a whole step	89.60	751.17	834.35	0.00	-	140
+3	single	whole	0.11	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	369.51	502.33	541.03	0.00	-	410
+3	single	whole	0.11	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	762.09	1022.30	1131.70	0.00	-	410
+3	single	whole	0.11	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1577.26	2046.67	2425.14	480.00	OVER	410
+3	single	4 cores	0.07	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	368.81	515.59	674.92	0.00	-	410
+3	single	4 cores	0.07	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	755.64	993.96	1030.02	0.00	-	410
+3	single	4 cores	0.07	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1574.70	2020.02	2047.50	480.00	OVER	410
+3	single	whole	0.07	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.33	1.48	2.50	4.20	within	600
+3	single	whole	0.07	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.33	1.61	1.68	7.80	within	600
+3	single	whole	0.07	L15	jolt	1	a car in a faster world of the library: a sub-step	2.53	3.25	5.57	7.80	within	600
+3	single	4 cores	0.05	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.33	1.46	2.62	4.20	within	600
+3	single	4 cores	0.05	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.33	1.56	1.67	7.80	within	600
+3	single	4 cores	0.05	L15	jolt	1	a car in a faster world of the library: a sub-step	2.52	2.90	5.65	7.80	within	600
+3	single	whole	0.00	L4	jolt	8	small: the library's step alone	33.98	43.05	56.69	0.00	-	3000
+3	single	whole	0.00	L4	jolt	8	small: a step and its copy	51.80	68.21	90.42	180.00	within	3000
+3	single	whole	0.00	L7	jolt	8	small: a copy	13.89	25.37	43.22	18.00	OVER	3000
+3	single	whole	0.00	L11	jolt	8	small: put back	12.07	17.76	20.12	30.00	within	400
+3	single	whole	0.00	L5	jolt	8	small: put back, eight steps again and the present one, copied	474.06	549.13	558.03	1750.00	within	400
+3	single	whole	0.00	L16	jolt	8	small: bytes of a copy, the library's, the game's	15134	100000
+3	single	4 cores	0.00	L4	jolt	4	small: the library's step alone	30.83	36.53	249.85	0.00	-	3000
+3	single	4 cores	0.00	L4	jolt	4	small: a step and its copy	48.18	58.98	272.77	180.00	within	3000
+3	single	4 cores	0.00	L7	jolt	4	small: a copy	13.66	21.86	43.63	18.00	OVER	3000
+3	single	4 cores	0.00	L11	jolt	4	small: put back	11.40	16.50	20.90	30.00	within	400
+3	single	4 cores	0.00	L5	jolt	4	small: put back, eight steps again and the present one, copied	437.06	476.48	509.00	1750.00	within	400
+3	single	4 cores	0.00	L16	jolt	4	small: bytes of a copy, the library's, the game's	15134	100000
+3	single	whole	0.00	L3	jolt	8	mid: the library's step alone	77.61	99.29	107.90	0.00	-	1000
+3	single	whole	0.00	L3	jolt	8	mid: a step	80.49	102.18	110.83	540.00	within	1000
+3	single	whole	0.00	-	jolt	8	mid: a copy	246.84	460.05	559.60	0.00	-	200
+3	single	whole	0.00	-	jolt	8	mid: a copy of the game's state alone	32.30	46.26	59.82	0.00	-	200
+3	single	whole	0.00	-	jolt	8	mid: put back	226.81	356.21	389.59	0.00	-	200
+3	single	whole	0.00	-	jolt	8	mid: a copy without the bodies that never move	148.45	162.72	191.48	0.00	-	200
+3	single	whole	0.00	-	jolt	8	mid: that copy put back	124.95	136.72	139.35	0.00	-	200
+3	single	whole	0.00	L17	jolt	8	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.1	61.9
+3	single	4 cores	0.83	L3	jolt	4	mid: the library's step alone	113.58	146.47	172.69	0.00	-	1000
+3	single	4 cores	0.83	L3	jolt	4	mid: a step	116.55	149.42	175.59	540.00	within	1000
+3	single	4 cores	0.83	-	jolt	4	mid: a copy	243.00	465.02	556.76	0.00	-	200
+3	single	4 cores	0.83	-	jolt	4	mid: a copy of the game's state alone	32.07	49.53	67.97	0.00	-	200
+3	single	4 cores	0.83	-	jolt	4	mid: put back	221.73	280.44	355.16	0.00	-	200
+3	single	4 cores	0.83	-	jolt	4	mid: a copy without the bodies that never move	147.13	204.87	209.22	0.00	-	200
+3	single	4 cores	0.83	-	jolt	4	mid: that copy put back	124.02	183.87	190.03	0.00	-	200
+3	single	4 cores	0.83	L17	jolt	4	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	248045	2000000	9.3	62.4
+3	single	whole	0.00	L1	jolt	8	large: the library's step alone	849.35	957.68	1073.07	0.00	-	600
+3	single	whole	0.00	L1	jolt	8	large: a step	877.27	990.33	1116.03	1330.00	within	600
+3	single	whole	0.00	L9	jolt	8	large: a copy	1323.23	2514.03	3045.83	480.00	OVER	200
+3	single	whole	0.00	L9	jolt	8	large: a copy of the game's state alone	175.77	622.41	690.36	480.00	OVER	200
+3	single	whole	0.00	L12	jolt	8	large: put back	1131.88	1785.21	1991.97	15000.00	within	200
+3	single	whole	0.00	L9	jolt	8	large: a copy without the bodies that never move	953.92	1282.97	1737.27	480.00	OVER	200
+3	single	whole	0.00	L12	jolt	8	large: that copy put back	732.65	1127.55	1477.28	15000.00	within	200
+3	single	whole	0.00	L17	jolt	8	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.1	45.5
+3	single	4 cores	0.00	L1	jolt	4	large: the library's step alone	1169.34	1355.88	1478.73	0.00	-	600
+3	single	4 cores	0.00	L1	jolt	4	large: a step	1197.12	1383.85	1506.64	1330.00	OVER	600
+3	single	4 cores	0.00	L9	jolt	4	large: a copy	1282.39	2403.46	2780.37	480.00	OVER	200
+3	single	4 cores	0.00	L9	jolt	4	large: a copy of the game's state alone	133.02	170.28	199.49	480.00	within	200
+3	single	4 cores	0.00	L12	jolt	4	large: put back	1063.92	1308.58	1390.00	15000.00	within	200
+3	single	4 cores	0.00	L9	jolt	4	large: a copy without the bodies that never move	920.82	961.59	1048.62	480.00	OVER	200
+3	single	4 cores	0.00	L12	jolt	4	large: that copy put back	698.86	791.50	793.64	15000.00	within	200
+3	single	4 cores	0.00	L17	jolt	4	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1359531	8000000	7.3	60.1
+3	single	whole	0.01	L13	jolt	8	250 loose bodies against 18,000 walls, a frame	131.58	161.31	166.16	0.00	-	410
+3	single	whole	0.01	L13	jolt	8	500 loose bodies against 18,000 walls, a frame	230.99	263.90	279.71	0.00	-	410
+3	single	whole	0.01	L13	jolt	8	1000 loose bodies against 18,000 walls, a frame	430.40	516.10	623.83	480.00	OVER	410
+3	single	4 cores	0.12	L13	jolt	4	250 loose bodies against 18,000 walls, a frame	158.54	193.94	206.11	0.00	-	410
+3	single	4 cores	0.12	L13	jolt	4	500 loose bodies against 18,000 walls, a frame	292.88	359.77	404.18	0.00	-	410
+3	single	4 cores	0.12	L13	jolt	4	1000 loose bodies against 18,000 walls, a frame	575.64	717.61	792.26	480.00	OVER	410
+3	fast	whole	0.07	L4	jolt	1	small: the library's step alone	40.59	63.99	108.92	0.00	-	3000
+3	fast	whole	0.07	L4	jolt	1	small: a step and its copy	57.81	91.41	159.56	180.00	within	3000
+3	fast	whole	0.07	L7	jolt	1	small: a copy	13.73	26.90	53.37	18.00	OVER	3000
+3	fast	whole	0.07	L11	jolt	1	small: put back	10.78	17.77	19.36	30.00	within	400
+3	fast	whole	0.07	L5	jolt	1	small: put back, eight steps again and the present one, copied	489.68	655.64	725.64	1750.00	within	400
+3	fast	whole	0.07	L16	jolt	1	small: bytes of a copy, the library's, the game's	15238	100000
+3	fast	whole	0.06	L3	jolt	1	mid: the library's step alone	236.96	384.07	475.00	0.00	-	1000
+3	fast	whole	0.06	L3	jolt	1	mid: a step	239.63	386.70	478.13	540.00	within	1000
+3	fast	whole	0.06	-	jolt	1	mid: a copy	241.68	270.24	555.29	0.00	-	200
+3	fast	whole	0.06	-	jolt	1	mid: a copy of the game's state alone	31.57	47.50	303.29	0.00	-	200
+3	fast	whole	0.06	-	jolt	1	mid: put back	214.62	234.88	262.92	0.00	-	200
+3	fast	whole	0.06	-	jolt	1	mid: a copy without the bodies that never move	140.31	150.58	152.33	0.00	-	200
+3	fast	whole	0.06	-	jolt	1	mid: that copy put back	120.65	138.10	390.43	0.00	-	200
+3	fast	whole	0.06	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	246525	2000000	9.3	63.4
+3	fast	whole	0.43	L1	jolt	1	large: the library's step alone	3251.74	3926.72	4015.96	0.00	-	600
+3	fast	whole	0.43	L1	jolt	1	large: a step	3278.55	3953.86	4043.29	1330.00	OVER	600
+3	fast	whole	0.43	L9	jolt	1	large: a copy	1316.13	2543.27	3170.55	480.00	OVER	200
+3	fast	whole	0.43	L9	jolt	1	large: a copy of the game's state alone	148.84	307.58	481.74	480.00	within	200
+3	fast	whole	0.43	L12	jolt	1	large: put back	1069.11	1376.89	1523.76	15000.00	within	200
+3	fast	whole	0.43	L9	jolt	1	large: a copy without the bodies that never move	925.95	1000.84	1135.72	480.00	OVER	200
+3	fast	whole	0.43	L12	jolt	1	large: that copy put back	698.89	768.63	934.26	15000.00	within	200
+3	fast	whole	0.43	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1363559	8000000	7.1	53.7
+3	fast	whole	0.76	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	354.79	518.11	554.70	0.00	-	410
+3	fast	whole	0.76	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	745.04	1035.01	1138.28	0.00	-	410
+3	fast	whole	0.76	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1546.04	1977.80	2055.57	480.00	OVER	410
+3	fast	whole	0.99	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.39	1.57	1.60	4.20	within	600
+3	fast	whole	0.99	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.41	1.67	6.03	7.80	within	600
+3	fast	whole	0.99	L15	jolt	1	a car in a faster world of the library: a sub-step	2.61	3.11	5.64	7.80	within	600
+3	single	whole	0.51	L4	rapier-f64	1	small: the library's step alone	84.30	135.09	199.69	0.00	-	3000
+3	single	whole	0.51	L4	rapier-f64	1	small: a step and its copy	106.93	164.70	234.22	180.00	within	3000
+3	single	whole	0.51	L7	rapier-f64	1	small: a copy	17.69	32.25	92.03	18.00	OVER	3000
+3	single	whole	0.51	L11	rapier-f64	1	small: put back	18.67	29.71	39.03	30.00	within	400
+3	single	whole	0.51	L5	rapier-f64	1	small: put back, eight steps again and the present one, copied	976.20	1213.79	1331.65	1750.00	within	400
+3	single	whole	0.51	L16	rapier-f64	1	small: bytes of a copy, the library's, the game's	175276	100000
+3	double	whole	0.39	L4	jolt	1	small: the library's step alone	42.19	56.38	66.70	0.00	-	3000
+3	double	whole	0.39	L4	jolt	1	small: a step and its copy	59.53	80.59	98.62	180.00	within	3000
+3	double	whole	0.39	L7	jolt	1	small: a copy	13.77	27.58	37.72	18.00	OVER	3000
+3	double	whole	0.39	L11	jolt	1	small: put back	10.91	15.90	26.16	30.00	within	400
+3	double	whole	0.39	L5	jolt	1	small: put back, eight steps again and the present one, copied	512.05	553.07	812.45	1750.00	within	400
+3	double	whole	0.39	L16	jolt	1	small: bytes of a copy, the library's, the game's	17228	100000
+3	single	whole	0.30	L3	rapier-f64	1	mid: the library's step alone	213.52	278.37	417.68	0.00	-	1000
+3	single	whole	0.30	L3	rapier-f64	1	mid: a step	216.89	281.68	421.01	540.00	within	1000
+3	single	whole	0.30	-	rapier-f64	1	mid: a copy	496.35	759.98	5116.46	0.00	-	200
+3	single	whole	0.30	-	rapier-f64	1	mid: a copy of the game's state alone	34.10	51.69	58.94	0.00	-	200
+3	single	whole	0.30	-	rapier-f64	1	mid: put back	496.44	1240.62	5012.73	0.00	-	200
+3	single	whole	0.30	L17	rapier-f64	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	11177359	2000000	26.5	58.7
+3	double	whole	0.47	L3	jolt	1	mid: the library's step alone	252.37	354.99	404.00	0.00	-	1000
+3	double	whole	0.47	L3	jolt	1	mid: a step	254.98	357.67	407.72	540.00	within	1000
+3	double	whole	0.47	-	jolt	1	mid: a copy	243.24	274.36	578.11	0.00	-	200
+3	double	whole	0.47	-	jolt	1	mid: a copy of the game's state alone	32.04	38.82	41.04	0.00	-	200
+3	double	whole	0.47	-	jolt	1	mid: put back	224.20	250.04	284.07	0.00	-	200
+3	double	whole	0.47	-	jolt	1	mid: a copy without the bodies that never move	142.71	161.93	166.54	0.00	-	200
+3	double	whole	0.47	-	jolt	1	mid: that copy put back	121.06	137.53	152.07	0.00	-	200
+3	double	whole	0.47	L17	jolt	1	mid: bytes of a copy, the library's, the game's; GB/s whole, the game's	313061	2000000	9.5	62.4
+3	single	whole	0.47	L1	rapier-f64	1	large: the library's step alone	2359.89	2912.00	4152.93	0.00	-	600
+3	single	whole	0.47	L1	rapier-f64	1	large: a step	2389.71	2949.54	4178.75	1330.00	OVER	600
+3	single	whole	0.47	L9	rapier-f64	1	large: a copy	3783.12	7054.07	23994.15	480.00	OVER	200
+3	single	whole	0.47	L9	rapier-f64	1	large: a copy of the game's state alone	309.99	387.87	457.13	480.00	within	200
+3	single	whole	0.47	L12	rapier-f64	1	large: put back	3742.63	7980.91	21899.11	15000.00	within	200
+3	single	whole	0.47	L17	rapier-f64	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	47097076	8000000	14.6	25.8
+3	double	whole	0.28	L1	jolt	1	large: the library's step alone	3348.08	4091.18	4220.51	0.00	-	600
+3	double	whole	0.28	L1	jolt	1	large: a step	3376.36	4118.47	4247.89	1330.00	OVER	600
+3	double	whole	0.28	L9	jolt	1	large: a copy	1294.76	1484.87	3210.14	480.00	OVER	200
+3	double	whole	0.28	L9	jolt	1	large: a copy of the game's state alone	137.46	172.51	223.26	480.00	within	200
+3	double	whole	0.28	L12	jolt	1	large: put back	1079.60	1132.78	1404.03	15000.00	within	200
+3	double	whole	0.28	L9	jolt	1	large: a copy without the bodies that never move	923.16	957.38	967.12	480.00	OVER	200
+3	double	whole	0.28	L12	jolt	1	large: that copy put back	694.29	746.57	911.99	15000.00	within	200
+3	double	whole	0.28	L17	jolt	1	large: bytes of a copy, the library's, the game's; GB/s whole, the game's	1651731	8000000	7.5	58.2
+3	single	whole	0.19	L13	rapier-f64	1	250 loose bodies against 18,000 walls, a frame	234.58	331.41	460.80	0.00	-	410
+3	single	whole	0.19	L13	rapier-f64	1	500 loose bodies against 18,000 walls, a frame	469.15	618.07	639.20	0.00	-	410
+3	single	whole	0.19	L13	rapier-f64	1	1000 loose bodies against 18,000 walls, a frame	950.84	1288.13	1431.12	480.00	OVER	410
+3	double	whole	0.09	L13	jolt	1	250 loose bodies against 18,000 walls, a frame	359.04	509.95	565.22	0.00	-	410
+3	double	whole	0.09	L13	jolt	1	500 loose bodies against 18,000 walls, a frame	747.02	1004.41	1067.94	0.00	-	410
+3	double	whole	0.09	L13	jolt	1	1000 loose bodies against 18,000 walls, a frame	1560.20	2010.78	2082.29	480.00	OVER	410
+3	single	whole	0.24	L14	rapier-f64	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.47	1.54	1.60	4.20	within	600
+3	single	whole	0.24	L15	rapier-f64	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.45	1.71	2.78	7.80	within	600
+3	single	whole	0.24	L15	rapier-f64	1	a car in a faster world of the library: a sub-step	6.60	9.13	14.97	7.80	OVER	600
+3	double	whole	1.04	L14	jolt	1	31 cars, 7 sub-steps, on the library's track: a sub-step of a car	1.35	1.51	1.55	4.20	within	600
+3	double	whole	1.04	L15	jolt	1	1 cars, 17 sub-steps, on the library's track: a sub-step of a car	1.35	1.59	1.69	7.80	within	600
+3	double	whole	1.04	L15	jolt	1	a car in a faster world of the library: a sub-step	2.61	3.00	5.50	7.80	within	600
+3	single	whole	0.16	Q21	rapier2d	1	2D: a step of 300 awake bodies	78.15	105.48	155.27	1160.00	within	1000
+3	single	whole	0.16	Q21	rapier2d	4	2D: a step of 300 awake bodies	65.39	92.66	111.00	1160.00	within	1000
+3	single	whole	0.16	Q21	jolt	1	2D, held to a plane: a step of 300 awake bodies	243.80	253.25	353.12	1160.00	within	1000
+3	single	whole	0.16	Q21	jolt	4	2D, held to a plane: a step of 300 awake bodies	101.02	113.24	177.32	1160.00	within	1000
+3	single	4 cores	0.04	Q21	rapier2d	1	2D: a step of 300 awake bodies	77.97	94.22	116.52	1160.00	within	1000
+3	single	4 cores	0.04	Q21	rapier2d	4	2D: a step of 300 awake bodies	66.39	82.99	107.42	1160.00	within	1000
+3	single	4 cores	0.04	Q21	jolt	1	2D, held to a plane: a step of 300 awake bodies	243.48	316.34	391.86	1160.00	within	1000
+3	single	4 cores	0.04	Q21	jolt	4	2D, held to a plane: a step of 300 awake bodies	100.89	112.18	121.58	1160.00	within	1000
+3	single	whole	0.24	L2	million	1	looked at every 5 s: a step	276.32	344.55	539.12	1140.00	within	600
+3	single	whole	0.24	L10	million	1	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	218.32	279.96	494.36	1000.00	within	600
+3	single	whole	0.24	L10	million	1	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3780.62	5383.97	5383.97	1000.00	OVER	40
+3	single	whole	0.24	L10	million	1	looked at every 5 s: a whole copy, 22.4 GB/s	5716.96	6168.92	6296.97	0.00	-	200
+3	single	whole	0.24	-	million	1	looked at every 5 s: put back whole	5710.50	6061.94	6162.37	0.00	-	200
+3	single	whole	0.24	L2	million	1	looked at every second: a step	776.88	908.82	983.58	1140.00	within	600
+3	single	whole	0.24	L10	million	1	looked at every second: a copy kept up to date at each step, 11331072 bytes	618.77	763.80	1064.40	1000.00	within	600
+3	single	whole	0.24	L10	million	1	looked at every second: a copy of what a second changed, 68055040 bytes	5132.56	6682.64	6682.64	1000.00	OVER	40
+3	single	whole	0.24	L10	million	1	looked at every second: a whole copy, 22.5 GB/s	5697.57	6124.48	6233.26	0.00	-	200
+3	single	whole	0.24	-	million	1	looked at every second: put back whole	5675.84	5876.46	6395.50	0.00	-	200
+3	single	whole	0.24	L2	million	1	every 5 s, the movers scattered: a step	866.38	965.92	1169.39	1140.00	within	600
+3	single	whole	0.24	L10	million	1	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1336.04	1639.12	2432.81	1000.00	OVER	600
+3	single	whole	0.24	L10	million	1	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	6683.04	7369.12	7369.12	1000.00	OVER	40
+3	single	whole	0.24	L10	million	1	every 5 s, the movers scattered: a whole copy, 22.4 GB/s	5710.54	6591.59	6970.30	0.00	-	200
+3	single	whole	0.24	-	million	1	every 5 s, the movers scattered: put back whole	5701.97	6580.19	6847.64	0.00	-	200
+3	single	whole	0.00	L2	million	8	looked at every 5 s: a step	88.53	113.86	135.44	1140.00	within	600
+3	single	whole	0.00	L10	million	8	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	224.67	292.58	491.67	1000.00	within	600
+3	single	whole	0.00	L10	million	8	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3454.55	4311.29	4311.29	1000.00	OVER	40
+3	single	whole	0.00	L10	million	8	looked at every 5 s: a whole copy, 28.0 GB/s	4566.19	5021.09	5868.33	0.00	-	200
+3	single	whole	0.00	-	million	8	looked at every 5 s: put back whole	5715.33	8077.45	12473.27	0.00	-	200
+3	single	whole	0.00	L2	million	8	looked at every second: a step	202.97	278.67	313.99	1140.00	within	600
+3	single	whole	0.00	L10	million	8	looked at every second: a copy kept up to date at each step, 11331072 bytes	636.79	810.25	1051.15	1000.00	within	600
+3	single	whole	0.00	L10	million	8	looked at every second: a copy of what a second changed, 68055040 bytes	4655.62	4965.81	4965.81	1000.00	OVER	40
+3	single	whole	0.00	L10	million	8	looked at every second: a whole copy, 28.0 GB/s	4571.70	4873.08	5001.07	0.00	-	200
+3	single	whole	0.00	-	million	8	looked at every second: put back whole	5690.90	6090.15	6230.91	0.00	-	200
+3	single	whole	0.00	L2	million	8	every 5 s, the movers scattered: a step	214.09	285.69	396.75	1140.00	within	600
+3	single	whole	0.00	L10	million	8	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1955.53	2348.01	3972.56	1000.00	OVER	600
+3	single	whole	0.00	L10	million	8	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	7960.29	9168.88	9168.88	1000.00	OVER	40
+3	single	whole	0.00	L10	million	8	every 5 s, the movers scattered: a whole copy, 27.8 GB/s	4598.65	4911.25	5164.22	0.00	-	200
+3	single	whole	0.00	-	million	8	every 5 s, the movers scattered: put back whole	5728.55	6142.68	6508.57	0.00	-	200
+3	single	whole	0.00	L2	million	0	looked at every 5 s: a step	83.49	121.45	274.82	1140.00	within	600
+3	single	whole	0.00	L10	million	0	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	230.63	297.34	505.93	1000.00	within	600
+3	single	whole	0.00	L10	million	0	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3448.06	3885.00	3885.00	1000.00	OVER	40
+3	single	whole	0.00	L10	million	0	looked at every 5 s: a whole copy, 27.8 GB/s	4603.07	4915.88	4931.48	0.00	-	200
+3	single	whole	0.00	-	million	0	looked at every 5 s: put back whole	5800.81	6333.20	6482.54	0.00	-	200
+3	single	whole	0.00	L2	million	0	looked at every second: a step	170.99	204.24	277.78	1140.00	within	600
+3	single	whole	0.00	L10	million	0	looked at every second: a copy kept up to date at each step, 11331072 bytes	625.95	763.79	1063.90	1000.00	within	600
+3	single	whole	0.00	L10	million	0	looked at every second: a copy of what a second changed, 68055040 bytes	4713.73	5444.00	5444.00	1000.00	OVER	40
+3	single	whole	0.00	L10	million	0	looked at every second: a whole copy, 27.6 GB/s	4642.41	4992.27	5248.67	0.00	-	200
+3	single	whole	0.00	-	million	0	looked at every second: put back whole	5812.77	6661.43	6768.86	0.00	-	200
+3	single	whole	0.00	L2	million	0	every 5 s, the movers scattered: a step	161.44	227.29	674.52	1140.00	within	600
+3	single	whole	0.00	L10	million	0	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1347.13	1713.56	2158.07	1000.00	OVER	600
+3	single	whole	0.00	L10	million	0	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	6612.51	6971.76	6971.76	1000.00	OVER	40
+3	single	whole	0.00	L10	million	0	every 5 s, the movers scattered: a whole copy, 27.8 GB/s	4606.46	4839.89	5273.98	0.00	-	200
+3	single	whole	0.00	-	million	0	every 5 s, the movers scattered: put back whole	5791.99	6124.28	6258.57	0.00	-	200
+3	single	4 cores	0.21	L2	million	1	looked at every 5 s: a step	282.29	352.79	480.02	1140.00	within	600
+3	single	4 cores	0.21	L10	million	1	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	218.48	274.77	501.64	1000.00	within	600
+3	single	4 cores	0.21	L10	million	1	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3609.66	4664.83	4664.83	1000.00	OVER	40
+3	single	4 cores	0.21	L10	million	1	looked at every 5 s: a whole copy, 22.5 GB/s	5693.80	6042.31	6507.63	0.00	-	200
+3	single	4 cores	0.21	-	million	1	looked at every 5 s: put back whole	5704.33	5978.60	6069.16	0.00	-	200
+3	single	4 cores	0.21	L2	million	1	looked at every second: a step	723.58	870.99	984.50	1140.00	within	600
+3	single	4 cores	0.21	L10	million	1	looked at every second: a copy kept up to date at each step, 11331072 bytes	627.44	718.67	1108.00	1000.00	within	600
+3	single	4 cores	0.21	L10	million	1	looked at every second: a copy of what a second changed, 68055040 bytes	4970.48	6049.44	6049.44	1000.00	OVER	40
+3	single	4 cores	0.21	L10	million	1	looked at every second: a whole copy, 22.5 GB/s	5697.53	6662.59	8082.75	0.00	-	200
+3	single	4 cores	0.21	-	million	1	looked at every second: put back whole	5672.05	7313.51	12637.39	0.00	-	200
+3	single	4 cores	0.21	L2	million	1	every 5 s, the movers scattered: a step	874.73	990.28	1037.10	1140.00	within	600
+3	single	4 cores	0.21	L10	million	1	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1350.51	1623.23	2286.18	1000.00	OVER	600
+3	single	4 cores	0.21	L10	million	1	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	6803.70	7208.50	7208.50	1000.00	OVER	40
+3	single	4 cores	0.21	L10	million	1	every 5 s, the movers scattered: a whole copy, 22.4 GB/s	5712.47	6433.86	6828.72	0.00	-	200
+3	single	4 cores	0.21	-	million	1	every 5 s, the movers scattered: put back whole	5703.30	6356.58	6674.83	0.00	-	200
+3	single	4 cores	0.02	L2	million	4	looked at every 5 s: a step	113.91	182.26	1555.75	1140.00	within	600
+3	single	4 cores	0.02	L10	million	4	looked at every 5 s: a copy kept up to date at each step, 5545472 bytes	225.90	298.71	509.42	1000.00	within	600
+3	single	4 cores	0.02	L10	million	4	looked at every 5 s: a copy of what a second changed, 48267264 bytes	3468.03	4075.29	4075.29	1000.00	OVER	40
+3	single	4 cores	0.02	L10	million	4	looked at every 5 s: a whole copy, 27.9 GB/s	4586.88	5101.05	5693.27	0.00	-	200
+3	single	4 cores	0.02	-	million	4	looked at every 5 s: put back whole	5683.32	6410.21	7557.81	0.00	-	200
+3	single	4 cores	0.02	L2	million	4	looked at every second: a step	264.51	334.62	366.88	1140.00	within	600
+3	single	4 cores	0.02	L10	million	4	looked at every second: a copy kept up to date at each step, 11331072 bytes	624.76	754.35	1020.97	1000.00	within	600
+3	single	4 cores	0.02	L10	million	4	looked at every second: a copy of what a second changed, 68055040 bytes	4668.67	5194.87	5194.87	1000.00	OVER	40
+3	single	4 cores	0.02	L10	million	4	looked at every second: a whole copy, 28.4 GB/s	4513.65	4838.42	4967.60	0.00	-	200
+3	single	4 cores	0.02	-	million	4	looked at every second: put back whole	5662.08	6318.38	6702.73	0.00	-	200
+3	single	4 cores	0.02	L2	million	4	every 5 s, the movers scattered: a step	323.19	428.60	3175.68	1140.00	within	600
+3	single	4 cores	0.02	L10	million	4	every 5 s, the movers scattered: a copy kept up to date at each step, 41544192 bytes	1957.65	2538.57	3229.27	1000.00	OVER	600
+3	single	4 cores	0.02	L10	million	4	every 5 s, the movers scattered: a copy of what a second changed, 84224512 bytes	8013.37	8402.18	8402.18	1000.00	OVER	40
+3	single	4 cores	0.02	L10	million	4	every 5 s, the movers scattered: a whole copy, 28.4 GB/s	4510.68	4927.94	5008.02	0.00	-	200
+3	single	4 cores	0.02	-	million	4	every 5 s, the movers scattered: put back whole	5647.32	6055.90	6238.47	0.00	-	200

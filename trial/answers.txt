@@ -1,0 +1,381 @@
+## double-jolt-q1
+Q1   jolt       -   the reference, 16 times finer: 2 rays missed the ground, ends at DVec3(17.9611, 1.5537, 51.6275)
+Q1   jolt       -   1 sub-steps, 60/s: 2.4778 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 2.3319 m from Rapier's, 16 times finer
+Q1   jolt       -   4 sub-steps, 240/s: 0.1670 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.1313 m from Rapier's, 16 times finer
+Q1   jolt       -   7 sub-steps, 420/s: 0.2324 m from 16 times finer over 352 m in 10 s, sound true, 1 rays missed the ground; 0.0652 m from Rapier's, 16 times finer
+Q1   jolt       -   16 sub-steps, 960/s: 0.2551 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0234 m from Rapier's, 16 times finer
+Q1   jolt       NO  17 sub-steps, 1020/s: 0.2480 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0286 m from Rapier's, 16 times finer
+Q1   jolt       -   34 sub-steps, 2040/s: 0.2237 m from 16 times finer over 352 m in 10 s, sound true, 1 rays missed the ground; 0.0483 m from Rapier's, 16 times finer
+## double-jolt-q2
+Q1   jolt       -   the reference, 16 times finer: 2 rays missed the ground, ends at DVec3(17.9611, 1.5537, 51.6275)
+Q2   jolt       NO  17 steps of the fast world: 0.1117 m from itself 16 times finer, 0.0667 m from the car's own code, sound true
+Q2   jolt       -   34 steps of the fast world: 0.2399 m from itself 16 times finer, 0.1447 m from the car's own code, sound true
+## double-jolt-q3
+Q3   jolt       yes own code, 83 m/s into a wall: farthest -201.51 m, wall's face -200.5; crates moved 20/20; struck by 19.4 m/s in a step; fastest 84.1 m/s; at the end 0.08 m/s
+Q3   jolt       yes faster world, 83 m/s into a wall: farthest -201.16 m; crates moved 20/20; at the end 0.00 m/s
+Q3   jolt       yes own code, 20 m/s into crates: farthest 13.17 m, wall's face 199.5; crates moved 18/20; struck by 0.8 m/s in a step; fastest 39.7 m/s; at the end 31.80 m/s
+Q3   jolt       yes faster world, 20 m/s into crates: farthest 14.82 m; crates moved 18/20; at the end 32.20 m/s
+## double-jolt-q4
+Q4   jolt       yes 99.5 % of steps within 5 cm and 10°; worst part 0.073 m, 9.6°; joints open by 0.0037 m at most
+## double-jolt-q5
+Q5   jolt       yes struck at step Some(121), thrown 1.99 m from the clip, rises at Some(211), on the clip again Some(1.1) s after; joints open by 0.0081 m once up; fastest part 8.0 m/s
+## double-jolt-q6
+Q6   jolt       yes small, jointed bodies struck, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes small, jointed bodies struck, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes small, jointed bodies struck, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes shooter, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes shooter, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes shooter, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes mid, 5,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes mid, 5,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes mid, 5,000 bodies, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes large, 20,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes large, 20,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes large, 20,000 bodies, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car among crates, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car among crates, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car among crates, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car into a wall, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car into a wall, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car into a wall, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+## double-jolt-q8
+Q8   jolt       yes falls and bounces, one step in five: 0.0000 m from the body at full speed, at most, over 1.5 s of its time
+Q8   jolt       NO  falls and bounces, speed and pull written smaller: 0.0632 m
+Q8   jolt       yes slides, one step in five: 0.0000 m from the body at full speed, at most, over 1.5 s of its time
+Q8   jolt       NO  slides, speed and pull written smaller: 0.0332 m
+Q8   jolt       yes tumbles, one step in five: 0.0000 m from the body at full speed, at most, over 1.5 s of its time
+Q8   jolt       NO  tumbles, speed and pull written smaller: 0.5396 m
+## double-jolt-q9
+Q9   jolt       -   both at full speed: the struck one goes at 5.45 m/s, the other at 1.55
+Q9   jolt       NO  one step in five: the slow one goes at -3.00 to -3.00 m/s of its time, the fast one at -3.00 to -3.00; momentum off by 186 % at most, the slow one's speed by 155 %
+Q9   jolt       NO  speed written smaller: the slow one goes at 31.45 to 31.45 m/s of its time, the fast one at 3.11 to 3.11; momentum off by 0 % at most, the slow one's speed by 477 %
+Q9   jolt       NO  speed smaller, mass five times larger: the slow one goes at 8.48 to 8.48 m/s of its time, the fast one at -1.48 to -1.48; momentum off by 0 % at most, the slow one's speed by 56 %
+## double-jolt-q10
+Q10  jolt       NO  made fixed at step 11 for 6: the same bits for 0 steps after the blow of 79, then 0.0000 m apart at most; the others undisturbed true
+Q10  jolt       NO  speed and pull at 0, then put back at step 11 for 6: the same bits for 0 steps after the blow of 79, then 0.0000 m apart at most; the others undisturbed true
+## double-jolt-q11
+Q11  jolt       yes a tenth of the pull for 60 steps: 0.0082 m from the closed form, 0.0000 m from the same sum made by whole steps; a "down" of its own along x, 1.5 s at full pull: 0.1226 m; the others undisturbed true
+## double-jolt-q12
+Q12  jolt       yes 13 steps again, 22 times: touching nobody, the same bits 14/14, 0.00000 m off at most; something within reach, under 5 cm 8/8, 0.0009 m at most
+## double-jolt-q13
+Q13  jolt       yes 120 steps, the main world's hash with 500 loose bodies beside it and without: the same true
+Q13  jolt       -   18,000 walls again in a second world, their shapes shared: 9.3 MB, over the 59.7 MB of a world without them
+## double-jolt-q15
+Q15  jolt       yes small, jointed bodies struck, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash f0921167a4024859
+Q15  jolt       yes shooter, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 0d2263f674120151
+Q15  jolt       yes mid, 5,000 bodies, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash b86abb73f2116f7d
+Q15  jolt       yes large, 20,000 bodies, 300 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 709407110175b2dd
+Q15  jolt       yes car among crates, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 9dcb49a72af98358
+Q15  jolt       yes car into a wall, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 229464e13b16fab9
+## double-jolt-q16
+Q16  jolt       yes small, jointed bodies struck, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       yes shooter, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       yes mid, 5,000 bodies, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       yes car among crates, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       yes car into a wall, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       -   the same presses in time, read when a frame falls: 15 of 16 taken at another step; the hashes part at step Some(19)
+## double-jolt-q19
+Q19  jolt       yes 3,000 m/s for 10 s, no pull: 0.0004 m from the closed form, 0.0004 m from the same sum made by whole steps
+Q19  jolt       NO  3,000 m/s for 10 s, under a full pull: 0.8183 m from the closed form, 0.0009 m from the same sum made by whole steps
+Q19  jolt       yes 3,000 m/s for 10 s, no pull, 6,400 km from the origin: 0.0004 m from the closed form, 0.0004 m from the same sum made by whole steps
+Q19  jolt       -   a wall 1 m thick at 300 m/s, 50 starts, swept false: 35 pass through
+Q19  jolt       yes a wall 1 m thick at 300 m/s, 50 starts, swept true: 0 pass through
+## double-jolt-q20
+Q20  jolt       yes standing on a truck that starts, turns and brakes: slides by 0.0000 m at most in 10 s
+Q20  jolt       yes three metres walked along its bed: 0.0083 m from the same walk in a truck at rest; it ends 2.000 m along it there, 1.992 m here
+## double-jolt-q22
+Q22  jolt       NO  the small world at 10 km from the origin, 60 steps: 0.010774 m from itself at the origin at most, its jointed bodies 0.000000 m
+Q22  jolt       NO  the small world at 1,000 km from the origin, 60 steps: 0.001051 m from itself at the origin at most, its jointed bodies 0.000000 m
+Q22  jolt       NO  the small world at 10 million km from the origin, 60 steps: 0.002547 m from itself at the origin at most, its jointed bodies 0.000060 m
+## plain-rapier-q6
+Q6   rapier     yes small, jointed bodies struck, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes small, jointed bodies struck, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes shooter, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes shooter, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes mid, 5,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes mid, 5,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes large, 20,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes large, 20,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes car among crates, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes car among crates, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes car into a wall, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes car into a wall, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+## plain-rapier-q15
+Q15  rapier     yes small, jointed bodies struck, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash a3a21febdb962bf0
+Q15  rapier     yes shooter, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 2bf5cea1c90c5e66
+Q15  rapier     yes mid, 5,000 bodies, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 443d04e582ee2ca0
+Q15  rapier     yes large, 20,000 bodies, 300 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 40021e778c63006c
+Q15  rapier     yes car among crates, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 918a993874ae75dd
+Q15  rapier     yes car into a wall, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 7e67f1bd3f8ea8cc
+## plain-rapier-q16
+Q16  rapier     yes small, jointed bodies struck, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     yes shooter, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     yes mid, 5,000 bodies, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     yes car among crates, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     yes car into a wall, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     -   the same presses in time, read when a frame falls: 15 of 16 taken at another step; the hashes part at step Some(19)
+## single-flat-x
+Q21  rapier2d   yes a box led by casts: 0.000000 from the wall it stops at, 0.000000 from its lift at most
+Q15  rapier2d   yes 300 bodies in 2D, 600 steps, the step at which each count of threads parts from one: [(1, None), (2, None), (4, None), (8, None)]
+Q21  jolt       yes a box led by casts: 0.000000 from the wall it stops at, 0.000000 from its lift at most
+Q15  jolt       yes 300 bodies held to a plane, 600 steps, the step at which each count of threads parts from one: [(1, None), (2, None), (4, None), (8, None)]; out of the plane by 0 at most
+## single-jolt-q1
+Q1   jolt       -   the reference, 16 times finer: 4 rays missed the ground, ends at DVec3(18.0153, 1.5509, 51.6253)
+Q1   jolt       -   1 sub-steps, 60/s: 2.3226 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 2.3619 m from Rapier's, 16 times finer
+Q1   jolt       -   4 sub-steps, 240/s: 0.1227 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.1313 m from Rapier's, 16 times finer
+Q1   jolt       -   7 sub-steps, 420/s: 0.1783 m from 16 times finer over 352 m in 10 s, sound true, 1 rays missed the ground; 0.0652 m from Rapier's, 16 times finer
+Q1   jolt       -   16 sub-steps, 960/s: 0.2008 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0234 m from Rapier's, 16 times finer
+Q1   jolt       NO  17 sub-steps, 1020/s: 0.1936 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0286 m from Rapier's, 16 times finer
+Q1   jolt       -   34 sub-steps, 2040/s: 0.1695 m from 16 times finer over 352 m in 10 s, sound true, 1 rays missed the ground; 0.0483 m from Rapier's, 16 times finer
+## single-jolt-q2
+Q1   jolt       -   the reference, 16 times finer: 4 rays missed the ground, ends at DVec3(18.0153, 1.5509, 51.6253)
+Q2   jolt       yes 17 steps of the fast world: 0.0202 m from itself 16 times finer, 0.0772 m from the car's own code, sound true
+Q2   jolt       -   34 steps of the fast world: 0.0447 m from itself 16 times finer, 0.0759 m from the car's own code, sound true
+## single-jolt-q3
+Q3   jolt       yes own code, 83 m/s into a wall: farthest -201.43 m, wall's face -200.5; crates moved 20/20; struck by 47.2 m/s in a step; fastest 84.1 m/s; at the end 0.08 m/s
+Q3   jolt       yes faster world, 83 m/s into a wall: farthest -201.35 m; crates moved 20/20; at the end 0.00 m/s
+Q3   jolt       yes own code, 20 m/s into crates: farthest 13.95 m, wall's face 199.5; crates moved 18/20; struck by 0.8 m/s in a step; fastest 39.8 m/s; at the end 32.01 m/s
+Q3   jolt       yes faster world, 20 m/s into crates: farthest 14.34 m; crates moved 18/20; at the end 32.09 m/s
+## single-jolt-q4
+Q4   jolt       yes 99.5 % of steps within 5 cm and 10°; worst part 0.073 m, 9.6°; joints open by 0.0037 m at most
+## single-jolt-q5
+Q5   jolt       yes struck at step Some(121), thrown 1.99 m from the clip, rises at Some(211), on the clip again Some(1.1) s after; joints open by 0.0081 m once up; fastest part 8.0 m/s
+## single-jolt-q6
+Q6   jolt       yes small, jointed bodies struck, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes small, jointed bodies struck, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes small, jointed bodies struck, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes shooter, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes shooter, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes shooter, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes mid, 5,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes mid, 5,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes mid, 5,000 bodies, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes large, 20,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes large, 20,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes large, 20,000 bodies, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car among crates, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car among crates, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car among crates, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car into a wall, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car into a wall, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   jolt       yes car into a wall, copied at 125, the bodies that never move left out: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+## single-jolt-q8
+Q8   jolt       yes falls and bounces, one step in five: 0.0000 m from the body at full speed, at most, over 1.5 s of its time
+Q8   jolt       NO  falls and bounces, speed and pull written smaller: 0.0632 m
+Q8   jolt       yes slides, one step in five: 0.0000 m from the body at full speed, at most, over 1.5 s of its time
+Q8   jolt       NO  slides, speed and pull written smaller: 0.0332 m
+Q8   jolt       yes tumbles, one step in five: 0.0000 m from the body at full speed, at most, over 1.5 s of its time
+Q8   jolt       NO  tumbles, speed and pull written smaller: 0.5397 m
+## single-jolt-q9
+Q9   jolt       -   both at full speed: the struck one goes at 5.45 m/s, the other at 1.55
+Q9   jolt       NO  one step in five: the slow one goes at -3.00 to -3.00 m/s of its time, the fast one at -3.00 to -3.00; momentum off by 186 % at most, the slow one's speed by 155 %
+Q9   jolt       NO  speed written smaller: the slow one goes at 31.45 to 31.45 m/s of its time, the fast one at 3.11 to 3.11; momentum off by 0 % at most, the slow one's speed by 477 %
+Q9   jolt       NO  speed smaller, mass five times larger: the slow one goes at 8.48 to 8.48 m/s of its time, the fast one at -1.48 to -1.48; momentum off by 0 % at most, the slow one's speed by 56 %
+## single-jolt-q10
+Q10  jolt       NO  made fixed at step 11 for 6: the same bits for 0 steps after the blow of 79, then 0.0000 m apart at most; the others undisturbed true
+Q10  jolt       NO  speed and pull at 0, then put back at step 11 for 6: the same bits for 0 steps after the blow of 79, then 0.0000 m apart at most; the others undisturbed true
+## single-jolt-q11
+Q11  jolt       yes a tenth of the pull for 60 steps: 0.0082 m from the closed form, 0.0000 m from the same sum made by whole steps; a "down" of its own along x, 1.5 s at full pull: 0.1226 m; the others undisturbed true
+## single-jolt-q12
+Q12  jolt       yes 13 steps again, 22 times: touching nobody, the same bits 14/14, 0.00000 m off at most; something within reach, under 5 cm 8/8, 0.0012 m at most
+## single-jolt-q13
+Q13  jolt       yes 120 steps, the main world's hash with 500 loose bodies beside it and without: the same true
+Q13  jolt       -   18,000 walls again in a second world, their shapes shared: 8.7 MB, over the 59.7 MB of a world without them
+## single-jolt-q15
+Q15  jolt       yes small, jointed bodies struck, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 4332a34679a3ea25
+Q15  jolt       yes shooter, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 9d2f6971f3b1c53f
+Q15  jolt       yes mid, 5,000 bodies, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash bbb9163c1166d07a
+Q15  jolt       yes large, 20,000 bodies, 300 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 40c58c7c4f4ce341
+Q15  jolt       yes car among crates, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 59c12f8325274b6e
+Q15  jolt       yes car into a wall, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 33f100bbe18f2b85
+## single-jolt-q16
+Q16  jolt       yes small, jointed bodies struck, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       yes shooter, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       yes mid, 5,000 bodies, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       yes car among crates, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       yes car into a wall, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  jolt       -   the same presses in time, read when a frame falls: 15 of 16 taken at another step; the hashes part at step Some(19)
+## single-jolt-q19
+Q19  jolt       NO  3,000 m/s for 10 s, no pull: 0.0282 m from the closed form, 0.0282 m from the same sum made by whole steps
+Q19  jolt       NO  3,000 m/s for 10 s, under a full pull: 0.8188 m from the closed form, 0.0282 m from the same sum made by whole steps
+Q19  jolt       NO  3,000 m/s for 10 s, no pull, 6,400 km from the origin: 7.0011 m from the closed form, 7.0011 m from the same sum made by whole steps
+Q19  jolt       -   a wall 1 m thick at 300 m/s, 50 starts, swept false: 35 pass through
+Q19  jolt       yes a wall 1 m thick at 300 m/s, 50 starts, swept true: 0 pass through
+## single-jolt-q20
+Q20  jolt       yes standing on a truck that starts, turns and brakes: slides by 0.0000 m at most in 10 s
+Q20  jolt       yes three metres walked along its bed: 0.0083 m from the same walk in a truck at rest; it ends 2.000 m along it there, 1.992 m here
+## single-jolt-q22
+Q22  jolt       NO  the small world at 10 km from the origin, 60 steps: 0.043540 m from itself at the origin at most, its jointed bodies 0.006873 m
+Q22  jolt       NO  the small world at 1,000 km from the origin, 60 steps: 1.479249 m from itself at the origin at most, its jointed bodies 0.754103 m
+Q22  jolt       NO  the small world at 10 million km from the origin, 60 steps: 6.401437 m from itself at the origin at most, its jointed bodies 2.263452 m
+## single-rapier-f64-q1
+Q1   rapier-f64 -   the reference, 16 times finer: 0 rays missed the ground, ends at DVec3(18.2309, 1.5473, 51.5957)
+Q1   rapier-f64 -   1 sub-steps, 60/s: 1.5830 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 1.5830 m from Rapier's, 16 times finer
+Q1   rapier-f64 -   4 sub-steps, 240/s: 0.1295 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.1295 m from Rapier's, 16 times finer
+Q1   rapier-f64 -   7 sub-steps, 420/s: 0.0880 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0880 m from Rapier's, 16 times finer
+Q1   rapier-f64 -   16 sub-steps, 960/s: 0.0251 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0251 m from Rapier's, 16 times finer
+Q1   rapier-f64 yes 17 sub-steps, 1020/s: 0.0283 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0283 m from Rapier's, 16 times finer
+Q1   rapier-f64 -   34 sub-steps, 2040/s: 0.0127 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0127 m from Rapier's, 16 times finer
+## single-rapier-f64-q2
+Q1   rapier-f64 -   the reference, 16 times finer: 0 rays missed the ground, ends at DVec3(18.2309, 1.5473, 51.5957)
+Q2   rapier-f64 yes 17 steps of the fast world: 0.0356 m from itself 16 times finer, 0.0873 m from the car's own code, sound true
+Q2   rapier-f64 -   34 steps of the fast world: 0.0150 m from itself 16 times finer, 0.0904 m from the car's own code, sound true
+## single-rapier-f64-q3
+Q3   rapier-f64 yes own code, 83 m/s into a wall: farthest -201.23 m, wall's face -200.5; crates moved 20/20; struck by 33.2 m/s in a step; fastest 84.1 m/s; at the end 0.06 m/s
+Q3   rapier-f64 yes faster world, 83 m/s into a wall: farthest -201.57 m; crates moved 20/20; at the end 0.00 m/s
+Q3   rapier-f64 yes own code, 20 m/s into crates: farthest -2.57 m, wall's face 199.5; crates moved 18/20; struck by 0.9 m/s in a step; fastest 38.7 m/s; at the end 31.13 m/s
+Q3   rapier-f64 yes faster world, 20 m/s into crates: farthest 1.25 m; crates moved 17/20; at the end 31.83 m/s
+## single-rapier-f64-q4
+Q4   rapier-f64 yes 96.5 % of steps within 5 cm and 10°; worst part 0.090 m, 13.3°; joints open by 0.0023 m at most
+## single-rapier-f64-q5
+Q5   rapier-f64 yes struck at step Some(122), thrown 1.96 m from the clip, rises at Some(212), on the clip again Some(1.1166666666666667) s after; joints open by 0.0025 m once up; fastest part 18.5 m/s
+## single-rapier-f64-q6
+Q6   rapier-f64 yes small, jointed bodies struck, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes small, jointed bodies struck, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes shooter, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes shooter, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes mid, 5,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes mid, 5,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes large, 20,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes large, 20,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes car among crates, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes car among crates, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes car into a wall, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier-f64 yes car into a wall, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+## single-rapier-f64-q8
+Q8   rapier-f64 yes falls and bounces, one step in five: 0.0000 m from the body at full speed, at most, over 1.5 s of its time
+Q8   rapier-f64 NO  falls and bounces, speed and pull written smaller: 0.1213 m
+Q8   rapier-f64 yes slides, one step in five: 0.0062 m from the body at full speed, at most, over 1.5 s of its time
+Q8   rapier-f64 yes slides, speed and pull written smaller: 0.0085 m
+Q8   rapier-f64 yes tumbles, one step in five: 0.0058 m from the body at full speed, at most, over 1.5 s of its time
+Q8   rapier-f64 NO  tumbles, speed and pull written smaller: 0.0763 m
+## single-rapier-f64-q9
+Q9   rapier-f64 -   both at full speed: the struck one goes at 5.45 m/s, the other at 1.55
+Q9   rapier-f64 NO  one step in five: the slow one goes at -3.00 to -3.00 m/s of its time, the fast one at -3.00 to -3.00; momentum off by 186 % at most, the slow one's speed by 155 %
+Q9   rapier-f64 NO  speed written smaller: the slow one goes at 31.45 to 31.45 m/s of its time, the fast one at 3.11 to 3.11; momentum off by 0 % at most, the slow one's speed by 477 %
+Q9   rapier-f64 NO  speed smaller, mass five times larger: the slow one goes at 8.48 to 8.48 m/s of its time, the fast one at -1.48 to -1.48; momentum off by 0 % at most, the slow one's speed by 56 %
+## single-rapier-f64-q10
+Q10  rapier-f64 NO  made fixed at step 11 for 6: the same bits for 0 steps after the blow of 79, then 0.0000 m apart at most; the others undisturbed true
+Q10  rapier-f64 NO  speed and pull at 0, then put back at step 11 for 6: the same bits for 0 steps after the blow of 79, then 0.0000 m apart at most; the others undisturbed true
+## single-rapier-f64-q11
+Q11  rapier-f64 yes a tenth of the pull for 60 steps: 0.0020 m from the closed form, 0.0061 m from the same sum made by whole steps; a "down" of its own along x, 1.5 s at full pull: 0.0307 m; the others undisturbed true
+## single-rapier-f64-q12
+Q12  rapier-f64 NO  13 steps again, 22 times: touching nobody, the same bits 0/15, 0.00005 m off at most; something within reach, under 5 cm 5/7, 0.0846 m at most
+## single-rapier-f64-q13
+Q13  rapier-f64 yes 120 steps, the main world's hash with 500 loose bodies beside it and without: the same true
+Q13  rapier-f64 -   18,000 walls again in a second world, their shapes shared: 48.1 MB, over the 0.1 MB of a world without them
+## single-rapier-f64-q15
+Q15  rapier-f64 yes small, jointed bodies struck, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 8424bee9fc2a6159
+Q15  rapier-f64 yes shooter, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 51794116552e92b8
+Q15  rapier-f64 yes mid, 5,000 bodies, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 642dc1a9ca8f0f22
+Q15  rapier-f64 yes large, 20,000 bodies, 300 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 35bacdbb2a411a75
+Q15  rapier-f64 yes car among crates, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash a2ce29054c583079
+Q15  rapier-f64 yes car into a wall, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 1a1623254a6d599c
+## single-rapier-f64-q16
+Q16  rapier-f64 yes small, jointed bodies struck, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier-f64 yes shooter, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier-f64 yes mid, 5,000 bodies, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier-f64 yes car among crates, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier-f64 yes car into a wall, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier-f64 -   the same presses in time, read when a frame falls: 15 of 16 taken at another step; the hashes part at step Some(19)
+## single-rapier-f64-q19
+Q19  rapier-f64 yes 3,000 m/s for 10 s, no pull: 0.0000 m from the closed form, 0.0000 m from the same sum made by whole steps
+Q19  rapier-f64 NO  3,000 m/s for 10 s, under a full pull: 0.2044 m from the closed form, 0.6131 m from the same sum made by whole steps
+Q19  rapier-f64 yes 3,000 m/s for 10 s, no pull, 6,400 km from the origin: 0.0000 m from the closed form, 0.0000 m from the same sum made by whole steps
+Q19  rapier-f64 -   a wall 1 m thick at 300 m/s, 50 starts, swept false: 0 pass through
+Q19  rapier-f64 yes a wall 1 m thick at 300 m/s, 50 starts, swept true: 0 pass through
+## single-rapier-f64-q20
+Q20  rapier-f64 yes standing on a truck that starts, turns and brakes: slides by 0.0000 m at most in 10 s
+Q20  rapier-f64 NO  three metres walked along its bed: 0.1625 m from the same walk in a truck at rest; it ends 2.000 m along it there, 1.838 m here
+## single-rapier-f64-q22
+Q22  rapier-f64 yes the small world at 10 km from the origin, 60 steps: 0.000000 m from itself at the origin at most, its jointed bodies 0.000000 m
+Q22  rapier-f64 yes the small world at 1,000 km from the origin, 60 steps: 0.000000 m from itself at the origin at most, its jointed bodies 0.000000 m
+Q22  rapier-f64 yes the small world at 10 million km from the origin, 60 steps: 0.000365 m from itself at the origin at most, its jointed bodies 0.000092 m
+## single-rapier-q1
+Q1   rapier     -   the reference, 16 times finer: 0 rays missed the ground, ends at DVec3(18.2309, 1.5473, 51.5957)
+Q1   rapier     -   1 sub-steps, 60/s: 2.5314 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 2.5314 m from Rapier's, 16 times finer
+Q1   rapier     -   4 sub-steps, 240/s: 0.1295 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.1295 m from Rapier's, 16 times finer
+Q1   rapier     -   7 sub-steps, 420/s: 0.0880 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0880 m from Rapier's, 16 times finer
+Q1   rapier     -   16 sub-steps, 960/s: 0.0251 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0251 m from Rapier's, 16 times finer
+Q1   rapier     yes 17 sub-steps, 1020/s: 0.0283 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0283 m from Rapier's, 16 times finer
+Q1   rapier     -   34 sub-steps, 2040/s: 0.0127 m from 16 times finer over 352 m in 10 s, sound true, 0 rays missed the ground; 0.0127 m from Rapier's, 16 times finer
+## single-rapier-q2
+Q1   rapier     -   the reference, 16 times finer: 0 rays missed the ground, ends at DVec3(18.2309, 1.5473, 51.5957)
+Q2   rapier     NO  17 steps of the fast world: 0.1346 m from itself 16 times finer, 0.0887 m from the car's own code, sound true
+Q2   rapier     -   34 steps of the fast world: 0.1349 m from itself 16 times finer, 0.0936 m from the car's own code, sound true
+## single-rapier-q3
+Q3   rapier     yes own code, 83 m/s into a wall: farthest -201.05 m, wall's face -200.5; crates moved 20/20; struck by 44.5 m/s in a step; fastest 84.1 m/s; at the end 0.07 m/s
+Q3   rapier     yes faster world, 83 m/s into a wall: farthest -200.99 m; crates moved 20/20; at the end 0.01 m/s
+Q3   rapier     yes own code, 20 m/s into crates: farthest -1.71 m, wall's face 199.5; crates moved 17/20; struck by 1.6 m/s in a step; fastest 38.6 m/s; at the end 31.06 m/s
+Q3   rapier     yes faster world, 20 m/s into crates: farthest 6.35 m; crates moved 18/20; at the end 32.25 m/s
+## single-rapier-q4
+Q4   rapier     yes 99.1 % of steps within 5 cm and 10°; worst part 0.069 m, 10.0°; joints open by 0.0025 m at most
+## single-rapier-q5
+Q5   rapier     yes struck at step Some(122), thrown 1.98 m from the clip, rises at Some(212), on the clip again Some(1.4166666666666667) s after; joints open by 0.0017 m once up; fastest part 10.4 m/s
+## single-rapier-q6
+Q6   rapier     yes small, jointed bodies struck, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes small, jointed bodies struck, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes shooter, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes shooter, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes mid, 5,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes mid, 5,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes large, 20,000 bodies, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes large, 20,000 bodies, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes car among crates, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes car among crates, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes car into a wall, copied at 30: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+Q6   rapier     yes car into a wall, copied at 125: [("put back", true), ("eight again", true)]; without the body added, the same as never: 60 steps of 60
+## single-rapier-q8
+Q8   rapier     yes falls and bounces, one step in five: 0.0000 m from the body at full speed, at most, over 1.5 s of its time
+Q8   rapier     NO  falls and bounces, speed and pull written smaller: 0.1213 m
+Q8   rapier     yes slides, one step in five: 0.0089 m from the body at full speed, at most, over 1.5 s of its time
+Q8   rapier     yes slides, speed and pull written smaller: 0.0085 m
+Q8   rapier     yes tumbles, one step in five: 0.0055 m from the body at full speed, at most, over 1.5 s of its time
+Q8   rapier     NO  tumbles, speed and pull written smaller: 0.0710 m
+## single-rapier-q9
+Q9   rapier     -   both at full speed: the struck one goes at 5.45 m/s, the other at 1.55
+Q9   rapier     NO  one step in five: the slow one goes at -3.00 to -3.00 m/s of its time, the fast one at -3.00 to -3.00; momentum off by 186 % at most, the slow one's speed by 155 %
+Q9   rapier     NO  speed written smaller: the slow one goes at 31.45 to 31.45 m/s of its time, the fast one at 3.11 to 3.11; momentum off by 0 % at most, the slow one's speed by 477 %
+Q9   rapier     NO  speed smaller, mass five times larger: the slow one goes at 8.48 to 8.48 m/s of its time, the fast one at -1.48 to -1.48; momentum off by 0 % at most, the slow one's speed by 56 %
+## single-rapier-q10
+Q10  rapier     NO  made fixed at step 11 for 6: the same bits for 0 steps after the blow of 79, then 0.0001 m apart at most; the others undisturbed true
+Q10  rapier     NO  speed and pull at 0, then put back at step 11 for 6: the same bits for 0 steps after the blow of 79, then 0.0001 m apart at most; the others undisturbed true
+## single-rapier-q11
+Q11  rapier     yes a tenth of the pull for 60 steps: 0.0020 m from the closed form, 0.0061 m from the same sum made by whole steps; a "down" of its own along x, 1.5 s at full pull: 0.0307 m; the others undisturbed true
+## single-rapier-q12
+Q12  rapier     NO  13 steps again, 22 times: touching nobody, the same bits 13/15, 0.00005 m off at most; something within reach, under 5 cm 5/7, 0.0844 m at most
+## single-rapier-q13
+Q13  rapier     yes 120 steps, the main world's hash with 500 loose bodies beside it and without: the same true
+Q13  rapier     -   18,000 walls again in a second world, their shapes shared: 30.1 MB, over the 0.2 MB of a world without them
+## single-rapier-q15
+Q15  rapier     yes small, jointed bodies struck, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash a3a21febdb962bf0
+Q15  rapier     yes shooter, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 2bf5cea1c90c5e66
+Q15  rapier     yes mid, 5,000 bodies, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 443d04e582ee2ca0
+Q15  rapier     yes large, 20,000 bodies, 300 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 40021e778c63006c
+Q15  rapier     yes car among crates, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 918a993874ae75dd
+Q15  rapier     yes car into a wall, 600 steps, one thread against each count, the step at which they part: [(1, None), (2, None), (4, None), (8, None), (16, None)]; last hash 7e67f1bd3f8ea8cc
+## single-rapier-q16
+Q16  rapier     yes small, jointed bodies struck, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     yes shooter, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     yes mid, 5,000 bodies, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     yes car among crates, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     yes car into a wall, 600 steps at 40 and at 240 frames a second: the same true; with uneven frames: the same true
+Q16  rapier     -   the same presses in time, read when a frame falls: 15 of 16 taken at another step; the hashes part at step Some(19)
+## single-rapier-q19
+Q19  rapier     NO  3,000 m/s for 10 s, no pull: 1.0343 m from the closed form, 1.0343 m from the same sum made by whole steps
+Q19  rapier     NO  3,000 m/s for 10 s, under a full pull: 1.0543 m from the closed form, 1.2023 m from the same sum made by whole steps
+Q19  rapier     NO  3,000 m/s for 10 s, no pull, 6,400 km from the origin: 7.0011 m from the closed form, 7.0011 m from the same sum made by whole steps
+Q19  rapier     -   a wall 1 m thick at 300 m/s, 50 starts, swept false: 0 pass through
+Q19  rapier     yes a wall 1 m thick at 300 m/s, 50 starts, swept true: 0 pass through
+## single-rapier-q20
+Q20  rapier     yes standing on a truck that starts, turns and brakes: slides by 0.0005 m at most in 10 s
+Q20  rapier     yes three metres walked along its bed: 0.0349 m from the same walk in a truck at rest; it ends 1.923 m along it there, 1.888 m here
+## single-rapier-q22
+Q22  rapier     NO  the small world at 10 km from the origin, 60 steps: 0.104184 m from itself at the origin at most, its jointed bodies 0.010471 m
+Q22  rapier     NO  the small world at 1,000 km from the origin, 60 steps: 1.314768 m from itself at the origin at most, its jointed bodies 1.011475 m
+Q22  rapier     NO  the small world at 10 million km from the origin, 60 steps: 56516.875062 m from itself at the origin at most, its jointed bodies 3855.941661 m
+## single-million
+Q18  million    yes movers side by side true: 120 steps, the same hash on each count of threads: [(0, true), (2, true), (4, true), (8, true), (16, true)]
+Q14  million    yes movers side by side true: a copy brought up to date by what changed is the world
+Q18  million    yes movers side by side false: 120 steps, the same hash on each count of threads: [(0, true), (2, true), (4, true), (8, true), (16, true)]
+Q14  million    yes movers side by side false: a copy brought up to date by what changed is the world

@@ -110,3 +110,7 @@ changed. The scenes did, where the first version tested itself and not the libra
   rays missed a ground that is there, and its own reference is off for it. Both figures are given.
 - **L8 and L16** are timed on a world of their own of about 1 MB; Q21 is asked of Jolt too, its
   bodies held to a plane.
+
+**2026-12-25, the timed runs.** Taken once, from 03:54 to 04:01, the other sessions paused: three rounds
+of every measure, in `times.tsv`, each line with the cores that other programs used meanwhile (1.9 at
+most). `take-times.py` made them; `answers.txt` holds the answers that need no clock.
