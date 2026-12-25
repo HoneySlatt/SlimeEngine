@@ -35,13 +35,13 @@
 //! state and its trace in a directory of the test's own.
 //!
 //! A program at rest leaves its waits for nothing: macOS counts each thread's time on the processor
-//! (`proc_pidinfo`), which reading does not wake. macOS runs a timer of its own in a program that
-//! draws through Metal: once a second, for the 30 s after its launch, its framework `FramePacing`
-//! tells how the layer's images went. The watch starts once that ended. A worker thread of the
-//! system's that ends after its idle time runs once, and AppKit wakes a program's main thread a few
-//! times in the minute after its launch, for its own records: a watch where something ran is made
-//! again, three times at most, a whole watch where nothing runs still asked. So a program that woke
-//! by itself every 13 seconds or more could pass; one that wakes more often, or draws, does not.
+//! (`proc_pidinfo`), which reading does not wake. macOS itself wakes any program with a window, uwui
+//! or not (`docs/measurements.md`, "What wakes a program at rest on macOS"): for the 30 s that
+//! follow its images, to tell that they showed; and now and then for its news, another program that
+//! starts, a preference that changes. The watch starts once the program is still, and one where
+//! something ran is made again, three times at most, a whole watch where nothing runs still asked.
+//! So a program that woke by itself every 13 seconds or more could pass; one that wakes more often,
+//! or draws, does not. What ran is written, each thread with its name.
 
 #![cfg(target_os = "macos")]
 #![expect(unsafe_code, reason = "macOS' calls, through objc2 and its C library")]
@@ -76,8 +76,8 @@ use common::{ADD, example, traced};
 const START: Duration = Duration::from_secs(30);
 /// How long what it does may go on drawing, before it is watched.
 const DRAWS: Duration = Duration::from_secs(3);
-/// How long macOS may wake it for its own records, after its launch and, as CI's Macs suggest, after
-/// its surface is made again: for 30 s after a launch.
+/// How long macOS may wake it to tell that its images showed, after its launch and after its surface
+/// is made again: some 30 s after each.
 const RECORDS: Duration = Duration::from_secs(60);
 /// How long it may take to be still, once that is over.
 const SETTLE: Duration = Duration::from_secs(30);
@@ -102,8 +102,17 @@ const LONGEST_GAP: Duration = Duration::from_millis(500);
 /// What the example writes as it ends, asked to close.
 const ENDED: [&str; 3] = ["closing asked", "stopped", "dropped"];
 
-/// Each thread's time on the processor, by its number, in nanoseconds.
-type Threads = BTreeMap<u64, u64>;
+/// Each thread by its number, which the system gives to no later one, and which `sample` and the
+/// system's log write too.
+type Threads = BTreeMap<u64, Thread>;
+
+/// A thread, as it is read.
+#[derive(Clone, Debug, PartialEq)]
+struct Thread {
+    name: String,
+    /// Its time on the processor, in nanoseconds.
+    time: u64,
+}
 
 /// What `proc_pidinfo` tells of `about` in the process `pid`, as the `flavor` asks: none for a
 /// process or a thread that went.
@@ -116,32 +125,58 @@ fn process_info<T>(pid: i32, flavor: i32, about: u64) -> Option<T> {
     (read > 0).then_some(info)
 }
 
-/// The threads of the process `pid`, each with its numbers.
+/// The threads of the process `pid`, each by its number, with what the system tells of it.
 fn threads_info(pid: i32) -> Vec<(u64, libc::proc_threadinfo)> {
-    /// `PROC_PIDLISTTHREADS`, which the `libc` crate does not declare.
-    const LIST: i32 = 6;
+    /// `PROC_PIDLISTTHREADIDS` and `PROC_PIDTHREADID64INFO`, which the `libc` crate does not
+    /// declare.
+    const LIST: i32 = 28;
+    const INFO: i32 = 15;
     let ids: [u64; 256] = process_info(pid, LIST, 0).unwrap_or([0; 256]);
     ids.into_iter()
         .filter(|id| *id != 0)
-        .filter_map(|id| Some((id, process_info(pid, libc::PROC_PIDTHREADINFO, id)?)))
+        .filter_map(|id| Some((id, process_info(pid, INFO, id)?)))
         .collect()
 }
 
 fn threads(pid: i32) -> Threads {
     threads_info(pid)
         .into_iter()
-        .map(|(id, info)| (id, info.pth_user_time + info.pth_system_time))
+        .map(|(id, info)| {
+            let name = info.pth_name.iter().take_while(|&&letter| letter != 0);
+            let name: Vec<u8> = name.map(|letter| letter.cast_unsigned()).collect();
+            let thread = Thread {
+                name: String::from_utf8_lossy(&name).into_owned(),
+                time: info.pth_user_time + info.pth_system_time,
+            };
+            (id, thread)
+        })
         .collect()
 }
 
-/// The threads that ran between `before` and `after`, each with the nanoseconds that it took: none
-/// for one that ended. A number is given again to a later thread, whose time starts again.
-fn ran(before: &Threads, after: &Threads) -> Vec<(u64, Option<u64>)> {
-    before
-        .iter()
-        .filter(|(id, time)| after.get(id) != Some(time))
-        .map(|(id, time)| (*id, after.get(id).map(|after| after.saturating_sub(*time))))
-        .collect()
+/// What ran between `before` and `after`: each thread that did, that came or that ended, by its
+/// number and its name, with its time meanwhile. The first is the program's main thread.
+fn ran(before: &Threads, after: &Threads) -> String {
+    let every: BTreeMap<_, _> = before.iter().chain(after).collect();
+    let main = every.keys().next().copied();
+    let told = every.iter().filter_map(|(&id, thread)| {
+        let what = match (before.get(id), after.get(id)) {
+            (Some(before), Some(after)) if before.time == after.time => return None,
+            (Some(before), Some(after)) => microseconds(after.time.saturating_sub(before.time)),
+            (None, Some(after)) => format!("came, {}", microseconds(after.time)),
+            (_, None) => "ended".to_owned(),
+        };
+        let name = match &*thread.name {
+            _ if Some(id) == main => "main",
+            "" => "unnamed",
+            name => name,
+        };
+        Some(format!("{name} {id}: {what}"))
+    });
+    told.collect::<Vec<_>>().join("; ")
+}
+
+fn microseconds(nanoseconds: u64) -> String {
+    format!("{} µs", nanoseconds / 1000)
 }
 
 /// What the threads of the process `pid` do for two seconds, as the system's `sample` tells: what
@@ -153,6 +188,18 @@ fn sampled(pid: i32) -> String {
         .output()
         .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
         .unwrap_or_default()
+}
+
+/// What AppKit told the system's log of the process `pid`, in the last three minutes.
+fn told_by_appkit(pid: i32) -> String {
+    let told = Command::new("log")
+        .args(["show", "--last", "3m", "--style", "compact", "--predicate"])
+        .arg(format!(
+            r#"processIdentifier == {pid} AND subsystem == "com.apple.AppKit""#
+        ))
+        .output()
+        .expect("the system's log reads");
+    String::from_utf8_lossy(&told.stdout).into_owned()
 }
 
 /// The process whose executable is `path`, if it runs.
@@ -668,7 +715,7 @@ impl Example {
             }
             if Instant::now() >= deadline {
                 let ran = ran(&before, &after);
-                panic!("never still, {ran:?} ran:\n{}", sampled(self.pid));
+                panic!("never still, {ran}:\n{}", sampled(self.pid));
             }
             before = after;
         }
@@ -692,7 +739,7 @@ impl Example {
                 return;
             }
             let ran = ran(&before, &after);
-            println!("watch {watch} {when}: {ran:?} ran, {} threads", after.len());
+            println!("watch {watch} {when}: {ran}, {} threads", after.len());
         }
         panic!("the example is not at rest {when}:\n{}", sampled(self.pid));
     }
@@ -1258,6 +1305,13 @@ fn an_application_that_stays_open_rests_without_a_window_and_opens_another_from_
         );
         if closed == 0 {
             example.rests("without a window");
+            // AppKit would by now, 15 s and 30 s after the window closed.
+            let told = told_by_appkit(example.pid);
+            assert!(told.contains("[com.apple.AppKit:"), "no log: {told}");
+            assert!(
+                !told.contains("flushAllChanges"),
+                "AppKit keeps a state of its windows:\n{told}"
+            );
         }
         let before = example.frames();
         example.open_again();
