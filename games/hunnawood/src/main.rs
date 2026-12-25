@@ -29,7 +29,7 @@ use std::time::Instant;
 
 use hunnawood::saves;
 use hunnawood::simulation::{Resume, kept, log_run, resume_from};
-use hunnawood::{HunnaWood, Screen, assets};
+use hunnawood::{HunnaWood, Screen, assets, controls};
 use slime_app::AppConfig;
 use slime_assets::{CookedAssets, ManifestWatch};
 use slime_files::HeldFile;
@@ -108,6 +108,7 @@ fn main() -> ExitCode {
             title: "Hunna Wood".to_owned(),
             ..WindowConfig::default()
         }),
+        controls: controls::table(),
         // The game counts its frames itself: those that draw the zone.
         // It goes on after a lost GPU device, with a new one (ADR-0075).
         restore_lost_device: true,

@@ -53,14 +53,12 @@
             pkgs.brotli
             # Records a program's heap over its run, for scripts/resources.sh (ADR-0175, ADR-0193).
             pkgs.heaptrack
-            # A compositor without a screen that takes virtual input, and the tool that gives it, in
-            # which scripts/input-to-present.sh gives the editor and the game a person's input
-            # (ADR-0191).
+            # A compositor without a screen that takes virtual input, in which scripts/host-cost.py
+            # measures uwui's desktop host (ADR-0307).
             pkgs.sway
-            pkgs.wlrctl
             # The compositor without a screen in which scripts/check.sh runs the windowed checks,
-            # on a seat that takes virtual input (ADR-0321), and scripts/start-times.sh and
-            # scripts/resources.sh measure; one of the series (scripts/compositors.sh, ADR-0337).
+            # on a seat that takes virtual input (ADR-0321), and scripts/start-times.sh,
+            # scripts/resources.sh and scripts/input-to-present.sh measure; one of the series (scripts/compositors.sh, ADR-0337).
             yuna.packages.${system}.yuna
             # The service of screen readers on Linux, AT-SPI, on a session bus of D-Bus of its own,
             # and a client of it in Python, through which scripts/check.sh reads and uses the

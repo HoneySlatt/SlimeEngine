@@ -12,6 +12,7 @@ Mutter, XTest for X11 (`xdotool`).
     scripts/compositor-input.py click             # the primary button, pressed and let go
     scripts/compositor-input.py press             # the primary button pressed, held
     scripts/compositor-input.py release           # the primary button let go
+    scripts/compositor-input.py give apart|in-a-row   # to sway or Yuna: a series of inputs
 
 `serve` holds a virtual keyboard and a virtual pointer for as long as it runs, and takes the other
 commands on a Unix socket, whose path `SLIME_COMPOSITOR_INPUT` gives them. A device made for each
@@ -19,7 +20,7 @@ command and gone after it would come and go before the window bound it: the comp
 clients that the seat has a keyboard, then none, and the keys between reach no window.
 scripts/compositors.sh and scripts/check.sh serve; slime-mcp's `compositor` test and
 uwui-desktop's `rest` test send. scripts/host-cost.py holds a `Wlroots` itself, and turns the
-wheel through its `scroll`.
+wheel through its `scroll`; `give`, for scripts/input-to-present.sh, holds one for its series.
 
 sway and Yuna take wlroots' protocols, spoken here on the Wayland socket itself; KWin and Mutter
 give a socket of libei on the session bus, as the desktop's portal would, without its dialog:
@@ -429,6 +430,37 @@ def position(words):
     return x, y
 
 
+def give(series):
+    """Gives a series of inputs to sway or Yuna, from devices held until it ends: `apart`, 200 of
+    them each 100 ms after the last, the pointer, its button, the wheel and a key in turn;
+    `in-a-row`, the pointer alone, moved 1000 times, about 180 a second, as a mouse moves."""
+    devices = Wlroots()
+    # Within a window alone on the output: Yuna gives it the left half.
+    x, y = OUTPUT[0] / 4, OUTPUT[1] / 2
+    if series == "apart":
+        count, gap = 200, 0.1
+    elif series == "in-a-row":
+        count, gap = 1000, 1 / 180
+    else:
+        sys.exit("usage: scripts/compositor-input.py give apart|in-a-row")
+    devices.move_to(x, y)
+    due = time.monotonic()
+    for step in range(1, count + 1):
+        due += gap
+        time.sleep(max(0, due - time.monotonic()))
+        if series == "in-a-row":
+            back = abs(step % 40 - 20)
+            devices.move_to(x + 6 * back, y + 2 * back)
+        elif step % 4 == 0:
+            devices.click()
+        elif step % 4 == 1:
+            devices.scroll(1)
+        elif step % 4 == 2:
+            devices.key(["a"])
+        else:
+            devices.move_to(x + (40 if step % 8 < 4 else 0), y + 15)
+
+
 def serve(compositor, path):
     """Holds the compositor's devices, and runs each command that a client sends, a line each,
     answering `done` or the error."""
@@ -501,6 +533,8 @@ def main():
         or arguments in (["click"], ["press"], ["release"])
     ):
         send(arguments)
+    elif arguments[:1] == ["give"] and len(arguments) == 2:
+        give(arguments[1])
     else:
         sys.exit(__doc__.split("\n\n")[1])
 

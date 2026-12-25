@@ -3314,7 +3314,6 @@ dependencies = [
 name = "slime-sim"
 version = "0.6.0"
 dependencies = [
- "slime-input",
  "slime-reflect",
  "slime-world",
  "thiserror 2.0.21",

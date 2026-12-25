@@ -7,8 +7,7 @@ use std::task::Wake;
 use std::time::{Duration, Instant};
 
 use slime_gfx::{Gpu, PresentMode, Surface};
-use slime_platform::{ButtonState, Event, EventHandler, LoopControl, Window, WindowConfig};
-use slime_sim::{Buttons, Input};
+use slime_platform::{Event, EventHandler, LoopControl, Window, WindowConfig};
 use uwui::host::{TargetId, TargetSize, TargetSizeError};
 use uwui::time::{EventTime, FrameShown, FrameSource};
 
@@ -651,6 +650,8 @@ impl<P: Presentation> WindowedDriver<'_, '_, P> {
             self.inputs.arrived(Instant::now());
         }
         self.end_rest();
+        // Its place in the frame to come, which represents the time since the last one.
+        let came = self.last_frame.elapsed();
         tracing::trace!(event = ?Logged(&event), "platform event");
         // Whatever the window tells may change what it shows.
         self.wanted = true;
@@ -699,7 +700,8 @@ impl<P: Presentation> WindowedDriver<'_, '_, P> {
         };
         let taken =
             taken_by_interface || self.presentation.on_event(&mut self.host.context(), &event);
-        follow(self.host.sim.input_mut(), &event, taken);
+        let AppHost { sim, hands, .. } = &mut self.host;
+        hands.follow(sim.input_mut(), &event, taken, came);
         if event == Event::CloseRequested {
             self.host.exit_because(ExitReason::WindowClosed);
         }
@@ -815,34 +817,6 @@ impl Wake for WindowWaker {
 
     fn wake_by_ref(self: &Arc<Self>) {
         self.0.wake();
-    }
-}
-
-/// Follows in `input` a key or a mouse button that `event` puts down or lets go; every other event
-/// changes nothing, nor do the presses that the keyboard's auto-repeat sends. When `taken`, as when
-/// the presentation took the event for itself, a key put down is not followed, and one let go is, so
-/// that none stays held. The window's keys and buttons pair up ([`Event::Key`]): one still down when
-/// the window loses the focus is released then.
-fn follow(input: &mut Input, event: &Event, taken: bool) {
-    fn button<B: Copy + PartialEq>(
-        buttons: &mut Buttons<B>,
-        button: B,
-        state: ButtonState,
-        taken: bool,
-    ) {
-        match state {
-            ButtonState::Pressed if taken => {}
-            ButtonState::Pressed => buttons.press(button),
-            ButtonState::Released => buttons.release(button),
-        }
-    }
-    match event {
-        Event::Key(key) if !key.repeat => button(input.keys_mut(), key.physical, key.state, taken),
-        Event::MouseButton {
-            button: which,
-            state,
-        } => button(input.mouse_mut(), *which, *state, taken),
-        _ => {}
     }
 }
 
@@ -1095,44 +1069,6 @@ mod tests {
     use super::*;
 
     const PERIOD: Duration = Duration::from_millis(16);
-
-    /// What the window reports reaches the simulation's input, but the presses that the presentation
-    /// took; a release always does, so that no key stays held.
-    #[test]
-    fn a_window_s_keys_and_buttons_reach_the_input_but_the_presses_taken() {
-        use ButtonState::{Pressed, Released};
-        use slime_platform::{Key, KeyCode, KeyEvent, MouseButton};
-
-        let key = |physical, state, repeat| {
-            Event::Key(KeyEvent {
-                physical,
-                logical: Key::Unidentified,
-                text: None,
-                state,
-                repeat,
-            })
-        };
-        let left = |state| Event::MouseButton {
-            button: MouseButton::Left,
-            state,
-        };
-        let mut input = Input::default();
-        // A key typed into a field of an overlay, and a click on a panel: neither held nor pressed.
-        follow(&mut input, &key(KeyCode::KeyR, Pressed, false), true);
-        follow(&mut input, &left(Pressed), true);
-        // The keyboard's auto-repeat is no press, as one that began in the overlay's field.
-        follow(&mut input, &key(KeyCode::KeyR, Pressed, true), false);
-        assert_eq!(input, Input::default());
-        follow(&mut input, &key(KeyCode::KeyW, Pressed, false), false);
-        follow(&mut input, &left(Pressed), false);
-        assert_eq!(input.keys().all_held(), [KeyCode::KeyW]);
-        assert_eq!(input.mouse().all_held(), [MouseButton::Left]);
-        // Put down for the game, let go while the overlay takes the keyboard and the mouse.
-        follow(&mut input, &key(KeyCode::KeyW, Released, false), true);
-        follow(&mut input, &left(Released), true);
-        assert!(input.keys().released(KeyCode::KeyW) && input.keys().all_held().is_empty());
-        assert!(input.mouse().released(MouseButton::Left) && input.mouse().all_held().is_empty());
-    }
 
     #[test]
     fn the_oldest_input_waits_until_an_image_is_presented() {

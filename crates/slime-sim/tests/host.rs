@@ -3,9 +3,10 @@
 
 use std::time::Duration;
 
-use slime_reflect::Value;
+use slime_reflect::{Reflect, Value};
 use slime_sim::{
-    AppError, Ending, Host, HostConfig, KeyCode, MAX_COMMANDS, Simulation, SimulationContext,
+    Action, AppError, Arrival, Ending, GameCommand, Host, HostConfig, MAX_ARRIVALS, MAX_COMMANDS,
+    RunCommand, Simulation, SimulationContext, StepContext,
 };
 use slime_world::{Command, Entity, Transform, World};
 
@@ -18,17 +19,15 @@ fn config() -> HostConfig {
     }
 }
 
-/// Moves a hero 1 m along x at each fixed step and a marker in each `update`; records, in each
-/// `update`, where the world draws the hero at the frame's fraction of a step, and the phases as
-/// they ran.
+/// Moves a hero 1 m along x at each fixed step; records, in each `update`, where the world draws
+/// the hero at the frame's fraction of a step, and the phases as they ran.
 #[derive(Default)]
 struct Mover {
     hero: Option<Entity>,
-    marker: Option<Entity>,
     /// Where the world draws the hero in each `update`.
     drawn: Vec<f64>,
     /// The phases as they ran: `step <x>` for a fixed step, `update <x>` for an update, with the
-    /// hero's x as each found it.
+    /// hero's x as each found it, and the game's commands by their names.
     phases: Vec<String>,
 }
 
@@ -42,21 +41,33 @@ impl Mover {
     }
 }
 
+/// The mover's own commands.
+#[derive(Reflect)]
+#[reflect(name = "mover::Order")]
+enum Order {
+    Restart,
+}
+
+/// A command of another game's.
+#[derive(Reflect)]
+#[reflect(name = "other::Order")]
+enum Unknown {
+    Fly,
+}
+
 impl Simulation for Mover {
     fn start(
         &mut self,
         _ctx: &mut SimulationContext<'_>,
         world: &mut World,
     ) -> Result<(), AppError> {
-        for (key, entity) in [("hero", &mut self.hero), ("marker", &mut self.marker)] {
-            let spawned = world.spawn_keyed(key)?;
-            world.insert(spawned, Transform::IDENTITY);
-            *entity = Some(spawned);
-        }
+        let hero = world.spawn_keyed("hero")?;
+        world.insert(hero, Transform::IDENTITY);
+        self.hero = Some(hero);
         Ok(())
     }
 
-    fn fixed_step(&mut self, _ctx: &mut SimulationContext<'_>, world: &mut World) {
+    fn fixed_step(&mut self, _ctx: &mut StepContext<'_>, world: &mut World) {
         let hero = self.hero.expect("spawned");
         let mut transform = world.get_mut::<Transform>(hero).expect("placed");
         self.phases
@@ -64,21 +75,25 @@ impl Simulation for Mover {
         transform.translation.x += 1.0;
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
         let alpha = ctx.time().game().alpha();
         self.drawn.push(Self::x(world, self.hero, alpha));
         let hero = world.get::<Transform>(self.hero.expect("spawned"));
         let x = hero.expect("placed").translation.x;
         self.phases.push(format!("update {x}"));
-        // Moved outside a fixed step: drawn at once where it goes.
-        let marker = self.marker.expect("spawned");
-        let x = ctx.time().real().index() as f64 * 10.0;
-        world
-            .get_mut::<Transform>(marker)
-            .expect("placed")
-            .translation
-            .x = x;
-        assert_eq!(Self::x(world, self.marker, alpha), x);
+    }
+
+    fn command(
+        &mut self,
+        ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        command: &GameCommand,
+    ) -> Result<(), AppError> {
+        self.phases.push(command.name().to_owned());
+        let Order::Restart = command.read()?;
+        // The whole world, made anew.
+        *world = World::new();
+        self.start(ctx, world)
     }
 }
 
@@ -120,24 +135,103 @@ fn place_hero(x: f64) -> Command {
     }
 }
 
+/// Where the hero of `game` stands, along x.
+fn hero_x(host: &Host, game: &Mover) -> f64 {
+    let hero = game.hero.expect("spawned");
+    let at = host.world().get::<Transform>(hero).expect("placed");
+    at.translation.x
+}
+
 #[test]
-fn a_frame_applies_the_commands_then_runs_its_fixed_steps_then_its_update() {
+fn a_frame_runs_its_fixed_steps_then_its_update_then_the_commands() {
     let mut game = Mover::default();
     let mut host = host(&mut game);
-    host.frame(&mut game, STEP * 2);
-    // Sent during the frame: applied at the next one's start, before its steps.
     host.control_mut().send(place_hero(10.0)).expect("room");
+    host.frame(&mut game, STEP * 2);
     assert_eq!(game.phases, ["step 0", "step 1", "update 2"]);
+    assert_eq!(
+        hero_x(&host, &game),
+        10.0,
+        "sent before the frame, seen as it ends"
+    );
     host.frame(&mut game, STEP);
     assert!(host.control().refused().is_empty());
     assert_eq!(game.phases[3..], ["step 10", "update 11"]);
-    // The transforms in the world follow what the step and the update moved.
-    let hero = game.hero.expect("spawned");
-    assert_eq!(
-        host.world()
-            .global_transform(hero)
-            .map(|at| at.translation.x),
-        Some(11.0)
+}
+
+/// Sends, in its update, a command that moves the hero, as a menu does.
+struct Menu;
+
+impl Simulation for Menu {
+    fn start(
+        &mut self,
+        _ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+    ) -> Result<(), AppError> {
+        let hero = world.spawn_keyed("hero")?;
+        world.insert(hero, Transform::IDENTITY);
+        Ok(())
+    }
+
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
+        assert!(world.transforms_are_computed(), "nothing moved yet");
+        ctx.send(place_hero(3.0)).expect("room");
+    }
+}
+
+/// What the presentation then reads is what the frame's commands left, game time paused or not, its
+/// transforms computed after them.
+#[test]
+fn a_command_that_the_update_sends_shows_in_its_frame_even_paused() {
+    for paused in [false, true] {
+        let mut host = host(&mut Menu);
+        if paused {
+            host.control_mut().pause();
+        }
+        host.world_mut().update_transforms();
+        host.frame(&mut Menu, STEP / 2);
+        let world = host.world();
+        let hero = world.find(&"hero".parse().expect("an identity"));
+        let hero = hero.expect("spawned");
+        // Out of a step, it is drawn there at once.
+        let alpha = host.control().time().game().alpha();
+        let drawn = world.interpolated_transform(hero, alpha).expect("placed");
+        assert_eq!(drawn.translation.x, 3.0, "paused: {paused}");
+        assert!(
+            world.transforms_are_computed(),
+            "after the commands: {paused}"
+        );
+    }
+}
+
+#[test]
+fn the_commands_of_the_engine_and_of_the_game_apply_in_the_order_sent() {
+    let mut game = Mover::default();
+    let mut host = host(&mut game);
+    host.frame(&mut game, STEP * 3);
+    let restart = GameCommand::new(&Order::Restart);
+    let control = host.control_mut();
+    control.send(place_hero(8.0)).expect("room");
+    control.send(restart.clone()).expect("room");
+    host.frame(&mut game, Duration::ZERO);
+    assert_eq!(hero_x(&host, &game), 0.0, "moved, then started again");
+    host.control_mut().send(restart).expect("room");
+    host.control_mut().send(place_hero(8.0)).expect("room");
+    host.frame(&mut game, Duration::ZERO);
+    assert_eq!(hero_x(&host, &game), 8.0, "started again, then moved");
+    // One that the game does not know is refused, and numbered by the steps that ran before it.
+    let unknown = GameCommand::new(&Unknown::Fly);
+    host.control_mut().send(unknown.clone()).expect("room");
+    host.frame(&mut game, STEP);
+    let [refused] = host.control().refused() else {
+        panic!("one refused: {:?}", host.control().refused());
+    };
+    assert_eq!(refused.command, RunCommand::Game(unknown));
+    assert_eq!(refused.step, 4);
+    assert!(
+        refused.error.to_string().contains("Fly"),
+        "{}",
+        refused.error
     );
 }
 
@@ -164,11 +258,12 @@ fn a_refused_command_changes_nothing_and_is_handed_back_for_one_frame() {
     host.control_mut().send(nobody.clone()).expect("room");
     host.control_mut().send(place_hero(4.0)).expect("room");
     host.frame(&mut game, STEP);
-    let refused: Vec<&Command> = host.control().refused().iter().map(|(c, _)| c).collect();
-    assert_eq!(refused, [&nobody]);
+    let refused = host.control().refused().iter();
+    let refused: Vec<&RunCommand> = refused.map(|refused| &refused.command).collect();
+    assert_eq!(refused, [&RunCommand::World(nobody)]);
     assert_eq!(
-        game.phases,
-        ["update 4"],
+        hero_x(&host, &game),
+        4.0,
         "the next command is applied all the same"
     );
     host.frame(&mut game, STEP);
@@ -183,7 +278,12 @@ struct Keeper {
 }
 
 impl Simulation for Keeper {
-    fn apply(&mut self, _: &mut World, command: &Command) -> Result<(), AppError> {
+    fn apply(
+        &mut self,
+        _: &mut SimulationContext<'_>,
+        _: &mut World,
+        command: &Command,
+    ) -> Result<(), AppError> {
         if command.entity().to_string() == "nobody" {
             return Err("nobody is here".into());
         }
@@ -220,9 +320,9 @@ fn a_simulation_applies_the_commands_sent_to_it_its_own_way() {
         .control()
         .refused()
         .iter()
-        .map(|(command, why)| format!("{}: {why}", command.entity()))
+        .map(|refused| format!("{}: {}", refused.command, refused.error))
         .collect();
-    assert_eq!(refused, ["nobody: nobody is here"]);
+    assert_eq!(refused, ["SetProperty nobody: nobody is here"]);
 }
 
 #[test]
@@ -270,30 +370,334 @@ fn paused_no_step_runs_and_one_step_runs_exactly_one() {
     assert_eq!(game.phases[6..], ["step 1", "update 2"]);
 }
 
-/// Records, at each update, whether E was put down in the frame and whether it is held.
+const WALK: Action = Action::new("walk");
+const LOOK: Action = Action::new("look");
+
+/// Records what each step and each update reads of [`WALK`] and [`LOOK`].
 #[derive(Default)]
-struct Keys {
-    seen: Vec<(bool, bool)>,
+struct Reader {
+    /// In each step: where in it WALK came to be held, whether it is held at its end, the look at
+    /// its end, and whether its input came.
+    steps: Vec<(Option<f32>, bool, f32, bool)>,
+    /// In each update: whether WALK was pressed, whether it is held, and the look.
+    updates: Vec<(bool, bool, f32)>,
 }
 
-impl Simulation for Keys {
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
-        let keys = ctx.input().keys();
-        self.seen
-            .push((keys.pressed(KeyCode::KeyE), keys.held(KeyCode::KeyE)));
+impl Simulation for Reader {
+    fn fixed_step(&mut self, ctx: &mut StepContext<'_>, _world: &mut World) {
+        let input = ctx.input();
+        self.steps.push((
+            input.pressed_at(WALK),
+            input.held(WALK),
+            input.value(LOOK),
+            input.came(),
+        ));
+    }
+
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
+        let input = ctx.input();
+        self.updates
+            .push((input.pressed(WALK), input.held(WALK), input.value(LOOK)));
     }
 }
 
 #[test]
-fn a_key_put_down_is_pressed_in_the_next_frame_alone_and_held_until_let_go() {
-    let mut game = Keys::default();
+fn each_step_reads_the_input_of_its_own_span_of_time_with_its_place_in_it() {
+    let mut game = Reader::default();
     let mut host = host(&mut game);
-    host.input_mut().keys_mut().press(KeyCode::KeyE);
+    // Three steps in a frame: pressed in the second, let go in the third.
+    let input = host.input_mut();
+    input.set_after(WALK, 1.0, Duration::from_micros(12_500));
+    input.set_after(LOOK, 2.0, Duration::from_millis(15));
+    input.set_after(WALK, 0.0, Duration::from_millis(24));
+    host.frame(&mut game, STEP * 3);
+    assert_eq!(
+        game.steps,
+        [
+            (None, false, 0.0, true),
+            (Some(0.25), true, 2.0, true),
+            (None, false, 2.0, true)
+        ]
+    );
+    assert_eq!(game.updates, [(true, false, 2.0)]);
+}
+
+#[test]
+fn an_input_is_pressed_in_one_step_alone_whatever_the_frames() {
+    let mut game = Reader::default();
+    let mut host = host(&mut game);
+    // Frames of four milliseconds: a step in the third, the fifth and the eighth.
+    let frame = Duration::from_millis(4);
+    host.frame(&mut game, frame);
+    host.input_mut().set(WALK, 1.0);
+    for _ in 0..7 {
+        host.frame(&mut game, frame);
+    }
+    let pressed: Vec<bool> = game.steps.iter().map(|step| step.0.is_some()).collect();
+    assert_eq!(pressed, [true, false, false]);
+    assert!(game.steps.iter().all(|step| step.1), "{:?}", game.steps);
+    let pressed: Vec<bool> = game.updates.iter().map(|update| update.0).collect();
+    assert_eq!(pressed.iter().filter(|pressed| **pressed).count(), 1);
+    assert!(pressed[1], "in the frame that follows it");
+}
+
+/// What comes while game time is paused waits for the next step; the image's look follows at once.
+#[test]
+fn paused_the_image_reads_the_input_at_once_and_the_next_step_reads_it_later() {
+    let mut game = Reader::default();
+    let mut host = host(&mut game);
+    host.control_mut().pause();
+    host.input_mut().set(WALK, 1.0);
+    host.input_mut().turn(LOOK, 1.0);
+    host.frame(&mut game, Duration::from_millis(100));
+    host.frame(&mut game, Duration::from_millis(100));
+    assert!(game.steps.is_empty());
+    assert_eq!(game.updates, [(true, true, 0.1), (false, true, 0.2)]);
+    host.control_mut().step();
+    host.frame(&mut game, Duration::ZERO);
+    assert_eq!(game.steps, [(Some(0.0), true, 0.2, true)]);
+}
+
+#[test]
+fn a_look_turns_at_real_time_the_same_whatever_the_frames() {
+    // Turned from 5 ms to 45 ms at half the speed of game time, read as each step ends.
+    let run = |frame: Duration| {
+        let mut game = Reader::default();
+        let mut host = host(&mut game);
+        host.control_mut().set_speed(0.5);
+        let mut start = Duration::ZERO;
+        while start < STEP * 10 {
+            for (at, rate) in [(5, 2.0), (45, 0.0)] {
+                let at = Duration::from_millis(at);
+                if (start..start + frame).contains(&at) {
+                    host.input_mut().turn_after(LOOK, rate, at - start);
+                }
+            }
+            host.frame(&mut game, frame);
+            start += frame;
+        }
+        let looks: Vec<f32> = game.steps.iter().map(|step| step.2).collect();
+        looks
+    };
+    let looks = run(Duration::from_millis(50));
+    let expected = [0.03, 0.07, 0.08, 0.08, 0.08];
+    assert_eq!(looks.len(), expected.len());
+    for (look, expected) in looks.iter().zip(expected) {
+        assert!((look - expected).abs() < 1e-6, "{looks:?}");
+    }
+    for millis in [1, 2, 4, 5, 10, 25] {
+        assert_eq!(run(Duration::from_millis(millis)), looks, "{millis} ms");
+    }
+}
+
+/// At any speed, frames of any length, even or not, give each step the same input to the bit: a
+/// frame's share of game time, rounded, would add up otherwise.
+#[test]
+fn one_script_gives_the_steps_the_same_input_at_any_speed_and_rate_of_images() {
+    let whole = Duration::from_secs(5);
+    let run = |speed: f64, frames: &[u64]| {
+        let mut game = Reader::default();
+        let mut host = Host::new(&HostConfig::default());
+        host.start(&mut game).expect("it starts");
+        host.control_mut().set_speed(speed);
+        let (mut start, mut frames) = (Duration::ZERO, frames.iter().cycle());
+        while start < whole {
+            let frame = Duration::from_nanos(*frames.next().expect("a cycle"));
+            let frame = frame.min(whole - start);
+            for (nanos, pressed) in [(1_234_567_891, 1.0), (1_300_000_003, 0.0)] {
+                let at = Duration::from_nanos(nanos);
+                if (start..start + frame).contains(&at) {
+                    host.input_mut().set_after(WALK, pressed, at - start);
+                    let turn = f32::from(pressed > 0.0) * 1.7;
+                    host.input_mut().turn_after(LOOK, turn, at - start);
+                }
+            }
+            host.frame(&mut game, frame);
+            start += frame;
+        }
+        game.steps
+    };
+    for speed in [0.25, 0.3, 0.5, 1.0, 1.7, 4.0] {
+        let at_40 = run(speed, &[25_000_000]);
+        let steps = whole.as_secs_f64() * speed * 60.0;
+        assert!((at_40.len() as f64 - steps).abs() <= 1.0, "{}", at_40.len());
+        assert_eq!(at_40.iter().filter(|step| step.0.is_some()).count(), 1);
+        for frames in [&[4_166_667][..], &[3_999_999, 4_311_113, 4_190_001]] {
+            assert_eq!(run(speed, frames), at_40, "speed {speed}, {frames:?}");
+        }
+    }
+}
+
+/// At a speed below 1, a step may be due a few nanoseconds before it ends, by rounding: a frame
+/// that ends there gives it the look that a longer one does, that of its end.
+#[test]
+fn a_frame_that_ends_as_a_step_is_due_gives_it_the_look_of_its_end() {
+    let looks = |frames: &[u64]| {
+        let mut game = Reader::default();
+        let mut host = Host::new(&HostConfig::default());
+        host.start(&mut game).expect("it starts");
+        host.control_mut().set_speed(0.1);
+        host.input_mut().turn(LOOK, 1.8);
+        for nanos in frames {
+            host.frame(&mut game, Duration::from_nanos(*nanos));
+        }
+        game.steps.iter().map(|step| step.2).collect::<Vec<f32>>()
+    };
+    // The first step is due at 166 666 665 ns, and ends at 166 666 670.
+    let due = looks(&[100_000_000, 66_666_665]);
+    assert_eq!(due.len(), 1);
+    assert_eq!(due, looks(&[100_000_000, 80_000_000]));
+}
+
+/// Nothing pressed and nothing heard are two things.
+#[test]
+fn a_step_knows_an_input_that_did_not_come_from_one_that_did_not_change() {
+    let mut game = Reader::default();
+    let mut host = host(&mut game);
+    host.input_mut().set(WALK, 1.0);
     host.frame(&mut game, STEP);
+    host.input_mut().nothing_came();
+    host.frame(&mut game, STEP / 2);
+    host.frame(&mut game, STEP / 2);
     host.frame(&mut game, STEP);
-    host.input_mut().keys_mut().release(KeyCode::KeyE);
+    let came: Vec<bool> = game.steps.iter().map(|step| step.3).collect();
+    assert_eq!(came, [true, false, true]);
+    assert!(
+        game.steps.iter().all(|step| step.1),
+        "what stood is guessed"
+    );
+}
+
+/// An input set from within the run holds for the image at once, and for the next step.
+#[test]
+fn an_input_set_by_the_game_stands_until_the_player_changes_it() {
+    let mut game = Reader::default();
+    let mut host = host(&mut game);
+    host.input_mut().turn(LOOK, 1.0);
     host.frame(&mut game, STEP);
-    assert_eq!(game.seen, [(true, true), (false, true), (false, false)]);
+    host.control_mut().set_input(LOOK, 3.0);
+    assert_eq!(host.control().input().value(LOOK), 3.0);
+    host.frame(&mut game, STEP);
+    let looks: Vec<f32> = game.steps.iter().map(|step| step.2).collect();
+    assert!((looks[0] - 0.01).abs() < 1e-6, "{looks:?}");
+    assert!(
+        (looks[1] - 3.01).abs() < 1e-6,
+        "it goes on turning: {looks:?}"
+    );
+}
+
+/// Takes what arrives, and records the step that took it.
+#[derive(Default)]
+struct Receiver {
+    taken: Vec<(u64, String, u32)>,
+}
+
+impl Simulation for Receiver {
+    fn arrived(&mut self, ctx: &mut StepContext<'_>, world: &mut World, arrival: Arrival) {
+        let number = *arrival.value.downcast::<u32>().expect("a number");
+        let made = world.spawn_keyed(&arrival.name).expect("a key");
+        self.taken.push((ctx.steps(), arrival.name, number));
+        world.insert(made, Transform::IDENTITY);
+    }
+
+    fn fixed_step(&mut self, _ctx: &mut StepContext<'_>, world: &mut World) {
+        if let Some(region) = world.find(&"region".parse().expect("an identity")) {
+            world
+                .get_mut::<Transform>(region)
+                .expect("placed")
+                .translation
+                .x += 1.0;
+        }
+    }
+}
+
+#[test]
+fn what_the_background_made_is_taken_as_a_step_begins_and_waits_while_none_runs() {
+    let mut game = Receiver::default();
+    let mut host = host(&mut game);
+    host.frame(&mut game, STEP);
+    host.control_mut().pause();
+    let arrivals = host.control().arrivals();
+    std::thread::spawn(move || {
+        arrivals.send("region", 7_u32).expect("room");
+        arrivals.send("path", 8_u32).expect("room");
+    })
+    .join()
+    .expect("sent");
+    assert!(host.take_wake(), "it asks for a frame");
+    host.frame(&mut game, STEP);
+    assert!(game.taken.is_empty(), "no step runs");
+    host.control_mut().resume();
+    host.frame(&mut game, STEP * 2);
+    let taken = [(1, "region".to_owned(), 7), (1, "path".to_owned(), 8)];
+    assert_eq!(game.taken, taken);
+    // There as the step begins, it is drawn between its two places.
+    let region = host.world().find(&"region".parse().expect("an identity"));
+    let region = region.expect("made");
+    let drawn = host.world().interpolated_transform(region, 0.5);
+    assert_eq!(drawn.expect("placed").translation.x, 1.5);
+}
+
+/// Holds game time until its region arrives, as a game does while a zone loads.
+struct Loader(Receiver);
+
+impl Simulation for Loader {
+    fn start(&mut self, ctx: &mut SimulationContext<'_>, _: &mut World) -> Result<(), AppError> {
+        ctx.arrivals().send("region", 7_u32).expect("room");
+        Ok(())
+    }
+
+    fn arrived(&mut self, ctx: &mut StepContext<'_>, world: &mut World, arrival: Arrival) {
+        self.0.arrived(ctx, world, arrival);
+    }
+}
+
+#[test]
+fn what_a_game_holds_game_time_for_arrives_while_it_does() {
+    let mut game = Loader(Receiver::default());
+    let mut host = host(&mut game);
+    host.control_mut().hold(true);
+    host.frame(&mut game, STEP);
+    assert_eq!(game.0.taken, [(0, "region".to_owned(), 7)]);
+    assert_eq!(host.control().time().game().steps(), 0);
+}
+
+/// Asks to stop, or fails, in its second step.
+struct Ender {
+    steps: u32,
+}
+
+impl Simulation for Ender {
+    fn fixed_step(&mut self, ctx: &mut StepContext<'_>, _: &mut World) {
+        self.steps += 1;
+        if self.steps == 2 {
+            ctx.request_exit();
+        }
+    }
+}
+
+#[test]
+fn the_step_that_ends_the_run_is_its_last_whatever_the_frames() {
+    for frame in [STEP, STEP * 5] {
+        let mut game = Ender { steps: 0 };
+        let mut host = host(&mut game);
+        while host.ending().is_none() {
+            host.frame(&mut game, frame);
+        }
+        assert_eq!(game.steps, 2);
+        assert_eq!(host.control().time().game().steps(), 2);
+    }
+}
+
+#[test]
+fn past_its_bound_what_the_background_made_is_handed_back() {
+    let host = host(&mut ());
+    let arrivals = host.control().arrivals();
+    for _ in 0..MAX_ARRIVALS {
+        arrivals.send("region", ()).expect("room");
+    }
+    let refused = arrivals.send("region", 9_u32).expect_err("no room");
+    assert_eq!(refused.value.downcast_ref::<u32>(), Some(&9));
 }
 
 #[test]
@@ -339,7 +743,7 @@ fn a_full_queue_hands_the_command_back_and_the_next_frame_makes_room() {
     }
     let refused = host.control_mut().send(place_hero(-1.0));
     let full = refused.expect_err("no room");
-    assert_eq!(*full.0, place_hero(-1.0));
+    assert_eq!(*full.0, place_hero(-1.0).into());
     // Neither its text nor its debug, which an `expect` logs, holds the value.
     assert_eq!(format!("{full:?}"), "QueueFull(SetProperty hero)");
     host.frame(&mut keeper, STEP);
@@ -421,4 +825,12 @@ fn a_frame_asked_for_is_forgotten_once_taken() {
     host.control().waker().wake();
     assert!(host.take_frame_request() && host.take_wake());
     assert!(!host.take_frame_request() && !host.take_wake());
+    // A command that waits asks for the frame that applies it.
+    host.control_mut().send(place_hero(1.0)).expect("room");
+    assert!(host.take_frame_request());
+    host.frame(&mut (), STEP);
+    // The updates of that frame ran before it was applied: they follow what it changed in the next.
+    assert!(host.take_frame_request());
+    host.frame(&mut (), STEP);
+    assert!(!host.take_frame_request());
 }

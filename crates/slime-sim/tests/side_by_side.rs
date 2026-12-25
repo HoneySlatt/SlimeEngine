@@ -6,12 +6,17 @@ use std::sync::Barrier;
 use std::time::Duration;
 
 use slime_reflect::Value;
-use slime_sim::{AppError, Host, HostConfig, KeyCode, MouseButton, Simulation, SimulationContext};
+use slime_sim::{Action, AppError, Host, HostConfig, Simulation, SimulationContext, StepContext};
 use slime_world::{Command, Transform, World};
 
 const FRAMES: u32 = 240;
 
-/// Walks its hero while W is held, and writes down all that its host tells it.
+/// Walking, looking around, and giving up.
+const WALK: Action = Action::new("walk");
+const LOOK: Action = Action::new("look");
+const GIVE_UP: Action = Action::new("give up");
+
+/// Walks its hero while told to, and writes down all that its host tells it.
 #[derive(Default)]
 struct Walker {
     seen: Vec<String>,
@@ -34,27 +39,27 @@ impl Simulation for Walker {
         Ok(())
     }
 
-    fn fixed_step(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        if ctx.input().keys().held(KeyCode::KeyW) {
+    fn fixed_step(&mut self, ctx: &mut StepContext<'_>, world: &mut World) {
+        self.seen
+            .push(format!("step {} {:?}", ctx.steps(), ctx.input()));
+        if ctx.input().held(WALK) {
             let hero = world.find(&"hero".parse().expect("an identity"));
             let mut at = world
                 .get_mut::<Transform>(hero.expect("the hero stands"))
                 .expect("placed");
-            at.translation.x += ctx.time().game().step().as_secs_f64();
+            at.translation.x += ctx.step().as_secs_f64();
         }
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        let (keys, mouse) = (ctx.input().keys(), ctx.input().mouse());
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
         self.seen.push(format!(
-            "{:?} {:?} {:?} {} {}",
+            "{:?} {:?} {} {}",
             ctx.time(),
-            keys.all_held(),
-            mouse.all_held(),
+            ctx.input(),
             hero_x(world),
             ctx.exit_requested(),
         ));
-        if mouse.pressed(MouseButton::Right) {
+        if ctx.input().pressed(GIVE_UP) {
             ctx.exit_with_error("the hero gave up");
         }
     }
@@ -75,7 +80,7 @@ fn place(entity: &str, x: f64) -> Command {
 }
 
 /// A run and what drives it. The two kinds differ in all that a host holds: the length of a step,
-/// the speed, the keys, the commands, the pauses, and how the run ends.
+/// the speed, the input, the commands, the pauses, and how the run ends.
 struct Run {
     first: bool,
     host: Host,
@@ -98,15 +103,15 @@ impl Run {
         let first = self.first;
         let (input, every) = (self.host.input_mut(), if first { 40 } else { 25 });
         match frame % every {
-            3 => input.keys_mut().press(KeyCode::KeyW),
-            20 => input.keys_mut().release(KeyCode::KeyW),
+            3 => input.set_after(WALK, 1.0, Duration::from_millis(2)),
+            20 => input.set(WALK, 0.0),
             _ => {}
         }
         if first && frame % 50 == 10 {
-            input.mouse_mut().press(MouseButton::Left);
+            input.turn(LOOK, frame as f32 / 100.0);
         }
         if !first && frame == FRAMES - 10 {
-            input.mouse_mut().press(MouseButton::Right);
+            input.set(GIVE_UP, 1.0);
         }
         let control = self.host.control_mut();
         match (first, frame) {

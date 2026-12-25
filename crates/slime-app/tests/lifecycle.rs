@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use slime_app::{AppConfig, AppError, HostConfig, RunError, Simulation, SimulationContext, run};
+use slime_app::{
+    AppConfig, AppError, HostConfig, RunError, Simulation, SimulationContext, StepContext, run,
+};
 use slime_world::World;
 
 const STEP: Duration = Duration::from_millis(10);
@@ -58,11 +60,11 @@ impl Simulation for Recorder {
         Ok(())
     }
 
-    fn fixed_step(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
-        self.calls.push(Call::FixedStep(ctx.time().game().step()));
+    fn fixed_step(&mut self, ctx: &mut StepContext<'_>, _world: &mut World) {
+        self.calls.push(Call::FixedStep(ctx.step()));
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
         let frame = *ctx.time().real();
         self.calls.push(Call::Update {
             index: frame.index(),
@@ -333,10 +335,10 @@ fn a_headless_run_on_demand_runs_a_frame_only_when_something_asks_for_one() {
             }));
             Ok(())
         }
-        fn fixed_step(&mut self, _: &mut SimulationContext<'_>, _: &mut World) {
+        fn fixed_step(&mut self, _: &mut StepContext<'_>, _: &mut World) {
             self.steps += 1;
         }
-        fn update(&mut self, ctx: &mut SimulationContext<'_>, _: &mut World) {
+        fn update(&mut self, ctx: &mut SimulationContext<'_>, _: &World) {
             self.frames += 1;
             if self.done.load(Ordering::SeqCst) {
                 ctx.request_exit();
@@ -374,7 +376,7 @@ fn a_run_stopped_from_another_thread_stops_as_after_an_exit_request_and_alone() 
         thread: Option<std::thread::JoinHandle<()>>,
     }
     impl Simulation for Stopped {
-        fn update(&mut self, _: &mut SimulationContext<'_>, _: &mut World) {
+        fn update(&mut self, _: &mut SimulationContext<'_>, _: &World) {
             self.frames += 1;
         }
         fn stop(&mut self, ctx: &mut SimulationContext<'_>, _: &mut World) {

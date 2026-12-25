@@ -810,3 +810,35 @@ prefab = "yard"
         "within the yard too"
     );
 }
+
+#[test]
+#[ignore = "a measurement, run in a release build: cargo test --release -p slime-world -- --ignored --nocapture"]
+fn what_deleting_4_096_entities_of_100_000_costs() {
+    for (what, delete) in [
+        ("recorded, to be undone", record as fn(&mut World, &Command)),
+        ("carried out", carry_out),
+    ] {
+        let (mut world, ..) = yard();
+        let ids: Vec<PersistentId> = (0..100_000)
+            .map(|index| {
+                let id: PersistentId = format!("yard/e{index}").parse().expect("an identity");
+                world.spawn_as(&id).expect("a new one");
+                id
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        for entity in &ids[..4_096] {
+            let entity = entity.clone();
+            delete(&mut world, &Command::Delete { entity });
+        }
+        println!("{what}: {:.1?}", started.elapsed());
+    }
+}
+
+fn record(world: &mut World, command: &Command) {
+    world.apply(command).expect("applied");
+}
+
+fn carry_out(world: &mut World, command: &Command) {
+    world.carry_out(command).expect("carried out");
+}

@@ -5,9 +5,10 @@
 //! The game is this library and its program, `src/main.rs`, which runs it
 //! (`docs/adr/0110-how-the-editor-runs-a-games-code.md`). The library holds the game's components,
 //! its rules and its saves, and the two parts that a host runs
-//! (`docs/adr/0107-the-execution-model.md`): its rules as a simulation, [`HunnaWood`], which
-//! changes the world on game time from the input given as data, without a GPU or a window; and
-//! what the player sees as a presentation, [`Screen`], which reads the world and never writes it.
+//! (`docs/adr/0121-a-game-as-a-simulation-and-a-presentation.md`): its rules as a simulation,
+//! [`HunnaWood`], which changes the world on game time from the player's actions, without a GPU or
+//! a window; and what the player sees as a presentation, [`Screen`], which reads the world and
+//! never writes it.
 //!
 //! W, A, S and D move (Z, Q, S and D on a French keyboard), the left and right arrows turn where
 //! the player looks, E rests by the campfire, which turns the day to night and back, R starts
@@ -18,7 +19,6 @@
 //! and out.
 
 mod camera;
-mod controls;
 #[cfg(feature = "development")]
 mod overlay;
 mod view;
@@ -27,6 +27,7 @@ mod view;
 pub use view::{BLOOM, DAY_EXPOSURE, OVERCAST};
 
 pub mod assets;
+pub mod controls;
 pub mod look;
 pub mod rules;
 pub mod saves;

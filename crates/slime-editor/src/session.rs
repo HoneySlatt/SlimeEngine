@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
-use slime_app::{AppError, Editing, Simulation, SimulationContext, Waker};
+use slime_app::{AppError, Editing, GameCommand, Simulation, SimulationContext, Waker};
 use slime_assets::{AssetId, CookedAssets};
 use slime_channel::page::Page;
 use slime_channel::{
@@ -95,6 +95,8 @@ pub(crate) struct Session {
     /// directories (`docs/adr/0164-play.md`).
     player: Option<Player>,
     plays: u32,
+    /// What Play told and the editor has not followed yet, the oldest first.
+    told: Vec<Event>,
     /// What wakes the program's loop from Play's thread, as the program starts.
     waker: Option<Waker>,
     /// Where the game that Play runs listens, and its token, once it runs.
@@ -145,6 +147,7 @@ impl Session {
             picker: None,
             last: Vec::new(),
             player: None,
+            told: Vec::new(),
             plays: 0,
             waker: None,
             played: None,
@@ -1323,9 +1326,7 @@ impl Session {
     /// for what changes the toolbar, not for lines of the log, which the console follows by its own
     /// count.
     fn follow_play(&mut self, world: &mut World) {
-        let Some(events) = self.player.as_ref().map(Player::events) else {
-            return;
-        };
+        let events = std::mem::take(&mut self.told);
         let mut changed = false;
         for event in events {
             changed |= !matches!(event, Event::Log(_));
@@ -1864,6 +1865,31 @@ impl Session {
     }
 }
 
+/// The commands of the editor's own.
+#[derive(Reflect)]
+#[reflect(name = "slime_editor::Order")]
+enum Order {
+    /// Answers what the window asked and follows what Play told, sent in the frame that finds
+    /// either waiting: both may change the world, a level written giving identities to what was
+    /// created in it.
+    Answer,
+}
+
+impl Session {
+    /// Stops the run once the user quits, or once the journal cannot be written.
+    fn stop_if_asked(&mut self, ctx: &mut SimulationContext<'_>) {
+        if self.quit {
+            ctx.request_exit();
+        }
+        if let Some(why) = self.broken.take() {
+            ctx.exit_with_error(format!(
+                "the editor's journal cannot be written, and the editor stops so as not to go on \
+                 with what a crash would lose: {why}"
+            ));
+        }
+    }
+}
+
 impl Simulation for Session {
     fn start(
         &mut self,
@@ -1903,7 +1929,28 @@ impl Simulation for Session {
         Ok(())
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
+    /// What the window asked and what Play told are answered by a command, which may change the
+    /// level, before the image of the frame.
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
+        if let Some(player) = &self.player {
+            self.told.extend(player.events());
+        }
+        let asked = !self.told.is_empty() || !self.shared.borrow().requests.is_empty();
+        // Both wait for the next frame when the queue is full, which the log says.
+        if !(asked && ctx.send(GameCommand::new(&Order::Answer)).is_ok()) {
+            self.follow_the_look(world);
+        }
+        self.stop_if_asked(ctx);
+    }
+
+    /// Follows what Play told, then answers what the window asked, since the last frame.
+    fn command(
+        &mut self,
+        ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        command: &GameCommand,
+    ) -> Result<(), AppError> {
+        let Order::Answer = command.read()?;
         self.follow_play(world);
         let requests = std::mem::take(&mut self.shared.borrow_mut().requests);
         for Asked { request, by } in requests {
@@ -1916,20 +1963,18 @@ impl Simulation for Session {
             }
         }
         self.follow_the_look(world);
-        if self.quit {
-            ctx.request_exit();
-        }
-        if let Some(why) = self.broken.take() {
-            ctx.exit_with_error(format!(
-                "the editor's journal cannot be written, and the editor stops so as not to go on \
-                 with what a crash would lose: {why}"
-            ));
-        }
+        self.stop_if_asked(ctx);
+        Ok(())
     }
 
     /// A command that the presentation sends through `Context::send` is a step of the editor's
     /// history, the person's.
-    fn apply(&mut self, world: &mut World, command: &Command) -> Result<(), AppError> {
+    fn apply(
+        &mut self,
+        _ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        command: &Command,
+    ) -> Result<(), AppError> {
         self.apply_for(world, command, &Author::Person)
     }
 
@@ -3356,7 +3401,7 @@ mod tests {
                     };
                     let cached = median_micros(101, || {}, &mut read);
                     let uncached = median_micros(21, drop_cache, &mut read);
-                    // Within a share of the frame's start as the channel gives it, 0.5 ms for a
+                    // Within a share of the frame as the channel gives it, 0.5 ms for a
                     // page alone in its round.
                     let mut given = 0;
                     let mut shared = || {

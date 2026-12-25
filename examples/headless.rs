@@ -13,7 +13,7 @@
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use slime_app::{AppConfig, AppError, Simulation, SimulationContext};
+use slime_app::{AppConfig, AppError, Simulation, SimulationContext, StepContext};
 use slime_world::World;
 
 /// Counts what the engine asks it to do.
@@ -33,11 +33,11 @@ impl Simulation for Counter {
         Ok(())
     }
 
-    fn fixed_step(&mut self, _ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn fixed_step(&mut self, _ctx: &mut StepContext<'_>, _world: &mut World) {
         self.fixed_steps += 1;
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
         let frame = ctx.time().real();
         self.simulated = frame.elapsed();
         if frame.index().is_multiple_of(60) {

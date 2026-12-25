@@ -39,9 +39,9 @@ dependency licenses and security advisories), `lychee` (checks links in the docu
 `hyperfine` (times the programs' starts), `heaptrack` (records a program's heap over its run),
 `brotli` (compresses a build for the web, to weigh it), mold (links what is built for Linux, which the shell sets through
 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`, [ADR-0221](docs/adr/0221-compiling-within-its-budgets.md)),
-sway and `wlrctl` (a compositor without screen that takes virtual input, and the tool that gives
-it) and Yuna (a Wayland compositor without screen whose seat takes virtual input, in which the checks
-run the windowed samples and the games). It also puts the
+sway (a compositor without screen, in which `scripts/host-cost.py` measures) and Yuna (a Wayland
+compositor without screen whose seat takes virtual input, in which the checks run the windowed samples
+and the games, and in which the other measures of windows are taken). It also puts the
 windowing libraries that the engine loads at run time on the loader path.
 [`flake.lock`](flake.lock) pins every input, so every contributor and CI get the same versions.
 Yuna has no binary cache: the first `nix develop`, and the first after Yuna or nixpkgs is raised,
@@ -59,7 +59,7 @@ Nix only sees the files that git tracks. If you change `flake.nix` so that it re
 Install [rustup](https://rustup.rs). It reads `rust-toolchain.toml` and installs the pinned
 toolchain the first time you run `cargo` in the repository. Install the tools with
 `cargo install --locked cargo-deny lychee hyperfine`, Yuna from
-[its repository](https://github.com/Slime-Corp/Yuna), and sway, wlrctl, heaptrack and
+[its repository](https://github.com/Slime-Corp/Yuna), and sway, heaptrack and
 brotli from your distribution's packages; CI uses the versions pinned by `flake.lock`. To open
 windows, the examples need the windowing system's libraries, which are loaded at run time: libxkbcommon for both
 windowing systems; libwayland-client for Wayland; libX11, libX11-xcb, libXcursor, libXi, libxcb and libxkbcommon-x11
@@ -109,7 +109,7 @@ scripts/fetch-dxc.sh <directory>...                       # on Windows, put DXC 
 scripts/test-directories.sh <cargo test arguments>       # build the tests, print the directories of the programs built, as Windows CI does for DXC
 scripts/frame-pacing.py <trace.json>                      # the frames' pacing and the inputs to present in a trace written with SLIME_TRACE (ADR-0187, ADR-0189)
 scripts/start-times.sh [--gpu] [--cold] [--runs <count>]  # time the editor's and the game's starts in a headless Yuna (ADR-0189, ADR-0337)
-scripts/input-to-present.sh [--gpu]                       # measure their input to present, a person's input given in a headless sway (ADR-0191)
+scripts/input-to-present.sh [--gpu] [--programs <directory>]  # measure their input to present, a person's input given in a headless Yuna; --programs runs those of another commit, kept there (ADR-0191, ADR-0337)
 nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11  # run the editor and the game in a headless compositor of the series, against docs/compositors.md (ADR-0195, ADR-0240, ADR-0337)
 XDG_STATE_HOME=<a directory> cargo run -p uwui-desktop --example application  # an application on uwui alone, on uwui's desktop host, on Wayland; it keeps its crash directory, and the person's grants to agents, in that state directory, else the user's; with --features agents, its button Agents lets agents ask to attach (ADR-0270, ADR-0306, ADR-0336)
 cargo test -p uwui-desktop --test windows -- --test-threads=1 --skip _through_touch_  # on Windows, the examples on the session's desktop, at rest, under the mouse, resized, closed, their losses, hidden, covered, resumed, the session's end, several windows; one test at a time, the mouse being one; build the examples first and put DXC beside them (scripts/fetch-dxc.sh target/debug/examples) (ADR-0317, ADR-0320, ADR-0325)
@@ -485,8 +485,9 @@ window to the present of the image after it, which `scripts/frame-pacing.py` rea
 of the editor's budget of [input to present](docs/ROADMAP.md#budgets), or of a game's with
 `--frame <milliseconds>` ([ADR-0189](docs/adr/0189-first-measures-of-time.md)).
 [`scripts/input-to-present.sh`](scripts/input-to-present.sh) measures it for the editor and the
-game in a headless sway whose output refreshes at 240 Hz, `wlrctl` giving them a person's input, on
-a machine at rest. On a desktop, by hand, the editor runs on a copy of a level, with a journal and a
+game in a headless Yuna whose output refreshes at 240 Hz, `scripts/compositor-input.py` giving them a
+person's input, on a machine at rest. That interval ends at the next image, whether or not a step of the
+game read the input by then: it does not say when a press acts. On a desktop, by hand, the editor runs on a copy of a level, with a journal and a
 state directory of its own, so that it writes none of the user's keys, layout and recent levels:
 
 ```sh
@@ -632,8 +633,8 @@ no adapter for screen readers ([ADR-0146](docs/adr/0146-screen-readers.md)), no 
 crate but `slime-color` among `uwui-render`'s dependencies
 ([ADR-0244](docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)), no GL backend of
 wgpu in the workspace's tree but through `uwui-render`'s `gles` feature, no wgpu, windowing
-library nor uwui in the trees of the engine's data layer, from `slime-files` to `slime-world`, and
-of the simulation's host, `slime-sim`, which alone names keys by `slime-input`
+library, uwui nor `slime-input` in the trees of the engine's data layer, from `slime-files` to
+`slime-world`, and of the simulation's host, `slime-sim`
 ([ADR-0297](docs/adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md)), no engine crate but
 `slime-color` and `slime-input` in uwui's desktop host's tree, no crate of the workspace that
 depends on that host, and no windowing library nor wgpu in `uwui`'s tree

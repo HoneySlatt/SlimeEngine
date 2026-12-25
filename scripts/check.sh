@@ -277,10 +277,10 @@ if runs lint; then
     data_dependencies=$(cargo tree --locked -p slime-files -p slime-color -p slime-reflect \
         -p slime-serialize -p slime-assets -p slime-world -e normal,build \
         --target all --all-features --prefix none)
-    # slime-input leaves with uwui (ADR-0296): the simulation's host alone may name keys with it,
-    # until M7.2b1 removes the link, and this exception with it (ADR-0378).
+    # The simulation's host names no key: slime-input leaves with uwui (ADR-0296), and an input is
+    # the value of a named action (ADR-0364).
     simulation_dependencies=$(cargo tree --locked -p slime-sim -e normal,build \
-        --target all --all-features --prefix none | sed '/^slime-input /d')
+        --target all --all-features --prefix none)
     if grep -E "^($window_and_gpu|uwui[a-z-]*|slime-(gfx|platform|render|app|input)) " \
         <<< "$data_dependencies"$'\n'"$simulation_dependencies"; then
         echo "the engine's data layer or the simulation's host depends on the crates above: they build without the GPU, the window or uwui"
@@ -467,6 +467,11 @@ if runs windowed; then
     env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" SLIME_COMPOSITOR_INPUT="$runtime/input" \
         timeout -k 10 600 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||
+        { cat "$runtime/yuna_input.log"; exit 1; }
+    # A person's keys typed into a window that shows 4 images a second: each is read by the step of
+    # game time that it falls in (ADR-0364).
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+        SLIME_COMPOSITOR_INPUT="$runtime/input" timeout -k 10 120 cargo test --locked -p slime-app --test windowed_lifecycle ||
         { cat "$runtime/yuna_input.log"; exit 1; }
     # The runs below, in a Yuna that takes no input.
     start_yuna yuna_check 1920x1080@60,1

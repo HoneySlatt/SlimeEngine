@@ -6,6 +6,7 @@ mod app;
 #[cfg(feature = "development")]
 mod channel;
 mod context;
+mod controls;
 mod diagnostics;
 mod drawing;
 mod editing;
@@ -24,6 +25,7 @@ mod windowed;
 pub use app::run_editor;
 pub use app::{AppConfig, run};
 pub use context::Context;
+pub use controls::{Button, Controls};
 pub use diagnostics::{
     DEFAULT_LOG_FILTER, LOG_ENV_VAR, error_chain, init_diagnostics, since_start,
 };
@@ -34,8 +36,9 @@ pub use error::RunError;
 pub use game::{PickAnswer, Presentation, Reflected, ShownView};
 /// What a game names of its simulation's host, so that its rules and its program use one crate.
 pub use slime_sim::{
-    AppError, Buttons, Control, Ending, Host, HostConfig, Input, MAX_COMMANDS, QueueFull,
-    Simulation, SimulationContext, Stopper, Waker, time,
+    Action, AppError, Arrival, Arrivals, Control, Ending, GameCommand, Host, HostConfig, Input,
+    InputChange, InputQueue, MAX_ARRIVALS, MAX_COMMANDS, QueueFull, Refused, RunCommand,
+    Simulation, SimulationContext, StepContext, Stopper, Waker, time,
 };
 pub use trace::TRACE_ENV_VAR;
 

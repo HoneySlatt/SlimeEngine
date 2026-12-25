@@ -3,15 +3,22 @@
 
 #[cfg(feature = "development")]
 use std::collections::VecDeque;
+#[cfg(feature = "development")]
+use std::time::Duration;
 use std::time::Instant;
 
 use slime_gfx::{GfxError, Gpu, TextureFormat};
 use slime_platform::Window;
 use slime_sim::time::Time;
-use slime_sim::{AppError, Control, Ending, Host, QueueFull, Waker};
-use slime_world::{Command, World};
+use slime_sim::{
+    Action, AppError, Control, Ending, Host, Input, QueueFull, Refused, RunCommand, Waker,
+};
+use slime_world::World;
 
 use crate::app::AppConfig;
+#[cfg(feature = "development")]
+use crate::controls::Button;
+use crate::controls::Hands;
 
 /// What the run gives a presentation: both times, game time's speed and pause, the commands that
 /// change the world, and the run's stop; with the window and the GPU when it has them. The world is
@@ -45,7 +52,7 @@ impl Context<'_> {
     ///
     /// # Panics
     ///
-    /// If `speed` is not a finite number above zero.
+    /// If `speed` is not one of [`Control::SPEEDS`].
     pub fn set_speed(&mut self, speed: f64) {
         self.control.set_speed(speed);
     }
@@ -80,18 +87,30 @@ impl Context<'_> {
         self.control.step();
     }
 
-    /// Queues `command`, which the host applies at the start of the next frame: [`Control::send`].
+    /// The input as the image has it, its latest look among it: [`Control::input`].
+    pub fn input(&self) -> &Input {
+        self.control.input()
+    }
+
+    /// Gives `action` the value `value` from here on: [`Control::set_input`].
+    pub fn set_input(&mut self, action: Action, value: f32) {
+        self.control.set_input(action, value);
+    }
+
+    /// Queues `command`, which the host applies before the frame's image when
+    /// [`Presentation::update`](crate::Presentation::update) sends it, and in the next frame, which
+    /// it asks for, when a later method does: [`Control::send`].
     ///
     /// # Errors
     ///
     /// [`QueueFull`], which hands the command back.
-    pub fn send(&mut self, command: Command) -> Result<(), QueueFull> {
+    pub fn send(&mut self, command: impl Into<RunCommand>) -> Result<(), QueueFull> {
         self.control.send(command)
     }
 
-    /// The commands that the simulation refused at this frame's start, and why:
+    /// The commands that the simulation refused when they were last applied, and why:
     /// [`Control::refused`].
-    pub fn refused(&self) -> &[(Command, AppError)] {
+    pub fn refused(&self) -> &[Refused] {
         self.control.refused()
     }
 
@@ -245,6 +264,8 @@ impl Context<'_> {
 pub(crate) struct AppHost {
     pub(crate) sim: Host,
     pub(crate) shell: Shell,
+    /// The keys and the buttons held, whoever holds them, and what they give the game's actions.
+    pub(crate) hands: Hands,
 }
 
 impl AppHost {
@@ -252,7 +273,18 @@ impl AppHost {
         Self {
             sim: Host::new(&config.host),
             shell: Shell::new(config.on_demand),
+            hands: Hands::new(config.controls.clone()),
         }
+    }
+
+    /// Puts `button` down or lets it go, as `down` says, for a tool: the next frame's first step
+    /// reads it, as one that a device sent now, and a run at rest runs that frame, its window
+    /// hidden too.
+    #[cfg(feature = "development")]
+    pub(crate) fn hold(&mut self, button: impl Into<Button>, down: bool) {
+        let input = self.sim.input_mut();
+        self.hands.set(input, button.into(), down, Duration::ZERO);
+        self.sim.control().waker().wake();
     }
 
     /// What the presentation receives.
