@@ -979,6 +979,30 @@ fn scene_files_of_layout_1_are_cooked_as_they_are_and_converted_when_asked() {
     assert!(upgrade(&root).expect("nothing").is_empty());
     assert_eq!(fs::read(root.join("lamp.scene")).expect("read"), lamp);
 
+    // What a cooker wrote among the sources is left alone, and an entity that had another ID is
+    // cooked with it.
+    fs::write(
+        root.join("cooked.scene"),
+        slime_serialize::encode(&old).expect("TOML"),
+    )
+    .expect("written");
+    assert!(upgrade(&root).expect("nothing").is_empty());
+    fs::remove_file(root.join("cooked.scene")).expect("removed");
+    let renamed = new
+        .replace("[entities.porch]", "[entities.gate]\nformer = [\"porch\"]")
+        .replace("entities.porch.", "entities.gate.");
+    fs::write(root.join("yard.scene"), renamed).expect("written");
+    cook(&root, &output).expect("cooked");
+    let mut scenes = SceneLibrary::of(CookedAssets::open(&output).expect("cooked data"));
+    let mut world = World::new();
+    let scene = scenes.resolve(world.registry(), YARD).expect("resolved");
+    world.spawn_scene("yard", &scene).expect("spawned");
+    assert!(
+        world
+            .find(&"yard/gate/post".parse().expect("an ID"))
+            .is_some()
+    );
+
     // Stopped between the copy and the file: the next run goes on with the same copy.
     fs::write(root.join("yard.scene"), &old).expect("written");
     assert_eq!(upgrade(&root).expect("converted"), upgraded);

@@ -184,7 +184,7 @@ fn check_parts(files: &[SceneFile<'_>], cooking: &Cooking<'_>) -> Result<(), Coo
                     part.id
                 ));
             };
-            if file.outline.whole || part.scene == level.source.id {
+            if file.outline.whole {
                 return refused(format!(
                     "the part `{}`, {}, says something of a root or has parts of its own, where a \
                      part of a level holds entities alone",

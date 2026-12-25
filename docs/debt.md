@@ -633,6 +633,9 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Its metadata file could hold it; followed at M6c.7, which cooks from the editor.
 - **An error in a scene file of layout 1 names no line** ([ADR-0362](adr/0362-levels-of-several-files.md)): it is read as the layout now, whose places are not the text's.
   `slime-cook upgrade` converts the file.
+- **The conversion of a scene file of layout 1 writes a type's version in each record that holds it, and loses some comments** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  A file of thousands of entities whose types have versions grows, and one that comes to hold more values than a reader reads is refused, left as it was.
+  Comments inside an array of tables, or a value written on several lines, are lost, and those of the list of removed entities go before the first entity; the copy beside keeps them all.
 - **A journal of the editor's kept on a level of scene layout 1, written since it started, is refused once the level is converted** ([ADR-0362](adr/0362-levels-of-several-files.md)).
   The writer now gives other bytes than the one of then. The journal and the copy of the old file stay, which the editor before opens.
 - **The editor opens a part of a level as a level of its own** ([ADR-0362](adr/0362-levels-of-several-files.md)).
