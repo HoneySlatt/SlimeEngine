@@ -76,11 +76,8 @@ fn a_second_enter_in_the_palette_keeps_nothing() {
     let proposal = settled(&mut yard);
     let keep = yard.button("Keep").expect("shown");
     yard.model.ui.set_focus(Some(keep));
-    yard.person(Request::Run {
-        name: "view.palette".to_owned(),
-        arguments: Vec::new(),
-    })
-    .expect("open");
+    yard.person(Request::run("view.palette", &[]))
+        .expect("open");
     yard.frame_at(63_000);
     assert!(yard.model.ui.palette_open());
     for letter in ["w", "i", "r", "e"] {

@@ -410,7 +410,7 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
     if let Some(bounds) = meaning.bounds {
         element.set_bounds(rect(bounds));
     }
-    if meaning.state.disabled {
+    if meaning.state.shows_disabled() {
         element.set_disabled();
     }
     // What a screen reader reads may be out of view: it asks for it shown.

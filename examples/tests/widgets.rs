@@ -202,11 +202,12 @@ fn a_floating_panel_a_list_open_and_a_tooltip_match_their_reference_image() {
     check(&mut panel, "widgets-layers");
 }
 
-/// Gives the command `command`, as a shortcut does, and lets the program take what it did.
+/// Runs the action `command`, as a shortcut does, and lets the program take what it did.
 fn command(panel: &mut WidgetsPanel, command: &str) {
+    let call = panel.ui.actions().bare_call(command).expect("declared");
     panel.ui.act(Action {
         element: None,
-        kind: ActionKind::Command(command.to_owned()),
+        kind: ActionKind::Run(call),
         origin: Origin::Person,
     });
     panel.handle_actions();

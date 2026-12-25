@@ -8,8 +8,12 @@
 //! writes over it then (`docs/adr/0286-every-document-of-uwui-versioned-as-dock-layouts-are.md`).
 //! Then it holds a node `scope` for each scope: `global`, or the class of an element,
 //! whose shortcuts hold while the focus lies inside it. Each child of a scope is a *chord*,
-//! modifiers and a key joined by `+`, and its one argument the name of the command that it gives
-//! the program ([`ActionKind::Command`](crate::action::ActionKind::Command)):
+//! modifiers and a key joined by `+`, and its one argument the name of the *command* that it gives:
+//! an action that the program declares, without parameters, which it then runs
+//! ([`Declaration`](crate::declaration::Declaration),
+//! [`ActionKind::Run`](crate::action::ActionKind::Run)), or, for a button of the mouse, one of its
+//! gestures ([`Ui::set_gestures`](crate::tree::Ui::set_gestures)); any other name is an error of the
+//! table:
 //!
 //! ```kdl
 //! version 1
@@ -487,7 +491,8 @@ pub(crate) fn position_letter(event: &KeyEvent) -> Option<String> {
         .map(str::to_lowercase)
 }
 
-/// Reads the shortcuts of `tables`, in their order, those of a later table after an earlier one's.
+/// Reads the shortcuts of `tables`, in their order, those of a later table after an earlier one's;
+/// `takes` says why a chord cannot name a command, if it cannot, told whether it is a button's.
 ///
 /// # Errors
 ///
@@ -495,8 +500,12 @@ pub(crate) fn position_letter(event: &KeyEvent) -> Option<String> {
 /// of a later version than [`Shortcuts::VERSION`], or whose version is written wrongly; a node
 /// that is not a scope, or a scope given twice in a table; a chord that names no key or modifier,
 /// or two chords of a scope that are the same keys on some platform; a command that is not one
-/// name; an annotation, a property or a child where none goes; a name that starts with `$`.
-pub(crate) fn bindings(tables: &[Shortcuts]) -> Result<Vec<Binding>, DocumentErrors> {
+/// name, or that `takes` refuses; an annotation, a property or a child where none goes; a name that
+/// starts with `$`.
+pub(crate) fn bindings(
+    tables: &[Shortcuts],
+    takes: impl Fn(&str, bool) -> Result<(), String>,
+) -> Result<Vec<Binding>, DocumentErrors> {
     let mut errors = DocumentErrors::new();
     let mut bindings = Vec::new();
     for table in tables {
@@ -542,6 +551,11 @@ pub(crate) fn bindings(tables: &[Shortcuts]) -> Result<Vec<Binding>, DocumentErr
                 };
                 let at = child.span().start;
                 let here = lines.at(&table.text, at);
+                if let Err(reason) = takes(&command, chord.is_button()) {
+                    let chord = child.name().text();
+                    fail(at, format!("the chord `{chord}` gives nothing: {reason}"));
+                    continue;
+                }
                 let twice = Platform::ALL.into_iter().find_map(|platform| {
                     let keys = (platform, chord.key.clone(), chord.held(platform));
                     given.get(&keys).map(|&first| (platform, first))

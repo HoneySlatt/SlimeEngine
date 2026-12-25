@@ -11,6 +11,7 @@ use std::time::Instant;
 use slime_assets::{AssetId, CookedAssets};
 use slime_channel::Author;
 use slime_world::{Command, PersistentId};
+use uwui::declaration::Call;
 
 use crate::eyes::Eyes;
 use crate::history::HistoryStep;
@@ -73,9 +74,9 @@ pub(crate) struct State {
     /// What the window tells the user, as the core said it: the first run's hint, a request that
     /// failed.
     pub(crate) notices: Vec<Notice>,
-    /// The window's operations that the core was asked to run, which the window runs, each with its
-    /// arguments and who asked it.
-    pub(crate) window_operations: VecDeque<(&'static str, Vec<String>, Option<Author>)>,
+    /// The window's operations that the core was asked to run, which the window runs, each with who
+    /// asked it.
+    pub(crate) window_operations: VecDeque<(Call, Option<Author>)>,
     /// The prefabs that the level can place, the cooked data's scenes but the level, each by its
     /// asset ID and its name, the source file that it was cooked from, in their order, listed as
     /// the level opens (`docs/adr/0163-placing-prefabs-and-the-history-panel.md`).
@@ -331,11 +332,8 @@ pub(crate) enum Request {
     Operations,
     /// Where the game that Play runs listens, and its token.
     Played,
-    /// An operation run by its name, with its arguments as text.
-    Run {
-        name: String,
-        arguments: Vec<String>,
-    },
+    /// An operation to run.
+    Run(Call),
     /// The commands of a person's gesture at this frame, applied live in place of those before
     /// ([`Editor::gesture`](crate::Editor::gesture)); the window's alone.
     Gesture(Vec<Command>),
@@ -363,6 +361,16 @@ pub(crate) enum Request {
     },
     /// A proposal refused.
     Refuse(u64),
+}
+
+#[cfg(test)]
+impl Request {
+    /// The operation `name` to run, `words` its arguments.
+    pub(crate) fn run(name: &str, words: &[&str]) -> Self {
+        let operation = crate::Operation::named(name).expect("an operation");
+        let words = words.iter().map(|&word| word.to_owned());
+        Self::Run(operation.call_with_words(words).expect("its arguments"))
+    }
 }
 
 #[cfg(test)]

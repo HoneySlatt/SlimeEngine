@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui::action::ActionKind;
+use uwui::declaration::{Actions, Call, Declaration, Parameter, Value};
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
 use uwui::shortcuts::{Platform, Shortcuts};
@@ -15,8 +16,7 @@ use uwui::text::Fonts;
 use uwui::theme::StyleSheet;
 use uwui::time::{FrameShown, Instant};
 use uwui::tree::{
-    ElementId, LayoutDirection, Notification, NotificationKind, PaletteCommand, Role, RootSettings,
-    Ui,
+    Element, ElementId, LayoutDirection, Notification, NotificationKind, Role, RootSettings, Ui,
 };
 
 const KEYS: &str = r#"
@@ -40,6 +40,11 @@ fn interface() -> (Ui, ElementId) {
         .expect("a font");
     let mut ui = Ui::new(fonts);
     ui.set_platform(Platform::Linux);
+    let declared = ACTIONS.map(|(name, label)| {
+        let action = Declaration::new(name, label, "test");
+        action.described("A test's.").for_agents()
+    });
+    ui.set_actions(Actions::new(declared).expect("a set of actions"));
     ui.set_shortcuts(&[Shortcuts::from_text("test.keys", KEYS)])
         .expect("valid shortcuts");
     // Every element in the tests' font, what the interface builds for itself too.
@@ -63,19 +68,38 @@ fn interface() -> (Ui, ElementId) {
     (ui, root)
 }
 
-fn commands() -> Vec<PaletteCommand> {
-    [
-        ("Save the level", "save"),
-        ("Show the statistics", "statistics"),
-        ("Snap to the grid", "grid"),
-        ("Quit", "quit"),
-    ]
-    .into_iter()
-    .map(|(name, command)| PaletteCommand {
-        name: name.to_owned(),
-        command: command.to_owned(),
-    })
-    .collect()
+/// The names and the labels of the program's actions.
+const ACTIONS: [(&str, &str); 8] = [
+    ("save", "Save the level"),
+    ("statistics", "Show the statistics"),
+    ("grid", "Snap to the grid"),
+    ("quit", "Quit"),
+    ("palette", "Find a command"),
+    ("shortcuts", "Show the shortcuts"),
+    ("cook", "Cook"),
+    ("save-all", "Save every level"),
+];
+
+/// The call of the action `name`, one of [`ACTIONS`].
+fn call(ui: &Ui, name: &str) -> Call {
+    ui.actions().bare_call(name).expect("a declared action")
+}
+
+/// The first four of [`ACTIONS`], as the palette takes them.
+fn commands(ui: &Ui) -> Vec<(String, Call)> {
+    ACTIONS[..4]
+        .iter()
+        .map(|&(name, label)| (label.to_owned(), call(ui, name)))
+        .collect()
+}
+
+/// Has `ui`'s program declare sixty actions, in place of its own.
+fn declare_sixty(ui: &mut Ui) {
+    let sixty = (0..60).map(|number| {
+        let label = format!("Command number {number}");
+        Declaration::new(format!("command-{number}"), label, "test")
+    });
+    ui.set_actions(Actions::new(sixty).expect("a set of actions"));
 }
 
 fn key(ui: &mut Ui, logical: Key, text: Option<&str>) {
@@ -118,6 +142,17 @@ fn actions(ui: &mut Ui) -> Vec<ActionKind> {
         .collect()
 }
 
+/// The names of the actions that the program is to run, nothing else having been given.
+fn runs(ui: &mut Ui) -> Vec<String> {
+    actions(ui)
+        .into_iter()
+        .map(|kind| match kind {
+            ActionKind::Run(call) => call.name().to_owned(),
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
 #[test]
 fn a_commands_chord_and_the_shortcuts_by_scope() {
     let (ui, _) = interface();
@@ -140,7 +175,8 @@ fn a_commands_chord_and_the_shortcuts_by_scope() {
 #[test]
 fn the_palette_finds_commands_by_what_is_typed_and_gives_the_chosen_one() {
     let (mut ui, _) = interface();
-    ui.open_palette("Type a command", commands());
+    let found = commands(&ui);
+    ui.open_palette_of("Type a command", found);
     ui.frame(TargetId::MAIN);
     assert!(ui.palette_open());
     let field = ui
@@ -161,17 +197,15 @@ fn the_palette_finds_commands_by_what_is_typed_and_gives_the_chosen_one() {
     // What the field holds is the palette's: the program reads none of it.
     assert!(actions(&mut ui).is_empty());
     key(&mut ui, Key::Named(NamedKey::Enter), None);
-    assert_eq!(
-        actions(&mut ui),
-        [ActionKind::Command("statistics".to_owned())]
-    );
+    assert_eq!(runs(&mut ui), ["statistics"]);
     assert!(!ui.palette_open());
 }
 
 #[test]
 fn the_arrows_choose_a_press_gives_and_escape_closes_the_palette() {
     let (mut ui, _) = interface();
-    ui.open_palette("Type a command", commands());
+    let found = commands(&ui);
+    ui.open_palette_of("Type a command", found);
     ui.frame(TargetId::MAIN);
     key(&mut ui, Key::Named(NamedKey::ArrowDown), None);
     key(&mut ui, Key::Named(NamedKey::ArrowDown), None);
@@ -192,9 +226,10 @@ fn the_arrows_choose_a_press_gives_and_escape_closes_the_palette() {
     ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
     ui.pointer_button(MouseButton::Left, ButtonState::Released);
     ui.frame(TargetId::MAIN);
-    assert_eq!(actions(&mut ui), [ActionKind::Command("grid".to_owned())]);
+    assert_eq!(runs(&mut ui), ["grid"]);
     // Escape closes it, giving nothing.
-    ui.open_palette("Type a command", commands());
+    let found = commands(&ui);
+    ui.open_palette_of("Type a command", found);
     ui.frame(TargetId::MAIN);
     key(&mut ui, Key::Named(NamedKey::Escape), None);
     assert!(!ui.palette_open());
@@ -204,13 +239,8 @@ fn the_arrows_choose_a_press_gives_and_escape_closes_the_palette() {
 #[test]
 fn the_palette_scrolls_past_its_height_and_keeps_the_chosen_command_in_sight() {
     let (mut ui, _) = interface();
-    let many: Vec<PaletteCommand> = (0..60)
-        .map(|number| PaletteCommand {
-            name: format!("Command number {number}"),
-            command: format!("command-{number}"),
-        })
-        .collect();
-    ui.open_palette("Type a command", many);
+    declare_sixty(&mut ui);
+    ui.open_palette("Type a command");
     ui.frame(TargetId::MAIN);
     assert_eq!(rows(&ui).len(), 60, "every command found, not twelve");
     let list = ui
@@ -277,10 +307,7 @@ fn the_palette_scrolls_past_its_height_and_keeps_the_chosen_command_in_sight() {
         "the chosen one at the bottom, scrolled no further: {shown:?} in {view:?}"
     );
     key(&mut ui, Key::Named(NamedKey::Enter), None);
-    assert_eq!(
-        actions(&mut ui),
-        [ActionKind::Command(format!("command-{chosen}"))]
-    );
+    assert_eq!(runs(&mut ui), [format!("command-{chosen}")]);
 }
 
 #[test]
@@ -291,13 +318,8 @@ fn a_layer_laid_out_from_right_to_left_keeps_its_rows_within_it_as_it_scrolls() 
         ..ui.root_settings(root).expect("a root")
     };
     ui.set_root(root, rtl);
-    let many: Vec<PaletteCommand> = (0..60)
-        .map(|number| PaletteCommand {
-            name: format!("Command number {number}"),
-            command: format!("command-{number}"),
-        })
-        .collect();
-    ui.open_palette("Type a command", many);
+    declare_sixty(&mut ui);
+    ui.open_palette("Type a command");
     ui.frame(TargetId::MAIN);
     let palette = ui.element_by_path("palette").expect("the palette's layer");
     let list = ui
@@ -319,7 +341,7 @@ fn a_layer_laid_out_from_right_to_left_keeps_its_rows_within_it_as_it_scrolls() 
 #[test]
 fn the_sheet_lists_the_shortcuts_by_scope_and_escape_closes_it() {
     let (mut ui, _) = interface();
-    ui.open_shortcut_sheet("Keyboard shortcuts", &commands());
+    ui.open_shortcut_sheet("Keyboard shortcuts");
     ui.frame(TargetId::MAIN);
     let sheet = ui.element_by_path("shortcuts/sheet").expect("the sheet");
     let meaning = ui.meaning_of(sheet).expect("drawn");
@@ -400,7 +422,7 @@ fn the_pointer_resting_keeps_a_notification_and_its_buttons_give_commands() {
     let cooking = ui.notify(Notification {
         kind: NotificationKind::Information,
         text: "3 textures to cook".to_owned(),
-        buttons: vec![("Cook".to_owned(), "cook".to_owned())],
+        buttons: vec![("Cook".to_owned(), call(&ui, "cook"))],
         ..Notification::default()
     });
     ui.frame(TargetId::MAIN);
@@ -429,7 +451,7 @@ fn the_pointer_resting_keeps_a_notification_and_its_buttons_give_commands() {
     ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
     ui.pointer_button(MouseButton::Left, ButtonState::Released);
     ui.frame(TargetId::MAIN);
-    assert_eq!(actions(&mut ui), [ActionKind::Command("cook".to_owned())]);
+    assert_eq!(runs(&mut ui), ["cook"]);
     assert!(ui.notifications().is_empty());
     // One with a bar of progress stays, and more than five keep the newest.
     let bar = ui.notify(Notification {
@@ -504,14 +526,15 @@ fn a_notification_takes_the_focus_from_no_one_and_an_update_shows_at_once() {
 #[test]
 fn a_shortcut_works_while_the_palette_is_open_and_enter_finds_what_was_just_typed() {
     let (mut ui, _) = interface();
-    ui.open_palette("Type a command", commands());
+    let found = commands(&ui);
+    ui.open_palette_of("Type a command", found);
     ui.frame(TargetId::MAIN);
     let mut control = slime_input::Modifiers::default();
     control.control = true;
     ui.modifiers(control);
     key(&mut ui, Key::Character("s".to_owned()), Some("s"));
     ui.modifiers(slime_input::Modifiers::default());
-    assert_eq!(actions(&mut ui), [ActionKind::Command("save".to_owned())]);
+    assert_eq!(runs(&mut ui), ["save"]);
     // Typed and Enter in one batch, before a frame finds the commands again.
     for character in "quit".chars() {
         ui.key(&KeyEvent {
@@ -529,13 +552,14 @@ fn a_shortcut_works_while_the_palette_is_open_and_enter_finds_what_was_just_type
         state: ButtonState::Pressed,
         repeat: false,
     });
-    assert_eq!(actions(&mut ui), [ActionKind::Command("quit".to_owned())]);
+    assert_eq!(runs(&mut ui), ["quit"]);
 }
 
 #[test]
 fn enter_in_a_composition_is_the_input_methods_and_a_chord_given_again_is_the_later() {
     let (mut ui, _) = interface();
-    ui.open_palette("Type a command", commands());
+    let found = commands(&ui);
+    ui.open_palette_of("Type a command", found);
     ui.frame(TargetId::MAIN);
     ui.ime(&slime_input::Ime::Enabled);
     ui.ime(&slime_input::Ime::Preedit {
@@ -556,21 +580,14 @@ fn enter_in_a_composition_is_the_input_methods_and_a_chord_given_again_is_the_la
 #[test]
 fn a_palette_opened_before_the_frame_of_a_new_size_takes_its_height_from_it() {
     let (mut ui, _) = interface();
-    let many = || -> Vec<PaletteCommand> {
-        (0..60)
-            .map(|number| PaletteCommand {
-                name: format!("Command number {number}"),
-                command: format!("command-{number}"),
-            })
-            .collect()
-    };
+    declare_sixty(&mut ui);
     let list_height = |ui: &Ui| {
         let list = ui
             .element_by_path("palette/palette/commands")
             .expect("its rows");
         ui.rect(list).expect("laid out").height
     };
-    ui.open_palette("Type a command", many());
+    ui.open_palette("Type a command");
     ui.frame(TargetId::MAIN);
     let at_600 = list_height(&ui);
     key(&mut ui, Key::Named(NamedKey::Escape), None);
@@ -578,7 +595,52 @@ fn a_palette_opened_before_the_frame_of_a_new_size_takes_its_height_from_it() {
     // The window grows by 300 pixels; the palette opens before the frame that lays it out.
     let taller = TargetSize::new([800, 900], 1.0).expect("a size");
     ui.set_target_size(TargetId::MAIN, taller);
-    ui.open_palette("Type a command", many());
+    ui.open_palette("Type a command");
     ui.frame(TargetId::MAIN);
     assert_eq!(list_height(&ui), at_600 + 300.0);
+}
+
+#[test]
+fn a_press_runs_the_action_that_an_element_names_and_the_palette_lists_those_without_parameters() {
+    let (mut ui, root) = interface();
+    let declared = [
+        Declaration::new("save", "Save the level", "file"),
+        Declaration::new("open", "Open a level", "file")
+            .takes(Parameter::path("path", "The level's file"))
+            .described("Opens a level.")
+            .for_agents(),
+    ];
+    let actions = Actions::new(declared).expect("a set of actions");
+    let open = actions
+        .call("open", [("path", Value::Text("a.level".to_owned()))])
+        .expect("its argument");
+    // A call of a set that the program does not give its interface.
+    let foreign = Actions::new([Declaration::new("erase", "Erase", "file")])
+        .expect("a set of actions")
+        .bare_call("erase")
+        .expect("no argument");
+    ui.set_actions(actions);
+    let mut buttons = Vec::new();
+    ui.build(root, 0, |children| {
+        for (key, call) in [("open", &open), ("erase", &foreign)] {
+            let button = Element::button(key).runs(call.clone());
+            buttons.push(children.add(key, button, |_| {}));
+        }
+    });
+    ui.frame(TargetId::MAIN);
+    let press = |ui: &mut Ui, id: ElementId| {
+        let rect = ui.rect(id).expect("laid out");
+        ui.pointer_moved(rect.x + 1.0, rect.y + 1.0);
+        ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+        ui.pointer_button(MouseButton::Left, ButtonState::Released);
+        ui.take_actions()
+    };
+    let given = press(&mut ui, buttons[0]);
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0].element, Some(buttons[0]));
+    assert_eq!(given[0].kind, ActionKind::Run(open));
+    assert!(press(&mut ui, buttons[1]).is_empty(), "no such action");
+    ui.open_palette("Type a command");
+    ui.frame(TargetId::MAIN);
+    assert_eq!(rows(&ui), ["Save the level"]);
 }

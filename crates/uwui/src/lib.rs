@@ -6,6 +6,7 @@
 pub mod action;
 #[cfg(feature = "agents")]
 pub mod agents;
+pub mod declaration;
 pub mod display;
 pub mod dock;
 mod document;

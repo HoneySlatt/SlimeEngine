@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::{Element, ElementId, Layer, Place, Role, Ui};
 use crate::action::ActionKind;
+use crate::declaration::Call;
 use crate::host::TargetId;
 use crate::style::{Align, FlexDirection};
 use crate::time::Instant;
@@ -64,9 +65,9 @@ pub struct Notification {
     /// share, `Some(Some(share))` for one filled to `share`, from 0 to 1. A notification with a
     /// bar stays until the program takes the bar away or the user closes it.
     pub progress: Option<Option<f32>>,
-    /// Its buttons, each its label and the command that a press of it gives the program, as a
-    /// shortcut's ([`ActionKind::Command`]), the notification closing.
-    pub buttons: Vec<(String, String)>,
+    /// Its buttons, each its label and the action that a press of it runs ([`ActionKind::Run`]), the
+    /// notification closing.
+    pub buttons: Vec<(String, Call)>,
 }
 
 /// A notification that the interface shows, by the number that [`Ui::notify`] gives it.
@@ -107,9 +108,9 @@ struct Stack {
     root: Option<ElementId>,
     /// Whether it is to be built again.
     changed: bool,
-    /// The elements of the stack that close a notification or give a command: the close mark's
-    /// command is none.
-    presses: Vec<(ElementId, NotificationId, Option<String>)>,
+    /// The elements of the stack that close a notification or run an action: the close mark's is
+    /// none.
+    presses: Vec<(ElementId, NotificationId, Option<Call>)>,
 }
 
 impl Notices {
@@ -361,12 +362,12 @@ impl Ui {
                         if !notification.buttons.is_empty() {
                             let row_box = Element::container().style(|s| s.column_gap(8.0));
                             card.add("buttons", row_box, |row| {
-                                for (place, (label, command)) in
+                                for (place, (label, call)) in
                                     notification.buttons.iter().enumerate()
                                 {
-                                    let button = Element::button(label.as_str());
+                                    let button = Element::button(label.as_str()).runs(call.clone());
                                     let button = row.add(place, button, |_| {});
-                                    presses.push((button, *id, Some(command.clone())));
+                                    presses.push((button, *id, Some(call.clone())));
                                 }
                             });
                         }
@@ -407,9 +408,9 @@ impl Ui {
     }
 
     /// A press of `id`, which the stack of notifications holds: its notification closes, and a
-    /// button gives its command. Gives whether `id` is such an element.
+    /// button runs its action. Gives whether `id` is such an element.
     pub(super) fn press_notice(&mut self, id: ElementId) -> bool {
-        let Some((_, notification, command)) = self
+        let Some((_, notification, call)) = self
             .notices
             .stacks
             .iter()
@@ -420,8 +421,8 @@ impl Ui {
             return false;
         };
         self.close_notification(notification);
-        if let Some(command) = command {
-            self.queue(None, ActionKind::Command(command));
+        if let Some(call) = call {
+            self.queue(None, ActionKind::Run(call));
         }
         true
     }

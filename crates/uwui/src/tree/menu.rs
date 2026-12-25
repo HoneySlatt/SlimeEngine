@@ -11,7 +11,7 @@ impl Ui {
     /// A press of the item of a menu `id`: an option of a list to choose from is chosen; an item
     /// that opens a submenu reaches the program, which opens it, the submenus of the other items of
     /// its menu closing, or gives the submenu open the focus, to the keyboard; another reaches the
-    /// program and closes the menus that led to it.
+    /// program, as the action that it runs where it names one, and closes the menus that led to it.
     pub(super) fn press_menu_item(&mut self, id: ElementId) {
         let t = self.input_target(id);
         if self.palette_row(id) {
@@ -26,7 +26,7 @@ impl Ui {
             return;
         };
         if *mark != ItemMark::Submenu {
-            self.queue(Some(id), ActionKind::Press);
+            self.give_press(id);
             self.close_menus(id);
             return;
         }
@@ -151,7 +151,7 @@ impl Ui {
             // A command of a bar's menu gives the focus back to what held it before the keys
             // reached the bar.
             if from_bar && let Some(back) = self.interaction.of_mut(t).bar_before.take() {
-                self.focus_on(t, Some(back));
+                self.focus_back(t, Some(back));
             }
         }
     }
@@ -192,7 +192,7 @@ impl Ui {
             }),
             NamedKey::Escape => {
                 let back = self.interaction.of_mut(t).bar_before.take();
-                self.focus_on(t, back);
+                self.focus_back(t, back);
             }
             _ => return false,
         }
@@ -262,7 +262,7 @@ impl Ui {
             // pointer opened gave it back as it closed.
             let back = self.interaction.of_mut(t).bar_before.take();
             if back.is_some() || on_bar {
-                self.focus_on(t, back);
+                self.focus_back(t, back);
             }
             return true;
         }
@@ -291,7 +291,7 @@ impl Ui {
         }) else {
             return false;
         };
-        self.interaction.of_mut(t).bar_before = self.interaction.of(t).focus;
+        self.interaction.of_mut(t).bar_before = self.focused(t);
         self.focus_on(t, Some(first));
         true
     }
