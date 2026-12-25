@@ -15,7 +15,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 - Done: M6c.0, M6c.1a, M6c.1b, M6c.2a, M6c.2b, M6c.2c, M6c.3a, M6c.3b, M6c.3c, M6c.4a, M6c.4b,
   M6c.4c, M6c.4d, M6c.5a, M6c.5b, M6c.5c, M6c.5d, M6c.5e, M6c.Q1, M6c.N, M6c.Q2a, M6c.Q2b,
   M6c.Q2c, M6c.Q2d and M6c.Q2e.
-- Checkpoint A: done on Linux; its part in the Windows virtual machine waits for the owner.
+- Checkpoint A: done on Linux; on Windows, but for what waits for the owner's PC ([H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines)).
 - Left: the rest of the [quality milestones](#the-quality-milestones)
   ([ADR-0175](adr/0175-the-quality-bar.md)),
   [M6c.Q2f](#m6cq2f--the-editor-at-the-displays-rate), M6c.Q3 and M6c.Q4;
@@ -66,7 +66,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 | M6c.4b — Edit while playing | Done 2026-10-28, [ADR-0165](adr/0165-editing-while-playing.md), CI green on `ff64197` |
 | M6c.4c — Build the game again | Done 2026-10-28, [ADR-0166](adr/0166-building-the-game-again.md), CI green on `b271491` |
 | M6c.4d — Measure Play | Done 2026-10-28, CI green on `cb8d694` |
-| [Checkpoint A — The owner tries the editor](#checkpoint-a--the-owner-tries-the-editor) | Done on Linux; the Windows virtual machine to come |
+| [Checkpoint A — The owner tries the editor](#checkpoint-a--the-owner-tries-the-editor) | Done on Linux; on Windows, but for what waits for the owner's PC, in [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) |
 | M6c.5a — The hierarchy | Done 2026-10-29, [ADR-0167](adr/0167-the-hierarchy.md), CI green on `2f78cce` |
 | M6c.5b — Rearrange the hierarchy | Done 2026-10-29, [ADR-0168](adr/0168-rearranging-the-hierarchy.md), CI green on `b7952a9` |
 | M6c.5c — The eye and the lock | Done 2026-11-04, [ADR-0169](adr/0169-the-eye-and-the-lock.md), CI green on `b2e1c1a` |
@@ -76,7 +76,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 | M6c.N — The framework named uwui | Done 2026-11-05, [ADR-0179](adr/0179-the-framework-named-uwui.md), CI green on `0a858f8` |
 | M6c.Q2a — Rest, checked in CI | Done 2026-11-05, [ADR-0185](adr/0185-rest-checked-in-ci.md), CI green on `4164455` |
 | M6c.Q2b — Counters and ratios in CI | Done 2026-11-05, [ADR-0186](adr/0186-counters-and-ratios-in-ci.md), CI green on `7535915` |
-| [M6c.Q2c — A hidden game at rest](#m6cq2c--a-hidden-game-at-rest) | Done 2026-11-05, [ADR-0187](adr/0187-a-hidden-window-at-rest.md), CI green on `5002bf1`; by hand on Linux done, the Windows virtual machine waiting for the owner |
+| [M6c.Q2c — A hidden game at rest](#m6cq2c--a-hidden-game-at-rest) | Done 2026-11-05, [ADR-0187](adr/0187-a-hidden-window-at-rest.md), CI green on `5002bf1`; by hand done on Linux, and on Windows in [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) |
 | [M6c.Q2d — First measures of time](#m6cq2d--first-measures-of-time) | Done 2026-11-06, [ADR-0189](adr/0189-first-measures-of-time.md), [ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md), [ADR-0192](adr/0192-the-budget-of-a-cold-start.md), CI green on `649467c` |
 | [M6c.Q2e — First measures of resources](#m6cq2e--first-measures-of-resources) | Done 2026-11-06, [ADR-0193](adr/0193-first-measures-of-resources.md), CI green on `5d9ee34` |
 | [M6c.Q2f — The editor at the display's rate](#m6cq2f--the-editor-at-the-displays-rate) | Planned |
@@ -140,7 +140,9 @@ Open risks (ADR-0155's context gives their figures):
 - **Result.** A list of frictions, and this plan adjusted.
 - **Linux, 2026-10-29.** All worked. Flying was slow: it now starts at a speed that suits the
   level, kept per level and shown in the status bar. No cut; "keep this value" moved to M6c.5f.
-- **Windows virtual machine.** Waits for the owner.
+- **Windows.** Its steps made on hosted machines on 2026-12-24 and 25 ([H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines)); the raw motion, the cursor
+  held, the system's firewall and how it feels wait for the owner's
+  [Windows PC](PLAN.md#checks-by-hand-waiting-for-the-owner).
 
 ### The quality milestones
 
@@ -200,8 +202,8 @@ stage's audit before M6c.9. Their figures live in the
 - **By hand.** A hidden game on the owner's compositor, and minimized in the Windows virtual
   machine. Done on 2026-11-05 on the owner's compositor: *Hunna Wood* hidden, none of its threads
   switching in 10 s, and the frames' pacing on the owner's display that of ADR-0021
-  ([`measurements.md`](measurements.md#m6cq2c-ryzen-7-5800x)); the Windows virtual machine waits
-  for the owner.
+  ([`measurements.md`](measurements.md#m6cq2c-ryzen-7-5800x)); minimized on Windows,
+  on a hosted machine on 2026-12-24: no time on the processor ([H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines)).
 
 ### M6c.Q2d — First measures of time
 
@@ -271,8 +273,8 @@ Once uwui's desktop host follows the rule
 - **How to test.** `scripts/input-to-present.sh --gpu`; `scripts/check.sh windowed`.
 - **Measured.** Input to present, the frames' pacing at 60 and 240 Hz, rest; input to present and
   rest against the rivals' editors.
-- **By hand.** Variable refresh rates on the owner's displays; the editor's rate on Windows, in the
-  virtual machine.
+- **By hand.** Variable refresh rates on the owner's displays; the editor's rate on a
+  Windows PC.
 - **Debt settled.** A page of the editor's journal read on the editor's thread, which a slow disk
   may let take a frame ([`debt.md`](debt.md)).
 
@@ -329,7 +331,7 @@ Once uwui's desktop host follows the rule
 - **Done when.** An agent reverts an override and keeps a value of the running game; image tests of
   the inspector; CI is green.
 - **How to test.** `cargo test -p slime-devui -p slime-editor`.
-- **By hand.** The inspector, read by Orca on Linux and by Narrator in the Windows virtual machine.
+- **By hand.** The inspector, read by Orca on Linux and by Narrator on a Windows PC.
 - **Debt settled.** A check box without a third state; an entity that a run created, wrote into its
   level and destroyed coming back
   ([ADR-0124](adr/0124-driven-components-keys-and-created-entities-in-levels.md)), which a value
@@ -410,7 +412,7 @@ Once uwui's desktop host follows the rule
 
 ### Checkpoint B — The exit rehearsal
 
-- **What.** The owner, on Linux and in the Windows virtual machine: erases the campfire clearing
+- **What.** The owner, on Linux, then on a Windows PC: erases the campfire clearing
   of `games/open-world`'s zone, builds it again by hand in the editor, plays it, writes it, opens it
   again, and undoes and redoes through it all.
 - **Result.** The exit criterion met, or what keeps it from being met.
@@ -428,7 +430,7 @@ Once uwui's desktop host follows the rule
 - **Done when.** `uwui`'s tests of the drops' rules; an agent drops a panel on a zone as a drag
   would; CI is green.
 - **How to test.** `cargo test -p uwui -p slime-editor`.
-- **By hand.** Panels docked by drag on the owner's Linux desktop and in the Windows virtual machine.
+- **By hand.** Panels docked by drag on the owner's Linux desktop, and on Windows on a hosted machine.
 - **Debt settled.** Tabs without a button that closes them, nor dragged; two panels without a least
   size; a floating panel that docks by "Move to" alone.
 
@@ -447,7 +449,7 @@ Once uwui's desktop host follows the rule
 ### M6c.9 — Windows check, documentation, release 0.7
 
 - **Goal.** Stage 6c is done, checked on Windows, and released as 0.7.
-- **Delivers.** The owner's check, in the Windows virtual machine, of the programs that CI builds,
+- **Delivers.** The owner's check, on a Windows PC, of the programs that CI builds,
   with the checks that wait in [the list](PLAN.md#checks-by-hand-waiting-for-the-owner) if the owner makes
   them then; the documents reread as a newcomer would read them; `CHANGELOG.md`'s section of 0.7;
   the release's checklist of [ADR-0177](adr/0177-audits-and-releases.md), which
@@ -458,7 +460,7 @@ Once uwui's desktop host follows the rule
 - **Done when.** The owner ran `games/open-world`'s editor on Windows; the documents are reread and
   corrected; CI is green on the release commit; the tag and the GitHub release exist, with the
   Windows programs.
-- **By hand.** In the Windows virtual machine: `games/open-world`'s editor, its dialogs, its
+- **By hand.** On a hosted Windows machine: `games/open-world`'s editor, its dialogs, its
   viewport, Play, and the asset browser.
 
 ### What the exit needs at minimum

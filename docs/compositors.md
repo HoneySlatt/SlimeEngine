@@ -166,4 +166,4 @@ The rows:
   GNOME's is checked by hand, and uwui draws no frame in Yuna.
 - On X11, decorations, a window manager's minimizing and its cursors: Xvfb runs no window manager.
 - KWin at 240 Hz, which its virtual output does not give.
-- Windows and macOS, checked by hand in their virtual machines.
+- Windows and macOS, tested on CI's hosted machines, and by hand for what those lack.

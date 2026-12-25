@@ -101,17 +101,25 @@ impl Rect {
     }
 }
 
+/// The classes of the windows in which the shell shows the other windows' live previews. In Windows
+/// 11's shell and Windows Server 2025's, Alt+Tab's, the tasks' view, the taskbar's and Snap
+/// Assist's are all `XamlExplorerHostIslandWindow`s; in Windows 10's, Alt+Tab's is
+/// `MultitaskingViewFrame` and the taskbar's `TaskListThumbnailWnd`.
+pub(crate) const PREVIEWS: [&str; 3] = [
+    "XamlExplorerHostIslandWindow",
+    "MultitaskingViewFrame",
+    "TaskListThumbnailWnd",
+];
+
 /// A window's class, as far as the rule tells classes apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Class {
     /// The taskbar, `Shell_TrayWnd`, which covers though a tool window.
     Taskbar,
-    /// The views of the windows' live previews, Alt+Tab's (`MultitaskingViewFrame`) and the
-    /// taskbar's (`TaskListThumbnailWnd`): while one shows, no window is held.
+    /// A view of the windows' live previews, [`PREVIEWS`]: while one shows, no window is held.
     Previews,
-    /// Another surface of the shell's that may fill a display and show what lies behind it: Windows
-    /// 11's views of the tasks (`XamlExplorerHostIslandWindow`), the start menu, search and the
-    /// notifications (`Windows.UI.Core.CoreWindow`).
+    /// Another surface of the shell's that may fill a display and show what lies behind it: the
+    /// start menu, search and the notifications (`Windows.UI.Core.CoreWindow`).
     Shell,
     Other,
 }
@@ -122,9 +130,9 @@ impl Class {
         let is = |class: &str| name.iter().copied().eq(class.encode_utf16());
         if is("Shell_TrayWnd") {
             Self::Taskbar
-        } else if is("MultitaskingViewFrame") || is("TaskListThumbnailWnd") {
+        } else if PREVIEWS.into_iter().any(is) {
             Self::Previews
-        } else if is("XamlExplorerHostIslandWindow") || is("Windows.UI.Core.CoreWindow") {
+        } else if is("Windows.UI.Core.CoreWindow") {
             Self::Shell
         } else {
             Self::Other
@@ -391,8 +399,9 @@ pub(crate) enum Event {
     /// person's hand.
     Located,
     /// What can only uncover the window: a window that covered it went, hid, was minimized or
-    /// cloaked; the window itself raised, moved or sized, its display's state or the system
-    /// resumed; the pointer found on it. Released at once, then a walk soon.
+    /// cloaked; a view of the windows' live previews showed; the window itself raised, moved or
+    /// sized, its display's state or the system resumed; the pointer found on it. Released at once,
+    /// then a walk soon.
     Uncovered,
     /// The person began to move or size another window, which counts not until it ends; it covered
     /// the window, or not.
@@ -404,9 +413,6 @@ pub(crate) enum Event {
     /// The person began to move or size the window itself, which is then seen until it ends.
     OwnMoveStarted,
     OwnMoveEnded,
-    /// The live previews of the windows shown, and hidden.
-    PreviewsShown,
-    PreviewsHidden,
 }
 
 /// What an event of Windows, of `kind` on a top-level `window`, means for the window followed,
@@ -422,14 +428,14 @@ pub(crate) fn classify(
     match kind {
         // A window that went reads nothing: its last walk tells.
         EVENT_OBJECT_DESTROY => return covered.map(|_| Event::Uncovered),
-        EVENT_OBJECT_HIDE if window.class() == Class::Previews => {
-            return Some(Event::PreviewsHidden);
+        EVENT_OBJECT_SHOW | EVENT_OBJECT_UNCLOAKED if window.class() == Class::Previews => {
+            return Some(Event::Uncovered);
+        }
+        EVENT_OBJECT_HIDE | EVENT_OBJECT_CLOAKED if window.class() == Class::Previews => {
+            return Some(Event::Changed);
         }
         EVENT_OBJECT_HIDE | EVENT_SYSTEM_MINIMIZESTART | EVENT_OBJECT_CLOAKED => {
             return covered.map(|_| Event::Uncovered);
-        }
-        EVENT_OBJECT_SHOW if window.class() == Class::Previews => {
-            return Some(Event::PreviewsShown);
         }
         EVENT_SYSTEM_MOVESIZESTART => {
             return Some(Event::MoveStarted {
@@ -491,6 +497,10 @@ const NET: [Duration; 4] = [
     Duration::from_secs(2),
 ];
 
+/// How long after a walk that found the window previewed the windows are walked again, against a
+/// view whose end Windows did not tell.
+const WHILE_PREVIEWED: Duration = Duration::from_secs(2);
+
 /// Whether the window followed is held as covered, and when to walk the windows: the rules of the
 /// cover's thread, without Win32.
 #[derive(Debug, Default)]
@@ -504,7 +514,6 @@ pub(crate) struct Watch {
     walk_at: Option<Instant>,
     /// The walks made while held since the hold or the last event, which space the net's.
     net: usize,
-    previews: bool,
     /// Another window that the person moves or sizes.
     moving: Option<Handle>,
     /// Whether the person moves or sizes the window itself.
@@ -582,14 +591,6 @@ impl Watch {
                 self.own_moving = false;
                 self.walk_soon(now);
             }
-            Event::PreviewsShown => {
-                self.previews = true;
-                self.release();
-            }
-            Event::PreviewsHidden => {
-                self.previews = false;
-                self.walk_soon(now);
-            }
         }
         if !matches!(
             event,
@@ -609,7 +610,7 @@ impl Watch {
         }
         self.walk_at = None;
         let was = self.covered;
-        if !covered || self.previews || self.own_moving {
+        if !covered || self.own_moving {
             self.release();
         } else if self.covered {
             let gap = NET[self.net.min(NET.len() - 1)];
@@ -630,6 +631,17 @@ impl Watch {
             }
         }
         (self.covered != was).then_some(self.covered)
+    }
+
+    /// Takes in a walk that found the window covered while a view of the windows' live previews
+    /// shows it, at `now`: seen, then walked again until the view goes. Whether the window is now
+    /// covered, where it changed.
+    pub(crate) fn previewed(&mut self, now: Instant) -> Option<bool> {
+        let told = self.walked(false, now);
+        if self.watching && !self.own_moving {
+            self.walk_at = Some(now + WHILE_PREVIEWED);
+        }
+        told
     }
 
     /// The window seen, a hold to be confirmed anew.
@@ -971,15 +983,9 @@ mod tests {
     fn classes_are_told_by_their_names() {
         let name = |text: &str| text.encode_utf16().collect::<Vec<_>>();
         assert_eq!(Class::named(&name("Shell_TrayWnd")), Class::Taskbar);
-        assert_eq!(
-            Class::named(&name("MultitaskingViewFrame")),
-            Class::Previews
-        );
-        assert_eq!(Class::named(&name("TaskListThumbnailWnd")), Class::Previews);
-        assert_eq!(
-            Class::named(&name("XamlExplorerHostIslandWindow")),
-            Class::Shell
-        );
+        for previews in PREVIEWS {
+            assert_eq!(Class::named(&name(previews)), Class::Previews, "{previews}");
+        }
         assert_eq!(
             Class::named(&name("Windows.UI.Core.CoreWindow")),
             Class::Shell
@@ -1176,19 +1182,19 @@ mod tests {
     }
 
     #[test]
-    fn the_previews_views_shown_and_hidden_are_told_whatever_their_style() {
+    fn the_previews_views_shown_and_gone_are_told_whatever_their_style() {
         let previews = Fake {
             class: Class::Previews,
             ..popup(rect(200, 200, 1700, 800))
         };
-        assert_eq!(
-            classify(EVENT_OBJECT_SHOW, 1, &previews, None, AREA),
-            Some(Event::PreviewsShown)
-        );
-        assert_eq!(
-            classify(EVENT_OBJECT_HIDE, 1, &previews, None, AREA),
-            Some(Event::PreviewsHidden)
-        );
+        for (kind, told) in [
+            (EVENT_OBJECT_SHOW, Event::Uncovered),
+            (EVENT_OBJECT_UNCLOAKED, Event::Uncovered),
+            (EVENT_OBJECT_HIDE, Event::Changed),
+            (EVENT_OBJECT_CLOAKED, Event::Changed),
+        ] {
+            assert_eq!(classify(kind, 1, &previews, None, AREA), Some(told));
+        }
     }
 
     #[test]
@@ -1311,7 +1317,6 @@ mod tests {
     fn what_can_only_uncover_releases_at_once_then_walks() {
         for event in [
             Event::Uncovered,
-            Event::PreviewsShown,
             Event::OwnMoveStarted,
             Event::MoveStarted {
                 window: 1,
@@ -1334,15 +1339,8 @@ mod tests {
     }
 
     #[test]
-    fn while_the_previews_show_or_the_window_moves_it_is_never_held() {
-        let mut watch = holding();
-        watch.event(Event::PreviewsShown, at(300));
-        assert_eq!(watch.walked(true, at(300)), None);
-        assert_eq!(watch.walked(true, at(600)), None);
-        assert!(!watch.covered());
-        assert_eq!(watch.event(Event::PreviewsHidden, at(700)), None);
-        assert_eq!(watch.walk_at(), Some(at(716)));
-        // The window's own move: no walk until it ends.
+    fn while_the_window_moves_it_is_never_held() {
+        // No walk until its move ends.
         let mut watch = holding();
         watch.event(Event::OwnMoveStarted, at(300));
         assert_eq!(watch.event(Event::Changed, at(320)), None);
@@ -1351,6 +1349,42 @@ mod tests {
         assert_eq!(watch.walk_at(), None);
         assert_eq!(watch.event(Event::OwnMoveEnded, at(900)), None);
         assert_eq!(watch.walk_at(), Some(at(916)));
+        // Nor where the walk finds it previewed.
+        let mut watch = holding();
+        watch.event(Event::OwnMoveStarted, at(300));
+        assert_eq!(watch.previewed(at(500)), None);
+        assert_eq!(watch.walk_at(), None);
+    }
+
+    #[test]
+    fn while_a_view_previews_the_window_it_is_never_held() {
+        // The view found by a walk, its showing not told.
+        let mut watch = holding();
+        assert_eq!(watch.previewed(at(500)), Some(false));
+        assert_eq!(watch.walk_at(), Some(at(2500)));
+        assert_eq!(watch.previewed(at(2500)), None);
+        assert!(!watch.covered());
+        // Its end told: walked soon, held once confirmed.
+        assert_eq!(watch.event(Event::Changed, at(3000)), None);
+        assert_eq!(watch.walk_at(), Some(at(3016)));
+        assert_eq!(watch.walked(true, at(3016)), None);
+        assert_eq!(watch.walked(true, at(3266)), Some(true));
+        // Its end not told: found by the walk that comes, two seconds after the last.
+        let mut watch = holding();
+        watch.previewed(at(500));
+        assert_eq!(watch.walked(true, at(2500)), None);
+        assert_eq!(watch.walked(true, at(2750)), Some(true));
+    }
+
+    #[test]
+    fn a_window_that_starts_to_draw_under_a_view_of_the_previews_is_not_held() {
+        let mut watch = Watch::default();
+        assert!(watch.want(true, at(0)));
+        for walk in [0, 2000, 4000] {
+            assert!(watch.due(at(walk)));
+            assert_eq!(watch.previewed(at(walk)), None);
+        }
+        assert!(!watch.covered());
     }
 
     #[test]

@@ -18,6 +18,10 @@
 //! holds the foreground, makes the window cover its display without a frame; pressed again, it
 //! brings the window back, framed, at its place and size.
 //!
+//! Another sets the display's resolution, then changes its scale, three times there and back, where
+//! `UWUI_TEST_SETS_SCALE` is set, as in CI: the window's client area keeps its size in logical
+//! pixels, and snapped to a side, its half of the display.
+//!
 //! Another reads uwui's bar in Windows' frame
 //! (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`):
 //! the client's top at the window's, Windows' caption taken out; the hit test answering Windows'
@@ -58,7 +62,8 @@
 //! none of its threads; then lays a window of the test's own, opaque and topmost, over the
 //! spinning example: its
 //! frames stop; with a strip of it seen, they run, sooner than the walks made while it is held would
-//! find it; covered whole again, they stop; the cover made translucent, which Windows tells by no
+//! find it; covered whole again, they stop; Alt+Tab held, whose view previews it, they run, and stop
+//! once the view goes; the cover made translucent, which Windows tells by no
 //! event, those walks find it seen; opaque again, hidden then shown, the cover stops its frames;
 //! hidden, it lets them run, as soon; shown, it stops them; closed, it lets them run, as soon.
 //!
@@ -123,12 +128,18 @@ use std::time::{Duration, Instant};
 use windows_sys::Wdk::System::Threading::{
     NtQueryInformationThread, ThreadQuerySetWin32StartAddress,
 };
+use windows_sys::Win32::Devices::Display::{
+    DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+    DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo, QDC_ONLY_ACTIVE_PATHS,
+    QueryDisplayConfig,
+};
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_NOT_READY, GetLastError, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM,
     LRESULT, LocalFree, POINT, RECT, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    COLOR_WINDOW, ClientToScreen, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    COLOR_WINDOW, ChangeDisplaySettingsW, ClientToScreen, DEVMODEW, DISP_CHANGE_SUCCESSFUL,
+    DM_PELSHEIGHT, DM_PELSWIDTH, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MonitorFromWindow,
 };
 use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent};
@@ -151,9 +162,10 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
-    MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, SendInput,
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
+    MOUSEEVENTF_RIGHTUP, MOUSEINPUT, SendInput,
 };
 use windows_sys::Win32::UI::Input::Pointer::{
     InitializeTouchInjection, InjectSyntheticPointerInput, InjectTouchInput, POINTER_FLAG_DOWN,
@@ -165,8 +177,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
     IDC_ARROW, IDC_IBEAM, IsWindowVisible, LoadCursorW, PT_TOUCH, PostMessageW, SM_CXSCREEN,
     SM_CYSCREEN, SPI_GETDRAGFULLWINDOWS, SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE,
-    SWP_NOZORDER, SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE, TOUCH_MASK_CONTACTAREA,
-    TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WS_CAPTION, WS_POPUP,
+    SWP_NOZORDER, SetForegroundWindow, SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE,
+    TOUCH_MASK_CONTACTAREA, TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WS_CAPTION,
+    WS_POPUP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetMessageW, HWND_TOPMOST,
@@ -673,16 +686,20 @@ impl Drop for Keys {
 }
 
 /// Sends one input of the keyboard, the key `scan` pressed, or released with `KEYEVENTF_KEYUP`:
-/// whether Windows took it. The keys here lie in the keyboard's main block, none of those that
-/// `KEYEVENTF_EXTENDEDKEY` marks.
+/// whether Windows took it. A scan code that begins by `0xE0` is an extended key's.
 fn scan_input(scan: u16, flags: u32) -> bool {
+    let extended = if scan >> 8 == 0xE0 {
+        KEYEVENTF_EXTENDEDKEY
+    } else {
+        0
+    };
     send_input(INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: 0,
-                wScan: scan,
-                dwFlags: flags | KEYEVENTF_SCANCODE,
+                wScan: scan & 0xFF,
+                dwFlags: flags | KEYEVENTF_SCANCODE | extended,
                 time: 0,
                 dwExtraInfo: 0,
             },
@@ -1532,8 +1549,227 @@ fn f11_fills_the_display_then_brings_the_window_back_at_its_place_and_size() {
     assert!(success, "the example did not end with success");
 }
 
-/// The scan code of Escape, which closes a menu.
+/// The display's scale, changed as Windows' own settings change it, by a call that Windows does not
+/// document, steps from the scale that it advises; put back as it drops. A test changes it only
+/// where it is asked to, `UWUI_TEST_SETS_SCALE=1`, as on CI's throwaway runner.
+struct DisplayScale {
+    source: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    /// The step found.
+    before: i32,
+    /// The largest step that the display takes.
+    most: i32,
+}
+
+/// What `DisplayConfigGetDeviceInfo` answers of a display's scale, asked by the kind -3.
+#[repr(C)]
+struct ScaleRead {
+    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    least: i32,
+    now: i32,
+    most: i32,
+}
+
+/// What `DisplayConfigSetDeviceInfo` takes to change it, by the kind -4.
+#[repr(C)]
+struct ScaleSet {
+    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    step: i32,
+}
+
+impl DisplayScale {
+    /// The scale of the first display.
+    fn read() -> Self {
+        let mut paths = [DISPLAYCONFIG_PATH_INFO::default(); 16];
+        let mut modes = [DISPLAYCONFIG_MODE_INFO::default(); 32];
+        let (mut path_count, mut mode_count) = (16, 32);
+        // SAFETY: live arrays, whose lengths the call is told and writes back.
+        let asked = unsafe {
+            QueryDisplayConfig(
+                QDC_ONLY_ACTIVE_PATHS,
+                &raw mut path_count,
+                paths.as_mut_ptr(),
+                &raw mut mode_count,
+                modes.as_mut_ptr(),
+                std::ptr::null_mut(),
+            )
+        };
+        assert!(asked == 0 && path_count > 0, "no display is told: {asked}");
+        let mut read = ScaleRead {
+            header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: -3,
+                size: u32::try_from(size_of::<ScaleRead>()).expect("a small structure"),
+                adapterId: paths[0].sourceInfo.adapterId,
+                id: paths[0].sourceInfo.id,
+            },
+            least: 0,
+            now: 0,
+            most: 0,
+        };
+        // SAFETY: a live structure, whose size its header says.
+        let told = unsafe { DisplayConfigGetDeviceInfo((&raw mut read).cast()) };
+        assert_eq!(told, 0, "Windows does not tell the display's scale");
+        Self {
+            source: read.header,
+            before: read.now,
+            most: read.most,
+        }
+    }
+
+    /// Changes the scale to `step`: whether Windows took it.
+    fn set(&self, step: i32) -> bool {
+        let set = ScaleSet {
+            header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: -4,
+                size: u32::try_from(size_of::<ScaleSet>()).expect("a small structure"),
+                ..self.source
+            },
+            step,
+        };
+        // SAFETY: a live structure, whose size its header says.
+        unsafe { DisplayConfigSetDeviceInfo((&raw const set).cast()) == 0 }
+    }
+}
+
+impl Drop for DisplayScale {
+    fn drop(&mut self) {
+        if !self.set(self.before) && !std::thread::panicking() {
+            panic!("the display's scale was not put back");
+        }
+    }
+}
+
+/// The first display's resolution, changed for the life of this value: Windows gives a small display
+/// one step of scale above the least, a larger one more.
+struct Resolution;
+
+impl Resolution {
+    fn set(width: u32, height: u32) -> Self {
+        let mode = DEVMODEW {
+            dmSize: u16::try_from(size_of::<DEVMODEW>()).expect("a small structure"),
+            dmFields: DM_PELSWIDTH | DM_PELSHEIGHT,
+            dmPelsWidth: width,
+            dmPelsHeight: height,
+            ..Default::default()
+        };
+        // SAFETY: a live structure, whose size its field says; the mode kept in no registry.
+        let set = unsafe { ChangeDisplaySettingsW(&raw const mode, 0) };
+        assert_eq!(
+            set, DISP_CHANGE_SUCCESSFUL,
+            "the display does not take {width}x{height}"
+        );
+        Self
+    }
+}
+
+impl Drop for Resolution {
+    fn drop(&mut self) {
+        // SAFETY: no mode, which brings back the registry's.
+        let back = unsafe { ChangeDisplaySettingsW(std::ptr::null(), 0) };
+        if back != DISP_CHANGE_SUCCESSFUL && !std::thread::panicking() {
+            panic!("the display's resolution was not put back: {back}");
+        }
+    }
+}
+
+#[test]
+fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
+    if std::env::var_os("UWUI_TEST_SETS_SCALE").is_none_or(|value| value != "1") {
+        println!("scale: not changed, UWUI_TEST_SETS_SCALE is not set");
+        return;
+    }
+    let _resolution = Resolution::set(1920, 1080);
+    let example = Example::start("scale", &[]);
+    let window = window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+    let scale = DisplayScale::read();
+    assert!(
+        scale.most >= scale.before + 2,
+        "the display takes no two steps above {}: {} at most",
+        scale.before,
+        scale.most
+    );
+    // SAFETY: the example's live window.
+    let dpi = || unsafe { GetDpiForWindow(window) };
+    let client = || {
+        let [left, top, right, bottom] = client_bounds(window);
+        [right - left, bottom - top]
+    };
+    let (first_dpi, first) = (dpi(), client());
+    // Up by one step, then by two, where Windows' own size and DWM's border each differ by a pixel,
+    // then back, three times: a pixel lost at each change would add up.
+    let steps = scale.before + 1..=scale.before + 2;
+    for step in std::iter::repeat_n(steps.chain([scale.before]), 3).flatten() {
+        let from = dpi();
+        assert!(scale.set(step), "the scale was not changed to step {step}");
+        assert!(
+            within(FOREGROUND, || dpi() != from),
+            "the window did not follow the display's scale to step {step}"
+        );
+        let expected = first
+            .map(|side| (f64::from(side) * f64::from(dpi()) / f64::from(first_dpi)).round() as i32);
+        assert!(
+            within_two_seconds(|| client() == expected),
+            "{first:?} at {first_dpi} dpi became {:?} at {} dpi, not {expected:?}",
+            client(),
+            dpi()
+        );
+        println!("scale: {:?} at {} dpi", client(), dpi());
+    }
+
+    // Snapped to the left, its place gives its size: half of the display at every scale, but for a
+    // few pixels of its frame, where its size in logical pixels kept would make it three quarters.
+    let mut keys = Keys::default();
+    // SAFETY: the example's live window.
+    unsafe { SetForegroundWindow(window) };
+    keys.press(SCAN_WINDOWS);
+    keys.tap(SCAN_LEFT);
+    keys.release(SCAN_WINDOWS);
+    let half = |client: [i32; 2]| (client[0] - 1920 / 2).abs() <= SNAPPED_WITHIN;
+    assert!(
+        within(FOREGROUND, || half(client())),
+        "the window was not snapped to half of the display: {:?}",
+        client()
+    );
+    // Windows offers the other windows for the other half: turned down.
+    keys.tap(SCAN_ESCAPE);
+    for step in [scale.before + 2, scale.before] {
+        let from = dpi();
+        assert!(scale.set(step), "the scale was not changed to step {step}");
+        assert!(
+            within(FOREGROUND, || dpi() != from),
+            "the snapped window did not follow the display's scale to step {step}"
+        );
+        // Windows places it again a moment after.
+        std::thread::sleep(STILL);
+        assert!(
+            half(client()),
+            "the window snapped to half of the display takes {:?} at {} dpi",
+            client(),
+            dpi()
+        );
+        println!("scale: snapped, {:?} at {} dpi", client(), dpi());
+    }
+    example.close();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+}
+
+/// The scan code of Escape, which closes a menu, and Alt+Tab's view.
 const SCAN_ESCAPE: u16 = 0x01;
+
+/// The scan codes of the Windows key and of the left arrow, extended keys.
+const SCAN_WINDOWS: u16 = 0xE05B;
+const SCAN_LEFT: u16 = 0xE04B;
+
+/// How far from half of the display a snapped window's client area may be wide, in pixels: its
+/// frame's borders, which Windows lays outside of the half, and what it rounds.
+const SNAPPED_WITHIN: i32 = 8;
+
+/// The scan codes of Alt and Tab.
+const SCAN_ALT: u16 = 0x38;
+const SCAN_TAB: u16 = 0x0F;
 
 #[test]
 fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
@@ -1734,9 +1970,9 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
 /// the button.
 const SNAP_LAYOUTS: Duration = Duration::from_secs(5);
 
-/// Where Windows' Snap Layouts lie on the screen, as `bounds` gives it, while the shell shows them:
-/// a window of the shell's own, which `EnumWindows` passes over.
-fn snap_layouts() -> Option<[i32; 4]> {
+/// Where the shell's view lies on the screen, as `bounds` gives it, while it shows one, Windows' Snap
+/// Layouts or Alt+Tab's: a window of the shell's own, which `EnumWindows` passes over.
+fn shells_view() -> Option<[i32; 4]> {
     let class: Vec<u16> = "XamlExplorerHostIslandWindow\0".encode_utf16().collect();
     let mut window: HWND = std::ptr::null_mut();
     loop {
@@ -1764,7 +2000,7 @@ fn snap_layouts() -> Option<[i32; 4]> {
 }
 
 #[test]
-fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
+fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_shells_view() {
     let example = Example::start("buttons", &[]);
     let window = window_of(example.pid());
     let caption = on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]);
@@ -1824,7 +2060,7 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
     // and takes them away as it leaves; a click with them open maximizes still.
     move_mouse(caption);
     assert!(
-        within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+        within(SNAP_LAYOUTS, || shells_view().is_none()),
         "Snap Layouts show with the pointer on the caption"
     );
     let over = |what: &str| {
@@ -1832,7 +2068,7 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
         move_mouse(maximize);
         let mut shown = None;
         within(SNAP_LAYOUTS, || {
-            shown = snap_layouts();
+            shown = shells_view();
             shown.is_some()
         });
         assert!(
@@ -1850,7 +2086,7 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
             );
             move_mouse(caption);
             assert!(
-                within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+                within(SNAP_LAYOUTS, || shells_view().is_none()),
                 "Snap Layouts stay once the pointer left the button"
             );
             over("hovered again");
@@ -1864,7 +2100,7 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
         "a click on the button of maximizing, Snap Layouts open, did not maximize the window"
     );
     assert!(
-        within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+        within(SNAP_LAYOUTS, || shells_view().is_none()),
         "Snap Layouts stay once the window is maximized"
     );
     example.close();
@@ -2950,10 +3186,6 @@ fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     if let Err(error) = rested {
         panic!("the example woke at rest while another window blinked: {error}");
     }
-    let before = example.frames();
-    example.command("spin", "spinning");
-    example.drawn_after(before, "the bar of progress");
-
     // Its rectangle, with room for the cover's invisible borders; then all but a strip of its
     // client area at its top, which the taskbar never covers.
     let [left, top, right, bottom] = bounds(window);
@@ -2962,11 +3194,31 @@ fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     let all_but_a_strip = [left - 40, strip_top, right + 40, bottom + 40];
 
     let cover = Cover::over(whole);
+    let mut keys = Keys::default();
+    // Covered at rest, it starts to draw while a view already previews it, whose showing no event
+    // told its cover's thread, which heard none at rest.
+    keys.press(SCAN_ALT);
+    keys.tap(SCAN_TAB);
+    assert!(
+        within(FOREGROUND, || shells_view().is_some()),
+        "Alt+Tab shows no view within {FOREGROUND:?}"
+    );
+    example.command("spin", "spinning");
+    example.draws("once started while Alt+Tab previews it", None);
+    keys.tap(SCAN_ESCAPE);
+    keys.release(SCAN_ALT);
     example.holds("under an opaque window");
     cover.place(all_but_a_strip);
     example.draws("with a strip of it seen", Some(EVENTS_TOLD));
     cover.place(whole);
     example.holds("covered again");
+    // The live previews of Windows' own views show it, covered still.
+    keys.press(SCAN_ALT);
+    keys.tap(SCAN_TAB);
+    example.draws("while Alt+Tab previews it", Some(EVENTS_TOLD));
+    keys.tap(SCAN_ESCAPE);
+    keys.release(SCAN_ALT);
+    example.holds("once Alt+Tab went");
     // Made translucent, which Windows tells by no event: the walks made while it is held find it.
     cover.translucent(true);
     example.draws("under a translucent window", None);

@@ -248,7 +248,8 @@ pressed again, the window back framed at its place and size; the example's endle
 drawing, its frames stopped while its session is told locked and while it cloaks its own window,
 and drawn again after each; the same bar under a window of the test's own, opaque and topmost,
 its frames stopped while the window covers all of it, drawn while a strip of it shows, while the
-window is translucent, hidden or closed, stopped again as it is shown; a suspend and a resume posted a second and a half apart, `resumed after
+window is translucent, hidden or closed, stopped again as it is shown, drawn while Alt+Tab's view,
+held open, previews it, open before the bar starts or after, and stopped as the view goes; a suspend and a resume posted a second and a half apart, `resumed after
 1 s` written; the session's end, `WM_QUERYENDSESSION` answered yes and `WM_ENDSESSION`, `stopped`
 alone written and the process ended with status 0; the same end as an installer's Restart Manager
 tells it, `stopped` then `dropped`, with status 0; uwui's bar within Windows' frame, the client's
@@ -275,7 +276,10 @@ window, in a test run beside *Add*'s tap
 content finds the window's own arrow again. The resize needs Windows to show a window's content
 while it is dragged: the test turns that setting on for the session where
 `UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1` asks, as on CI's throwaway runner, and fails elsewhere where it
-is off. Each run keeps its state in a directory of its own, which `LOCALAPPDATA` names. CI's
+is off. Another test sets the display to 1920 × 1080 and changes its scale, by one
+step and two, there and back three times, where
+`UWUI_TEST_SETS_SCALE=1` asks, as there too, and finds the window's size in logical pixels kept;
+elsewhere it writes that it did not. Each run keeps its state in a directory of its own, which `LOCALAPPDATA` names. CI's
 `windows (host)` job runs it on its runner's desktop; `scripts/check.sh lint` lints it for
 Windows.
 
