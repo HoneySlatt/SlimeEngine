@@ -6386,9 +6386,9 @@ on a machine at rest.
 
 | Instructions, counted by `perf stat -e instructions:u` | Layout 1 | Layout 2 |
 |---|---|---|
-| `world.placements`: 2 000 then 8 000 placements resolved, three times each | 5.57 G | 6.57 G |
-| 10 000 entities created outside scenes, written | 0.36 G | 0.47 G |
-| `slime-world`'s measurement of scenes, whole | 23.6 G | 25.3 G |
+| `world.placements`: 2 000 then 8 000 placements resolved, three times each | 5.57 G | 6.61 G |
+| 10 000 entities created outside scenes, written | 0.36 G | 0.48 G |
+| `slime-world`'s measurement of scenes, whole | 23.6 G | 25.6 G |
 
 | Time | Layout 1 | Layout 2 |
 |---|---|---|
