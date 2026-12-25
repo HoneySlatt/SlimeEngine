@@ -398,6 +398,25 @@ program costs nothing until a screen reader asks for its tree. With
 `SLIME_LOG=info,zbus=warn,uwui_accesskit=debug`, the log says each action that a screen
 reader asks.
 
+### Checking Windows on a hosted machine
+
+What no test keeps is checked by hand on GitHub's `windows-2025`, by the milestone that changes it
+([ADR-0363](docs/adr/0363-windows-checked-by-hand-on-hosted-machines.md)):
+
+1. On a throwaway branch, `try/<name>`, replace the workflows by one that builds the program, starts
+   it from a PowerShell step, and uploads what the step wrote with `actions/upload-artifact`. Its log
+   and its captures are public while the branch and the run last.
+2. In that step, act as a person would: keys by their scan codes and the pointer through
+   `SendInput`, which `crates/uwui-desktop/tests/windows.rs` shows; elements found by their names
+   through UI Automation (`UIAutomationClient`), where the program gives its tree. The display starts
+   at 1024 × 768: `ChangeDisplaySettingsW` makes it larger.
+3. Read each result in a capture (`Graphics.CopyFromScreen`), a window's title, `UWUI_TRACE`'s frames
+   or the log, never in the script's own word. An image of the sample game's zone takes tens of
+   seconds there: wait until the program takes no processor before the next step.
+4. For a check of many steps, let the job fetch its next script from a second throwaway branch and
+   run it, each a few minutes at most: the machine keeps its state, and one build serves them all.
+5. Delete the branches. What must hold from then on becomes a test of CI's Windows jobs.
+
 ### Measuring
 
 The engine's benchmarks are a program of the workspace, `slime-benches`; its

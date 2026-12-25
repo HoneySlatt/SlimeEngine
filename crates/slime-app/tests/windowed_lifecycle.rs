@@ -27,7 +27,7 @@
 //!
 //! Linux only, and compiled out elsewhere (ADR-0015): the check needs a Wayland compositor, and
 //! `main` does nothing on other platforms. On Windows, the windowed lifecycle is checked by hand
-//! in the virtual machine, with the `window` and `scene` examples.
+//! on a hosted machine (ADR-0363), with the `window` and `scene` examples.
 
 #[cfg(target_os = "linux")]
 mod common;
