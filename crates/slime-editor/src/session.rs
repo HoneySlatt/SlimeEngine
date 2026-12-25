@@ -55,7 +55,8 @@ const NO_DATA_DIRECTORY: &str =
 pub(crate) const DIRECTORY: &str = "slime-editor";
 
 /// Of how many people and agents the editor keeps the last operation that made a step, which
-/// `edit.repeat` runs again: past it, the one who made a step the longest ago has none.
+/// `edit.repeat` runs again: past it, the agent that made a step the longest ago has none. The
+/// person always keeps theirs.
 const REPEATERS: usize = 16;
 
 /// What the first run of a program tells the user, once: the palette's chord, as the platform
@@ -790,8 +791,13 @@ impl Session {
     /// Keeps `call`, which made a step as `by` says, for `edit.repeat`.
     fn keep_last(&mut self, call: Call, by: &Signature) {
         self.last.retain(|(author, _)| *author != by.author);
-        if self.last.len() == REPEATERS {
-            self.last.remove(0);
+        if self.last.len() == REPEATERS
+            && let Some(oldest) = self
+                .last
+                .iter()
+                .position(|(author, _)| matches!(author, Some(Author::Agent(_))))
+        {
+            self.last.remove(oldest);
         }
         self.last.push((by.author.clone(), call));
     }
@@ -2364,6 +2370,36 @@ mod tests {
             )
             .expect_err("nothing to repeat");
         assert!(refused.to_string().contains("that you ran"), "{refused}");
+    }
+
+    /// However many agents make a step after the person, `edit.repeat` keeps the person's last, and
+    /// of the agents' the latest.
+    #[test]
+    fn no_number_of_agents_makes_the_editor_forget_what_the_person_repeats() {
+        let yard = Yard::new("repeated by many");
+        let (mut host, mut session) = yard.start(&[]).expect("started");
+        let agent = |number: usize| {
+            let number = u64::try_from(number).expect("small");
+            Author::Agent(agent("claude-code", number))
+        };
+        let mut run = |session: &mut Session, name: &str, by: Author| {
+            session
+                .handle(host.world_mut(), Request::run(name, &[]), Some(by))
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        };
+        run(&mut session, "edit.create", Author::Person);
+        for number in 0..REPEATERS {
+            run(&mut session, "edit.group", agent(number));
+        }
+        let kept = |by: Author| {
+            session
+                .last
+                .iter()
+                .any(|(each, _)| *each == Some(by.clone()))
+        };
+        assert_eq!(session.last.len(), REPEATERS);
+        assert!(kept(Author::Person));
+        assert!(kept(agent(REPEATERS - 1)) && !kept(agent(0)));
     }
 
     /// Every operation that takes parameters reads them by the names and the kinds that it declares:
