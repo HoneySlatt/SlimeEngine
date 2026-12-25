@@ -5990,6 +5990,12 @@ runs 51718915484 and 51718915468, the series'. Every job stays within its limit 
 | `compositors (kwin)` | 14 min 23 s |
 | `compositors (x11)` | 16 min 10 s |
 
+On the branch's last commit, `ec1adbde`, the same day (CI's run 51753295432 and the series'
+51753295364), `macos` took 15 min 31 s, and two jobs passed 20 minutes: `compositors (sway)`, 22 min
+30 s, and `compositors (kwin)`, 21 min 29 s, their series alone 1,256 s and 1,203 s against 787 s and
+786 s above. `main` at `1a48eee4`, without this milestone, took as long, minutes before:
+`compositors (x11)` 23 min, `compositors (sway)` 22 min.
+
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
 How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,
