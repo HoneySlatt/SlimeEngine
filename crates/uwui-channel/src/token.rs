@@ -4,7 +4,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use uwui_agent::Level;
+use uwui_agent::{Level, Named};
 
 use crate::error::ChannelError;
 
@@ -65,21 +65,30 @@ impl Token {
     /// agent's.
     #[must_use]
     pub fn for_the_person(&self) -> Self {
-        self.pass(Holder::Person)
+        let no_one = Named::new("", "");
+        self.pass(Holder::Person, &no_one, &no_one)
     }
 
-    /// The pass of an agent of `level`, which the tool that started the program gives one that it
-    /// lets in.
+    /// The pass of `agent`, carried by `client`, at `level`, which the tool that started the
+    /// program gives one that it lets in: it lets in whoever gives those two names, their versions
+    /// aside, and no one else.
     #[must_use]
-    pub fn for_agent(&self, level: Level) -> Self {
-        self.pass(Holder::Agent(level))
+    pub fn for_agent(&self, level: Level, agent: &Named, client: &Named) -> Self {
+        self.pass(Holder::Agent(level), agent, client)
     }
 
-    /// The pass of `holder`: its name's hash, keyed by the token.
-    fn pass(&self, holder: Holder) -> Self {
+    /// The pass of `holder`: its name's hash, keyed by the token, with those of the agent and its
+    /// client for an agent's.
+    fn pass(&self, holder: Holder, agent: &Named, client: &Named) -> Self {
         let name = match holder {
             Holder::Person => "uwui agents: the person's tool".to_owned(),
-            Holder::Agent(level) => format!("uwui agents: {level}"),
+            // The first name's length says where the second starts: no two pairs write one text.
+            Holder::Agent(level) => format!(
+                "uwui agents: {level}: {} {}{}",
+                agent.name.len(),
+                agent.name,
+                client.name
+            ),
         };
         let mut key = [0; blake3::KEY_LEN];
         key[..self.0.len()].copy_from_slice(&self.0);
@@ -89,14 +98,15 @@ impl Token {
         Self(bits)
     }
 
-    /// Whom `text` lets in, as this token or a pass drawn from it; none for another secret. Each is
-    /// compared, in a time that does not depend on where they differ.
-    pub(crate) fn proves(&self, text: &str) -> Option<Holder> {
+    /// Whom `text`, given by `agent`, carried by `client`, lets in, as this token or a pass drawn
+    /// from it for them; none for another secret. Each is compared, in a time that does not depend
+    /// on where they differ.
+    pub(crate) fn proves(&self, text: &str, agent: &Named, client: &Named) -> Option<Holder> {
         let mut proved = self
             .matches(text)
             .then_some(Holder::Agent(Level::Everything));
         for holder in HOLDERS {
-            if self.pass(holder).matches(text) {
+            if self.pass(holder, agent, client).matches(text) {
                 proved = Some(holder);
             }
         }
@@ -179,19 +189,52 @@ mod tests {
     fn a_pass_lets_in_whom_it_says_and_leads_to_no_other() {
         let token = Token::generate().expect("random bits");
         let other = Token::generate().expect("random bits");
+        let (agent, client) = (Named::new("an agent", "1"), Named::new("a server", "1"));
+        let proves =
+            |token: &Token, secret: &Token| token.proves(&secret.to_string(), &agent, &client);
         assert_eq!(
-            token.proves(&token.to_string()),
+            proves(&token, &token),
             Some(Holder::Agent(Level::Everything))
         );
         for holder in HOLDERS {
-            let pass = token.pass(holder);
-            assert_eq!(token.proves(&pass.to_string()), Some(holder));
+            let pass = token.pass(holder, &agent, &client);
+            assert_eq!(proves(&token, &pass), Some(holder));
             assert!(!token.matches(&pass.to_string()), "not the token itself");
-            assert_eq!(other.proves(&pass.to_string()), None);
+            assert_eq!(proves(&other, &pass), None);
             for wider in HOLDERS {
-                assert_eq!(token.proves(&pass.pass(wider).to_string()), None);
+                assert_eq!(proves(&token, &pass.pass(wider, &agent, &client)), None);
             }
         }
-        assert_eq!(token.proves(""), None);
+        assert_eq!(token.proves("", &agent, &client), None);
+    }
+
+    /// The pass of an agent lets it in under its own name and its client's alone, whatever their
+    /// versions, no two pairs of names sharing one; the person's tool's holds whatever it names.
+    #[test]
+    fn an_agent_s_pass_holds_for_its_names_alone() {
+        let token = Token::generate().expect("random bits");
+        let named = |name: &str| Named::new(name, "1");
+        let pass = token
+            .for_agent(Level::Act, &named("ab"), &named("c"))
+            .to_string();
+        assert_eq!(
+            token.proves(&pass, &Named::new("ab", "2"), &Named::new("c", "")),
+            Some(Holder::Agent(Level::Act))
+        );
+        for (agent, client) in [("ab", "d"), ("d", "c"), ("a", "bc"), ("abc", ""), ("", "")] {
+            assert_eq!(
+                token.proves(&pass, &named(agent), &named(client)),
+                None,
+                "{agent}, {client}"
+            );
+        }
+        assert_eq!(
+            token.proves(
+                &token.for_the_person().to_string(),
+                &named("any"),
+                &named("other")
+            ),
+            Some(Holder::Person)
+        );
     }
 }

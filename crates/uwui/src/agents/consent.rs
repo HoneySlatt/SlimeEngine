@@ -24,16 +24,16 @@
 
 use icu_properties::CodePointSetData;
 use icu_properties::props::DefaultIgnorableCodePoint;
-use uwui_agent::{Agent, Attached, Decision, Named};
+use uwui_agent::{Agent, Attached, Decision, Level, Named};
 
 use slime_color::LinearColor;
 
-use crate::action::{Action, ActionKind, Origin};
+use crate::action::{Action, ActionKind, FieldValue, Origin};
 use crate::host::TargetId;
 use crate::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder};
 use crate::text::Alignment;
 use crate::theme::{Color, Fallback, Token, Tokens};
-use crate::tree::{Element, ElementId, Role, Ui};
+use crate::tree::{Children, Element, ElementId, Role, Ui};
 
 /// The most characters of a name that the prompt and the mark show; a longer one is cut, and
 /// marked so.
@@ -53,8 +53,8 @@ pub const AGENTS_BORDER: Token<Color> = Token::new("agents_border", Fallback::Sr
 /// The text of the prompt and of the mark; near white when the themes lack it.
 pub const AGENTS_TEXT: Token<Color> = Token::new("agents_text", Fallback::Srgb(0xE6_E7_EB));
 
-/// The text of the prompt's buttons while they take no action yet; a grey when the themes lack
-/// it.
+/// The text of the prompt's buttons while they take no action yet, and of what it explains; a grey
+/// when the themes lack it.
 pub const AGENTS_MUTED: Token<Color> = Token::new("agents_muted", Fallback::Srgb(0x9A_9E_A8));
 
 /// What the prompt's and the mark's buttons are drawn on; a dark grey when the themes lack it.
@@ -92,26 +92,65 @@ pub(crate) const AGENTS_TOKENS: Tokens = Tokens::new(&[
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Consent {
-    /// *Allow this time*: welcomed for this session.
-    Once,
-    /// *Always allow this agent*: welcomed, and given a grant that lets it in again in a later
-    /// run without a prompt.
-    Always,
+    /// *Allow this time*: welcomed for this session, at the level that the person chose.
+    Once(Level),
+    /// *Always allow this agent*: welcomed at the level that the person chose, and given a grant
+    /// that lets it in again at that level in a later run without a prompt.
+    Always(Level),
     /// *Refuse*: refused, and refused without asking for the rest of the run.
     Refused,
 }
 
+/// What the person chooses that an agent may do, in the order of the segments that show it:
+/// *Look*, then *Act*.
+const LEVELS: [Level; 2] = [Level::Look, Level::Act];
+
+/// The place in [`LEVELS`] of what an agent of `level` may do: *Act* for all that is wider.
+fn place_of(level: Level) -> usize {
+    usize::from(level > Level::Look)
+}
+
+/// The level that `action` chooses in `bar`, a control of [`LEVELS`]; none for an action that
+/// commits no choice of its own.
+fn chosen_level(action: &Action, bar: ElementId) -> Option<Level> {
+    match action.kind {
+        ActionKind::Committed(FieldValue::Chosen(place)) if action.element == Some(bar) => {
+            LEVELS.get(place).copied()
+        }
+        _ => None,
+    }
+}
+
+/// Adds the control of segments that shows `level` and that the person changes it by, read as
+/// `name` by screen readers.
+fn level_choice(children: &mut Children<'_>, level: Level, name: String) -> ElementId {
+    let bar = Element::segments(place_of(level))
+        .named(name)
+        .style(drawn_choice);
+    children.add("level", bar, |children| {
+        for (key, title) in [("look", "Look"), ("act", "Act")] {
+            children.add(key, Element::segment(title).style(drawn_segment), |_| {});
+        }
+    })
+}
+
 /// The prompt that asks the person whether an agent may drive the program: a person's root,
 /// modal on its target, that names the agent and its client as they name themselves and the
-/// executable that the system names, with *Refuse*, *Allow this time* and *Always allow this
+/// executable that the system names, with the choice of what the agent may do, *Look*, chosen
+/// beforehand, or *Act*, then *Refuse*, *Allow this time* and *Always allow this
 /// agent*, in that order, the last only where the system names the executable, which a grant is
-/// bound to. No button holds the focus as it opens, and none acts in the half second
+/// bound to. No button holds the focus as it opens; Tab gives it to *Refuse* first, though the
+/// choice is read before it. None acts, nor does the choice change, in the half second
 /// after its first frame, nor after its window takes the focus: each is disabled meanwhile. In a
 /// window too small for it, its buttons go on lines of their own, *Refuse* first and last to be
 /// cut, and its texts scroll in the height that they leave, one line at least.
 #[derive(Debug)]
 pub struct Prompt {
     root: ElementId,
+    /// The choice of what the agent may do.
+    choice: ElementId,
+    /// What the person chose that it may do.
+    level: Level,
     once: ElementId,
     /// None where the system names no executable, which a grant is bound to.
     always: Option<ElementId>,
@@ -150,8 +189,12 @@ impl Prompt {
             format!("Program that connected: {executable}"),
             "The agent names itself: only the program that connected is the system's.".to_owned(),
         ];
-        // Each button's id, once built: the root's until then.
-        let [mut once, mut refuse] = [root; 2];
+        let explained = [
+            "Look: it reads all that the program shows, and changes nothing.",
+            "Act: it does what you could do in this window.",
+        ];
+        // Each control's id, once built: the root's until then.
+        let [mut choice, mut once, mut refuse] = [root; 3];
         let mut always = None;
         let grantable = agent.executable.is_some();
         ui.build(root, 0, |children| {
@@ -183,6 +226,16 @@ impl Prompt {
                     for (key, line) in keys.into_iter().zip(lines) {
                         children.add(key, Element::label(line).style(drawn_text), |_| {});
                     }
+                    children.add("may", Element::container().style(drawn_row), |children| {
+                        let may = Element::label("The agent may:").style(drawn_text);
+                        children.add("name", may, |_| {});
+                        let name = "What the agent may do".to_owned();
+                        choice = level_choice(children, Level::Look, name);
+                    });
+                    for (key, line) in ["look", "act"].into_iter().zip(explained) {
+                        let line = Element::label(line).style(drawn_muted);
+                        children.add(key, line, |_| {});
+                    }
                 });
                 let row = Element::container().style(|s| {
                     s.direction(FlexDirection::Row)
@@ -206,6 +259,8 @@ impl Prompt {
         });
         Self {
             root,
+            choice,
+            level: Level::Look,
             once,
             always,
             refuse,
@@ -218,15 +273,23 @@ impl Prompt {
     }
 
     /// The person's answer that `action` gives, a press of one of the prompt's buttons by the
-    /// person; none for any other action, an agent's above all.
-    pub fn answer(&self, action: &Action) -> Option<Consent> {
-        if action.origin != Origin::Person || action.kind != ActionKind::Press {
+    /// person, at the level that they chose by the actions given before it, *Look* without one;
+    /// none for any other action, an agent's above all. The host gives it each of the person's
+    /// actions, in their order.
+    pub fn answer(&mut self, action: &Action) -> Option<Consent> {
+        if action.origin != Origin::Person {
+            return None;
+        }
+        if let Some(level) = chosen_level(action, self.choice) {
+            self.level = level;
+        }
+        if action.kind != ActionKind::Press {
             return None;
         }
         let element = action.element?;
         [
-            (Some(self.once), Consent::Once),
-            (self.always, Consent::Always),
+            (Some(self.once), Consent::Once(self.level)),
+            (self.always, Consent::Always(self.level)),
             (Some(self.refuse), Consent::Refused),
         ]
         .into_iter()
@@ -248,21 +311,39 @@ pub enum MarkChoice {
     /// *Forget this agent*: the agent of the session numbered so is let go, and its grant
     /// forgotten.
     Forget(u64),
+    /// *Look*, for one that could act: the agent of the session numbered so changes nothing more.
+    LookOnly(u64),
+    /// *Act*, for one that looked alone: the agent of the session numbered so acts.
+    LetAct(u64),
 }
 
-/// The mark that names each agent attached while one is, with *Detach*, and *Forget this agent*
-/// for one that the person granted always: a person's root at the top end of its target, which
-/// lets the pointer through where it shows nothing. It takes half of the height at most, past which
-/// its agents scroll. Still: it moves under no preference.
+/// The mark that names each agent attached while one is, with what it may do, *Look* or *Act*,
+/// which the person changes there at once, *Detach*, and *Forget this agent* for one that the
+/// person granted always. It says *asked to act* of an agent that was refused what it asked for its
+/// level, and opens nothing for it. A person's root at the top end of its target, which lets the
+/// pointer through where it shows nothing. It takes half of the height at most, past which its
+/// agents scroll. Still: it moves under no preference.
 #[derive(Debug, Default)]
 pub struct Mark {
     root: Option<ElementId>,
-    /// Each row's session, its *Detach*, and its *Forget this agent* if it has one.
-    rows: Vec<(u64, ElementId, Option<ElementId>)>,
+    /// Each agent's row.
+    rows: Vec<Row>,
     /// What the mark shows, so that the same agents build nothing again.
     shown: Vec<Attached>,
     /// The revision of its build, raised as it shows other agents.
     revision: u64,
+}
+
+/// What the mark shows of one agent that the person acts on.
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    /// The agent's session.
+    session: u64,
+    /// The choice of what it may do.
+    choice: ElementId,
+    detach: ElementId,
+    /// *Forget this agent*, for one that has a grant.
+    forget: Option<ElementId>,
 }
 
 impl Mark {
@@ -288,6 +369,7 @@ impl Mark {
             .and_then(|root| ui.root_settings(root))
             .is_some_and(|root| root.target == target);
         if on_target && self.shown == attached {
+            self.show_levels(ui);
             return;
         }
         let root = match self.root {
@@ -323,14 +405,7 @@ impl Mark {
             let panel = panel.role(Role::Status).named("Agents attached");
             children.add("panel", panel, |children| {
                 for (each, name) in attached.iter().zip(&names) {
-                    let row = Element::container().style(|s| {
-                        s.direction(FlexDirection::Row)
-                            .wrap(true)
-                            .justify(Justify::End)
-                            .gap(8.0)
-                            .align_items(Align::Center)
-                            .shrink(0.0)
-                    });
+                    let row = Element::container().style(|s| drawn_row(s).justify(Justify::End));
                     let session = each.agent.session;
                     children.add(session, row, |children| {
                         children.add(
@@ -339,6 +414,12 @@ impl Mark {
                                 .style(|s| drawn_text(s).max_width(Dimension::Share(1.0))),
                             |_| {},
                         );
+                        if each.asked_to_act {
+                            let asked = Element::label("asked to act").style(drawn_text);
+                            children.add("asked", asked, |_| {});
+                        }
+                        let name_of_choice = format!("What {name} may do");
+                        let choice = level_choice(children, each.level, name_of_choice);
                         let detach = children.add(
                             "detach",
                             Element::button("Detach")
@@ -355,13 +436,27 @@ impl Mark {
                                 |_| {},
                             )
                         });
-                        rows.push((session, detach, forget));
+                        rows.push(Row {
+                            session,
+                            choice,
+                            detach,
+                            forget,
+                        });
                     });
                 }
             });
         });
         self.rows = rows;
         self.shown = attached.to_vec();
+        self.show_levels(ui);
+    }
+
+    /// Shows each agent's level as the host gave it last: a choice of the person's that the host
+    /// did not follow, or that another window's mark undid, stays on no mark.
+    fn show_levels(&self, ui: &mut Ui) {
+        for (row, each) in self.rows.iter().zip(&self.shown) {
+            ui.set_chosen(row.choice, place_of(each.level));
+        }
     }
 
     /// The root of the mark, while it shows.
@@ -369,17 +464,27 @@ impl Mark {
         self.root
     }
 
-    /// What the person asks by `action`, a press of one of the mark's buttons by the person; none
-    /// for any other action, an agent's above all.
+    /// What the person asks by `action`, a press of one of the mark's buttons or a choice of an
+    /// agent's level by the person; none for any other action, an agent's above all.
     pub fn answer(&self, action: &Action) -> Option<MarkChoice> {
-        if action.origin != Origin::Person || action.kind != ActionKind::Press {
+        if action.origin != Origin::Person {
             return None;
         }
-        let element = action.element?;
-        self.rows.iter().find_map(|&(session, detach, forget)| {
-            if element == detach {
+        self.rows.iter().find_map(|row| {
+            let session = row.session;
+            if let Some(level) = chosen_level(action, row.choice) {
+                return Some(if level == Level::Look {
+                    MarkChoice::LookOnly(session)
+                } else {
+                    MarkChoice::LetAct(session)
+                });
+            }
+            let pressed = action
+                .element
+                .filter(|_| action.kind == ActionKind::Press)?;
+            if pressed == row.detach {
                 Some(MarkChoice::Detach(session))
-            } else if Some(element) == forget {
+            } else if Some(pressed) == row.forget {
                 Some(MarkChoice::Forget(session))
             } else {
                 None
@@ -421,12 +526,12 @@ impl Person {
         for action in ui.take_person_actions() {
             let answered = self
                 .prompt
-                .as_ref()
+                .as_mut()
                 .and_then(|(session, _, prompt)| Some((*session, prompt.answer(&action)?)));
             if let Some((session, consent)) = answered {
                 decisions.push(match consent {
-                    Consent::Once => Decision::AllowOnce(session),
-                    Consent::Always => Decision::AllowAlways(session),
+                    Consent::Once(level) => Decision::AllowOnce(session, level),
+                    Consent::Always(level) => Decision::AllowAlways(session, level),
                     Consent::Refused => Decision::Refuse(session),
                 });
                 self.close(ui);
@@ -439,6 +544,8 @@ impl Person {
                     .map(|choice| match choice {
                         MarkChoice::Detach(session) => Decision::Detach(session),
                         MarkChoice::Forget(session) => Decision::Forget(session),
+                        MarkChoice::LookOnly(session) => Decision::LookOnly(session),
+                        MarkChoice::LetAct(session) => Decision::LetAct(session),
                     }),
             );
         }
@@ -531,6 +638,58 @@ fn drawn_bars(s: StyleBuilder) -> StyleBuilder {
 /// How their texts are drawn.
 fn drawn_text(s: StyleBuilder) -> StyleBuilder {
     s.text_color(AGENTS_TEXT).font_size(TEXT_SIZE).shrink(0.0)
+}
+
+/// How the words that explain are drawn.
+fn drawn_muted(s: StyleBuilder) -> StyleBuilder {
+    drawn_text(s).text_color(AGENTS_MUTED)
+}
+
+/// How a line of texts and controls is laid out, on several where the width asks it.
+fn drawn_row(s: StyleBuilder) -> StyleBuilder {
+    s.direction(FlexDirection::Row)
+        .wrap(true)
+        .gap(8.0)
+        .align_items(Align::Center)
+        .shrink(0.0)
+}
+
+/// How the choice of an agent's level is laid out and drawn, around its segments: as high as a
+/// button.
+fn drawn_choice(s: StyleBuilder) -> StyleBuilder {
+    s.direction(FlexDirection::Row)
+        .shrink(0.0)
+        .background(AGENTS_PANEL)
+        .border_width(1.0)
+        .border_color(AGENTS_BORDER)
+        .radius(5.0)
+        .padding(2.0)
+        .gap(2.0)
+}
+
+/// How each of its segments is: the chosen one in the text's color, its title in the panel's, so
+/// that it stands out in every look without its hue; faded while it takes no action.
+fn drawn_segment(s: StyleBuilder) -> StyleBuilder {
+    colored(s, AGENTS_PANEL, AGENTS_PANEL, AGENTS_TEXT)
+        .font_size(TEXT_SIZE)
+        .font_weight(500.0)
+        .text_align(Alignment::Center)
+        .shrink(0.0)
+        .min_width(Dimension::Pixels(56.0))
+        .min_height(Dimension::Pixels(26.0))
+        .padding(Sides {
+            start: 10.0,
+            end: 10.0,
+            top: 2.0,
+            bottom: 2.0,
+        })
+        .border_width(1.0)
+        .radius(3.0)
+        .hover(|s| colored(s, AGENTS_BUTTON_HOVER, AGENTS_BORDER, AGENTS_TEXT))
+        .focus_visible(|s| s.border_color(AGENTS_FOCUS))
+        .press(|s| colored(s, AGENTS_PANEL, AGENTS_TEXT, AGENTS_TEXT))
+        .selected(|s| s.background(AGENTS_TEXT).text_color(AGENTS_PANEL))
+        .disabled(|s| s.opacity(0.8))
 }
 
 /// How their buttons are laid out and drawn; at least 32 logical pixels high, whatever the label: a

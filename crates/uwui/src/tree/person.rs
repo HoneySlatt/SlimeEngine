@@ -146,10 +146,10 @@ impl Ui {
     }
 
     /// `target`'s frame begins: its person's roots that it shows for the first time take actions
-    /// half a second after the time that it shows at, whatever time the interface last had, which
-    /// a host at rest left behind. A modal one, a prompt, shows it: its buttons are disabled until
-    /// then, drawn so and read so by screen readers, and [`Ui::next_frame_due`] asks for the
-    /// frame at which they take actions
+    /// half a second after the time that it shows at, whatever time the interface last had, which a
+    /// host at rest left behind. A modal one, a prompt, shows it: its buttons and segments are
+    /// disabled until then, drawn so and read so by screen readers, and [`Ui::next_frame_due`] asks
+    /// for the frame at which they take actions
     /// (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`).
     pub(super) fn person_roots_framed(&mut self, target: TargetId) {
         if self.persons.roots.is_empty() {
@@ -169,21 +169,24 @@ impl Ui {
                 .and_then(|node| node.root)
                 .is_some_and(|settings| settings.modal);
             if modal {
-                self.disable_buttons(root, shown < from);
+                self.disable_controls(root, shown < from);
             }
         }
     }
 
-    /// Disables the buttons under `root`, or enables them again, as `disabled` says.
-    fn disable_buttons(&mut self, root: ElementId, disabled: bool) {
+    /// Disables the buttons and the segments under `root`, or enables them again, as `disabled`
+    /// says.
+    fn disable_controls(&mut self, root: ElementId, disabled: bool) {
         let mut stack = vec![root];
         while let Some(id) = stack.pop() {
             stack.extend_from_slice(self.children(id));
             let Some(node) = self.node(id) else {
                 continue;
             };
-            if matches!(node.element.kind, super::Kind::Button { .. })
-                && node.state.disabled != disabled
+            if matches!(
+                node.element.kind,
+                super::Kind::Button { .. } | super::Kind::Segment { .. }
+            ) && node.state.disabled != disabled
             {
                 let state = super::ElementState {
                     disabled,
@@ -192,6 +195,26 @@ impl Ui {
                 self.set_state(id, state);
             }
         }
+    }
+
+    /// Which of `candidates`, one root's elements that can hold the focus in the tree's order, Tab
+    /// reaches first when none holds it: the first button of a prompt, *Refuse*, though the choice
+    /// of the agent's level is read before it, so that a key pressed by habit refuses; the first
+    /// of them elsewhere.
+    pub(super) fn first_focus(&self, candidates: &[ElementId]) -> Option<ElementId> {
+        let first = *candidates.first()?;
+        let prompt = self.is_persons(first)
+            && self
+                .root_settings(first)
+                .is_some_and(|settings| settings.modal);
+        let button = |id: &&ElementId| {
+            self.node(**id)
+                .is_some_and(|node| matches!(node.element.kind, super::Kind::Button { .. }))
+        };
+        prompt
+            .then(|| candidates.iter().find(button).copied())
+            .flatten()
+            .or(Some(first))
     }
 
     /// How long until the next of `target`'s modal person's roots, its prompts, takes actions,

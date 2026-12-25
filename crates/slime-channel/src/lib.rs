@@ -12,8 +12,8 @@ pub use uwui_channel::{
 };
 
 pub use message::{
-    ComponentText, Edit, EditorHistory, EntitySummary, Event, GameState, GameTime, LogLine,
-    OperationSummary, Reply, Request, StepAgent, StepAuthor, StepAuthors, ViewSummary,
+    AgentLimit, ComponentText, Edit, EditorHistory, EntitySummary, Event, GameState, GameTime,
+    LogLine, OperationSummary, Reply, Request, StepAgent, StepAuthor, StepAuthors, ViewSummary,
 };
 /// Why a request failed, with its code: what [`Reply::Failed`] carries.
 pub use uwui_agent::Fault;

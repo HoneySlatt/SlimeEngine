@@ -11,9 +11,11 @@ use uwui_agent::interface::{Action, Reply, Request};
 use uwui_agent::{Fault, Named};
 use uwui_channel::{ChannelError, Client, Interface, Token};
 
-/// Where the example's elements lie in its interface: its button *Agents*, the button of the prompt
-/// that allows an agent this time, and the mark's button that detaches the first agent attached.
+/// Where the example's elements lie in its interface: its button *Agents*, the segment of the
+/// prompt that lets an agent act, its button that allows the agent this time, and the mark's button
+/// that detaches the first agent attached.
 pub const LISTEN: &str = "main/window/bar/agents";
+pub const ACT: &str = "agents-prompt/panel/texts/may/level/act";
 pub const ALLOW_ONCE: &str = "agents-prompt/panel/buttons/allow-once";
 pub const DETACH: &str = "agents-mark/panel/#1/detach";
 

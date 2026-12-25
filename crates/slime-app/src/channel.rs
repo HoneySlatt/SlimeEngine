@@ -11,9 +11,10 @@ use std::time::Duration;
 
 use slime_channel::page::{Listing, Page, Pager, cut};
 use slime_channel::{
-    AGENTS_ENV_VAR, AGENTS_LISTEN, ANNOUNCEMENT, Author, ComponentText, Door, Edit, EntitySummary,
-    Event, Fault, GameState, GameTime, Grants, Incoming, Level, Listener, MAX_WAITS, Reply,
-    Request, TOKEN_ENV_VAR, Token, ViewSummary, busy, in_rounds, interface, not_allowed, within,
+    AGENTS_ENV_VAR, AGENTS_LISTEN, ANNOUNCEMENT, Agent, AgentLimit, Author, ComponentText,
+    Decision, Door, Edit, EntitySummary, Event, Fault, GameState, GameTime, Grants, Incoming,
+    Level, Listener, MAX_WAITS, Named, Reply, Request, TOKEN_ENV_VAR, Token, ViewSummary, busy,
+    in_rounds, interface, not_allowed, within,
 };
 use slime_gfx::{Gpu, Image, RenderTarget};
 use slime_platform::KeyCode;
@@ -287,7 +288,7 @@ impl DevChannel {
         real: Duration,
         windowed: bool,
     ) {
-        self.tend_person(host, presentation);
+        self.tend_person(host, simulation, presentation);
         self.let_go(host);
         let views = presentation.views();
         self.frames.push_back(real);
@@ -466,7 +467,12 @@ impl DevChannel {
     /// person's answers, and asks the system for the person's attention as a prompt opens. While
     /// the interface does not show, as before its first frame, the hellos wait, and a grant lets
     /// no agent in, which no mark would name.
-    fn tend_person(&mut self, host: &mut Host, presentation: &mut dyn Presentation) {
+    fn tend_person(
+        &mut self,
+        host: &mut Host,
+        simulation: &mut dyn Simulation,
+        presentation: &mut dyn Presentation,
+    ) {
         let ui = if self.windowed {
             presentation.ui()
         } else {
@@ -477,7 +483,11 @@ impl DevChannel {
             return;
         };
         for decision in self.person.decisions(ui) {
-            self.listener.decide(decision);
+            if let Some(agent) = self.listener.decide(decision)
+                && let Some(limit) = taken_away(decision)
+            {
+                simulation.limit_agent(&agent.agent, &agent.client, limit);
+            }
         }
         let asked = self.listener.asked();
         let attached = self.listener.attached();
@@ -921,6 +931,18 @@ impl DevChannel {
                 }
                 None => failed("the game runs without a window"),
             },
+            // The editor's alone, which plays the game: an agent would limit another.
+            Request::LimitAgent { .. } if !incoming.for_the_person() => {
+                failed("what an agent may do is the person's to say, at the game's mark")
+            }
+            Request::LimitAgent { agent, client, to } => {
+                let (agent, client) = (Named::new(agent, ""), Named::new(client, ""));
+                match to {
+                    AgentLimit::LookOnly => self.listener.look_only(&agent, &client),
+                    AgentLimit::Detached => self.listener.detach_agent(&agent, &client),
+                }
+                Reply::Done
+            }
             Request::Entities {
                 filter,
                 cursor,
@@ -1049,7 +1071,7 @@ impl DevChannel {
                 {
                     self.log(incoming, format_args!("{edited}"));
                 }
-                passed(reply, incoming.level())
+                passed(reply, incoming.agent(), incoming.level())
             }
             Request::Apply { commands } => {
                 let (applied, reply) =
@@ -1130,17 +1152,35 @@ impl DevChannel {
     }
 }
 
-/// `reply`, an editor's, as an agent of `level` gets it: the token of the game that the editor
-/// plays becomes the pass that lets the agent in there at its level, so that the game gives it no
-/// more than the editor does. The agent learns nothing that would let it in as the editor.
-fn passed(reply: Reply, level: Level) -> Reply {
+/// What `decision` of the person's takes away from its agent; none for one that gives it to act.
+/// An agent let in to look may hold a pass that lets it act in the played game, from a session
+/// before.
+fn taken_away(decision: Decision) -> Option<AgentLimit> {
+    match decision {
+        Decision::LookOnly(_)
+        | Decision::AllowOnce(_, Level::Look)
+        | Decision::AllowAlways(_, Level::Look) => Some(AgentLimit::LookOnly),
+        Decision::Refuse(_) | Decision::Detach(_) | Decision::Forget(_) => {
+            Some(AgentLimit::Detached)
+        }
+        _ => None,
+    }
+}
+
+/// `reply`, an editor's, as `agent`, of `level`, gets it: the token of the game that the editor
+/// plays becomes the pass that lets that agent alone, by its names, in there at its level, so that
+/// the game gives it no more than the editor does. The agent learns nothing that would let it in as
+/// the editor.
+fn passed(reply: Reply, agent: &Agent, level: Level) -> Reply {
     let Reply::Played { address, token } = reply else {
         return reply;
     };
     match token.parse::<Token>() {
         Ok(token) => Reply::Played {
             address,
-            token: token.for_agent(level).to_string(),
+            token: token
+                .for_agent(level, &agent.agent, &agent.client)
+                .to_string(),
         },
         Err(error) => failed(format!("the game's token does not read: {error}")),
     }
@@ -2290,7 +2330,7 @@ mod tests {
         /// its session.
         fn agent(&self, name: &str, level: Level) -> (slime_channel::Client, u64) {
             let named = slime_channel::Named::new(name, "1");
-            let pass = self.token.for_agent(level);
+            let pass = self.token.for_agent(level, &named, &named);
             let address = self.channel.listener.address();
             let client =
                 slime_channel::Client::connect(address, &pass, &named, &named).expect("connected");
@@ -3092,7 +3132,11 @@ mod tests {
         assert_eq!(bench.channel.edits.len(), 1);
 
         let listener = &bench.channel.listener;
-        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        assert!(
+            listener
+                .decide(slime_channel::Decision::LookOnly(lowered))
+                .is_some()
+        );
         bench.start(held, &mut ());
         for refused_now in [dropped, waits] {
             assert_eq!(refused(refused_now).0, Fault::NOT_ALLOWED);
@@ -3123,7 +3167,11 @@ mod tests {
         let kept = bench.ask(&two, &Request::Step { steps: 2 }, held);
         let run = bench.host.context().time().game().steps();
         let listener = &bench.channel.listener;
-        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        assert!(
+            listener
+                .decide(slime_channel::Decision::LookOnly(lowered))
+                .is_some()
+        );
         bench.start(held, &mut ());
         assert_eq!(refused(dropped).0, Fault::NOT_ALLOWED);
         assert_eq!(
@@ -3198,7 +3246,11 @@ mod tests {
         ];
         let mut sent = together(&mut bench, &two, &asked, held);
         let listener = &bench.channel.listener;
-        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        assert!(
+            listener
+                .decide(slime_channel::Decision::LookOnly(lowered))
+                .is_some()
+        );
         bench.start(held, &mut ());
         let asked = bench.host.context().steps_asked();
         let waiting = bench.channel.steps.len();
@@ -3227,7 +3279,11 @@ mod tests {
         let run = bench.host.context().time().game().steps();
         assert!(run > 0 && run < 600, "part of them ran: {run}");
         let listener = &bench.channel.listener;
-        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        assert!(
+            listener
+                .decide(slime_channel::Decision::LookOnly(lowered))
+                .is_some()
+        );
         bench.start(held, &mut ());
         assert_eq!(refused(first).0, Fault::NOT_ALLOWED);
         assert_eq!(bench.host.context().steps_asked(), 100);
@@ -3251,7 +3307,11 @@ mod tests {
         bench.host.start(&mut ()).expect("started");
         bench.host.frame(&mut (), Duration::from_millis(16));
         let listener = &bench.channel.listener;
-        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        assert!(
+            listener
+                .decide(slime_channel::Decision::LookOnly(lowered))
+                .is_some()
+        );
         bench.start(held, &mut ());
         assert!(matches!(replied(ran), Ok(Reply::Done)));
     }
@@ -3296,7 +3356,11 @@ mod tests {
         waits.cancel();
         bench.until(|channel| channel.edits[0].cancelled());
         let listener = &bench.channel.listener;
-        assert!(listener.decide(slime_channel::Decision::LookOnly(lowered)));
+        assert!(
+            listener
+                .decide(slime_channel::Decision::LookOnly(lowered))
+                .is_some()
+        );
         bench.start(held, &mut ());
         assert!(matches!(
             replied(waits),
@@ -3318,8 +3382,122 @@ mod tests {
             let Ok(Reply::Played { token, .. }) = replied(sent) else {
                 panic!("the played game");
             };
-            assert_eq!(token, played.for_agent(level).to_string());
+            let named = Named::new("an agent", "1");
+            let pass = played.for_agent(level, &named, &named);
+            assert_eq!(token, pass.to_string());
         }
+    }
+
+    /// A simulation that keeps what the person took away from agents, by the agent's name.
+    #[derive(Default)]
+    struct Limits(Vec<(String, AgentLimit)>);
+
+    impl Simulation for Limits {
+        fn limit_agent(&mut self, agent: &Named, client: &Named, limit: AgentLimit) {
+            assert_eq!(client.name, "an MCP server");
+            self.0.push((agent.name.clone(), limit));
+        }
+    }
+
+    /// The simulation, an editor's, is told what the person takes away at the prompt and the mark,
+    /// for the game that it plays, and never what they give.
+    #[test]
+    fn the_simulation_is_told_what_the_person_takes_away() {
+        let mut bench = Bench::new();
+        bench.channel.set_listening(true);
+        let mut panel = Panel::new();
+        let mut limits = Limits::default();
+        bench.start(&mut limits, &mut panel);
+        let mut after = 0;
+        let mut clicks = |bench: &mut Bench, panel: &mut Panel, limits: &mut Limits, path: &str| {
+            after += 5;
+            person_clicks(&mut panel.ui, path, Duration::from_secs(after));
+            bench.start(limits, panel);
+        };
+        for (act, let_in) in [(false, Some(AgentLimit::LookOnly)), (true, None)] {
+            let attaching = attaching(&bench, None);
+            let until = Instant::now() + PATIENCE;
+            while bench.channel.listener.asked().is_none() {
+                assert!(Instant::now() < until, "no agent asked");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            bench.start(&mut limits, &mut panel);
+            if act {
+                let act = "agents-prompt/panel/texts/may/level/act";
+                clicks(&mut bench, &mut panel, &mut limits, act);
+            }
+            let allow = "agents-prompt/panel/buttons/allow-once";
+            clicks(&mut bench, &mut panel, &mut limits, allow);
+            let (client, _) = attaching.join().expect("joined").expect("welcomed");
+            let told: Vec<AgentLimit> = limits.0.drain(..).map(|(_, limit)| limit).collect();
+            assert_eq!(told, Vec::from_iter(let_in));
+            let session = bench.channel.listener.attached()[0].agent.session;
+            let row = format!("agents-mark/panel/#{session}");
+            for (button, limit) in [
+                ("level/act", None),
+                ("level/look", Some(AgentLimit::LookOnly)),
+                ("detach", Some(AgentLimit::Detached)),
+            ] {
+                let path = format!("{row}/{button}");
+                clicks(&mut bench, &mut panel, &mut limits, &path);
+                let told = Vec::from_iter(limit.map(|limit| ("claude".to_owned(), limit)));
+                assert_eq!(std::mem::take(&mut limits.0), told, "{button}");
+            }
+            bench.until(|channel| channel.listener.attached().is_empty());
+            assert!(client.is_broken() || client.request(&Request::State).is_err());
+            bench.start(&mut limits, &mut panel);
+        }
+    }
+
+    /// The editor that plays the game limits an agent there, attached or not yet, by the names that
+    /// it gives itself: it acts no more, its keys come up, or it is let go and comes back by no
+    /// pass; no agent limits another, whatever let it in.
+    #[test]
+    fn the_editor_alone_limits_an_agent_in_the_game_that_it_plays() {
+        let mut bench = Bench::new();
+        let limit = |agent: &str, to| Request::LimitAgent {
+            agent: agent.to_owned(),
+            client: agent.to_owned(),
+            to,
+        };
+        let (one, _) = bench.agent("one", Level::Act);
+        let (two, _) = bench.agent("two", Level::Everything);
+        let pressed = Request::Press {
+            key: "KeyW".to_owned(),
+        };
+        let sent = bench.ask(&one, &pressed, &mut Journal);
+        assert!(matches!(replied(sent), Ok(Reply::Done)));
+        let sent = bench.ask(&two, &limit("one", AgentLimit::Detached), &mut Journal);
+        let (code, message) = refused(sent);
+        assert_eq!(code, Fault::REFUSED, "{message}");
+        assert!(message.contains("the person's"), "{message}");
+
+        let told = |bench: &mut Bench, request: &Request| {
+            let sent = bench.tool.send(request).expect("sent");
+            bench.take(&mut Journal, &mut ());
+            assert!(matches!(replied(sent), Ok(Reply::Done)));
+            bench.start(&mut Journal, &mut ());
+        };
+        told(&mut bench, &limit("one", AgentLimit::LookOnly));
+        assert!(!bench.host.input_mut().keys_mut().held(KeyCode::KeyW));
+        let levels = |bench: &Bench| -> Vec<Level> {
+            let attached = bench.channel.listener.attached();
+            attached.iter().map(|attached| attached.level).collect()
+        };
+        assert_eq!(levels(&bench), [Level::Look, Level::Everything]);
+        told(&mut bench, &limit("one", AgentLimit::Detached));
+        bench.until(|channel| channel.listener.attached().len() == 1);
+        told(&mut bench, &limit("later", AgentLimit::Detached));
+        for name in ["one", "later"] {
+            let named = Named::new(name, "2");
+            let pass = bench.token.for_agent(Level::Act, &named, &named);
+            let address = bench.channel.listener.address();
+            assert!(matches!(
+                slime_channel::Client::connect(address, &pass, &named, &named),
+                Err(slime_channel::ChannelError::Refused(_))
+            ));
+        }
+        drop(two);
     }
 
     /// Attaches an agent named `claude`, carried by `an MCP server`, with `grant`, on a thread.
@@ -3391,7 +3569,7 @@ mod tests {
             .into_owned();
         let mut grants = Grants::for_the_run();
         grants
-            .grant(&grant, &executable, "claude", "an MCP server")
+            .grant(&grant, &executable, "claude", "an MCP server", Level::Act)
             .expect("kept");
         (grant, grants)
     }

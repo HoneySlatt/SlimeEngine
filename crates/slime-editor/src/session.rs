@@ -13,7 +13,8 @@ use slime_app::{AppError, Simulation, SimulationContext, Waker};
 use slime_assets::{AssetId, CookedAssets};
 use slime_channel::page::Page;
 use slime_channel::{
-    Author, Edit, EditorHistory, OperationSummary, Reply, StepAgent, StepAuthor, StepAuthors,
+    AgentLimit, Author, Edit, EditorHistory, Named, OperationSummary, Reply, StepAgent, StepAuthor,
+    StepAuthors,
 };
 use slime_files::HeldFile;
 use slime_reflect::Reflect;
@@ -1597,6 +1598,20 @@ impl Simulation for Session {
                 .requests
                 .iter()
                 .any(|asked| matches!(asked.request, Request::Gesture(_)))
+    }
+
+    /// The game that the editor plays gives an agent no more than the editor does: it is told what
+    /// the person took away here, once it answers if it builds or starts. What the person gives
+    /// back here, they give there at its own mark
+    /// (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+    fn limit_agent(&mut self, agent: &Named, client: &Named, to: AgentLimit) {
+        if let Some(player) = &self.player {
+            player.control(Control::LimitAgent {
+                agent: agent.clone(),
+                client: client.clone(),
+                to,
+            });
+        }
     }
 
     fn edit(

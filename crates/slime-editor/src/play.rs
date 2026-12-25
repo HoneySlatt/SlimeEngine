@@ -18,7 +18,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
 use slime_app::Waker;
-use slime_channel::{ChannelError, Client, GameTime, Named, Notice, Reply, Request, launch_unless};
+use slime_channel::{
+    AgentLimit, ChannelError, Client, GameTime, Named, Notice, Reply, Request, launch_unless,
+};
 
 use crate::program::{Build, Played};
 
@@ -45,6 +47,13 @@ pub(crate) enum Control {
     Step,
     /// Game time runs at this speed, a finite number above zero.
     Speed(f64),
+    /// What the person took away in the editor from an agent, carried by a client, taken away in
+    /// the game too.
+    LimitAgent {
+        agent: Named,
+        client: Named,
+        to: AgentLimit,
+    },
     /// The game asked to stop, and killed if it does not within [`STOP_TIMEOUT`]; a build under way
     /// stopped.
     Stop,
@@ -495,6 +504,11 @@ fn drive(
                     Control::Pause(false) => vec![Request::Resume],
                     Control::Step => vec![Request::Pause, Request::Step { steps: 1 }],
                     Control::Speed(speed) => vec![Request::Speed { speed: *speed }],
+                    Control::LimitAgent { agent, client, to } => vec![Request::LimitAgent {
+                        agent: agent.name.clone(),
+                        client: client.name.clone(),
+                        to: *to,
+                    }],
                     Control::Stop => vec![Request::Stop],
                 };
                 let mut refused = false;

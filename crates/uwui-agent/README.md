@@ -26,7 +26,10 @@ M6d.9a3a2c1: the person's consent, asked or granted, and the author of what a se
 ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 M6d.9a3b1: the level of a session, and the one that each request asks
 ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
-The person's choice of a level, and previews before applying, come with M6d.9a's last parts
+M6d.9a3b2: the level that the person chooses, which the welcome says, and a detach that holds for
+the run
+([ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+Previews before applying come with M6d.9a's last part
 ([`stage-6d.md`](../../docs/stage-6d.md#m6d9a--one-core-for-agents-and-its-mcp-server)).
 
 ## Role
@@ -55,12 +58,14 @@ The person's choice of a level, and previews before applying, come with M6d.9a's
   ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
   A hello whose secret is the carrier's token is welcomed, and one that gives a *grant* that the
   person gave, by a door that asks; the carrier compares the secret, in a time that does not depend
-  on where it differs, and says what it proves (`Proof`). One of an
-  agent and client that the person refused in this run is refused. Any other is refused by a door
-  that asks no one, `Door::closed`, for a program that a tool started or that has no window; a
-  door that asks, `Door::asking`, gives `FromTool::Ask` instead. The hello then waits, and the
+  on where it differs, and says what it proves (`Proof`): the person's own tool, a token or a pass,
+  or a grant, at a level. One of an agent and client that the person refused in this run is refused.
+  One that they detached is let in by no secret, but by a grant given since. Any other is refused by
+  a door that asks no one, `Door::closed`, for a program that a tool started or that has no window;
+  a door that asks, `Door::asking`, gives `FromTool::Ask` instead. The hello then waits, and the
   session answers any request meanwhile `INVALID`, until the carrier gives the person's answer:
-  `ProgramSession::allow`, this time, or always with the grant of 128 bits that the carrier drew,
+  `ProgramSession::allow`, at the level that the person chose, this time, or always with the grant
+  of 128 bits that the carrier drew,
   which the welcome gives the tool (`Welcome::grant`); or `ProgramSession::refuse_asked`, which
   the door keeps for the run. `Author` names who did something to a program: the person, or an
   `Agent`, as it names itself, with its client, the executable that the system named and its
@@ -71,9 +76,12 @@ The person's choice of a level, and previews before applying, come with M6d.9a's
 - **Levels.** A session has a `Level`, *look*, *act* or *everything*, each holding those before it,
   and each request of a family asks one, which its host's type says, as `interface::Request::asks`
   does for uwui's own. The carrier refuses a request past its session's level, `NOT_ALLOWED`; the
-  session itself, which reads no request's meaning, does not. The person's `Decision` lets an agent
-  look alone or act again, and the door keeps for the run the agents and clients that only look
-  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+  session itself, which reads no request's meaning, does not. The person's `Decision` gives a level
+  with each yes, lets an agent look alone or act again, and the door keeps for the run the agents
+  and clients that only look or that were detached (`Door::lets_in`). The welcome tells the tool the
+  level at which it starts (`Welcome::level`)
+  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
+  [ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 - `ToolSession` numbers the requests, refuses to send one of a family not served, and matches each
   answer to the request that waits for it.
 - A request is *in flight* from when the tool sends it until its answer comes: several may be, the
@@ -131,8 +139,8 @@ The person's choice of a level, and previews before applying, come with M6d.9a's
 ```rust
 use serde_json::Value;
 use uwui_agent::{
-    CORE_VERSION, Door, Family, FromProgram, FromTool, Hello, InFlight, Limits, Named, ProgramSession,
-    Proof, Reader, ToolSession,
+    CORE_VERSION, Door, Family, FromProgram, FromTool, Hello, InFlight, Level, Limits, Named,
+    ProgramSession, Proof, Reader, ToolSession,
 };
 
 // Each end reads what the other wrote through a reader of its own.
@@ -161,14 +169,14 @@ let hello = tool
     .expect("written");
 let FromTool::Welcomed { reply, .. } = program
     // A real carrier compares a token in a time that does not depend on where it differs.
-    .receive(read(&hello), &Door::closed(), |secret| {
-        if secret == "the token" { Proof::Token } else { Proof::Neither }
+    .receive(read(&hello), &Door::closed(), |hello| {
+        if hello.secret == "the token" { Proof::Token(Level::Act) } else { Proof::Neither }
     })
     .expect("read")
 else {
     panic!("welcomed");
 };
-assert!(matches!(tool.receive(read(&reply)), Ok(FromProgram::Welcomed(_))));
+assert!(matches!(tool.receive(read(&reply)), Ok(FromProgram::Welcomed(welcome)) if welcome.starts_at() == Some(Level::Act)));
 let (id, request) = tool.request("play/pause", Value::Null).expect("served");
 let FromTool::Request { name, .. } = program.receive(read(&request), &Door::closed(), |_| Proof::Neither).expect("read")
 else {

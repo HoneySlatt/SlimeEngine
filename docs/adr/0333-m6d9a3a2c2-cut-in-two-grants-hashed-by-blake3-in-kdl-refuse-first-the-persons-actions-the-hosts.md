@@ -3,7 +3,9 @@
 - Status: Accepted; amends [0321](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)
   (M6d.9a3a2c2 in two parts; the prompt's order; how a grant is hashed and kept); superseded in
   part by [0343](0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)
-  (whom the mark leaves out)
+  (whom the mark leaves out) and by
+  [0360](0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)
+  (what a program's grant holds, and the prompt's order)
 - Date: 2026-12-14
 
 ## Context

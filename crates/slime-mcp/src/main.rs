@@ -35,7 +35,7 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 use slime_channel::{
-    Address, ChannelError, Client, EDITING, Edit, Keys, Named, Refusal, Reply, Token, find,
+    Address, ChannelError, Client, EDITING, Edit, Keys, Level, Named, Refusal, Reply, Token, find,
     launch_unless, why,
 };
 use uwui_mcp::{
@@ -66,7 +66,8 @@ const INSTRUCTIONS: &str = "Drives a game built with SlimeEngine, or its editor,
      answers. `stop_game` ends the editor, and the game that it plays with it; `play.stop` ends \
      that game alone. `list_programs` lists the programs of the user's that listen for agents, \
      which the person turned on (`UWUI_AGENTS=listen`, or the editor's File > Listen for agents); \
-     `attach_program` attaches to one, once its person allows it, and `stop_game` detaches from \
+     `attach_program` attaches to one, once its person allows it, to look alone or to act, which \
+     its answer says and the person changes at any time, and `stop_game` detaches from \
      it, leaving it running. The server never attaches again by itself to a program that it \
      attached to. `cook` and `run_tests` run in the repository's root, where the server runs.";
 
@@ -480,8 +481,16 @@ fn attach(
             return Err(why);
         }
     };
+    let may = match client.level() {
+        Some(Level::Look) => {
+            "; the person lets this agent look alone: what changes something is refused until \
+             they let it act, at the mark that names it in the program's window"
+        }
+        Some(Level::Act) => "; the person lets this agent act",
+        _ => "",
+    };
     let said = format!(
-        "attached to {}, at {address}; `stop_game` detaches, leaving it running",
+        "attached to {}, at {address}{may}; `stop_game` detaches, leaving it running",
         client.program()
     );
     *state = GameState::Running(Box::new(Game {
@@ -909,7 +918,11 @@ impl Server {
                        address that `list_programs` gives. Its person is asked whether this agent \
                        may drive it, and the call waits for the answer, ten minutes at most; a \
                        grant that the person gave this agent before (*Always allow this agent*) \
-                       lets it in at once. Once attached, the game's tools drive it as one that \
+                       lets it in at once. The person lets the agent look alone or act, which the \
+                       answer says, and changes it at any time from the mark that names the agent \
+                       in the window: to an agent that looks alone, the program refuses what \
+                       changes something, and its person reads that it asked. Once attached, the \
+                       game's tools drive it as one that \
                        `start_game` started, but the program does for this agent only what a person could \
                        do in its window: it refuses commands by name, `save_game`, `load_game` and \
                        `minimize_game`. `stop_game` detaches, leaving it running. The server \
@@ -997,7 +1010,9 @@ impl Server {
                        the keys that the agent holds in the game come up, and its steps not run yet \
                        are dropped. A step that \
                        the editor makes reaches the game a moment after the editor answers. The \
-                       server connects to the game with what the editor gives of it."
+                       server connects to the game with what the editor gives of it, at the \
+                       level that the agent has in the editor, which the answer says when the \
+                       agent looks alone."
     )]
     async fn drive_played_game(
         &self,
@@ -1070,12 +1085,20 @@ impl Server {
                 "a later call of `drive_played_game`, or this call's cancel, took this one's place",
             ));
         }
+        let looks = client.level() == Some(Level::Look);
         running.played = Some(Played {
             client,
             program: numbered(),
         });
+        let may = match looks {
+            true => {
+                "; this agent looks alone there: what changes something is refused until the \
+                 person lets it act, at the mark that names it in the game's window"
+            }
+            false => "",
+        };
         Ok(text(format!(
-            "the game's tools drive the game that the editor plays, which listens at {address}"
+            "the game's tools drive the game that the editor plays, which listens at {address}{may}"
         )))
     }
 

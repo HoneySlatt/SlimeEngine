@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::CORE_VERSION;
-use crate::consent::{Admission, Door, Proof};
+use crate::consent::{Admission, Door, Level, Proof};
 use crate::error::AgentError;
 use crate::message::{Fault, Frame, Limits, MAX_EXACT_INTEGER, Message, encode};
 
@@ -188,6 +188,18 @@ pub struct Welcome {
     /// None otherwise, and in the welcome of a program before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant: Option<String>,
+    /// The level at which the session starts, as [`Level`]'s `Display` writes it, which the person
+    /// may change later without a word to the tool; none in the welcome of a program before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+}
+
+impl Welcome {
+    /// The level at which the session starts ([`Welcome::level`]); none where the program gives
+    /// none, or one that this version does not know.
+    pub fn starts_at(&self) -> Option<Level> {
+        self.level.as_deref().and_then(Level::from_word)
+    }
 }
 
 impl fmt::Debug for Welcome {
@@ -200,6 +212,7 @@ impl fmt::Debug for Welcome {
             .field("in_flight", &self.in_flight)
             .field("events", &self.events)
             .field("grant", &self.grant.as_ref().map(|_| "hidden"))
+            .field("level", &self.level)
             .finish()
     }
 }
@@ -279,6 +292,8 @@ pub enum FromTool {
         /// How large an answer's line, and the bytes after it, the tool reads: what bounds a page
         /// of a list ([`Page::new`](crate::page::Page::new)).
         reads: Limits,
+        /// The level at which the session starts, which the welcome says too.
+        level: Level,
         /// The welcome, to send.
         reply: Vec<u8>,
     },
@@ -404,7 +419,7 @@ impl ProgramSession {
         &mut self,
         frame: Frame,
         door: &Door,
-        proof: impl FnOnce(&str) -> Proof,
+        proof: impl FnOnce(&Hello) -> Proof,
     ) -> Result<FromTool, AgentError> {
         if self.asking.is_some() {
             return match frame.message {
@@ -684,7 +699,7 @@ impl ProgramSession {
         &mut self,
         message: Message,
         door: &Door,
-        proof: impl FnOnce(&str) -> Proof,
+        proof: impl FnOnce(&Hello) -> Proof,
     ) -> Result<FromTool, AgentError> {
         // A hello's version of the core, read before the rest: another core's hello may not read
         // as this one's, and its refusal says why.
@@ -717,7 +732,7 @@ impl ProgramSession {
             Ok(hello) => hello,
             Err(error) => return refuse(format!("the first message is not a hello: {error}")),
         };
-        let admission = door.admit(&hello, proof(&hello.secret));
+        let admission = door.admit(&hello, proof(&hello));
         if let Admission::Refuse(reason) = admission {
             return refuse(reason);
         }
@@ -762,6 +777,7 @@ impl ProgramSession {
             in_flight: self.in_flight,
             events,
             grant: None,
+            level: None,
         };
         let asking = Asking {
             id: id.expect("a hello read is a request"),
@@ -770,7 +786,7 @@ impl ProgramSession {
             reads: hello.limits,
             welcome,
         };
-        if admission == Admission::Ask {
+        let Admission::Welcome(level) = admission else {
             let ask = FromTool::Ask {
                 agent: asking.agent.clone(),
                 client: asking.client.clone(),
@@ -778,24 +794,24 @@ impl ProgramSession {
             };
             self.asking = Some(asking);
             return Ok(ask);
-        }
-        self.welcome(asking)
+        };
+        self.welcome(asking, level)
     }
 
-    /// The person allowed the agent whose hello waits ([`FromTool::Ask`]): this time, or always,
-    /// `grant` then the credential of 128 bits that its carrier drew, which the welcome gives the
-    /// tool and the carrier keeps hashed. The hello is welcomed.
+    /// The person allowed the agent whose hello waits ([`FromTool::Ask`]) at `level`: this time, or
+    /// always, `grant` then the credential of 128 bits that its carrier drew, which the welcome
+    /// gives the tool and the carrier keeps hashed. The hello is welcomed.
     ///
     /// # Errors
     ///
     /// [`AgentError::OutOfTurn`] when no hello waits for the person's answer;
     /// [`AgentError::Unwritable`] as [`ProgramSession::receive`].
-    pub fn allow(&mut self, grant: Option<String>) -> Result<FromTool, AgentError> {
+    pub fn allow(&mut self, level: Level, grant: Option<String>) -> Result<FromTool, AgentError> {
         let mut asking = self.asking.take().ok_or(AgentError::OutOfTurn(
             "no hello waits for the person's answer",
         ))?;
         asking.welcome.grant = grant;
-        self.welcome(asking)
+        self.welcome(asking, level)
     }
 
     /// The person refused the agent whose hello waits ([`FromTool::Ask`]), or the program gave up
@@ -826,15 +842,16 @@ impl ProgramSession {
         self.asking.is_some()
     }
 
-    /// Welcomes the hello that `asking` holds.
-    fn welcome(&mut self, asking: Asking) -> Result<FromTool, AgentError> {
+    /// Welcomes the hello that `asking` holds at `level`.
+    fn welcome(&mut self, asking: Asking, level: Level) -> Result<FromTool, AgentError> {
         let Asking {
             id,
             agent,
             client,
             reads,
-            welcome,
+            mut welcome,
         } = asking;
+        welcome.level = Some(level.to_string());
         let reply = encode(
             &Message::Response {
                 id: Some(id),
@@ -854,6 +871,7 @@ impl ProgramSession {
             agent,
             client,
             reads,
+            level,
             reply,
         })
     }
@@ -1180,10 +1198,11 @@ mod tests {
 
     /// What a carrier whose token is `open sesame`, and that knows the grant `a grant`, makes of
     /// a hello's secret.
-    fn the_secret(secret: &str) -> Proof {
-        match secret {
-            "open sesame" => Proof::Token,
-            "a grant" => Proof::Grant,
+    fn the_secret(hello: &Hello) -> Proof {
+        match hello.secret.as_str() {
+            "open sesame" => Proof::Token(Level::Everything),
+            "a pass" => Proof::Person,
+            "a grant" => Proof::Grant(Level::Act),
             _ => Proof::Neither,
         }
     }
@@ -1200,6 +1219,7 @@ mod tests {
             client,
             reads,
             reply,
+            ..
         } = program
             .receive(frame(&sent), &Door::closed(), the_secret)
             .expect("read")
@@ -1899,7 +1919,10 @@ mod tests {
     #[test]
     fn a_hello_without_a_token_waits_for_the_person_and_is_welcomed_as_allowed() {
         let door = Door::asking();
-        for grant in [None, Some("a grant of 128 bits".to_owned())] {
+        for (level, grant) in [
+            (Level::Look, None),
+            (Level::Act, Some("a grant of 128 bits".to_owned())),
+        ] {
             let mut tool = ToolSession::new();
             let mut asking = hello(&[("play", 1)]);
             asking.secret = String::new();
@@ -1925,21 +1948,27 @@ mod tests {
                 program.receive(frame(&sent), &door, the_secret),
                 Ok(FromTool::Answered { .. })
             ));
-            let FromTool::Welcomed { reply, .. } = program.allow(grant.clone()).expect("allowed")
+            let FromTool::Welcomed {
+                level: started,
+                reply,
+                ..
+            } = program.allow(level, grant.clone()).expect("allowed")
             else {
                 panic!("welcomed");
             };
+            assert_eq!(started, level);
             assert!(program.welcomed() && !program.asking());
             let FromProgram::Welcomed(welcome) = tool.receive(frame(&reply)).expect("read") else {
                 panic!("welcomed");
             };
             assert_eq!(welcome.served, [Family::new("play", 1)]);
             assert_eq!(welcome.grant, grant);
+            assert_eq!(welcome.starts_at(), Some(level), "told as it is welcomed");
             if let Some(grant) = &grant {
                 assert!(!format!("{welcome:?}").contains(grant.as_str()), "hidden");
             }
             assert!(
-                matches!(program.allow(None), Err(AgentError::OutOfTurn(_))),
+                matches!(program.allow(level, None), Err(AgentError::OutOfTurn(_))),
                 "asked once"
             );
         }
@@ -1995,6 +2024,119 @@ mod tests {
             ),
             Ok(FromTool::Welcomed { .. })
         ));
+    }
+
+    /// An agent that the person detached is let in by no secret for the rest of the run, whatever
+    /// versions it gives: refused by a door that asks no one, which says why, asked about by one
+    /// that asks; a grant given since lets it in again, the token still does not. The person's own
+    /// tool is let in whatever names it gives.
+    #[test]
+    fn a_detach_holds_for_the_run_whatever_secret_comes() {
+        let agent = Named::new("an agent", "7.0");
+        let server = Named::new("a server", "");
+        let outcome = |door: &Door, agent: &str, secret: &str| {
+            program()
+                .receive(
+                    frame(&hello_of(agent, "a server", secret)),
+                    door,
+                    the_secret,
+                )
+                .expect("read")
+        };
+        for asks in [false, true] {
+            let mut door = Door::closed();
+            door.set_asks(asks);
+            assert!(!door.is_detached(&agent, &server));
+            door.set_detached(&agent, &server);
+            assert!(door.is_detached(&agent, &server));
+            for secret in ["open sesame", "a grant", ""] {
+                let judged = outcome(&door, "an agent", secret);
+                if asks {
+                    assert!(
+                        matches!(judged, FromTool::Ask { .. }),
+                        "{secret}: {judged:?}"
+                    );
+                } else {
+                    assert!(
+                        matches!(&judged, FromTool::Refused { reason, .. } if reason.contains("detached this agent")),
+                        "{secret}: {judged:?}"
+                    );
+                }
+            }
+            for (agent, secret) in [("an agent", "a pass"), ("another agent", "open sesame")] {
+                let judged = outcome(&door, agent, secret);
+                assert!(
+                    matches!(
+                        judged,
+                        FromTool::Welcomed {
+                            level: Level::Everything,
+                            ..
+                        }
+                    ),
+                    "{agent}, {secret}: {judged:?}"
+                );
+            }
+        }
+        let mut door = Door::asking();
+        door.set_detached(&agent, &server);
+        door.granted(&agent, &server);
+        assert!(matches!(
+            outcome(&door, "an agent", "a grant"),
+            FromTool::Welcomed {
+                level: Level::Act,
+                ..
+            }
+        ));
+        assert!(matches!(
+            outcome(&door, "an agent", "open sesame"),
+            FromTool::Ask { .. }
+        ));
+        door.set_detached(&agent, &server);
+        assert!(
+            matches!(outcome(&door, "an agent", "a grant"), FromTool::Ask { .. }),
+            "detached again, its grant counts no more"
+        );
+    }
+
+    /// An agent that the person lets look alone is welcomed to look, whatever its secret proves;
+    /// a grant welcomes at its own level.
+    #[test]
+    fn a_hello_is_welcomed_at_the_level_that_its_secret_proves_or_to_look() {
+        let mut door = Door::asking();
+        let welcomed = |door: &Door, secret: &str| {
+            let judged = program()
+                .receive(
+                    frame(&hello_of("an agent", "a server", secret)),
+                    door,
+                    the_secret,
+                )
+                .expect("read");
+            match judged {
+                FromTool::Welcomed { level, .. } => level,
+                other => panic!("welcomed, not {other:?}"),
+            }
+        };
+        assert_eq!(welcomed(&door, "open sesame"), Level::Everything);
+        assert_eq!(welcomed(&door, "a grant"), Level::Act);
+        door.set_looks_only(
+            &Named::new("an agent", ""),
+            &Named::new("a server", ""),
+            true,
+        );
+        assert_eq!(welcomed(&door, "open sesame"), Level::Look);
+        assert_eq!(welcomed(&door, "a grant"), Level::Look);
+        assert_eq!(welcomed(&door, "a pass"), Level::Everything, "the person's");
+    }
+
+    /// The words of the levels are read back, and an unknown one names none: a tool reads the
+    /// welcome of a later program still.
+    #[test]
+    fn a_level_is_read_by_its_word() {
+        for level in [Level::Look, Level::Act, Level::Everything] {
+            assert_eq!(Level::from_word(&level.to_string()), Some(level));
+        }
+        assert_eq!(Level::from_word("propose"), None);
+        assert_eq!(Level::from_word("Look"), None);
     }
 
     /// A door that asks no one refuses a hello without the token, naming what it lacks, a grant

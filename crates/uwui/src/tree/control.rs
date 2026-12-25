@@ -462,6 +462,22 @@ impl Ui {
         }
     }
 
+    /// Chooses the segment at `place` of the control of segments `bar` as the program does: no
+    /// action says so. What it shows then is the program's, whatever the user chose since the
+    /// program last gave it.
+    #[cfg(feature = "agents")]
+    pub(crate) fn set_chosen(&mut self, bar: ElementId, place: usize) {
+        let Some(Control::Choice { chosen, .. }) =
+            self.node_mut(bar).and_then(|node| node.control.as_mut())
+        else {
+            return;
+        };
+        if *chosen != place {
+            *chosen = place;
+            self.mark_chosen(bar);
+        }
+    }
+
     /// Shows which tab of `bar`, a bar of tabs, is chosen, in its tabs' states.
     pub(crate) fn mark_chosen(&mut self, bar: ElementId) {
         let Some(chosen) = self.chosen(bar) else {
@@ -517,6 +533,11 @@ impl Ui {
             NamedKey::End => last,
             _ => return false,
         };
+        // One of the person's that takes no action yet, or no action of an agent's, keeps what it
+        // shows.
+        if !self.takes_action(tab, self.interaction.origin) {
+            return true;
+        }
         self.choose_tab(bar, target);
         if let Some(&chosen) = self.children(bar).get(target) {
             self.focus_on(t, Some(chosen));

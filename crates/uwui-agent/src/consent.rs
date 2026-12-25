@@ -11,7 +11,7 @@
 //! Once in, a session has a [`Level`], which each request asks one of
 //! (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::session::{Hello, Named};
@@ -33,6 +33,16 @@ pub enum Level {
     /// at any path, the window that shows the mark minimized. The tool that started the program has
     /// it.
     Everything,
+}
+
+impl Level {
+    /// The level that `word` names, as its `Display` writes it; none for a word that this version
+    /// does not know.
+    pub fn from_word(word: &str) -> Option<Self> {
+        [Self::Look, Self::Act, Self::Everything]
+            .into_iter()
+            .find(|level| level.to_string() == word)
+    }
 }
 
 impl fmt::Display for Level {
@@ -78,6 +88,11 @@ pub struct Attached {
     pub agent: Agent,
     /// Whether a grant of the person's let it in or was given it: the mark offers to forget it.
     pub granted: bool,
+    /// Its level now, which the mark shows and the person changes there.
+    pub level: Level,
+    /// Whether it asked to act while it may only look, since the person last chose its level: the
+    /// mark says so.
+    pub asked_to_act: bool,
 }
 
 /// What the person decided at the program's prompt or its mark, of the agent whose session has
@@ -86,22 +101,23 @@ pub struct Attached {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Decision {
-    /// *Allow this time*: welcomed for this session.
-    AllowOnce(u64),
-    /// *Always allow this agent*: welcomed, and given a grant that lets it in again in a later
-    /// run without a prompt.
-    AllowAlways(u64),
+    /// *Allow this time*: welcomed for this session, at this level.
+    AllowOnce(u64, Level),
+    /// *Always allow this agent*: welcomed at this level, and given a grant that lets it in again
+    /// at that level in a later run without a prompt.
+    AllowAlways(u64, Level),
     /// *Refuse*: refused, and refused without asking for the rest of the run.
     Refuse(u64),
-    /// *Detach*: let go.
+    /// *Detach*: let go, and no secret that it holds lets it in again in this run
+    /// ([`Door::set_detached`]).
     Detach(u64),
     /// *Forget this agent*: let go, and its grant forgotten.
     Forget(u64),
     /// It looks alone from now on ([`Level::Look`]), for the rest of the run, and with it the
-    /// other sessions of that agent and client.
+    /// other sessions of that agent and client; their grants let them look alone in later runs too.
     LookOnly(u64),
     /// It acts from now on ([`Level::Act`]), or has again the level that let it in, if wider: that
-    /// session alone.
+    /// session alone, its grant unchanged.
     LetAct(u64),
 }
 
@@ -110,10 +126,14 @@ pub enum Decision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Proof {
-    /// The token of the tool that started the program, or a pass that its carrier draws from it.
-    Token,
-    /// A grant that the person gave the agent by *Always allow this agent*.
-    Grant,
+    /// The pass of the tool that drives the program for the person, as an editor its played game:
+    /// what the person decides of agents never holds for it.
+    Person,
+    /// The token of the tool that started the program, or a pass that its carrier draws from it,
+    /// which lets an agent in at this level.
+    Token(Level),
+    /// A grant that the person gave the agent by *Always allow this agent*, at this level.
+    Grant(Level),
     /// Neither: an empty secret, or one that the carrier does not know.
     Neither,
 }
@@ -122,9 +142,9 @@ pub enum Proof {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Admission {
-    /// Welcomed at once: the hello gave the carrier's token, a pass drawn from it, or a grant of the
-    /// person's.
-    Welcome,
+    /// Welcomed at once, at this level: the hello gave the carrier's token, a pass drawn from it,
+    /// or a grant of the person's.
+    Welcome(Level),
     /// The person is asked; the hello waits for the answer.
     Ask,
     /// Refused, for this reason, which the answer says.
@@ -132,7 +152,7 @@ pub enum Admission {
 }
 
 /// What a program decides of each hello: whether it asks the person, the agents that the person
-/// refused in this run, and those that it lets look alone.
+/// refused or detached in this run, and those that it lets look alone.
 ///
 /// It holds no secret: its carrier compares the hello's with its token and its grants, in a time
 /// that does not depend on where they differ, and gives [`Door::admit`] what it proves
@@ -147,6 +167,9 @@ pub struct Door {
     /// The agents that the person lets look alone for the run, named as those refused: one that
     /// comes back, as a tool does by its token, acts no more than it did.
     looking: BTreeSet<(String, String)>,
+    /// The agents that the person detached in this run, named as those refused: no secret lets
+    /// them in, but a grant that the person gave since, for which it holds `true`.
+    detached: BTreeMap<(String, String), bool>,
 }
 
 impl Door {
@@ -157,6 +180,7 @@ impl Door {
             asks: false,
             refused: BTreeSet::new(),
             looking: BTreeSet::new(),
+            detached: BTreeMap::new(),
         }
     }
 
@@ -167,6 +191,7 @@ impl Door {
             asks: true,
             refused: BTreeSet::new(),
             looking: BTreeSet::new(),
+            detached: BTreeMap::new(),
         }
     }
 
@@ -182,12 +207,14 @@ impl Door {
     }
 
     /// What the program makes of `hello`, whose secret proves `proof`: welcomed for the token, and
-    /// for a grant by a door that asks; refused for an agent and client that the person refused in
+    /// for a grant by a door that asks, at the level that it proves, or to look for an agent and
+    /// client that the person lets look alone; refused for those that the person refused in
     /// this run, and by a door that asks no one, which listens to the tool that started it alone;
-    /// asked otherwise.
+    /// asked otherwise. A secret proves nothing for an agent and client that the person detached
+    /// in this run, but a grant given since.
     pub fn admit(&self, hello: &Hello, proof: Proof) -> Admission {
-        if proof == Proof::Token || (proof == Proof::Grant && self.asks) {
-            return Admission::Welcome;
+        if let Some(level) = self.lets_in(&hello.agent, &hello.client, proof) {
+            return Admission::Welcome(level);
         }
         if self.is_refused(&hello.agent, &hello.client) {
             return Admission::Refuse(
@@ -195,7 +222,11 @@ impl Door {
             );
         }
         if !self.asks {
-            return Admission::Refuse(if proof == Proof::Neither && !hello.secret.is_empty() {
+            return Admission::Refuse(if self.is_detached(&hello.agent, &hello.client) {
+                "the person detached this agent, which its secret lets in no more until the \
+                 program runs again; it asks the person once they turn listening on"
+                    .to_owned()
+            } else if proof == Proof::Neither && !hello.secret.is_empty() {
                 "the secret is not the program's".to_owned()
             } else {
                 "the program listens to no one but the tool that started it".to_owned()
@@ -204,33 +235,74 @@ impl Door {
         Admission::Ask
     }
 
+    /// The level at which `proof` lets `agent`, carried by `client`, in without asking the person,
+    /// as [`Door::admit`] says; none where it does not. A carrier that judged a hello asks again as
+    /// it serves its connection: the person may have decided of that agent meanwhile.
+    pub fn lets_in(&self, agent: &Named, client: &Named, proof: Proof) -> Option<Level> {
+        let names = names(agent, client);
+        let detached = self.detached.get(&names);
+        let level = match proof {
+            Proof::Person => return Some(Level::Everything),
+            Proof::Token(level) if detached.is_none() => level,
+            Proof::Grant(level) if self.asks && detached != Some(&false) => level,
+            _ => return None,
+        };
+        Some(if self.looking.contains(&names) {
+            Level::Look
+        } else {
+            level
+        })
+    }
+
     /// Whether the person refused `agent`, carried by `client`, in this run.
     pub fn is_refused(&self, agent: &Named, client: &Named) -> bool {
-        self.refused
-            .contains(&(agent.name.clone(), client.name.clone()))
+        self.refused.contains(&names(agent, client))
     }
 
     /// The person refused `agent`, carried by `client`: refused without asking for the rest of the
     /// run.
     pub(crate) fn refuse(&mut self, agent: &Named, client: &Named) {
-        self.refused
-            .insert((agent.name.clone(), client.name.clone()));
+        self.refused.insert(names(agent, client));
     }
 
     /// Whether the person lets `agent`, carried by `client`, look alone in this run
     /// ([`Decision::LookOnly`]): whatever lets its session in, its carrier lets it do no more.
     pub fn looks_only(&self, agent: &Named, client: &Named) -> bool {
-        self.looking
-            .contains(&(agent.name.clone(), client.name.clone()))
+        self.looking.contains(&names(agent, client))
     }
 
     /// The person lets `agent`, carried by `client`, look alone from now on, or no longer.
     pub fn set_looks_only(&mut self, agent: &Named, client: &Named, looks: bool) {
-        let names = (agent.name.clone(), client.name.clone());
+        let names = names(agent, client);
         if looks {
             self.looking.insert(names);
         } else {
             self.looking.remove(&names);
         }
     }
+
+    /// The person detached `agent`, carried by `client`: for the rest of the run, no secret that
+    /// it holds lets it in, the token, a pass or a grant, and a door that asks no one refuses
+    /// it.
+    pub fn set_detached(&mut self, agent: &Named, client: &Named) {
+        self.detached.insert(names(agent, client), false);
+    }
+
+    /// Whether the person detached `agent`, carried by `client`, in this run.
+    pub fn is_detached(&self, agent: &Named, client: &Named) -> bool {
+        self.detached.contains_key(&names(agent, client))
+    }
+
+    /// The person gave `agent`, carried by `client`, a grant: it lets the agent in again though the
+    /// person detached it before, which the token still does not.
+    pub fn granted(&mut self, agent: &Named, client: &Named) {
+        if let Some(granted) = self.detached.get_mut(&names(agent, client)) {
+            *granted = true;
+        }
+    }
+}
+
+/// The names that a door knows an agent and its client by, their versions aside.
+fn names(agent: &Named, client: &Named) -> (String, String) {
+    (agent.name.clone(), client.name.clone())
 }

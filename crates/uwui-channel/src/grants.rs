@@ -2,11 +2,14 @@
 //! kept whole by the tool, each in a document of uwui's
 //! (`docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md`).
 //!
-//! Both are KDL, their first node `version 1`, each grant a node `grant`. A document without the
-//! node reads as version 1; one of a later version is refused, naming both, and never written
-//! over. Each change reads the document again under a lock of its own, a file beside it, so that
-//! two runs that share it never write back each other's old grants; it is written whole or not at
-//! all: a file beside it, of mode 0600 on Unix, synced, renamed over it, its folder synced.
+//! Both are KDL, their first node their version, each grant a node `grant`. A document without the
+//! node reads as version 1; one of a later version is refused, naming both, and never written over;
+//! one of an earlier version is read, and written at the reader's version at its next change. The
+//! program's is at version 2, whose grants each hold a level: one of version 1 lets its agent look
+//! (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+//! Each change reads the document again under a lock of its own, a file beside it, so that two runs
+//! that share it never write back each other's old grants; it is written whole or not at all: a
+//! file beside it, of mode 0600 on Unix, synced, renamed over it, its folder synced.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -14,10 +17,16 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use uwui_agent::{Level, Named};
+
 use crate::token::Token;
 
-/// The version of the grants' documents that this crate reads and writes.
-pub const GRANTS_VERSION: u32 = 1;
+/// The version of the document of a program's grants ([`Grants`]) that this crate writes; it reads
+/// those before it.
+pub const GRANTS_VERSION: u32 = 2;
+
+/// The version of the document of a tool's grants ([`Keys`]) that this crate writes.
+pub const KEYS_VERSION: u32 = 1;
 
 /// The most grants that a document keeps: past it, the oldest is forgotten as a new one comes.
 pub const MAX_GRANTS: usize = 256;
@@ -27,9 +36,9 @@ pub const MAX_GRANTS: usize = 256;
 const MAX_DOCUMENT: u64 = 16 << 20;
 
 /// The grants that a program keeps, each as the hash of its secret by BLAKE3, with the executable
-/// that the system named as the person gave it, and the agent and its client as they named
-/// themselves. A hello whose secret hashes to one of them, from that executable, is welcomed
-/// without a prompt ([`Grants::proves`]).
+/// that the system named as the person gave it, the agent and its client as they named themselves,
+/// and the level at which it lets the agent in. A hello whose secret hashes to one of them, from
+/// that executable, is welcomed without a prompt ([`Grants::proves`]).
 ///
 /// It is read from its file as it opens ([`Grants::open`]), and again at each change, which
 /// another run of the program may have made meanwhile.
@@ -51,6 +60,20 @@ pub struct Granted {
     pub agent: String,
     /// Its client, as it named itself.
     pub client: String,
+    /// The word of its level, as the document holds it: one that this version does not know is
+    /// kept, and written back as it was.
+    level: String,
+}
+
+impl Granted {
+    /// The level at which it lets its agent in: to act where the person chose so, to look
+    /// otherwise, the word of a later version's level included.
+    pub fn level(&self) -> Level {
+        match Level::from_word(&self.level) {
+            Some(Level::Act) => Level::Act,
+            _ => Level::Look,
+        }
+    }
 }
 
 impl Grants {
@@ -65,7 +88,7 @@ impl Grants {
     ///
     /// # Errors
     ///
-    /// When the file cannot be read, past 1 MiB, or is not a grants' document of a version that
+    /// When the file cannot be read, past 16 MiB, or is not a grants' document of a version that
     /// this crate reads, `InvalidData`, saying why: the caller keeps the run's grants alone then
     /// ([`Grants::for_the_run`]), and the file is left as it is.
     pub fn open(path: PathBuf) -> io::Result<Self> {
@@ -90,8 +113,9 @@ impl Grants {
             .filter(|granted| granted.executable == executable)
     }
 
-    /// Keeps `grant` for `agent` and `client` from `executable`, forgetting the oldest past
-    /// [`MAX_GRANTS`], and writes the grants back.
+    /// Keeps `grant` for `agent` and `client` from `executable`, which lets the agent in at
+    /// `level`, [`Level::Act`] at most, forgetting the oldest past [`MAX_GRANTS`], and writes the
+    /// grants back.
     ///
     /// # Errors
     ///
@@ -102,12 +126,14 @@ impl Grants {
         executable: &str,
         agent: &str,
         client: &str,
+        level: Level,
     ) -> io::Result<()> {
         let granted = Granted {
             hash: *blake3::hash(grant.to_string().as_bytes()).as_bytes(),
             executable: executable.to_owned(),
             agent: agent.to_owned(),
             client: client.to_owned(),
+            level: level.min(Level::Act).to_string(),
         };
         self.change(|list| {
             if list.len() >= MAX_GRANTS {
@@ -123,12 +149,42 @@ impl Grants {
     ///
     /// When they cannot be read again or written: the grant is forgotten for the run still.
     pub fn forget(&mut self, granted: &Granted) -> io::Result<()> {
-        self.change(|list| list.retain(|each| each != granted))
+        self.change(|list| list.retain(|each| each.hash != granted.hash))
     }
 
-    /// Whether it still keeps `granted`, which the person may have forgotten since.
-    pub fn holds(&self, granted: &Granted) -> bool {
-        self.granted.contains(granted)
+    /// Lets look alone, from now on, whom each grant of `agent` and `client` lets in, and each of
+    /// `granted`, whatever names they were given to, those that another run gave included, and
+    /// writes the grants back; nothing is written where each looks alone already.
+    ///
+    /// # Errors
+    ///
+    /// When they cannot be read again or written: the grants let look alone for the run still.
+    pub fn lower(&mut self, agent: &Named, client: &Named, granted: &[Granted]) -> io::Result<()> {
+        let look = Level::Look.to_string();
+        let lowered = |each: &Granted| {
+            each.level != look
+                && ((each.agent == agent.name && each.client == client.name)
+                    || granted.iter().any(|granted| granted.hash == each.hash))
+        };
+        let kept = match &self.path {
+            Some(path) => read_list(path, program_grants),
+            None => Ok(Vec::new()),
+        };
+        // One that cannot be read again is lowered for the run, and its error told by the change.
+        if kept.is_ok_and(|kept| !kept.iter().chain(&self.granted).any(lowered)) {
+            return Ok(());
+        }
+        self.change(|list| {
+            for each in list.iter_mut().filter(|each| lowered(each)) {
+                each.level.clone_from(&look);
+            }
+        })
+    }
+
+    /// `granted` as it is kept now, its level the one that the person last lowered it to; none once
+    /// the person forgot it.
+    pub fn kept(&self, granted: &Granted) -> Option<&Granted> {
+        self.granted.iter().find(|each| each.hash == granted.hash)
     }
 
     /// How many grants it keeps.
@@ -157,17 +213,20 @@ fn program_grants(text: &str) -> io::Result<Vec<Granted>> {
     read_grants(
         text,
         "the program's grants",
+        GRANTS_VERSION,
         &["executable", "agent", "client"],
+        Some(("level", &Level::Look.to_string())),
     )?
     .into_iter()
     .map(|fields| {
-        let [hash, executable, agent, client] = <[String; 4]>::try_from(fields)
+        let [hash, executable, agent, client, level] = <[String; 5]>::try_from(fields)
             .map_err(|_| invalid("the program's grants: a grant of other fields"))?;
         Ok(Granted {
             hash: hash_of_text(&hash)?,
             executable,
             agent,
             client,
+            level,
         })
     })
     .collect()
@@ -185,6 +244,7 @@ fn program_text(list: &[Granted]) -> String {
                 ("executable", &granted.executable),
                 ("agent", &granted.agent),
                 ("client", &granted.client),
+                ("level", &granted.level),
             ],
         );
     }
@@ -254,7 +314,8 @@ impl Keys {
 
 /// The tool's grants that `text` holds.
 fn tool_keys(text: &str) -> io::Result<Vec<Key>> {
-    read_grants(text, "the tool's grants", &["program", "agent"])?
+    let names = &["program", "agent"];
+    read_grants(text, "the tool's grants", KEYS_VERSION, names, None)?
         .into_iter()
         .map(|fields| {
             let [grant, program, agent] = <[String; 3]>::try_from(fields)
@@ -273,7 +334,7 @@ fn tool_keys(text: &str) -> io::Result<Vec<Key>> {
 
 /// The document of the tool's grants `keys`.
 fn tool_text(keys: &[Key]) -> String {
-    let mut text = format!("version {GRANTS_VERSION}\n");
+    let mut text = format!("version {KEYS_VERSION}\n");
     for key in keys {
         write_grant(
             &mut text,
@@ -348,9 +409,17 @@ fn read_document(path: &Path) -> io::Result<Option<String>> {
     Ok(Some(text))
 }
 
-/// The grants of `text`, a document of `what`: each its argument, then its properties `names`, in
-/// their order; refused when its version is later, or a node is not a grant written so.
-fn read_grants(text: &str, what: &str, names: &[&str]) -> io::Result<Vec<Vec<String>>> {
+/// The grants of `text`, a document of `what` whose last version is `latest`: each its argument,
+/// then its properties `names`, in their order, then the one that `last` names, or the value that
+/// `last` gives where the grant has none, as one of a version before that property; refused when
+/// its version is later, or a node is not a grant written so.
+fn read_grants(
+    text: &str,
+    what: &str,
+    latest: u32,
+    names: &[&str],
+    last: Option<(&str, &str)>,
+) -> io::Result<Vec<Vec<String>>> {
     let document = uwui_kdl::read(text).map_err(|error| invalid(format!("{what}: {error}")))?;
     let mut grants = Vec::new();
     for (at, node) in document.nodes().enumerate() {
@@ -365,11 +434,11 @@ fn read_grants(text: &str, what: &str, names: &[&str]) -> io::Result<Vec<Vec<Str
                 });
             match version {
                 _ if at != 0 => return Err(invalid(format!("{what}: `version` comes first"))),
-                Some(version) if version == i64::from(GRANTS_VERSION) => continue,
-                Some(version) if version > i64::from(GRANTS_VERSION) => {
+                Some(version) if (1..=i64::from(latest)).contains(&version) => continue,
+                Some(version) if version > i64::from(latest) => {
                     return Err(invalid(format!(
                         "{what} are of version {version}, and this program reads version \
-                         {GRANTS_VERSION}: a later program wrote them"
+                         {latest}: a later program wrote them"
                     )));
                 }
                 _ => return Err(invalid(format!("{what}: `version` is not a version"))),
@@ -387,6 +456,17 @@ fn read_grants(text: &str, what: &str, names: &[&str]) -> io::Result<Vec<Vec<Str
             fields.push(match node.property(property) {
                 Some(uwui_kdl::Value::String(text)) => text.text().into_owned(),
                 _ => return Err(invalid(format!("{what}: a grant without its {property}"))),
+            });
+        }
+        if let Some((name, absent)) = last {
+            fields.push(match node.property(name) {
+                Some(uwui_kdl::Value::String(text)) => text.text().into_owned(),
+                None => absent.to_owned(),
+                _ => {
+                    return Err(invalid(format!(
+                        "{what}: a grant whose {name} is not a word"
+                    )));
+                }
             });
         }
         grants.push(fields);
