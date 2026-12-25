@@ -6729,3 +6729,25 @@ No swept body passed through a wall, at any distance, in any version.
 Not said: what `libm` and plain arithmetic cost in time, which
 [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system) measures first; x86-64 on macOS; a graphics
 card's results, which no simulation reads.
+
+## M6d.9a3b3, what a proposal costs
+
+On 2026-12-25, for [M6d.9a3b3](stage-6d.md#m6d9a3b3--previews-in-the-editor), a Ryzen 7 7800X3D, a release
+build, medians of 11, by `slime-editor`'s test `proposals_timed`
+(`cargo test --release -p slime-editor --lib proposals_timed -- --ignored --nocapture`). **Disturbed:**
+other sessions built meanwhile, the machine's load between 24 and 31 on its 16 threads; the times on a
+quiet machine are lower.
+
+On the editor's thread, in a level whose entities each hold a name and a transform:
+
+| Entities | `World::copy`, with its release | A proposal of 1 command checked | Of 1,000 or 1,024 | A look tried again, 1 command | 1,000 or 1,024 |
+|---|---|---|---|---|---|
+| 1,000 | 0.19 ms | 0.20 ms | 8.9 ms | 0.20 ms | 8.7 ms |
+| 10,000 | 3.6 ms | 1.8 ms | 10.7 ms | 1.8 ms | 10.5 ms |
+| 100,000 | 41 ms | 25 ms | 34 ms | 26 ms | 37 ms |
+
+The copy alone was timed first, its memory not touched yet; each proposal checked after it copies the
+world too, in memory that the process had already. A copy of 100,000 entities takes some 41 MB.
+
+After a check, the agents' next edits wait four times as long as it took, so that proposals take a fifth
+of the editor's time at most. Without a look open, a proposal that waits costs nothing.

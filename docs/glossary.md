@@ -736,6 +736,12 @@ as the value, and its first write stamps the value with the world's *tick*, so t
 that it changed; reaching a value without writing it changes nothing
 ([ADR-0108](adr/0108-what-the-world-knows-of-its-changes.md)).
 
+**Guarded element.** An element of a program on uwui that asks something of the person alone, such
+as keeping what an agent proposes (`Element::guarded`): no agent acts on it nor on what it holds,
+and it takes no press in the half second after it showed, moved, asked for another answer, or its
+window took the focus. A *person's root* is apart from the program's interface; a guarded element is
+part of it ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
+
 **Guarded door.** The one method through which `slime-gfx` lends its wgpu device, its queue, an
 encoder and the wgpu objects behind its targets and textures to code that draws with wgpu itself,
 uwui's renderer (`Gpu::with_wgpu`): it runs that code under the engine's policy, a lost device
@@ -1567,6 +1573,11 @@ ready half a period or more before the refresh that it aimed at: no frame drawn 
 shown it sooner, so that it teaches how many refreshes the compositor itself takes, which a frame
 drawn just in time is judged against on Windows
 ([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
+
+**Proposal (editor).** A step that an agent asks the person to keep: tried on a copy of the level's
+world, shown in the viewports, it changes nothing of the level until the person keeps it, whole; it
+is then a step that the agent made
+([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
 
 **Property path.** Where a part of a reflected *value* is, as fields joined by `.` and indices in
 brackets: `color.r`, `ids[2]` (`slime_reflect::Path`). A field of an enum is one of the variant
