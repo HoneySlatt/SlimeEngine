@@ -142,3 +142,6 @@ came from the trial and not from the libraries. No limit changed. What did:
 Five rounds, and of each measure the three whose machine was the least loaded, chosen on the load alone
 (`sum-times.py`). They give an idea; they are no reference, and a limit missed or held by little is
 not settled.
+`times.tsv` holds them, taken from 05:45 to 06:03. `times-first.tsv` holds the first ones, on a quiet machine: they
+still speak for what the corrections do not touch, the million things and Rapier on several threads, and
+for Jolt on several threads they err on the slow side.
