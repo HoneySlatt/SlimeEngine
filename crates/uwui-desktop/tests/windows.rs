@@ -92,6 +92,15 @@
 //! one cover's thread and one signal's thread; the second moved over the first holds the first
 //! alone, moved away lets it draw; the second minimized draws nothing while the first does.
 //!
+//! Another copies and pastes between the example and the test, which reads and writes Windows'
+//! clipboard as another program does
+//! (`docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`):
+//! by the field's keys and by the program's calls, a text of over a megabyte each way, the lines
+//! ended as Windows' programs end them; a clipboard held open by the test for a while, two copies
+//! in a row, a program that promised its text and gives it late, the example answering meanwhile;
+//! nothing on the clipboard; the example at rest after; then a copy made as the example ends, which
+//! outlives it. It leaves its text on the machine's clipboard.
+//!
 //! The last two run the blank window,
 //! `examples/blank.rs`, which presents its first image, writes it in its trace, and ends with
 //! status 0 when asked to close; with `--fullscreen`, its window covers its display, without a
@@ -147,10 +156,17 @@ use windows_sys::Win32::Graphics::Gdi::{
     MonitorFromWindow,
 };
 use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent};
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, MODULEENTRY32W, Module32FirstW, Module32NextW, TH32CS_SNAPMODULE,
     TH32CS_SNAPMODULE32, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
+use windows_sys::Win32::System::Memory::{
+    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
+};
+use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::System::Threading::{
     CREATE_NEW_PROCESS_GROUP, GetCurrentThread, GetThreadDescription, OpenProcess, OpenThread,
     PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PTP_CALLBACK_INSTANCE,
@@ -198,8 +214,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, HTCAPTION, HTCLIENT,
-    HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, IsIconic, IsZoomed, PT_PEN,
-    SW_RESTORE, WM_NCHITTEST,
+    HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HWND_MESSAGE, IsIconic, IsZoomed,
+    PT_PEN, SW_RESTORE, WM_NCHITTEST, WM_RENDERFORMAT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GUI_INMOVESIZE, GUITHREADINFO, GetAncestor, GetClassNameW, GetGUIThreadInfo,
@@ -641,10 +657,14 @@ fn mouse_input(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) -> bool {
     })
 }
 
-/// The scan codes of the keys labelled `S` and `A`, in the first set that keyboards give: the
-/// physical keys, whatever the layout, which a US layout, the runner's, types as `s` and `a`.
+/// The scan codes of the keys labelled `S`, `A`, `C` and `V`, and of the left Ctrl, in the first set
+/// that keyboards give: the physical keys, whatever the layout, which a US layout, the runner's,
+/// types as their letters.
 const SCAN_S: u16 = 0x1F;
 const SCAN_A: u16 = 0x1E;
+const SCAN_C: u16 = 0x2E;
+const SCAN_V: u16 = 0x2F;
+const SCAN_CTRL: u16 = 0x1D;
 const SCAN_F11: u16 = 0x57;
 
 /// Keys pressed by their scan codes, as a keyboard's driver gives them: each still down when this
@@ -1201,6 +1221,12 @@ impl Example {
         );
     }
 
+    /// Gives it `command` on its input, without waiting for its answer.
+    fn tell(&mut self, command: &str) {
+        let input = self.commands.as_mut().expect("its commands");
+        writeln!(input, "{command}").expect("the command is sent");
+    }
+
     /// Gives it `command` on its input: the line that it writes as it takes it.
     fn asked(&mut self, command: &str) -> String {
         let input = self.commands.as_mut().expect("started with its commands");
@@ -1433,6 +1459,280 @@ fn a_name_typed_into_the_field_is_the_row_that_add_makes() {
         ),
         "the example was not asked to close, then stopped, with success"
     );
+}
+
+/// Windows' clipboard, held open by this thread as another program holds it, until it drops.
+struct Clipboard;
+
+impl Clipboard {
+    /// Opens it for `owner`, null for none, which another program may delay for a while.
+    fn open(owner: HWND) -> Self {
+        assert!(
+            // SAFETY: a window of this thread, or null.
+            within_two_seconds(|| unsafe { OpenClipboard(owner) } != 0),
+            "the clipboard stays held by another program"
+        );
+        Self
+    }
+
+    /// Its text, if it holds one, its lines as they are.
+    fn text(&self) -> Option<String> {
+        // SAFETY: the clipboard open; its memory lives until it closes, read within its size.
+        unsafe {
+            let memory = GetClipboardData(u32::from(CF_UNICODETEXT));
+            if memory.is_null() {
+                return None;
+            }
+            let units = GlobalLock(memory).cast::<u16>();
+            let units = std::slice::from_raw_parts(units, GlobalSize(memory) / 2);
+            let end = units.iter().position(|&unit| unit == 0);
+            let text = String::from_utf16(&units[..end.expect("a null ends it")]);
+            GlobalUnlock(memory);
+            Some(text.expect("a text in UTF-16"))
+        }
+    }
+
+    /// Gives it `text`, in place of what it held where it was emptied before.
+    fn give(&self, text: &str) {
+        let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
+        // SAFETY: the clipboard open; memory of the units' size, which the clipboard then owns.
+        unsafe {
+            let memory = GlobalAlloc(GMEM_MOVEABLE, units.len() * 2);
+            GlobalLock(memory)
+                .cast::<u16>()
+                .copy_from_nonoverlapping(units.as_ptr(), units.len());
+            GlobalUnlock(memory);
+            let given = SetClipboardData(u32::from(CF_UNICODETEXT), memory);
+            assert!(!given.is_null(), "the clipboard refused the test's text");
+        }
+    }
+
+    fn empty(&self) {
+        // SAFETY: the clipboard open.
+        assert_ne!(unsafe { EmptyClipboard() }, 0, "the clipboard not emptied");
+    }
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        // SAFETY: this thread opened it.
+        unsafe { CloseClipboard() };
+    }
+}
+
+/// Puts `text` on the clipboard as another program does.
+fn put_on_clipboard(text: &str) {
+    let clipboard = Clipboard::open(std::ptr::null_mut());
+    clipboard.empty();
+    clipboard.give(text);
+}
+
+/// Waits until the clipboard holds `text`, given by the example `after` something.
+fn clipboard_holds(text: &str, after: &str) {
+    let mut held = None;
+    let holds = within_two_seconds(|| {
+        held = Clipboard::open(std::ptr::null_mut()).text();
+        held.as_deref() == Some(text)
+    });
+    let shown = held.map(|held| held.chars().take(60).collect::<String>());
+    assert!(holds, "after {after}, the clipboard holds {shown:?}");
+}
+
+/// Promises a text without giving it, from a window of a thread of its own that sleeps for `late`
+/// before it answers Windows, which then asks for it: the thread, which ends once it gave it.
+fn promise_a_late_text(late: Duration) -> std::thread::JoinHandle<()> {
+    unsafe extern "system" fn procedure(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if message == WM_RENDERFORMAT {
+            // The program that asks holds the clipboard open: the owner gives without opening it.
+            std::mem::ManuallyDrop::new(Clipboard).give("late");
+            // SAFETY: a call of the window's own thread, which ends its loop.
+            unsafe { PostQuitMessage(0) };
+            return 0;
+        }
+        // SAFETY: Windows' own handling of a message of the live window.
+        unsafe { DefWindowProcW(window, message, wparam, lparam) }
+    }
+    let (send, promised) = mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        let class: Vec<u16> = "uwui test promise\0".encode_utf16().collect();
+        let description = WNDCLASSEXW {
+            cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).expect("a small structure"),
+            lpfnWndProc: Some(procedure),
+            lpszClassName: class.as_ptr(),
+            ..Default::default()
+        };
+        // SAFETY: a live description whose class name lives during the call; then the class
+        // registered, a window of messages alone, no menu.
+        let window = unsafe {
+            RegisterClassExW(&raw const description);
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                class.as_ptr(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        };
+        assert!(!window.is_null(), "the promise's window did not open");
+        let clipboard = Clipboard::open(window);
+        clipboard.empty();
+        // SAFETY: the clipboard open by the window's thread: no data promises it for later.
+        unsafe { SetClipboardData(u32::from(CF_UNICODETEXT), std::ptr::null_mut()) };
+        drop(clipboard);
+        send.send(()).expect("the test waits for the promise");
+        std::thread::sleep(late);
+        let mut message = MSG::default();
+        // SAFETY: a live message, which the calls fill, then read, of this thread's queue.
+        while unsafe { GetMessageW(&raw mut message, std::ptr::null_mut(), 0, 0) } > 0 {
+            // SAFETY: the message just taken.
+            unsafe { DispatchMessageW(&raw const message) };
+        }
+    });
+    promised.recv().expect("the promise's thread");
+    thread
+}
+
+#[test]
+fn a_text_is_copied_and_pasted_with_another_program() {
+    let mut example = Example::start("clipboard", &["--commands"]);
+    let window = window_of(example.pid());
+    if let Err(error) = example.settled() {
+        panic!("the example is not still after its start: {error}");
+    }
+
+    // Read from another program, its lines as Windows' programs end them.
+    put_on_clipboard("d'un autre\r\nprogramme \u{1f98e}");
+    assert_eq!(
+        example.asked("paste"),
+        "pasted 25 d'un autre\\nprogramme \u{1f98e}"
+    );
+    // Given to another.
+    example.command("copy café", "copying");
+    clipboard_holds("café", "a copy");
+    assert_eq!(example.asked("paste"), "pasted 5 café");
+    example.command("copy lines 3", "copying");
+    clipboard_holds("0\r\n1\r\n2\r\n", "a copy of lines");
+    // Two in a row: the last.
+    example.command("copy first", "copying");
+    example.command("copy second", "copying");
+    clipboard_holds("second", "two copies");
+
+    // Over a megabyte each way.
+    example.command("copy lines 200000", "copying");
+    let lines: String = (0..200_000).map(|at| format!("{at}\r\n")).collect();
+    clipboard_holds(&lines, "a copy of 200,000 lines");
+    let pasted = example.asked("paste");
+    let bytes = lines.len() - 200_000;
+    assert!(
+        pasted.starts_with(&format!("pasted {bytes} 0\\n1\\n")),
+        "{pasted}"
+    );
+
+    // By the keys, in the field.
+    let mut keys = Keys::default();
+    move_mouse(in_content(window, FIELD));
+    click();
+    // SAFETY: a plain read of the system's foreground window.
+    let foreground = within(FOREGROUND, || unsafe { GetForegroundWindow() } == window);
+    assert!(foreground, "the example's window has not the foreground");
+    keys.tap(SCAN_S);
+    keys.tap(SCAN_A);
+    keys.press(SCAN_CTRL);
+    keys.tap(SCAN_A);
+    keys.tap(SCAN_C);
+    keys.release(SCAN_CTRL);
+    clipboard_holds("sa", "the field's copy");
+    put_on_clipboard("pasted\r\nin");
+    keys.press(SCAN_CTRL);
+    keys.tap(SCAN_V);
+    keys.release(SCAN_CTRL);
+    std::thread::sleep(Duration::from_millis(500));
+    move_mouse(in_content(window, ADD));
+    click();
+    let added = example.lines.recv_timeout(Duration::from_secs(10));
+    assert_eq!(added.as_deref(), Ok("added pasted in"), "the field's paste");
+
+    // Held open by the test: the copy waits, and the paste asked after it reads it.
+    let held = Clipboard::open(std::ptr::null_mut());
+    example.command("copy held back", "copying");
+    std::thread::sleep(Duration::from_millis(200));
+    let asked = Instant::now();
+    example.tell("paste");
+    assert!(
+        example
+            .lines
+            .recv_timeout(Duration::from_millis(200))
+            .is_err(),
+        "the paste was answered while the clipboard was held"
+    );
+    drop(held);
+    let pasted = example.lines.recv_timeout(Duration::from_secs(5));
+    assert_eq!(pasted.as_deref(), Ok("pasted 9 held back"));
+    println!("held: pasted after {} ms", asked.elapsed().as_millis());
+
+    // Read while a program that names no window holds it, emptied, before it puts its text.
+    let held = Clipboard::open(std::ptr::null_mut());
+    held.empty();
+    example.tell("paste");
+    std::thread::sleep(Duration::from_millis(200));
+    held.give("taken in time");
+    drop(held);
+    let pasted = example.lines.recv_timeout(Duration::from_secs(5));
+    assert_eq!(pasted.as_deref(), Ok("pasted 13 taken in time"));
+    // As many reads at once as are taken: each is answered.
+    for _ in 0..16 {
+        example.tell("paste");
+    }
+    for at in 0..16 {
+        let pasted = example.lines.recv_timeout(Duration::from_secs(10));
+        assert_eq!(
+            pasted.as_deref(),
+            Ok("pasted 13 taken in time"),
+            "read {at}"
+        );
+    }
+
+    // Promised by a program that is late: the example goes on meanwhile.
+    let promise = promise_a_late_text(Duration::from_millis(1500));
+    let asked = Instant::now();
+    example.tell("paste");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(
+        example
+            .asked("where main/window/bar/add")
+            .starts_with("at "),
+        "the example does not answer while it waits for a text"
+    );
+    assert!(asked.elapsed() < Duration::from_millis(1400), "it hung");
+    let pasted = example.lines.recv_timeout(Duration::from_secs(10));
+    assert_eq!(pasted.as_deref(), Ok("pasted 4 late"));
+    promise.join().expect("the promise kept");
+
+    // Nothing to paste.
+    Clipboard::open(std::ptr::null_mut()).empty();
+    assert_eq!(example.asked("paste"), "pasted nothing");
+    if let Err(error) = example.at_rest() {
+        panic!("the example is not at rest after its copies: {error}");
+    }
+
+    example.command("quit with last words", "copying and closing");
+    let (success, rest) = example.ended();
+    assert!(success, "the run did not end with success");
+    assert_eq!(rest, ["stopped", "dropped"]);
+    clipboard_holds("last words", "the example's end");
+    println!("clipboard: copied and pasted");
 }
 
 /// An agent attaches to the example once the person clicked its button *Agents* and answered the

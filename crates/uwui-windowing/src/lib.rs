@@ -26,9 +26,12 @@
 //! Its *core*, which knows no platform, is tested without a window on every platform: the run that
 //! calls the handler back on a platform's window and lets go of both in order (`running`), the
 //! anchor of the events' times (`anchor`), a touch screen's fingers each a pointer, cancelled all
-//! at once or one by one (`fingers`), the wakes of other threads and the termination signals (`wake`), and the host lent
-//! to the system's calls on Windows and macOS, a panic held meanwhile (`lent`). Linux has two layers, Wayland's (`wayland`) and X11's (`x11`), which share the loop's
-//! wait (`wait`), the host's clock (`clock`) and the keyboard's code of libxkbcommon (`xkb`).
+//! at once or one by one (`fingers`), the clipboard's text (`clipboard`), the wakes of other threads
+//! and the termination signals (`wake`), and the host lent to the system's calls on Windows and
+//! macOS, a panic held meanwhile (`lent`). Linux has two layers, Wayland's (`wayland`) and X11's
+//! (`x11`), which share the loop's wait (`wait`), the host's clock (`clock`) and the keyboard's code
+//! of libxkbcommon (`xkb`); the clipboard's text goes through pipes within that wait (`transfer`),
+//! on Wayland.
 //! Windows has its own, on Win32 (`windows`), which shares the clock; its keyboard's translation
 //! (`win32_keys`) knows Win32 by its numbers alone, so that every platform tests it
 //! (`docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md`).
@@ -59,6 +62,12 @@ mod anchor;
     allow(dead_code, reason = "macOS' layer alone gives AppKit's events")
 )]
 mod appkit_pointer;
+// The clipboard's text between the program and each platform.
+#[cfg_attr(
+    target_os = "macos",
+    allow(dead_code, reason = "macOS' layer has no clipboard before M6d.7d3")
+)]
+mod clipboard;
 #[cfg_attr(
     target_os = "macos",
     allow(dead_code, reason = "no Mac has a touch screen")
@@ -98,6 +107,8 @@ mod clock;
 pub use clock::performance_count;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "linux")]
+mod transfer;
 #[cfg(target_os = "linux")]
 mod wait;
 #[cfg(target_os = "linux")]
@@ -462,7 +473,15 @@ pub struct Happened {
     /// The person opened the application again while it had no window, by its icon in macOS' Dock:
     /// never told elsewhere.
     pub reopened: bool,
+    /// The answers of the clipboard's reads that ended ([`Layer::read_clipboard`]), each once: its
+    /// text, or none where it holds none, or the program that holds it did not give it.
+    pub clipboard: Vec<(ClipboardRead, Option<String>)>,
 }
+
+/// A read of the clipboard that the host asked ([`Layer::read_clipboard`]), which its answer
+/// names ([`Happened::clipboard`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClipboardRead(pub(crate) u64);
 
 /// What came to one window since the host's last turn.
 #[derive(Debug, Default)]
@@ -740,6 +759,33 @@ impl Layer<'_> {
             return None;
         }
         Some(self.platform.ask_signal(window))
+    }
+
+    /// Puts `text` on the clipboard, in place of what it held; on macOS and X11, nothing yet. The
+    /// system may refuse it, and does not always say so: on Wayland, every compositor refuses a
+    /// program that never had the keyboard nor a press, or whose last is older than another
+    /// program's copy, and some refuse one that has not the keyboard now, whose copy before then
+    /// gives the new text if it still holds the clipboard. A read gives what the clipboard holds.
+    ///
+    /// On Wayland, the clipboard's text lives with the program that copied it. A run that ends
+    /// just after a copy waits a fifth of a second, its windows gone, so that a desktop whose
+    /// clipboard manager keeps the copies reads it, and a second at most for a program that is
+    /// reading it.
+    pub fn write_clipboard(&mut self, text: String) {
+        self.platform.write_clipboard(text);
+    }
+
+    /// Asks the clipboard's text, after what the host wrote before: answered once, at a later turn
+    /// that the answer starts ([`Happened::clipboard`]), its lines ended by a line feed alone. None
+    /// where the platform gives no clipboard, macOS and X11 yet among them, or while sixteen reads
+    /// wait.
+    ///
+    /// The program that holds the text gives it at its own pace, the loop turning meanwhile. It is
+    /// given up, and the read answered with no text, past 16 MiB, or as many units of Windows'
+    /// UTF-16; on Wayland, after 5 seconds of silence or 30 in all; on Windows, once the system gives
+    /// it up, after 30 seconds, the reads asked meanwhile waiting their turn.
+    pub fn read_clipboard(&mut self) -> Option<ClipboardRead> {
+        self.platform.read_clipboard()
     }
 }
 

@@ -27,8 +27,9 @@ uwui-time.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 # The loop's poll, its eventfd that a wake writes, its timerfd on CLOCK_BOOTTIME for deadlines, and
 # the kernel's notice of a resume, a timerfd on CLOCK_REALTIME; the host's clock; the machine's
-# name, which X11's window gives with its process (ADR-0251, ADR-0270, ADR-0315).
-rustix = { workspace = true, features = ["event", "system"] }
+# name, which X11's window gives with its process; the pipes that the clipboard's text goes through
+# on Wayland (ADR-0251, ADR-0270, ADR-0315, ADR-0379).
+rustix = { workspace = true, features = ["event", "pipe", "system"] }
 # Wayland spoken by the layer itself, on libwayland's display that Vulkan's driver shares
 # (ADR-0270).
 wayland-client.workspace = true
@@ -102,13 +103,17 @@ objc2-quartz-core = { workspace = true, features = [
 # unbiased interrupt time; the window's cloak, its session's lock, its display's state, the
 # suspend's and the resume's notices, and the reason that the session's end waits for; other
 # programs' window events, the windows' order, rectangles, styles, regions and frames, which tell a
-# window covered (ADR-0270, ADR-0317, ADR-0318, ADR-0320, ADR-0322).
+# window covered; the clipboard, its memory and its formats (ADR-0270, ADR-0317, ADR-0318, ADR-0320,
+# ADR-0322, ADR-0379).
 windows-sys = { workspace = true, features = [
     "Wdk_Graphics_Direct3D",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Performance",
     "Win32_System_Power",
     "Win32_System_RemoteDesktop",
