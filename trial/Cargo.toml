@@ -1,0 +1,27 @@
+# The trial of M7.0b, thrown away with its branch: outside the engine's workspace.
+[workspace]
+
+[package]
+name = "trial"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT-0"
+
+[features]
+default = ["same", "threads"]
+# The same bits on every machine, as each library promises it.
+same = ["rapier3d/enhanced-determinism", "rapier3d-f64/enhanced-determinism", "rapier2d/enhanced-determinism"]
+# Rapier's step on several threads; Jolt chooses at run time.
+threads = ["rapier3d/parallel", "rapier3d-f64/parallel", "rapier2d/parallel"]
+
+[dependencies]
+glam = "0.34.1"
+rapier2d = "=0.36.1"
+rapier3d = "=0.36.1"
+rapier3d-f64 = "=0.36.1"
+rayon = "1"
+slime-tasks = { path = "../crates/slime-tasks" }
+
+[profile.release]
+debug = 1

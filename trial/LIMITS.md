@@ -88,3 +88,25 @@ build and one platform: Windows waits for CI.
   each names for the same bits everywhere, since that is what the roadmap asks; what this mode costs is
   measured beside it.
 - The trial needs no window and no GPU. The clips, the bodies and the track are made in code.
+
+## Changed since, dated
+
+**2026-12-25, while the trial was written, before any timed run.** No limit and no question above
+changed. The scenes did, where the first version tested itself and not the libraries:
+
+- **The car's script** steers three times less (0.012 rad at most, from 0.035): the first one slid,
+  and Q1 asks for ten seconds *under grip*. The crates stand further along the track.
+- **The jointed body's motors.** Both libraries size a joint's motor by the two parts it joins; a hip
+  carries a leg, some forty times more. Each joint's frequency is raised by the root of that ratio, so
+  that the chain answers at 9 Hz. A joint's target is read where each library's solver wants it: at
+  the step's start for Jolt, at its middle for Rapier, which cuts a step in four.
+- **It is held at the pelvis and the chest**, by 1,000 N each: held by the pelvis alone, it did not
+  stand up in either library. It counts as struck when a part is 12 cm from the clip, or when its
+  trunk leaves the clip by 0.5 m/s.
+- **The walker** moves before the step with Jolt, which reads the ground's speed where the walker
+  stands, and after it with Rapier. The trial itself carries Rapier's walker along with the ground:
+  the library's own way of doing it left the walker 54 m behind the truck.
+- **Q1's reference for Jolt** is also taken from Rapier's rays: at 16 times the rate, four of Jolt's
+  rays missed a ground that is there, and its own reference is off for it. Both figures are given.
+- **L8 and L16** are timed on a world of their own of about 1 MB; Q21 is asked of Jolt too, its
+  bodies held to a plane.
