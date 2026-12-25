@@ -30,7 +30,7 @@ After uwui's move, the order is:
 
 **What stands alone is built during uwui's move,** in new crates on their branch: the layer over Jolt;
 clips, their map and their blending; the importer of sound and its mixer; the engine's mathematics if
-M7.2b2 has not built them. Beside them, the design of the shader's three layers.
+M7.2b2 has not built them, as its card says it. Beside them, the design of the shader's three layers.
 
 **What changes from ADR-0345:** the trace comes first among the systems; gamepads leave the last part,
 since a 2D game is played with one; the save's file comes before exact copies.

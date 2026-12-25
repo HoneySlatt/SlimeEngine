@@ -6,11 +6,12 @@
 ## Context
 
 [ADR-0347](0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md)
-leaves to this design session the skeleton and the face's controls that a game's characters share, before
-a file names them. What it decided stands: one performance system for every style, tracks by layer,
-faces named by intent then by anatomy, what a hand corrected kept.
+leaves to this design session the skeleton and the face's controls that a game's characters share,
+before a file names them. What it decided stands: one performance system for every style, tracks by
+layer, faces named by intent then by anatomy, what a hand corrected kept.
 
-The survey of 2026-12-25 found that VRM 1.0, Unity and Godot agree on 55 bones of a person; that ARKit's
+The survey of 2026-12-25 found that the open format of avatars VRM 1.0 and two widely used engines
+agree on 55 bones of a person; that ARKit's
 52 values are the most common face, made to copy a real one; and that studios put controls near the
 muscles under simpler ones.
 
@@ -25,8 +26,8 @@ The owner's decisions of 2026-12-25; the lines marked *settled* are the design s
 upper and lower arm and the hand. A character keeps its own skeleton, with any bones beside: a tail, a
 cape, ears. The editor proposes the map from the names, and a person corrects it.
 
-**Another body has its family's list,** a horse's or a bird's, written when a game needs it; Stage 7
-ships the person's alone. A body may have no family: its clips are its own.
+**Another kind of body has its own list,** a horse's or a bird's, written when a game needs it; Stage 7
+ships the person's alone. A body may follow no list: its clips are its own.
 
 *Settled:*
 
@@ -96,6 +97,6 @@ shoulder stays there when one of the two is corrected.
 
 ## Validation and reconsideration
 
-Read in the published sources of VRM, Unity, Godot and ARKit. Nothing was animated: Stage 7 ends with
+Read in the published sources of VRM, of those two engines and of ARKit. Nothing was animated: Stage 7 ends with
 two unlike heads that play one performance, which tries it. Before the first shipped game, a name of
 these lists may still change.

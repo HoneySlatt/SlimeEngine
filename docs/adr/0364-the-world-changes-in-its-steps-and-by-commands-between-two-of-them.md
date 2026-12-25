@@ -2,7 +2,9 @@
 
 - Status: Accepted; supersedes in part [0107](0107-the-execution-model.md) (the phases of a frame)
   and [0121](0121-a-game-as-a-simulation-and-a-presentation.md) (a frame's order, `update`, commands,
-  the input and the look)
+  the input and the look), [0122](0122-the-development-channel.md) and
+  [0125](0125-saves-per-scene.md) (when a tool's requests are answered) and
+  [0217](0217-worlds-by-density-generated-and-destroyed.md) (the step at which background work arrives)
 - Date: 2026-12-25
 
 ## Context
@@ -22,16 +24,17 @@ may change the world outside a fixed step, and how a press reaches a step.
 
 The owner's decision of 2026-12-25; what a command and an input hold is the design session's.
 
-**The world changes in two places only: within a step, and by commands applied between two steps.**
+**A game changes the world in two places only: within a step, and by commands applied between two
+steps.** What the engine works out from it, where each thing is once its parents have moved, follows.
 
 A frame runs in this order:
 
 | Phase | What runs | The world |
 |---|---|---|
-| 1. Input | the devices' events become the engine's named actions, each with its time | read by nothing |
+| 1. Input | the devices' events become the engine's named actions, each with its time; the game turns them into the look | read only |
 | 2. Steps | the steps that game time asks: none, one or several | changed by the simulation |
-| 3. The frame's logic | menus, the look, the camera, a game's own; it sends inputs and commands | read only |
-| 4. Commands | those queued, in the order in which they came | changed by the host |
+| 3. The frame's logic | menus, the camera, a game's own; it sends commands, and inputs for the next steps | read only |
+| 4. Commands | those queued and tools' requests, in the order in which they came | changed by the host |
 | 5. Transforms | what moved, computed | changed by the engine alone |
 | 6. Extraction | the presentation makes what it draws and what sounds | read only |
 | 7. Render and present | the image | not read |
@@ -46,10 +49,14 @@ made or destroyed; a game registers others, which may replace the whole world, a
 does. The editor's edits, the dev overlay's, an agent's and hot reload's are commands. A refusal is
 logged and handed back to who asked. Each is numbered by the step that it follows.
 
-**What arrives from work in the background** enters at a step that the simulation chose
-([ADR-0217](0217-worlds-by-density-generated-and-destroyed.md)). Played alone, that is the step at
-which it is ready, which a recording notes. Machines that share a simulation fix the step when they
-ask, and wait for it.
+**A tool's request** through the development channel takes its turn among the commands, in phase 4: what
+it changes shows in the image of its frame, what it reads is the world after the frame's steps.
+
+**What arrives from work in the background** enters as a step begins, never within one. Played alone, it
+is the first step where it is ready, which a recording notes.
+[ADR-0217](0217-worlds-by-density-generated-and-destroyed.md) had that step chosen by the simulation: a
+wait for a step fixed ahead would stop the image on a slow disk. Where every machine runs the whole
+simulation from the inputs alone, they fix the step when they ask, and wait for it.
 
 **An input** is the value of a named action, never a key.
 
@@ -61,14 +68,15 @@ ask, and wait for it.
 - The image's own view turns with the latest look, without waiting for a step.
 
 **What a step must never read,** since it differs from one machine to another: a clock; the system's
-randomness; the light drawn, pixels, the sound that comes out; a tier's settings; the count of
-threads. How lit a place is, or whether a door is in sight, is worked out by the simulation. A
-setting that a rule reads is a value of the world, changed by a command. CI runs one recording with
-two tiers' settings and compares ([ADR-0366](0366-the-same-bits-on-every-system-by-default.md)).
+randomness, identities drawn from it included; the light drawn, pixels, the sound that comes out; a
+tier's settings; the count of threads. How lit a place is, or whether a door is in sight, is worked out
+by the simulation. A setting that a rule reads is a value of the world, changed by a command. CI runs
+one recording with two tiers' settings and compares
+([ADR-0366](0366-the-same-bits-on-every-system-by-default.md)).
 
-**A run is a value:** a world, its physics, its seed, its count of steps. A process holds several,
-and they share nothing but the pool of tasks. The host that runs one is a crate of its own,
-`slime-sim`, that builds without a window, a GPU or uwui.
+**A run is a value:** a world, its physics, its seed, its count of steps. A process holds several, and
+they share nothing but the pool of tasks and what never changes, cooked assets and shapes. The host that
+runs one is a crate of its own, `slime-sim`, that builds without a window, a GPU or uwui.
 
 ## Alternatives considered
 
@@ -77,9 +85,9 @@ and they share nothing but the pool of tasks. The host that runs one is a crate 
   taken up again.
 - **Free writes, each recorded:** games change little. But recordings grow, one write forgotten
   makes the rest false, and the result still follows the machine's speed.
-- **The look written in the world at each frame,** as ADR-0121 has it. It rejected a look sent as an
-  input, for being a frame late and held twice; here the image reads the latest input and the step
-  its own, so neither remains.
+- **The look written in the world at each frame,** as ADR-0121 has it. It rejected a look sent as a
+  command, for being a frame late and held twice. Here the look is an input, worked out before the
+  steps: the step reads the one of its moment, the image the latest.
 - **Commands at the start of the frame:** one phase fewer, but every menu a frame late.
 
 ## Consequences

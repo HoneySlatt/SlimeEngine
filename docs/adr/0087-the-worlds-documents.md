@@ -15,7 +15,8 @@
   [0112](0112-levels-saves-and-worlds-for-open-worlds.md) (saves made of differences per scene, and
   what persists), [0124](0124-driven-components-keys-and-created-entities-in-levels.md) (layout
   4, which says where a scene file written back holds what the run created) and
-  [0125](0125-saves-per-scene.md) (layout 5, the earlier layouts no longer read)
+  [0125](0125-saves-per-scene.md) (layout 5, the earlier layouts no longer read); superseded in part by
+  [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (what a load does not know or cannot place)
 - Date: 2026-10-16
 
 ## Context

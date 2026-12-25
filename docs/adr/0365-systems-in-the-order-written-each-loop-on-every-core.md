@@ -1,6 +1,8 @@
 # 0365. Systems in the order written, each one's loop on every core
 
-- Status: Accepted; supersedes in part [0119](0119-the-worlds-ticks-blocks-and-log.md) (a tick per operation)
+- Status: Accepted; supersedes in part [0119](0119-the-worlds-ticks-blocks-and-log.md) (a tick per operation),
+  [0082](0082-the-worlds-storage-and-handles.md) (the order in which a query walks) and
+  [0118](0118-the-task-pool-and-the-copies-to-the-gpu.md) (a task owns what it reads)
 - Date: 2026-12-25
 
 ## Context
@@ -35,7 +37,8 @@ changing a parent, sending a message. Each block keeps its own, and they are app
 that the list of systems names, block after block, never thread after thread. An entity made so is
 named there, `created/<n>`: the same when the step is run again.
 
-**A step's order:**
+**A step's order.** The engine names these places, in this order, and a game writes its systems into
+them:
 
 1. what arrived, then the step's inputs;
 2. the game's rules;
@@ -52,11 +55,13 @@ computed.
 given as it starts. Deferred changes and single writes keep a tick each. A reader still sees each
 write once. The list of the transforms to compute again is kept by block and joined in their order.
 
-**The pool.** It runs work that borrows, joined before the borrow ends, and tasks that wait for
-others. Its threads end with it. **Every queue has a bound, and says what happens there:** who asks
-waits, is refused, or is told of the loss; never a silence.
+**The pool.** It runs work that borrows, joined before the borrow ends, and tasks that wait for others.
+Its threads end with it. Work that borrows asks for `unsafe` code, in `slime-tasks`, which has none
+today, or for a library that holds it: the milestone that builds it, M7.6, puts that choice to the
+owner, as [ADR-0005](0005-lints-and-unsafe-policy.md) asks. **Every queue has a bound, and says what
+happens there:** who asks waits, is refused, or is told of the loss; never a silence.
 
-**A thing that changes its grain,** a passer-by who becomes someone, a simple car that becomes the
+**A thing simulated more or less finely,** a passer-by who becomes someone, a simple car that becomes the
 fine one, keeps its identity, its place and its speed, and changes between two systems of one step.
 
 ## Alternatives considered
@@ -75,7 +80,7 @@ fine one, keeps its identity, its place and its speed, and changes between two s
 - `slime-world`'s queries, ticks and list of moved transforms change, and its benchmarks tell what it
   costs.
 - `slime-tasks` gains borrowed work, dependencies, an end and bounds, which settles debt of the
-  review of 2026-11-17.
+  review of 2026-11-17, but for the threads that wait and that nobody joins.
 
 ## Validation and reconsideration
 

@@ -23,12 +23,14 @@ Its times were disturbed; what follows does not turn on them.
 | A copy's memory, small and large | 15 kB, 1.4 MB | 118 kB, 30 MB |
 | Double precision costs a large step | nothing that shows | 21 % |
 | A step in 2D | 219 µs | 69 µs |
-| A car at 83 m/s enters a wall by | 0.20 m | 0.01 m |
+| A car that strikes at 68 m/s enters a wall 1 m thick by | 0.20 m; 0.02 m simulated by the library | 0.01 m; 0.02 m |
 | Commits of a year by one person | 80 % | 91 % |
 
-- Jolt ships in large 3D games and is Godot's default for new 3D projects since 4.6. No list of large
-  games shipped with Rapier was found; the goals that its authors publish for 2026 are robotics and
-  the GPU, and they name known faults of its jointed bodies.
+- Each car struck the wall turned another way, in one run: the row tells no lead, but that the engine's
+  own car needs care on Jolt.
+- Jolt ships in large 3D games, and is the default of a widely used open engine for new 3D projects. No
+  list of large games shipped with Rapier was found; the goals that its authors publish for 2026 are
+  robotics and the GPU, and they name known faults of its jointed bodies.
 - In double precision, Jolt 5.7.0 loses rays far from the origin: on M7.0c's run, none up to 1,000 km,
   5 % of slanted ones from 10,000 km, three in four at 10 million km. At commit `cdd8a157201f` of
   2026-12-24, none is lost. That commit also corrects a result that could change from run to run.
@@ -45,14 +47,16 @@ The owner's decision of 2026-12-25: **Jolt.**
 - **Seen by one crate alone, `slime-physics`,** through a thin layer of C++ of the engine's own. The
   bindings published are weeks or months old. No type of Jolt's leaves the crate, no file holds its
   state. It runs on the engine's pool.
-- **What gives a game its character stays the engine's:** the car, its tyres and engine, on rays; the
-  person who walks, by casts; one body's own time and pull; blows between two times; zones; the order
-  in which contacts and answers are given; what is saved of motion; in 2D, the hero's box, on whole
-  pixels.
+- **What gives a game its character is our own code, not Jolt's,** in the engine or in an official
+  module ([ADR-0348](0348-the-engine-its-official-modules-and-the-game.md)): the car, its tyres and
+  engine, on rays; the person who walks, by casts; one body's own time and pull; blows between two
+  times; zones; the order in which contacts and answers are given; what is saved of motion; in 2D, the
+  hero's box, on whole pixels.
 - **Bodies for the image alone,** casings and rubble, live in a second world of physics against the
-  same walls, their number by tier; no rule reads them.
-- **Jolt's search by boxes alone gives answers in no promised order:** a simulation uses its exact
-  queries, sorted.
+  same walls, their number by tier; no rule reads them. Shapes are shared, but the second world holds its
+  own record of each wall: 8.9 MB for 18,000.
+- **Jolt's search by boxes alone may give other answers from one run to the next,** not another order
+  alone, since the boxes widen as bodies move: a simulation uses its exact queries, sorted.
 - **What the engine expects of physics is written as its own tests,** on `slime-physics`. They judge a
   new version of Jolt, and would judge another library. A second one is never kept beside.
 
@@ -73,14 +77,20 @@ The owner's decision of 2026-12-25: **Jolt.**
   job `windows` of CI is already near its 20 minutes; Clippy for Windows, run on Linux, compiles no
   C++. Both are answered by the milestone that binds the library, which puts the dependencies of the
   build to the owner.
-- A large step on four cores is over the engine's figure at 2,000 bodies in motion, hence fewer on the
-  handheld tier ([ADR-0372](0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md)).
+- `slime-physics` calls C++, hence holds `unsafe` code, kept to that layer: foreign interfaces are what
+  [ADR-0005](0005-lints-and-unsafe-policy.md) allows it for.
+- The trial's large step, at 2,000 bodies in motion, is over the engine's figure on four cores and on
+  eight threads, hence 900 for a game that supports the handheld tier
+  ([ADR-0372](0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md)).
+- The engine's own car entered a wall by 0.20 m, where the quality bar has nothing pass through 10 cm:
+  it is swept, or checked at each of its sub-steps, by the milestone that builds it.
 - One person holds most of Jolt: its licence lets the engine keep and correct a copy.
 - Its API changes at each release; one crate follows.
 
 ## Validation and reconsideration
 
-Verified: both libraries' answers on one machine, their hashes on four systems, the rays. Not
-verified: the large step on a quiet machine; double precision timed on several threads; ten crates
-piled awake; a build of Jolt for a console. Reconsidered if Jolt is no longer kept up, or if a leading
+Verified: both libraries' answers on one machine, their hashes on four systems, the rays. Not verified:
+the large step on a quiet machine; double precision timed on several threads; ten crates piled awake; a
+wall of 10 cm; a build of Jolt for a console; any place past 10 million km from the origin, beyond which
+a game gives each place an origin of its own. Reconsidered if Jolt is no longer kept up, or if a leading
 game's step misses its figure once the engine's own work is measured.

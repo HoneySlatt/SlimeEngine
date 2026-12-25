@@ -1,7 +1,8 @@
 # 0367. The time of a game: its fast groups, one body's time, and what is drawn between two steps
 
-- Status: Accepted; supersedes in part [0079](0079-the-engines-own-world.md) (what is drawn between
-  two steps)
+- Status: Accepted; supersedes in part [0079](0079-the-engines-own-world.md) and
+  [0084](0084-what-the-world-draws.md) and
+  [0057](0057-what-the-first-game-asks-of-the-next-stages.md) (what is drawn between two steps)
 - Date: 2026-12-25
 
 ## Context
@@ -22,11 +23,19 @@ decision of 2026-12-25. Images are not limited, whatever the count of steps.
 - The present is made for the image alone: no rule reads it, and the run is the same without it.
 - A person is moved on by the part of a step that has passed, in the space of what carries them: on a
   truck or in a ship, they stay where they stand.
-- What the player drives or rides, with its load, is run one whole step ahead, once a step, and drawn
-  between the last step and that one. In a small world, everything is.
+- What the player drives or rides is run one whole step ahead, once a step, and drawn between the last
+  step and that one. In a small world, everything is.
 - What passes fast beside it is drawn along its own speed, so that two cars touch where they are seen
   to touch.
-- What a shock corrects glides there; it does not jump.
+- What a shock corrects, or a server, glides there; it does not jump.
+- What a command, a teleport or a birth puts somewhere is drawn there at once, with what it carries.
+  While game time is paused, everything is drawn where the last step left it, unless a command moves it.
+- Between two steps, a place is a straight line, a rotation the shortest arc, and what a moving thing
+  carries stays on it. A thing given another parent goes from where it was to where it goes. A stretch
+  jumps.
+- What is run ahead has a bound: the player's own body or vehicle and what is fixed to it. Loose loads
+  are drawn by their place in it. The milestone that draws the first one measures its cost.
+- A game's interface keeps its own clock ([ADR-0227](0227-the-time-that-motion-reads.md)).
 
 **One step for the whole world,** 60 a second by default. A game chooses its rate once, a whole
 number; a fighting game or a shooter may choose 120 or 240. It is the same on every machine that plays
@@ -36,25 +45,34 @@ The rest is settled by the design session:
 
 - **A fast group runs a whole number of times in a step:** a car 16 times, 960 a second. It reads the
   world as the step finds it, meets it at numbered points and gives back its forces at the end. What
-  it makes for a device, the force in a wheel, leaves as a series with its times.
+  it makes for a device, the force in a wheel, leaves as a series with its times; a thread that waits on
+  the device keeps the pace, and M7.14 measures how late the force is. It reads the step's inputs at
+  their place in it. A game runs its distant cars fewer times.
 - **Slow work is spread by the state,** a thing's number among groups, never by the time measured.
 - **One body's own time.** A body at 0.2 of the speed adds 0.2 at each step, and moves by one whole
   step each time that the sum reaches one; it is drawn between its own two. Its timers, its sounds
-  and what it threw follow it. Held, it is not moved, and keeps its speed. When two bodies of
-  different times meet, each is a wall that moves for the other, and the game is told of the blow
-  with both speeds in the world's time.
+  and what it threw follow it. Held, it is not moved, and keeps its speed; a hold lasts
+  in the time of the one held. When two bodies of different times meet, each is a wall that moves for
+  the other, and the game is told of the blow with both speeds in the world's time.
+- **One body run again alone,** as online play asks for the player's own, over the others where they
+  stood at each of those steps: their poses are kept for it. What it fired or built ahead of the server,
+  and what a server puts back for one shot, are Stage 10b's, on the same poses.
 - **One body's own pull,** in direction and strength, from its place or from the game.
 - **A duration is in seconds in a file,** turned into a whole number of steps once, by its length, at
   least one step. A tool shows both.
 - **The world's hour is a value of the world,** apart from the count of steps. It may leap: a night
   slept through is a leap or is lived in steps that look at less, never twenty times the steps. What
-  is due says whether it is at an hour or at a step.
+  is due says whether it is at an hour or at a step; what would have happened meanwhile, the game works
+  out.
 - **A step may wait for the image** by a duration known from the data, so that a run without a window
   takes the same steps.
-- **A machine that is late** runs 8 steps in a frame at most, and drops the rest. Where machines share
-  a simulation, none is dropped: it catches up, and the others wait.
-- **A step longer than a frame** may one day run beside the frames, which read the last one finished.
-  The contract allows it; Stage 7 does not build it.
+- **A machine that is late** runs 8 steps in a frame at most, and drops the rest. Where every machine
+  runs the whole simulation from the inputs alone, fighting or strategy, none is dropped: it catches up,
+  and the others wait. A server never waits for a player: it guesses
+  ([ADR-0364](0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)). How far a
+  player's machine runs ahead of it is Stage 10b's.
+- **A step longer than a frame** may run beside the frames, which read the last one finished. Stage 7
+  does not build it; Stage 10a does, for strategy and management.
 
 ## Alternatives considered
 
@@ -62,9 +80,9 @@ The rest is settled by the design session:
   But commands feel soft, and the bar is missed.
 - **Everything at the present:** late nowhere. But a guess is wrong at each shock: things enter walls
   for an instant.
-- **More steps a second for every game:** nothing guessed. But 240 steps cost four times 60, some
-  35 % of four cores for a large world's physics alone, and a machine at 40 images a second would run
-  six of them an image. A game that wants it has it.
+- **More steps a second for every game:** nothing guessed. But 240 steps cost four times 60, some 35 %
+  of four cores, at worst, for a large world's physics alone on a Ryzen 7 7800X3D, and a machine at 40
+  images a second would run six of them an image. A game that wants it has it.
 - **One step an image, of the image's length:** no lateness. But the result follows the machine,
   against ADR-0364 and ADR-0366.
 
@@ -77,7 +95,10 @@ The rest is settled by the design session:
 
 ## Validation and reconsideration
 
-Measured in the trial: a car at 16 times a step stays within 10 cm of a much finer one; one body
-slowed by whole steps gives the path that it has at full speed; a walker runs again in 1 to 12 µs.
-Worked out, not measured: the 54 ms, and the hero at the present. Judged by hand at the milestone that
-draws the hero.
+Measured in the trial: a car at 16 times a step stays within 10 cm of a much finer one; one body slowed
+by whole steps gives the path that it has at full speed; a walker runs again in 1 to 3 µs with Jolt.
+Answered no by the trial: every way that it tried of striking a body at its own speed, which is why the
+blow is the engine's to work out, in a way not tried yet; a "down" of a body's own, 12 cm off in 1.5 s
+with Jolt where 1 cm was asked, because a pull added step by step is not the exact curve. M7.8 answers
+both again. Worked out, not measured: the 54 ms, and the hero at the present. Judged by hand at the
+milestone that draws the hero.

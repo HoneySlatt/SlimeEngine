@@ -13,7 +13,8 @@
   [0112](0112-levels-saves-and-worlds-for-open-worlds.md) (an entity that outlives its scene),
   [0124](0124-driven-components-keys-and-created-entities-in-levels.md) (the fingerprint of a
   start's creations no longer written) and [0125](0125-saves-per-scene.md) (`World::spawn_scene`
-  unloads the scene before it under its key)
+  unloads the scene before it under its key); superseded in part by
+  [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (what a load does not know or cannot place)
 - Date: 2026-10-19
 
 ## Context

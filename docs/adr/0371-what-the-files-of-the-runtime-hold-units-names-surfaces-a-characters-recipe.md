@@ -15,7 +15,8 @@ identities [ADR-0362](0362-levels-of-several-files.md)'s.
 
 Settled by the design session of 2026-12-25, told to the owner.
 
-- **Units:** metres, kilograms, seconds, radians, newtons, decibels, hertz, and beats for music. A
+- **Units:** metres, kilograms, seconds, radians, newtons, decibels, hertz, candelas and lux for
+  light ([ADR-0037](0037-lights-in-physical-units-and-pre-exposure.md)), and beats for music. A
   measure in another unit is turned by its importer, and an editor may show degrees.
 - **Axes:** glTF's, right-handed, +Y up. A body faces +Z; a camera and a light look along −Z.
 - **2D:** a game writes how many pixels make a metre, a power of two, so that a whole pixel is exact.
@@ -27,10 +28,12 @@ Settled by the design session of 2026-12-25, told to the owner.
 - **Each triangle of a shape names a surface,** wet stone or thick glass. One table of the game gives
   each surface's columns, one for each system that reads it: friction, a step's sound, what it muffles,
   whether it burns, conducts or floats. A system adds its column without a change of the shapes.
-- **A character is a component of the world, not a format:** a base, numbered parameters by name, parts by
-  asset, colours. Every value is written, those left as they were too, so that a new default changes
-  nobody. It has a component's saves, upgrades and inspector. A name that is not known is kept and set
-  aside. A car and its colours are written so too.
+- **A character is a component of the world, not a format:** a base, numbered parameters by name, parts
+  by asset, colours. Every value is written, those left as they were too, so that a new default changes
+  nobody: its type asks it with a mark on its fields, which the writers of scenes and saves gain, since
+  they leave out a field at its default ([ADR-0089](0089-scenes-and-prefabs.md)). It has a component's
+  saves, upgrades and inspector. A name that is not known is kept and set aside. A car and its colours
+  are written so too.
 
 ## Alternatives considered
 

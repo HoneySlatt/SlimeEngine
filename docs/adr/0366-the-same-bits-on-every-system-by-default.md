@@ -21,8 +21,8 @@ x86-64 and on ARM ([figures](../measurements.md#m70c-the-same-bits-on-four-syste
 
 The owner's decision of 2026-12-25; the means are the design session's.
 
-**One version of a game gives the same bits on every system, by default, for every game.** There is no
-option: one mode to write, to test and to replay. Work whose order is free runs in the phases of the
+**One version of a game gives the same bits on every system, for every game, without its asking.**
+There is no option: one mode to write, to test and to replay. Work whose order is free runs in the phases of the
 image alone, never in the simulation.
 
 **The engine keeps its own functions of mathematics** for a simulation, sine to power, in its
@@ -33,7 +33,7 @@ into one operation unless written so.
 **What would break it is refused:**
 
 - by a lint, in a simulation's code: the system's functions of mathematics, `glam`'s that call them,
-  a loop over a `HashMap`, a clock;
+  a loop over a `HashMap`, a clock, the system's randomness;
 - by the pool: its threads all run under the same floating-point flags;
 - by the build: one set of the physics library's options for every system, and one floor of
   processor on x86-64, named by the milestone that binds the library.
@@ -42,9 +42,14 @@ into one operation unless written so.
 touches it, and with macOS once a game runs there.
 
 **Randomness is a function, never a shared generator.** A draw is made from the run's seed and a key
-that the game gives, by default the step and the entity's identity, never its handle. A street uses
+that the game gives, by default the use's name, the step and the entity's identity, never its handle:
+a blow and a drop drawn for one entity in one step are two draws. A street uses
 its place, a try among thousands its number. The order of threads cannot matter. Online, a draw whose
 result a player must not foresee uses a second seed, which the server alone holds.
+
+**An identity drawn at random is drawn outside the run,** by who sends the command that holds it, as the
+editor does for what a person creates; so that a run again finds the same. What a step creates is
+numbered ([ADR-0365](0365-systems-in-the-order-written-each-loop-on-every-core.md)).
 
 **Before anything rests on it, its cost is measured on a quiet machine:** the engine's functions
 against the system's, plain arithmetic against `glam`'s instructions, on a step of the trial's large

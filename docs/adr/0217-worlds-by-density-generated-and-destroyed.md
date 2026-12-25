@@ -6,7 +6,8 @@
   generated), [0112](0112-levels-saves-and-worlds-for-open-worlds.md) (dense content stored by cell)
   and [0208](0208-the-engines-promises-and-systems.md) (the open world's target; generation in play;
   language models for characters); amended by [0239](0239-content-made-outside-and-maps-in-the-editor.md)
-  (maps made in the editor, reliefs and placements imported)
+  (maps made in the editor, reliefs and placements imported); superseded in part by
+  [0364](0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md) (the step at which background work arrives)
 - Date: 2026-11-07
 
 ## Context
