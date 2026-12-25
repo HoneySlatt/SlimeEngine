@@ -44,12 +44,18 @@ read was given up reaches no other read. Text is asked by its names in turn, the
 **`STRING` is given in Latin-1,** as the conventions ask, a question mark in place of what it lacks; it
 is read as UTF-8 where it is valid, as a few programs write it, and else as Latin-1.
 
+**A text of more than 390 KiB is given in even pieces,** each of 256 to 390 KiB: whole on one property
+below that, as Tk refuses one past 400,000 bytes. GTK 4, to 4.24.1 at least, loses the whole text at a piece
+of 256 KiB or less that comes while it waits, the last one included: it forgets the read that the piece
+itself made it ask. Between 390 and 512 KiB no cut serves it, and such a text may not reach a program on
+GTK 4.
+
 **The other program's window is watched for as long as a transfer lasts,** and no longer. Its end ends
 the transfer at once, and a text cut short is not pasted. A program at rest is woken by nobody else's
 copy.
 
-**The loop takes four events of the clipboard at a time,** a megabyte of text at most, then turns the
-host. On Wayland a pipe that moves never turns it; on X11, a program that pastes its own long copy has
+**The loop takes two events of the clipboard at a time,** a megabyte of its own text at most, then turns
+the host. On Wayland a pipe that moves never turns it; on X11, a program that pastes its own long copy has
 always another event waiting, which would hold its interface for the whole text.
 
 **As the run ends well,** the layer asks the desktop's manager, if one runs, to take over what the
@@ -68,6 +74,8 @@ waits as on Wayland, 200 ms after a fresh copy: some managers only watch the sel
   nearly all give `UTF8_STRING`.
 - **One window for every read, with a property for each:** fewer windows; a late answer could then
   reach the wrong read.
+- **Pieces of one size, a short one last,** as most programs give them: no program on GTK 4 then pastes a
+  long text, or by luck alone.
 - **`arboard`, or a library of selections:** a thread and a connection of its own, and no way to follow
   the host's times or its end. `x11rb`, already there, is enough.
 
@@ -83,5 +91,7 @@ waits as on Wayland, 200 ms after a fresh copy: some managers only watch the sel
 ## Validation and reconsideration
 
 `uwui-windowing`'s test `x11_clipboard` plays a program of the conventions under Xvfb, and
-`uwui-desktop`'s test `rest` copies and pastes between two of its own. Reconsidered if a program that
-people use follows the conventions otherwise.
+`uwui-desktop`'s test `rest` copies and pastes between two of its own. xclip, Tk, GTK 3, GTK 4 and Qt 6
+read it and were read, once, by hand
+([`measurements.md`](../measurements.md#m6d8a2-x11s-clipboard)). Reconsidered if a program that
+people use follows the conventions otherwise, or once GTK 4 reads short pieces.

@@ -43,8 +43,12 @@ use crate::clock;
 use crate::transfer::{MOST_AT_ONCE, end_waits, read_due, write_due};
 
 /// The most bytes that one property holds, read or written: a longer text goes in pieces. The
-/// server holds a piece for each transfer, and the interface waits for one at a time.
-const PIECE: usize = 256 << 10;
+/// server holds a piece for each transfer, and the interface waits for one at a time. Tk refuses
+/// a property past 400,000 bytes.
+const PIECE: usize = 390 << 10;
+/// What GTK 4 reads at a time, up to 4.24.1 at least: a piece no longer than it, come while it waits,
+/// makes it forget its next read, and the text is never pasted (ADR-0384).
+const SHORT: usize = 256 << 10;
 /// What a request that writes a property holds beside its bytes, at most.
 const REQUEST: usize = 64;
 /// The most conversions that one request asks at once (`MULTIPLE`): several times the names that
@@ -181,6 +185,13 @@ fn own(connection: &XCBConnection, window: xproto::Window) -> bool {
 /// The most bytes that one request writes on a property.
 fn piece(connection: &XCBConnection) -> usize {
     PIECE.min(connection.maximum_request_bytes().saturating_sub(REQUEST))
+}
+
+/// How many of a text's `left` bytes its next piece holds, `most` at most: as many in each, so that
+/// the last is no [`SHORT`] one. Between [`PIECE`] and twice [`SHORT`], it is all the same.
+fn cut(left: usize, most: usize) -> usize {
+    let even = left / left.div_ceil(most).max(1);
+    if even > SHORT { even } else { left.min(most) }
 }
 
 /// Writes `value` of type `kind` on `property` of `window`, and waits for the server to have
@@ -606,7 +617,8 @@ impl Clipboard {
             return;
         };
         let writing = &mut self.writings[at];
-        let end = (writing.written + piece(connection)).min(writing.bytes.len());
+        let left = writing.bytes.len() - writing.written;
+        let end = writing.written + cut(left, piece(connection));
         let next = &writing.bytes[writing.written..end];
         let put = put(connection, window, property, writing.kind, next);
         if let Err(error) = &put {
@@ -876,6 +888,28 @@ mod tests {
         let time = 1000 + u32::try_from(month.as_millis()).expect("under 49 days");
         assert!(before(time, 1000));
         assert!(held.holds_at(time, copied + month));
+    }
+
+    #[test]
+    fn no_piece_of_a_text_is_short_from_half_a_megabyte_on() {
+        let lengths = (0..5 * PIECE).step_by(997);
+        for length in lengths.chain([PIECE, PIECE + 1, 2 * SHORT + 2, 2 * PIECE + 1, MOST_READ]) {
+            let (mut left, mut pieces) = (length, Vec::new());
+            while left > 0 {
+                pieces.push(cut(left, PIECE));
+                left -= pieces.last().expect("just pushed");
+            }
+            assert!(
+                pieces.iter().all(|&piece| piece <= PIECE),
+                "{length}: {pieces:?}"
+            );
+            if length > 2 * SHORT + 1 {
+                assert!(
+                    pieces.iter().all(|&piece| piece > SHORT),
+                    "{length}: {pieces:?}"
+                );
+            }
+        }
     }
 
     #[test]

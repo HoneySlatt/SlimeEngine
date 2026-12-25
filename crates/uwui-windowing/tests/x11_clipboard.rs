@@ -32,7 +32,7 @@ const SOON: Duration = Duration::from_secs(3);
 /// How long the layer waits for a program that says nothing.
 const SILENT: Duration = Duration::from_secs(5);
 /// The most that the layer writes on one property.
-const PIECE: usize = 256 << 10;
+const PIECE: usize = 390 << 10;
 /// The most that the layer reads.
 const MOST_READ: usize = 16 << 20;
 

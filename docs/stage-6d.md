@@ -3906,6 +3906,8 @@ check no longer waits for the owner nor for a virtual machine.
   - `uwui-windowing`'s test `x11_clipboard` plays the other program, well and badly behaved, and a
     clipboard manager; the series' test copies between two programs under Xvfb
     ([figures](measurements.md#m6d8a2-x11s-clipboard)).
+  - The closing review found that no program on GTK 4 pasted a text of more than 256 KiB copied here, by a
+    fault of GTK's own, which even pieces go around.
   - The program's end first waited its whole second though the manager had taken the text: nothing told
     the wait. The test found it.
   - The series' test now stops a program while seventeen reads wait on it, in every compositor. It found

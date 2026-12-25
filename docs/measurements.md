@@ -6909,16 +6909,21 @@ A text given to another program, read from one, and copied then pasted within on
 on 2026-12-25, on the Ryzen 7 7800X3D: five runs of the release build of `uwui-windowing`'s test
 `x11_clipboard`, `a_text_longer_than_the_largest_request_goes_both_ways`, from the request to the whole
 text. The other program is the test's. **Disturbed:** other sessions built meanwhile, the load between
-34 and 38 for 16 threads.
+32 and 34 for 16 threads.
 
 | What | Size | Time, five runs |
 |---|---|---|
-| Given, in pieces of 256 KiB | 17,777,212 bytes | 62 to 73 ms |
-| Read, in pieces of 1 MB, the other program's | 16,777,216 bytes | 66 to 90 ms |
-| The program's own, copied and pasted | 16,777,216 bytes | 49 to 62 ms |
+| Given, in even pieces of at most 390 KiB | 17,777,212 bytes | 47 to 81 ms |
+| Read, in pieces of 1 MB, the other program's | 16,777,216 bytes | 82 to 115 ms |
+| The program's own, copied and pasted | 16,777,216 bytes | 49 to 74 ms |
 
 Xvfb's largest request is 16,777,212 bytes. The run's end, once, in a debug build: 206 ms after a fresh
 copy, 0.6 ms long after one, 58 ms with a clipboard manager that takes the text, 1.000 s with one that
 says nothing.
+
+With programs that people use, by hand, on the same day, under Xvfb: xclip, Tk, GTK 3.24.52 and Qt 6 read
+a text of 3 MB whole, and theirs was read whole. GTK 4.24.1, ten times on each of fifteen lengths from
+300,000 bytes to 16 MiB: whole every time, but between 390 and 512 KiB, whole 8 times of 10
+([ADR-0384](adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)).
 
 Not measured: a graphics card's X server, Xwayland, and a machine at rest.

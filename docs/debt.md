@@ -242,6 +242,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The middle button pastes nothing: with the desktop's settings, at uwui's first stage.
   On Wayland, a program that was stopped while others gave up reading it counts those readers among its sixteen until its next wait: a paste asked as it goes on may give nothing. Found by M6d.8a2's test, left to the next milestone that touches Wayland's pipes.
   A seat without a keyboard is tested by no test: seen by hand in a compositor.
+  On X11, a text of 390 to 512 KiB may not be pasted by a program on GTK 4, whose fault it is ([ADR-0384](adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)).
   X11's hand-over is tested with a clipboard manager that the test plays, not with a desktop's own.
 - **uwui's desktop host reads one Wayland seat** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The outputs and the seats that come or go during the run are followed since M6d.7e1a, but the layer reads one seat at a time, the first that the compositor names, another once it goes: a second seat's pointer and keyboard, as sway's several seats give, reach no window.
