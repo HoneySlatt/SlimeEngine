@@ -44,11 +44,12 @@ read was given up reaches no other read. Text is asked by its names in turn, the
 **`STRING` is given in Latin-1,** as the conventions ask, a question mark in place of what it lacks; it
 is read as UTF-8 where it is valid, as a few programs write it, and else as Latin-1.
 
-**A text of more than 390 KiB is given in even pieces,** each of 256 to 390 KiB: whole on one property
-below that, as Tk refuses one past 400,000 bytes. GTK 4, to 4.24.1 at least, loses the whole text at a piece
-of 256 KiB or less that comes while it waits, the last one included: it forgets the read that the piece
-itself made it ask. Between 390 and 512 KiB no cut serves it, and such a text may not reach a program on
-GTK 4.
+**A text of up to 512 KiB is given whole, on one property; a longer one in even pieces,** each of 256 to
+390 KiB. GTK 4, to 4.24.1 at least, loses the whole text at a piece of 256 KiB or less that comes while it
+waits, the last one included: it forgets the read that the piece itself made it ask
+([reported](https://gitlab.gnome.org/GNOME/gtk/-/work_items/8598)). Tk refuses a property past 400,000
+bytes, so that a text of 400,001 to 524,289 bytes does not reach it: no cut serves both, and far more
+programs are on GTK 4.
 
 **The other program's window is watched for as long as a transfer lasts,** and no longer. Its end ends
 the transfer at once, and a text cut short is not pasted. A program at rest is woken by nobody else's
@@ -94,4 +95,4 @@ waits as on Wayland, 200 ms after a fresh copy: some managers only watch the sel
 `uwui-desktop`'s test `rest` copies and pastes between two of its own. xclip, Tk, GTK 3, GTK 4 and Qt 6
 read it and were read, once, by hand
 ([`measurements.md`](../measurements.md#m6d8a2-x11s-clipboard)). Reconsidered if a program that
-people use follows the conventions otherwise, or once GTK 4 reads short pieces.
+people use follows the conventions otherwise, or once GTK 4's fault is mended.

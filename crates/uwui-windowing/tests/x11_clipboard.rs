@@ -386,13 +386,17 @@ impl Peer {
     /// Takes the selection named `selection` now, as a program whose window the person just used.
     fn takes(&self, selection: &str) -> u32 {
         let time = self.time();
+        self.takes_at(selection, time);
+        time
+    }
+
+    fn takes_at(&self, selection: &str, time: u32) {
         self.connection
             .set_selection_owner(self.window, self.atom(selection), time)
             .expect("the server")
             .check()
             .expect("the server");
         assert_eq!(self.owner(selection), self.window);
-        time
     }
 
     /// Asks `selection` for `target` on `property` at `time`: the property told, zero if refused.
@@ -863,6 +867,23 @@ fn a_text_is_read_from_programs_of_every_kind() {
     assert_eq!(read, Answer::Nothing);
     let read = program.reads(&peer, |peer, request| peer.gives(request, utf8, b""));
     assert_eq!(read, Answer::Nothing);
+    // One slower in all than the silence allowed, never silent as long.
+    program.has(vec![Do::Read]);
+    let request = peer
+        .next(SOON, |event| match event {
+            Event::SelectionRequest(request) => Some(*request),
+            _ => None,
+        })
+        .expect("a request");
+    let pieces = [b"one ", b"two ", b"last"].iter().map(|piece| {
+        std::thread::sleep(SILENT * 2 / 5);
+        &piece[..]
+    });
+    peer.gives_pieces(&request, utf8, pieces.chain([&[][..]]));
+    assert_eq!(
+        program.answer(SOON),
+        Answer::Text("one two last".to_owned())
+    );
 }
 
 #[test]
@@ -993,6 +1014,7 @@ fn the_run_ends_with_its_copy_handed_over() {
     assert_eq!(reader.asks(utf8, on, reader.time()), on);
     reader.value(reader.window, on, true);
     let mut whole = reader.next_piece(on).expect("the first piece").1;
+    let window = reader.program_window();
     let ending = std::thread::spawn(|| program.ends(None));
     std::thread::sleep(Duration::from_millis(100));
     loop {
@@ -1002,6 +1024,11 @@ fn the_run_ends_with_its_copy_handed_over() {
         }
         whole.extend(piece);
     }
+    let gone = reader
+        .connection
+        .get_window_attributes(window)
+        .expect("the server");
+    assert!(gone.reply().is_err(), "the program's window shows still");
     let took = ending.join().expect("the run");
     assert!(whole == text.as_bytes(), "{} bytes given", whole.len());
     assert!(took < Duration::from_secs(1), "ended in {took:?}");
@@ -1029,7 +1056,8 @@ fn the_run_ends_with_its_copy_handed_over() {
         0
     );
     let saved = manager.pastes("UTF8_STRING").expect("the text").1;
-    manager.takes("CLIPBOARD");
+    // At the request's time, as the desktops' managers take it: the server refuses an older one.
+    manager.takes_at("CLIPBOARD", request.time);
     manager.tells(&request, false);
     let took = ending.join().expect("the run");
     eprintln!("with a manager: {took:?}");

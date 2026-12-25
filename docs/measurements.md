@@ -6922,8 +6922,8 @@ copy, 0.6 ms long after one, 58 ms with a clipboard manager that takes the text,
 says nothing.
 
 With programs that people use, by hand, on the same day, under Xvfb: xclip, Tk, GTK 3.24.52 and Qt 6 read
-a text of 3 MB whole, and theirs was read whole. GTK 4.24.1, ten times on each of fifteen lengths from
-300,000 bytes to 16 MiB: whole every time, but between 390 and 512 KiB, whole 8 times of 10
+a text of 3 MB whole, and theirs was read whole. GTK 4.24.1, ten times on each of seven
+lengths from 399,361 bytes to 16 MiB, the program at rest then drawing: whole 140 times of 140
 ([ADR-0384](adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)).
 
 Not measured: a graphics card's X server, Xwayland, and a machine at rest.

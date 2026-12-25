@@ -42,18 +42,20 @@ use crate::clipboard::{MOST_READ, latin1_of, text_of, text_of_latin1};
 use crate::clock;
 use crate::transfer::{MOST_AT_ONCE, end_waits, read_due, write_due};
 
-/// The most bytes that one property holds, read or written: a longer text goes in pieces. The
-/// server holds a piece for each transfer, and the interface waits for one at a time. Tk refuses
-/// a property past 400,000 bytes.
+/// The most bytes that one piece of a long text holds. The server holds a piece for each transfer,
+/// and the interface waits for one at a time. Tk refuses a property past 400,000 bytes.
 const PIECE: usize = 390 << 10;
 /// What GTK 4 reads at a time, up to 4.24.1 at least: a piece no longer than it, come while it waits,
 /// makes it forget its next read, and the text is never pasted (ADR-0384).
 const SHORT: usize = 256 << 10;
+/// The longest text given whole, on one property: cut in two, one of its pieces would be [`SHORT`].
+/// Tk does not paste the longest of these.
+const WHOLE: usize = 2 * SHORT + 1;
 /// What a request that writes a property holds beside its bytes, at most.
 const REQUEST: usize = 64;
-/// The most conversions that one request asks at once (`MULTIPLE`): several times the names that
+/// The most conversions that one request asks at once (`MULTIPLE`): more than the forms that
 /// the layer gives.
-const MOST_PAIRS: u32 = 64;
+const MOST_PAIRS: u32 = 16;
 
 /// Within how long two of the server's times are told apart: half of the 49 days after which it
 /// counts again from zero.
@@ -182,16 +184,15 @@ fn own(connection: &XCBConnection, window: xproto::Window) -> bool {
     window & !setup.resource_id_mask == setup.resource_id_base
 }
 
-/// The most bytes that one request writes on a property.
-fn piece(connection: &XCBConnection) -> usize {
-    PIECE.min(connection.maximum_request_bytes().saturating_sub(REQUEST))
+/// `most` bytes, or as many as one request writes on a property where that is fewer.
+fn fitting(connection: &XCBConnection, most: usize) -> usize {
+    most.min(connection.maximum_request_bytes().saturating_sub(REQUEST))
 }
 
 /// How many of a text's `left` bytes its next piece holds, `most` at most: as many in each, so that
-/// the last is no [`SHORT`] one. Between [`PIECE`] and twice [`SHORT`], it is all the same.
+/// none is [`SHORT`], the last included.
 fn cut(left: usize, most: usize) -> usize {
-    let even = left / left.div_ceil(most).max(1);
-    if even > SHORT { even } else { left.min(most) }
+    left / left.div_ceil(most).max(1)
 }
 
 /// Writes `value` of type `kind` on `property` of `window`, and waits for the server to have
@@ -514,7 +515,7 @@ impl Clipboard {
             // A mark for the managers, which asks nothing of the owner.
             put32(connection, requestor, property, atoms.NULL, &[])
         } else if let Some((kind, bytes)) = encoded(&held.text, target, atoms) {
-            if bytes.len() <= piece(connection) {
+            if bytes.len() <= fitting(connection, WHOLE) {
                 put(connection, requestor, property, kind, &bytes)
             } else {
                 let writing = Writing {
@@ -618,7 +619,7 @@ impl Clipboard {
         };
         let writing = &mut self.writings[at];
         let left = writing.bytes.len() - writing.written;
-        let end = writing.written + cut(left, piece(connection));
+        let end = writing.written + cut(left, fitting(connection, PIECE));
         let next = &writing.bytes[writing.written..end];
         let put = put(connection, window, property, writing.kind, next);
         if let Err(error) = &put {
@@ -891,25 +892,23 @@ mod tests {
     }
 
     #[test]
-    fn no_piece_of_a_text_is_short_from_half_a_megabyte_on() {
-        let lengths = (0..5 * PIECE).step_by(997);
-        for length in lengths.chain([PIECE, PIECE + 1, 2 * SHORT + 2, 2 * PIECE + 1, MOST_READ]) {
+    fn no_piece_of_a_text_is_short() {
+        let lengths = (WHOLE + 1..5 * PIECE).step_by(997);
+        for length in lengths.chain([2 * PIECE, 2 * PIECE + 1, MOST_READ]) {
             let (mut left, mut pieces) = (length, Vec::new());
             while left > 0 {
                 pieces.push(cut(left, PIECE));
                 left -= pieces.last().expect("just pushed");
             }
             assert!(
-                pieces.iter().all(|&piece| piece <= PIECE),
+                pieces
+                    .iter()
+                    .all(|piece| (SHORT + 1..=PIECE).contains(piece)),
                 "{length}: {pieces:?}"
             );
-            if length > 2 * SHORT + 1 {
-                assert!(
-                    pieces.iter().all(|&piece| piece > SHORT),
-                    "{length}: {pieces:?}"
-                );
-            }
         }
+        // The empty piece that ends a text.
+        assert_eq!(cut(0, PIECE), 0);
     }
 
     #[test]

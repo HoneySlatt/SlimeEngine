@@ -214,8 +214,8 @@ onto it.
   data device, its pipes moved within the loop's wait; X11's through the selection `CLIPBOARD`
   (`x11::clipboard`), event by event within the same wait, a long text in pieces. On both, each
   transfer has its end whatever the other program does (`transfer`), and as the run ends well, the
-  layer lets a desktop read a fresh copy, a second at most. Windows' is given whole at once, tried again while another program holds the clipboard, and
-  read on a thread that ends with the read.
+  layer lets a desktop read a fresh copy, a second at most. Windows' is given whole at once, tried
+  again while another program holds the clipboard, and read on a thread that ends with the read.
 - Holds the keyboard's code of libxkbcommon, Linux's (`xkb`): the platform's keymap, as a text on
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
