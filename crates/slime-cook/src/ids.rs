@@ -15,6 +15,13 @@ pub fn new_asset_id() -> AssetId {
     AssetId::from_u128(uuid::Uuid::new_v4().as_u128())
 }
 
+/// The fingerprint of what a source file holds: the same text for the same bytes, whatever version
+/// of the engine takes it, and another for others. An editor's journal tells by it that a file is
+/// the one that it wrote.
+pub fn fingerprint(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
+}
+
 /// The kinds of asset that a source file holds inside it, its *sub-assets*.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

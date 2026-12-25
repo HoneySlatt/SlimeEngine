@@ -235,6 +235,45 @@ pub fn metadata_path(source: &Path) -> PathBuf {
     PathBuf::from(path)
 }
 
+/// The path of the record of a save under way of the level `scene`, which an editor writes beside
+/// it before it writes the level's files, and removes once each is written
+/// (`docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`): while it
+/// is there, the files may not be of one save, and the cooker refuses them.
+pub fn saving_path(scene: &Path) -> PathBuf {
+    let mut path = OsString::from(scene.as_os_str());
+    path.push(".writing");
+    PathBuf::from(path)
+}
+
+/// The paths of the scene files inside the directory `root`, and inside the directories inside
+/// it, in their order.
+///
+/// # Errors
+///
+/// [`ScanError::Io`] if a directory cannot be read.
+pub fn scene_files(root: &Path) -> Result<Vec<PathBuf>, ScanError> {
+    let mut files = Vec::new();
+    walk(root, &mut files)?;
+    files.retain(|path| has_extension(path, "scene"));
+    files.sort();
+    Ok(files)
+}
+
+/// As [`scene_files`], for a program that looks for a scene among folders of which some may not be
+/// its user's: what cannot be read is passed over, and given beside the files found.
+pub fn readable_scene_files(root: &Path) -> (Vec<PathBuf>, Vec<ScanError>) {
+    let (mut files, mut unread) = (Vec::new(), Vec::new());
+    let pass_over = &mut |error| {
+        unread.push(error);
+        Ok(())
+    };
+    let ended = walk_or(root, &mut files, pass_over);
+    unread.extend(ended.err());
+    files.retain(|path| has_extension(path, "scene"));
+    files.sort();
+    (files, unread)
+}
+
 /// Whether `path`'s name ends, without regard to case, with a dot and `extension`, which may hold
 /// dots itself, after something else. The name's bytes are compared as the platform encodes them,
 /// so that a name that is not UTF-8 is a source as any other.
@@ -255,15 +294,33 @@ fn is_metadata(path: &Path) -> bool {
 /// Adds the paths of the files inside `directory`, and inside the directories inside it, to
 /// `files`.
 pub(crate) fn walk(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), ScanError> {
+    walk_or(directory, files, &mut Err)
+}
+
+/// As [`walk`], what cannot be read given to `unread`, which passes over it or ends the walk.
+fn walk_or(
+    directory: &Path,
+    files: &mut Vec<PathBuf>,
+    unread: &mut dyn FnMut(ScanError) -> Result<(), ScanError>,
+) -> Result<(), ScanError> {
     let io = |source| ScanError::Io {
         path: directory.to_owned(),
         source,
     };
-    for entry in fs::read_dir(directory).map_err(io)? {
-        let entry = entry.map_err(io)?;
-        let kind = entry.file_type().map_err(io)?;
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) => return unread(io(error)),
+    };
+    for entry in entries {
+        let (entry, kind) = match entry.and_then(|entry| Ok((entry.file_type()?, entry))) {
+            Ok((kind, entry)) => (entry, kind),
+            Err(error) => {
+                unread(io(error))?;
+                continue;
+            }
+        };
         if kind.is_dir() {
-            walk(&entry.path(), files)?;
+            walk_or(&entry.path(), files, unread)?;
         } else if kind.is_file() {
             files.push(entry.path());
         }

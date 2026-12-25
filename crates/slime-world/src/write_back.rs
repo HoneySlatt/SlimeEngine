@@ -14,9 +14,10 @@ use crate::document::{ADDED, CHANGED, DocumentError, REMOVED, SetAside};
 use crate::entity::Entity;
 use crate::identity::PersistentId;
 use crate::library::{
-    AssetName, MAX_ENTITIES, MAX_NESTING, MAX_SCENE_SIZE, NO_RECORD, PartFile, Placement, Record,
-    Resolved, ResolvedScene, entity_count,
+    AssetName, MAX_ENTITIES, MAX_NESTING, MAX_SCENE_SIZE, NO_RECORD, Placement, Record, Resolved,
+    ResolvedScene, entity_count,
 };
+use crate::parts::{OWN, SpawnedPart};
 use crate::scene_file::{
     ASSETS, COMPONENTS, COMPONENTS_REMOVED, ENTITIES, ENTITIES_REMOVED, FORMER, ID, LAYOUT,
     LAYOUT_VERSION, MAX_ID, PARENT, PARTS, PATH, PREFAB, ROOT, ROOT_NAME, SCENE, VERSIONS,
@@ -24,7 +25,7 @@ use crate::scene_file::{
 };
 use crate::scene_upgrade::HEADED;
 use crate::transform::Transform;
-use crate::world::{Identity, World};
+use crate::world::{Identity, SpawnedScene, World};
 
 /// A scene file written from a world ([`World::write_scene`]), and what it could not hold.
 #[derive(Debug)]
@@ -109,7 +110,7 @@ struct LevelFile<'a> {
     /// The scene's root, whose components its own file holds.
     root: Option<Entity>,
     /// The parts that the scene's own file names.
-    parts: &'a [PartFile],
+    parts: &'a [SpawnedPart],
     /// The table of assets of the file that the scene was read from.
     assets: &'a [AssetName],
     /// Those of every file of the scene, which name what moved from one to another.
@@ -263,10 +264,9 @@ impl World {
     ///   is new, comes after its sibling before it, or its parent. A change to an entity so changes
     ///   the lines of no other.
     /// - A level of several files is written in as many ([`Written::parts`]): each entity goes to
-    ///   the file that held it, but under another parent of the scene, to that one's; a new entity
-    ///   to its parent's, the root's children to the scene's own file. A file cannot say the order
-    ///   between the root's children of two files: those of the scene's own file come first, then
-    ///   each part's, when they are read again.
+    ///   its parent's, and each child of the root to its own ([`World::file_of`]). A file cannot
+    ///   say the order between the root's children of two files: those of the scene's own file come
+    ///   first, then each part's, when they are read again.
     /// - The identities that an entity had before are kept, as the files say them, but for one that
     ///   another entity has now, reported.
     /// - Each placement is a record that names its prefab, with what differs from it: values as
@@ -598,20 +598,20 @@ impl World {
 
     /// The scene spawned under `namespace`, if `root` is its root: what is written from another
     /// entity, a prefab made of a part of a level, is a file of its own.
-    fn level_of(&self, root: Entity, namespace: Option<&str>) -> Option<&Resolved> {
+    fn level_of(&self, root: Entity, namespace: Option<&str>) -> Option<&SpawnedScene> {
         let own = matches!(
             &self.nodes[root.index() as usize].identity,
             Identity::Scene(id) if id.parts().len() == 1
         );
-        let scene = &self.scenes.get(namespace?)?.scene;
-        own.then_some(&*scene.0)
+        let level = self.scenes.get(namespace?)?;
+        own.then_some(level)
     }
 
-    /// Where the files of the scene `namespace` hold each of `walked`, the entities of its records, in
-    /// the order of a walk from `root`: in the file of its parent, whichever held it before, that of
-    /// the placement for a parent within one; under the root, in the part that held it, or the
-    /// scene's own. A placement that would be under an entity of its own, moved out of it and written
-    /// in its place, is put under the root, and reported.
+    /// Where the files of the scene `namespace` hold each of `walked`, the entities of its records,
+    /// in the order of a walk from `root`: in the file of its parent, whichever held it before,
+    /// that of the placement for a parent within one; under the root, in its own
+    /// ([`World::file_of`]). A placement that would be under an entity of its own, moved out of it
+    /// and written in its place, is put under the root, and reported.
     fn held_in(
         &self,
         root: Entity,
@@ -659,10 +659,8 @@ impl World {
             }
             for (at, parent) in above.into_iter().rev() {
                 let file = *file.get_or_insert_with(|| {
-                    let facts = level.and_then(|level| level.entries.get(&self.file_id(at)));
-                    facts
-                        .and_then(|facts| facts.part)
-                        .map_or(0, |part| part + 1)
+                    let number = level.map_or(OWN, |_| self.nodes[at.index() as usize].file);
+                    number as usize
                 });
                 held.insert(at, Held { file, parent });
             }
@@ -699,10 +697,10 @@ impl World {
                 continue;
             };
             let prefab = placement.prefab.id();
-            if level.parts.iter().any(|part| part.scene == prefab) {
+            if (level.parts.iter()).any(|part| !part.gone && part.file.scene == prefab) {
                 return refused(entry, "places a part of the level");
             }
-            if places(&placement.prefab, level.id, &mut seen) {
+            if places(&placement.prefab, level.scene.id(), &mut seen) {
                 return refused(entry, "places the scene that holds it");
             }
         }
@@ -877,24 +875,30 @@ impl World {
             })
             .collect();
         let mut outside = BTreeSet::new();
-        let tables: Vec<&[AssetName]> = scene
-            .map(|(_, resolved)| &resolved.0)
-            .into_iter()
-            .flat_map(|scene| {
-                let parts = scene.parts.iter().map(|part| part.assets.as_slice());
-                std::iter::once(scene.assets.as_slice()).chain(parts)
-            })
-            .collect();
         let level = self.level_of(root, namespace);
         let parts = level.map_or(&[][..], |level| level.parts.as_slice());
+        // The own file's names the parts that commands added, too.
+        let mut own = scene.map_or_else(Vec::new, |(_, resolved)| resolved.0.assets.clone());
+        own.extend(parts.iter().filter_map(|part| part.asset.clone()));
+        let read = namespace.and_then(|key| self.scenes.get(key));
+        let read = read.into_iter().flat_map(|level| &level.parts);
+        let tables: Vec<&[AssetName]> = std::iter::once(own.as_slice())
+            .chain(read.map(|part| part.file.assets.as_slice()))
+            .collect();
         let former = {
             let living: HashSet<&str> = paths.values().map(String::as_str).collect();
-            let of = |entry| self.identities_before(entry, level, &living, &mut left_out);
+            let read = level.map(|level| &*level.scene.0);
+            let of = |entry| self.identities_before(entry, read, &living, &mut left_out);
             entries.iter().map(of).collect::<Vec<Former>>()
         };
         let mut paths = Some(paths);
         let mut texts = Vec::with_capacity(parts.len() + 1);
+        let mut held_by_one = 0;
         for file in 0..=parts.len() {
+            if file > 0 && parts[file - 1].gone {
+                continue;
+            }
+            held_by_one += entries.iter().filter(|entry| entry.file == file).count();
             let written = LevelFile {
                 root: (file == 0).then_some(root),
                 parts: if file == 0 { parts } else { &[] },
@@ -916,6 +920,11 @@ impl World {
             texts.push(self.file_text(&written, &mut names)?);
             outside = names.outside.take();
             paths = Some(names.paths);
+        }
+        if held_by_one != entries.len() {
+            return Err(DocumentError::Write(ReflectError::new(Problem::Invalid(
+                "an entity is in no file of the level: the level would lose it".to_owned(),
+            ))));
         }
         for bits in outside {
             // A destroyed entity is no entity, as a save writes it: nothing to report.
@@ -941,9 +950,10 @@ impl World {
             text: texts.next().unwrap_or_default(),
             parts: parts
                 .iter()
+                .filter(|part| !part.gone)
                 .zip(texts)
                 .map(|(part, text)| WrittenPart {
-                    scene: part.scene,
+                    scene: part.file.scene,
                     text,
                 })
                 .collect(),
@@ -1008,8 +1018,9 @@ impl World {
                 used.push(id);
             }
         };
-        for part in level.parts {
-            use_asset(part.scene);
+        let parts = || level.parts.iter().filter(|part| !part.gone);
+        for part in parts() {
+            use_asset(part.file.scene);
         }
         for (entry, ..) in &level.entries {
             if let Some(placement) = &entry.placement {
@@ -1061,8 +1072,8 @@ impl World {
             }
         }
         let asset = |id: AssetId| names.asset_name(id.as_u128()).unwrap_or_default();
-        for part in level.parts {
-            put(&[PARTS, &part.id, SCENE], text(asset(part.scene)))?;
+        for part in parts() {
+            put(&[PARTS, &part.file.id, SCENE], text(asset(part.file.scene)))?;
         }
         if let Some(root) = level.root
             && components(root).next().is_some()
@@ -1690,7 +1701,7 @@ fn longest_rising(places: &[Option<usize>]) -> Vec<bool> {
 
 /// Whether `prefab` is the scene `id`, or places it at any depth; `seen` holds the scenes that do
 /// not.
-fn places(prefab: &ResolvedScene, id: AssetId, seen: &mut HashSet<AssetId>) -> bool {
+pub(crate) fn places(prefab: &ResolvedScene, id: AssetId, seen: &mut HashSet<AssetId>) -> bool {
     prefab.id() == id
         || seen.insert(prefab.id())
             && prefab

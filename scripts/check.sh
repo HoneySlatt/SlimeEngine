@@ -93,6 +93,7 @@ if runs lint; then
     cargo clippy --locked -p slime-mcp --test attach -- -D warnings
     cargo clippy --locked -p slime-mcp --test widgets -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit -- -D warnings
+    cargo clippy --locked -p slime-mcp --test edit_files -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit_window -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit_zone -- -D warnings
     cargo clippy --locked -p slime-mcp --test resources -- -D warnings
@@ -114,6 +115,7 @@ if runs lint; then
     cargo clippy --locked -p slime-mcp --test attach --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test widgets --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit --target x86_64-pc-windows-msvc -- -D warnings
+    cargo clippy --locked -p slime-mcp --test edit_files --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit_window --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test edit_zone --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy --locked -p slime-mcp --test resources --target x86_64-pc-windows-msvc -- -D warnings
@@ -413,6 +415,10 @@ if runs headless; then
     cargo build --locked --example editor --example world
     env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$runtime" \
         timeout -k 10 300 cargo test --locked -p slime-mcp --test edit -- "$cooked/first"
+    # Another splits a copy of the yard into three files, saves them, plays them, opens them again
+    # and takes back one more (ADR-0383).
+    env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$runtime" \
+        timeout -k 10 300 cargo test --locked -p slime-mcp --test edit_files -- "$cooked/first"
 fi
 
 if runs windowed; then

@@ -70,6 +70,13 @@ name = "edit"
 test = false
 harness = false
 
+# Splits a copy of the examples' yard into several files through the `editor` example run without its
+# window, and needs what `edit` needs: `scripts/check.sh` runs it after it (ADR-0383).
+[[test]]
+name = "edit_files"
+test = false
+harness = false
+
 # Uses the `editor` example's window, its operations run by name, its menus and its palette, and
 # checks that it is at rest while alone; it needs a compositor and the examples' cooked assets:
 # `scripts/check.sh` runs it in a headless Yuna (ADR-0156, ADR-0185).

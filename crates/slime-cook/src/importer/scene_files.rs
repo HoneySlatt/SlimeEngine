@@ -10,7 +10,7 @@ use slime_world::{SceneError, SceneOutline};
 use super::{Cooking, Importer, NewAsset, relative};
 use crate::cook::CookError;
 use crate::gltf_import::lexical;
-use crate::scan::Source;
+use crate::scan::{Source, saving_path};
 
 /// The version of what the cooker makes of a scene file: raised whenever the same file would give
 /// other bytes, so that every scene file is cooked again.
@@ -70,6 +70,13 @@ fn read_files<'s>(
     sources
         .iter()
         .map(|&source| {
+            if saving_path(&source.path).exists() {
+                return Err(source.refused(
+                    "a save of it was cut, and its files may not be of one save: open it in the \
+                     editor, which ends the save"
+                        .to_owned(),
+                ));
+            }
             let text = source.text()?;
             let name = cooking.relative(&source.path);
             let outline = slime_world::outline(&name, &text).map_err(|error| {

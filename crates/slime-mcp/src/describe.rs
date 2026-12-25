@@ -3,7 +3,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rmcp::model::CallToolResult;
-use slime_channel::{EditorHistory, Fault, Reply, StepAgent, StepAuthor, StepAuthors};
+use slime_channel::{EditorFile, EditorHistory, Fault, Reply, StepAgent, StepAuthor, StepAuthors};
 use uwui_mcp::{failure, fault, image, text};
 
 /// The result that tells `reply`, with `payload`, an image's pixels, after it, which are encoded
@@ -98,10 +98,11 @@ pub(crate) async fn describe(reply: Reply, payload: Vec<u8>) -> CallToolResult {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis() as u64);
             text(format!(
-                "level {}\nsteps done, the oldest first: {}\nsteps undone, the next to redo first: \
+                "level {}{}\nsteps done, the oldest first: {}\nsteps undone, the next to redo first: \
                  {}\nselected: {}; steps that the level's file does not hold: {}; entries of a \
                  journal recovered at the start: {}; journal {}{}",
                 history.level,
+                files(&history.files),
                 steps(&history, &history.done, &history.done_by, "done again", now),
                 steps(&history, &history.undone, &history.undone_by, "undone", now),
                 list(&history.selection),
@@ -128,14 +129,12 @@ pub(crate) async fn describe(reply: Reply, payload: Vec<u8>) -> CallToolResult {
                 .collect::<Vec<_>>()
                 .join("\n"),
         ),
-        Reply::Written { left_out } => text(if left_out.is_empty() {
-            "the level is written, whole".to_owned()
-        } else {
-            format!(
-                "the level is written; its file could not hold:\n{}",
-                left_out.join("\n")
-            )
-        }),
+        Reply::Written {
+            left_out,
+            files,
+            waiting,
+            apart,
+        } => text(written(&left_out, &files, &waiting, &apart)),
         Reply::Proposed { proposal } => text(format!(
             "proposal {proposal} waits for the person, who sees it at the foot of the editor's \
              viewports; nothing of the level changed. `read_proposal`, with `wait` in seconds, \
@@ -167,6 +166,27 @@ pub(crate) async fn describe(reply: Reply, payload: Vec<u8>) -> CallToolResult {
             "the program answered {reply:?}, which this tool does not read"
         )),
     }
+}
+
+/// A level written: `files`, what they could not hold, those that wait and those left as they are.
+fn written(left_out: &[String], files: &[String], waiting: &[String], apart: &[String]) -> String {
+    let mut said = "the level is written".to_owned();
+    if left_out.is_empty() && waiting.is_empty() && apart.is_empty() {
+        said.push_str(", whole");
+    }
+    if !files.is_empty() {
+        said.push_str(&format!(": {}", files.join(", ")));
+    }
+    for (what, those) in [
+        ("its files could not hold:", left_out),
+        ("files that wait to be written:", waiting),
+        ("files left as they are:", apart),
+    ] {
+        if !those.is_empty() {
+            said.push_str(&format!("\n{what}\n{}", those.join("\n")));
+        }
+    }
+    said
 }
 
 /// The steps named `labels` of `history`, each with who made it and when, and who last `moved` it,
@@ -246,9 +266,39 @@ fn by(history: &EditorHistory, author: &StepAuthor, now: u64) -> String {
     said
 }
 
+/// The files of a level of several, a line each, by the name that a command gives it; nothing for a
+/// level of one.
+fn files(files: &[EditorFile]) -> String {
+    if files.len() < 2 {
+        return String::new();
+    }
+    let lines = files
+        .iter()
+        .map(|file| format!("\nfile {:?}: {}", file.id, file.path));
+    lines.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_level_is_told_whole_when_nothing_waits_nor_is_left() {
+        let (none, yard) = ([], ["yard.scene".to_owned()]);
+        assert_eq!(
+            written(&none, &yard, &none, &none),
+            "the level is written, whole: yard.scene"
+        );
+        assert_eq!(
+            written(&none, &none, &none, &none),
+            "the level is written, whole"
+        );
+        let waits = ["north.scene waits: in use".to_owned()];
+        assert_eq!(
+            written(&none, &yard, &waits, &none),
+            "the level is written: yard.scene\nfiles that wait to be written:\nnorth.scene waits: in use"
+        );
+    }
 
     #[test]
     fn a_step_is_told_with_its_author_and_its_age() {

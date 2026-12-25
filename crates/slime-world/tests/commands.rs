@@ -140,6 +140,7 @@ fn commands(world: &World, scenes: &mut SceneLibrary) -> Vec<Command> {
             entity: id("yard/torch-0rdx"),
             parent: Some(id("yard/well")),
             rank: Some(0),
+            file: None,
             components: vec![
                 ("Name".to_owned(), Name("torch".to_owned()).to_value()),
                 ("test::Aim".to_owned(), Aim { at: sign }.to_value()),
@@ -149,6 +150,7 @@ fn commands(world: &World, scenes: &mut SceneLibrary) -> Vec<Command> {
             entity: id("yard/lamp-k3f9"),
             parent: Some(id("yard")),
             rank: Some(1),
+            file: None,
             prefab: lamp,
         },
         Command::Delete {
@@ -164,16 +166,19 @@ fn commands(world: &World, scenes: &mut SceneLibrary) -> Vec<Command> {
             entity: id("yard/rope"),
             parent: Some(id("yard")),
             rank: Some(0),
+            file: None,
         },
         Command::Reparent {
             entity: id("yard/rope"),
             parent: Some(id("yard/well")),
             rank: Some(0),
+            file: None,
         },
         Command::Reparent {
             entity: id("yard/sign"),
             parent: Some(id("yard/well")),
             rank: None,
+            file: None,
         },
         Command::Insert {
             entity: id("yard/sign"),
@@ -251,6 +256,7 @@ fn a_restoration_is_refused_while_an_identity_is_taken_and_changes_nothing() {
             entity: id("yard/rope"),
             parent: None,
             rank: None,
+            file: None,
             components: Vec::new(),
         })
         .expect("the rope's identity is free");
@@ -275,6 +281,7 @@ fn a_command_refused_changes_nothing() {
                 entity: id("yard/well"),
                 parent: None,
                 rank: None,
+                file: None,
                 components: Vec::new(),
             },
             WorldError::IdentityInUse(id("yard/well")),
@@ -284,6 +291,7 @@ fn a_command_refused_changes_nothing() {
                 entity: id("cellar/well"),
                 parent: None,
                 rank: None,
+                file: None,
                 components: Vec::new(),
             },
             WorldError::NotInScene(id("cellar/well")),
@@ -293,6 +301,7 @@ fn a_command_refused_changes_nothing() {
                 entity: id("yard/gate/light/again"),
                 parent: None,
                 rank: None,
+                file: None,
                 prefab: lamp.clone(),
             },
             WorldError::NotInScene(id("yard/gate/light/again")),
@@ -302,6 +311,7 @@ fn a_command_refused_changes_nothing() {
                 entity: id("yard/lamp"),
                 parent: Some(id("yard/nowhere")),
                 rank: None,
+                file: None,
                 prefab: lamp,
             },
             WorldError::NotFound(id("yard/nowhere")),
@@ -311,6 +321,7 @@ fn a_command_refused_changes_nothing() {
                 entity: id("yard/well"),
                 parent: Some(id("yard/bucket")),
                 rank: None,
+                file: None,
             },
             WorldError::Cycle {
                 child: world.find(&id("yard/well")).expect("the well"),
@@ -335,6 +346,7 @@ fn a_command_refused_changes_nothing() {
         entity: id("yard/torch-0rdx"),
         parent: None,
         rank: None,
+        file: None,
         components: vec![
             ("Name".to_owned(), Name("torch".to_owned()).to_value()),
             ("test::Glow".to_owned(), Glow { intensity: -1.0 }.to_value()),
@@ -374,7 +386,7 @@ fn text_that_is_not_a_command_is_refused_with_the_reason() {
     assert_eq!(
         read("[Destroy]\nentity = \"yard/well\"\n").to_string(),
         "`Destroy` is not a kind of command: `SetProperty`, `Create`, `Place`, `Delete`, \
-         `Reparent`, `Insert`, `Remove`"
+         `Reparent`, `AddPart`, `RemovePart`, `Insert`, `Remove`"
     );
     assert_eq!(
         read("[Delete]\nentity = \"yard/well\"\nrank = 2\n").to_string(),
@@ -449,6 +461,7 @@ fn a_prefab_placed_is_written_as_a_file_places_it() {
             entity: id("yard/lamp-k3f9"),
             parent: Some(id("yard")),
             rank: None,
+            file: None,
             prefab: lamp,
         })
         .expect("placed");
@@ -509,6 +522,7 @@ fn what_is_copied_is_created_again_under_new_identities_its_overrides_and_refere
             entity: id("yard/flag-k3f9"),
             parent: Some(id("yard/gate/post")),
             rank: None,
+            file: None,
             components: vec![("Name".to_owned(), Name("flag".to_owned()).to_value())],
         },
     ] {

@@ -172,10 +172,14 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
   the last page ended, at the cost of what it reads; `World::number` tells a world from one that
   took its place, whose slots start again
   (`docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md`).
+- `World::parts` lists the files of a level but its own, and `World::file_of` says which holds an
+  entity, `.` for the level's own; what is below an entity is in its file
+  (`docs/adr/0362-levels-of-several-files.md`).
 - `Command` is a change of the world asked for outside the phases of a frame that may make it,
   which names its entities by their persistent identities: a value set at a property path of a
   component, an entity created, a prefab placed, an entity deleted with its descendants, a parent
-  and a rank given, a component attached or detached, and what a deletion took out restored.
+  and a rank given, a component attached or detached, a file added to a level, and what a deletion
+  took out restored; a command that puts an entity under a level's root may say which file holds it.
   `World::carry_out` applies one, as the simulation's host does between two fixed steps with those
   queued; `World::apply` does too, as the editor does, and gives back the command that undoes it:
   a deletion gives back `Command::Restore`, which holds what it took out (`Deleted`), its values

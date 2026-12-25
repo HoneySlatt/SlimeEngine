@@ -13,9 +13,10 @@ use slime_world::{
 };
 
 use crate::history::{Held, History, HistoryStep, Step};
-use crate::journal::{self, Entry, Journal};
-use crate::level::{self, Level};
+use crate::journal::{self, Entry, Journal, JournalFile};
+use crate::level::{self, Level, LevelFile};
 use crate::proposal::Trial;
+use crate::saving::{self, Guard};
 use crate::signature::Signature;
 
 /// The editor's core, without its interface: a level, a scene file opened into a world, changed
@@ -64,6 +65,24 @@ struct Gesture {
     undo: Vec<Command>,
 }
 
+/// What writing a level did ([`Editor::write`]).
+#[derive(Debug, Default)]
+pub struct Saved {
+    /// What the files could not hold as the world holds it
+    /// ([`Written::left_out`](slime_world::Written::left_out)).
+    pub left_out: Vec<SetAside>,
+    /// The files that changed: written, made or withdrawn.
+    pub files: Vec<PathBuf>,
+    /// Those of them that the system refused to write, in use by another program or without room,
+    /// and why: the save is made all the same, and the next one, or the next start of the editor,
+    /// writes them. No other program reads the level whole meanwhile.
+    pub waiting: Vec<(PathBuf, String)>,
+    /// The files of the level that another program changed since the editor read or wrote them, and
+    /// that no step changed: they stay as they are, and the editor shows them as they were until
+    /// the level is opened again.
+    pub apart: Vec<PathBuf>,
+}
+
 /// Where a level stands against its file, in steps of the history: how far the level is from the
 /// level as last written, or as opened before any writing.
 #[derive(Clone, Copy, Debug, Default)]
@@ -107,27 +126,106 @@ impl Editor {
     /// The version of the journal's format that this editor writes, and the last that it reads
     /// ([`Editor::keep_journal`]): a journal of a later version is refused
     /// ([`EditError::LaterJournal`]).
-    pub const JOURNAL_VERSION: u64 = 2;
+    pub const JOURNAL_VERSION: u64 = 3;
 
     /// Opens the level of the scene file `file` into `world`, its scene spawned under `key`, as the
     /// game that plays it spawns it, so that the identities that the editor gives are the game's.
     /// The file's asset ID is read from its metadata file, `<file>.meta`, as the cooker reads it,
-    /// and the prefabs that the level places are resolved through `scenes`, as cooked.
+    /// and the prefabs that the level places are resolved through `scenes`, as cooked. The parts of
+    /// a level of several files (`docs/adr/0362-levels-of-several-files.md`) are opened with it,
+    /// from their sources: each where the level's table of assets says, or, if it moved, where the
+    /// level's directory holds the file of its ID. A save that a crash cut is ended first
+    /// ([`Editor::finish_saving`]).
+    ///
+    /// The caller opens a level, not one of its parts, whose references to the others the editor
+    /// would not find ([`Editor::level_of_part`]).
     ///
     /// # Errors
     ///
-    /// [`EditError::Io`] if the file or its metadata file cannot be read; [`EditError::Metadata`]
-    /// if the metadata file is not one; [`EditError::Scene`] if the scene cannot be resolved, as
-    /// [`SceneLibrary::resolve`] says; [`EditError::Spawn`] if it cannot be spawned under `key`,
-    /// as [`World::spawn_scene`] says.
+    /// [`EditError::NoPartFile`] for a part whose file is not found; the errors of
+    /// [`Editor::finish_saving`]; [`EditError::Io`] if the file or its metadata file cannot be
+    /// read; [`EditError::Metadata`] if the metadata file is not one; [`EditError::Scene`] if the
+    /// scene cannot be resolved, as [`SceneLibrary::resolve`] says; [`EditError::Spawn`] if it
+    /// cannot be spawned under `key`, as [`World::spawn_scene`] says.
     pub fn open(
         world: &mut World,
         mut scenes: SceneLibrary,
         file: &Path,
         key: &str,
     ) -> Result<Self, EditError> {
+        Self::finish_saving(file)?;
         let level = Level::open(world, &mut scenes, file, key)?;
         Ok(Self::of(level, scenes))
+    }
+
+    /// Ends the save of the level `file` that a crash, or a file that the system refused to write,
+    /// left under way, if there is one: its record, `<file>.writing`, holds what is left to write
+    /// ([`Editor::write`]). A program that cooks the level's directory does it before, as the
+    /// cooker refuses a level whose files may not be of one save.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Record`] for a record that cannot be followed, a file changed since among the
+    /// reasons, nothing touched; [`EditError::Io`] for a file that cannot be read, or still not be
+    /// written.
+    pub fn finish_saving(file: &Path) -> Result<(), EditError> {
+        let finished = saving::finish(file, &mut saving::free)?;
+        none_waits(finished.waiting)?;
+        if !finished.changed.is_empty() {
+            tracing::info!(
+                level = %file.display(),
+                files = finished.changed.len(),
+                "the editor ended a save of the level that was cut"
+            );
+        }
+        Ok(())
+    }
+
+    /// Gives up the save of the level `file` that was left under way, if there is one and it cannot
+    /// be ended ([`Editor::finish_saving`]), as when another program changed one of its files since:
+    /// each file that the save wrote takes back what it held before, one that it made is set aside,
+    /// `<file>.withdrawn`, and one that another program changed stays as it is. An entity that moved
+    /// between that one and another may so be in both, or in none. The record is kept, as
+    /// `<file>.writing.discarded`, with the text of each file before and after the save, and what to
+    /// tell the person is given; nothing when no save was given up.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Record`] for a record that does not read, or of a later version, nothing
+    /// touched; [`EditError::Io`] for a file that cannot be read, or not be written, which another
+    /// call does once it can.
+    pub fn give_up_saving(file: &Path) -> Result<Option<String>, EditError> {
+        match Self::finish_saving(file) {
+            Err(EditError::Record { .. }) => {}
+            // Ended, or what waits may still be written: nothing is given up.
+            ended => return ended.map(|()| None),
+        }
+        let given_up = saving::give_up(file, &mut saving::free)?;
+        none_waits(given_up.finished.waiting)?;
+        let Some(record) = given_up.record else {
+            return Ok(None);
+        };
+        let others = given_up
+            .others
+            .iter()
+            .map(|file| file.display().to_string());
+        let said = format!(
+            "A save of the level that was cut is given up: its files hold what they did before it, but \
+             {}, which another program changed. What moved between them may be in both, or in none: \
+             {} keeps what each file held",
+            others.collect::<Vec<_>>().join(", "),
+            record.display()
+        );
+        tracing::warn!("{said}");
+        Ok(Some(said))
+    }
+
+    /// The level that the scene file `file` is a part of, if a scene file names it so: one of
+    /// `sources` or of the directories inside it, one of `file`'s own directory or of those inside
+    /// it, or one of the directories above, looked at without those inside them. A level elsewhere
+    /// is not found.
+    pub fn level_of_part(sources: Option<&Path>, file: &Path) -> Option<PathBuf> {
+        level::level_of_part(sources, file)
     }
 
     /// An editor of `level`, without a step.
@@ -152,9 +250,60 @@ impl Editor {
         &self.level.key
     }
 
-    /// The level's scene file.
+    /// The level's scene file, its own in a level of several.
     pub fn file(&self) -> &Path {
         &self.level.file
+    }
+
+    /// The files of the level as `world` has it, its own first, then its parts' in their order
+    /// ([`World::parts`]), with those that steps added and that the next writing makes.
+    pub fn files(&self, world: &World) -> Vec<PathBuf> {
+        self.level.paths(world)
+    }
+
+    /// The step that adds to the level a file of its own for the part `part`, `north`, beside the
+    /// level's: a [`Command::AddPart`] of a new scene, whose file the next writing makes.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Taken`] when the disk holds a file there already; [`EditError::Refused`] as
+    /// [`Editor::apply`] refuses the command.
+    pub fn new_part(&self, world: &World, part: &str) -> Result<Command, EditError> {
+        if part.contains('/') {
+            return Err(refused_part(
+                0,
+                part,
+                "the name of a file made beside the level holds no `/`: `north`".to_owned(),
+            ));
+        }
+        let path = format!("{part}.scene");
+        self.takes_part(world, 0, part, &path)?;
+        let file = self.level.directory().join(&path);
+        for file in [slime_cook::scan::metadata_path(&file), file] {
+            if std::fs::symlink_metadata(&file).is_ok() {
+                return Err(EditError::Taken(file));
+            }
+        }
+        Ok(Command::AddPart {
+            level: PersistentId::new([self.key()]),
+            part: part.to_owned(),
+            scene: slime_cook::ids::new_asset_id(),
+            path,
+        })
+    }
+
+    /// Refuses the command `index` of a step that adds the part `part` at `path` if the level
+    /// cannot have a file there.
+    fn takes_part(
+        &self,
+        world: &World,
+        index: usize,
+        part: &str,
+        path: &str,
+    ) -> Result<(), EditError> {
+        self.level
+            .takes_file(world, path)
+            .map_err(|reason| refused_part(index, part, reason))
     }
 
     /// Records the texts of the commands that the editor applies to the level from now on, while
@@ -184,15 +333,16 @@ impl Editor {
         }
     }
 
-    /// The text of the level's scene file as writing it now would give, its comments kept, without
-    /// writing it: what Play hands the game in place of the file (`docs/adr/0164-play.md`).
+    /// The text of each of the level's scene files as writing it now would give, its comments kept,
+    /// without writing them, the level's own first, each with its asset ID: what Play hands the
+    /// game in place of the files (`docs/adr/0164-play.md`).
     ///
     /// # Errors
     ///
     /// [`EditError::NoLevel`] when the level's root is not alive; [`EditError::Write`] when the
     /// world cannot be written as a scene file.
-    pub fn text(&self, world: &mut World) -> Result<String, EditError> {
-        self.level.written(world).map(|(text, _)| text)
+    pub fn texts(&self, world: &mut World) -> Result<Vec<(AssetId, String)>, EditError> {
+        self.level.texts(world)
     }
 
     /// The level's asset ID, which its metadata file gives: the scene that a placement of the
@@ -225,7 +375,7 @@ impl Editor {
     /// any step, as the editor opened it or last wrote it; each entry is handed to the system as it
     /// is made, so that a crash of the editor loses none.
     ///
-    /// A journal is text: its first line names its format's version, `# journal 2`
+    /// A journal is text: its first line names its format's version, `# journal 3`
     /// ([`Editor::JOURNAL_VERSION`]); then entries, each a line that names it, then a document of
     /// the engine's notation, empty for some. The engine's writer writes no comment, so that each
     /// line that starts with `#` starts an entry. The version is a whole number from 1, alone on
@@ -234,15 +384,17 @@ impl Editor {
     /// version's line is of version 1, as journals were written before they named it; a change of
     /// the entries comes with a new version.
     ///
-    /// - `# level`, the first entry: the level's `key`, its `file`, by its whole path, and the
-    ///   `text` of the file;
+    /// - `# level`, the first entry: the level's `key` and its `file`, by its whole path; then its
+    ///   files, its own first, each a line `# file` and its `scene`, its asset ID, its `path` from
+    ///   the level's directory and its `text`;
     /// - `# do`: a step, its `label`, its *signature*, and the `selection` after it, if it chose
     ///   one; then each of its commands, a line `# command` and the command's text
     ///   ([`Command::write`]);
     /// - `# undo` and `# redo`: the last step done undone, and the last step undone done again,
     ///   each with its signature;
     /// - `# select`: a `selection` made apart from a step ([`Editor::select`]);
-    /// - `# written`: the level written back to its file ([`Editor::write`]).
+    /// - `# written`: the level written back to its files ([`Editor::write`]), the paths of them
+    ///   all in `files`, and the fingerprint of each text in `fingerprints`, in the same order.
     ///
     /// A signature ([`Signature`]) is who made the step, undid it or did it again, and when: `at`,
     /// in milliseconds since 1970-01-01, UTC, unless it is not known; for an agent, `session`, the
@@ -252,7 +404,8 @@ impl Editor {
     /// is last, so that a signature that a crash cut, a number shortened, holds none: it is then
     /// read as unknown whole. Version 1 had no signature: its entries, read, are of unknown
     /// authors, and stay so in the journal that recovers it; a step that holds any key of a
-    /// signature is refused there, as that version wrote none.
+    /// signature is refused there, as that version wrote none. Versions 1 and 2 are of levels of
+    /// one file: the `# level` entry held its `text`, and `# written` nothing.
     ///
     /// # Errors
     ///
@@ -535,7 +688,7 @@ impl Editor {
     ) -> Result<Vec<Command>, EditError> {
         let mut undo = Vec::with_capacity(commands.len());
         for (index, command) in commands.iter().enumerate() {
-            let applied = self.check(index, command).and_then(|()| {
+            let applied = self.check(world, index, command).and_then(|()| {
                 world.apply(command).map_err(|error| EditError::Refused {
                     index,
                     error: Box::new(error),
@@ -640,7 +793,7 @@ impl Editor {
         index: usize,
         command: &Command,
     ) -> Result<(String, Held), EditError> {
-        self.check(index, command)?;
+        self.check(world, index, command)?;
         let text = command
             .write(world)
             .map_err(|error| text_error(index, error))?;
@@ -701,8 +854,9 @@ impl Editor {
 
     /// Refuses `command`, the step's `index`, if it would change what is not under the level's
     /// root: an entity of another level, the root itself deleted or moved, or an entity put at the
-    /// world's root.
-    fn check(&self, index: usize, command: &Command) -> Result<(), EditError> {
+    /// world's root; and a file that the level cannot have beside its own, or one taken out of it,
+    /// which undoing alone does.
+    fn check(&self, world: &World, index: usize, command: &Command) -> Result<(), EditError> {
         let inside = |id: &PersistentId| id.parts()[0] == self.level.key;
         let below = |id: &PersistentId| inside(id) && id.parts().len() > 1;
         let out = |entity: &PersistentId| {
@@ -730,6 +884,25 @@ impl Editor {
                 if !inside(entity) {
                     return out(entity);
                 }
+            }
+            Command::AddPart {
+                level, part, path, ..
+            } => {
+                if level.parts() != [self.level.key.as_str()] {
+                    return out(level);
+                }
+                self.takes_part(world, index, part, path)?;
+            }
+            // What undoing one that adds a file gives back.
+            Command::RemovePart { part, .. } => {
+                return Err(EditError::Refused {
+                    index,
+                    error: Box::new(WorldError::Part {
+                        part: part.clone(),
+                        reason: "undoing the step that added it takes it out of the level"
+                            .to_owned(),
+                    }),
+                });
             }
             Command::Restore(_) => return Err(EditError::Restore { index }),
         }
@@ -992,27 +1165,63 @@ impl Editor {
         self.history.set_budget(bytes);
     }
 
-    /// Writes the level back to its scene file from `world`, as [`World::write_scene`] writes it,
-    /// with the comments of the file as the editor opened or last wrote it, which go back before
-    /// what they preceded ([`slime_serialize::keep_comments`]); whole or not at all, through a file
-    /// beside it that is renamed ([`slime_files::write`]). Returns what the file could not hold as
-    /// the world holds it ([`Written::left_out`](slime_world::Written::left_out)). The history
-    /// stays: a step undone after the level is written changes the level since.
+    /// Writes the level back to its scene files from `world`, as [`World::write_scene`] writes
+    /// them, with the comments of each as the editor opened or last wrote it, which go back before
+    /// what they preceded, an entity's with it to the file where it went
+    /// ([`slime_serialize::keep_comments_among`]). In a level of several files, those alone are
+    /// written whose entities changed. The history stays: a step undone after the level is written
+    /// changes the level since.
+    ///
+    /// The journal is forced to the disk first, so that no file holds a step that it lost. The
+    /// files are written all or none, whenever the program or the machine stops: one alone
+    /// through a file beside it that is renamed ([`slime_files::write_if`]); several through a record
+    /// of the save beside the level, `<level>.writing`, written so and removed once each file is
+    /// (`docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`). A file
+    /// that cannot be written once the record is there waits ([`Saved::waiting`]), and
+    /// the next writing, or opening the level again ([`Editor::finish_saving`]), writes it first. A
+    /// part that a step added is made with its metadata file; one taken out by undoing that step is
+    /// set aside, `<file>.withdrawn`, with it, never deleted.
     ///
     /// # Errors
     ///
     /// [`EditError::NoLevel`] if the level's root is not alive in `world`; [`EditError::Write`] if
-    /// the scene cannot be written; [`EditError::Changed`] if the file is not the text that the
-    /// editor read or last wrote, which another program changed since: the editor does not write
-    /// over it; [`EditError::Io`] if the file cannot be read or written; [`EditError::Journal`] if
-    /// the journal cannot be written, once the level is.
-    pub fn write(&mut self, world: &mut World) -> Result<Vec<SetAside>, EditError> {
+    /// the scene cannot be written; [`EditError::Changed`] if a file to write is not the text that
+    /// the editor read or last wrote, which another program changed since: the editor does not
+    /// write over it; [`EditError::Disagrees`] if another file changed so that the level would not
+    /// read with it; [`EditError::Unnamed`] if the level's own file changed so that it names one to
+    /// write no more; [`EditError::Taken`] if another file is where one is to be made; the errors of
+    /// [`Editor::finish_saving`], for a save before that waits; [`EditError::Io`] if a file, or the
+    /// record, cannot be read or written; [`EditError::JournalFile`] if the journal cannot be
+    /// forced to the disk before the save: with any of these, no file of
+    /// this save is written.
+    /// [`EditError::Journal`] if the journal cannot be written, once the level is.
+    pub fn write(&mut self, world: &mut World) -> Result<Saved, EditError> {
+        self.write_guarded(world, &mut saving::free)
+    }
+
+    /// [`Editor::write`], each of its operations on the disk let happen by `guard`.
+    pub(crate) fn write_guarded(
+        &mut self,
+        world: &mut World,
+        guard: Guard<'_>,
+    ) -> Result<Saved, EditError> {
         self.no_gesture()?;
-        let left_out = self.level.write(world)?;
+        let journal = self.journal.as_ref();
+        let ready = || journal.map_or(Ok(()), Journal::sync);
+        let saved = self.level.write(world, &mut self.scenes, ready, guard)?;
+        self.mark_written(world)?;
+        Ok(saved)
+    }
+
+    /// Takes the level as written, its files as the level says them, and journals it.
+    fn mark_written(&mut self, world: &World) -> Result<(), EditError> {
         self.written.written();
         let selection = self.selection.clone();
-        self.journal(world, &selection, || Ok("# written\n".to_owned()))?;
-        Ok(left_out)
+        let mark = match &self.journal {
+            Some(_) => journal::written(world, &self.level)?,
+            None => String::new(),
+        };
+        self.journal(world, &selection, || Ok(mark))
     }
 
     /// An editor of the level of the scene file `file`, spawned under `key`, recovered from
@@ -1065,13 +1274,14 @@ impl Editor {
         journal: &str,
         keep: Option<HeldFile>,
     ) -> Result<Self, EditError> {
+        Self::finish_saving(file)?;
         let mut entries = journal::entries(world, journal)?.into_iter();
         let Some((
             _,
             Entry::Level {
                 key: kept,
                 file: kept_file,
-                text,
+                files,
             },
         )) = entries.next()
         else {
@@ -1093,28 +1303,54 @@ impl Editor {
         }
         let on_disk = level::read(file)?;
         level::of_this_layout(file, &on_disk)?;
-        // The level was converted since the journal started: what the journal says of it is converted
-        // the same way, and its steps, which name entities, are played on it.
-        let text = upgrade_scene(key, &text)
-            .map_err(EditError::Scene)?
-            .unwrap_or(text);
-        let level = Level::open_as(world, &mut scenes, file, key, text)?;
+        let directory = file.parent().unwrap_or(Path::new(""));
+        let mut opened = Vec::with_capacity(files.len());
+        for JournalFile { scene, path, text } in files {
+            // The level was converted since the journal started: what the journal says of it is
+            // converted the same way, and its steps, which name entities, are played on it.
+            let text = upgrade_scene(key, &text)
+                .map_err(EditError::Scene)?
+                .unwrap_or(text);
+            let (scene, path) = match scene {
+                Some(scene) if !opened.is_empty() => (scene, directory.join(path)),
+                _ => (level::id_of(file)?, file.to_owned()),
+            };
+            opened.push(LevelFile::new(scene, path, text));
+        }
+        if opened.is_empty() {
+            return Err(EditError::Journal(
+                "it holds no file of the level, `# file`".to_owned(),
+            ));
+        }
+        let level = Level::open_as(world, &mut scenes, key, opened)?;
         let mut editor = Self::of(level, scenes);
-        for (line, entry) in entries {
+        let entries: Vec<_> = entries.collect();
+        // The last writing whose files the disk still holds: their own texts are taken there,
+        // whatever this version of the engine would write.
+        let last = entries.iter().rposition(|(_, entry)| {
+            matches!(entry, Entry::Written(files) if !files.is_empty() && as_marked(directory, files))
+        });
+        for (index, (line, entry)) in entries.into_iter().enumerate() {
+            let read_there = match (&entry, last) {
+                (Entry::Written(_), Some(last)) if index < last => {
+                    // Written over since: nothing asks what the files held.
+                    editor.written.written();
+                    editor.recovered += 1;
+                    continue;
+                }
+                (Entry::Written(_), Some(last)) => index == last,
+                _ => false,
+            };
             editor
-                .play(world, entry)
+                .play(world, entry, read_there)
                 .map_err(|error| EditError::Replay {
                     line,
                     error: Box::new(error),
                 })?;
             editor.recovered += 1;
         }
-        let mark_lost = editor.level.text != on_disk;
+        let mark_lost = editor.level.meet_the_disk(world)?;
         if mark_lost {
-            if !matches!(editor.level.written(world), Ok((text, _)) if text == on_disk) {
-                return Err(EditError::Changed(file.to_owned()));
-            }
-            editor.level.text = on_disk;
             editor.written.written();
             tracing::info!(
                 level = %file.display(),
@@ -1125,12 +1361,16 @@ impl Editor {
         if let Some(keep) = keep {
             // Written whole: the journal, ended by a line's end that a crash of the system may
             // have cut, then the mark lost, so that what follows starts on a line of its own.
-            let mut kept = journal::of_this_version(journal)?;
+            let mut kept = journal::of_this_version(world, journal, editor.level.id)?;
             if !kept.is_empty() && !kept.ends_with('\n') {
                 kept.push('\n');
             }
-            if mark_lost {
-                kept.push_str("# written\n");
+            let mark_cut = journal::without_a_mark_cut(world, &kept)?;
+            if let Some(whole) = mark_cut {
+                kept.truncate(whole);
+            }
+            if mark_lost || mark_cut.is_some() {
+                kept.push_str(&journal::written(world, &editor.level)?);
             }
             editor.journal = Some(Journal::open(keep, &kept)?);
             editor.journaled.clone_from(&editor.selection);
@@ -1138,8 +1378,14 @@ impl Editor {
         Ok(editor)
     }
 
-    /// Plays `entry` of a journal again, as [`Editor::recover`] says.
-    fn play(&mut self, world: &mut World, entry: Entry<'_>) -> Result<(), EditError> {
+    /// Plays `entry` of a journal again, as [`Editor::recover`] says; with `read_there`, a writing
+    /// of the level after which its files hold what it wrote, whose texts are taken there.
+    fn play(
+        &mut self,
+        world: &mut World,
+        entry: Entry<'_>,
+        read_there: bool,
+    ) -> Result<(), EditError> {
         let held = |done: bool, what: &str| {
             done.then_some(()).ok_or_else(|| {
                 EditError::Journal(format!("it {what} a step that the history does not hold"))
@@ -1161,14 +1407,46 @@ impl Editor {
                 self.select(selection);
                 Ok(())
             }
-            Entry::Written => {
-                (self.level.text, _) = self.level.written(world)?;
-                self.written.written();
-                let selection = self.selection.clone();
-                self.journal(world, &selection, || Ok("# written\n".to_owned()))
+            Entry::Written(_) => {
+                self.level.take_as_written(world)?;
+                if read_there {
+                    self.level.read_again()?;
+                }
+                self.mark_written(world)
             }
         }
     }
+}
+
+/// The error of a file of a save that waits, if one does.
+fn none_waits(waiting: Vec<(PathBuf, String)>) -> Result<(), EditError> {
+    match waiting.into_iter().next() {
+        Some((path, why)) => Err(EditError::Io {
+            path,
+            error: io::Error::other(why),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// The error of the command `index` of a step, which adds the part `part` that the level cannot
+/// have, `reason`.
+fn refused_part(index: usize, part: &str, reason: String) -> EditError {
+    EditError::Refused {
+        index,
+        error: Box::new(WorldError::Part {
+            part: part.to_owned(),
+            reason,
+        }),
+    }
+}
+
+/// Whether the files of a mark `# written`, their paths from `directory`, hold still what it says.
+fn as_marked(directory: &Path, files: &[(String, String)]) -> bool {
+    files.iter().all(|(path, fingerprint)| {
+        std::fs::read(directory.join(path))
+            .is_ok_and(|bytes| slime_cook::ids::fingerprint(&bytes) == *fingerprint)
+    })
 }
 
 /// The next command of a step, or why it cannot be had.
@@ -1258,13 +1536,72 @@ pub enum EditError {
         .0.display()
     )]
     EarlierLayout(PathBuf),
-    /// The level is cut in several files, and the editor reads and writes one.
+    /// The scene file is a part of a level, which is opened whole.
     #[error(
-        "{} is a level of several files, which the editor does not change yet: a game plays it, and \
-         its files are changed by hand",
-        .0.display()
+        "{} is a part of the level {}: open the level, whose files the editor opens together",
+        part.display(),
+        level.display()
     )]
-    SeveralFiles(PathBuf),
+    PartAlone {
+        /// The file.
+        part: PathBuf,
+        /// The level's own file.
+        level: PathBuf,
+    },
+    /// The file of a part of the level is not found.
+    #[error(
+        "{} has the part `{part}`, whose file is not at {}, nor anywhere in the level's directory: \
+         put it back with its metadata file, or take the part out of the level's file",
+        level.display(),
+        path.as_deref().unwrap_or("a path that the level says")
+    )]
+    NoPartFile {
+        /// The level's own file.
+        level: PathBuf,
+        /// The part's ID.
+        part: String,
+        /// Its path from the level's directory, if the level's table of assets says it.
+        path: Option<String>,
+    },
+    /// A file is where the editor would make one of the level's.
+    #[error("{} is there already: the editor makes no file over another", .0.display())]
+    Taken(PathBuf),
+    /// Another program changed a file of the level, which no longer reads with what the editor
+    /// would write of the others.
+    #[error(
+        "{} changed apart from the editor, and the level would not read with it: {error}; nothing is \
+         written",
+        file.display()
+    )]
+    Disagrees {
+        /// The file.
+        file: PathBuf,
+        /// Why the level would not read.
+        #[source]
+        error: Box<SceneError>,
+    },
+    /// Another program changed the level's own file, which names a file to write no more: its entities
+    /// would be in no level.
+    #[error(
+        "{} changed apart from the editor, and names {} no more, which the steps since changed: \
+         nothing is written",
+        level.display(),
+        file.display()
+    )]
+    Unnamed {
+        /// The level's own file.
+        level: PathBuf,
+        /// The file to write.
+        file: PathBuf,
+    },
+    /// The record of a save of the level under way cannot be followed.
+    #[error("a save of the level was cut, and {} cannot end it: {reason}", record.display())]
+    Record {
+        /// The record.
+        record: PathBuf,
+        /// Why.
+        reason: String,
+    },
     /// The level's root is not alive in the world.
     #[error("the level's root `{0}` is not alive")]
     NoLevel(PersistentId),
@@ -1354,4 +1691,172 @@ pub enum EditError {
         #[source]
         error: Box<EditError>,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// Of each file, whether it holds `now` what it did before a save, what the save gives it, or
+    /// neither.
+    fn held(now: &[String], before: &[String], after: &[String]) -> String {
+        let states = now.iter().zip(before.iter().zip(after));
+        let states = states.map(|(now, (before, after))| match now {
+            now if now == before => "before",
+            now if now == after => "after",
+            _ => "neither",
+        });
+        states.collect::<Vec<_>>().join(" ")
+    }
+
+    /// The cooker's scan, which gives an ID to a scene file without its metadata, at each operation
+    /// of a save that makes a file, then of one that withdraws it, refused alone or the save cut
+    /// there: the scene keeps the ID that its level names.
+    #[test]
+    fn a_scan_at_any_moment_of_a_save_gives_the_scene_no_other_id() {
+        let directory =
+            std::env::temp_dir().join(format!("slime-editor-scanned-{}", std::process::id()));
+        let level = directory.join("yard.scene");
+        for (withdrawn, alone, at) in (0..32).map(|case| (case < 16, case % 16 < 8, case % 8)) {
+            let case = format!("withdrawn {withdrawn}, alone {alone}, at {at}");
+            let _ = fs::remove_dir_all(&directory);
+            fs::create_dir_all(&directory).expect("a directory");
+            fs::write(&level, "layout = 2\n\n[entities.well]\n").expect("written");
+            let id = slime_cook::metadata::write(slime_assets::AssetId::from_u128(1));
+            fs::write(directory.join("yard.scene.meta"), id).expect("written");
+            let mut world = World::new();
+            let mut editor =
+                Editor::open(&mut world, SceneLibrary::new(), &level, "yard").expect("opened");
+            let part = editor.new_part(&world, "west").expect("a file");
+            let to_west = Command::Reparent {
+                entity: PersistentId::new(["yard", "well"]),
+                parent: Some(PersistentId::new(["yard"])),
+                rank: None,
+                file: Some("west".to_owned()),
+            };
+            let commands = vec![part, to_west];
+            editor
+                .apply(&mut world, Signature::UNKNOWN, "Cut", commands, None)
+                .expect("cut");
+            if withdrawn {
+                editor.write(&mut world).expect("saved");
+                editor.undo(&mut world, Signature::UNKNOWN).expect("undone");
+            }
+            let mut count = 0;
+            let _ = editor.write_guarded(&mut world, &mut |_| {
+                count += 1;
+                match count == at + 1 || !alone && count > at {
+                    true => Err(io::Error::other("refused")),
+                    false => Ok(()),
+                }
+            });
+            let scanned = slime_cook::scan(&directory, slime_cook::Mode::GiveIds).expect("read");
+            assert!(scanned.created.is_empty(), "{case}: {:?}", scanned.created);
+            Editor::finish_saving(&level).expect("ended");
+            let scanned = slime_cook::scan(&directory, slime_cook::Mode::Check).expect("read");
+            assert!(
+                scanned.problems.is_empty(),
+                "{case}: {:?}",
+                scanned.problems
+            );
+        }
+        let _ = fs::remove_dir_all(&directory);
+    }
+
+    /// A save across files refused by the disk at each of its operations in turn: every file is as
+    /// it was and the save says so, or the save is made and names the files that wait; the next
+    /// one, once the disk writes again, leaves every file as the level is.
+    #[test]
+    fn a_save_refused_between_two_files_leaves_them_or_names_those_that_wait() {
+        let directory =
+            std::env::temp_dir().join(format!("slime-editor-refused-{}", std::process::id()));
+        let files = ["yard.scene", "north.scene", "south.scene"];
+        let id = |number: u128| slime_assets::AssetId::from_u128(number);
+        let mut outcomes = Vec::new();
+        for refused in 0..6 {
+            let _ = fs::remove_dir_all(&directory);
+            fs::create_dir_all(&directory).expect("a directory");
+            let named = |part: &str, number| {
+                format!(
+                    "{part} = {{ id = \"{}\", path = \"{part}.scene\" }}\n",
+                    id(number)
+                )
+            };
+            let texts = [
+                format!(
+                    "layout = 2\n\n[assets]\n{}{}\n[parts.north]\nscene = \"north\"\n\n\
+                     [parts.south]\nscene = \"south\"\n\n[entities.well]\n",
+                    named("north", 2),
+                    named("south", 3)
+                ),
+                "layout = 2\n\n[entities.gate]\n\n[entities.lamp]\n".to_owned(),
+                "layout = 2\n\n[entities.pond]\n".to_owned(),
+            ];
+            for (number, (file, text)) in (1..).zip(files.iter().zip(&texts)) {
+                fs::write(directory.join(file), text).expect("written");
+                let metadata = slime_cook::metadata::write(id(number));
+                fs::write(directory.join(format!("{file}.meta")), metadata).expect("written");
+            }
+            let mut world = World::new();
+            let level = directory.join("yard.scene");
+            let mut editor =
+                Editor::open(&mut world, SceneLibrary::new(), &level, "yard").expect("opened");
+            let to_south = Command::Reparent {
+                entity: PersistentId::new(["yard", "lamp"]),
+                parent: Some(PersistentId::new(["yard"])),
+                rank: None,
+                file: Some("south".to_owned()),
+            };
+            editor
+                .apply(&mut world, Signature::UNKNOWN, "Move", vec![to_south], None)
+                .expect("moved");
+            let read = || files.map(|file| fs::read_to_string(directory.join(file)).expect("read"));
+            let before = read();
+            let mut count = 0;
+            let saved = editor.write_guarded(&mut world, &mut |_| {
+                count += 1;
+                match count == refused + 1 {
+                    true => Err(io::Error::other("the disk refuses")),
+                    false => Ok(()),
+                }
+            });
+            let then = read();
+            let unwritten = editor.unwritten();
+            editor.write(&mut world).expect("the disk writes again");
+            let after = read();
+            assert!(!slime_cook::scan::saving_path(&level).exists());
+            assert!(after[2].contains("lamp") && !after[1].contains("lamp"));
+            let waiting = match &saved {
+                Ok(saved) => {
+                    let names = saved.waiting.iter().map(|(file, _)| {
+                        file.file_name()
+                            .expect("a name")
+                            .to_string_lossy()
+                            .into_owned()
+                    });
+                    names.collect::<Vec<_>>().join(" ")
+                }
+                Err(_) => "refused".to_owned(),
+            };
+            outcomes.push((held(&then, &before, &after), waiting, unwritten));
+        }
+        let _ = fs::remove_dir_all(&directory);
+        let expected = [
+            // The record is not written.
+            ("before before before", "refused", 1),
+            ("before before after", "north.scene", 0),
+            ("before after before", "south.scene", 0),
+            // Each is written: the record alone stays, which the next save removes.
+            ("before after after", "yard.scene.writing", 0),
+            ("before after after", "", 0),
+            ("before after after", "", 0),
+        ];
+        let outcomes: Vec<(&str, &str, _)> = outcomes
+            .iter()
+            .map(|(state, waiting, unwritten)| (state.as_str(), waiting.as_str(), *unwritten))
+            .collect();
+        assert_eq!(outcomes, expected);
+    }
 }

@@ -53,6 +53,10 @@ reply history history.done_by[].moved<StepAuthor>.agent integer|null format="uin
 reply history history.done_by[].moved<StepAuthor>.at integer|null format="uint64" minimum=0 optional
 reply history history.done_by[].moved<StepAuthor>.author string
 reply history history.done_by[].moved<null> null
+reply history history.files array optional
+reply history history.files[] object
+reply history history.files[].id string
+reply history history.files[].path string
 reply history history.journal string
 reply history history.level string
 reply history history.recovered integer format="uint64" minimum=0
@@ -143,8 +147,14 @@ reply state state.views[].name string
 reply state state.views[].settings string
 reply written
 reply written . object
+reply written apart array optional
+reply written apart[] string
+reply written files array optional
+reply written files[] string
 reply written left_out array
 reply written left_out[] string
+reply written waiting array optional
+reply written waiting[] string
 request play/capture
 request play/capture . object
 request play/capture view string

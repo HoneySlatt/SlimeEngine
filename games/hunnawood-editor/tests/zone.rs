@@ -72,7 +72,7 @@ fn the_zone_written_back_keeps_its_comments_and_opens_again_the_same() {
     .expect("its metadata copied");
 
     let (mut world, mut editor) = open(&file);
-    let left_out = editor.write(&mut world).expect("written");
+    let left_out = editor.write(&mut world).expect("written").left_out;
     assert!(left_out.is_empty(), "{left_out:?}");
     let written = fs::read_to_string(&file).expect("written");
     let kept = comments(&original);
@@ -184,7 +184,7 @@ fn the_zone_moved_then_every_step_undone_is_written_back_unchanged() {
         .undo(&mut world, Signature::person())
         .expect("undone")
     {}
-    let left_out = editor.write(&mut world).expect("written");
+    let left_out = editor.write(&mut world).expect("written").left_out;
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(fs::read_to_string(&file).expect("written"), unchanged);
     fs::remove_dir_all(&directory).expect("removed");

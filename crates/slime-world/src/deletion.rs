@@ -64,6 +64,8 @@ struct Record {
     /// there, for an entity created outside a scene.
     written_id: Option<Box<str>>,
     written_as: Option<PersistentId>,
+    /// The number of the file of its level that holds it.
+    file: u32,
 }
 
 impl PartialEq for Deleted {
@@ -85,6 +87,7 @@ impl PartialEq for Deleted {
                     && a.settled == b.settled
                     && a.written_id == b.written_id
                     && a.written_as == b.written_as
+                    && a.file == b.file
             })
     }
 }
@@ -249,6 +252,7 @@ impl World {
                     settled: node.base > Tick::default(),
                     written_id: node.written_id.clone(),
                     written_as: node.written_as.clone(),
+                    file: node.file,
                 }
             })
             .collect();
@@ -398,6 +402,7 @@ impl World {
             node.placement.clone_from(&record.placement);
             node.written_id.clone_from(&record.written_id);
             node.written_as.clone_from(&record.written_as);
+            node.file = record.file;
             if record.settled {
                 node.base = settled;
             }

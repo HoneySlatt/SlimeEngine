@@ -8,8 +8,10 @@ mod page;
 use std::cell::{OnceCell, RefCell};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use slime_assets::AssetId;
 use slime_channel::page::{Listing, Page};
 use slime_channel::{Agent, Author, Fault, Named};
 use slime_files::HeldFile;
@@ -39,9 +41,8 @@ pub(crate) struct Journal {
     number: u64,
     /// The bytes of the file that it wrote in whole entries: a page reads no further.
     written: u64,
-    /// Whether a write failed, which may have left part of an entry after `written`: it adds
-    /// nothing more, as what it would add would follow that part, and refuses its pages, as it
-    /// lacks the step that the editor made, which stops the editor at its next update.
+    /// Whether a write failed: it adds nothing more, as it lacks the step that the editor made, on
+    /// which what it would add rests, and refuses its pages; the editor stops at its next update.
     torn: bool,
 }
 
@@ -83,13 +84,13 @@ impl Journal {
     }
 
     /// Adds `text`, entries whole, and hands it to the system at once: what a crash of the editor
-    /// does not lose, which a crash of the system may. Once a write failed, it adds nothing
-    /// more, as its file may end with part of an entry.
+    /// does not lose, which a crash of the system may. Once a write failed, what it left of its
+    /// entry is cut, and the journal adds nothing more.
     pub(crate) fn add(&mut self, text: &str) -> Result<(), EditError> {
         let path = self.held.path();
         if self.torn {
             return Err(EditError::Journal(format!(
-                "{} holds part of an entry that could not be written: nothing more is added",
+                "{} lacks an entry that could not be written: nothing more is added",
                 path.display()
             )));
         }
@@ -99,6 +100,12 @@ impl Journal {
             .and_then(|()| self.file.flush())
         {
             self.torn = true;
+            // What the entry left of itself is cut, so that the journal reads up to the last one
+            // that it holds whole: nothing is lost but the step that it could not take.
+            let cut = OpenOptions::new().write(true).open(path);
+            if let Err(error) = cut.and_then(|file| file.set_len(self.written)) {
+                tracing::warn!(journal = %path.display(), %error, "part of an entry stays");
+            }
             return Err(EditError::Journal(format!(
                 "{} cannot be written: {error}",
                 path.display()
@@ -106,6 +113,18 @@ impl Journal {
         }
         self.written += text.len() as u64;
         Ok(())
+    }
+
+    /// Forces what the journal holds to the disk: before a save of several files, so that a crash
+    /// of the system does not leave files that hold steps which the journal lost.
+    pub(crate) fn sync(&self) -> Result<(), EditError> {
+        let path = self.held.path();
+        self.file
+            .sync_data()
+            .map_err(|error| EditError::JournalFile {
+                path: path.to_owned(),
+                error,
+            })
     }
 
     /// A page of the journal from `cursor`, none for its start, bounded by `page`'s bytes and
@@ -239,22 +258,87 @@ pub(crate) fn readable(bytes: &[u8]) -> &str {
 }
 
 /// The start of a journal of `level`: the line that names the journal's version, then the level's
-/// entry, its key, its file by its whole path, and its file's text.
+/// entry, its key and its file by its whole path, and an entry for each of its files.
 pub(crate) fn start(world: &World, level: &Level) -> Result<String, EditError> {
+    let files = level.files.iter().map(|file| JournalFile {
+        scene: Some(file.scene),
+        path: level.path_of(&file.file),
+        text: file.text.clone(),
+    });
+    start_with(
+        world,
+        &level.key,
+        &level.whole.display().to_string(),
+        &files.collect::<Vec<_>>(),
+    )
+}
+
+/// The start of a journal of the level `key`, whose own file is `file`, as [`start`] writes it.
+fn start_with(
+    world: &World,
+    key: &str,
+    file: &str,
+    files: &[JournalFile],
+) -> Result<String, EditError> {
+    let text = |value: &str| Value::Text(value.to_owned());
+    let entry = |name: &str, keys: Vec<(&str, &str, Value)>| -> Result<String, EditError> {
+        let mut composer = Composer::new(world.registry());
+        for (key, ty, value) in keys {
+            composer.put(&[key], ty, &value).map_err(journal)?;
+        }
+        Ok(format!("# {name}\n{}", composer.finish().map_err(journal)?))
+    };
+    let level = vec![("key", "String", text(key)), ("file", "String", text(file))];
+    let mut start = version_line() + &entry("level", level)?;
+    for file in files {
+        let scene = file
+            .scene
+            .map(|scene| ("scene", "String", text(&scene.to_string())));
+        let rest = [
+            ("path", "String", text(&file.path)),
+            ("text", "String", text(&file.text)),
+        ];
+        start.push_str(&entry("file", scene.into_iter().chain(rest).collect())?);
+    }
+    Ok(start)
+}
+
+/// The bytes of `journal`, of this version, before its last entry, when that is a mark `# written`
+/// that a crash of the system cut, which [`entries`] reads as a level written: what follows it would
+/// be read as part of it, or refuse the journal.
+pub(crate) fn without_a_mark_cut(world: &World, journal: &str) -> Result<Option<usize>, EditError> {
+    let Some((at, _)) = journal.match_indices("\n# ").last() else {
+        return Ok(None);
+    };
+    if !journal[at + 1..].starts_with("# written") {
+        return Ok(None);
+    }
+    // This version writes the files of each mark: one that names none is a cut one, or came from a
+    // journal of an earlier version, and is written again as this one does.
+    let mark = format!("{}{}", version_line(), &journal[at + 1..]);
+    let read = entries(world, &mark)?.pop();
+    let cut = matches!(read, Some((_, Entry::Written(files))) if files.is_empty());
+    Ok(cut.then_some(at + 1))
+}
+
+/// The entry of the level written back to its files, as they are now: the path of each and the
+/// fingerprint of its text, by which the level played again takes the files' own texts.
+pub(crate) fn written(world: &World, level: &Level) -> Result<String, EditError> {
+    let list = |texts: Vec<String>| Value::List(texts.into_iter().map(Value::Text).collect());
+    let files = level.files.iter();
+    let paths = files.clone().map(|file| level.path_of(&file.file));
+    let fingerprints = files.map(|file| slime_cook::ids::fingerprint(file.text.as_bytes()));
     let mut composer = Composer::new(world.registry());
-    let file = level.whole.display().to_string();
-    for (name, value) in [
-        ("key", level.key.as_str()),
-        ("file", &file),
-        ("text", &level.text),
+    for (key, texts) in [
+        ("files", paths.collect()),
+        ("fingerprints", fingerprints.collect()),
     ] {
         composer
-            .put(&[name], "String", &Value::Text(value.to_owned()))
+            .put(&[key], "Vec<String>", &list(texts))
             .map_err(journal)?;
     }
     Ok(format!(
-        "{}# level\n{}",
-        version_line(),
+        "# written\n{}",
         composer.finish().map_err(journal)?
     ))
 }
@@ -435,14 +519,10 @@ pub(crate) fn level_of(
         Err(_) => return Ok(None),
     };
     let rest = &journal[start..];
-    // The first entry alone: the line that names the next one ends it.
-    let end = rest
-        .match_indices("\n# ")
-        .map(|(at, _)| at + 1)
-        .next()
-        .unwrap_or(rest.len());
+    // The first entry alone, under the version that it is of.
+    let end = start + end_of_first(rest);
     Ok(
-        match entries(world, &rest[..end])
+        match entries(world, &journal[..end])
             .ok()
             .and_then(|entries| entries.into_iter().next())
         {
@@ -463,23 +543,52 @@ struct Start {
 }
 
 /// `journal`, whose entries this editor read, as a journal of this editor's version: as it is if it
-/// is one; one of version 1 under the version's line, its entries as they were, of unknown
-/// authors, as nothing in them says otherwise.
+/// is one; one of version 1 or 2, of the level whose asset ID is `scene`, under the version's line,
+/// its level's text in an entry of its own, the entries after it as they were: those of version 1
+/// of unknown authors, as nothing in them says otherwise.
 ///
 /// # Errors
 ///
-/// As [`start_of`].
-pub(crate) fn of_this_version(journal: &str) -> Result<String, EditError> {
+/// As [`entries`].
+pub(crate) fn of_this_version(
+    world: &World,
+    journal: &str,
+    scene: AssetId,
+) -> Result<String, EditError> {
     let start = start_of(journal)?;
-    Ok(if start.version == Editor::JOURNAL_VERSION {
-        journal.to_owned()
-    } else {
-        version_line() + &journal[start.at..]
-    })
+    if start.version == Editor::JOURNAL_VERSION {
+        return Ok(journal.to_owned());
+    }
+    let rest = &journal[start.at..];
+    let end = end_of_first(rest);
+    let mut entries = entries(world, &journal[..start.at + end])?.into_iter();
+    let Some((
+        _,
+        Entry::Level {
+            key,
+            file,
+            mut files,
+        },
+    )) = entries.next()
+    else {
+        return Err(EditError::Journal(
+            "it does not start with the level's entry, `# level`".to_owned(),
+        ));
+    };
+    for file in &mut files {
+        file.scene = Some(scene);
+    }
+    Ok(start_with(world, &key, &file, &files)? + &rest[end..])
+}
+
+/// Where the first entry of `entries` ends: at the line that names the next one.
+fn end_of_first(entries: &str) -> usize {
+    let next = entries.match_indices("\n# ").next();
+    next.map_or(entries.len(), |(at, _)| at + 1)
 }
 
 /// Where the entries of `journal` start: past its first line when that line names the journal's
-/// version, `# journal 2`; at its start when it names none, as a journal of version 1 may, written
+/// version, `# journal 3`; at its start when it names none, as a journal of version 1 may, written
 /// before journals named their version
 /// (`docs/adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md`).
 ///
@@ -527,13 +636,24 @@ fn start_of(journal: &str) -> Result<Start, EditError> {
     }
 }
 
+/// A file of the level as a journal starts.
+#[derive(Clone, Debug)]
+pub(crate) struct JournalFile {
+    /// The asset ID of its scene; none for the level's own in a journal of version 1 or 2, which
+    /// did not say it.
+    pub(crate) scene: Option<AssetId>,
+    /// Its path from the directory of the level's own, with `/`.
+    pub(crate) path: String,
+    pub(crate) text: String,
+}
+
 /// An entry of a journal read.
 pub(crate) enum Entry<'t> {
-    /// The level, by its key, its file and its file's text.
+    /// The level, by its key, its own file, and all its files, its own first.
     Level {
         key: String,
         file: String,
-        text: String,
+        files: Vec<JournalFile>,
     },
     /// A step, its label, its signature, the selection after it if it chose one, and its commands'
     /// texts.
@@ -549,8 +669,9 @@ pub(crate) enum Entry<'t> {
     Redo(Signature),
     /// A selection made apart from a step.
     Select(Vec<PersistentId>),
-    /// The level written back to its file.
-    Written,
+    /// The level written back to its files: the path of each, as [`JournalFile::path`], and the
+    /// fingerprint of its text; none in a journal of version 1 or 2, which did not say them.
+    Written(Vec<(String, String)>),
 }
 
 /// The entries of `text`, a journal, each with the number of the line that names it, after the
@@ -561,9 +682,9 @@ pub(crate) enum Entry<'t> {
 ///
 /// [`EditError::LaterJournal`] for a journal of a later version, of which nothing more is read;
 /// [`EditError::Journal`] for text that is not a journal: a version written wrongly or out of the
-/// first line, a line before the first entry, an entry of an unknown kind, a command out of a
-/// step, a document that is not the entry's, or a signature whose author is neither the person, an
-/// agent with a name, nor unknown.
+/// first line, a line before the first entry, an entry of an unknown kind, a command out of a step,
+/// a file out of the level's entry, a document that is not the entry's, or a signature whose author
+/// is neither the person, an agent with a name, nor unknown.
 pub(crate) fn entries<'t>(
     world: &World,
     text: &'t str,
@@ -644,23 +765,79 @@ pub(crate) fn entries<'t>(
                 commands.push(body);
                 continue;
             }
+            "file" if version > 2 => {
+                let Some((_, Entry::Level { files, .. })) = entries.last_mut() else {
+                    return Err(wrong(line, "a file comes with the level, after `# level`"));
+                };
+                let missing = |key: &str| wrong(line, &format!("a file has no `{key}`"));
+                let scene = text_at("scene")?.ok_or_else(|| missing("scene"))?;
+                files.push(JournalFile {
+                    scene: Some(
+                        scene
+                            .parse()
+                            .map_err(|error| wrong(line, &format!("{error}")))?,
+                    ),
+                    path: text_at("path")?.ok_or_else(|| missing("path"))?,
+                    text: text_at("text")?.ok_or_else(|| missing("text"))?,
+                });
+                continue;
+            }
             "undo" | "redo" if version == 1 && !body.trim().is_empty() => {
                 return Err(wrong(
                     line,
                     &format!("`# {kind}` holds nothing in version 1"),
                 ));
             }
-            "written" if !body.trim().is_empty() => {
-                return Err(wrong(line, &format!("`# {kind}` holds nothing")));
+            "written" if version < 3 && !body.trim().is_empty() => {
+                return Err(wrong(
+                    line,
+                    &format!("`# {kind}` holds nothing in version {version}"),
+                ));
             }
             "undo" => Entry::Undo(signature()?),
             "redo" => Entry::Redo(signature()?),
-            "written" => Entry::Written,
-            "level" => Entry::Level {
-                key: text_at("key")?.ok_or_else(|| wrong(line, "the level has no `key`"))?,
-                file: text_at("file")?.ok_or_else(|| wrong(line, "the level has no `file`"))?,
-                text: text_at("text")?.ok_or_else(|| wrong(line, "the level has no `text`"))?,
-            },
+            "written" => {
+                let texts = |key: &str| -> Result<Vec<String>, EditError> {
+                    let Some(Value::List(texts)) = read("Vec<String>", key)? else {
+                        return Ok(Vec::new());
+                    };
+                    let texts = texts.into_iter().map(|text| match text {
+                        Value::Text(text) => Ok(text),
+                        _ => Err(wrong(line, &format!("`{key}` is a list of texts"))),
+                    });
+                    texts.collect()
+                };
+                let said = texts("files").and_then(|files| Ok((files, texts("fingerprints")?)));
+                Entry::Written(match said {
+                    Ok((files, prints)) if files.len() == prints.len() => {
+                        files.into_iter().zip(prints).collect()
+                    }
+                    // A last mark that a crash of the system cut says all the same that the level
+                    // was written.
+                    _ if end == text.len() => Vec::new(),
+                    Ok(_) => return Err(wrong(line, "a file written has one fingerprint")),
+                    Err(error) => return Err(error),
+                })
+            }
+            "level" => {
+                let file =
+                    text_at("file")?.ok_or_else(|| wrong(line, "the level has no `file`"))?;
+                let files = if version > 2 {
+                    Vec::new()
+                } else {
+                    let text = text_at("text")?;
+                    vec![JournalFile {
+                        scene: None,
+                        path: name_of(&file),
+                        text: text.ok_or_else(|| wrong(line, "the level has no `text`"))?,
+                    }]
+                };
+                Entry::Level {
+                    key: text_at("key")?.ok_or_else(|| wrong(line, "the level has no `key`"))?,
+                    file,
+                    files,
+                }
+            }
             "do" => Entry::Do {
                 label: text_at("label")?.unwrap_or_default(),
                 by: signature()?,
@@ -679,6 +856,15 @@ pub(crate) fn entries<'t>(
         entries.push((line, entry));
     }
     Ok(entries)
+}
+
+/// The name of the file `path`.
+fn name_of(path: &str) -> String {
+    let name = Path::new(path).file_name();
+    name.map_or_else(
+        || path.to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 #[cfg(test)]

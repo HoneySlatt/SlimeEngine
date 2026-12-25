@@ -20,10 +20,15 @@ fn asks(yard: &mut Yard, element: &str, action: AgentAction) -> Result<(), Strin
 
 /// Runs the operation `name` as the agent that may act does.
 fn agent_runs(yard: &mut Yard, name: &str) {
+    agent_runs_with(yard, name, &[]);
+}
+
+/// Runs the operation `name` with `words`, as [`agent_runs`] does.
+fn agent_runs_with(yard: &mut Yard, name: &str, words: &[&str]) {
     yard.session
         .handle(
             yard.host.world_mut(),
-            Request::run(name, &[]),
+            Request::run(name, words),
             Some(Author::Agent(agent("claude-code", AGENT))),
         )
         .unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -131,4 +136,23 @@ fn an_agent_s_arrows_leave_the_focus_on_keep() {
     yard.frame_at(63_000);
     yard.frame_at(64_000);
     assert_eq!(yard.model.ui.focus(), Some(keep));
+}
+
+/// An agent's `file.name_part` opens a layer with a field, and its `hierarchy.choose_file` the
+/// palette.
+#[test]
+fn an_agent_s_file_of_the_level_leaves_the_focus_on_keep() {
+    for name in ["file.name_part", "hierarchy.choose_file"] {
+        let mut yard = Yard::new(&format!("agent focus {name}"));
+        agent_runs_with(&mut yard, "file.new_part", &["north"]);
+        let selected = vec!["yard/well".parse().expect("an identity")];
+        yard.person(Request::Select(selected)).expect("selected");
+        let keep = on_keep(&mut yard);
+        agent_runs(&mut yard, name);
+        yard.frame_at(63_000);
+        yard.frame_at(64_000);
+        let ui = &yard.model.ui;
+        assert!(ui.palette_open() || ui.element_by_path("choose").is_some());
+        assert_eq!(ui.focus(), Some(keep), "{name}");
+    }
 }
