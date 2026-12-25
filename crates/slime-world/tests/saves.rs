@@ -613,18 +613,31 @@ fn a_save_made_with_a_scene_of_the_start_unloaded_unloads_it_and_keeps_what_the_
     assert!(run.get::<Hidden>(entity(&run, "level/floor")).is_some());
 }
 
+/// A town whose door aims at its guide, who holds a sword.
+const GUIDED_TOWN: &str = r#"layout = 2
+
+[entities.floor.components]
+Name = "floor"
+
+[entities.guide.components]
+Name = "guide"
+
+[entities.sword]
+parent = "guide"
+
+[entities.sword.components]
+Name = "sword"
+
+[entities.door.components]
+Name = "door"
+"test::Aim" = { at = "guide" }
+"#;
+
 /// The scenes of [`levels`], the town holding a guide, a sword that the guide holds, a scene file's
 /// entity whose parent it names, and a door that aims at the guide.
 fn guided_levels() -> SceneLibrary {
     let mut scenes = levels();
-    scenes.insert_file(
-        TOWN,
-        "town",
-        "[entities.floor.components]\nName = \"floor\"\n\n\
-         [entities.guide.components]\nName = \"guide\"\n\n\
-         [entities.sword]\nparent = \"guide\"\n\n[entities.sword.components]\nName = \"sword\"\n\n\
-         [entities.door.components]\nName = \"door\"\n\"test::Aim\" = { at = \"guide\" }\n",
-    );
+    scenes.insert_file(TOWN, "town", GUIDED_TOWN);
     scenes
 }
 
@@ -682,6 +695,51 @@ fn what_its_scene_holds_of_an_adopted_entity_follows_it_through_a_save_and_back_
         .expect("loaded");
     assert_eq!(run.first_difference(&loaded), None, "{save}");
     assert!(loaded.find(&"level/guide".parse().unwrap()).is_some());
+}
+
+#[test]
+fn a_level_whose_entities_took_other_identities_takes_back_what_a_save_before_held_of_it() {
+    let mut scenes = guided_levels();
+    let mut run = in_town(&mut scenes);
+    let guide = entity(&run, "level/guide");
+    run.adopt(guide, "companion").expect("adopted");
+    let sword = entity(&run, "level/sword");
+    run.insert(sword, Name("notched".to_owned()));
+    let loaded_level = run.save(&Default::default()).expect("saved");
+    go(&mut run, &mut scenes, CAVE);
+    let unloaded_level = run.save(&Default::default()).expect("saved");
+    // The files change: the guide is called a pilot, the sword a blade.
+    let town = GUIDED_TOWN
+        .replace(
+            "[entities.guide.components]",
+            "[entities.pilot]\nformer = [\"guide\"]\n\n[entities.pilot.components]",
+        )
+        .replace("[entities.sword]", "[entities.blade]\nformer = [\"sword\"]")
+        .replace("entities.sword.", "entities.blade.");
+    scenes.insert_file(TOWN, "town", town);
+    for (save, there) in [(loaded_level, true), (unloaded_level, false)] {
+        let mut world = in_town(&mut scenes);
+        let report = world
+            .load(&save, &mut scenes, &mut |_, _| {})
+            .expect("loaded");
+        assert!(report.set_aside.is_empty(), "{report:?}");
+        for left in [false, true] {
+            if left || !there {
+                go(&mut world, &mut scenes, CAVE);
+                go(&mut world, &mut scenes, TOWN);
+            }
+            let companion = entity(&world, "companion");
+            assert!(
+                world.find(&"level/pilot".parse().unwrap()).is_none(),
+                "the pilot is the companion, once: {there} {left}"
+            );
+            let blade = entity(&world, "level/blade");
+            assert_eq!(world.parent(blade), Some(companion));
+            assert_eq!(world.get::<Name>(blade), Some(&Name("notched".to_owned())));
+            let door = entity(&world, "level/door");
+            assert_eq!(world.get::<Aim>(door).expect("held").at, companion);
+        }
+    }
 }
 
 #[test]
@@ -1128,7 +1186,7 @@ fn a_driven_component_is_saved_and_written_back_as_its_author_wrote_it() {
                 Transform = { translation = { x = 0.0, y = 1.0, z = 0.0 } }\n";
     scenes.insert_file(LAMP, "lamp", lamp_file);
     let level = format!(
-        "[assets]\nlamp = {{ id = \"{LAMP}\", path = \"lamp.scene\" }}\n\n\
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\", path = \"lamp.scene\" }}\n\n\
          [entities.crate.components]\nName = \"crate\"\n\
          Transform = {{ translation = {{ x = 2.0, y = 0.0, z = 0.0 }} }}\n\n\
          [entities.barrel.components]\nName = \"barrel\"\nDriven = [\"Transform\"]\n\
@@ -1136,9 +1194,9 @@ fn a_driven_component_is_saved_and_written_back_as_its_author_wrote_it() {
          [entities.ring.components]\nName = \"ring\"\nDriven = [\"Transform\"]\n\
          Transform = {{ translation = {{ x = 1.0, y = 0.0, z = 0.0 }} }}\n\n\
          [entities.lamp]\nprefab = \"lamp\"\n\n\
-         [changed.lamp.Transform]\ntranslation = {{ x = 3.0 }}\n\n\
-         [added.lamp]\nDriven = [\"Transform\"]\n\n\
-         [added.\"lamp/light\"]\nDriven = [\"Transform\", \"test::Aim\"]\n\
+         [entities.lamp.changed.\".\".Transform]\ntranslation = {{ x = 3.0 }}\n\n\
+         [entities.lamp.added.\".\"]\nDriven = [\"Transform\"]\n\n\
+         [entities.lamp.added.light]\nDriven = [\"Transform\", \"test::Aim\"]\n\
          \"test::Aim\" = {{ at = \"ring\" }}\n"
     );
     scenes.insert_file(LEVEL, "level", level);
@@ -1232,7 +1290,9 @@ fn a_driven_component_is_saved_and_written_back_as_its_author_wrote_it() {
         written.text
     );
     assert!(
-        !written.text.contains("[changed.\"lamp/light\".Transform]"),
+        !written
+            .text
+            .contains("[entities.lamp.changed.light.Transform]"),
         "{}",
         written.text
     );

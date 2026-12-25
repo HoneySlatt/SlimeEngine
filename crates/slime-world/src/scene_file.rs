@@ -14,9 +14,10 @@ use slime_serialize::{Document, Mode, ReadError, References};
 use crate::components::Name;
 use crate::document::{ADDED, CHANGED, REMOVED, SetAside};
 use crate::library::{
-    AssetName, NO_RECORD, Overrides, Placement, Record, Resolved, ResolvedScene, SceneError,
-    SceneFile, SceneLibrary, entity_count, fingerprint, size,
+    AssetName, EntryFacts, FINGERPRINT_START, NO_RECORD, Overrides, PartFile, Placement, Record,
+    Resolved, ResolvedScene, SceneError, SceneFile, SceneLibrary, entity_count, fingerprint, size,
 };
+use crate::scene_upgrade;
 use crate::transform::Transform;
 
 /// The version of a document's layout: of a scene file's, past 1 only, and of a save's.
@@ -42,34 +43,134 @@ pub(crate) const ENTITIES_REMOVED: &str = "entities";
 /// The components removed, in [`REMOVED`].
 pub(crate) const COMPONENTS_REMOVED: &str = "components";
 
-/// The layout of scene files that this program reads.
-const LAYOUT_VERSION: u64 = 1;
+/// The parts of a level: the other files that hold its entities.
+pub(crate) const PARTS: &str = "parts";
+/// The scene file that a part is, by the short name of its asset.
+pub(crate) const SCENE: &str = "scene";
+/// The versions of the types past version 1 of what an entity's record holds.
+pub(crate) const VERSIONS: &str = "versions";
+/// The former identities of an entity, or of a placement's entities.
+pub(crate) const FORMER: &str = "former";
+
+/// The layout of scene files that this program writes, and the last that it reads.
+pub(crate) const LAYOUT_VERSION: u64 = 2;
 /// What a reference names the scene's root.
 pub(crate) const ROOT_NAME: &str = ".";
 
 /// An entity that a scene file makes, or a placement, as its record says.
 struct Entry {
+    /// The file that holds it: 0 for the scene's own, then its parts', in their order.
+    file: usize,
     id: String,
     parent: Option<String>,
     prefab: Option<AssetId>,
+    /// The paths from the scene's root that named it before.
+    former: Vec<String>,
+    /// For a placement, those that named entities of its prefab before, by their paths from it.
+    former_inside: Vec<(String, Vec<String>)>,
 }
 
-/// The layout of a scene file: its assets, by their short names and in the order of its table, and
-/// its entities' records.
+/// The layout of a scene file: its assets, by their short names and in the order of its table, its
+/// parts, and its entities' records.
 struct Layout {
     assets: HashMap<String, AssetId>,
     table: Vec<AssetName>,
+    parts: Vec<(String, AssetId)>,
     entries: Vec<Entry>,
+}
+
+/// The documents of the files that make a scene, its own first, then its parts', each with its
+/// scene's name, which its errors say.
+struct Files<'a> {
+    names: Vec<String>,
+    documents: Vec<Document<'a>>,
+}
+
+impl Files<'_> {
+    /// `error`, of the file at `file`.
+    fn error(&self, file: usize, error: ReadError) -> SceneError {
+        SceneError::File {
+            scene: self.names[file].clone(),
+            error,
+        }
+    }
+
+    /// The error `reason` at `place` of the file at `file`.
+    fn invalid(&self, file: usize, place: &[&str], reason: String) -> SceneError {
+        let error = self.documents[file].error_at(place, Problem::Invalid(reason));
+        self.error(file, error)
+    }
+}
+
+/// The indices of a scene's records, by their paths from its root, `.` for the root, and the paths
+/// that named them before (`docs/adr/0359-levels-of-several-files.md`).
+#[derive(Default)]
+struct Paths {
+    index: HashMap<String, u32>,
+    /// The former paths that the scene's own files say, each with the path that it stands for.
+    former: HashMap<String, String>,
+    /// Those that its prefabs say of their entities.
+    former_inside: HashMap<String, String>,
+}
+
+impl Paths {
+    /// The record that `path` names in a reference or a parent, and its path now. A path that the
+    /// scene's files say is a former one is never the one of an entity that lives.
+    fn get(&self, path: &str) -> Option<(u32, String)> {
+        let mut path = path.to_owned();
+        // Each step follows another entry, unless they lead in a circle.
+        for _ in 0..=self.former.len() + self.former_inside.len() {
+            if let Some(next) = followed(&self.former, &path) {
+                path = next;
+            } else if let Some(&index) = self.index.get(&path) {
+                return Some((index, path));
+            } else {
+                path = followed(&self.former_inside, &path)?;
+            }
+        }
+        None
+    }
+
+    /// The path now of `path`, which an override of a placement names: one that the placement's
+    /// prefab gives another entity of its own since, or `path` itself.
+    fn inside(&self, path: &str) -> String {
+        let mut now = path.to_owned();
+        for _ in 0..=self.former_inside.len() {
+            if self.index.contains_key(&now) {
+                return now;
+            }
+            match followed(&self.former_inside, &now) {
+                Some(next) => now = next,
+                None => break,
+            }
+        }
+        path.to_owned()
+    }
+}
+
+/// The path that `former` gives in place of `path`: that of the longest path in it that `path` is
+/// or is under, followed by the rest.
+pub(crate) fn followed(former: &HashMap<String, String>, path: &str) -> Option<String> {
+    if former.is_empty() {
+        return None;
+    }
+    if let Some(now) = former.get(path) {
+        return Some(now.clone());
+    }
+    path.rmatch_indices('/').find_map(|(at, _)| {
+        let now = former.get(&path[..at])?;
+        Some(format!("{now}{}", &path[at..]))
+    })
 }
 
 /// Names entities by their paths from the scene's root, and assets by the short names of the file's
 /// table, as a scene file names them; reading only, as nothing writes a scene file through it.
 struct SceneNames<'a> {
-    /// The index of each entity's record, by its path, `.` for the root.
-    entities: &'a HashMap<String, u32>,
+    paths: &'a Paths,
+    /// Those of the file that is read.
     assets: &'a HashMap<String, AssetId>,
-    /// The IDs of the file's placements.
-    placements: HashSet<&'a str>,
+    /// The IDs of the scene's placements.
+    placements: &'a HashSet<&'a str>,
     /// The paths read since they were last taken that lead into a placement whose prefab has no
     /// entity there: references to no entity.
     gone: RefCell<Vec<String>>,
@@ -94,7 +195,7 @@ impl References for SceneNames<'_> {
         if name.is_empty() {
             return Some(NO_RECORD);
         }
-        if let Some(&index) = self.entities.get(name) {
+        if let Some((index, _)) = self.paths.get(name) {
             return Some(u64::from(index));
         }
         let (first, _) = name.split_once('/')?;
@@ -111,7 +212,8 @@ impl References for SceneNames<'_> {
 }
 
 /// Resolves the scene file `source`, its text or its binary encoding, the scene `id` named `name`,
-/// the prefabs that it places through `library`, within the scenes being resolved, `chain`.
+/// its parts and the prefabs that they place through `library`, within the scenes being resolved,
+/// `chain`.
 pub(crate) fn resolve(
     library: &mut SceneLibrary,
     registry: &Registry,
@@ -120,67 +222,139 @@ pub(crate) fn resolve(
     source: &SceneFile,
     chain: &mut Vec<(AssetId, String)>,
 ) -> Result<ResolvedScene, SceneError> {
+    let (mut document, encoded) = opened(registry, name, source)?;
+    let mut hash = fingerprint(FINGERPRINT_START, &encoded);
+    let Layout {
+        assets,
+        table,
+        parts: named_parts,
+        mut entries,
+    } = layout(&mut document, 0).map_err(|error| SceneError::File {
+        scene: name.to_owned(),
+        error,
+    })?;
+    let mut files = Files {
+        names: vec![name.to_owned()],
+        documents: vec![document],
+    };
+    let mut assets = vec![assets];
+    let mut parts = Vec::with_capacity(named_parts.len());
+    let mut sources = Vec::with_capacity(named_parts.len());
+    for (part, scene) in &named_parts {
+        let (part_name, source) = library.file(*scene, name)?.ok_or_else(|| {
+            files.invalid(
+                0,
+                &[PARTS, part, SCENE],
+                "a glTF scene, which is a prefab: a part of a level is a scene file".to_owned(),
+            )
+        })?;
+        sources.push((part_name, source));
+    }
+    for (index, ((part, scene), (part_name, source))) in
+        named_parts.into_iter().zip(&sources).enumerate()
+    {
+        let (mut document, encoded) = opened(registry, part_name, source)?;
+        hash = fingerprint(hash, &encoded);
+        let read = layout(&mut document, index + 1);
+        files.names.push(part_name.clone());
+        files.documents.push(document);
+        let read = read.map_err(|error| files.error(index + 1, error))?;
+        for key in [ROOT, PARTS] {
+            if holds(&files.documents[index + 1], &[key]) {
+                return Err(files.invalid(
+                    index + 1,
+                    &[key],
+                    format!("`{name}` has this scene for a part, whose entities alone it holds"),
+                ));
+            }
+        }
+        entries.extend(read.entries);
+        assets.push(read.assets);
+        parts.push(PartFile {
+            id: part,
+            scene,
+            name: part_name.clone(),
+            assets: read.table,
+        });
+    }
+    let entry_of = entry_indices(&files, &entries)?;
+    // Resolved first: the entities of a prefab are the scene's too.
+    let mut prefabs = Vec::with_capacity(entries.len());
+    for entry in &entries {
+        let Some(prefab) = entry.prefab else {
+            prefabs.push(None);
+            continue;
+        };
+        if let Some(part) = parts.iter().find(|part| part.scene == prefab) {
+            return Err(files.invalid(
+                entry.file,
+                &[ENTITIES, entry.id.as_str(), PREFAB],
+                format!("`{}` is a part of this level, not a prefab", part.name),
+            ));
+        }
+        prefabs.push(Some(library.resolve_within(registry, prefab, chain)?));
+    }
+    let mut scene = Resolution {
+        registry,
+        entries: &entries,
+        entry_of,
+        prefabs: &prefabs,
+        records: Vec::new(),
+        paths: Paths::default(),
+        at: Vec::with_capacity(entries.len()),
+        overrides: (0..entries.len()).map(|_| Overrides::default()).collect(),
+        set_aside: vec![Vec::new(); entries.len()],
+    };
+    scene.place(name)?;
+    scene.former_paths(&files)?;
+    scene.parents(&files)?;
+    let paths = std::mem::take(&mut scene.paths);
+    let placements: HashSet<&str> = entries
+        .iter()
+        .zip(&prefabs)
+        .filter(|(_, prefab)| prefab.is_some())
+        .map(|(entry, _)| entry.id.as_str())
+        .collect();
+    let names: Vec<SceneNames<'_>> = assets
+        .iter()
+        .map(|assets| SceneNames {
+            paths: &paths,
+            assets,
+            placements: &placements,
+            gone: RefCell::new(Vec::new()),
+        })
+        .collect();
+    scene.components(&mut files, &names)?;
+    scene.overrides(&mut files, &names)?;
+    scene.no_former_lives(&files, &paths)?;
+    for prefab in prefabs.iter().flatten() {
+        hash = fingerprint(hash, &prefab.0.fingerprint.to_le_bytes());
+    }
+    Ok(scene.finish(id, name, hash, table, parts, paths))
+}
+
+/// The document of the scene file `source`, the scene named `name`, and its binary encoding, whose
+/// fingerprint is the file's, as cooked: its comments and the way its text lays it out do not change
+/// it.
+fn opened<'s>(
+    registry: &'s Registry,
+    name: &str,
+    source: &'s SceneFile,
+) -> Result<(Document<'s>, Cow<'s, [u8]>), SceneError> {
     let file = |error: ReadError| SceneError::File {
         scene: name.to_owned(),
         error,
     };
-    let (mut document, encoded) = match source {
+    Ok(match source {
         SceneFile::Text(text) => (
             Document::parse(registry, text, Mode::Strict).map_err(file)?,
-            // Its fingerprint is its encoding's, as cooked: its comments and its layout do not change
-            // it.
             Cow::Owned(slime_serialize::encode(text).map_err(file)?),
         ),
         SceneFile::Binary(bytes) => (
             Document::parse_binary(registry, bytes, Mode::Strict).map_err(file)?,
             Cow::Borrowed(bytes.as_slice()),
         ),
-    };
-    let Layout {
-        assets,
-        table,
-        entries,
-    } = layout(&mut document).map_err(file)?;
-    // Resolved first: the entities of a prefab are the scene's too.
-    let mut prefabs = Vec::with_capacity(entries.len());
-    for entry in &entries {
-        prefabs.push(match entry.prefab {
-            Some(prefab) => Some(library.resolve_within(registry, prefab, chain)?),
-            None => None,
-        });
-    }
-    let mut scene = Resolution {
-        registry,
-        entries: &entries,
-        entry_of: entry_indices(&entries),
-        prefabs: &prefabs,
-        records: Vec::new(),
-        paths: HashMap::new(),
-        at: Vec::with_capacity(entries.len()),
-        overrides: (0..entries.len()).map(|_| Overrides::default()).collect(),
-        set_aside: vec![Vec::new(); entries.len()],
-    };
-    scene.place(name)?;
-    scene.parents(&document).map_err(file)?;
-    let paths = std::mem::take(&mut scene.paths);
-    let names = SceneNames {
-        entities: &paths,
-        assets: &assets,
-        placements: entries
-            .iter()
-            .zip(&prefabs)
-            .filter(|(_, prefab)| prefab.is_some())
-            .map(|(entry, _)| entry.id.as_str())
-            .collect(),
-        gone: RefCell::new(Vec::new()),
-    };
-    scene.components(&mut document, &names).map_err(file)?;
-    scene.overrides(&mut document, &names).map_err(file)?;
-    let mut hash = fingerprint(0xcbf2_9ce4_8422_2325, &encoded);
-    for prefab in prefabs.iter().flatten() {
-        hash = fingerprint(hash, &prefab.0.fingerprint.to_le_bytes());
-    }
-    Ok(scene.finish(id, name, hash, table))
+    })
 }
 
 /// What a cooker checks of a scene file before it cooks it, read without the types of its values
@@ -190,6 +364,8 @@ pub(crate) fn resolve(
 pub struct SceneOutline {
     /// The assets of its table, in their order.
     pub assets: Vec<OutlineAsset>,
+    /// The parts that it names, in their order, for a level of several files.
+    pub parts: Vec<OutlinePart>,
     /// The entities that it makes and its placements, in their order.
     pub entities: Vec<OutlineEntity>,
 }
@@ -207,6 +383,17 @@ pub struct OutlineAsset {
     pub line: usize,
 }
 
+/// A part of a level, as [`outline`] reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutlinePart {
+    /// Its ID in the file.
+    pub id: String,
+    /// The scene file that it is.
+    pub scene: AssetId,
+    /// The line of its record, from 1.
+    pub line: usize,
+}
+
 /// An entity of a scene file, or a placement, as [`outline`] reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutlineEntity {
@@ -219,8 +406,8 @@ pub struct OutlineEntity {
 }
 
 /// Reads the scene file `text`, the scene named `name`, without the types of its values, as a
-/// cooker does before it cooks it: its version, its table of assets, its entities, and what each
-/// places. It refuses what resolving it refuses of those, without the prefabs that it places: a
+/// cooker does before it cooks it: its version, its table of assets, its parts, its entities, and what
+/// each places. It refuses what resolving it refuses of those, without the prefabs that it places: a
 /// text that is not TOML or not a scene file's, a key that a scene file does not have, an ID that
 /// an entity cannot have, an asset of the table without an ID or named twice, a prefab that the
 /// table does not name, a placement that holds components, a parent that names no entity of the
@@ -244,14 +431,23 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
     // Lenient, so that the versions of the game's types, which the cooker does not know, are left
     // alone: the layout refuses a key that a scene file does not have whatever the mode.
     let mut document = Document::parse(&registry, text, Mode::Lenient).map_err(file)?;
-    let Layout { table, entries, .. } = layout(&mut document).map_err(file)?;
+    let Layout {
+        table,
+        parts,
+        entries,
+        ..
+    } = layout(&mut document, 0).map_err(file)?;
     let line = |document: &Document<'_>, place: &[&str]| {
         document
             .error_at(place, Problem::Invalid(String::new()))
             .line_and_column()
             .map_or(1, |(line, _)| line)
     };
-    let ids = entry_indices(&entries);
+    let ids: HashMap<&str, usize> = entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| (entry.id.as_str(), index))
+        .collect();
     // Each entity's parent in the file: the root, an entity of the file, or the placement that its
     // parent's path goes into.
     let mut parents = Vec::with_capacity(entries.len());
@@ -267,7 +463,7 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
                     _ => {
                         return Err(file(document.error_at(
                             &[ENTITIES, entry.id.as_str(), PARENT],
-                            Problem::Invalid(format!("no entity `{parent}` in this scene")),
+                            Problem::Invalid(format!("no entity `{parent}` in this file")),
                         )));
                     }
                 }
@@ -318,6 +514,14 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
                 path: asset.path,
             })
             .collect(),
+        parts: parts
+            .into_iter()
+            .map(|(id, scene)| OutlinePart {
+                line: line(&document, &[PARTS, id.as_str()]),
+                id,
+                scene,
+            })
+            .collect(),
         entities: entries
             .into_iter()
             .map(|entry| OutlineEntity {
@@ -341,33 +545,65 @@ enum Walked {
 }
 
 /// The index of each of `entries`, by its ID.
-fn entry_indices(entries: &[Entry]) -> HashMap<&str, usize> {
-    entries
-        .iter()
-        .enumerate()
-        .map(|(index, entry)| (entry.id.as_str(), index))
-        .collect()
+///
+/// # Errors
+///
+/// For an ID that two of `files` give: a level's entities have their IDs apart in all its files.
+fn entry_indices<'a>(
+    files: &Files<'_>,
+    entries: &'a [Entry],
+) -> Result<HashMap<&'a str, usize>, SceneError> {
+    let mut indices: HashMap<&str, usize> = HashMap::with_capacity(entries.len());
+    for (index, entry) in entries.iter().enumerate() {
+        if let Some(other) = indices.insert(entry.id.as_str(), index) {
+            return Err(files.invalid(
+                entry.file,
+                &[ENTITIES, entry.id.as_str()],
+                format!(
+                    "`{}` holds an entity `{}` already: an ID names one entity in all the files of a \
+                     level",
+                    files.names[entries[other].file], entry.id
+                ),
+            ));
+        }
+    }
+    Ok(indices)
 }
 
-/// Reads the layout of a scene file: its version, its table of assets, and its entities' records,
-/// their components and its overrides left to read once the prefabs are resolved.
-fn layout(document: &mut Document<'_>) -> Result<Layout, ReadError> {
-    known(
-        document,
-        &[],
-        &[LAYOUT, ASSETS, ROOT, ENTITIES, CHANGED, ADDED, REMOVED],
-    )?;
-    if let Some(Value::UInt(version)) = document.read(&[LAYOUT], "u64", None)?
-        && !(1..=LAYOUT_VERSION).contains(&version)
-    {
-        return Err(document.error_at(
-            &[LAYOUT],
-            Problem::Invalid(format!(
-                "a scene file of layout {version}, where this program reads layouts 1 to \
-                 {LAYOUT_VERSION}"
-            )),
-        ));
+/// Reads the layout of a scene file, the one at `file` among those of its scene: its version, its
+/// table of assets, its parts, and its entities' records, their components and its overrides left to
+/// read once the prefabs are resolved. A document of an earlier layout is brought to this one first.
+fn layout(document: &mut Document<'_>, file: usize) -> Result<Layout, ReadError> {
+    let said = document.read(&[LAYOUT], "u64", None)?;
+    let version = scene_upgrade::version(said.as_ref())
+        .map_err(|problem| document.error_at(&[LAYOUT], problem))?;
+    if version < LAYOUT_VERSION {
+        // Checked before the sections move: what layout 1 did not have is told at its line.
+        known(
+            document,
+            &[],
+            &[LAYOUT, ASSETS, ROOT, ENTITIES, CHANGED, ADDED, REMOVED],
+        )?;
+        document.upgrade(scene_upgrade::upgraded)?;
+    } else {
+        known(document, &[], &[LAYOUT, ASSETS, PARTS, ROOT, ENTITIES])?;
+        if document.has_versions() {
+            return Err(document.error_at(
+                &[],
+                Problem::Invalid(format!(
+                    "a scene file says the versions of its types in its entities, under `{VERSIONS}`, \
+                     not at its top"
+                )),
+            ));
+        }
     }
+    let versions = |document: &mut Document<'_>, holder: &[&str]| {
+        if version < LAYOUT_VERSION {
+            // Said at the document's top, for all of it.
+            return Ok(());
+        }
+        document.versions_at(holder, VERSIONS)
+    };
     let mut assets = HashMap::new();
     let mut written = Vec::new();
     let mut named: HashMap<AssetId, String> = HashMap::new();
@@ -389,10 +625,7 @@ fn layout(document: &mut Document<'_>) -> Result<Layout, ReadError> {
                 ));
             }
         };
-        let path = match document.read(&[ASSETS, name.as_str(), PATH], "String", None)? {
-            Some(Value::Text(path)) => Some(path),
-            _ => None,
-        };
+        let path = text(document, &[ASSETS, name.as_str(), PATH])?;
         if let Some(other) = named.insert(id, name.clone()) {
             return Err(document.error_at(
                 &id_place,
@@ -406,9 +639,42 @@ fn layout(document: &mut Document<'_>) -> Result<Layout, ReadError> {
         });
         assets.insert(name, id);
     }
+    // The asset that the text at `place` names, if the document holds one.
+    let asset = |document: &mut Document<'_>, place: &[&str]| match text(document, place)? {
+        Some(name) => match assets.get(&name) {
+            Some(&id) => Ok(Some(id)),
+            None => Err(document.error_at(
+                place,
+                Problem::Invalid(format!("no asset `{name}` in the table of assets")),
+            )),
+        },
+        None => Ok(None),
+    };
+    let mut parts: Vec<(String, AssetId)> = Vec::new();
+    for id in table(document, &[PARTS])? {
+        let place = [PARTS, id.as_str()];
+        if let Err(reason) = valid_id(&id) {
+            return Err(document.error_at(&place, Problem::Invalid(reason)));
+        }
+        known(document, &place, &[SCENE])?;
+        let scene = asset(document, &[PARTS, id.as_str(), SCENE])?.ok_or_else(|| {
+            document.error_at(
+                &place,
+                Problem::Invalid("a part names its `scene`, an asset of the table".to_owned()),
+            )
+        })?;
+        if let Some((other, _)) = parts.iter().find(|(_, other)| *other == scene) {
+            return Err(document.error_at(
+                &place,
+                Problem::Invalid(format!("the part `{other}` is the same scene file")),
+            ));
+        }
+        parts.push((id, scene));
+    }
     if holds(document, &[ROOT]) {
-        known(document, &[ROOT], &[COMPONENTS])?;
+        known(document, &[ROOT], &[VERSIONS, COMPONENTS])?;
         table(document, &[ROOT, COMPONENTS])?;
+        versions(document, &[ROOT])?;
     }
     let mut entries = Vec::new();
     for id in table(document, &[ENTITIES])? {
@@ -416,45 +682,88 @@ fn layout(document: &mut Document<'_>) -> Result<Layout, ReadError> {
         if let Err(reason) = valid_id(&id) {
             return Err(document.error_at(&place, Problem::Invalid(reason)));
         }
-        let keys = known(document, &place, &[PARENT, PREFAB, COMPONENTS])?;
-        let text = |document: &mut Document<'_>, key| match document.read(
-            &[ENTITIES, id.as_str(), key],
-            "String",
-            None,
-        ) {
-            Ok(Some(Value::Text(text))) => Ok(Some(text)),
-            Ok(_) => Ok(None),
-            Err(error) => Err(error),
-        };
-        let parent = text(document, PARENT)?;
-        let prefab = match text(document, PREFAB)? {
-            Some(prefab) => Some(*assets.get(&prefab).ok_or_else(|| {
-                document.error_at(
-                    &[ENTITIES, id.as_str(), PREFAB],
-                    Problem::Invalid(format!("no asset `{prefab}` in the table of assets")),
-                )
-            })?),
-            None => None,
-        };
-        if keys.iter().any(|key| key == COMPONENTS) {
-            if prefab.is_some() {
-                return Err(document.error_at(
-                    &[ENTITIES, id.as_str(), COMPONENTS],
-                    Problem::Invalid(
-                        "a placement's components are its prefab's: what it changes of them goes \
-                         in `changed`, `added` and `removed`"
-                            .to_owned(),
-                    ),
-                ));
-            }
-            table(document, &[ENTITIES, id.as_str(), COMPONENTS])?;
+        let keys = known(
+            document,
+            &place,
+            &[
+                PARENT, PREFAB, FORMER, VERSIONS, COMPONENTS, CHANGED, ADDED, REMOVED,
+            ],
+        )?;
+        versions(document, &place)?;
+        let parent = text(document, &[ENTITIES, id.as_str(), PARENT])?;
+        let prefab = asset(document, &[ENTITIES, id.as_str(), PREFAB])?;
+        for key in &keys {
+            let place = [ENTITIES, id.as_str(), key.as_str()];
+            let reason = match (key.as_str(), prefab) {
+                (COMPONENTS, Some(_)) => {
+                    "a placement's components are its prefab's: what it changes of them goes in \
+                     `changed`, `added` and `removed`"
+                        .to_owned()
+                }
+                (CHANGED | ADDED | REMOVED, None) => format!(
+                    "`{id}` is an entity that this scene makes, not a placement: its record holds \
+                     its components"
+                ),
+                (COMPONENTS | CHANGED | ADDED | REMOVED, _) => {
+                    table(document, &place)?;
+                    continue;
+                }
+                _ => continue,
+            };
+            return Err(document.error_at(&place, Problem::Invalid(reason)));
         }
-        entries.push(Entry { id, parent, prefab });
+        let (former, former_inside) = former(document, &id, prefab.is_some())?;
+        entries.push(Entry {
+            file,
+            id,
+            parent,
+            prefab,
+            former,
+            former_inside,
+        });
     }
     Ok(Layout {
         assets,
         table: written,
+        parts,
         entries,
+    })
+}
+
+/// The former identities that the record of the entity `id` says, of a placement if `placement`:
+/// its own, and those of its prefab's entities, by their paths from it. An entity's are a list; a
+/// placement's a table of lists, its own under `.`, or a list if it has no other.
+#[expect(clippy::type_complexity, reason = "the two halves of one key")]
+fn former(
+    document: &mut Document<'_>,
+    id: &str,
+    placement: bool,
+) -> Result<(Vec<String>, Vec<(String, Vec<String>)>), ReadError> {
+    let place = [ENTITIES, id, FORMER];
+    if !document.is_table(&place) || !placement {
+        return Ok((
+            texts(document.read(&place, "Vec<String>", None)?),
+            Vec::new(),
+        ));
+    }
+    let mut own = Vec::new();
+    let mut inside = Vec::new();
+    for path in document.keys(&place) {
+        let olds = texts(document.read(&[ENTITIES, id, FORMER, &path], "Vec<String>", None)?);
+        if path == ROOT_NAME {
+            own = olds;
+        } else {
+            inside.push((path, olds));
+        }
+    }
+    Ok((own, inside))
+}
+
+/// The text at `place`, if the document holds something there.
+fn text(document: &mut Document<'_>, place: &[&str]) -> Result<Option<String>, ReadError> {
+    Ok(match document.read(place, "String", None)? {
+        Some(Value::Text(text)) => Some(text),
+        _ => None,
     })
 }
 
@@ -472,6 +781,8 @@ pub(crate) fn valid_id(id: &str) -> Result<(), String> {
         ))
     } else if id == ROOT_NAME {
         Err(format!("`{ROOT_NAME}` names the scene's root"))
+    } else if id == ".." {
+        Err("`..` names no entity".to_owned())
     } else {
         Ok(())
     }
@@ -534,8 +845,8 @@ struct Resolution<'a> {
     /// Each entry's prefab, resolved, if it is a placement.
     prefabs: &'a [Option<ResolvedScene>],
     records: Vec<Record>,
-    /// The index of each record, by its path, `.` for the root, until its values are read.
-    paths: HashMap<String, u32>,
+    /// The records' paths, until their values are read.
+    paths: Paths,
     /// The index of each entry's record, the root's of its placement for a placement.
     at: Vec<u32>,
     /// Each entry's overrides, as the file writes them, for a placement.
@@ -569,12 +880,12 @@ impl Resolution<'_> {
             components: Vec::new(),
             placement: None,
         });
-        self.paths.insert(ROOT_NAME.to_owned(), 0);
+        self.paths.index.insert(ROOT_NAME.to_owned(), 0);
         for (entry, prefab) in self.entries.iter().zip(self.prefabs) {
             let base = u32::try_from(self.records.len()).map_err(|_| too_large())?;
             self.at.push(base);
             let Some(prefab) = prefab else {
-                self.paths.insert(entry.id.clone(), base);
+                self.paths.index.insert(entry.id.clone(), base);
                 self.records.push(Record {
                     path: vec![entry.id.clone()],
                     parent: None,
@@ -588,7 +899,7 @@ impl Resolution<'_> {
                 path.push(entry.id.clone());
                 path.extend(record.path.iter().cloned());
                 let index = u32::try_from(self.records.len()).map_err(|_| too_large())?;
-                self.paths.insert(path.join("/"), index);
+                self.paths.index.insert(path.join("/"), index);
                 self.records.push(Record {
                     path,
                     parent: record.parent.map(|parent| parent + base),
@@ -609,20 +920,114 @@ impl Resolution<'_> {
         Ok(())
     }
 
+    /// Reads the former identities that the scene's files and its prefabs say.
+    ///
+    /// # Errors
+    ///
+    /// A former identity that is no path of IDs, or that two entities had. One of an entity that its
+    /// prefab does not have is set aside.
+    fn former_paths(&mut self, files: &Files<'_>) -> Result<(), SceneError> {
+        let entries = self.entries;
+        for (index, entry) in entries.iter().enumerate() {
+            let own = (ROOT_NAME, &entry.former);
+            let inside = entry
+                .former_inside
+                .iter()
+                .map(|(path, olds)| (path.as_str(), olds));
+            for (inner, olds) in std::iter::once(own).chain(inside) {
+                let now = under(&entry.id, inner);
+                if !self.paths.index.contains_key(&now) {
+                    let reason = "the prefab has no entity of this ID: its former identity names \
+                                  nothing";
+                    self.aside(index, &now, None, reason.to_owned());
+                    continue;
+                }
+                for old in olds {
+                    let place = [ENTITIES, entry.id.as_str(), FORMER];
+                    if old.split('/').any(|part| valid_id(part).is_err()) {
+                        return Err(files.invalid(
+                            entry.file,
+                            &place,
+                            format!("`{old}` is not a path of IDs"),
+                        ));
+                    }
+                    if let Some(other) = self.paths.former.insert(old.clone(), now.clone()) {
+                        return Err(files.invalid(
+                            entry.file,
+                            &place,
+                            format!("`{old}` is the former identity of `{other}` already"),
+                        ));
+                    }
+                }
+            }
+            if let Some(prefab) = &self.prefabs[index] {
+                for (old, now) in &prefab.0.former {
+                    self.paths
+                        .former_inside
+                        .insert(under(&entry.id, old), under(&entry.id, now));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a former identity that an entity of the scene has: what a save or a link says of the
+    /// one before would go to it.
+    fn no_former_lives(&self, files: &Files<'_>, paths: &Paths) -> Result<(), SceneError> {
+        if paths.former.is_empty() {
+            return Ok(());
+        }
+        for record in &self.records {
+            let path = record.path.join("/");
+            let Some(now) = paths.former.get(&path) else {
+                continue;
+            };
+            let (first, _) = now.split_once('/').unwrap_or((now, ""));
+            let entry = &self.entries[self.entry_of[first]];
+            return Err(files.invalid(
+                entry.file,
+                &[ENTITIES, first, FORMER],
+                format!(
+                    "`{path}` is the former identity of `{now}`, and an entity of the scene has it: \
+                     what named the one would name the other"
+                ),
+            ));
+        }
+        Ok(())
+    }
+
     /// Gives each entry's record its parent, the root's if it names none. One whose parent is in a
     /// placement whose prefab no longer has it is the root's child, and set aside, as an entity of a
     /// save whose parent the world does not have is left out of its own.
     ///
     /// # Errors
     ///
-    /// A parent that the scene does not have, or an entity that would be its own ancestor.
-    fn parents(&mut self, document: &Document<'_>) -> Result<(), ReadError> {
+    /// A parent that the scene does not have, or that another file holds, or an entity that would be
+    /// its own ancestor.
+    fn parents(&mut self, files: &Files<'_>) -> Result<(), SceneError> {
         let entries = self.entries;
+        let refused = |entry: &Entry, reason: String| {
+            files.invalid(entry.file, &[ENTITIES, entry.id.as_str(), PARENT], reason)
+        };
         for (index, entry) in entries.iter().enumerate() {
             let parent = match &entry.parent {
                 None => 0,
                 Some(parent) => match (self.paths.get(parent), self.placement_of(parent)) {
-                    (Some(&found), _) => found,
+                    (Some((found, now)), _) => {
+                        let (first, _) = now.split_once('/').unwrap_or((&now, ""));
+                        if let Some(&holder) = self.entry_of.get(first)
+                            && entries[holder].file != entry.file
+                        {
+                            return Err(refused(
+                                entry,
+                                format!(
+                                    "`{parent}` is in `{}`: an entity is in the file of its parent",
+                                    files.names[entries[holder].file]
+                                ),
+                            ));
+                        }
+                        found
+                    }
                     (None, Some(placement)) => {
                         let reason = format!(
                             "its parent `{parent}` is not in the prefab: the scene's root is its \
@@ -632,9 +1037,9 @@ impl Resolution<'_> {
                         0
                     }
                     (None, None) => {
-                        return Err(document.error_at(
-                            &[ENTITIES, entry.id.as_str(), PARENT],
-                            Problem::Invalid(format!("no entity `{parent}` in this scene")),
+                        return Err(refused(
+                            entry,
+                            format!("no entity `{parent}` in this scene"),
                         ));
                     }
                 },
@@ -647,9 +1052,9 @@ impl Resolution<'_> {
             while let Some(parent) = next {
                 steps += 1;
                 if parent == at || steps > self.records.len() {
-                    return Err(document.error_at(
-                        &[ENTITIES, entry.id.as_str(), PARENT],
-                        Problem::Invalid(format!("`{}` would be its own ancestor", entry.id)),
+                    return Err(refused(
+                        entry,
+                        format!("`{}` would be its own ancestor", entry.id),
                     ));
                 }
                 next = self.records[parent as usize].parent;
@@ -662,11 +1067,15 @@ impl Resolution<'_> {
     /// [`Transform::IDENTITY`] unless the file gives it another.
     fn components(
         &mut self,
-        document: &mut Document<'_>,
-        names: &SceneNames<'_>,
-    ) -> Result<(), ReadError> {
-        let (components, gone) =
-            read_components(self.registry, document, &[ROOT, COMPONENTS], names)?;
+        files: &mut Files<'_>,
+        names: &[SceneNames<'_>],
+    ) -> Result<(), SceneError> {
+        let registry = self.registry;
+        let mut read = |file: usize, place: &[&str]| {
+            read_components(registry, &mut files.documents[file], place, &names[file])
+                .map_err(|error| files.error(file, error))
+        };
+        let (components, gone) = read(0, &[ROOT, COMPONENTS])?;
         self.records[0].components = components;
         self.report_gone(ROOT_NAME, gone);
         if !self.records[0]
@@ -682,7 +1091,7 @@ impl Resolution<'_> {
         for (index, entry) in entries.iter().enumerate() {
             if self.prefabs[index].is_none() {
                 let place = [ENTITIES, entry.id.as_str(), COMPONENTS];
-                let (components, gone) = read_components(self.registry, document, &place, names)?;
+                let (components, gone) = read(entry.file, &place)?;
                 self.records[self.at[index] as usize].components = components;
                 self.report_gone(&entry.id, gone);
             }
@@ -709,7 +1118,7 @@ impl Resolution<'_> {
             .filter(|&entry| self.prefabs[entry].is_some())
     }
 
-    /// Reads the file's overrides and applies them, in the order that saves apply theirs: the
+    /// Reads the placements' overrides and applies them, in the order that saves apply theirs: the
     /// entities removed, the components removed, added, then changed. One whose entity or component
     /// the prefab no longer has, or that no longer fits it, is set aside; so is a reference to an
     /// entity that a prefab no longer has, which refers to no entity. The entities removed are all
@@ -719,170 +1128,198 @@ impl Resolution<'_> {
     /// # Errors
     ///
     /// An override of something other than a placement's entity, a component given twice for one
-    /// entity, or a value that its type refuses.
+    /// entity, a change that changes nothing, or a value that its type refuses.
     fn overrides(
         &mut self,
-        document: &mut Document<'_>,
-        names: &SceneNames<'_>,
-    ) -> Result<(), ReadError> {
+        files: &mut Files<'_>,
+        names: &[SceneNames<'_>],
+    ) -> Result<(), SceneError> {
         let mut removed = vec![false; self.records.len()];
-        if holds(document, &[REMOVED]) {
-            known(
-                document,
-                &[REMOVED],
-                &[ENTITIES_REMOVED, COMPONENTS_REMOVED],
-            )?;
-            let place = [REMOVED, ENTITIES_REMOVED];
+        let steps: [Step<'_>; 4] = [
+            Self::entities_removed,
+            Self::components_removed,
+            Self::components_added,
+            Self::components_changed,
+        ];
+        let entries = self.entries;
+        for (step, read) in steps.into_iter().enumerate() {
             let mut found = Vec::new();
-            for path in texts(document.read(&place, "Vec<String>", None)?) {
-                let (entry, inner) = self.target(document, &place, &path)?;
-                if inner.is_empty() {
-                    return Err(document.error_at(
-                        &place,
-                        Problem::Invalid(format!(
-                            "`{path}` is a placement: remove its record to remove it"
-                        )),
-                    ));
+            for (index, entry) in entries.iter().enumerate() {
+                if self.prefabs[index].is_none() {
+                    continue;
                 }
-                match Self::find(names.entities, &path, &removed) {
-                    Ok(index) => found.push(index),
-                    Err(reason) => self.aside(entry, &path, None, reason),
-                }
-                self.overrides[entry].removed.push(inner);
+                let mut at = Overridden {
+                    index,
+                    id: &entry.id,
+                    document: &mut files.documents[entry.file],
+                    names: &names[entry.file],
+                    removed: &removed,
+                    found: &mut found,
+                };
+                read(self, &mut at).map_err(|error| files.error(entry.file, error))?;
             }
-            self.remove(&found, &mut removed);
-            for path in table(document, &[REMOVED, COMPONENTS_REMOVED])? {
-                let place = [REMOVED, COMPONENTS_REMOVED, path.as_str()];
-                let (entry, inner) = self.target(document, &place, &path)?;
-                let mut components: Vec<String> = Vec::new();
-                for component in texts(document.read(&place, "Vec<String>", None)?) {
-                    let name = self.component_name(document, &place, &component)?;
-                    if components.contains(&name) {
-                        return Err(twice(document, &place, &name));
-                    }
-                    let gone = Self::find(names.entities, &path, &removed).and_then(|index| {
-                        let held = &mut self.records[index as usize].components;
-                        let at = held
-                            .iter()
-                            .position(|(held, _)| *held == name)
-                            .ok_or_else(|| "the entity holds no such component".to_owned())?;
-                        held.remove(at);
-                        Ok(())
-                    });
-                    if let Err(reason) = gone {
-                        self.aside(entry, &path, Some(&name), reason);
-                    }
-                    components.push(name);
-                }
-                self.overrides[entry]
-                    .removed_components
-                    .push((inner, components));
-            }
-        }
-        for path in table(document, &[ADDED])? {
-            let (entry, inner) = self.target(document, &[ADDED, path.as_str()], &path)?;
-            let mut given: Vec<String> = Vec::new();
-            for component in table(document, &[ADDED, path.as_str()])? {
-                let place = [ADDED, path.as_str(), component.as_str()];
-                let name = self.component_name(document, &place, &component)?;
-                if given.contains(&name) {
-                    return Err(twice(document, &place, &name));
-                }
-                let value = document
-                    .read(&place, &component, Some(names))?
-                    .expect("a key of the table");
-                for gone in names.take_gone() {
-                    self.aside(entry, &path, Some(&name), gone_reason(&gone));
-                }
-                match Self::find(names.entities, &path, &removed) {
-                    Ok(index) => {
-                        let held = &mut self.records[index as usize].components;
-                        match held.iter_mut().find(|(held, _)| *held == name) {
-                            Some((_, old)) => *old = value.clone(),
-                            None => held.push((name.clone(), value.clone())),
-                        }
-                    }
-                    Err(reason) => self.aside(entry, &path, Some(&name), reason),
-                }
-                given.push(name.clone());
-                self.overrides[entry]
-                    .added
-                    .push((inner.clone(), name, value));
-            }
-        }
-        for path in table(document, &[CHANGED])? {
-            let (entry, inner) = self.target(document, &[CHANGED, path.as_str()], &path)?;
-            let mut given: Vec<String> = Vec::new();
-            for component in table(document, &[CHANGED, path.as_str()])? {
-                let place = [CHANGED, path.as_str(), component.as_str()];
-                let name = self.component_name(document, &place, &component)?;
-                if given.contains(&name) {
-                    return Err(twice(document, &place, &name));
-                }
-                let part = document
-                    .read_part(&place, &component, Some(names))?
-                    .expect("a key of the table");
-                for gone in names.take_gone() {
-                    self.aside(entry, &path, Some(&name), gone_reason(&gone));
-                }
-                let registry = self.registry;
-                let changed = Self::find(names.entities, &path, &removed).and_then(|index| {
-                    let held = &mut self.records[index as usize].components;
-                    let (_, value) = held
-                        .iter_mut()
-                        .find(|(held, _)| *held == name)
-                        .ok_or_else(|| "the entity holds no such component".to_owned())?;
-                    let mut overlaid = value.clone();
-                    registry
-                        .overlay(&name, &mut overlaid, &part)
-                        .map_err(|error| error.to_string())?;
-                    *value = overlaid;
-                    Ok(())
-                });
-                if let Err(reason) = changed {
-                    self.aside(entry, &path, Some(&name), reason);
-                }
-                given.push(name.clone());
-                self.overrides[entry]
-                    .changed
-                    .push((inner.clone(), name, part));
+            if step == 0 {
+                self.remove(&found, &mut removed);
             }
         }
         self.compact(&removed);
         Ok(())
     }
 
-    /// The entry of the placement that the override of `path`, at `place`, is for, and the IDs of
-    /// its entity from the placement's root.
-    ///
-    /// # Errors
-    ///
-    /// When the path does not lead into one of the file's placements.
-    fn target(
-        &self,
-        document: &Document<'_>,
-        place: &[&str],
-        path: &str,
-    ) -> Result<(usize, Vec<String>), ReadError> {
-        let mut parts = path.split('/');
-        let first = parts.next().unwrap_or_default();
-        let inner: Vec<String> = parts.map(str::to_owned).collect();
-        let invalid = |reason: String| document.error_at(place, Problem::Invalid(reason));
-        if inner.iter().any(String::is_empty) {
-            return Err(invalid(format!("`{path}` is not a path of IDs")));
+    /// Reads the entities that the placement `at` removes of its prefab.
+    fn entities_removed(&mut self, at: &mut Overridden<'_, '_>) -> Result<(), ReadError> {
+        let record = [ENTITIES, at.id, REMOVED];
+        known(
+            at.document,
+            &record,
+            &[ENTITIES_REMOVED, COMPONENTS_REMOVED],
+        )?;
+        let place = [ENTITIES, at.id, REMOVED, ENTITIES_REMOVED];
+        for inner in texts(at.document.read(&place, "Vec<String>", None)?) {
+            let (path, inner) = at.target(&place, &inner)?;
+            if inner.is_empty() {
+                return Err(at.document.error_at(
+                    &place,
+                    Problem::Invalid(format!(
+                        "`{path}` is a placement: remove its record to remove it"
+                    )),
+                ));
+            }
+            match at.find(&path) {
+                Ok(index) => at.found.push(index),
+                Err(reason) => self.aside(at.index, &path, None, reason),
+            }
+            self.overrides[at.index].removed.push(inner);
         }
-        let entry = self
-            .entry_of
-            .get(first)
-            .copied()
-            .ok_or_else(|| invalid(format!("no placement `{first}` in this scene")))?;
-        if self.prefabs[entry].is_none() {
-            return Err(invalid(format!(
-                "`{first}` is an entity that this scene makes, not a placement: its record holds \
-                 its components"
-            )));
+        Ok(())
+    }
+
+    /// Reads and applies the components that the placement `at` removes.
+    fn components_removed(&mut self, at: &mut Overridden<'_, '_>) -> Result<(), ReadError> {
+        let mut given = HashSet::new();
+        for key in table(at.document, &[ENTITIES, at.id, REMOVED, COMPONENTS_REMOVED])? {
+            let place = [ENTITIES, at.id, REMOVED, COMPONENTS_REMOVED, key.as_str()];
+            let (path, inner) = at.target(&place, &key)?;
+            let mut components: Vec<String> = Vec::new();
+            for component in texts(at.document.read(&place, "Vec<String>", None)?) {
+                let name = self.component_name(at.document, &place, &component)?;
+                if !given.insert((path.clone(), name.clone())) {
+                    return Err(twice(at.document, &place, &name));
+                }
+                let gone = at.find(&path).and_then(|index| {
+                    let held = &mut self.records[index as usize].components;
+                    let place = held
+                        .iter()
+                        .position(|(held, _)| *held == name)
+                        .ok_or_else(|| "the entity holds no such component".to_owned())?;
+                    held.remove(place);
+                    Ok(())
+                });
+                if let Err(reason) = gone {
+                    self.aside(at.index, &path, Some(&name), reason);
+                }
+                components.push(name);
+            }
+            self.overrides[at.index]
+                .removed_components
+                .push((inner, components));
         }
-        Ok((entry, inner))
+        Ok(())
+    }
+
+    /// Reads and applies the components that the placement `at` adds.
+    fn components_added(&mut self, at: &mut Overridden<'_, '_>) -> Result<(), ReadError> {
+        self.each_component(at, ADDED, |scene, at, place, path, component, name| {
+            let value = at
+                .document
+                .read(place, component, Some(at.names))?
+                .expect("a key of the table");
+            let applied = at.find(path).map(|index| {
+                let held = &mut scene.records[index as usize].components;
+                match held.iter_mut().find(|(held, _)| held == name) {
+                    Some((_, old)) => *old = value.clone(),
+                    None => held.push((name.to_owned(), value.clone())),
+                }
+            });
+            Ok((value, applied))
+        })
+    }
+
+    /// Reads and applies the parts of components that the placement `at` changes.
+    fn components_changed(&mut self, at: &mut Overridden<'_, '_>) -> Result<(), ReadError> {
+        self.each_component(at, CHANGED, |scene, at, place, path, component, name| {
+            let part = at
+                .document
+                .read_part(place, component, Some(at.names))?
+                .expect("a key of the table");
+            if matches!(&part, Value::Struct(fields) if fields.is_empty()) {
+                return Err(at.document.error_at(
+                    place,
+                    Problem::Invalid("a change that changes nothing".to_owned()),
+                ));
+            }
+            let registry = scene.registry;
+            let applied = at.find(path).and_then(|index| {
+                let held = &mut scene.records[index as usize].components;
+                let (_, value) = held
+                    .iter_mut()
+                    .find(|(held, _)| held == name)
+                    .ok_or_else(|| "the entity holds no such component".to_owned())?;
+                let mut overlaid = value.clone();
+                registry
+                    .overlay(name, &mut overlaid, &part)
+                    .map_err(|error| error.to_string())?;
+                *value = overlaid;
+                Ok(())
+            });
+            Ok((part, applied))
+        })
+    }
+
+    /// Reads each component of the section `section`, [`ADDED`] or [`CHANGED`], of the placement
+    /// `at`, by `apply`, which gives its value and why it could not be applied, if it could not: at
+    /// its place in the document, for the entity of a path, under a name that the document gives a
+    /// type, and the type's own.
+    fn each_component(
+        &mut self,
+        at: &mut Overridden<'_, '_>,
+        section: &str,
+        mut apply: impl FnMut(
+            &mut Self,
+            &mut Overridden<'_, '_>,
+            &[&str],
+            &str,
+            &str,
+            &str,
+        ) -> Result<(Value, Result<(), String>), ReadError>,
+    ) -> Result<(), ReadError> {
+        let mut given = HashSet::new();
+        for key in table(at.document, &[ENTITIES, at.id, section])? {
+            let place = [ENTITIES, at.id, section, key.as_str()];
+            let (path, inner) = at.target(&place, &key)?;
+            for component in table(at.document, &place)? {
+                let place = [ENTITIES, at.id, section, key.as_str(), component.as_str()];
+                let name = self.component_name(at.document, &place, &component)?;
+                if !given.insert((path.clone(), name.clone())) {
+                    return Err(twice(at.document, &place, &name));
+                }
+                let (value, applied) = apply(self, at, &place, &path, &component, &name)?;
+                for gone in at.names.take_gone() {
+                    self.aside(at.index, &path, Some(&name), gone_reason(&gone));
+                }
+                if let Err(reason) = applied {
+                    self.aside(at.index, &path, Some(&name), reason);
+                }
+                let overrides = &mut self.overrides[at.index];
+                let held = if section == ADDED {
+                    &mut overrides.added
+                } else {
+                    &mut overrides.changed
+                };
+                held.push((inner.clone(), name, value));
+            }
+        }
+        Ok(())
     }
 
     /// The name of the component type `component`, which an override names at `place`: its name, if
@@ -900,15 +1337,6 @@ impl Resolution<'_> {
         match self.registry.get(component) {
             Some(registration) => Ok(registration.info().name.clone()),
             None => Err(document.error_at(place, Problem::NotRegistered(component.to_owned()))),
-        }
-    }
-
-    /// The index of the record of `path`, unless the scene no longer has it, or removed it.
-    fn find(paths: &HashMap<String, u32>, path: &str, removed: &[bool]) -> Result<u32, String> {
-        match paths.get(path) {
-            Some(&index) if !removed[index as usize] => Ok(index),
-            Some(_) => Err("the scene removes this entity".to_owned()),
-            None => Err("the prefab has no entity of this ID".to_owned()),
         }
     }
 
@@ -1010,7 +1438,13 @@ impl Resolution<'_> {
         name: &str,
         fingerprint: u64,
         assets: Vec<AssetName>,
+        parts: Vec<PartFile>,
+        paths: Paths,
     ) -> ResolvedScene {
+        // The scene's own first: a prefab's leads to an entity that the scene may have moved since.
+        let mut former: Vec<(String, String)> = paths.former_inside.into_iter().collect();
+        former.extend(paths.former);
+        former.sort();
         let mut set_aside = Vec::new();
         let depth = 1 + self
             .prefabs
@@ -1032,12 +1466,28 @@ impl Resolution<'_> {
             let Some(record) = self.records.get_mut(self.at[index] as usize) else {
                 continue;
             };
+            for (inner, olds) in &entry.former_inside {
+                let inner = inner.split('/').map(str::to_owned).collect();
+                self.overrides[index].former.push((inner, olds.clone()));
+            }
             record.placement = Some(Arc::new(Placement {
                 prefab: prefab.clone(),
                 overrides: std::mem::take(&mut self.overrides[index]),
                 set_aside: std::mem::take(&mut self.set_aside[index]),
             }));
         }
+        let entries = self
+            .entries
+            .iter()
+            .filter(|entry| entry.file > 0 || !entry.former.is_empty())
+            .map(|entry| {
+                let facts = EntryFacts {
+                    part: entry.file.checked_sub(1),
+                    former: entry.former.clone(),
+                };
+                (entry.id.clone(), facts)
+            })
+            .collect();
         ResolvedScene(Arc::new(Resolved {
             id,
             name: name.to_owned(),
@@ -1047,7 +1497,66 @@ impl Resolution<'_> {
             records: self.records,
             set_aside,
             assets,
+            parts,
+            entries,
+            former: former.into_iter().collect(),
         }))
+    }
+}
+
+/// A step of reading the overrides of a placement.
+type Step<'s> = fn(&mut Resolution<'s>, &mut Overridden<'_, '_>) -> Result<(), ReadError>;
+
+/// A placement whose overrides are read.
+struct Overridden<'a, 'd> {
+    /// The index of its entry.
+    index: usize,
+    id: &'a str,
+    /// The document of its file.
+    document: &'a mut Document<'d>,
+    names: &'a SceneNames<'a>,
+    /// Whether each record is removed by the scene.
+    removed: &'a [bool],
+    /// The records that the scene removes, as they are found.
+    found: &'a mut Vec<u32>,
+}
+
+impl Overridden<'_, '_> {
+    /// The entity that the override of `inner`, a path from the placement, `.` for itself, at
+    /// `place`, is for: its path from the scene's root, and its IDs from the placement's, those that
+    /// its prefab gives it now.
+    ///
+    /// # Errors
+    ///
+    /// When `inner` is not a path of IDs.
+    fn target(&self, place: &[&str], inner: &str) -> Result<(String, Vec<String>), ReadError> {
+        if inner.split('/').any(str::is_empty) {
+            return Err(self.document.error_at(
+                place,
+                Problem::Invalid(format!("`{inner}` is not a path of IDs")),
+            ));
+        }
+        let path = self.names.paths.inside(&under(self.id, inner));
+        let inner = path.split('/').skip(1).map(str::to_owned).collect();
+        Ok((path, inner))
+    }
+
+    /// The index of the record of `path`, unless the scene no longer has it, or removed it.
+    fn find(&self, path: &str) -> Result<u32, String> {
+        match self.names.paths.index.get(path) {
+            Some(&index) if !self.removed[index as usize] => Ok(index),
+            Some(_) => Err("the scene removes this entity".to_owned()),
+            None => Err("the prefab has no entity of this ID".to_owned()),
+        }
+    }
+}
+
+/// The path from a scene's root of what `inner` names from its entity `id`: `id` itself for `.`.
+pub(crate) fn under(id: &str, inner: &str) -> String {
+    if inner == ROOT_NAME {
+        id.to_owned()
+    } else {
+        format!("{id}/{inner}")
     }
 }
 

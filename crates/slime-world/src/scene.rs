@@ -219,10 +219,10 @@ impl World {
 
     /// An identity that no entity has, for a new entity of the scene spawned under `key`: `key`,
     /// then `name` made an ID that a scene file can hold, `/` replaced by `-` and trimmed, or
-    /// `entity` if it still cannot be one, then `-` and four random letters or digits:
-    /// `zone/torch-0rdx`, as a scene file written from the world names what it creates
+    /// `entity` if it still cannot be one, then `-` and six random letters or digits:
+    /// `zone/torch-0rdxk3`, as a scene file written from the world names what it creates
     /// ([`World::write_scene`]). It costs a lookup per draw, one but for a name that many entities
-    /// of the scene share, which gets more letters once those of four are mostly taken.
+    /// of the scene share, which gets more letters once those of six are mostly taken.
     ///
     /// # Panics
     ///

@@ -46,6 +46,8 @@ parent = "post"
 /// Two lamps, the gate's moved and dimmer, the porch's light removed; a well and its bucket; a sign
 /// that aims at the bucket.
 const YARD_FILE: &str = r#"
+layout = 2
+
 [assets]
 lamp = { id = "00000000-0000-0000-0000-000000000002", path = "lamp.scene" }
 
@@ -75,14 +77,14 @@ Name = "rope"
 Name = "sign"
 "test::Aim" = { at = "bucket" }
 
-[changed.gate.Transform]
+[entities.gate.changed.".".Transform]
 translation = { x = 4.0 }
 
-[changed."gate/light"."test::Glow"]
+[entities.gate.changed.light."test::Glow"]
 intensity = 10.0
 
-[removed]
-entities = ["porch/light"]
+[entities.porch.removed]
+entities = ["light"]
 "#;
 
 fn library() -> SceneLibrary {
@@ -412,7 +414,7 @@ fn what_the_world_names_is_free_and_written_as_the_file_names_it() {
     };
     assert_eq!(key, "yard");
     assert!(
-        own.starts_with("torch-lit-") && own.len() == "torch-lit-".len() + 4,
+        own.starts_with("torch-lit-") && own.len() == "torch-lit-".len() + 6,
         "{own}"
     );
     let entity = world.spawn_as(&torch).expect("free");
@@ -446,11 +448,11 @@ fn a_prefab_placed_is_written_as_a_file_places_it() {
     );
     let text = file(&mut world, root);
     assert!(
-        text.contains("[entities.lamp-k3f9]\nprefab = \"lamp\"\n\n"),
+        text.contains("[entities.lamp-k3f9]\nprefab = \"lamp\"\n"),
         "{text}"
     );
     assert!(
-        !text.contains("[removed.components]"),
+        !text.contains("removed.components]"),
         "no override of the prefab: {text}"
     );
 }
@@ -576,15 +578,23 @@ fn what_is_copied_is_created_again_under_new_identities_its_overrides_and_refere
         );
     }
     assert!(
-        after.contains(&format!("[changed.{}.Transform]", new_id("yard/gate"))),
+        after.contains(&format!(
+            "[entities.{}.changed.\".\".Transform]",
+            new_id("yard/gate")
+        )),
         "{after}"
     );
     assert!(
-        after.contains(&format!("\"{}/light\"", new_id("yard/porch"))),
+        after.contains(&format!(
+            "[entities.{}.removed]\nentities = [\"light\"]",
+            new_id("yard/porch")
+        )),
         "removed as the porch's light: {after}"
     );
-    // The list of what is removed holds the porch's light and its copy's.
-    assert!(after.contains("\"porch/light\""), "{after}");
+    assert!(
+        after.contains("[entities.porch.removed]\nentities = [\"light\"]"),
+        "{after}"
+    );
     for line in before
         .lines()
         .filter(|line| !line.starts_with("entities = ["))
@@ -642,13 +652,15 @@ fn a_copy_keeps_the_overrides_of_a_placement_within_a_placement() {
         house,
         "house",
         r#"
+layout = 2
+
 [assets]
 lamp = { id = "00000000-0000-0000-0000-000000000002", path = "lamp.scene" }
 
 [entities.porch]
 prefab = "lamp"
 
-[changed."porch/light"."test::Glow"]
+[entities.porch.changed.light."test::Glow"]
 intensity = 20.0
 "#,
     );
@@ -656,13 +668,15 @@ intensity = 20.0
         AssetId::from_u128(5),
         "garden",
         r#"
+layout = 2
+
 [assets]
 house = { id = "00000000-0000-0000-0000-000000000004", path = "house.scene" }
 
 [entities.home]
 prefab = "house"
 
-[changed."home/porch/light"."test::Glow"]
+[entities.home.changed."porch/light"."test::Glow"]
 intensity = 5.0
 "#,
     );
@@ -684,7 +698,7 @@ intensity = 5.0
     let new = renaming.renamed(&id("garden/home")).parts()[1].clone();
     assert!(
         text.contains(&format!(
-            "[changed.\"{new}/porch/light\"]\n\"test::Glow\" = {{ intensity = 5.0 }}"
+            "[entities.{new}.changed.\"porch/light\"]\n\"test::Glow\" = {{ intensity = 5.0 }}"
         )),
         "{text}"
     );
@@ -750,6 +764,8 @@ fn a_scene_says_what_it_places() {
         AssetId::from_u128(6),
         "street",
         r#"
+layout = 2
+
 [assets]
 yard = { id = "00000000-0000-0000-0000-000000000001", path = "yard.scene" }
 

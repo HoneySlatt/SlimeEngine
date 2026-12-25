@@ -54,6 +54,8 @@ const CHAPEL: AssetId = AssetId::from_u128(9);
 
 /// A lamp on a post: its light aims at the post, and its glass is hidden.
 const LAMP_FILE: &str = r#"
+layout = 2
+
 [entities.post.components]
 Name = "post"
 Transform = { translation = { x = 0.0, y = 1.0, z = 0.0 } }
@@ -75,6 +77,8 @@ Hidden = {}
 /// The lamp placed three times: the gate's moved and dimmer, the shed's light hidden, the porch's
 /// glass removed.
 const YARD_FILE: &str = r#"
+layout = 2
+
 [assets]
 lamp = { id = "00000000-0000-0000-0000-000000000002", path = "lamp.scene" }
 
@@ -87,17 +91,17 @@ prefab = "lamp"
 [entities.shed]
 prefab = "lamp"
 
-[changed.gate.Transform]
+[entities.gate.changed.".".Transform]
 translation = { x = 4.0 }
 
-[changed."gate/light"."test::Glow"]
+[entities.gate.changed.light."test::Glow"]
 intensity = 10.0
 
-[added."shed/light"]
+[entities.shed.added.light]
 Hidden = {}
 
-[removed]
-entities = ["porch/glass"]
+[entities.porch.removed]
+entities = ["glass"]
 "#;
 
 /// A blend between two looks, from 0.7 to 0.9: bounds that a 32-bit float does not hold.
@@ -279,9 +283,9 @@ fn placements_follow_their_prefab_where_no_override_changes_it() {
     // The shed sets the intensity that the prefab later takes, and keeps it when the prefab changes
     // again; the gate overrides the glass's hiding, and the light, both of which the prefab loses.
     let yard = format!(
-        "{YARD_FILE}\n[changed.\"shed/light\".\"test::Glow\"]\nintensity = 50.0\n\n\
-         [removed.components]\n\"gate/glass\" = [\"Hidden\"]\n\n\
-         [added.\"gate/light\".\"test::Aim\"]\nat = \"gate/post\"\n"
+        "{YARD_FILE}\n[entities.shed.changed.light.\"test::Glow\"]\nintensity = 50.0\n\n\
+         [entities.gate.removed.components]\nglass = [\"Hidden\"]\n\n\
+         [entities.gate.added.light.\"test::Aim\"]\nat = \"gate/post\"\n"
     );
     let changed = LAMP_FILE
         .replace("intensity = 40.0", "intensity = 50.0")
@@ -343,8 +347,8 @@ fn placements_follow_their_prefab_where_no_override_changes_it() {
     // The prefab changes again: the shed's light, written in a file that sets 50 again, keeps 50.
     let lantern = changed.replace("intensity = 50.0", "intensity = 70.0");
     let yard_lantern = yard.replace(
-        "\"shed/light\".\"test::Glow\"",
-        "\"shed/lantern\".\"test::Glow\"",
+        "[entities.shed.changed.light.",
+        "[entities.shed.changed.lantern.",
     );
     let mut scenes = library(&[(YARD, "yard", &yard_lantern), (LAMP, "lamp", &lantern)]);
     let mut again = world();
@@ -360,17 +364,21 @@ fn placements_follow_their_prefab_where_no_override_changes_it() {
 #[test]
 fn nested_placements_apply_the_innermost_scene_first_and_the_outermost_wins() {
     let village = r#"
+layout = 2
+
 [assets]
 lamp = { id = "00000000-0000-0000-0000-000000000002" }
 
 [entities.square]
 prefab = "lamp"
 
-[changed."square/light"."test::Glow"]
+[entities.square.changed.light."test::Glow"]
 intensity = 20.0
 tint = { r = 0.5 }
 "#;
     let yard = r#"
+layout = 2
+
 [assets]
 village = { id = "00000000-0000-0000-0000-000000000003" }
 
@@ -380,7 +388,7 @@ prefab = "village"
 [entities.south]
 prefab = "village"
 
-[changed."north/square/light"."test::Glow"]
+[entities.north.changed."square/light"."test::Glow"]
 intensity = 30.0
 "#;
     let mut scenes = library(&[
@@ -484,8 +492,8 @@ fn a_gltf_scene_placed_as_a_prefab_gives_what_spawning_it_alone_gives() {
         nodes: vec![node("nave", None, Vec3::new(0.0, 0.0, -30.0)), door],
     };
     let yard = format!(
-        "[assets]\nchapel = {{ id = \"{CHAPEL}\" }}\n\n[entities.chapel]\nprefab = \"chapel\"\n\n\
-         [changed.chapel.Transform]\ntranslation = {{ x = 5.0 }}\n"
+        "layout = 2\n\n[assets]\nchapel = {{ id = \"{CHAPEL}\" }}\n\n[entities.chapel]\nprefab = \"chapel\"\n\n\
+         [entities.chapel.changed.\".\".Transform]\ntranslation = {{ x = 5.0 }}\n"
     );
     let mut scenes = library(&[(YARD, "yard", &yard)]);
     scenes.insert_cooked(CHAPEL, chapel);
@@ -581,8 +589,11 @@ fn a_file_that_says_something_wrong_refuses_its_scene_and_names_what() {
             format!("{LAMP_FILE}\n[entities.post]\nparent = \"light\"\n"),
             "own ancestor",
         ),
-        (format!("layout = 2\n{LAMP_FILE}"), "layout 2"),
-        (format!("lights = 3\n{LAMP_FILE}"), "no field `lights`"),
+        (LAMP_FILE.replace("layout = 2", "layout = 3"), "layout 3"),
+        (
+            LAMP_FILE.replace("layout = 2", "layout = 2\nlights = 3"),
+            "no field `lights`",
+        ),
         (format!("{LAMP_FILE}\n[entities.\"a/b\"]\n"), "holds `/`"),
     ];
     let mut world = world();
@@ -602,9 +613,22 @@ fn a_file_that_says_something_wrong_refuses_its_scene_and_names_what() {
     }
     let yard_with = |more: &str| format!("{YARD_FILE}\n{more}");
     let cases = [
-        (yard_with("[changed.post.Name]\n"), "no placement `post`"),
         (
-            yard_with("[entities.post.components]\nName = \"post\"\n\n[changed.post.Name]\n"),
+            yard_with("[entities.post.changed.\".\".Name]\n"),
+            "not a placement",
+        ),
+        (
+            yard_with("[entities.shed.changed.light.\"test::Glow\"]\n"),
+            "changes nothing",
+        ),
+        (
+            yard_with("[entities.shed.changed.\"light/\".Name]\n"),
+            "not a path of IDs",
+        ),
+        (
+            yard_with(
+                "[entities.post.components]\nName = \"post\"\n\n[entities.post.changed.\".\".Name]\n",
+            ),
             "not a placement",
         ),
         (
@@ -622,7 +646,7 @@ fn a_file_that_says_something_wrong_refuses_its_scene_and_names_what() {
             "no asset `lamps`",
         ),
         (
-            YARD_FILE.replace("entities = [\"porch/glass\"]", "entities = [\"porch\"]"),
+            YARD_FILE.replace("entities = [\"glass\"]", "entities = [\".\"]"),
             "remove its record",
         ),
         (
@@ -683,7 +707,7 @@ fn scene_files_cut_or_changed_at_every_character_are_refused_or_spawned_without_
     let yard = format!(
         "{YARD_FILE}\n[root.components]\nName = \"yard\"\n\n[entities.sign]\nparent = \"gate/post\"\n\n\
          [entities.sign.components]\n\"test::Aim\" = {{ at = \"porch/light\" }}\n\n\
-         [removed.components]\n\"gate/glass\" = [\"Hidden\"]\n"
+         [entities.gate.removed.components]\nglass = [\"Hidden\"]\n"
     );
     let characters: Vec<(usize, char)> = yard.char_indices().collect();
     for &(at, _) in &characters {
@@ -716,7 +740,7 @@ fn what_the_file_adds_under_and_refers_to_in_a_prefab_entity_gone_is_kept_and_re
     let yard = format!(
         "{YARD_FILE}\n[entities.sign]\nparent = \"gate/glass\"\n\n\
          [entities.sign.components]\n\"test::Aim\" = {{ at = \"gate/glass\" }}\n\n\
-         [added.\"gate/light\".\"test::Aim\"]\nat = \"gate/glass\"\n"
+         [entities.gate.added.light.\"test::Aim\"]\nat = \"gate/glass\"\n"
     );
     let pane = LAMP_FILE
         .replace("[entities.glass]", "[entities.pane]")
@@ -753,17 +777,14 @@ fn what_the_file_adds_under_and_refers_to_in_a_prefab_entity_gone_is_kept_and_re
 fn what_the_file_makes_under_an_entity_that_it_removes_stays_and_is_reported() {
     let yard = |removed: &str| {
         format!(
-            "[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.gate]\nprefab = \"lamp\"\n\n\
+            "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.gate]\nprefab = \"lamp\"\n\n\
              [entities.sign]\nparent = \"gate/glass\"\n\n[entities.porch]\nprefab = \"lamp\"\n\
              parent = \"gate/glass\"\n\n[entities.post.components]\n\"test::Aim\" = {{ at = \"gate/light\" }}\n\n\
-             [removed]\nentities = [{removed}]\n"
+             [entities.gate.removed]\nentities = [{removed}]\n"
         )
     };
     let mut reports = Vec::new();
-    for removed in [
-        "\"gate/glass\", \"gate/post\"",
-        "\"gate/post\", \"gate/glass\"",
-    ] {
+    for removed in ["\"glass\", \"post\"", "\"post\", \"glass\""] {
         let text = yard(removed);
         let mut scenes = library(&[(YARD, "yard", &text), (LAMP, "lamp", LAMP_FILE)]);
         let mut world = world();
@@ -795,18 +816,18 @@ fn what_the_file_makes_under_an_entity_that_it_removes_stays_and_is_reported() {
 fn a_component_given_twice_for_one_entity_by_its_name_and_an_alias_is_refused() {
     let world = world();
     for more in [
-        "[changed.\"gate/light\".\"test::Glow\"]\nintensity = 1.0\n\n\
-         [changed.\"gate/light\".\"test::Shine\"]\nintensity = 2.0\n",
-        "[added.\"gate/post\".\"test::Glow\"]\nintensity = 1.0\ntint = { r = 1.0, g = 1.0, b = 1.0 }\n\n\
-         [added.\"gate/post\".\"test::Shine\"]\nintensity = 1.0\ntint = { r = 1.0, g = 1.0, b = 1.0 }\n",
-        "[removed.components]\n\"gate/glass\" = [\"Hidden\", \"Hidden\"]\n",
+        "[entities.gate.changed.light.\"test::Glow\"]\nintensity = 1.0\n\n\
+         [entities.gate.changed.light.\"test::Shine\"]\nintensity = 2.0\n",
+        "[entities.gate.added.post.\"test::Glow\"]\nintensity = 1.0\ntint = { r = 1.0, g = 1.0, b = 1.0 }\n\n\
+         [entities.gate.added.post.\"test::Shine\"]\nintensity = 1.0\ntint = { r = 1.0, g = 1.0, b = 1.0 }\n",
+        "[entities.gate.removed.components]\nglass = [\"Hidden\", \"Hidden\"]\n",
     ] {
         let text = YARD_FILE
             .replace(
-                "[changed.\"gate/light\".\"test::Glow\"]\nintensity = 10.0\n",
+                "[entities.gate.changed.light.\"test::Glow\"]\nintensity = 10.0\n",
                 "",
             )
-            .replace("[removed]\nentities = [\"porch/glass\"]\n", "")
+            .replace("[entities.porch.removed]\nentities = [\"glass\"]\n", "")
             + more;
         let mut scenes = library(&[(YARD, "yard", &text), (LAMP, "lamp", LAMP_FILE)]);
         match scenes.resolve(world.registry(), YARD) {
@@ -855,7 +876,7 @@ fn a_placement_whose_id_each_copy_repeats_counts_it_in_the_limit() {
     // A prefab of 1 000 entities placed once under an ID of 4 MiB, which each entity's path, and
     // the key that names it while the scene resolves, repeat: 8 GB of copies, from a file of 4 MiB.
     let yard = format!(
-        "[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.{}]\nprefab = \"lamp\"\n",
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.{}]\nprefab = \"lamp\"\n",
         "a".repeat(4 << 20)
     );
     let mut scenes = library(&[(YARD, "yard", &yard), (LAMP, "lamp", &chain_prefab(1_000))]);
@@ -1094,18 +1115,18 @@ fn a_world_changed_as_an_editor_would_is_written_back_and_spawns_the_same_world(
 #[test]
 fn overrides_that_hold_the_prefabs_value_or_were_set_aside_are_written_back() {
     let yard = format!(
-        "{YARD_FILE}\n[changed.\"shed/light\".\"test::Glow\"]\nintensity = 40.0\n\n\
-         [added.\"porch/lantern\"]\nHidden = {{}}\n"
+        "{YARD_FILE}\n[entities.shed.changed.light.\"test::Glow\"]\nintensity = 40.0\n\n\
+         [entities.porch.added.lantern]\nHidden = {{}}\n"
     );
     let mut scenes = library(&[(YARD, "yard", &yard), (LAMP, "lamp", LAMP_FILE)]);
     let mut world = world();
     let root = spawn(&mut world, &mut scenes, YARD, "yard");
     let written = world.write_scene(root).expect("written");
     for kept in [
-        "[changed.\"shed/light\"]\n\"test::Glow\" = { intensity = 40.0 }\n",
-        "[added.\"porch/lantern\"]\nHidden = {}\n",
-        "[changed.\"gate/light\"]\n\"test::Glow\" = { intensity = 10.0 }\n",
-        "entities = [\"porch/glass\"]",
+        "[entities.shed.changed.light]\n\"test::Glow\" = { intensity = 40.0 }\n",
+        "[entities.porch.added.lantern]\nHidden = {}\n",
+        "[entities.gate.changed.light]\n\"test::Glow\" = { intensity = 10.0 }\n",
+        "[entities.porch.removed]\nentities = [\"glass\"]",
     ] {
         assert!(written.text.contains(kept), "{kept} in {}", written.text);
     }
@@ -1121,7 +1142,7 @@ fn a_prefab_spawned_alone_and_written_back_gives_itself() {
     let written = lamp.write_scene(root).expect("written");
     assert_eq!(
         written.text,
-        "[entities.post.components]\nName = \"post\"\n\n[entities.post.components.Transform]\n\
+        "layout = 2\n\n[entities.post.components]\nName = \"post\"\n\n[entities.post.components.Transform]\n\
          translation = { x = 0.0, y = 1.0, z = 0.0 }\n\n[entities.light]\nparent = \"post\"\n\n\
          [entities.light.components]\n\"test::Aim\" = { at = \"post\" }\n\n\
          [entities.light.components.\"test::Glow\"]\nintensity = 40.0\n\
@@ -1304,7 +1325,7 @@ fn changes_that_the_file_wrote_whose_target_the_world_removed_are_not_written_ag
         }
         let (written, reread) = written_back(&mut edited, &mut scenes);
         assert!(
-            !written.text.contains("[changed.\"gate/light\"]"),
+            !written.text.contains("[entities.gate.changed.light]"),
             "{removed}: {}",
             written.text
         );
@@ -1325,10 +1346,10 @@ fn overrides_that_the_file_wrote_follow_what_the_world_did_since() {
     // A component added, one removed twice, and a part of a variant that the prefab's bulb does
     // not hold, set aside.
     let yard = format!(
-        "{YARD_FILE}\n[added.\"porch/post\".\"test::Glow\"]\nintensity = 5.0\n\
-         tint = {{ r = 0.0, g = 0.0, b = 0.0 }}\n\n[removed.components]\n\
-         \"gate/glass\" = [\"Hidden\"]\n\"shed/glass\" = [\"Hidden\"]\n\n\
-         [changed.\"gate/bulb\".Light.Spot]\nintensity = 10.0\n"
+        "{YARD_FILE}\n[entities.porch.added.post.\"test::Glow\"]\nintensity = 5.0\n\
+         tint = {{ r = 0.0, g = 0.0, b = 0.0 }}\n\n[entities.gate.removed.components]\n\
+         glass = [\"Hidden\"]\n\n[entities.shed.removed.components]\nglass = [\"Hidden\"]\n\n\
+         [entities.gate.changed.bulb.Light.Spot]\nintensity = 10.0\n"
     );
     let mut scenes = library(&[(YARD, "yard", &yard), (LAMP, "lamp", &lamp)]);
     let mut edited = world();
@@ -1353,8 +1374,8 @@ fn overrides_that_the_file_wrote_follow_what_the_world_did_since() {
     assert_eq!(left_out(&written), []);
     for kept in [
         "intensity = 7.0",
-        "\"shed/glass\" = [\"Hidden\"]",
-        "[changed.\"gate/bulb\".Light]\nSpot = { intensity = 10.0 }\n",
+        "[entities.shed.removed.components]\nglass = [\"Hidden\"]",
+        "[entities.gate.changed.bulb.Light]\nSpot = { intensity = 10.0 }\n",
     ] {
         assert!(written.text.contains(kept), "{kept} in {}", written.text);
     }
@@ -1385,7 +1406,7 @@ fn overrides_that_the_file_wrote_follow_what_the_world_did_since() {
     assert!(
         written
             .text
-            .contains("[changed.\"gate/bulb\".Light]\nPoint = { intensity = 20.0 }\n"),
+            .contains("[entities.gate.changed.bulb.Light]\nPoint = { intensity = 20.0 }\n"),
         "{}",
         written.text
     );
@@ -1460,7 +1481,7 @@ fn a_rotation_changed_is_written_whole_and_survives_its_prefab_turned() {
     let (written, _) = written_back(&mut edited, &mut scenes);
     let rotation = transform.rotation;
     let whole = format!(
-        "[changed.\"gate/post\".Transform]\nrotation = {{ x = 0.0, y = {:?}, z = 0.0, w = {:?} }}\n",
+        "[entities.gate.changed.post.Transform]\nrotation = {{ x = 0.0, y = {:?}, z = 0.0, w = {:?} }}\n",
         rotation.y, rotation.w
     );
     assert!(written.text.contains(&whole), "{}", written.text);
@@ -1548,7 +1569,7 @@ fn what_a_file_cannot_say_of_a_root_or_of_a_placements_entities_is_reported() {
         lost.left_out
     );
     assert!(
-        !lost.text.contains("[changed.\"gate/light\"]"),
+        !lost.text.contains("[entities.gate.changed.light]"),
         "{}",
         lost.text
     );
@@ -1559,6 +1580,8 @@ fn a_level_written_back_unchanged_keeps_what_its_file_marks_unsaved() {
     // A campfire whose smoke, made again at each run, saves leave out, with an ember under it; a
     // lamp placed, marked the same way; the root marked too.
     let zone = r#"
+layout = 2
+
 [assets]
 lamp = { id = "00000000-0000-0000-0000-000000000002", path = "lamp.scene" }
 
@@ -1583,7 +1606,7 @@ Name = "ember"
 [entities.lantern]
 prefab = "lamp"
 
-[added.lantern]
+[entities.lantern.added."."]
 Unsaved = {}
 "#;
     let mut scenes = library(&[(YARD, "yard", zone), (LAMP, "lamp", LAMP_FILE)]);
@@ -1650,10 +1673,10 @@ fn unsaved_is_written_but_what_was_created_with_it_and_transient_fields_are_left
     );
     let written = edited.write_scene(root).expect("written");
     for kept in [
-        "[added.\"gate/light\"]\nUnsaved = {}\n",
-        "[changed.\"gate/light\"]\n\"test::Glow\" = { intensity = 3.0 }\n",
+        "[entities.gate.added.light]\nUnsaved = {}\n",
+        "[entities.gate.changed.light]\n\"test::Glow\" = { intensity = 3.0 }\n",
         "\"test::Counter\" = { count = 3 }",
-        "[changed.\"porch/light\"]\n\"test::Aim\" = { at = \"\" }\n",
+        "[entities.porch.changed.light]\n\"test::Aim\" = { at = \"\" }\n",
     ] {
         assert!(written.text.contains(kept), "{kept} in {}", written.text);
     }
@@ -1741,9 +1764,9 @@ fn placements_made_while_the_world_runs_are_written_as_placements_of_their_prefa
     assert!(unnamed.starts_with("lamp-"), "{children:?}");
     assert!(children[4].starts_with("yard/other-"), "{children:?}");
     for kept in [
-        format!("{unnamed} = {{ prefab = \"lamp\" }}"),
-        format!("{unnamed} = [\"Name\"]"),
-        "\"lamp 2\" = { id = \"00000000-0000-0000-0000-000000000003\" }".to_owned(),
+        format!("[entities.{unnamed}]\nprefab = \"lamp\"\n"),
+        format!("[entities.{unnamed}.removed.components]\n\".\" = [\"Name\"]"),
+        "lamp-00000000 = { id = \"00000000-0000-0000-0000-000000000003\" }".to_owned(),
     ] {
         assert!(written.text.contains(&kept), "{kept} in {}", written.text);
     }
@@ -1794,14 +1817,14 @@ fn a_level_made_from_nothing_is_written_and_spawned_under_its_name() {
 #[test]
 fn nested_placements_edited_two_deep_are_written_back() {
     let village = format!(
-        "[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.square]\nprefab = \"lamp\"\n\n\
-         [entities.well]\nprefab = \"lamp\"\n\n[changed.\"square/light\".\"test::Glow\"]\n\
-         intensity = 20.0\ntint = {{ r = 0.5 }}\n\n[removed]\nentities = [\"well/glass\"]\n"
+        "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.square]\nprefab = \"lamp\"\n\n\
+         [entities.well]\nprefab = \"lamp\"\n\n[entities.square.changed.light.\"test::Glow\"]\n\
+         intensity = 20.0\ntint = {{ r = 0.5 }}\n\n[entities.well.removed]\nentities = [\"glass\"]\n"
     );
     let yard = format!(
-        "[assets]\nvillage = {{ id = \"{VILLAGE}\" }}\n\n[entities.north]\nprefab = \"village\"\n\n\
-         [entities.south]\nprefab = \"village\"\n\n[changed.\"north/square/light\".\"test::Glow\"]\n\
-         intensity = 30.0\n\n[added.\"south/well/post\"]\n\"test::Aim\" = {{ at = \"north/square/post\" }}\n"
+        "layout = 2\n\n[assets]\nvillage = {{ id = \"{VILLAGE}\" }}\n\n[entities.north]\nprefab = \"village\"\n\n\
+         [entities.south]\nprefab = \"village\"\n\n[entities.north.changed.\"square/light\".\"test::Glow\"]\n\
+         intensity = 30.0\n\n[entities.south.added.\"well/post\"]\n\"test::Aim\" = {{ at = \"north/square/post\" }}\n"
     );
     let mut scenes = library(&[
         (YARD, "yard", &yard),
@@ -1869,6 +1892,8 @@ fn nested_placements_edited_two_deep_are_written_back() {
 
 /// A village that places the lamp twice, the well's without its glass.
 const VILLAGE_FILE: &str = r#"
+layout = 2
+
 [assets]
 lamp = { id = "00000000-0000-0000-0000-000000000002" }
 
@@ -1878,8 +1903,8 @@ prefab = "lamp"
 [entities.well]
 prefab = "lamp"
 
-[removed]
-entities = ["well/glass"]
+[entities.well.removed]
+entities = ["glass"]
 "#;
 
 /// A library of the yard, the lamp and the village.
@@ -2298,14 +2323,14 @@ fn chain_prefab(entities: usize) -> String {
 
 /// A scene that places the lamp `placements` times, each moved, and overrides a value of each.
 fn many_placements(placements: usize) -> String {
-    let mut text = format!("[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n");
+    let mut text = format!("layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n");
     for index in 0..placements {
         text.push_str(&format!("[entities.p{index}]\nprefab = \"lamp\"\n\n"));
     }
     for index in 0..placements {
         text.push_str(&format!(
-            "[changed.p{index}.Transform]\ntranslation = {{ x = {index}.0 }}\n\n\
-             [changed.\"p{index}/e0\".\"test::Glow\"]\nintensity = 2.0\n\n"
+            "[entities.p{index}.changed.\".\".Transform]\ntranslation = {{ x = {index}.0 }}\n\n\
+             [entities.p{index}.changed.e0.\"test::Glow\"]\nintensity = 2.0\n\n"
         ));
     }
     text

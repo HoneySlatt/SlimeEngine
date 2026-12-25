@@ -38,6 +38,35 @@ pub(crate) struct Unloaded {
     pub(crate) references: Vec<PersistentId>,
 }
 
+impl Unloaded {
+    /// Gives each entity the identity that `now` gives for the one it is kept under.
+    fn follow(&mut self, now: impl Fn(PersistentId) -> PersistentId) {
+        use std::mem::take;
+        let Differences {
+            removed,
+            added,
+            changed,
+        } = &mut self.differences;
+        for id in self.removed.iter_mut().chain(&mut self.references) {
+            *id = now(id.clone());
+        }
+        self.parents = take(&mut self.parents)
+            .into_iter()
+            .map(|(id, parent)| (now(id), parent.map(&now)))
+            .collect();
+        *removed = take(removed)
+            .into_iter()
+            .map(|(id, names)| (now(id), names))
+            .collect();
+        for values in [added, changed] {
+            *values = take(values)
+                .into_iter()
+                .map(|((id, name), value)| ((now(id), name), value))
+                .collect();
+        }
+    }
+}
+
 /// The identities that what a world keeps of a scene unloaded refers to, each given an index once
 /// ([`Unloaded::references`]): as it unloads the scene, and as a save that holds it is read, its
 /// names of entities given indices, as this world names them ([`Numbers`]).
@@ -190,7 +219,14 @@ impl World {
 
     /// Applies what the world kept of the scene `asset` spawned under `key` when it unloaded it,
     /// `kept`, as a save applies; what cannot be, as when the scene changed since, is logged.
-    pub(crate) fn apply_unloaded(&mut self, key: &str, asset: AssetId, kept: Unloaded) {
+    pub(crate) fn apply_unloaded(&mut self, key: &str, asset: AssetId, mut kept: Unloaded) {
+        // Files changed since may say that an entity has another identity now.
+        kept.follow(|id| self.identity_now(id));
+        let mut formers = std::mem::take(&mut self.formers);
+        for former in formers.values_mut().filter(|it| it.id.parts()[0] == key) {
+            self.follow(former);
+        }
+        self.formers = formers;
         // The records of what the run adopted out of the scene, which spawning it again gave anew:
         // what of the scene refers to one, or is under it, goes to the entity adopted, before the
         // record is removed.
