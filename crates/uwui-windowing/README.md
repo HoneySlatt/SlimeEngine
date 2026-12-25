@@ -309,11 +309,16 @@ The test `x11_clipboard`, run the same way on such a server, plays the other pro
 
 - each form of a copy asked by the conventions, several at once, by an old program, too early, or of
   no text;
-- a text longer than the server's largest request given and read, one past 16 MiB, and the program's own;
+- a text longer than the server's largest request given and read, one past 16 MiB, and the program's
+  own, the host turning meanwhile;
+- a copy after a button alone, a request from between two copies, a seventeenth reader refused, one
+  that asks again;
 - the texts of programs of every kind, in UTF-8, in Latin-1, under one name alone, or none;
 - a program that ends, leaves midway or says nothing, and a read too many;
-- a copy replaced by another program's, an older copy refused, readers that leave;
-- the run's end without a clipboard manager, with one, and with one that says nothing.
+- a copy replaced by another program's, an older copy refused, readers that leave, another program
+  that names the host's window as the owner;
+- the run's end without a clipboard manager, with a reader in the middle of a text, with a manager,
+  with one that says nothing, and once the copy was replaced.
 
 ## Depends on
 

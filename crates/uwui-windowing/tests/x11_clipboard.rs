@@ -21,8 +21,8 @@ use uwui_windowing::{Control, Drawn, Handler, Happened, Input, Layer, Stopped, W
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
-    AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, Property,
-    SELECTION_NOTIFY_EVENT, SelectionNotifyEvent, SelectionRequestEvent, WindowClass,
+    AtomEnum, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, PropMode,
+    Property, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent, SelectionRequestEvent, WindowClass,
 };
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -55,6 +55,7 @@ struct Program {
     opened: Option<Sender<Waker>>,
     answers: Sender<Answer>,
     keys: Sender<()>,
+    sizes: Sender<[u32; 2]>,
     turns: Arc<AtomicUsize>,
 }
 
@@ -75,8 +76,13 @@ impl Handler for Program {
     fn turn(&mut self, layer: &mut Layer<'_>, happened: Happened) -> Control {
         self.turns.fetch_add(1, Ordering::SeqCst);
         for (_, _, input) in happened.inputs {
-            if matches!(input, Input::Key(_)) {
+            if matches!(input, Input::Key(_) | Input::PointerButton { .. }) {
                 let _ = self.keys.send(());
+            }
+        }
+        for (_, window) in happened.windows {
+            if let Some(drawn) = window.drawn {
+                let _ = self.sizes.send(drawn.pixels);
             }
         }
         for (_, text) in happened.clipboard {
@@ -111,7 +117,10 @@ struct Running {
     commands: Sender<Vec<Do>>,
     waker: Waker,
     answers: Receiver<Answer>,
+    /// The keys and the buttons that the program read, down or up.
     keys: Receiver<()>,
+    /// Each size that its window was told.
+    sizes: Receiver<[u32; 2]>,
     turns: Arc<AtomicUsize>,
     ran: Option<JoinHandle<()>>,
 }
@@ -123,12 +132,14 @@ impl Running {
         let (opened, waker) = mpsc::channel();
         let (answered, answers) = mpsc::channel();
         let (typed, keys) = mpsc::channel();
+        let (sized, sizes) = mpsc::channel();
         let turns = Arc::new(AtomicUsize::new(0));
         let program = Program {
             commands: taken,
             opened: Some(opened),
             answers: answered,
             keys: typed,
+            sizes: sized,
             turns: Arc::clone(&turns),
         };
         let ran = std::thread::spawn(|| {
@@ -147,6 +158,7 @@ impl Running {
             waker: waker.recv_timeout(SOON).expect("the window"),
             answers,
             keys,
+            sizes,
             turns,
             ran: Some(ran),
         }
@@ -164,13 +176,18 @@ impl Running {
 
     /// The person types a key in the program's window, which it reads.
     fn typed_into(&self) {
+        // Down, then up.
+        self.given(&["key", "a"], 2);
+    }
+
+    /// The person does `input` over the program's window, which reads its `events`.
+    fn given(&self, input: &[&str], events: usize) {
         xdotool(&["mousemove", "160", "120"]);
         std::thread::sleep(Duration::from_millis(50));
         while self.keys.try_recv().is_ok() {}
-        xdotool(&["key", "a"]);
-        // Down, then up.
-        for _ in 0..2 {
-            self.keys.recv_timeout(SOON).expect("the key");
+        xdotool(input);
+        for _ in 0..events {
+            self.keys.recv_timeout(SOON).expect("the input");
         }
     }
 
@@ -308,6 +325,20 @@ impl Peer {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    /// The program's window, found by its class.
+    fn program_window(&self) -> u32 {
+        let root = self.connection.setup().roots[0].root;
+        let tree = self.connection.query_tree(root).expect("the server");
+        let children = tree.reply().expect("the server").children;
+        children
+            .into_iter()
+            .find(|&child| {
+                let class = self.value(child, AtomEnum::WM_CLASS.into(), false).2;
+                String::from_utf8_lossy(&class).contains("ClipboardTest")
+            })
+            .expect("the program's window")
     }
 
     /// The server's time now.
@@ -502,8 +533,11 @@ impl Peer {
         self.tells(request, true);
         for piece in pieces {
             let taken = self.next(SOON, |event| match event {
+                // Of this read's window alone: the one before may have left its last piece's.
                 Event::PropertyNotify(told)
-                    if told.atom == request.property && told.state == Property::DELETE =>
+                    if told.window == request.requestor
+                        && told.atom == request.property
+                        && told.state == Property::DELETE =>
                 {
                     Some(true)
                 }
@@ -702,10 +736,89 @@ fn a_text_longer_than_the_largest_request_goes_both_ways() {
     program.typed_into();
     let text = long(MOST_READ);
     let start = Instant::now();
+    let turns = program.turns.load(Ordering::SeqCst);
     program.has(vec![Do::Copy(text.clone()), Do::Read]);
     let read = program.answer(SOON);
     eprintln!("its own: {} bytes in {:?}", text.len(), start.elapsed());
     assert!(read == Answer::Text(text), "its own text differs");
+    // The host had its turn each megabyte.
+    let turns = program.turns.load(Ordering::SeqCst) - turns;
+    assert!(turns >= MOST_READ >> 20, "{turns} turns meanwhile");
+}
+
+#[test]
+fn a_button_down_or_up_lets_the_program_copy() {
+    let program = Running::start();
+    let peer = Peer::new();
+    for button in ["mousedown", "mouseup"] {
+        let before = peer.time();
+        program.given(&[button, "1"], 1);
+        program.has(vec![Do::Copy(button.to_owned()), Do::Read]);
+        assert_eq!(program.answer(SOON), Answer::Text(button.to_owned()));
+        let (_, time) = peer.pastes("TIMESTAMP").expect("the copy's time");
+        let time = u32::from_ne_bytes(time.try_into().expect("one number"));
+        assert!(time >= before, "{button}: an older time");
+    }
+}
+
+#[test]
+fn a_request_between_two_copies_is_given_and_a_reader_too_many_refused() {
+    let program = Running::start();
+    let peer = Peer::new();
+    program.typed_into();
+    program.copies("before");
+    assert!(peer.sees_owner(|owner| owner != 0));
+    let between = peer.time();
+    std::thread::sleep(Duration::from_millis(10));
+    program.typed_into();
+    let text = long(1_000_000);
+    program.has(vec![Do::Copy(text.clone()), Do::Read]);
+    assert!(program.answer(SOON) == Answer::Text(text.clone()));
+    let utf8 = peer.atom("UTF8_STRING");
+    let on: Vec<u32> = (0..17)
+        .map(|at| peer.atom(&format!("_TEST_READER_{at}")))
+        .collect();
+    let given = |on: u32| peer.asks(utf8, on, between) == on;
+    assert!(on[..16].iter().all(|&on| given(on)));
+    assert!(!given(on[16]), "a seventeenth");
+    // One that asks again on its property takes its own place, and reads from the start.
+    peer.value(peer.window, on[0], true);
+    let first = peer.next_piece(on[0]).expect("the first piece").1;
+    assert!(given(on[0]));
+    // The second piece of the text given up may be told still: what counts is what follows `INCR`.
+    std::thread::sleep(Duration::from_millis(50));
+    while peer
+        .next(Duration::ZERO, |event| {
+            matches!(event, Event::PropertyNotify(told) if told.atom == on[0]).then_some(())
+        })
+        .is_some()
+    {}
+    let (kind, _, _) = peer.value(peer.window, on[0], true);
+    assert_eq!(kind, peer.atom("INCR"));
+    assert!(peer.next_piece(on[0]).expect("the first piece").1 == first);
+}
+
+#[test]
+fn another_program_that_names_the_hosts_window_takes_none_of_its_events() {
+    let program = Running::start();
+    let peer = Peer::new();
+    let window = peer.program_window();
+    peer.connection
+        .set_selection_owner(window, peer.atom("CLIPBOARD"), peer.time())
+        .expect("the server")
+        .check()
+        .expect("the server");
+    assert_eq!(peer.owner("CLIPBOARD"), window);
+    program.has(vec![Do::Read]);
+    // Asked, which nobody answers.
+    std::thread::sleep(Duration::from_millis(200));
+    while program.sizes.try_recv().is_ok() {}
+    peer.connection
+        .configure_window(window, &ConfigureWindowAux::new().width(500))
+        .expect("the server")
+        .check()
+        .expect("the server");
+    assert_eq!(program.sizes.recv_timeout(SOON), Ok([500, 240]));
 }
 
 #[test]
@@ -868,6 +981,31 @@ fn the_run_ends_with_its_copy_handed_over() {
     let old = program.ends(None);
     eprintln!("without a manager: {took:?} after a copy, {old:?} long after");
 
+    // A reader in the middle of a long text, copied long before: given the rest, the window gone.
+    let reader = Peer::new();
+    let program = Running::start();
+    program.typed_into();
+    let text = long(2_000_000);
+    program.copies(&text);
+    assert!(reader.sees_owner(|owner| owner != 0));
+    std::thread::sleep(Duration::from_millis(300));
+    let (utf8, on) = (reader.atom("UTF8_STRING"), reader.atom("_TEST_PASTE"));
+    assert_eq!(reader.asks(utf8, on, reader.time()), on);
+    reader.value(reader.window, on, true);
+    let mut whole = reader.next_piece(on).expect("the first piece").1;
+    let ending = std::thread::spawn(|| program.ends(None));
+    std::thread::sleep(Duration::from_millis(100));
+    loop {
+        let (_, piece) = reader.next_piece(on).expect("the next piece");
+        if piece.is_empty() {
+            break;
+        }
+        whole.extend(piece);
+    }
+    let took = ending.join().expect("the run");
+    assert!(whole == text.as_bytes(), "{} bytes given", whole.len());
+    assert!(took < Duration::from_secs(1), "ended in {took:?}");
+
     // A manager that takes a long text over, piece by piece.
     let manager = Peer::new();
     manager.takes("CLIPBOARD_MANAGER");
@@ -898,6 +1036,16 @@ fn the_run_ends_with_its_copy_handed_over() {
     assert!(took < Duration::from_secs(1), "ended in {took:?}");
     assert!(saved == text.as_bytes(), "{} bytes saved", saved.len());
     assert_eq!(manager.owner("CLIPBOARD"), manager.window);
+
+    // A copy that another program replaced is not handed over.
+    let program = Running::start();
+    program.typed_into();
+    program.copies("replaced");
+    assert!(manager.sees_owner(|owner| owner != manager.window));
+    manager.takes("CLIPBOARD");
+    std::thread::sleep(Duration::from_millis(100));
+    program.ends(None);
+    assert!(manager.next(Duration::ZERO, asked).is_none(), "handed over");
 
     // A manager that never answers.
     let program = Running::start();
