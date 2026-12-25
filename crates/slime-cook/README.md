@@ -55,8 +55,13 @@ one of its files changes, for games that load their data again while they run
 - Cooks scene files: reads their layout without the types of their values, through `slime-world`;
   refuses, by file and line, an asset of their table that the sources do not make, a prefab that is
   not a scene, a parent missing, entities that would be each other's ancestors and scene files that
-  place each other; warns of a path that a table gives where the source is not; writes their
+  place each other; checks the files of a level together
+  ([ADR-0359](../../docs/adr/0359-levels-of-several-files.md)): a part is a scene file that holds
+  entities alone, of one level, which nothing places, and an ID is of one entity in all of them;
+  warns of a path that a table gives where the source is not; writes their
   binary encoding, which needs the assets of their table.
+- Converts, when asked, the scene files of an earlier layout where they are, their comments kept and
+  what each held kept beside it; a cook reads them as they are, and its errors on them name no line.
 - Cooks the interface's style sheets, themes and tables of shortcuts as their text, refusing by
   file and line one that is not KDL or exceeds the reader's limits, and one of TOML by its name;
   `uwui` checks their types when it reads them.
@@ -75,6 +80,7 @@ cargo run -p slime-cook -- scan examples/assets              # gives an ID to ea
 cargo run -p slime-cook -- check examples/assets             # writes nothing; fails on what is wrong
 cargo run -p slime-cook -- cook <sources> target/cooked      # cooks the sources, with a manifest
 cargo run -p slime-cook -- watch <sources> target/cooked     # cooks them again at each change
+cargo run -p slime-cook -- upgrade <directory>               # converts scene files of layout 1
 ```
 
 Cooking is slow in a debug build: cook with `cargo run --release -p slime-cook`;

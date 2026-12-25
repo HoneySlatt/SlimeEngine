@@ -359,9 +359,13 @@ fn opened<'s>(
 
 /// What a cooker checks of a scene file before it cooks it, read without the types of its values
 /// (`docs/adr/0095-cooked-scene-files.md`): its table of assets and its entities, each with the
-/// line of the text where it is.
+/// line of the text where it is: but in a file of layout 1, which is read as the layout now, whose
+/// places are not the text's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SceneOutline {
+    /// Whether it says something of the scene's root, or names parts: what a part of a level does
+    /// not.
+    pub whole: bool,
     /// The assets of its table, in their order.
     pub assets: Vec<OutlineAsset>,
     /// The parts that it names, in their order, for a level of several files.
@@ -379,8 +383,8 @@ pub struct OutlineAsset {
     pub id: AssetId,
     /// Where its source was, relative to the scene file's directory, if the table says.
     pub path: Option<String>,
-    /// The line of its entry, from 1.
-    pub line: usize,
+    /// The line of its entry, from 1; `None` in a file of layout 1.
+    pub line: Option<usize>,
 }
 
 /// A part of a level, as [`outline`] reads it.
@@ -390,8 +394,8 @@ pub struct OutlinePart {
     pub id: String,
     /// The scene file that it is.
     pub scene: AssetId,
-    /// The line of its record, from 1.
-    pub line: usize,
+    /// The line of its record, from 1; `None` in a file of layout 1.
+    pub line: Option<usize>,
 }
 
 /// An entity of a scene file, or a placement, as [`outline`] reads it.
@@ -401,13 +405,13 @@ pub struct OutlineEntity {
     pub id: String,
     /// What it places, if it is a placement.
     pub prefab: Option<AssetId>,
-    /// The line of its record, from 1.
-    pub line: usize,
+    /// The line of its record, from 1; `None` in a file of layout 1.
+    pub line: Option<usize>,
 }
 
 /// Reads the scene file `text`, the scene named `name`, without the types of its values, as a
-/// cooker does before it cooks it: its version, its table of assets, its parts, its entities, and what
-/// each places. It refuses what resolving it refuses of those, without the prefabs that it places: a
+/// cooker does before it cooks it: its version, its table of assets, its parts, its entities, and
+/// what each places. It refuses what resolving it refuses of those, without the prefabs that it places: a
 /// text that is not TOML or not a scene file's, a key that a scene file does not have, an ID that
 /// an entity cannot have, an asset of the table without an ID or named twice, a prefab that the
 /// table does not name, a placement that holds components, a parent that names no entity of the
@@ -441,13 +445,21 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
         document
             .error_at(place, Problem::Invalid(String::new()))
             .line_and_column()
-            .map_or(1, |(line, _)| line)
+            .map(|(line, _)| line)
     };
     let ids: HashMap<&str, usize> = entries
         .iter()
         .enumerate()
         .map(|(index, entry)| (entry.id.as_str(), index))
         .collect();
+    // The identities that they had before, which a parent may still be named by.
+    let mut former: HashMap<String, usize> = HashMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let inside = entry.former_inside.iter().flat_map(|(_, olds)| olds);
+        for old in entry.former.iter().chain(inside) {
+            former.insert(old.clone(), index);
+        }
+    }
     // Each entity's parent in the file: the root, an entity of the file, or the placement that its
     // parent's path goes into.
     let mut parents = Vec::with_capacity(entries.len());
@@ -456,10 +468,16 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
             None | Some(ROOT_NAME) => None,
             Some(parent) => {
                 let (first, inside) = parent.split_once('/').unwrap_or((parent, ""));
+                let before = || {
+                    let slashes = parent.match_indices('/').map(|(at, _)| at);
+                    let mut ends = slashes.chain([parent.len()]);
+                    ends.find_map(|end| former.get(&parent[..end]).copied())
+                };
                 match ids.get(first) {
                     Some(&index) if inside.is_empty() || entries[index].prefab.is_some() => {
                         Some(index)
                     }
+                    _ if before().is_some() => before(),
                     _ => {
                         return Err(file(document.error_at(
                             &[ENTITIES, entry.id.as_str(), PARENT],
@@ -505,6 +523,7 @@ pub fn outline(name: &str, text: &str) -> Result<SceneOutline, SceneError> {
         }
     }
     Ok(SceneOutline {
+        whole: [ROOT, PARTS].iter().any(|key| holds(&document, &[key])),
         assets: table
             .into_iter()
             .map(|asset| OutlineAsset {

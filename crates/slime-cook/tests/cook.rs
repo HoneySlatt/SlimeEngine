@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use slime_assets::{AssetId, AssetKind, CookedAssets, MANIFEST_FILE, TextureEncoding};
-use slime_cook::{CookError, cook, scan};
+use slime_cook::{CookError, cook, scan, upgrade};
 use slime_world::{PersistentId, SceneError, SceneLibrary, World};
 
 /// An empty directory of its own for `name`, under Cargo's directory for temporary files of
@@ -448,8 +448,9 @@ const ELSEWHERE: AssetId = AssetId::from_u128(0x0004);
 
 /// Writes the source `name` of `root` and its metadata file, which gives it `id`.
 fn source(root: &Path, name: &str, id: AssetId, bytes: &[u8]) {
-    fs::create_dir_all(root).expect("the directory can be created");
-    fs::write(root.join(name), bytes).expect("the source is written");
+    let path = root.join(name);
+    fs::create_dir_all(path.parent().expect("a directory")).expect("the directory can be created");
+    fs::write(path, bytes).expect("the source is written");
     fs::write(
         root.join(format!("{name}.meta")),
         slime_cook::metadata::write(id),
@@ -463,14 +464,14 @@ fn lamp_and_yard(root: &Path, path: &str) {
         root,
         "lamp.scene",
         LAMP,
-        b"[entities.post.components]\nName = \"post\"\n",
+        b"layout = 2\n[entities.post.components]\nName = \"post\"\n",
     );
     source(
         root,
         "yard.scene",
         YARD,
         format!(
-            "[assets]\nlamp = {{ id = \"{LAMP}\", path = \"{path}\" }}\n\n[entities.porch]\n\
+            "layout = 2\n[assets]\nlamp = {{ id = \"{LAMP}\", path = \"{path}\" }}\n\n[entities.porch]\n\
              prefab = \"lamp\"\n"
         )
         .as_bytes(),
@@ -511,7 +512,7 @@ fn scene_files_are_cooked_into_their_binary_encoding_and_need_the_assets_of_thei
     assert_eq!(cooked.cooked, [YARD]);
     assert_eq!(cooked.warnings.len(), 1, "{:?}", cooked.warnings);
     assert!(
-        cooked.warnings[0].starts_with("yard.scene:2: ")
+        cooked.warnings[0].starts_with("yard.scene:3: ")
             && cooked.warnings[0].contains("`old/lamp.scene`, where its source is `lamp.scene`"),
         "{:?}",
         cooked.warnings
@@ -523,55 +524,55 @@ fn scene_files_that_say_something_wrong_are_refused_with_their_file_and_line() {
     let cases = [
         (
             format!("[assets]\nother = {{ id = \"{ELSEWHERE}\" }}\n"),
-            "line 2: the asset `other`",
+            "line 3: the asset `other`",
             "is not one that the sources make",
         ),
         (
             "[entities.porch]\nprefab = \"lamp\"\n".to_owned(),
-            "line 2",
+            "line 3",
             "no asset `lamp` in the table of assets",
         ),
         (
             format!(
                 "[assets]\nrock = {{ id = \"{ROCK}\" }}\n\n[entities.porch]\nprefab = \"rock\"\n"
             ),
-            "line 4",
+            "line 5",
             "places the asset `rock`, a texture, where a scene goes",
         ),
         (
             "[entities.a]\nparent = \"nowhere\"\n".to_owned(),
-            "line 2",
-            "no entity `nowhere` in this scene",
+            "line 3",
+            "no entity `nowhere` in this file",
         ),
         (
             "[entities.a]\n\n[entities.b]\nparent = \"a/c\"\n".to_owned(),
-            "line 4",
-            "no entity `a/c` in this scene",
+            "line 5",
+            "no entity `a/c` in this file",
         ),
         (
             "[entities.a]\nparent = \"b\"\n\n[entities.b]\nparent = \"a\"\n".to_owned(),
-            "line 2",
+            "line 3",
             "`a` would be its own ancestor",
         ),
         (
             "[entities.c]\n\n[entities.b]\nparent = \"a\"\n\n[entities.a]\nparent = \"b\"\n"
                 .to_owned(),
-            "line 4",
+            "line 5",
             "`b` would be its own ancestor",
         ),
         (
             "[entities.a]\nparent = \"a\"\n".to_owned(),
-            "line 2",
+            "line 3",
             "`a` would be its own ancestor",
         ),
         (
             format!(
                 "[assets]\nyard = {{ id = \"{YARD}\" }}\n\n[entities.again]\nprefab = \"yard\"\n"
             ),
-            "line 4",
+            "line 5",
             "scene files that place each other: yard.scene → yard.scene",
         ),
-        ("[entities.porch\n".to_owned(), "line 1", "not TOML"),
+        ("[entities.porch\n".to_owned(), "line 2", "not TOML"),
     ];
     for (index, (yard, line, reason)) in cases.iter().enumerate() {
         let root = directory(&format!("wrong-{index}")).join("sources");
@@ -581,8 +582,9 @@ fn scene_files_that_say_something_wrong_are_refused_with_their_file_and_line() {
             slime_cook::metadata::write(ROCK),
         )
         .expect("the metadata file is written");
+        let yard = format!("layout = 2\n{yard}");
         source(&root, "yard.scene", YARD, yard.as_bytes());
-        let error = cook(&root, &root.with_file_name("cooked")).expect_err(yard);
+        let error = cook(&root, &root.with_file_name("cooked")).expect_err(&yard);
         let text = error.to_string();
         assert!(
             matches!(error, CookError::Refused { .. })
@@ -599,13 +601,13 @@ fn scene_files_that_say_something_wrong_are_refused_with_their_file_and_line() {
         &root,
         "lamp.scene",
         LAMP,
-        format!("[assets]\nyard = {{ id = \"{YARD}\" }}\n\n[entities.back]\nprefab = \"yard\"\n")
+        format!("layout = 2\n[assets]\nyard = {{ id = \"{YARD}\" }}\n\n[entities.back]\nprefab = \"yard\"\n")
             .as_bytes(),
     );
     let error = cook(&root, &root.with_file_name("cooked")).expect_err("a cycle");
     let text = error.to_string();
     assert!(
-        text.contains("lamp.scene: line 4: scene files that place each other: lamp.scene → yard.scene → lamp.scene"),
+        text.contains("lamp.scene: line 5: scene files that place each other: lamp.scene → yard.scene → lamp.scene"),
         "{text}"
     );
 }
@@ -804,4 +806,180 @@ fn the_interface_s_documents_are_cooked_as_their_text_their_syntax_checked() {
         error.contains("old.keys") && error.contains("a table of shortcuts is KDL"),
         "{error}"
     );
+}
+
+/// A level of two parts: a lamp placed in one, a door in the other.
+fn level_of_parts(root: &Path) {
+    lamp_and_yard(root, "lamp.scene");
+    let yard = format!(
+        "layout = 2\n[assets]\nnorth = {{ id = \"{NORTH}\" }}\nsouth = {{ id = \"{SOUTH}\" }}\n\n\
+         [parts.north]\nscene = \"north\"\n\n[parts.south]\nscene = \"south\"\n\n[entities.wall]\n"
+    );
+    source(root, "yard.scene", YARD, yard.as_bytes());
+    let north = format!(
+        "layout = 2\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.porch]\nprefab = \"lamp\"\n"
+    );
+    source(root, "yard/north.scene", NORTH, north.as_bytes());
+    source(
+        root,
+        "yard/south.scene",
+        SOUTH,
+        b"layout = 2\n[entities.door]\n",
+    );
+}
+
+/// The IDs of the parts of the yard.
+const NORTH: AssetId = AssetId::from_u128(0x0005);
+const SOUTH: AssetId = AssetId::from_u128(0x0006);
+
+#[test]
+fn a_level_of_several_files_is_cooked_and_its_files_checked_together() {
+    let root = directory("level").join("sources");
+    let output = root.with_file_name("cooked");
+    level_of_parts(&root);
+    cook(&root, &output).expect("cooked");
+    let assets = CookedAssets::open(&output).expect("cooked data");
+    let entry = assets.manifest().get(YARD).expect("the yard is listed");
+    assert_eq!(entry.needs, [NORTH, SOUTH]);
+    let mut scenes = SceneLibrary::of(assets);
+    let scene = scenes
+        .resolve(World::new().registry(), YARD)
+        .expect("resolved");
+    let mut world = World::new();
+    world.spawn_scene("yard", &scene).expect("spawned");
+    for id in ["yard/wall", "yard/porch/post", "yard/door"] {
+        assert!(world.find(&id.parse().expect("an ID")).is_some(), "{id}");
+    }
+
+    // Each file wrong in turn, and what is said of it.
+    let places = |id: AssetId| {
+        format!(
+            "layout = 2\n[assets]\nit = {{ id = \"{id}\" }}\n\n[entities.it]\nprefab = \"it\"\n"
+        )
+    };
+    let part = format!(
+        "layout = 2\n[assets]\nit = {{ id = \"{NORTH}\" }}\n\n[parts.it]\nscene = \"it\"\n"
+    );
+    let rock =
+        format!("layout = 2\n[assets]\nit = {{ id = \"{ROCK}\" }}\n\n[parts.it]\nscene = \"it\"\n");
+    for (index, (name, id, text, says)) in [
+        (
+            "yard/south.scene",
+            SOUTH,
+            "layout = 2\n\n[entities.porch]\n".to_owned(),
+            "south.scene: line 3: yard/north.scene holds an entity `porch` already",
+        ),
+        (
+            "yard/south.scene",
+            SOUTH,
+            "layout = 2\n[root.components]\nName = \"south\"\n".to_owned(),
+            "yard.scene: line 9: the part `south`, yard/south.scene, says something of a root",
+        ),
+        (
+            "zone.scene",
+            ELSEWHERE,
+            part,
+            "zone.scene: line 5: the part `it`, yard/north.scene, is a part of yard.scene already",
+        ),
+        (
+            "zone.scene",
+            ELSEWHERE,
+            places(SOUTH),
+            "zone.scene: line 5: `it` places a part of yard.scene",
+        ),
+        (
+            "yard/south.scene",
+            SOUTH,
+            places(YARD),
+            "scene files that place each other: yard/south.scene → yard.scene → yard/south.scene",
+        ),
+        (
+            "zone.scene",
+            ELSEWHERE,
+            rock,
+            "zone.scene: line 5: the part `it` is not a scene file",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let root = directory(&format!("level-wrong-{index}")).join("sources");
+        level_of_parts(&root);
+        png(&root.join("rock.png"), 4, 4, 3);
+        fs::write(
+            root.join("rock.png.meta"),
+            slime_cook::metadata::write(ROCK),
+        )
+        .expect("the metadata file is written");
+        source(&root, name, id, text.as_bytes());
+        let error = cook(&root, &root.with_file_name("cooked")).expect_err(says);
+        assert!(error.to_string().contains(says), "{says}: {error}");
+    }
+}
+
+#[test]
+fn scene_files_of_layout_1_are_cooked_as_they_are_and_converted_when_asked() {
+    let root = directory("upgrade").join("sources");
+    let output = root.with_file_name("cooked");
+    let old = format!(
+        "# The yard.\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities]\nporch = {{ prefab = \"lamp\" }}\n\n\
+         [changed.\"porch/post\"]\nName = \"iron\" # rusty\n"
+    );
+    lamp_and_yard(&root, "lamp.scene");
+    let lamp = fs::read(root.join("lamp.scene")).expect("read");
+    source(&root, "yard.scene", YARD, old.as_bytes());
+    let named = || {
+        cook(&root, &output).expect("cooked");
+        let mut scenes = SceneLibrary::of(CookedAssets::open(&output).expect("cooked data"));
+        let mut world = World::new();
+        let scene = scenes.resolve(world.registry(), YARD).expect("resolved");
+        world.spawn_scene("yard", &scene).expect("spawned");
+        let post = world.find(&"yard/porch/post".parse().expect("an ID"));
+        let name = world.get::<slime_world::Name>(post.expect("spawned"));
+        name.expect("named").0.clone()
+    };
+    assert_eq!(named(), "iron");
+
+    // A file that cannot be converted, and nothing is written.
+    source(&root, "wrong.scene", ELSEWHERE, b"[changed.gone.Name]\n");
+    let error = upgrade(&root).expect_err("no placement");
+    assert!(error.to_string().contains("wrong.scene"), "{error}");
+    assert_eq!(
+        fs::read_to_string(root.join("yard.scene")).expect("read"),
+        old
+    );
+    fs::remove_file(root.join("wrong.scene")).expect("removed");
+    fs::remove_file(root.join("wrong.scene.meta")).expect("removed");
+
+    // Someone's file has the name of the copy.
+    fs::write(root.join("yard.scene.layout-1"), "another").expect("written");
+    let upgraded = upgrade(&root).expect("converted");
+    let kept = root.join("yard.scene.layout-1.2");
+    assert_eq!(
+        upgraded,
+        [slime_cook::Upgraded {
+            path: root.join("yard.scene"),
+            kept: kept.clone(),
+        }]
+    );
+    assert_eq!(fs::read_to_string(&kept).expect("kept"), old);
+    assert_eq!(
+        fs::read_to_string(root.join("yard.scene.layout-1")).expect("kept"),
+        "another"
+    );
+    let new = fs::read_to_string(root.join("yard.scene")).expect("read");
+    assert_eq!(
+        new,
+        format!(
+            "# The yard.\n\nlayout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.porch]\n\
+             prefab = \"lamp\"\n\n[entities.porch.changed]\npost = {{ Name = \"iron\" }} # rusty\n"
+        )
+    );
+    assert_eq!(named(), "iron");
+    assert!(upgrade(&root).expect("nothing").is_empty());
+    assert_eq!(fs::read(root.join("lamp.scene")).expect("read"), lamp);
+
+    // Stopped between the copy and the file: the next run goes on with the same copy.
+    fs::write(root.join("yard.scene"), &old).expect("written");
+    assert_eq!(upgrade(&root).expect("converted"), upgraded);
 }

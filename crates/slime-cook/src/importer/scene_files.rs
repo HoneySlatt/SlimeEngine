@@ -27,6 +27,7 @@ impl Importer for SceneFiles {
     fn cook(&self, sources: &[&Source], cooking: &mut Cooking<'_>) -> Result<(), CookError> {
         let files = read_files(sources, cooking)?;
         check_tables(&files, cooking)?;
+        check_parts(&files, cooking)?;
         refuse_cycles(&files, cooking)?;
         for file in &files {
             let bytes = slime_serialize::encode(&file.text)
@@ -86,9 +87,10 @@ fn read_files<'s>(
         .collect()
 }
 
-/// The error of the scene file `source`, wrong at `line`.
-fn refused_at(source: &Source, line: usize, reason: &str) -> CookError {
-    source.refused(format!("line {line}: {reason}"))
+/// The error of the scene file `source`, wrong at `line`, where its layout says one.
+fn refused_at(source: &Source, line: Option<usize>, reason: &str) -> CookError {
+    let line = line.map_or_else(String::new, |line| format!("line {line}: "));
+    source.refused(format!("{line}{reason}"))
 }
 
 /// Checks the table of each of `files` against what the cook makes: each asset one that the cook
@@ -129,7 +131,7 @@ fn check_tables(files: &[SceneFile<'_>], cooking: &mut Cooking<'_>) -> Result<()
                          `{actual}`",
                         asset.name
                     );
-                    cooking.warn(source, Some(asset.line), &warning);
+                    cooking.warn(source, asset.line, &warning);
                 }
             }
             if kind.is_scene() {
@@ -154,9 +156,87 @@ fn check_tables(files: &[SceneFile<'_>], cooking: &mut Cooking<'_>) -> Result<()
     Ok(())
 }
 
-/// A step of a walk of the placements of scene files: a file, the files that it places with the
-/// lines of those placements, and how many of them the walk took.
-type Step = (AssetId, Vec<(AssetId, usize)>, usize);
+/// Checks the parts of the levels among `files` (`docs/adr/0359-levels-of-several-files.md`): each a
+/// scene file that says nothing but entities, of one level, which nothing places; and an ID of one
+/// entity in all the files of a level.
+fn check_parts(files: &[SceneFile<'_>], cooking: &Cooking<'_>) -> Result<(), CookError> {
+    let ours: HashMap<AssetId, &SceneFile<'_>> =
+        files.iter().map(|file| (file.source.id, file)).collect();
+    let path = |file: &SceneFile<'_>| cooking.relative(&file.source.path);
+    // The level of each part.
+    let mut levels: HashMap<AssetId, &SceneFile<'_>> = HashMap::new();
+    for level in files {
+        let entities = |file: &'_ SceneFile<'_>| -> Vec<(String, Option<usize>)> {
+            let entities = file.outline.entities.iter();
+            entities
+                .map(|entity| (entity.id.clone(), entity.line))
+                .collect()
+        };
+        let mut held: HashMap<String, &SceneFile<'_>> = HashMap::new();
+        if !level.outline.parts.is_empty() {
+            held.extend(entities(level).into_iter().map(|(id, _)| (id, level)));
+        }
+        for part in &level.outline.parts {
+            let refused = |reason: String| Err(refused_at(level.source, part.line, &reason));
+            let Some(file) = ours.get(&part.scene).copied() else {
+                return refused(format!(
+                    "the part `{}` is not a scene file: a glTF scene is a prefab",
+                    part.id
+                ));
+            };
+            if file.outline.whole || part.scene == level.source.id {
+                return refused(format!(
+                    "the part `{}`, {}, says something of a root or has parts of its own, where a \
+                     part of a level holds entities alone",
+                    part.id,
+                    path(file)
+                ));
+            }
+            if let Some(other) = levels.insert(part.scene, level) {
+                return refused(format!(
+                    "the part `{}`, {}, is a part of {} already, where a file is of one level: \
+                     what several share is a prefab",
+                    part.id,
+                    path(file),
+                    path(other)
+                ));
+            }
+            for (id, line) in entities(file) {
+                if let Some(other) = held.insert(id.clone(), file) {
+                    return Err(refused_at(
+                        file.source,
+                        line,
+                        &format!(
+                            "{} holds an entity `{id}` already, where an ID is of one entity in \
+                             all the files of a level",
+                            path(other)
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    for file in files {
+        for entity in &file.outline.entities {
+            if let Some(level) = entity.prefab.and_then(|prefab| levels.get(&prefab)) {
+                return Err(refused_at(
+                    file.source,
+                    entity.line,
+                    &format!(
+                        "`{}` places a part of {}, where a file is a part of a level or a prefab",
+                        entity.id,
+                        path(level)
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A step of a walk of the placements of scene files: a file, the files that it places or has for
+/// parts with the lines that say it, and how many of them the walk took.
+type Step = (AssetId, Vec<(AssetId, Option<usize>)>, usize);
 
 /// Refuses scene files that place each other, through their prefabs: where a walk of the placements
 /// from the first file, in their order, first meets a file that it went through, at the line of the
@@ -164,13 +244,15 @@ type Step = (AssetId, Vec<(AssetId, usize)>, usize);
 fn refuse_cycles(files: &[SceneFile<'_>], cooking: &Cooking<'_>) -> Result<(), CookError> {
     let ours: HashMap<AssetId, &SceneFile<'_>> =
         files.iter().map(|file| (file.source.id, file)).collect();
-    // The placements of a file that place another file: each prefab, and the line.
-    let placements = |id: AssetId| -> Vec<(AssetId, usize)> {
-        ours[&id]
-            .outline
-            .entities
-            .iter()
+    // The placements of a file that place another file: each prefab, and the line; and its parts,
+    // whose placements are the level's.
+    let placements = |id: AssetId| -> Vec<(AssetId, Option<usize>)> {
+        let outline = &ours[&id].outline;
+        let parts = outline.parts.iter().map(|part| (part.scene, part.line));
+        let placed = outline.entities.iter();
+        placed
             .filter_map(|entity| Some((entity.prefab?, entity.line)))
+            .chain(parts)
             .filter(|(prefab, _)| ours.contains_key(prefab))
             .collect()
     };
