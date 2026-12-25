@@ -5,7 +5,9 @@
   [0310](0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md)
   (the trait that holds what an editor alone answers) and
   [0373](0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md) (M7.2b1 before uwui's
-  move)
+  move); superseded in part by
+  [0381](0381-an-input-a-named-value-placed-in-its-step-a-games-own-commands-and-the-frame-after-a-change.md)
+  (the input as keys and buttons, and `slime-sim`'s dependency on `slime-input`)
 - Date: 2026-12-25
 
 ## Context

@@ -1269,10 +1269,10 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   *Hunna Wood*'s rules lie in one crate with its view, on `slime-app`: they take `slime_app::error_chain` (`games/hunnawood/src/saves.rs`), `slime_platform::KeyCode` and glam through `slime-render`.
   `slime-sim` runs a simulation without a window, a GPU or uwui; a server of that game, or its replay in CI, would build them all.
   Followed at [M7.2b3](stage-7.md#m72b3--recordings), which replays it.
-- **Entities deleted one by one walk the world once each.**
-  Once a component type may refer to an entity, each deletion looks for who refers to it among every entity (`crates/slime-world/src/deletion.rs`): 4,096 of them, the most that a frame applies, took 5.4 to 7.8 s in a world of 100,000, against 0.4 s without such a type, on a loaded machine.
-  No game nor example has such a type yet. One walk could serve all the deletions of a frame.
-  Followed at [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world), which moves when commands are applied.
+- **Entities that an editor deletes one by one walk the world once each.**
+  Once a component type may refer to an entity, each deletion that can be undone looks for who refers to it among every entity (`crates/slime-world/src/deletion.rs`): 4,096 of them took 9.9 s in a world of 100,000, on a loaded machine.
+  A run's deletions record nothing to undo, and walk nothing (`World::carry_out`). One walk could serve all the deletions of a step of the editor's.
+  Followed by the first level whose deletions a person waits for: no component of the engine's refers to an entity yet.
 - **The editor's operations are names, and one without a request compiles.**
   Its 60 operations are strings (`crates/slime-editor/src/operation.rs`), matched in six places.
   A name that `Session` cannot answer ends on `unreachable!` at run time (`session.rs`); the test that runs every operation covers those of the selection and the window.
@@ -1396,10 +1396,9 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
   `slime_tasks::map` and `run` ask for `'static` work (`crates/slime-tasks/src/lib.rs`): a system that walks the world on every core cannot borrow it there, and would copy it or share it by reference counts.
   M7.0b's trial went round it with `unsafe`: that code, or a library that holds it, belongs in the pool alone, and is put to the owner first ([ADR-0005](adr/0005-lints-and-unsafe-policy.md)).
   Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2 ([ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md)).
-- **What `update` writes, `fixed_step` reads.**
-  *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
-  Its rules also work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
-  Followed at [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world) ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)); the precision and the arithmetic, at [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system).
+- **The same inputs do not give the same world on every machine.**
+  *Hunna Wood*'s rules work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
+  Followed at [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system).
 - **Six public functions return their errors as text.**
   Three of `slime-assets` and three of the editor's window return `Result<_, String>`, against [ADR-0282](adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md); a caller cannot tell their cases apart.
   Followed by each milestone that touches one of them; a check once none is left.

@@ -960,7 +960,8 @@ impl DevChannel {
         let request = incoming.request();
         let control = host.sim.control_mut();
         if asks_a_frame(request) {
-            control.request_frame();
+            // As a wake, which a hidden window heeds too.
+            control.waker().wake();
         }
         match request {
             Request::State => Reply::State {
@@ -1046,7 +1047,7 @@ impl DevChannel {
             } => {
                 let set = set_property(
                     rules,
-                    host.sim.world_mut(),
+                    &mut host.sim,
                     &author(incoming),
                     entity,
                     component,
@@ -1154,8 +1155,7 @@ impl DevChannel {
                 passed(reply, incoming.agent(), incoming.level())
             }
             Request::Apply { commands } => {
-                let (applied, reply) =
-                    apply(host.sim.world_mut(), rules, &author(incoming), commands);
+                let (applied, reply) = apply(&mut host.sim, rules, &author(incoming), commands);
                 if applied > 0 {
                     self.log(
                         incoming,
@@ -1711,13 +1711,14 @@ fn entity_text(world: &World, identity: &str) -> Result<Reply, String> {
 /// ([`Rules::apply_for`]).
 fn set_property(
     rules: &mut Rules<'_>,
-    world: &mut World,
+    host: &mut slime_sim::Host,
     author: &Author,
     identity: &str,
     component: &str,
     path: &str,
     text: &str,
 ) -> Result<(), String> {
+    let world = host.world();
     let (entity, id) = find(world, identity)?;
     let path: Path = path
         .parse()
@@ -1741,7 +1742,7 @@ fn set_property(
         value,
     };
     rules
-        .apply_for(world, &command, author)
+        .apply_for(host, command, author)
         .map_err(|error| crate::error_chain(&*error))
 }
 
@@ -1806,7 +1807,7 @@ fn asks_a_frame(request: &Request) -> bool {
 /// (`docs/adr/0165-editing-while-playing.md`): it fails at the first that cannot be read or that the
 /// rules refuse, those after it not applied. Also how many were applied.
 fn apply(
-    world: &mut World,
+    host: &mut slime_sim::Host,
     rules: &mut Rules<'_>,
     author: &Author,
     commands: &[String],
@@ -1815,11 +1816,11 @@ fn apply(
         let read = {
             let mut none = SceneLibrary::new();
             let scenes = rules.scenes().unwrap_or(&mut none);
-            Command::read(text, world, scenes)
+            Command::read(text, host.world(), scenes)
         };
         let applied = read.map_err(|error| error.to_string()).and_then(|command| {
             rules
-                .apply_for(world, &command, author)
+                .apply_for(host, command, author)
                 .map_err(|error| crate::error_chain(&*error))
         });
         if let Err(why) = applied {

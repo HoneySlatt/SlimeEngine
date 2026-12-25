@@ -1674,10 +1674,15 @@ impl Session {
     }
 }
 
-/// The command by which the editor answers what its window asked and follows what Play told, sent in
-/// the frame that finds either waiting: both may change the world, a level written giving identities
-/// to what was created in it.
-const ANSWER: GameCommand = GameCommand::new("answer the window and Play");
+/// The commands of the editor's own.
+#[derive(Reflect)]
+#[reflect(name = "slime_editor::Order")]
+enum Order {
+    /// Answers what the window asked and follows what Play told, sent in the frame that finds either
+    /// waiting: both may change the world, a level written giving identities to what was created in
+    /// it.
+    Answer,
+}
 
 impl Session {
     /// Stops the run once the user quits, or once the journal cannot be written.
@@ -1757,7 +1762,7 @@ impl Simulation for Session {
         }
         let asked = !self.told.is_empty() || !self.shared.borrow().requests.is_empty();
         // Both wait for the next frame when the queue is full, which the log says.
-        if !(asked && ctx.send(ANSWER).is_ok()) {
+        if !(asked && ctx.send(GameCommand::new(&Order::Answer)).is_ok()) {
             self.follow_the_look(world);
         }
         self.stop_if_asked(ctx);
@@ -1770,9 +1775,7 @@ impl Simulation for Session {
         world: &mut World,
         command: &GameCommand,
     ) -> Result<(), AppError> {
-        if *command != ANSWER {
-            return Err(format!("the editor has no command `{}`", command.name).into());
-        }
+        let Order::Answer = command.read()?;
         self.follow_play(world);
         let requests = std::mem::take(&mut self.shared.borrow_mut().requests);
         for Asked { request, by } in requests {
@@ -1791,7 +1794,12 @@ impl Simulation for Session {
 
     /// A command that the presentation sends through `Context::send` is a step of the editor's
     /// history, the person's.
-    fn apply(&mut self, world: &mut World, command: &Command) -> Result<(), AppError> {
+    fn apply(
+        &mut self,
+        _ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        command: &Command,
+    ) -> Result<(), AppError> {
         self.apply_for(world, command, &Author::Person)
     }
 

@@ -11,10 +11,10 @@ use std::io;
 use std::path::Path;
 use std::time::Instant;
 
-use slime_app::{AppError, GameCommand, Simulation, SimulationContext, StepContext};
+use slime_app::{AppError, GameCommand, RunCommand, Simulation, SimulationContext, StepContext};
 use slime_assets::{CookedAssets, ManifestWatch};
 use slime_files::HeldFile;
-use slime_reflect::Value;
+use slime_reflect::{Reflect, Value};
 use slime_world::{Command, Loaded, SceneLibrary, World};
 
 use crate::controls::{self, LOAD, LOOK, QUIT, REST, RESTART, SAVE};
@@ -23,12 +23,19 @@ use crate::rules::Game;
 use crate::saves;
 use crate::zone::Layout;
 
-/// The command that starts the run again.
-const START_AGAIN: GameCommand = GameCommand::new("start again");
-/// The command that loads the run of the save's file.
-const LOAD_RUN: GameCommand = GameCommand::new("load the run");
-/// The command that takes the cooked data that changed.
-const TAKE_ASSETS: GameCommand = GameCommand::new("take the cooked data");
+/// The game's own commands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Reflect)]
+#[reflect(name = "hunnawood::Order")]
+enum Order {
+    /// Starts the run again.
+    StartAgain,
+    /// Saves the run to the save's file.
+    Save,
+    /// Loads the run of the save's file.
+    Load,
+    /// Takes the cooked data that changed.
+    TakeAssets,
+}
 
 /// *Hunna Wood*'s rules, which a host runs: the game in its world, the scenes it is a game of, and
 /// the save's file.
@@ -51,11 +58,8 @@ pub struct HunnaWood {
     /// scenes of the run come from, which the library goes back to when the scenes that changed
     /// cannot be played.
     watch: Option<(ManifestWatch, CookedAssets)>,
-    /// The cooked data that changed, which [`TAKE_ASSETS`] takes.
+    /// The cooked data that changed, which [`Order::TakeAssets`] takes.
     changed: Option<CookedAssets>,
-    /// The look that the world last got from the input: one that differs was put there by
-    /// something else, a tool or the world panel, and the input takes it.
-    look: Option<Look>,
 }
 
 impl HunnaWood {
@@ -77,7 +81,6 @@ impl HunnaWood {
             save_file,
             watch,
             changed: None,
-            look: None,
         }
     }
 
@@ -88,38 +91,27 @@ impl HunnaWood {
     }
 
     /// Makes the player look where `world` says, as a run that starts does.
-    fn look_from(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
+    fn look_from(&self, ctx: &mut SimulationContext<'_>, world: &World) {
         let look = self.look_in(world);
-        ctx.set_input(LOOK, look.yaw);
-        self.look = Some(look);
+        if ctx.input().value(LOOK) != look.yaw {
+            ctx.set_input(LOOK, look.yaw);
+        }
     }
 
-    /// Keeps the world and the input at one look between two steps: the input takes the one that a
-    /// tool or the world panel put in the world; and while no step runs, the world takes, by a
-    /// command, the one that the player turned, so that a run saved or loaded again then keeps it.
-    fn follow_the_look(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
-        if self.look != Some(self.look_in(world)) {
-            self.look_from(ctx, world);
-            return;
-        }
-        let look = Look {
-            yaw: ctx.input().value(LOOK),
-        };
+    /// The command by which the world takes, while no step runs, the look that the player turned,
+    /// so that a run saved or loaded again then keeps it; none once it has it.
+    fn look_kept(&self, ctx: &SimulationContext<'_>, world: &World) -> Option<Command> {
+        let yaw = ctx.input().value(LOOK);
         let stands = ctx.time().game().delta().is_zero();
-        if stands
-            && self.look != Some(look)
-            && let Some(hero) = world.persistent_id(self.game.hero_entity())
-        {
-            let turn = Command::SetProperty {
-                entity: hero.clone(),
-                component: "hunnawood::Look".to_owned(),
-                path: "yaw".parse().expect("a path"),
-                value: Value::F32(look.yaw),
-            };
-            if ctx.send(turn).is_ok() {
-                self.look = Some(look);
-            }
+        if !stands || self.look_in(world).yaw == yaw {
+            return None;
         }
+        Some(Command::SetProperty {
+            entity: world.persistent_id(self.game.hero_entity())?.clone(),
+            component: "hunnawood::Look".to_owned(),
+            path: "yaw".parse().expect("a path"),
+            value: Value::F32(yaw),
+        })
     }
 
     /// Saves the run in `world` to the save's file, as F5 asks and as stopping does.
@@ -188,7 +180,7 @@ impl HunnaWood {
         }
     }
 
-    /// With `--watch`, whether the cooked data changed, which [`TAKE_ASSETS`] then takes.
+    /// With `--watch`, whether the cooked data changed, which [`Order::TakeAssets`] then takes.
     fn watch(&mut self) -> bool {
         let Some((watch, _)) = &mut self.watch else {
             return false;
@@ -277,21 +269,16 @@ impl Simulation for HunnaWood {
 
     fn fixed_step(&mut self, ctx: &mut StepContext<'_>, world: &mut World) {
         let hero = self.game.hero_entity();
-        // Where the player looks as the step ends, unless something else than the input said it.
-        if self.look == Some(self.look_in(world)) {
-            let look = Look {
-                yaw: ctx.input().value(LOOK),
-            };
-            if self.look != Some(look)
-                && let Some(mut held) = world.get_mut::<Look>(hero)
-            {
-                *held = look;
-                self.look = Some(look);
-            }
+        // Where the player looks as the step ends.
+        let look = Look {
+            yaw: ctx.input().value(LOOK),
+        };
+        if self.look_in(world) != look
+            && let Some(mut held) = world.get_mut::<Look>(hero)
+        {
+            *held = look;
         }
-        let direction = self
-            .look_in(world)
-            .on_ground(controls::movement(ctx.input()));
+        let direction = look.on_ground(controls::movement(ctx.input()));
         self.game.step(world, direction, ctx.step().as_secs_f32());
         if ctx.input().pressed(REST) && self.game.rest(world) {
             let time = if self.game.night(world) {
@@ -304,31 +291,27 @@ impl Simulation for HunnaWood {
     }
 
     fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &World) {
-        self.follow_the_look(ctx, world);
         let input = ctx.input();
+        let asked = [
+            (input.pressed(RESTART), Order::StartAgain),
+            (input.pressed(SAVE), Order::Save),
+            (input.pressed(LOAD), Order::Load),
+        ];
         // Where the player looks turns at real time, the game paused or slowed down too; paused,
         // its frames run on demand, and an arrow held asks for the next.
-        let turns = input.rate(LOOK) != 0.0;
-        let asked = [
-            (input.pressed(RESTART), START_AGAIN),
-            (input.pressed(LOAD), LOAD_RUN),
-        ];
-        let (quit, save) = (input.pressed(QUIT), input.pressed(SAVE));
-        if turns {
+        if input.turning(LOOK) {
             ctx.request_frame();
         }
-        if quit {
+        if ctx.input().pressed(QUIT) {
             ctx.request_exit();
         }
-        if save {
-            self.save_run(world);
-        }
-        let changed = (self.watch(), TAKE_ASSETS);
-        for (_, command) in asked
-            .into_iter()
-            .chain([changed])
+        let look = self.look_kept(ctx, world).map(RunCommand::World);
+        let changed = (self.watch(), Order::TakeAssets);
+        let orders = asked.into_iter().chain([changed]);
+        let orders = orders
             .filter(|(asked, _)| *asked)
-        {
+            .map(|(_, order)| GameCommand::new(&order).into());
+        for command in look.into_iter().chain(orders) {
             if let Err(full) = ctx.send(command) {
                 tracing::warn!("{full}: `{}` is not done", full.0);
             }
@@ -341,17 +324,31 @@ impl Simulation for HunnaWood {
         world: &mut World,
         command: &GameCommand,
     ) -> Result<(), AppError> {
-        if *command == START_AGAIN {
-            self.game.restart(world);
-            self.game.look_along_hero(world);
-        } else if *command == LOAD_RUN {
-            self.load_run(world);
-        } else if *command == TAKE_ASSETS {
-            self.take_assets(world);
-        } else {
-            return Err(format!("the game has no command `{}`", command.name).into());
+        match command.read()? {
+            Order::StartAgain => {
+                self.game.restart(world);
+                self.game.look_along_hero(world);
+            }
+            Order::Save => self.save_run(world),
+            Order::Load => self.load_run(world),
+            Order::TakeAssets => self.take_assets(world),
         }
         self.look_from(ctx, world);
+        Ok(())
+    }
+
+    /// A look that a tool or the world panel gives the hero is the player's from then on.
+    fn apply(
+        &mut self,
+        ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        command: &Command,
+    ) -> Result<(), AppError> {
+        let before = self.look_in(world);
+        world.carry_out(command)?;
+        if self.look_in(world) != before {
+            self.look_from(ctx, world);
+        }
         Ok(())
     }
 
@@ -626,9 +623,32 @@ mod tests {
                 host.frame(&mut rules, step);
                 let look = host.world().get::<Look>(entity).expect("a look");
                 assert_eq!(look.yaw, 2.5, "paused: {paused}");
+                let camera = host.control().input().value(LOOK);
+                assert_eq!(camera, 2.5, "in the image of its frame: {paused}");
             }
-            assert_eq!(host.control().input().value(LOOK), 2.5);
         }
+    }
+
+    /// R, F5 and F9 pressed for one image act in this order, as they did one after the other: the run
+    /// started again is the one saved, then loaded.
+    #[test]
+    fn a_run_started_again_and_saved_at_once_is_saved_as_it_starts() {
+        let directory =
+            std::env::temp_dir().join(format!("hunnawood-again-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("a directory");
+        let (mut host, mut rules) = hosted();
+        let file = directory.join("save.toml");
+        rules.save_file = Ok(HeldFile::hold(file).expect("held"));
+        host.input_mut().set(FORWARD, 1.0);
+        host.frame(&mut rules, Duration::from_millis(100));
+        assert_ne!(hero(&host, &rules), Vec2::ZERO);
+        for action in [LOAD, SAVE, RESTART] {
+            host.input_mut().set(action, 1.0);
+        }
+        host.frame(&mut rules, Duration::ZERO);
+        assert_eq!(hero(&host, &rules), Vec2::ZERO);
+        assert!(host.control().refused().is_empty());
+        std::fs::remove_dir_all(&directory).expect("removed");
     }
 
     /// One script of the player's hands, played at 40 images a second and at 240, then at uneven
@@ -653,8 +673,9 @@ mod tests {
             (3_456, Do::Set(FORWARD, -1.0)),
             (4_321, Do::Set(RIGHT, 0.0)),
         ];
-        let run = |frames: &[Duration]| {
+        let run = |speed: f64, frames: &[Duration]| {
             let (mut host, mut rules) = hosted();
+            host.control_mut().set_speed(speed);
             let mut start = Duration::ZERO;
             let mut lengths = frames.iter().cycle();
             let end = Duration::from_millis(5_005);
@@ -684,12 +705,15 @@ mod tests {
             )
         };
         let second = Duration::from_secs(1);
-        let slow = run(&[second / 40]);
-        assert_eq!(slow.0, 300);
-        assert!(slow.2.length() > 1.0, "the hero walked: {}", slow.2);
-        assert_eq!(run(&[second / 240]), slow);
         let millis = Duration::from_millis;
-        assert_eq!(run(&[millis(3), millis(41), millis(17), millis(8)]), slow);
+        for (speed, steps) in [(1.0, 300), (0.5, 150)] {
+            let slow = run(speed, &[second / 40]);
+            assert_eq!(slow.0, steps);
+            assert!(slow.2.length() > 1.0, "the hero walked: {}", slow.2);
+            assert_eq!(run(speed, &[second / 240]), slow);
+            let uneven = [millis(3), millis(41), millis(17), millis(8)];
+            assert_eq!(run(speed, &uneven), slow);
+        }
     }
 
     #[test]

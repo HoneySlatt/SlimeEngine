@@ -2356,9 +2356,9 @@ impl Offscreen {
             .map_err(|error| slime_app::error_chain(&*error))
     }
 
-    /// The core's part of a frame of the program: it answers what the window asked, and runs the
-    /// fixed steps of the time since its last frame, as the program runs them before the
-    /// window's.
+    /// The core's part of a frame of the program: it answers what the window asked in the last
+    /// [`Offscreen::frame`], and runs the fixed steps of the time since its own last frame. The
+    /// program has its window act first, and answers it in the same frame.
     pub fn update(&mut self) {
         let now = Instant::now();
         self.host
@@ -2368,8 +2368,8 @@ impl Offscreen {
 
     /// The window's part of a frame of the program, its viewports apart: the window acts on what
     /// the user did and builds, styles, lays out and gathers its interface into the display list
-    /// that [`Offscreen::draw`] draws. [`Offscreen::update`] runs the core's part first, as the
-    /// program does.
+    /// that [`Offscreen::draw`] draws. [`Offscreen::update`] runs the core's part, apart, so that
+    /// each is timed alone.
     pub fn frame(&mut self) -> InterfaceFrame {
         let world = self.host.world();
         // No agent reaches a window that no program runs.

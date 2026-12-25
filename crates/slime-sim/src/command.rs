@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use slime_reflect::Value;
+use slime_reflect::{Reflect, ReflectError, Value};
 use slime_world::Command;
 
 use crate::simulation::AppError;
@@ -18,30 +18,47 @@ pub const MAX_ARRIVALS: usize = 1024;
 
 /// A command of a game's own, which its simulation carries out
 /// ([`Simulation::command`](crate::Simulation::command)): what no command of the engine's says, as
-/// a run started again, which may replace the whole world.
+/// a run started again, which may replace the whole world. A game declares its commands as one
+/// enum, each variant a command with its data; this holds one as plain data, which a file can hold.
 ///
 /// ```
-/// use slime_reflect::Value;
+/// use slime_reflect::Reflect;
 /// use slime_sim::GameCommand;
 ///
-/// const RESTART: GameCommand = GameCommand::new("restart");
-/// let travel = GameCommand { data: Value::Text("chapel".to_owned()), ..GameCommand::new("travel") };
-/// assert_ne!(travel, RESTART);
+/// #[derive(Debug, PartialEq, Reflect)]
+/// #[reflect(name = "chapel::Order")]
+/// enum Order {
+///     Restart,
+///     Travel { to: String },
+/// }
+///
+/// let travel = GameCommand::new(&Order::Travel { to: "chapel".to_owned() });
+/// assert_eq!(travel.name(), "Travel");
+/// assert_eq!(travel.read::<Order>().expect("one"), Order::Travel { to: "chapel".to_owned() });
 /// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct GameCommand {
-    /// The command's name, which the game gives: `restart`.
-    pub name: &'static str,
-    /// What it is given; an empty list for nothing.
-    pub data: Value,
-}
+pub struct GameCommand(Value);
 
 impl GameCommand {
-    /// The command named `name`, given nothing.
-    pub const fn new(name: &'static str) -> Self {
-        Self {
-            name,
-            data: Value::List(Vec::new()),
+    /// `command`, a value of the enum of the game's commands.
+    pub fn new(command: &impl Reflect) -> Self {
+        Self(command.to_value())
+    }
+
+    /// The command as `T`, the enum of the game's commands.
+    ///
+    /// # Errors
+    ///
+    /// When `T` has no such command, or it does not hold that data.
+    pub fn read<T: Reflect>(&self) -> Result<T, ReflectError> {
+        T::from_value(&self.0)
+    }
+
+    /// The command's name, its variant's: what the log says of it.
+    pub fn name(&self) -> &str {
+        match &self.0 {
+            Value::Enum(name, _) => name,
+            other => other.kind(),
         }
     }
 }
@@ -73,7 +90,7 @@ impl fmt::Display for RunCommand {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::World(command) => write!(f, "{} {}", command.kind(), command.entity()),
-            Self::Game(command) => f.write_str(command.name),
+            Self::Game(command) => f.write_str(command.name()),
         }
     }
 }
@@ -90,10 +107,10 @@ pub struct Refused {
 }
 
 /// What work in the background made for the simulation, a region read from the disk or a path
-/// found, which it takes as a step begins ([`Simulation::arrived`](crate::Simulation::arrived)).
+/// found, which it takes between two steps ([`Simulation::arrived`](crate::Simulation::arrived)).
 pub struct Arrival {
-    /// What it is, by the name that the game gives it.
-    pub name: &'static str,
+    /// What it is, by the name that the game gives it: `region 12 7`.
+    pub name: String,
     /// The value made.
     pub value: Box<dyn Any + Send>,
 }
@@ -105,8 +122,9 @@ impl fmt::Debug for Arrival {
 }
 
 /// Hands a run, from any thread, what work in the background made for it: given to the simulation as
-/// the next step begins, in the order sent, never within a step, nor while no step runs. Clones
-/// reach the same run; [`Control::arrivals`](crate::Control::arrivals) gives the run's.
+/// the next step begins, in the order sent, never within a step; or in the next frame while the game
+/// holds game time ([`Control::hold`](crate::Control::hold)), as it may until what it waits for
+/// arrives. While game time is paused, it waits. Clones reach the same run; [`Control::arrivals`](crate::Control::arrivals) gives the run's.
 #[derive(Clone, Debug)]
 pub struct Arrivals {
     waiting: Arc<Mutex<VecDeque<Arrival>>>,
@@ -127,9 +145,9 @@ impl Arrivals {
     ///
     /// Handed back when [`MAX_ARRIVALS`] wait already, as in a run paused for long. It never waits
     /// for room.
-    pub fn send(&self, name: &'static str, value: impl Any + Send) -> Result<(), Arrival> {
+    pub fn send(&self, name: impl Into<String>, value: impl Any + Send) -> Result<(), Arrival> {
         let arrival = Arrival {
-            name,
+            name: name.into(),
             value: Box::new(value),
         };
         {

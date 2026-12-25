@@ -278,12 +278,13 @@ impl AppHost {
     }
 
     /// Puts `button` down or lets it go, as `down` says, for a tool: the next frame's first step
-    /// reads it, as one that a device sent now, and a run at rest runs that frame.
+    /// reads it, as one that a device sent now, and a run at rest runs that frame, its window hidden
+    /// too.
     #[cfg(feature = "development")]
     pub(crate) fn hold(&mut self, button: impl Into<Button>, down: bool) {
         let input = self.sim.input_mut();
         self.hands.set(input, button.into(), down, Duration::ZERO);
-        self.sim.control_mut().request_frame();
+        self.sim.control().waker().wake();
     }
 
     /// What the presentation receives.

@@ -26,7 +26,9 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 - Beside it, a track of its own, [levels of several files](stage-6c.md#m6c6--levels-of-several-files-and-links),
   whose first part, M6c.6a1, is done.
 - The simulation's host is a crate of its own: [M7.2a](#m72a--the-simulations-host-apart).
-- Next: [M7.2b1](#m72b1--steps-and-commands-alone-change-the-world).
+- A game's steps, and commands between two of them, alone change its world:
+  [M7.2b1](#m72b1--steps-and-commands-alone-change-the-world).
+- Next: [M7.2b2](#m72b2--the-same-bits-on-every-system).
 
 ## The order
 
@@ -298,6 +300,20 @@ part not merged when M6d.10a is ready follows the move, but M7.2b1: M6d.11 waits
 - **How to test.** `cargo test --workspace`; `scripts/check.sh`.
 - **Measured.** Input to present in *Hunna Wood*, before and after.
 - **Debt settled.** What `update` writes, `fixed_step` reads.
+- **Result.** Done on 2026-12-25
+  ([ADR-0381](adr/0381-an-input-a-named-value-placed-in-its-step-a-games-own-commands-and-the-frame-after-a-change.md)):
+  - A frame runs its steps, the updates, the commands, then the tools' requests, before its image.
+    A game that writes in `update` does not compile, a test says.
+  - An input is the value of a named action, and a step reads those of its own span of time, each with
+    its place. The keys fill them by a table in the game's code.
+  - A game sends commands of its own: *Hunna Wood* starts again, loads and takes up its cooked data by
+    three; the editor answers its window and Play by one.
+  - One script of inputs gives *Hunna Wood* the same world at 40 and at 240 images a second.
+  - A run at rest draws one image more after a change made once its updates ran.
+  - `slime-sim` depends on `slime-input` no longer, and `scripts/check.sh` refuses it.
+  - What changes for the player: a rest by the fire asked while the game is paused comes with the next
+    step, no longer at once.
+  - Measured ([`measurements.md`](measurements.md#m72b1-input-to-present-before-and-after)): @@@
 
 ### M7.2b2 — The same bits on every system
 

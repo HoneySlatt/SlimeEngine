@@ -286,11 +286,11 @@ mod tests {
         assert!((run.frame().value(LOOK) - 0.2).abs() < 1e-6);
         let input = run.frame();
         assert!((input.value(LOOK) - 0.4).abs() < 1e-6);
-        assert_eq!(input.rate(LOOK), 2.0);
+        assert!(input.turning(LOOK));
         run.set(KeyCode::ArrowRight, true);
         let input = run.frame();
         assert!((input.value(LOOK) - 0.4).abs() < 1e-6, "both: it stands");
-        assert_eq!(input.rate(LOOK), 0.0);
+        assert!(!input.turning(LOOK));
         run.set(KeyCode::ArrowLeft, false);
         assert!((run.frame().value(LOOK) - 0.2).abs() < 1e-6);
     }

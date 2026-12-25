@@ -587,9 +587,10 @@ slime_app::run
     │                              event or the frame); what it took shown at once (Shown::show:
     │                              its outputs, the clipboard written, then each read answered as
     │                              an event), then, unless it took it,
-    │                              presentation.on_event(ctx, &event); the host's
-    │                              input follows the event (windowed::follow) unless one of them
-    │                              took a key or a button put down; CloseRequested → stop
+    │                              presentation.on_event(ctx, &event); the game's
+    │                              actions follow the event by its table (Hands::follow, into
+    │                              Host::input_mut, with when it came) unless one of them took a
+    │                              key or a button put down; CloseRequested → stop
     ├── winit "window_event"     RedrawRequested → driver.redraw_requested → a lost device
     │                            restored (below); the interface given its target's size, the
     │                            images' at the window's scale (Ui::set_target_size, ADR-0268),

@@ -274,7 +274,7 @@ lights, so that resting by the campfire computes none.
 Of the workarounds that the first game, *Nightwatch*, found for what the engine did not give, the
 game keeps one: its own collisions
 ([ADR-0057](../../docs/adr/0057-what-the-first-game-asks-of-the-next-stages.md)). The engine keeps
-the keys held.
+the keys held, and makes the game's actions of them.
 
 ## Its assets
 

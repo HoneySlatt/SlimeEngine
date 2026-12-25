@@ -23,8 +23,8 @@ const NOT_AN_EDITOR: &str = "the program is not an editor: it plays its level, a
 #[cfg(feature = "development")]
 pub trait Editing: Simulation {
     /// Applies `command`, which a tool sent through the development channel, made by `author`: an
-    /// editor keeps the author with the step. By default, as [`Simulation::apply`], whose rules
-    /// hold for all.
+    /// editor keeps the author with the step. By default, to the world, for good
+    /// ([`World::carry_out`]).
     ///
     /// # Errors
     ///
@@ -36,7 +36,7 @@ pub trait Editing: Simulation {
         author: &slime_channel::Author,
     ) -> Result<(), AppError> {
         let _ = author;
-        self.apply(world, command)
+        world.carry_out(command).map_err(Into::into)
     }
 
     /// Answers what a tool asks of an editor through the development channel, `author` the agent
@@ -157,16 +157,16 @@ impl Rules<'_> {
         self.simulation().scenes()
     }
 
-    /// [`Editing::apply_for`]; a game applies the command as any other.
+    /// [`Editing::apply_for`]; a game carries the command out as any other.
     pub(crate) fn apply_for(
         &mut self,
-        world: &mut World,
-        command: &Command,
+        host: &mut slime_sim::Host,
+        command: Command,
         author: &slime_channel::Author,
     ) -> Result<(), AppError> {
         match self {
-            Self::Game(game) => game.apply(world, command),
-            Self::Editor(editor) => editor.apply_for(world, command, author),
+            Self::Game(game) => host.carry_out(*game, &command.into()),
+            Self::Editor(editor) => editor.apply_for(host.world_mut(), &command, author),
         }
     }
 

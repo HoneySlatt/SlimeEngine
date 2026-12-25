@@ -100,7 +100,9 @@ pub trait Simulation {
 
     /// Called as a fixed step begins, before [`fixed_step`](Self::fixed_step), for each thing that
     /// work in the background handed over ([`Arrivals::send`](crate::Arrivals::send)), in the order
-    /// sent. What it puts in the world is drawn there at once. The default lets it go.
+    /// sent; or in a frame that runs no step because the game holds game time, as while a zone
+    /// loads: [`StepContext::steps`] is then the step to come, and the input the last step's. What
+    /// it puts in the world is drawn there at once. The default lets it go.
     fn arrived(&mut self, ctx: &mut StepContext<'_>, world: &mut World, arrival: Arrival) {
         let _ = (ctx, world, arrival);
     }
@@ -122,7 +124,7 @@ pub trait Simulation {
         let _ = (ctx, world);
     }
 
-    /// Carries out `command`, one of the game's own, sent as those of the engine are and applied in
+    /// Carries out `command`, one of the game's own ([`GameCommand::read`]), sent as those of the engine are and applied in
     /// their order: it may replace the whole world, as a run started again does.
     ///
     /// # Errors
@@ -136,7 +138,7 @@ pub trait Simulation {
         command: &GameCommand,
     ) -> Result<(), AppError> {
         let _ = (ctx, world);
-        Err(format!("the game has no command `{}`", command.name).into())
+        Err(format!("the game has no command `{}`", command.name()).into())
     }
 
     /// Called once, after the last frame, however the run stopped, unless it did not start, it
@@ -181,14 +183,22 @@ pub trait Simulation {
 
     /// Applies `command`, one of the engine's, which the simulation's update, the presentation, the
     /// dev overlay or a tool sent, between two steps, before the commands that follow it: by
-    /// default, to the world, for good ([`World::carry_out`]). An editor makes it a step of its history, which undoes
+    /// default, to the world, for good ([`World::carry_out`]). A game whose input follows the
+    /// world, where a tool made the player look, sets it here ([`SimulationContext::set_input`]). An
+    /// editor makes the command a step of its history, which undoes
     /// (`docs/adr/0135-the-editors-program.md`).
     ///
     /// # Errors
     ///
     /// Why the command is refused, which leaves the world as it was: by default, the world's
     /// refusal ([`WorldError`](slime_world::WorldError)).
-    fn apply(&mut self, world: &mut World, command: &Command) -> Result<(), AppError> {
+    fn apply(
+        &mut self,
+        ctx: &mut SimulationContext<'_>,
+        world: &mut World,
+        command: &Command,
+    ) -> Result<(), AppError> {
+        let _ = ctx;
         world.carry_out(command).map_err(Into::into)
     }
 

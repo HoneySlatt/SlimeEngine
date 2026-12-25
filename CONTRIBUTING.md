@@ -626,8 +626,8 @@ no adapter for screen readers ([ADR-0146](docs/adr/0146-screen-readers.md)), no 
 crate but `slime-color` among `uwui-render`'s dependencies
 ([ADR-0244](docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)), no GL backend of
 wgpu in the workspace's tree but through `uwui-render`'s `gles` feature, no wgpu, windowing
-library nor uwui in the trees of the engine's data layer, from `slime-files` to `slime-world`, and
-of the simulation's host, `slime-sim`, which alone names keys by `slime-input`
+library, uwui nor `slime-input` in the trees of the engine's data layer, from `slime-files` to
+`slime-world`, and of the simulation's host, `slime-sim`
 ([ADR-0297](docs/adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md)), no engine crate but
 `slime-color` and `slime-input` in uwui's desktop host's tree, no crate of the workspace that
 depends on that host, and no windowing library nor wgpu in `uwui`'s tree

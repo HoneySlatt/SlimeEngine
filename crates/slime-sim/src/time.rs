@@ -267,9 +267,9 @@ impl FixedStep {
     }
 }
 
-/// `time`, a frame's or less, times `speed`, to the nanosecond.
+/// `time` times `speed`, to the nanosecond.
 pub(crate) fn scaled(time: Duration, speed: f64) -> Duration {
-    // Exact for a speed of 1, a frame's time being far below the 2^53 nanoseconds that f64 holds.
+    // Exact for a speed of 1, up to the 2^53 nanoseconds that f64 holds, 104 days.
     Duration::from_nanos((time.as_nanos() as f64 * speed).round() as u64)
 }
 
@@ -279,6 +279,9 @@ pub(crate) fn scaled(time: Duration, speed: f64) -> Duration {
 pub(crate) struct GameClock {
     fixed: FixedStep,
     speed: f64,
+    /// The real time run at this speed, from which game time is worked out whole: how it is cut into
+    /// frames then changes nothing, where each frame's share rounded would.
+    run: Duration,
     paused: bool,
     /// Whether the program holds game time, apart from the pause.
     held: bool,
@@ -291,6 +294,7 @@ impl GameClock {
         Self {
             fixed,
             speed: 1.0,
+            run: Duration::ZERO,
             paused: false,
             held: false,
             asked: 0,
@@ -307,9 +311,9 @@ impl GameClock {
         self.fixed.accumulator
     }
 
-    /// The speed at which a frame adds game time; none while it adds none, paused or held.
-    pub(crate) fn runs_at(&self) -> Option<f64> {
-        (!self.paused && !self.held).then_some(self.speed)
+    /// Whether a frame adds game time: neither paused nor held.
+    pub(crate) fn runs(&self) -> bool {
+        !self.paused && !self.held
     }
 
     pub(crate) fn speed(&self) -> f64 {
@@ -322,7 +326,15 @@ impl GameClock {
             speed.is_finite() && speed > 0.0,
             "the speed of game time is a finite number above zero, not {speed}: pausing stops it"
         );
-        self.speed = speed;
+        if speed != self.speed {
+            self.speed = speed;
+            self.run = Duration::ZERO;
+        }
+    }
+
+    /// The real time run at this speed.
+    pub(crate) fn run(&self) -> Duration {
+        self.run
     }
 
     pub(crate) fn paused(&self) -> bool {
@@ -376,7 +388,9 @@ impl GameClock {
         } else if self.held {
             (0, Duration::ZERO)
         } else {
-            let delta = scaled(real, self.speed);
+            let before = scaled(self.run, self.speed);
+            self.run = self.run.saturating_add(real);
+            let delta = scaled(self.run, self.speed).saturating_sub(before);
             (self.fixed.advance(delta), delta)
         };
         (steps, delta, self.fixed.alpha())

@@ -109,6 +109,7 @@ use slime_color::LinearColor;
 use slime_devui::{Corner, Overlay, PanelId, PanelSpec, ValueEditor, WorldPanel};
 use slime_gfx::{AddressMode, Filter, Gpu, RenderTarget, SamplerDescriptor, TextureFormat};
 use slime_platform::{ButtonState, Event, KeyCode, KeyEvent, MouseButton, WindowConfig};
+use slime_reflect::Reflect;
 use slime_render::glam::{DVec3, Vec3};
 use slime_render::{
     AlphaMode, AssetCache, AssetRequests, Camera, DrawList, Drawings, Instance, Line, Material,
@@ -170,12 +171,17 @@ struct Yard {
     floated: (f64, f64),
     /// With `--watch`, what tells when the cooked data changes.
     watch: Option<ManifestWatch>,
-    /// The cooked data that changed, which [`TAKE_SCENES`] takes.
+    /// The cooked data that changed, which [`Order::TakeScenes`] takes.
     changed: Option<CookedAssets>,
 }
 
-/// The command that takes the scenes that changed in the cooked data.
-const TAKE_SCENES: GameCommand = GameCommand::new("take the scenes");
+/// The yard's own commands.
+#[derive(Reflect)]
+#[reflect(name = "yard::Order")]
+enum Order {
+    /// Takes the scenes of the cooked data that changed.
+    TakeScenes,
+}
 
 /// What the example shows of the yard: the renderer and its asset cache while there is a GPU, the
 /// camera turning around the yard, the map drawn from above, and the dev overlay's world panel.
@@ -250,7 +256,7 @@ impl Yard {
         Ok(())
     }
 
-    /// With `--watch`, whether the cooked data changed, which [`TAKE_SCENES`] then takes.
+    /// With `--watch`, whether the cooked data changed, which [`Order::TakeScenes`] then takes.
     fn watch(&mut self) -> bool {
         let Some(watch) = &mut self.watch else {
             return false;
@@ -523,7 +529,7 @@ impl Simulation for Yard {
     fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
         // Without a window too, so that a run without one follows the cooked data.
         if self.watch()
-            && let Err(full) = ctx.send(TAKE_SCENES)
+            && let Err(full) = ctx.send(GameCommand::new(&Order::TakeScenes))
         {
             tracing::warn!("{full}: the scenes that changed are not taken");
         }
@@ -535,9 +541,7 @@ impl Simulation for Yard {
         world: &mut World,
         command: &GameCommand,
     ) -> Result<(), AppError> {
-        if *command != TAKE_SCENES {
-            return Err(format!("the yard has no command `{}`", command.name).into());
-        }
+        let Order::TakeScenes = command.read()?;
         self.take_scenes(world);
         Ok(())
     }

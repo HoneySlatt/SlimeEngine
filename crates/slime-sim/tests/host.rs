@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use slime_reflect::Value;
+use slime_reflect::{Reflect, Value};
 use slime_sim::{
     Action, AppError, Arrival, Ending, GameCommand, Host, HostConfig, MAX_ARRIVALS, MAX_COMMANDS,
     RunCommand, Simulation, SimulationContext, StepContext,
@@ -41,6 +41,20 @@ impl Mover {
     }
 }
 
+/// The mover's own commands.
+#[derive(Reflect)]
+#[reflect(name = "mover::Order")]
+enum Order {
+    Restart,
+}
+
+/// A command of another game's.
+#[derive(Reflect)]
+#[reflect(name = "other::Order")]
+enum Unknown {
+    Fly,
+}
+
 impl Simulation for Mover {
     fn start(
         &mut self,
@@ -75,15 +89,11 @@ impl Simulation for Mover {
         world: &mut World,
         command: &GameCommand,
     ) -> Result<(), AppError> {
-        self.phases.push(command.name.to_owned());
-        match command.name {
-            // The whole world, made anew.
-            "restart" => {
-                *world = World::new();
-                self.start(ctx, world)
-            }
-            _ => Err("not a command of this game's".into()),
-        }
+        self.phases.push(command.name().to_owned());
+        let Order::Restart = command.read()?;
+        // The whole world, made anew.
+        *world = World::new();
+        self.start(ctx, world)
     }
 }
 
@@ -199,7 +209,7 @@ fn the_commands_of_the_engine_and_of_the_game_apply_in_the_order_sent() {
     let mut game = Mover::default();
     let mut host = host(&mut game);
     host.frame(&mut game, STEP * 3);
-    let restart = GameCommand::new("restart");
+    let restart = GameCommand::new(&Order::Restart);
     let control = host.control_mut();
     control.send(place_hero(8.0)).expect("room");
     control.send(restart.clone()).expect("room");
@@ -210,7 +220,7 @@ fn the_commands_of_the_engine_and_of_the_game_apply_in_the_order_sent() {
     host.frame(&mut game, Duration::ZERO);
     assert_eq!(hero_x(&host, &game), 8.0, "started again, then moved");
     // One that the game does not know is refused, and numbered by the steps that ran before it.
-    let unknown = GameCommand::new("fly");
+    let unknown = GameCommand::new(&Unknown::Fly);
     host.control_mut().send(unknown.clone()).expect("room");
     host.frame(&mut game, STEP);
     let [refused] = host.control().refused() else {
@@ -218,7 +228,11 @@ fn the_commands_of_the_engine_and_of_the_game_apply_in_the_order_sent() {
     };
     assert_eq!(refused.command, RunCommand::Game(unknown));
     assert_eq!(refused.step, 4);
-    assert_eq!(refused.error.to_string(), "not a command of this game's");
+    assert!(
+        refused.error.to_string().contains("Fly"),
+        "{}",
+        refused.error
+    );
 }
 
 #[test]
@@ -264,7 +278,12 @@ struct Keeper {
 }
 
 impl Simulation for Keeper {
-    fn apply(&mut self, _: &mut World, command: &Command) -> Result<(), AppError> {
+    fn apply(
+        &mut self,
+        _: &mut SimulationContext<'_>,
+        _: &mut World,
+        command: &Command,
+    ) -> Result<(), AppError> {
         if command.entity().to_string() == "nobody" {
             return Err("nobody is here".into());
         }
@@ -471,6 +490,44 @@ fn a_look_turns_at_real_time_the_same_whatever_the_frames() {
     }
 }
 
+/// At any speed, frames of any length, even or not, give each step the same input to the bit: a
+/// frame's share of game time, rounded, would add up otherwise.
+#[test]
+fn one_script_gives_the_steps_the_same_input_at_any_speed_and_rate_of_images() {
+    let whole = Duration::from_secs(5);
+    let run = |speed: f64, frames: &[u64]| {
+        let mut game = Reader::default();
+        let mut host = Host::new(&HostConfig::default());
+        host.start(&mut game).expect("it starts");
+        host.control_mut().set_speed(speed);
+        let (mut start, mut frames) = (Duration::ZERO, frames.iter().cycle());
+        while start < whole {
+            let frame = Duration::from_nanos(*frames.next().expect("a cycle"));
+            let frame = frame.min(whole - start);
+            for (nanos, pressed) in [(1_234_567_891, 1.0), (1_300_000_003, 0.0)] {
+                let at = Duration::from_nanos(nanos);
+                if (start..start + frame).contains(&at) {
+                    host.input_mut().set_after(WALK, pressed, at - start);
+                    let turn = f32::from(pressed > 0.0) * 1.7;
+                    host.input_mut().turn_after(LOOK, turn, at - start);
+                }
+            }
+            host.frame(&mut game, frame);
+            start += frame;
+        }
+        game.steps
+    };
+    for speed in [0.25, 0.3, 0.5, 1.0, 1.7, 4.0] {
+        let at_40 = run(speed, &[25_000_000]);
+        let steps = whole.as_secs_f64() * speed * 60.0;
+        assert!((at_40.len() as f64 - steps).abs() <= 1.0, "{}", at_40.len());
+        assert_eq!(at_40.iter().filter(|step| step.0.is_some()).count(), 1);
+        for frames in [&[4_166_667][..], &[3_999_999, 4_311_113, 4_190_001]] {
+            assert_eq!(run(speed, frames), at_40, "speed {speed}, {frames:?}");
+        }
+    }
+}
+
 /// Nothing pressed and nothing heard are two things.
 #[test]
 fn a_step_knows_an_input_that_did_not_come_from_one_that_did_not_change() {
@@ -511,14 +568,14 @@ fn an_input_set_by_the_game_stands_until_the_player_changes_it() {
 /// Takes what arrives, and records the step that took it.
 #[derive(Default)]
 struct Receiver {
-    taken: Vec<(u64, &'static str, u32)>,
+    taken: Vec<(u64, String, u32)>,
 }
 
 impl Simulation for Receiver {
     fn arrived(&mut self, ctx: &mut StepContext<'_>, world: &mut World, arrival: Arrival) {
         let number = *arrival.value.downcast::<u32>().expect("a number");
+        let made = world.spawn_keyed(&arrival.name).expect("a key");
         self.taken.push((ctx.steps(), arrival.name, number));
-        let made = world.spawn_keyed(arrival.name).expect("a key");
         world.insert(made, Transform::IDENTITY);
     }
 
@@ -551,12 +608,64 @@ fn what_the_background_made_is_taken_as_a_step_begins_and_waits_while_none_runs(
     assert!(game.taken.is_empty(), "no step runs");
     host.control_mut().resume();
     host.frame(&mut game, STEP * 2);
-    assert_eq!(game.taken, [(1, "region", 7), (1, "path", 8)]);
+    let taken = [(1, "region".to_owned(), 7), (1, "path".to_owned(), 8)];
+    assert_eq!(game.taken, taken);
     // There as the step begins, it is drawn between its two places.
     let region = host.world().find(&"region".parse().expect("an identity"));
     let region = region.expect("made");
     let drawn = host.world().interpolated_transform(region, 0.5);
     assert_eq!(drawn.expect("placed").translation.x, 1.5);
+}
+
+/// Holds game time until its region arrives, as a game does while a zone loads.
+struct Loader(Receiver);
+
+impl Simulation for Loader {
+    fn start(&mut self, ctx: &mut SimulationContext<'_>, _: &mut World) -> Result<(), AppError> {
+        ctx.arrivals().send("region", 7_u32).expect("room");
+        Ok(())
+    }
+
+    fn arrived(&mut self, ctx: &mut StepContext<'_>, world: &mut World, arrival: Arrival) {
+        self.0.arrived(ctx, world, arrival);
+    }
+}
+
+#[test]
+fn what_a_game_holds_game_time_for_arrives_while_it_does() {
+    let mut game = Loader(Receiver::default());
+    let mut host = host(&mut game);
+    host.control_mut().hold(true);
+    host.frame(&mut game, STEP);
+    assert_eq!(game.0.taken, [(0, "region".to_owned(), 7)]);
+    assert_eq!(host.control().time().game().steps(), 0);
+}
+
+/// Asks to stop, or fails, in its second step.
+struct Ender {
+    steps: u32,
+}
+
+impl Simulation for Ender {
+    fn fixed_step(&mut self, ctx: &mut StepContext<'_>, _: &mut World) {
+        self.steps += 1;
+        if self.steps == 2 {
+            ctx.request_exit();
+        }
+    }
+}
+
+#[test]
+fn the_step_that_ends_the_run_is_its_last_whatever_the_frames() {
+    for frame in [STEP, STEP * 5] {
+        let mut game = Ender { steps: 0 };
+        let mut host = host(&mut game);
+        while host.ending().is_none() {
+            host.frame(&mut game, frame);
+        }
+        assert_eq!(game.steps, 2);
+        assert_eq!(host.control().time().game().steps(), 2);
+    }
 }
 
 #[test]

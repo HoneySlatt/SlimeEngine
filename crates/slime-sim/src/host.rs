@@ -154,30 +154,48 @@ impl Host {
             step: control.time.game.steps,
             into: control.clock.place_in_step(),
             length: control.clock.step(),
-            speed: control.clock.runs_at(),
+            speed: control.clock.speed(),
+            runs: control.clock.runs(),
+            run: control.clock.run(),
         };
         control
             .input
             .begin_frame(real.delta(), real.elapsed(), &span);
         let due = control.begin_frame(real);
+        // A game that holds game time until something arrives runs no step to take it.
+        if due == 0 && self.control.held() {
+            self.hand_over(simulation);
+        }
+        let ending = self.control.ending;
+        let mut ran = 0;
         for index in 0..due {
             let _span = tracing::trace_span!("fixed_step").entered();
             let ends = started.saturating_add(span.step_end(index, real.delta()));
             let steps = self.control.time.game.steps;
-            self.control.input.begin_step(steps, ends);
-            for arrival in self.control.take_arrivals() {
-                let (mut ctx, world) = self.step_context();
-                simulation.arrived(&mut ctx, world, arrival);
-            }
+            self.control.input.begin_step(steps, ends, span.pace());
+            self.hand_over(simulation);
             self.world.begin_fixed_step();
             let (mut ctx, world) = self.step_context();
             simulation.fixed_step(&mut ctx, world);
             self.world.end_fixed_step();
             self.control.time.game.steps += 1;
+            ran += 1;
+            // The step that ends the run is its last, however many the frame holds.
+            if self.control.ending != ending {
+                break;
+            }
         }
         let game = &self.control.time.game;
         let position = (game.steps, game.alpha as f32);
-        self.control.input.end_steps(due, position);
+        self.control.input.end_steps(ran, position);
+    }
+
+    /// Gives `simulation` what the background made for the run.
+    fn hand_over(&mut self, simulation: &mut (impl Simulation + ?Sized)) {
+        for arrival in self.control.take_arrivals() {
+            let (mut ctx, world) = self.step_context();
+            simulation.arrived(&mut ctx, world, arrival);
+        }
     }
 
     /// Runs the simulation's logic for the frame, its [`Simulation::update`], in a `trace`-level
@@ -203,16 +221,27 @@ impl Host {
             self.control.request_frame();
         }
         for command in commands {
-            let applied = match &command {
-                RunCommand::World(command) => simulation.apply(&mut self.world, command),
-                RunCommand::Game(command) => {
-                    let (mut ctx, world) = self.simulation_context();
-                    simulation.command(&mut ctx, world, command)
-                }
-            };
-            if let Err(error) = applied {
+            if let Err(error) = self.carry_out(simulation, &command) {
                 self.control.refuse(command, error);
             }
+        }
+    }
+
+    /// Carries out `command` between two steps, at once, through `simulation`: what the queue does
+    /// with each of its commands, and a tool with one whose answer it waits for.
+    ///
+    /// # Errors
+    ///
+    /// Why the simulation refused it.
+    pub fn carry_out(
+        &mut self,
+        simulation: &mut (impl Simulation + ?Sized),
+        command: &RunCommand,
+    ) -> Result<(), AppError> {
+        let (mut ctx, world) = self.simulation_context();
+        match command {
+            RunCommand::World(command) => simulation.apply(&mut ctx, world, command),
+            RunCommand::Game(command) => simulation.command(&mut ctx, world, command),
         }
     }
 
