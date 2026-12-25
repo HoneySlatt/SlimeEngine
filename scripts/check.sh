@@ -99,6 +99,7 @@ if runs lint; then
     cargo clippy --locked -p slime-mcp --test answer -- -D warnings
     cargo clippy --locked -p slime-mcp --test compositor -- -D warnings
     cargo clippy --locked -p uwui-desktop --features agents --test rest -- -D warnings
+    cargo clippy --locked -p uwui-windowing --test x11_clipboard -- -D warnings
     # The game built for shipping, without the development channel (ADR-0122): the code that stands in
     # for the channel is compiled only there.
     CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p hunnawood --no-default-features --all-targets -- -D warnings

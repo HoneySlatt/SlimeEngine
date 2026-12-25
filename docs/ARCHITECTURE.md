@@ -2388,7 +2388,7 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
             for the earliest of the host's deadline and the key's repeat, and the kernel's notice,
             a timerfd on CLOCK_REALTIME that a resume or a clock set cancels (ADR-0315); the
             clipboard's pipes moved meanwhile, without a turn (ADR-0379); on X11, its events, a
-            turn each sixteen of them (ADR-0384)
+            turn each four of them (ADR-0384)
      ─▶ Handler::closing(each window left): the host drops its surface, and its device with the
         last; the layer destroys the windows, then lets a desktop read a fresh copy, or on X11
         hands it to the clipboard's manager, a second at most (ADR-0379, ADR-0384)

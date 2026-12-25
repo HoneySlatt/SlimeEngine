@@ -22,6 +22,7 @@
 //! waits for the server's replies alone.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use uwui_time::Instant;
 use x11rb::connection::{Connection, RequestConnection};
@@ -50,15 +51,19 @@ const REQUEST: usize = 64;
 /// the layer gives.
 const MOST_PAIRS: u32 = 64;
 
+/// Within how long two of the server's times are told apart: half of the 49 days after which it
+/// counts again from zero.
+const COMPARABLE: Duration = Duration::from_millis((Timestamp::MAX / 2) as u64);
+
 /// The text that the program owns the selection with.
 #[derive(Clone)]
 struct Held {
     text: Arc<str>,
-    /// The server's times of the last copy, and of the first since which the program owns the
-    /// selection without a break.
+    /// The server's time of the last copy, and when it was made.
     acquired: Timestamp,
-    since: Timestamp,
     copied: Instant,
+    /// The same of the first copy since which the program owns the selection without a break.
+    since: (Timestamp, Instant),
 }
 
 /// Another program's text, or the program's own, being read.
@@ -66,7 +71,7 @@ struct Reading {
     read: ClipboardRead,
     /// Its own window, where the owner writes the text.
     window: xproto::Window,
-    /// The owner's window, once asked.
+    /// The owner's window, once asked, if it is another program's: the layer's never goes midway.
     owner: xproto::Window,
     stage: Stage,
     /// When it started, and when the owner last answered.
@@ -301,11 +306,12 @@ impl Clipboard {
             self.held = None;
             return;
         }
+        let now = clock::now();
         self.held = Some(Held {
             text: text.into(),
             acquired: time,
-            since: self.held.as_ref().map_or(time, |held| held.since),
-            copied: clock::now(),
+            copied: now,
+            since: self.held.as_ref().map_or((time, now), |held| held.since),
         });
     }
 
@@ -431,9 +437,7 @@ impl Clipboard {
             .held
             .clone()
             .filter(|_| request.selection == atoms.CLIPBOARD)
-            .filter(|held| {
-                request.time == x11rb::CURRENT_TIME || !before(request.time, held.since)
-            });
+            .filter(|held| request.time == x11rb::CURRENT_TIME || held.holds_at(request.time, now));
         // An old program that names no property is answered on its target's.
         let property = if request.property == x11rb::NONE {
             request.target
@@ -638,8 +642,12 @@ impl Clipboard {
             Stage::Time if event.atom == atoms.TIMESTAMP => {
                 match owner(connection, atoms.CLIPBOARD) {
                     Ok(owner) if owner != x11rb::NONE => {
-                        reading.owner = owner;
-                        self.watch(connection, owner);
+                        // Another program may name any window as the owner, the host's too, whose
+                        // events are the host's.
+                        if !own(connection, owner) {
+                            reading.owner = owner;
+                            self.watch(connection, owner);
+                        }
                         self.ask(connection, atoms, at, 0, event.time);
                     }
                     _ => self.answer(connection, at, None),
@@ -828,6 +836,15 @@ impl Clipboard {
     }
 }
 
+impl Held {
+    /// Whether the program held the selection at the server's `time`, as a request received at
+    /// `now` names it. Held for longer than the server's times can be compared, any is.
+    fn holds_at(&self, time: Timestamp, now: Instant) -> bool {
+        let (since, at) = self.since;
+        !before(time, since) || now.saturating_duration_since(at) >= COMPARABLE
+    }
+}
+
 impl Reading {
     fn due(&self) -> Instant {
         read_due(self.started, self.last)
@@ -842,6 +859,24 @@ fn owner(connection: &XCBConnection, selection: Atom) -> Result<xproto::Window, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_is_older_than_the_copy_only_while_the_times_can_be_told_apart() {
+        let copied = Instant::from_nanos(1_000_000_000);
+        let held = Held {
+            text: "a".into(),
+            acquired: 1000,
+            copied,
+            since: (1000, copied),
+        };
+        assert!(!held.holds_at(999, copied));
+        assert!(held.holds_at(1000, copied));
+        // Held for a month: the server's time then seems to come before the copy.
+        let month = Duration::from_secs(30 * 24 * 60 * 60);
+        let time = 1000 + u32::try_from(month.as_millis()).expect("under 49 days");
+        assert!(before(time, 1000));
+        assert!(held.holds_at(time, copied + month));
+    }
 
     #[test]
     fn the_servers_times_are_told_apart_past_their_return_to_zero() {

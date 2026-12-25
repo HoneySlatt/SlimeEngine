@@ -10,9 +10,9 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, LazyLock};
 use std::task::Waker;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -35,6 +35,11 @@ const SILENT: Duration = Duration::from_secs(5);
 const PIECE: usize = 256 << 10;
 /// The most that the layer reads.
 const MOST_READ: usize = 16 << 20;
+
+/// A client that stays for the whole run: a server whose last client leaves starts again, and closes
+/// the connections made meanwhile.
+static STAYS: LazyLock<RustConnection> =
+    LazyLock::new(|| x11rb::connect(None).expect("the X server").0);
 
 /// What a test has the program do in one turn.
 enum Do {
@@ -113,8 +118,7 @@ struct Running {
 
 impl Running {
     fn start() -> Self {
-        // Xvfb refuses a connection made just as another closes, about once in such a turn.
-        std::thread::sleep(Duration::from_millis(100));
+        LazyLock::force(&STAYS);
         let (commands, taken) = mpsc::channel();
         let (opened, waker) = mpsc::channel();
         let (answered, answers) = mpsc::channel();
@@ -267,7 +271,7 @@ impl Peer {
                 x11rb::COPY_FROM_PARENT,
                 &CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE),
             )
-            .unwrap()
+            .expect("the server")
             .check()
             .expect("the peer's window");
         window
@@ -276,7 +280,7 @@ impl Peer {
     fn atom(&self, name: &str) -> u32 {
         self.connection
             .intern_atom(false, name.as_bytes())
-            .unwrap()
+            .expect("the server")
             .reply()
             .expect("an atom")
             .atom
@@ -317,9 +321,9 @@ impl Peer {
                 AtomEnum::STRING,
                 &[],
             )
-            .unwrap()
+            .expect("the server")
             .check()
-            .unwrap();
+            .expect("the server");
         self.next(SOON, |event| match event {
             Event::PropertyNotify(told) if told.atom == property => Some(told.time),
             _ => None,
@@ -330,9 +334,9 @@ impl Peer {
     fn owner(&self, selection: &str) -> u32 {
         self.connection
             .get_selection_owner(self.atom(selection))
-            .unwrap()
+            .expect("the server")
             .reply()
-            .unwrap()
+            .expect("the server")
             .owner
     }
 
@@ -353,9 +357,9 @@ impl Peer {
         let time = self.time();
         self.connection
             .set_selection_owner(self.window, self.atom(selection), time)
-            .unwrap()
+            .expect("the server")
             .check()
-            .unwrap();
+            .expect("the server");
         assert_eq!(self.owner(selection), self.window);
         time
     }
@@ -364,9 +368,9 @@ impl Peer {
     fn asks(&self, target: u32, property: u32, time: u32) -> u32 {
         self.connection
             .convert_selection(self.window, self.atom("CLIPBOARD"), target, property, time)
-            .unwrap()
+            .expect("the server")
             .check()
-            .unwrap();
+            .expect("the server");
         self.next(SOON, |event| match event {
             Event::SelectionNotify(told) if told.target == target => {
                 assert_eq!(told.time, time, "the request's own time is told back");
@@ -382,9 +386,9 @@ impl Peer {
         let reply = self
             .connection
             .get_property(delete, window, property, AtomEnum::ANY, 0, u32::MAX / 4)
-            .unwrap()
+            .expect("the server")
             .reply()
-            .unwrap();
+            .expect("the server");
         (reply.type_, reply.format, reply.value)
     }
 
@@ -445,9 +449,9 @@ impl Peer {
         };
         self.connection
             .send_event(false, request.requestor, EventMask::NO_EVENT, told)
-            .unwrap()
+            .expect("the server")
             .check()
-            .unwrap();
+            .expect("the server");
     }
 
     /// Gives `bytes` of type `kind` on one property.
@@ -460,9 +464,9 @@ impl Peer {
                 kind,
                 bytes,
             )
-            .unwrap()
+            .expect("the server")
             .check()
-            .unwrap();
+            .expect("the server");
         self.tells(request, true);
     }
 
@@ -481,9 +485,9 @@ impl Peer {
                 &ChangeWindowAttributesAux::new()
                     .event_mask(EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY),
             )
-            .unwrap()
+            .expect("the server")
             .check()
-            .unwrap();
+            .expect("the server");
         self.connection
             .change_property32(
                 PropMode::REPLACE,
@@ -492,9 +496,9 @@ impl Peer {
                 self.atom("INCR"),
                 &[1],
             )
-            .unwrap()
+            .expect("the server")
             .check()
-            .unwrap();
+            .expect("the server");
         self.tells(request, true);
         for piece in pieces {
             let taken = self.next(SOON, |event| match event {
@@ -519,7 +523,7 @@ impl Peer {
                     kind,
                     piece,
                 )
-                .unwrap()
+                .expect("the server")
                 .check()
                 .is_err()
             {
@@ -634,9 +638,9 @@ fn a_copy_is_given_in_each_form_by_the_conventions() {
             atom("ATOM_PAIR"),
             &pairs,
         )
-        .unwrap()
+        .expect("the server")
         .check()
-        .unwrap();
+        .expect("the server");
     assert_eq!(peer.asks(atom("MULTIPLE"), on, peer.time()), on);
     assert_eq!(peer.value(peer.window, one, true).2, utf8);
     assert_eq!(peer.value(peer.window, two, true).0, 0);
@@ -771,7 +775,6 @@ fn a_program_that_leaves_or_says_nothing_holds_nothing() {
     }
 
     // One that never answers: sixteen reads wait for it, one more is refused at once.
-    std::thread::sleep(Duration::from_millis(100));
     let peer = Peer::new();
     peer.takes("CLIPBOARD");
     let start = Instant::now();
@@ -809,9 +812,9 @@ fn a_copy_replaced_goes_and_its_readers_end_well() {
     let watched = || {
         peer.connection
             .get_window_attributes(peer.window)
-            .unwrap()
+            .expect("the server")
             .reply()
-            .unwrap()
+            .expect("the server")
             .all_event_masks
             .contains(EventMask::STRUCTURE_NOTIFY)
     };

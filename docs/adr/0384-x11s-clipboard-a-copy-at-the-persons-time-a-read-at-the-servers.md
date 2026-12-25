@@ -48,7 +48,7 @@ is read as UTF-8 where it is valid, as a few programs write it, and else as Lati
 the transfer at once, and a text cut short is not pasted. A program at rest is woken by nobody else's
 copy.
 
-**The loop takes sixteen events of the clipboard at a time,** about a megabyte of text, then turns the
+**The loop takes four events of the clipboard at a time,** a megabyte of text at most, then turns the
 host. On Wayland a pipe that moves never turns it; on X11, a program that pastes its own long copy has
 always another event waiting, which would hold its interface for the whole text.
 

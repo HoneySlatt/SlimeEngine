@@ -136,9 +136,9 @@ const ALL_MASTER_DEVICES: u16 = 1;
 /// The server's focus that follows the pointer, as `GetInputFocus` names it.
 const POINTER_ROOT: xproto::Window = 1;
 
-/// The events of the clipboard read in one pass before the host has its turn, some megabyte of text:
-/// a program that pastes its own long copy has always another waiting.
-const CLIPBOARD_AT_A_TIME: usize = 16;
+/// The events of the clipboard read in one pass before the host has its turn, a megabyte of text at
+/// most: a program that pastes its own long copy has always another waiting.
+const CLIPBOARD_AT_A_TIME: usize = 4;
 
 /// The X resources' dots per inch at a scale of 1, as Xft and the toolkits that read it count.
 const DPI_AT_SCALE_ONE: f64 = 96.0;
