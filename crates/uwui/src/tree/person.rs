@@ -7,25 +7,41 @@
 //! moves the focus into it, and `uwui::agents` neither lists it, nor finds it at a pixel, nor waits
 //! on it, nor captures it, nor reads its style. A press reaches none of its elements in the half
 //! second after its first frame, nor after its window takes the focus, and a press begun then acts
-//! at no release, so that a click or a key meant for what stood there before answers nothing.
+//! at no release, so that a click or a key meant for what stood there before answers nothing. What
+//! takes a right away from an agent, in the mark, acts at the very click that brings the window
+//! forward: only what gives one waits again
+//! (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
 
 use std::time::Duration;
 
 use super::{ElementId, RootSettings, Ui};
-use crate::action::{Action, ActionKind, Origin};
+use crate::action::{Action, ActionKind, FieldValue, Origin};
 use crate::host::TargetId;
 use crate::time::Instant;
 
 /// How long a person's root takes no action once its first frame shows it, or its window takes
 /// the focus: longer than a click or a key already on its way, short enough not to keep the person
-/// waiting.
+/// waiting. What takes a right away from an agent, in the mark, does not wait for the focus.
 pub const PERSON_ROOT_DELAY: Duration = Duration::from_millis(500);
 
-/// The person's roots that stand, each with the time from which its elements take actions: none
-/// until its target's first frame shows it.
+/// A person's root that stands.
+#[derive(Debug)]
+struct PersonRoot {
+    root: ElementId,
+    /// The time from which its elements take actions; none until its target's next frame.
+    from: Option<Instant>,
+    /// Its elements that take a right away from an agent, which the window's focus and the root's
+    /// changes make wait no more.
+    takes_away: Vec<ElementId>,
+    /// The time from which those take actions, half a second after the root's first frame; none
+    /// until then.
+    away_from: Option<Instant>,
+}
+
+/// The person's roots that stand.
 #[derive(Debug, Default)]
 pub(super) struct PersonRoots {
-    roots: Vec<(ElementId, Option<Instant>)>,
+    roots: Vec<PersonRoot>,
     /// The person's actions on these roots, which the host takes ([`Ui::take_person_actions`]),
     /// never the program.
     actions: Vec<Action>,
@@ -56,7 +72,19 @@ impl Ui {
     /// that takes no action yet ([`PERSON_ROOT_DELAY`]).
     pub(super) fn queue(&mut self, element: Option<ElementId>, kind: ActionKind) {
         let origin = self.interaction.origin;
-        if element.is_some_and(|id| !self.takes_action(id, origin)) {
+        // A choice among segments is the act of the one chosen.
+        let chosen = match (element, &kind) {
+            (
+                Some(bar),
+                ActionKind::Changed(FieldValue::Chosen(place))
+                | ActionKind::Committed(FieldValue::Chosen(place)),
+            ) => self.children(bar).get(*place).copied(),
+            _ => None,
+        };
+        if chosen
+            .or(element)
+            .is_some_and(|id| !self.takes_action(id, origin))
+        {
             return;
         }
         let action = Action {
@@ -88,10 +116,16 @@ impl Ui {
     }
 
     /// Whether an action of `origin` reaches `id`: any element that is not the person's alone; an
-    /// element of a person's root, for the person, once its half second has passed.
+    /// element of a person's root, for the person, once its half second has passed, which counts
+    /// from the root's first frame alone for one that takes a right away.
     pub(super) fn takes_action(&self, id: ElementId, origin: Origin) -> bool {
-        let Some(&(_, from)) = self.person_root_of(id) else {
+        let Some(root) = self.person_root_of(id) else {
             return true;
+        };
+        let from = if root.takes_away.contains(&id) {
+            root.away_from
+        } else {
+            root.from
         };
         !origin.is_agent() && from.is_some_and(|from| self.now >= from)
     }
@@ -107,14 +141,14 @@ impl Ui {
         self.person_root_of(id).is_some()
     }
 
-    /// The person's root that `id` lies in, and the time from which it takes actions.
-    fn person_root_of(&self, id: ElementId) -> Option<&(ElementId, Option<Instant>)> {
+    /// The person's root that `id` lies in.
+    fn person_root_of(&self, id: ElementId) -> Option<&PersonRoot> {
         // Most interfaces hold no person's root: no walk to the root then.
         if self.persons.roots.is_empty() {
             return None;
         }
         let root = self.root_of(id)?;
-        self.persons.roots.iter().find(|(each, _)| *each == root)
+        self.persons.roots.iter().find(|each| each.root == root)
     }
 
     /// Whether a person's root stands on `target`.
@@ -122,15 +156,15 @@ impl Ui {
         self.persons
             .roots
             .iter()
-            .any(|&(root, _)| self.root_target(root) == target)
+            .any(|each| self.root_target(each.root) == target)
     }
 
     /// Whether a person's modal root stands on `target`, a prompt: while it does, an agent's act
     /// on that target is refused, and its host is to take none of an agent's input there, keys and
     /// pointer included.
     pub fn asks_person(&self, target: TargetId) -> bool {
-        self.persons.roots.iter().any(|&(root, _)| {
-            self.node(root)
+        self.persons.roots.iter().any(|each| {
+            self.node(each.root)
                 .and_then(|node| node.root)
                 .is_some_and(|settings| settings.modal && settings.target == target)
         })
@@ -140,7 +174,12 @@ impl Ui {
     /// roots stand above every other. Its elements take no action until its first frame.
     pub(super) fn person_root_added(&mut self, root: ElementId, settings: RootSettings) {
         if settings.person {
-            self.persons.roots.push((root, None));
+            self.persons.roots.push(PersonRoot {
+                root,
+                from: None,
+                takes_away: Vec::new(),
+                away_from: None,
+            });
         }
         self.keep_person_roots_on_top();
     }
@@ -157,13 +196,14 @@ impl Ui {
         }
         let shown = self.frame_time(target).max(self.now);
         for at in 0..self.persons.roots.len() {
-            let root = self.persons.roots[at].0;
+            let root = self.persons.roots[at].root;
             if self.root_target(root) != target {
                 continue;
             }
-            let from = *self.persons.roots[at]
-                .1
-                .get_or_insert(shown + PERSON_ROOT_DELAY);
+            let entry = &mut self.persons.roots[at];
+            let ready = shown + PERSON_ROOT_DELAY;
+            entry.away_from.get_or_insert(ready);
+            let from = *entry.from.get_or_insert(ready);
             let modal = self
                 .node(root)
                 .and_then(|node| node.root)
@@ -223,12 +263,12 @@ impl Ui {
         self.persons
             .roots
             .iter()
-            .filter(|&&(root, _)| {
-                self.node(root)
+            .filter(|each| {
+                self.node(each.root)
                     .and_then(|node| node.root)
                     .is_some_and(|settings| settings.modal && settings.target == target)
             })
-            .filter_map(|&(_, from)| from)
+            .filter_map(|each| each.from)
             .filter(|&from| from > self.now)
             .map(|from| from - self.now)
             .min()
@@ -237,33 +277,44 @@ impl Ui {
     /// `root` moved to another target, which has not shown it yet: it takes no action until that
     /// target's next frame, then for half a second.
     pub(super) fn person_root_unshown(&mut self, root: ElementId) {
-        if let Some(entry) = self
-            .persons
-            .roots
-            .iter_mut()
-            .find(|(each, _)| *each == root)
-        {
-            entry.1 = None;
+        if let Some(entry) = self.person_root_mut(root) {
+            entry.from = None;
+            entry.away_from = None;
         }
     }
 
+    /// `root`, a person's, shows other things than before, of which `takes_away` take a right away
+    /// from an agent: what gives one takes no action until the next frame, then for half a second,
+    /// so that a click meant for what stood there before gives nothing.
+    #[cfg(feature = "agents")]
+    pub(crate) fn person_root_changed(&mut self, root: ElementId, takes_away: Vec<ElementId>) {
+        if let Some(entry) = self.person_root_mut(root) {
+            entry.from = None;
+            entry.takes_away = takes_away;
+        }
+    }
+
+    fn person_root_mut(&mut self, root: ElementId) -> Option<&mut PersonRoot> {
+        self.persons.roots.iter_mut().find(|each| each.root == root)
+    }
+
     /// `target`'s window took the focus: its person's roots take no action for half a second
-    /// again, so that the click that brought the window forward answers nothing.
+    /// again, but for what takes a right away, so that the click that brought the window forward
+    /// answers no prompt and gives nothing.
     pub(super) fn person_roots_focused(&mut self, target: TargetId) {
         let again = self.now + PERSON_ROOT_DELAY;
         for at in 0..self.persons.roots.len() {
-            let (root, from) = self.persons.roots[at];
-            if let Some(from) = from
-                && self.root_target(root) == target
+            if self.root_target(self.persons.roots[at].root) == target
+                && let Some(from) = &mut self.persons.roots[at].from
             {
-                self.persons.roots[at].1 = Some(from.max(again));
+                *from = again.max(*from);
             }
         }
     }
 
     /// `root` went: it is no longer the person's.
     pub(super) fn person_root_removed(&mut self, root: ElementId) {
-        self.persons.roots.retain(|&(each, _)| each != root);
+        self.persons.roots.retain(|each| each.root != root);
     }
 
     /// Places the person's roots above the program's, in their order, as a root is added or
@@ -275,7 +326,7 @@ impl Ui {
         let mut roots = self.roots.clone();
         // A stable sort: each keeps its order among its own.
         roots.sort_by_key(|&root| {
-            let persons = self.persons.roots.iter().any(|&(each, _)| each == root);
+            let persons = self.persons.roots.iter().any(|each| each.root == root);
             let modal = self
                 .node(root)
                 .and_then(|node| node.root)

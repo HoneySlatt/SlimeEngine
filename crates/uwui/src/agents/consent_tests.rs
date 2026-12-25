@@ -1836,3 +1836,110 @@ fn the_mark_shows_each_level_and_the_person_changes_it_there() {
         "nothing chosen by the person"
     );
 }
+
+/// In a window that has not the focus, the click that brings it forward takes a right away at once,
+/// *Look*, *Detach* and *Forget this agent*, and gives none: *Act* waits for the half second, by
+/// the pointer and by the arrows from *Look* alike.
+#[test]
+fn the_click_that_brings_the_window_forward_takes_a_right_away_and_gives_none() {
+    let (mut ui, _) = interface();
+    let mut mark = Mark::new();
+    let row = |session, level| Attached {
+        agent: agent(&format!("agent {session}"), session),
+        granted: true,
+        level,
+        asked_to_act: false,
+    };
+    mark.show(
+        &mut ui,
+        TargetId::MAIN,
+        &[row(1, Level::Act), row(2, Level::Look)],
+    );
+    ui.frame(TargetId::MAIN);
+    let part = |ui: &Ui, path: &str| {
+        ui.element_by_path(&format!("agents-mark/panel/{path}"))
+            .expect("a part of the mark")
+    };
+    let choices = |ui: &mut Ui| -> Vec<MarkChoice> {
+        let actions = ui.take_person_actions();
+        actions
+            .iter()
+            .filter_map(|action| mark.answer(action))
+            .collect()
+    };
+    let detach = part(&ui, "#1/detach");
+    click(&mut ui, detach);
+    assert_eq!(choices(&mut ui), [], "in the half second after it shows");
+    for (at, path, expected) in [
+        (2, "#1/level/look", Some(MarkChoice::LookOnly(1))),
+        (3, "#1/detach", Some(MarkChoice::Detach(1))),
+        (4, "#1/forget", Some(MarkChoice::Forget(1))),
+        (5, "#2/level/act", None),
+    ] {
+        let _ = ui.event(Event::new(
+            TargetId::MAIN,
+            EventTime::simulated(OPENED + Duration::from_secs(at)),
+            Input::Focus(true),
+        ));
+        let pressed = part(&ui, path);
+        click(&mut ui, pressed);
+        assert_eq!(choices(&mut ui), Vec::from_iter(expected), "{path}");
+    }
+    let look = part(&ui, "#2/level/look");
+    ui.set_focus(Some(look));
+    key(&mut ui, NamedKey::ArrowRight);
+    assert_eq!(choices(&mut ui), [], "by the arrow");
+    assert_eq!(chosen_at(&ui, "agents-mark/panel/#2/level"), 0);
+    later(&mut ui, Duration::from_secs(5) + PERSON_ROOT_DELAY);
+    let act = part(&ui, "#2/level/act");
+    click(&mut ui, act);
+    assert_eq!(choices(&mut ui), [MarkChoice::LetAct(2)]);
+}
+
+/// As an agent leaves, the row below takes its place under the pointer: a click then gives that
+/// agent nothing for half a second, and still takes from it.
+#[test]
+fn a_row_that_moves_under_the_pointer_is_given_nothing_at_once() {
+    let (mut ui, _) = interface();
+    let mut mark = Mark::new();
+    let row = |session| Attached {
+        agent: agent(&format!("agent {session}"), session),
+        granted: false,
+        level: Level::Look,
+        asked_to_act: false,
+    };
+    mark.show(&mut ui, TargetId::MAIN, &[row(1), row(2)]);
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, Duration::from_secs(2));
+    mark.show(&mut ui, TargetId::MAIN, &[row(2)]);
+    for shown in [false, true] {
+        if shown {
+            ui.frame(TargetId::MAIN);
+        }
+        let act = ui
+            .element_by_path("agents-mark/panel/#2/level/act")
+            .expect("its segment");
+        click(&mut ui, act);
+        assert_eq!(ui.take_person_actions(), [], "shown: {shown}");
+    }
+    let detach = ui
+        .element_by_path("agents-mark/panel/#2/detach")
+        .expect("its button");
+    click(&mut ui, detach);
+    let actions = ui.take_person_actions();
+    let choices: Vec<_> = actions
+        .iter()
+        .filter_map(|action| mark.answer(action))
+        .collect();
+    assert_eq!(choices, [MarkChoice::Detach(2)]);
+    later(&mut ui, Duration::from_secs(3));
+    let act = ui
+        .element_by_path("agents-mark/panel/#2/level/act")
+        .expect("its segment");
+    click(&mut ui, act);
+    let actions = ui.take_person_actions();
+    assert_eq!(
+        actions.iter().find_map(|action| mark.answer(action)),
+        Some(MarkChoice::LetAct(2))
+    );
+}

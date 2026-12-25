@@ -535,13 +535,14 @@ impl Ui {
         };
         // One of the person's that takes no action yet, or no action of an agent's, keeps what it
         // shows.
-        if !self.takes_action(tab, self.interaction.origin) {
+        let Some(&chosen) = self.children(bar).get(target) else {
+            return true;
+        };
+        if !self.takes_action(chosen, self.interaction.origin) {
             return true;
         }
         self.choose_tab(bar, target);
-        if let Some(&chosen) = self.children(bar).get(target) {
-            self.focus_on(t, Some(chosen));
-        }
+        self.focus_on(t, Some(chosen));
         true
     }
 

@@ -1156,7 +1156,8 @@ pub struct RootSettings {
     /// person, or its mark of the agents attached. It stands above the program's roots, no agent
     /// reaches it ([`Origin::Agent`](crate::action::Origin::Agent)), and its elements take no
     /// action in the half second after its first frame or its window's focus
-    /// ([`PERSON_ROOT_DELAY`]). A style sheet gives its elements the fonts of their texts, before
+    /// ([`PERSON_ROOT_DELAY`]), but for what takes a right away from an agent, which does not wait
+    /// for the focus. A style sheet gives its elements the fonts of their texts, before
     /// every family registered, and nothing else: their own styles lay them out and draw them
     /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
     pub person: bool,

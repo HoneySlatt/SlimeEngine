@@ -175,9 +175,10 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   roots, no agent's action acts on it or moves the focus into it or out of it, the person's Tab
   reaches it after the program's roots, a modal one gives none of its buttons the focus as it opens,
   Tab reaching its first button first, and its elements take no action in the half second after its
-  first frame or its window's
-  focus (`PERSON_ROOT_DELAY`), a modal one's buttons disabled meanwhile, `Ui::next_frame_due`
-  asking for the frame that enables them; `Ui::asks_person` says whether a modal one stands on a
+  first frame or its window's focus (`PERSON_ROOT_DELAY`), a modal one's buttons disabled meanwhile,
+  `Ui::next_frame_due` asking for the frame that enables them, while what takes a right away from an
+  agent in the mark acts at the click that brings its window forward; `Ui::asks_person` says whether
+  a modal one stands on a
   target. The person's actions on it are its host's (`Ui::take_person_actions`), never in the
   program's queue. `Ui::frame` leaves these roots out of the list that it gives; the host draws them
   from `Ui::person_frame` over the image, once an agent's captures read it, kept within the window's

@@ -10,3 +10,6 @@
   says at which level a secret lets an agent in, `Welcome::level` and `Client::level` tell the tool
   the one that it starts at, `Attached` gives each agent's level and whether it asked to act,
   `Listener::look_only` and `detach_agent` take an agent's names (ADR-0360).
+- uwui: in the mark, *Look*, *Detach* and *Forget this agent* act at the click that brings the
+  window forward, which the half second without actions swallowed; *Act* still waits, and waits
+  again as the mark's rows change (ADR-0360).

@@ -36,6 +36,13 @@ gives nothing back. An agent refused for its level has *asked to act* beside its
 person chooses its level again, in a color of its own that every look gives (`agents_asked`); no
 dialog opens. An agent at *Everything* shows as *Act*.
 
+**The half second of the mark guards what gives a right, not what takes one away.** The person's
+roots act nothing in the half second after they first show or their window takes the focus
+(`PERSON_ROOT_DELAY`). In the mark, *Look*, *Detach* and *Forget this agent* wait only as it first
+shows: the click that brings the window forward, from the game that an editor plays for one, takes
+the right away. *Act* waits each time, and as the mark's rows change too, when another agent's may
+come under the pointer. The prompt keeps the rule whole.
+
 **What the person takes away lasts; what they give lasts for the session:**
 
 | The person | In this run | In later runs |
@@ -88,6 +95,8 @@ mark; a game started again asks the editor afresh.
 - **A grant of an unknown level refused**: the person would be asked again and lose the grant.
 - **A detached agent let back by its token**: *Detach* would do nothing to an agent that attaches
   again by itself.
+- **The half second for the whole mark**, as it was: with the game in front, the first click on
+  *Look* in the editor did nothing, and nothing said so.
 - **The played game's mark alone**: two windows to lower one agent in, and the person sees one.
 - **A pass drawn anew at each level change**: a program would need to be told which passes are dead.
 

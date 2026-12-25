@@ -1402,7 +1402,8 @@ editor is decided, not built yet ([ADR-0109](adr/0109-stable-references-and-undo
 **Person's root.** A root of an interface that is the person's alone (`RootSettings::person`): it
 stands above the program's roots, no agent lists, finds, waits on, captures or acts on it, by an
 element or through the focus, and its elements take no action in the half second after its first
-frame or its window's focus, a modal one's buttons disabled meanwhile. The person's actions on it
+frame or its window's focus, a modal one's buttons disabled meanwhile; in the mark, what
+takes a right away does not wait for the focus. The person's actions on it
 are its host's (`Ui::take_person_actions`), never the program's, and the host draws it in a list
 of its own, `Ui::person_frame`, after an agent's captures read the image
 ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)). The

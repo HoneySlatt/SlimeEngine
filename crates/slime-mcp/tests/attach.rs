@@ -69,15 +69,21 @@ const ACT: f64 = 152.0;
 /// The same of *Look*, the segment before it.
 const LOOK: f64 = 210.0;
 
+/// The compositor's windows, those of the process `pid` where one is given.
+fn windows(pid: Option<u32>) -> Value {
+    let mut asked = Command::new("yuna");
+    asked.args(["msg", "--json", "windows"]);
+    if let Some(pid) = pid {
+        asked.args(["--pid", &pid.to_string()]);
+    }
+    let listed = asked.env_remove("YUNA_SOCKET").output().expect("yuna runs");
+    serde_json::from_slice(&listed.stdout).expect("its windows")
+}
+
 /// The person's click in the mark on the window of the process `pid`, `from_right` of its
 /// right-hand edge: [`ACT`] or [`LOOK`].
 fn click_in_mark(workspace: &Path, pid: u32, from_right: f64) {
-    let listed = Command::new("yuna")
-        .args(["msg", "--json", "windows", "--pid", &pid.to_string()])
-        .env_remove("YUNA_SOCKET")
-        .output()
-        .expect("yuna runs");
-    let windows: Value = serde_json::from_slice(&listed.stdout).expect("its windows");
+    let windows = windows(Some(pid));
     let side = |side: &str| windows[0]["rect"][side].as_f64();
     let (Some(x), Some(y), Some(width)) = (side("x"), side("y"), side("width")) else {
         panic!("no window of the process {pid}: {windows}");
@@ -241,6 +247,13 @@ fn lowered_with_the_editor(workspace: &Path, assets: &Path, home: &Path) {
     };
     let (said, refused) = speed(&mut session, 0.5);
     assert!(!refused, "it changes the played game: {said}");
+    // The game's window opens after its channel, and takes its place beside the editor's.
+    let until = Instant::now() + Duration::from_secs(120);
+    while windows(None).as_array().map_or(0, Vec::len) < 2 {
+        assert!(Instant::now() < until, "the played game opened no window");
+        thread::sleep(Duration::from_millis(200));
+    }
+    thread::sleep(SEEING);
     click_in_mark(workspace, pid, LOOK);
     let until = Instant::now() + Duration::from_secs(30);
     let said = loop {

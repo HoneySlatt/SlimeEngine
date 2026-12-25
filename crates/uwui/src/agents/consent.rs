@@ -326,8 +326,10 @@ pub enum MarkChoice {
 /// which the person changes there at once, *Detach*, and *Forget this agent* for one that the
 /// person granted always. It says *asked to act* of an agent that was refused what it asked for its
 /// level, and opens nothing for it. A person's root at the top end of its target, which lets the
-/// pointer through where it shows nothing. It takes half of the height at most, past which its
-/// agents scroll. Still: it moves under no preference.
+/// pointer through where it shows nothing. *Act* acts nothing in the half second after the rows
+/// change or its window takes the focus, as a click may be meant for what stood there before; the
+/// others, which take a right away, act at the click that brings the window forward. It takes half
+/// of the height at most, past which its agents scroll. Still: it moves under no preference.
 #[derive(Debug, Default)]
 pub struct Mark {
     root: Option<ElementId>,
@@ -452,6 +454,18 @@ impl Mark {
             });
         });
         self.rows = rows;
+        let rows_of = |attached: &[Attached]| -> Vec<(u64, bool)> {
+            let row = |each: &Attached| (each.agent.session, each.granted);
+            attached.iter().map(row).collect()
+        };
+        if !on_target || rows_of(&self.shown) != rows_of(attached) {
+            let takes_away = |row: &Row| {
+                let look = ui.children(row.choice).first().copied();
+                [look, Some(row.detach), row.forget].into_iter().flatten()
+            };
+            let takes_away = self.rows.iter().flat_map(takes_away).collect();
+            ui.person_root_changed(root, takes_away);
+        }
         self.shown = attached.to_vec();
         self.show_levels(ui);
     }
