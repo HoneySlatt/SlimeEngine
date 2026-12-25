@@ -119,7 +119,8 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
 - `SceneLibrary` holds a game's scenes by asset ID: those of its cooked data, glTF scenes and
   cooked scene files, read when first resolved (`SceneLibrary::of`), and read again when the cooked
   data changes (`SceneLibrary::reload`); and those given by hand, glTF scenes (`insert_cooked`) and
-  the text of scene files (`insert_file`). It resolves one (`SceneLibrary::resolve`) into a
+  the text of scene files (`insert_file`). It says which it holds in memory (`held`), and lets some
+  go (`forget`). It resolves one (`SceneLibrary::resolve`) into a
   `ResolvedScene`: its entities, the prefabs that it places resolved with it, and their overrides
   applied, those whose target the prefab no longer has set aside (`ResolvedScene::set_aside`);
   `ResolvedScene::places` says whether it places another scene, at any depth, and
@@ -185,6 +186,9 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
   subtrees again as they are, placements with what differs from their prefabs, and
   `Command::read_renamed` reads them under new identities, which a `Renaming` gives, so that the
   editor copies, pastes and duplicates (`docs/adr/0162-creating-copying-and-arranging.md`).
+- `World::copy` gives a world of its own that holds what this one does, entities, components,
+  identities and scenes, each changed apart since: what the editor tries an agent's proposal on
+  (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
 - `World::settle` makes what the world holds the base that its saves compare it with: a game
   settles it once it made the start of a run, and again once it prepared a scene that it spawned
   since. `World::save(about)` writes what the run changed since: the scenes under keys and the

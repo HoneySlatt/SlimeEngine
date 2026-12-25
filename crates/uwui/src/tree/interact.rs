@@ -462,6 +462,9 @@ impl Ui {
                 } else {
                     None
                 };
+                if primary && let Some(at) = self.interaction.of(t).pointer {
+                    self.guards_pressed_over(t, at);
+                }
                 let taken = target.is_some() || self.holds_pointer(t);
                 self.interaction
                     .of_mut(t)
@@ -941,6 +944,8 @@ impl Ui {
                 }
                 return modal;
             }
+            Intent::Accept
+                if event.repeat && focus.is_some_and(|focus| self.ignores_repeats(focus)) => {}
             _ => self.act(Action {
                 element: focus,
                 kind: ActionKind::Intent(intent),
@@ -1092,7 +1097,8 @@ impl Ui {
     /// action that it queues carries `action.origin`; an agent's ([`Origin::Agent`]) acts on no
     /// element of a person's root, moves no focus into one nor takes one from it, and a person's
     /// press there acts only once its half second has passed
-    /// ([`RootSettings::person`](super::RootSettings::person)).
+    /// ([`RootSettings::person`](super::RootSettings::person)), as under a guarded element
+    /// ([`Element::guarded`](super::Element::guarded)).
     pub fn act(&mut self, action: Action) {
         let t = self.action_target(&action);
         self.interaction.of_mut(t).by_pointer = false;

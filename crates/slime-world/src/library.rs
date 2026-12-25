@@ -2,7 +2,7 @@
 //! library that resolves scene files and the glTF scenes that they place
 //! (`docs/adr/0089-scenes-and-prefabs.md`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use glam::{DAffine3, Mat4};
@@ -299,6 +299,20 @@ impl SceneLibrary {
                 file: SceneFile::Text(text.into()),
             },
         );
+    }
+
+    /// The scenes that it holds in memory: those inserted, and those of the cooked data read so
+    /// far.
+    pub fn held(&self) -> HashSet<AssetId> {
+        self.sources.keys().copied().collect()
+    }
+
+    /// Lets go of the scenes `ids`: one of the cooked data is read again when next resolved, and
+    /// one inserted by hand is there no more. A scene resolved before goes on as it is where it was
+    /// spawned.
+    pub fn forget(&mut self, ids: &HashSet<AssetId>) {
+        self.sources.retain(|id, _| !ids.contains(id));
+        self.resolved.retain(|id, _| !ids.contains(id));
     }
 
     /// The scene `id` resolved into what it spawns, with the types of `registry`, a world's

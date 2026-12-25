@@ -807,6 +807,13 @@ pub fn shown_name(text: &str) -> String {
     named_or_none(kept[..SHOWN_NAME - 1].iter().chain(['…'].iter()).collect())
 }
 
+/// `text`, what an agent says to the person, without the characters that control a line or the
+/// direction of text, or that show nothing, as [`shown_name`] leaves them out; not cut, which is
+/// the program's to do.
+pub fn shown_text(text: &str) -> String {
+    cleaned(text).into_iter().collect()
+}
+
 /// `path`, an executable's that the system gives, cleaned as [`shown_name`] cleans a name, and cut
 /// in its middle when longer than [`SHOWN_NAME`] characters, so that its file's name stays whole
 /// where it fits: `/nix/store/…/bin/claude`.

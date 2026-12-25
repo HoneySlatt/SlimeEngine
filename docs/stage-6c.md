@@ -387,10 +387,11 @@ Once uwui's desktop host follows the rule
       changed: a step across files, an entity moved from one file to another, a new entity in the
       file of its parent, every file written or none. The conversion proposed at opening. A part
       opened alone is refused, or opened with its level: today it opens as a level of its own.
-      - [M6d.9a3b3](stage-6d.md#m6d9a3b3--previews-in-the-editor), started on 2026-12-25, changes the
-        editor's core too: a proposal is a state of its own in `Editor`, taken away before an edit, a
-        save, an undo or Play. While both run, their sessions agree first on `slime-editor`'s
-        `editor.rs`, `session.rs`, `journal.rs` and `play.rs`.
+      - [M6d.9a3b3](stage-6d.md#m6d9a3b3--previews-in-the-editor), done on 2026-12-25, changed the
+        editor's core too: an agent's proposal is tried on a copy of the level's world
+        (`Editor::try_on`), again as the level changes, and applied as any step once kept
+        ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
+        A step across files must be tried so too.
       - A power cut between two renames must leave a set of files that the next start finishes.
         Before the first, the journal forces to the disk an entry that holds each file's old and new
         fingerprint; the files staged stay until the entry that says them written. The files that

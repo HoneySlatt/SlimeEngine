@@ -301,7 +301,7 @@ the ADR linking to it.
 | [0215](0215-the-engine-measured-against-the-market.md) | The engine measured against the market | Accepted; superseded in part by 0356; amends 0098, 0114, 0175, 0176, 0189, 0207, 0208, 0209 and 0213; amended by 0226 |
 | [0216](0216-light-geometry-and-the-gpus-floor.md) | Light, geometry and the GPU's floor | Accepted; amends 0034, 0035, 0098, 0114, 0115 and 0208 |
 | [0217](0217-worlds-by-density-generated-and-destroyed.md) | Worlds by density, generated and destroyed | Accepted; superseded in part by 0364; amends 0098, 0107, 0109, 0112 and 0208; amended by 0239 |
-| [0218](0218-one-core-for-agents-in-uwui.md) | One core for agents, in uwui | Accepted; superseded in part by 0293; amends 0099, 0122, 0190, 0209 and 0213; amended by 0246 |
+| [0218](0218-one-core-for-agents-in-uwui.md) | One core for agents, in uwui | Accepted; superseded in part by 0293; amends 0099, 0122, 0190, 0209 and 0213; amended by 0246 and 0377 |
 | [0219](0219-test-games-in-place-of-hunna-wood.md) | Test games in place of Hunna Wood | Accepted; superseded in part by 0346; amends 0006, 0067, 0207 and 0214 |
 | [0220](0220-the-roadmap-reshaped-by-the-market.md) | The roadmap reshaped by the market | Accepted; superseded in part by 0345 and 0356; amends 0098, 0190, 0194 and 0207; amended by 0221, 0222, 0225, 0226, 0229, 0241 and 0242 |
 | [0221](0221-compiling-within-its-budgets.md) | Compiling within its budgets | Accepted; amends 0104 and 0220 |
@@ -460,5 +460,6 @@ the ADR linking to it.
 | [0374](0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md) | The editor's look, Carbon; tiles that close and open, named layouts, the view's modes | Accepted; supersedes in part 0155, 0172, 0174 and 0238 |
 | [0375](0375-agents-spoken-to-in-the-editor-five-used-as-they-are-any-other-by-acp-the-engines-own-later.md) | Agents spoken to in the editor: five used as they are, any other by ACP; the engine's own later, in the same list | Accepted; supersedes in part 0209 |
 | [0376](0376-one-bar-for-the-window-and-its-program-the-mark-of-agents-folded-in-it.md) | One bar for the window and its program; the mark of agents folded in it | Accepted; supersedes in part 0326 and 0360 |
+| [0377](0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md) | An agent proposes a step, shown on a copy of the world, kept whole by the person alone | Accepted; amends 0218 |
 | [0379](0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md) | The clipboard always read through the system, its text carried within the loop | Accepted; supersedes in part 0255 |
 | [0380](0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md) | M6d.8 cut by subject in five; the middle button's paste with the desktop's settings | Accepted; supersedes in part 0270 |

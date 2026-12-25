@@ -22,7 +22,7 @@ use crate::value::Value;
 /// path ([`Registry::set`]), which respects the fields' ranges, and lists their leaves
 /// ([`Registry::leaves`]): all three work on plain values, whether a Rust type is behind them or
 /// not.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Registry {
     registrations: Vec<Registration>,
     /// The index of each type's registration, by its name and its aliases.
@@ -32,6 +32,7 @@ pub struct Registry {
 }
 
 /// A registered type: its description, and the Rust type behind it, if one is.
+#[derive(Clone)]
 pub struct Registration {
     info: TypeInfo,
     type_id: Option<TypeId>,

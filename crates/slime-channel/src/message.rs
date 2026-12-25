@@ -332,6 +332,36 @@ pub enum Edit {
         /// Its arguments, as text: a path for `file.open`.
         arguments: Vec<String>,
     },
+    /// Proposes a step to the person at the editor, which changes nothing of the level, its
+    /// history, its journal nor the game that it plays: [`Reply::Proposed`], once the editor
+    /// checked it as it checks [`Edit::Step`], on a copy of the level. The person sees it in the
+    /// viewports, then keeps it, whole, as a step that the agent made, or refuses it, which
+    /// [`Edit::Proposal`] tells. One waits for each session: a newer one takes its place, but
+    /// while the person looks at it. It goes with its session, and as another level opens
+    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
+    /// It fails where the editor would refuse the step, past the bounds that its refusal says, and
+    /// in an editor without a window, where nobody answers.
+    #[serde(rename = "editing/propose")]
+    Propose {
+        /// The step's name, on one line, which the person reads and the history shows once it is
+        /// kept.
+        title: String,
+        /// What the agent says of it to the person, shown as text alone; empty for nothing.
+        words: String,
+        /// The commands, as text, applied in their order, as [`Edit::Step`]'s.
+        commands: Vec<String>,
+    },
+    /// What became of a proposal of any session attached, one of the last of each:
+    /// [`Reply::Proposal`].
+    #[serde(rename = "editing/proposal")]
+    Proposal {
+        /// Its number, which [`Reply::Proposed`] gave.
+        proposal: u64,
+        /// Whether to answer only once the person kept or refused it, it went, or their look found
+        /// that the level refuses it now, as [`Edit::Journal`]'s `wait` holds its request.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wait: bool,
+    },
 }
 
 impl Request {
@@ -371,10 +401,16 @@ impl Request {
 impl Edit {
     /// The level that it asks of its session ([`Request::asks`]). An operation is one that a menu
     /// runs, whatever it changes. [`Edit::Played`] asks to look: the game that the editor plays
-    /// lets the agent in at the level that it has in the editor.
+    /// lets the agent in at the level that it has in the editor. So does [`Edit::Propose`], which
+    /// changes nothing until the person keeps it.
     pub fn asks(&self) -> Level {
         match self {
-            Self::History | Self::Journal { .. } | Self::Operations | Self::Played => Level::Look,
+            Self::History
+            | Self::Journal { .. }
+            | Self::Operations
+            | Self::Played
+            | Self::Propose { .. }
+            | Self::Proposal { .. } => Level::Look,
             Self::Step { .. }
             | Self::Undo
             | Self::Redo
@@ -498,6 +534,21 @@ pub enum Reply {
     Operations {
         /// The operations.
         operations: Vec<OperationSummary>,
+    },
+    /// A step proposed, which waits for the person's answer ([`Edit::Propose`]).
+    Proposed {
+        /// Its number, given to no other proposal of the run.
+        proposal: u64,
+    },
+    /// What became of a proposal ([`Edit::Proposal`]).
+    Proposal {
+        /// `waiting` for the person's answer; `kept`, a step of the history that the agent made;
+        /// `refused`; `replaced` by a newer one of its session; or `gone`, with its level.
+        state: String,
+        /// Why it is gone, or why the level as it is now refuses it, while it waits: the person
+        /// cannot keep it so.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<String>,
     },
     /// What the game's interface answers to a [`Request::Interface`]: on the wire, the family's
     /// own reply, which a game gives this way; a tool reads it as an `interface::Reply`, having
@@ -947,6 +998,25 @@ mod tests {
             },
             Request::Edit { edit: Edit::Write },
             Request::Edit {
+                edit: Edit::Propose {
+                    title: "Light the gate".to_owned(),
+                    words: "It reads better at night.".to_owned(),
+                    commands: vec!["[Delete]\nentity = \"yard/lamp\"\n".to_owned()],
+                },
+            },
+            Request::Edit {
+                edit: Edit::Proposal {
+                    proposal: 3,
+                    wait: false,
+                },
+            },
+            Request::Edit {
+                edit: Edit::Proposal {
+                    proposal: 3,
+                    wait: true,
+                },
+            },
+            Request::Edit {
                 edit: Edit::Operations,
             },
             Request::Edit {
@@ -1133,6 +1203,15 @@ mod tests {
             Reply::Played {
                 address: text("/run/user/1000/uwui-agents/hunnawood-41899.sock"),
                 token: text("0123"),
+            },
+            Reply::Proposed { proposal: 3 },
+            Reply::Proposal {
+                state: text("waiting"),
+                why: None,
+            },
+            Reply::Proposal {
+                state: text("gone"),
+                why: Some(text("another level was opened")),
             },
             Reply::Operations {
                 operations: vec![OperationSummary {

@@ -742,6 +742,12 @@ uwui's renderer (`Gpu::with_wgpu`): it runs that code under the engine's policy,
 and memory that runs out as errors, any other error of wgpu a panic, and submits what it recorded
 ([ADR-0244](adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
 
+**Guarded element.** An element of a program on uwui that asks something of the person alone, such
+as keeping what an agent proposes (`Element::guarded`): no agent acts on it nor on what it holds,
+and it takes no press in the half second after it showed, moved, asked for another answer, its window
+took the focus, what covered it moved or went, or a menu or a dialog closed, nor one begun before. A
+*person's root* is apart from the program's interface; a guarded element is part of it ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
+
 **Half-precision float.** A 16-bit floating-point number (IEEE 754 binary16): 11 significant bits,
 values up to ±65 504. The channels of `Rgba16Float` render targets, which the engine converts to
 `f32` by hand when it reads them back (`Gpu::read_float_render_target`).
@@ -1567,6 +1573,11 @@ ready half a period or more before the refresh that it aimed at: no frame drawn 
 shown it sooner, so that it teaches how many refreshes the compositor itself takes, which a frame
 drawn just in time is judged against on Windows
 ([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
+
+**Proposal (editor).** A step that an agent asks the person to keep: tried on a copy of the level's
+world, shown in the viewports, it changes nothing of the level until the person keeps it, whole; it
+is then a step that the agent made
+([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
 
 **Property path.** Where a part of a reflected *value* is, as fields joined by `.` and indices in
 brackets: `color.r`, `ids[2]` (`slime_reflect::Path`). A field of an enum is one of the variant

@@ -105,6 +105,17 @@ fn yard() -> (World, SceneLibrary, Entity) {
     (world, scenes, root)
 }
 
+#[test]
+fn a_library_forgets_the_scenes_asked_and_no_other() {
+    let (mut world, mut scenes, _) = yard();
+    assert_eq!(scenes.held(), [LAMP, YARD].into());
+    scenes.forget(&[YARD].into());
+    assert_eq!(scenes.held(), [LAMP].into());
+    assert!(scenes.resolve(world.registry(), YARD).is_err());
+    let lamp = scenes.resolve(world.registry(), LAMP).expect("held still");
+    world.spawn_scene("lamp", &lamp).expect("spawned");
+}
+
 /// The scene file that the world writes of the yard.
 fn file(world: &mut World, root: Entity) -> String {
     world.write_scene(root).expect("the yard is written").text

@@ -67,6 +67,12 @@ const BOX_WIDTH: f32 = 1.5;
 const WIREFRAME_COLOR: LinearColor = LinearColor::rgba(1.0, 0.8, 0.55, 0.5);
 const WIREFRAME_WIDTH: f32 = 1.0;
 
+/// The box around what an agent proposes to change, in the pink of what agents do in the editor's
+/// look, `#ff6ea6`, wider than that of what is selected, which it may surround
+/// (`docs/adr/0374-the-editors-look-carbon-tiles-that-close-its-layouts-and-its-modes.md`).
+const PROPOSED_COLOR: LinearColor = LinearColor::rgb(1.0, 0.156, 0.381);
+const PROPOSED_WIDTH: f32 = 2.0;
+
 /// How often a viewport draws at most while another is navigated, drawn at every frame: one
 /// viewport at the full rate, the others at a tenth of a second's
 /// (`docs/adr/0160-two-viewports-and-blenders-way.md`).
@@ -75,6 +81,8 @@ const RESTING: std::time::Duration = std::time::Duration::from_millis(100);
 /// What the image shows: when it differs, the image is drawn again.
 #[derive(Clone, Debug, PartialEq)]
 struct Shown {
+    /// The world drawn, the level's or the copy that a proposal was tried on, and its tick.
+    world: u64,
     tick: Tick,
     camera: Camera,
     size: (u32, u32),
@@ -87,6 +95,9 @@ struct Shown {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Marks {
     pub(crate) selection: Vec<Entity>,
+    /// What the proposal that the person looks at changes, makes or deletes, each in a box of its
+    /// own with what lies below it.
+    pub(crate) proposed: Vec<Entity>,
     /// The count of the sets of the entities hidden that the window made, which the level holds
     /// ([`Level::hide`]).
     pub(crate) eyes: u64,
@@ -187,12 +198,14 @@ impl Level {
     /// Marks in `drawings` what `marks` select of `world`, which `scene` draws: the instances of
     /// each entity selected and of those below it outlined, its light's icon too; a box of a metre
     /// around each one whose own and whose children's draw nothing, as its transform places it,
-    /// unless the user hid it; and the edges of their meshes, when the wireframe is asked for.
+    /// unless the user hid it; and the edges of their meshes, when the wireframe is asked for. What
+    /// a proposal touches has a box around it, whether it draws or not, but where the user hid it.
     fn mark(&mut self, world: &World, scene: &Scene, drawings: &mut Drawings, marks: &Marks) {
         // The edges read for a wireframe, a terrain's many, are let go once it is off.
         if !marks.wireframe {
             self.edges.clear();
         }
+        self.mark_proposed(world, scene, drawings, marks);
         if marks.selection.is_empty() {
             return;
         }
@@ -229,26 +242,61 @@ impl Level {
             let Some(place) = placed(world, entity) else {
                 continue;
             };
-            let corner = |corner: usize| {
-                let sign = |bit: usize| if corner & bit == 0 { -0.5 } else { 0.5 };
-                place.transform_point3(DVec3::new(sign(1), sign(2), sign(4)))
-            };
-            // The twelve edges: the corners that differ along one axis.
-            for from in 0..8 {
-                for axis in [1, 2, 4] {
-                    if from & axis == 0 {
-                        drawings.over_image.lines.push(Line {
-                            from: corner(from),
-                            to: corner(from | axis),
-                            color: outline.seen,
-                            width: BOX_WIDTH * marks.scale,
-                        });
-                    }
-                }
-            }
+            let corners = corners(DVec3::ZERO, DVec3::splat(0.5));
+            drawings.over_image.lines.extend(box_edges(
+                corners.map(|corner| place.transform_point3(corner)),
+                outline.seen,
+                BOX_WIDTH * marks.scale,
+            ));
         }
         if marks.wireframe {
             self.wireframe(world, &marked, marks.scale, &mut drawings.over_image.lines);
+        }
+    }
+
+    /// Adds to `drawings` a box around each entity that `marks` say a proposal touches: around what
+    /// `scene` draws of it and of what lies below it, or a metre around where `world` places it if
+    /// that draws nothing.
+    fn mark_proposed(&self, world: &World, scene: &Scene, drawings: &mut Drawings, marks: &Marks) {
+        if marks.proposed.is_empty() {
+            return;
+        }
+        let mut boxes: HashMap<Entity, Option<(DVec3, DVec3)>> = marks
+            .proposed
+            .iter()
+            .map(|&entity| (entity, None))
+            .collect();
+        for instance in &scene.instances {
+            let Some(entity) = Entity::from_bits(instance.pick) else {
+                continue;
+            };
+            let drawn = instance_box(instance);
+            for above in std::iter::successors(Some(entity), |&entity| world.parent(entity)) {
+                if let Some(held) = boxes.get_mut(&above) {
+                    *held = Some(
+                        held.map_or(drawn, |(low, high)| (low.min(drawn.0), high.max(drawn.1))),
+                    );
+                }
+            }
+        }
+        for entity in &marks.proposed {
+            if self.hidden.contains(entity) {
+                continue;
+            }
+            let around = match boxes[entity] {
+                Some((low, high)) => corners((low + high) / 2.0, (high - low) / 2.0),
+                None => match placed(world, *entity) {
+                    Some(place) => corners(DVec3::ZERO, DVec3::splat(0.5))
+                        .map(|corner| place.transform_point3(corner)),
+                    None => continue,
+                },
+            };
+            // An agent may place it past what numbers hold: nothing shows there, as the bar says.
+            if around.iter().all(|corner| corner.is_finite()) {
+                let width = PROPOSED_WIDTH * marks.scale;
+                let edges = box_edges(around, PROPOSED_COLOR, width);
+                drawings.over_image.lines.extend(edges);
+            }
         }
     }
 
@@ -313,19 +361,7 @@ impl Level {
             .instances
             .iter()
             .filter(|instance| Entity::from_bits(instance.pick).is_some_and(within))
-            .map(|instance| {
-                let (center, half) = instance.mesh.bounds();
-                let (center, half) = (center.as_dvec3(), half.as_dvec3());
-                // The box's eight corners, where the instance places them.
-                let corners = (0..8).map(|corner| {
-                    let sign = |bit: u32| if corner & bit == 0 { -1.0 } else { 1.0 };
-                    let local = center + half * DVec3::new(sign(1), sign(2), sign(4));
-                    instance.transform.transform_point3(local)
-                });
-                corners.fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(low, high), at| {
-                    (low.min(at), high.max(at))
-                })
-            })
+            .map(instance_box)
             .collect();
         // The selected entities that draw nothing, a metre around where they stand, but those
         // hidden.
@@ -419,6 +455,14 @@ impl Viewport {
         self.shown.is_some()
     }
 
+    /// Whether its image, once drawn, shows `world` as it is, with every mesh.
+    pub(crate) fn shows(&self, world: &World) -> bool {
+        let shown = self.shown.as_ref();
+        !self.loading
+            && shown
+                .is_some_and(|shown| (shown.world, shown.tick) == (world.number(), world.tick()))
+    }
+
     /// Whether the last image that it built waited for meshes still loading.
     pub(crate) fn loading(&self) -> bool {
         self.loading
@@ -480,6 +524,7 @@ impl Viewport {
             self.shown = None;
         }
         let shown = Shown {
+            world: world.number(),
             tick: world.tick(),
             camera,
             size,
@@ -588,6 +633,41 @@ fn placed(world: &World, entity: Entity) -> Option<DAffine3> {
             .interpolated_transform(entity, 1.0)?
             .to_affine(stretch),
     )
+}
+
+/// The eight corners of the box around `center`, `half` its size: two whose places differ by one
+/// bit are the ends of an edge.
+fn corners(center: DVec3, half: DVec3) -> [DVec3; 8] {
+    std::array::from_fn(|corner| {
+        let sign = |bit: usize| if corner & bit == 0 { -1.0 } else { 1.0 };
+        center + half * DVec3::new(sign(1), sign(2), sign(4))
+    })
+}
+
+/// The twelve edges of the box of `corners` ([`corners`]), drawn in `color`, `width` pixels wide.
+fn box_edges(corners: [DVec3; 8], color: LinearColor, width: f32) -> impl Iterator<Item = Line> {
+    (0..8)
+        .flat_map(|from| [1, 2, 4].map(|axis| (from, axis)))
+        .filter(|(from, axis)| from & axis == 0)
+        .map(move |(from, axis)| Line {
+            from: corners[from],
+            to: corners[from | axis],
+            color,
+            width,
+        })
+}
+
+/// The lowest and highest corners of the box of the world that holds the mesh of `instance`, where
+/// it places it.
+fn instance_box(instance: &Instance) -> (DVec3, DVec3) {
+    let (center, half) = instance.mesh.bounds();
+    let corners = corners(center.as_dvec3(), half.as_dvec3());
+    corners
+        .into_iter()
+        .map(|corner| instance.transform.transform_point3(corner))
+        .fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(low, high), at| {
+            (low.min(at), high.max(at))
+        })
 }
 
 /// The edges of the mesh `id` of `assets`, each once, by their ends; none, with a warning, if it
@@ -867,6 +947,7 @@ mod tests {
     fn marks(selection: Vec<Entity>) -> Marks {
         Marks {
             selection,
+            proposed: Vec::new(),
             eyes: 0,
             wireframe: false,
             scale: 1.0,
@@ -1088,6 +1169,21 @@ mod tests {
             "nor its icon"
         );
         assert!(!boxed(&mut level, &marks));
+        // Nor does what a proposal touches of it have a box, but once it shows again.
+        let proposed = Marks {
+            selection: Vec::new(),
+            proposed: vec![lamp],
+            ..marks.clone()
+        };
+        assert!(!boxed(&mut level, &proposed));
+        level.hide(&HashSet::new(), 2);
+        let mut drawings = Drawings::default();
+        level.mark(&world, &Scene::new(Vec::new()), &mut drawings, &proposed);
+        let lines = &drawings.over_image.lines;
+        assert_eq!(lines.len(), 12);
+        assert!(lines.iter().all(|line| line.color == PROPOSED_COLOR));
+        assert!(drawings.outline.picks.is_empty(), "boxed, not outlined");
+        level.hide(&HashSet::from([lamp]), 3);
         let framing = level.bounds(&gpu, &world, &[lamp]).expect("framed");
         assert_eq!(framing, Framing::Nothing);
         let _ = fs::remove_dir_all(&directory);

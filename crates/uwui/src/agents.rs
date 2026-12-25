@@ -645,6 +645,13 @@ fn refused(why: impl Into<String>) -> Fault {
     Fault::new(Fault::REFUSED, why)
 }
 
+/// Why no agent acts on the element at `path`, which is guarded ([`Element::guarded`]).
+///
+/// [`Element::guarded`]: crate::tree::Element::guarded
+fn guarded(path: &str) -> String {
+    format!("the element `{path}` asks something of the person alone: no agent acts on it")
+}
+
 /// Does `action` in `ui`, on the element at `path`, or on none for an empty path, as a person's
 /// input would, for `origin`; or says why it cannot.
 fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<(), String> {
@@ -661,13 +668,17 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
                 .to_owned(),
         );
     }
-    // Nor, while the person's focus is in a person's root there, through the focus or by moving
-    // it: an agent would act on what the person holds, or take it away.
+    // Nor on what the program asks of the person alone (`Element::guarded`).
+    if id.is_some_and(|id| ui.is_guarded(id)) {
+        return Err(guarded(path));
+    }
+    // Nor, while the person's focus is on what is the person's alone there, through the focus or by
+    // moving it: an agent would act on what the person holds, or take it away.
     let moves_focus = id.is_none() || matches!(action, AgentAction::Focus);
     if moves_focus
         && ui
             .focus_in(target)
-            .is_some_and(|focus| ui.is_persons(focus))
+            .is_some_and(|focus| ui.is_persons(focus) || ui.is_guarded(focus))
     {
         return Err(
             "the person's focus is on what is the person's alone: no agent moves it or acts \
@@ -749,6 +760,9 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
             }
             let id = taking(ui, ElementAction::Drop)?;
             let target = element(ui, onto)?;
+            if ui.is_guarded(target) {
+                return Err(guarded(onto));
+            }
             if !ui.drop(id, target, *at) {
                 return Err(format!("the element `{onto}` takes no drop"));
             }

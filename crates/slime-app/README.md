@@ -132,7 +132,10 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   says when those that change the level or the selection wait, with the values that tools set and
   the commands that they apply, as while a person drags a handle in the editor, the channel keeping
   them meanwhile
-  (`docs/adr/0161-the-open-step-and-the-handles.md`); `wait`, with the `development` feature,
+  (`docs/adr/0161-the-open-step-and-the-handles.md`); `sessions` tells it, at each frame, which
+  agents are still there, whose proposals go with them, and `proposals_wait` says until when the next
+  proposal waits, in a line of their own behind the edits
+  (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`); `wait`, with the `development` feature,
   answers an editor's request that waits for a change, a page of its journal from its end, which
   the channel asks again in each frame that runs, once its phases ran, without running one for it;
   `scenes`, with the `development` feature,
