@@ -1766,8 +1766,8 @@ const SCAN_LEFT: u16 = 0xE04B;
 /// How long after a change of the display's scale the window's size is read, and the next change
 /// asked. Where a change comes before Windows is done with the one before, Windows sizes the window
 /// once more by itself, by the ratio of both scales, without a word to it: a pixel lost, or a third
-/// of a snapped window's size. Seen on a hosted machine after half of the changes 0.3 s apart, and
-/// after none of those 1 s apart or more; a busier one did so after a second.
+/// of a snapped window's size. Seen on a hosted machine after a third of the changes 0.3 s apart,
+/// and after none of those 1 s apart or more; a busier one did so after a second.
 const DISPLAY_CALM: Duration = Duration::from_secs(3);
 
 /// How far from half of the display a snapped window's client area may be wide, in pixels: its
