@@ -11,7 +11,7 @@
 
 ## Context
 
-At M6d.11, uwui's code moves to its own repository, `HoneySlatt/uwui`
+At M6d.11, uwui's code moves to its own repository, `Slime-Corp/uwui`
 ([ADR-0194](0194-stage-6d-uwui-leaving-the-engine.md)). ADR-0194 left to M6d.10 how the engine
 follows it. uwui is released on crates.io at its 1.0 alone
 ([ADR-0197](0197-uwuis-repository-public-from-now.md)): until then the engine depends on it

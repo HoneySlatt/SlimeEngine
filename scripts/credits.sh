@@ -13,7 +13,7 @@ Hunna Wood's zone and hero are built, by a script of SlimeEngine (games/hunnawoo
 assets that their authors dedicated to the public domain under CC0 1.0: they ask for nothing, and are
 thanked here. The list of every file, with its address and SHA-256, is
 games/hunnawood/assets/sources.tsv in SlimeEngine's repository
-(https://github.com/HoneySlatt/SlimeEngine).
+(https://github.com/Slime-Corp/SlimeEngine).
 
 EOF
 awk -F'\t' '$1 == "asset" { printf "- %s, from %s (%s), by %s; %s\n", $2, $3, $4, $5, $6 }' \

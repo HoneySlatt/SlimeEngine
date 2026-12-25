@@ -26,7 +26,7 @@ gave M6d.4a a prototype thrown away, to choose the canvas's *layout*, the way it
 to its shaders, by measure.
 
 The prototype, on the branch `m6d4a-prototype`
-([`crates/canvas-prototype`](https://github.com/HoneySlatt/SlimeEngine/tree/744dce3373481e0ee054e665165a0fc5b4fc4faf/crates/canvas-prototype)),
+([`crates/canvas-prototype`](https://github.com/Slime-Corp/SlimeEngine/tree/744dce3373481e0ee054e665165a0fc5b4fc4faf/crates/canvas-prototype)),
 draws `render.canvas`'s two screens and five effects with four layouts, on Vulkan, on Vulkan with
 WebGL2's limits and on OpenGL ES 3.0, whose shaders are WebGL2's. Its figures are in
 [`measurements.md`](../measurements.md#m6d4a-the-canvass-prototype); on the RX 6900 XT:

@@ -17,7 +17,7 @@
 before: screens of reference chosen before any work and never tuned for, and the four programs of
 uwui's pilots measured with their present frameworks. Those programs are the owner's own. Their
 figures make a floor: uwui's first stage ends when they run on uwui at least as well
-([uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages)). They do
+([uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#4-stages)). They do
 not make a bar: uwui aims at the best of its field, and the owner's programs are not that, though
 Slatty is well optimised.
 
@@ -40,7 +40,7 @@ nothing.
 The owner's decisions of 2026-11-06.
 
 **Four screens of reference,** written and frozen in
-[uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#screens-of-reference):
+[uwui's quality bar](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#screens-of-reference):
 
 - gpui-kit's "Hello, World!": the "Basic Example" of its README, copied word for word at a
   revision pinned;

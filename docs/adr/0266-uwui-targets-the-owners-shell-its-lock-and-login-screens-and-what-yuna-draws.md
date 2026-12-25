@@ -20,7 +20,7 @@ be hosted: the host lends its device, its queue, an encoder and a target
 name, Hollow: public, on Yuna alone, optional above it.
 
 Yuna records its side in its own ADR-0063, *Vulkan alone, and uwui for what Yuna draws and for
-Hollow* (github.com/HoneySlatt/Yuna, `docs/adr/0063-vulkan-alone-and-uwui-for-what-yuna-draws.md`,
+Hollow* (github.com/Slime-Corp/Yuna, `docs/adr/0063-vulkan-alone-and-uwui-for-what-yuna-draws.md`,
 2026-11-14): Yuna draws with Vulkan alone and hosts uwui on its own device.
 
 ## Decision

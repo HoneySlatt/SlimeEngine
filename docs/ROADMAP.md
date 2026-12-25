@@ -93,7 +93,7 @@ The *rivals*: games and engines named as benches of measure only, here and in `d
 - Stylised games: captures of Genshin Impact, Wuthering Waves and Mouse: P.I. for Hire. Menus: captures of Persona 5 Royal and Metaphor: ReFantazio.
 - The editor: Unreal, Unity, Godot and Blender, the same level opened in each; the best editors of games and of 3D content, for how fast they answer, their docking, and frames drawn only when something changes. Compiling: Unreal, Unity and Godot.
 - Agents: the same agents given the same tasks in the engine, Unreal, Unity and Godot, each with its own tools for agents.
-- The editor's interface: the most refined interfaces of the time, in motion, materials such as glass, type and responsiveness (ADR-0170, ADR-0171). Applications' references are in [uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#2-quality-bar), which measures them as the engine is measured: the light sensor, blind tests by people, compiling's budgets and hours without a crash (ADR-0215).
+- The editor's interface: the most refined interfaces of the time, in motion, materials such as glass, type and responsiveness (ADR-0170, ADR-0171). Applications' references are in [uwui's quality bar](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#2-quality-bar), which measures them as the engine is measured: the light sensor, blind tests by people, compiling's budgets and hours without a crash (ADR-0215).
 
 ### Hardware
 
@@ -114,11 +114,11 @@ Three tiers, each with a reference machine (ADR-0114, ADR-0138); a game picks th
 - Measured: the owner's machine alone, and CI's lavapipe and WARP, drivers that render on the CPU. The owner's machine was an RX 6900 XT and a Ryzen 7 5800X until 2026-12-14; it is an RX 9070 XT and a Ryzen 7 7800X3D since 2026-12-18. No tier's reference machine is measured; the tiers' ratios to the RX 6900 XT come from public benchmarks.
 - A budget stays stated against the RX 6900 XT and the Ryzen 7 5800X, times its tier's ratio for the GPU. The owner's machine checks it through its own ratio to that pair, measured on the engine's benchmarks and never below 1, the GPU's clock at `profile_peak` (ADR-0335, ADR-0358).
 - The handheld tier's proxy: CPU benchmarks also run pinned to 4 cores (`taskset`); its GPU stays unmeasured. The owner has a Steam Deck, which measures the handheld tier once its measures are taken (ADR-0190).
-- Applications on uwui have machines and budgets of their own, in [uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#2-quality-bar) (ADR-0197).
+- Applications on uwui have machines and budgets of their own, in [uwui's quality bar](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#2-quality-bar) (ADR-0197).
 
 ### Budgets
 
-CI checks budgets through exact counters, draws, elements, bytes, allocations, and ratios of times, how a cost grows with its size. Absolute times and the GPU's are measured by hand on the owner's machine, at each milestone that touches them. A budget missed is debt until it is met. Applications' budgets are in [uwui's quality bar](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#budgets). *At rest* and *own wake-up* are defined in the [glossary](glossary.md).
+CI checks budgets through exact counters, draws, elements, bytes, allocations, and ratios of times, how a cost grows with its size. Absolute times and the GPU's are measured by hand on the owner's machine, at each milestone that touches them. A budget missed is debt until it is met. Applications' budgets are in [uwui's quality bar](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#budgets). *At rest* and *own wake-up* are defined in the [glossary](glossary.md).
 
 | Budget | Figure | Measured by | Checked | State |
 |---|---|---|---|---|
@@ -220,7 +220,7 @@ Realistic changes and failures, each with what it must leave true and how that i
 
 ### Open
 
-Each is decided by ADR at the stage where it becomes necessary, not earlier. uwui's own are in [uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#3-open-decisions).
+Each is decided by ADR at the stage where it becomes necessary, not earlier. uwui's own are in [uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#3-open-decisions).
 
 | Topic | Candidates | Decide at |
 |---|---|---|
@@ -485,7 +485,7 @@ The stage's milestones, their order and the owner's two checkpoints are decided 
 - A series of headless compositors, Yuna, sway, KWin, Mutter and X11 through Xvfb, in a job of CI of its own (ADR-0195, ADR-0337)
 - uwui's desktop host on a windowing layer of its own (ADR-0270), frames at the display's rate on each platform's signal and none at rest (ADR-0271), on every compositor of the series, its clipboard, input methods and accessibility; built and tested on macOS in CI, the rest of macOS after uwui's 1.0 (ADR-0173, ADR-0191, ADR-0353); a check that a program on uwui compiles neither the renderer, the world nor the editor
 - One core for agents in uwui, through which agents reach an application and the engine: its protocol, the agent's identity, rights and families, and its MCP server; then the actions that an application declares once (ADR-0190, ADR-0213, ADR-0218)
-- uwui designed as a project, then its code moved, with its history, to [its repository](https://github.com/HoneySlatt/uwui), which the engine then depends on (ADR-0197)
+- uwui designed as a project, then its code moved, with its history, to [its repository](https://github.com/Slime-Corp/uwui), which the engine then depends on (ADR-0197)
 
 The stage's milestones are in `docs/stage-6d.md`, the later ones widened so that they lock none of the limits that ADR-0213 to ADR-0219 remove (ADR-0220). It has no release of its own: it is released with 0.7 (ADR-0194).
 
@@ -493,7 +493,7 @@ The stage's milestones are in `docs/stage-6d.md`, the later ones widened so that
 
 ### uwui's stages
 
-In uwui's repository, in [its roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages): writing an application, a game's interface, Slatty, Pluto on the desktop then on Android, Opium, each ended by a program that runs on it, to its 1.0 (ADR-0354). The engine does not wait for that 1.0: Stage 7 runs beside uwui's stages, and only what draws an interface waits: the editor's and the systems' panels for uwui's Stage 1, games' interfaces for its Stage 2 (ADR-0345, ADR-0354). At the end of each of uwui's stages, a milestone of the engine ports it to that stage's uwui (ADR-0276, ADR-0345).
+In uwui's repository, in [its roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#4-stages): writing an application, a game's interface, Slatty, Pluto on the desktop then on Android, Opium, each ended by a program that runs on it, to its 1.0 (ADR-0354). The engine does not wait for that 1.0: Stage 7 runs beside uwui's stages, and only what draws an interface waits: the editor's and the systems' panels for uwui's Stage 1, games' interfaces for its Stage 2 (ADR-0345, ADR-0354). At the end of each of uwui's stages, a milestone of the engine ports it to that stage's uwui (ADR-0276, ADR-0345).
 
 ### Stage 6e — The market measured
 
