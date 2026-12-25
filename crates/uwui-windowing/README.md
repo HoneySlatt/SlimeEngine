@@ -207,7 +207,7 @@ onto it.
   and focus out.
 - Gives the clipboard's text, on Wayland and Windows (`Layer::write_clipboard`,
   `Layer::read_clipboard`, answered in `Happened::clipboard`;
-  [ADR-0377](../../docs/adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)):
+  [ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)):
   every read asks the system, the program's own copy included. The core holds what a text is
   (`clipboard`): its line breaks, its end, the most that is read. Wayland's goes through the seat's
   data device, its pipes moved within the loop's wait, each with its end whatever the other program

@@ -1,4 +1,4 @@
-# 0377. The clipboard always read through the system, its text carried within the loop
+# 0379. The clipboard always read through the system, its text carried within the loop
 
 - Status: Accepted; supersedes in part
   [0255](0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md) (a pasted text's most)
@@ -81,7 +81,7 @@ once, so that uwui never waits for nothing.
 - A copy that no person's input precedes does nothing on Wayland.
 - X11 follows in M6d.8a2; until then, and on macOS, the host has no clipboard.
 - The middle button's paste is not built
-  ([ADR-0378](0378-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
+  ([ADR-0380](0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
 - The engine keeps `arboard` until it moves onto this layer
   ([ADR-0279](0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md)).
 

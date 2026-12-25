@@ -572,7 +572,7 @@ pub trait App {
     ///
     /// It comes once the windows closed, and up to a second later where the program just copied a
     /// text, which other programs may read meanwhile
-    /// (`docs/adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
+    /// (`docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
     ///
     /// On Windows and macOS, the session's end, a restart, a shutdown or a log-off, calls it with the windows
     /// still open, without [`close_requested`](App::close_requested), which the end never waits

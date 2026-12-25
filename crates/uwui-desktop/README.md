@@ -102,7 +102,7 @@ MIT OR Apache-2.0.
   opened asked of the layer, those that close told to it and closed; the text that a window's outputs
   copy written on the clipboard, then each read that they ask passed to the layer, answered to the
   interface at a later turn, or at once with no text where the layer has no clipboard
-  ([ADR-0377](../../docs/adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)); each window's requests made;
+  ([ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)); each window's requests made;
   where the platform draws no bar, each window's frame told to the interface, which draws it, and
   what the frame asks served, a move, a resize, the window's menu, a maximize or a minimize on the
   layer, a close asked of the application as the platform's own would, the window's size the

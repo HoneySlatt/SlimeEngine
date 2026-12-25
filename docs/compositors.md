@@ -129,7 +129,7 @@ The rows:
 - **uwui's host's clipboard**: the same example, twice: a text copied by the keys in one's field and
   pasted by them, a long one copied by one program and read by the other, then whether the copy is
   still there once its program ended, which is the compositor's choice
-  ([ADR-0377](adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
+  ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
 - **uwui's host's frame**: where uwui draws the frame, the same example, its shadow forced on
   lavapipe, gives the compositor its window's shape with its images, as its protocol tells: the
   window within margins of its surface, wider below; its geometry, the window's size; an input
@@ -147,7 +147,7 @@ The rows:
   copy and paste nothing ([`debt.md`](debt.md)). sway and KWin give `ext_data_control_v1`, X11 its
   selections. uwui's desktop host reads and writes through the core protocol instead, which all four
   give to the program that holds the keyboard
-  ([ADR-0377](adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
+  ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
   Mutter alone keeps a copy once its program ended; it refuses, without a word, a second copy that
   names the same press.
 - **A minimized window.** sway minimizes nothing, and Xvfb, without a window manager, iconifies

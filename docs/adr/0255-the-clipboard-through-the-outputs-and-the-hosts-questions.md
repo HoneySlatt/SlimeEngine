@@ -8,7 +8,7 @@
   answer's third state carries no text); amended by
   [0256](0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md) (the program's clipboard on the active target);
   superseded in part by [0326](0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md) (the kinds of a point)
-  and by [0377](0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md) (a pasted text's most)
+  and by [0379](0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md) (a pasted text's most)
 - Date: 2026-11-13
 
 ## Context

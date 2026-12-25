@@ -3850,7 +3850,7 @@ check no longer waits for the owner nor for a virtual machine.
 - **Crates.** uwui's desktop host; `uwui`.
 - **Done when.** Its five parts are done; CI is green.
 - **Cut by subject in five** at its start, on 2026-12-25, the owner's choice
-  ([ADR-0378](adr/0378-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)),
+  ([ADR-0380](adr/0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)),
   each part in a session of its own.
 - **Left out.** Input methods on X11 ([`debt.md`](debt.md)); the middle button's paste and the
   desktop's order of a bar's buttons, at uwui's first stage with the desktop's settings; images,
@@ -3864,7 +3864,7 @@ check no longer waits for the owner nor for a virtual machine.
 - **Crates.** `uwui-windowing`, `uwui-desktop`.
 - **Delivers.** The layer's contract, `write_clipboard` and `read_clipboard`, their answers told with a
   turn; Wayland's data device; Windows' clipboard; the run's end, which lets a desktop keep the last
-  copy ([ADR-0377](adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
+  copy ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
 - **Done when.** A text goes between two programs in Yuna, sway, KWin and Mutter, and with another
   program on CI's Windows; a program that never answers holds nothing; CI is green.
 - **How to test.** `cargo test -p uwui-windowing`; `uwui-desktop`'s tests `rest`, in the series, and

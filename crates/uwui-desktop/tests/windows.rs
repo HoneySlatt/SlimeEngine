@@ -94,7 +94,7 @@
 //!
 //! Another copies and pastes between the example and the test, which reads and writes Windows'
 //! clipboard as another program does
-//! (`docs/adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`):
+//! (`docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`):
 //! by the field's keys and by the program's calls, a text of over a megabyte each way, the lines
 //! ended as Windows' programs end them; a clipboard held open by the test for a while, two copies
 //! in a row, a program that promised its text and gives it late, the example answering meanwhile;

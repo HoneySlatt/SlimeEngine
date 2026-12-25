@@ -1,5 +1,5 @@
 //! The clipboard on Wayland, through the core protocol's data device, which every compositor gives
-//! (`docs/adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
+//! (`docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
 //!
 //! - *A copy* names the serial of the person's last press, or of the keyboard's focus given
 //!   (`Told::serial`): a compositor refuses one that names none, or an old one, without a word,

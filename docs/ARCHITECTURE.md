@@ -2345,7 +2345,7 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
           the layer waits: poll on the socket, the eventfd, a timerfd on CLOCK_BOOTTIME, armed
             for the earliest of the host's deadline and the key's repeat, and the kernel's notice,
             a timerfd on CLOCK_REALTIME that a resume or a clock set cancels (ADR-0315); the
-            clipboard's pipes moved meanwhile, without a turn (ADR-0377)
+            clipboard's pipes moved meanwhile, without a turn (ADR-0379)
      ─▶ Handler::closing(each window left): the host drops its surface, and its device with the
         last; the layer destroys the windows
      ─▶ App::stop, the interface whole, after a failure of the host too; the process exits with 0,

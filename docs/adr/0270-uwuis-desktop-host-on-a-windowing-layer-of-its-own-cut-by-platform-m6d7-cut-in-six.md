@@ -14,7 +14,7 @@
   [0315](0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md)
   (Linux's notice of a resume) and [0324](0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md) (what
   M6d.7e delivers) and
-  [0378](0378-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)
+  [0380](0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)
   (how M6d.8 is cut)
 - Date: 2026-11-15
 

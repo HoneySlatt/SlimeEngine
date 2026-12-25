@@ -1,6 +1,6 @@
 //! The clipboard's text between the program and each platform: its line breaks, its end, what is
 //! no text, and the most that is read. Part of the core, tested on every platform
-//! (`docs/adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
+//! (`docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
 //!
 //! A program's lines end with a line feed alone. The other programs' may end with a carriage
 //! return too, which every Windows program writes, or with one alone: both are read as a line feed.

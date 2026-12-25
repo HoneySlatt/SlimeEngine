@@ -1,5 +1,5 @@
 //! The clipboard on Windows
-//! (`docs/adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
+//! (`docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
 //!
 //! - *A copy* gives Windows the text itself, at once: it outlives the program, and nothing is asked
 //!   of the program after. One program at a time opens the clipboard, and a history of copies, or

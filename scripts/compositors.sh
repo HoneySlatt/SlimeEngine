@@ -316,7 +316,7 @@ run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocap
     the_last_window_closed_ends_the_run 2>"$report/application-windows.log" ||
     { cat "$report/application-windows.log"; exit 1; }
 observe "uwui's host's windows" "two at rest, closed one by one"
-# A text copied and pasted between two programs (ADR-0377), and whether the compositor keeps it once
+# A text copied and pasted between two programs (ADR-0379), and whether the compositor keeps it once
 # its program ended.
 run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
     a_text_is_copied_and_pasted_between_programs \
