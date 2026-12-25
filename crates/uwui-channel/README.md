@@ -10,7 +10,7 @@ Its name is provisional: the names of uwui's crates are settled at M6d.10a
 
 ## Status
 
-M6d.9a3b1: the transport, on Unix sockets and Windows' named pipes, generic over the families
+M6d.9a3b2: the transport, on Unix sockets and Windows' named pipes, generic over the families
 that a host serves (`Families`); the person's consent: a door that asks, one hello at a time, the
 person's grants kept hashed, the agents attached for the mark, a tool that attaches with a grant
 or none. `slime-app` serves the engine's families through it, and `uwui-desktop`, with its feature
@@ -49,16 +49,20 @@ elsewhere, a program does not listen and a tool connects to none.
   that gives the token. `launch` removes `AGENTS_ENV_VAR` from the program's environment, so that
   it listens to its tool alone. The token draws *passes*, each a hash of its purpose keyed by the
   token, from which neither the token nor another pass is found: `Token::for_the_person`, for a tool
-  that drives the program in the person's stead, and `Token::for_agent`, which lets an agent in at a
-  level.
+  that drives the program in the person's stead, and `Token::for_agent`, which lets in, at a
+  level, whoever gives the names of one agent and its client, their versions aside.
 - **The levels.** Each session has a level, *look*, *act* or *everything* (`uwui_agent::Level`): the
-  token gives the widest, a pass its own, the person's yes and a grant *act*. `Families::asks` says
-  the level that each request asks, and the listener refuses one past its session's as the program
-  would take it, so that one queued before the level fell is refused too. The person lets an agent
-  look alone, with every session of that agent and client for the rest of the run, whatever lets
-  them in, or lets one session act again. A host looks at what it holds again, by
-  `Listener::level`
-  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+  token gives the widest, a pass its own, the person's yes and a grant the one that the person
+  chose, *look* or *act*; `Client::level` tells the tool the one that it starts at. `Families::asks`
+  says the level that each request asks, and the listener refuses one past its session's as the
+  program would take it, so that one queued before the level fell is refused too. The person lets an
+  agent look alone, with every session of that agent and client for the rest of the run, whatever
+  lets them in, and its grants let it look in later runs too; or lets one session act again, its
+  grant as it was. `Listener::look_only` and `Listener::detach_agent` do the same by the agent's
+  names, for the tool that drives the program for the person. A host looks at what it holds again,
+  by `Listener::level`
+  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
+  [ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 - **The person's consent.** A host listens without a token where the person turned it on
   (`AGENTS_ENV_VAR`, `UWUI_AGENTS=listen`, or a command of the program), its door asking
   (`uwui_agent::Door::asking`). A hello without the token or a grant waits, and keeps its place
@@ -69,12 +73,16 @@ elsewhere, a program does not listen and a tool connects to none.
   other hellos that wait included. A hello whose tool leaves takes its question away. *Always*
   draws a grant of 128 bits, which the welcome gives the tool and the program keeps hashed by BLAKE3
   with the executable that the system named (`Grants`): a later hello that gives it, from that
-  executable, is welcomed without a question. The tool keeps the grant whole (`Keys`). Both are KDL documents,
-  `version 1`, written whole, of mode 0600 on Unix; the host says where they lie.
+  executable, is welcomed without a question. The tool keeps the grant whole (`Keys`). Both are KDL
+  documents, the program's at version 2, whose grants hold a level, one of version 1 letting its
+  agent look, and the tool's at version 1, written whole, of mode 0600 on Unix; the host says where
+  they lie.
 - **The mark.** `Listener::attached` gives the agents attached that the mark names, all but the tool
   that drives the program for the person, let in by the pass for it. While the program shows no mark
   (`Listener::set_marked`), a grant lets no agent in: its hello waits for the person. The person
-  detaches an agent, or detaches it and forgets its grant. Every attach, answer and detach is
+  detaches an agent, which no secret lets in again in that run but a grant given since, or detaches
+  it and forgets its grant. The mark says of each its level, and whether it asked to act while it
+  may only look (`uwui_agent::Attached`). Every attach, answer and detach is
   logged.
 - **The person's decisions.** The host shows the prompt and the mark, and gives the listener what
   the person decided there, as data of the core's (`Listener::decide`, `uwui_agent::Decision`): this

@@ -1303,13 +1303,15 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   It asks a read while 600 steps run, and checks that the read is answered first: where the server is late to send it, the steps have all run (`crates/slime-mcp/tests/edit.rs`).
   On 2026-12-24, at a load of about 30 on 16 threads, 1 run of 11 failed so on `809dd453`, and 1 of 18 on the milestone after it.
   Followed at M6d.12: the read sent once the game says that its steps started.
-- **An agent's levels have limits** ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
-  The person has no way to choose or change an agent's level yet: one let in acts. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).
-  The pass into the game that an editor plays names no agent, and holds as long as that game runs. An agent that got one keeps the pass's level in the game, entered later or not, though the person lowers it in the editor; lowered in the game, it comes back under another name at the pass's level. `slime-mcp` keeps the pass from its agent, another client may not. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).
-  A lowering holds by the names that an agent gives, as a refusal does: the token's holder comes back under another name at the token's level.
+- **An agent's levels have limits** ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md), [ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+  A lowering and a detach hold by the names that an agent gives, as a refusal does: the token's holder comes back under another name at the token's level.
+  Two sessions of one name are one agent to the game that an editor plays: what the person takes away from one there is taken from both.
+  Another run of the same program, already open, keeps the grants that it read: it learns of a lowering or of a grant forgotten as it next changes a grant itself, or starts again.
+  A detach clicked just as the agent's connection ends by itself finds no session: the agent may come back by its token or its grant.
   An agent's key let go comes up even if the person holds the same key.
   *Look* reads everything, the paths of the code's files that `interface/style` gives included.
   The levels bind a program, not `slime-mcp`'s own tools (`start_game`, `cook`, `run_tests`), which the agent's client allows or not.
+  Followed when a program shows agents what a person must be able to withhold, or when agents prove who they are.
 - **A command by its name is any text.**
   `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`); only the tool that started the program may give one, at the level *Everything* ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
   Followed at M6d.9b, which refuses one not declared ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)).

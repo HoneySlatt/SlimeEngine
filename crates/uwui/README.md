@@ -173,8 +173,9 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   place of its own, or modal, keeping its target's input and focus while it is open. A root may be
   the *person's root*, the person's alone (`RootSettings::person`): it stands above the program's
   roots, no agent's action acts on it or moves the focus into it or out of it, the person's Tab
-  reaches it after the program's roots, a modal one gives none of its buttons the focus as it
-  opens, and its elements take no action in the half second after its first frame or its window's
+  reaches it after the program's roots, a modal one gives none of its buttons the focus as it opens,
+  Tab reaching its first button first, and its elements take no action in the half second after its
+  first frame or its window's
   focus (`PERSON_ROOT_DELAY`), a modal one's buttons disabled meanwhile, `Ui::next_frame_due`
   asking for the frame that enables them; `Ui::asks_person` says whether a modal one stands on a
   target. The person's actions on it are its host's (`Ui::take_person_actions`), never in the
@@ -384,9 +385,13 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
   the *prompt* (`Prompt`), modal, which asks the person whether an agent may drive the program,
   naming it and its client as they name themselves and the executable as the system does, with
-  *Refuse*, *Allow this time* and *Always allow this agent*, in that order; and the *mark*
-  (`Mark`), which names each agent attached while one is, numbered where two give one name, with
-  *Detach*, and *Forget this agent* for one granted always. Each reads a person's press of its
+  *Refuse*, *Allow this time* and *Always allow this agent*, in that order, and what the agent may
+  do, *Look*, chosen beforehand, or *Act*, which Tab reaches after them; and the *mark* (`Mark`),
+  which names each agent attached while one is, numbered where two give one name, with its level,
+  which the person changes there, *asked to act* beside one refused for its level, *Detach*, and
+  *Forget this agent* for one granted always
+  ([ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+  Each reads a person's press of its
   buttons alone, which the host takes (`Prompt::answer`, `Mark::answer`); names are shown cut and
   cleaned of what controls lines and directions (`consent::shown_name`). `consent::Person` is what a host holds of both: it shows the
   prompt on the window that the person used last and a mark on each window, and gives the person's

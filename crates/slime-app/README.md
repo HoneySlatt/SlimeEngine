@@ -386,8 +386,13 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   the person. An agent's key let go (`play/release`) is taken still, so that no key stays held.
   Each request asks a level, and one past its session's is refused; a session that the person
   lowers, or that ends, lets go its keys, its steps not run and its edits that wait
-  (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`). The
-  log says what an agent changed in the world, in an editor or on the interface, with the agent's
+  (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`).
+  What the person takes away from an agent, its right to act or its place, the run tells its
+  simulation too (`Simulation::limit_agent`), as an editor passes it on to the game that it plays,
+  which takes it by `play/limit_agent` from the tool that drives it for the person alone
+  (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+  The log says what an agent changed in the world, in an editor or on the interface, with the
+  agent's
   name and session, never the values or the text that it gave; it says nothing of the keys that an
   agent puts down, nor of what it does to the run. `Context::author` gives the author of an action
   of the interface from its origin
