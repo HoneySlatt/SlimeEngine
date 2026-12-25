@@ -6010,7 +6010,7 @@ window of AppKit's without uwui.
 | A message of the window server's, which gives no event | one to three times in the first two minutes | 0.2 to 0.7 ms | yes |
 | A preference changed, anywhere in the system | now and then | 0.5 to 3 ms | yes |
 | Another program started or changed its name | now and then | 0.5 to 4 ms | yes |
-| AppKit lays the title bar out again, once as macOS told its appearance again to every program | seen four times in 14 runs | 9 to 17 ms | yes |
+| AppKit lays the title bar out again, once as macOS told its appearance again to every program | seen four times in 18 runs | 9 to 17 ms | yes |
 
 A few wakes of a system's worker alone, for 0.2 to 0.4 ms, were not named: the calls were over when
 read. None of the calls read came from a timer, a source or a thread of uwui's: its observer of the
