@@ -258,7 +258,8 @@ start of the next frame ([ADR-0107](adr/0107-the-execution-model.md),
 [ADR-0134](adr/0134-the-editors-core.md)): a property set, an entity created, a prefab placed, an
 entity deleted, a parent and a *rank* given, a component attached or detached, and what a deletion
 took out restored. Applying one gives back the command that undoes it, which the editor's history
-keeps; it is written as text, which the editor's *journal* holds.
+keeps; it is written as text, which the editor's *journal* holds. Decided, not built yet: applied
+before the image of its frame, and a game registers its own ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
 
 **Command (interface).** A name, such as `page.close`, that a *shortcut* or an element of a
 *layout (screen)* gives, and whose handler the program gives: a press or a chord runs it
@@ -286,6 +287,10 @@ an entity holds at most one component of each type, and the *world* stores compo
 rect*, less the bar of the *window's frame* where uwui draws one (`uwui::tree::Ui::set_window_frame`,
 [ADR-0326](adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md),
 [ADR-0328](adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
+
+**Control (face).** One movement of a face, named after the muscle that makes it, such as raising the
+inner brow: a value that each character maps to its own bones, shapes or textures. The engine names 61;
+an *intent (face)* drives several. Decided, not built yet ([ADR-0370](adr/0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md)).
 
 **Cooked data.** Files in the engine's own formats that a game loads without parsing or converting
 anything, made from *source assets* by *cooking*. They are never committed: the cooker keeps them
@@ -558,6 +563,10 @@ is `interface`, which `uwui` answers with its feature `agents` and the engine's 
 In uwui's *MCP* library, a family's tools come together as a `uwui_mcp::Family`, with its paragraph
 of the server's instructions; a server's own tools, which send no request of the core, are none
 ([ADR-0274](adr/0274-the-engines-families-typed-on-the-cores-way-a-family-not-served-refused-as-it-is-sent-m6d9a2b-cut-in-two.md)).
+
+**Fast group.** What runs a whole number of times within one *fixed step*, a car's tyres for instance:
+it reads the world as the step finds it, and gives back its forces at the end. Decided, not built yet
+([ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md)).
 
 **Field (interface).** An element that the user types in: of text, one line or several, or of a
 number, which a drag changes too. It keeps what the user types, its selection and its undo, and the
@@ -873,6 +882,9 @@ reading its own values, its transform among them, from a storage buffer by its i
 the instances of one pipeline, material and mesh that it keeps (`slime_render::Renderer`,
 [ADR-0117](adr/0117-frustum-culling-and-instancing.md)).
 
+**Intent (face).** What a face expresses, whatever the character: joy, a mouth of speech, blinking. It
+drives the *controls (face)*. Decided, not built yet ([ADR-0370](adr/0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md)).
+
 **Intent (navigation).** What a key, and later a gamepad, means to an interface whatever the
 program: next, previous, up, down, left, right, accept, cancel (`uwui::action::Intent`). The
 interface moves the *focus* for the first six ([ADR-0142](adr/0142-input-and-focus.md)).
@@ -1082,6 +1094,10 @@ named; it stands on each window, in no agent's capture (`uwui::agents::consent::
 `uwui_channel::Listener::attached`,
 [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
 [ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+
+**Mark (performance).** A moment of a *performance (character)* that its gestures hang on, at a distance
+in seconds: a word, a contact, a pause. A voice recorded again more slowly moves its marks, and the
+gestures with them. Decided, not built yet ([ADR-0370](adr/0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md)).
 
 **Marquee (editor).** A rectangle that the user drags over the *viewport* with the left button, which
 selects what is drawn inside it, the outermost *placement* of each, as the GPU's *picking* finds it:
@@ -1410,7 +1426,7 @@ of its own, `Ui::person_frame`, after an agent's captures read the image
 
 **Performance (character).** How a character acts a line or a moment: its voice, face, gaze, hands
 and body, in tracks of values, choices and events that one format holds, for realistic and stylised
-characters alike ([ADR-0347](adr/0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md)). Speed and cost are said by other words.
+characters alike ([ADR-0347](adr/0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md)), one file a scene ([ADR-0370](adr/0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md)). Speed and cost are said by other words.
 
 **Peter-panning.** A shadow that starts a little away from the object that casts it, because the
 *depth bias* pushes the stored depths back, or the *normal offset* moves the point looked up: in
@@ -1420,7 +1436,8 @@ the renderer, by up to 4.5 of the shadow map's texels.
 *commands*, fixed steps and update, where the *simulation* changes the world, transforms,
 extraction, where the *presentation* reads it, render and present, where it draws without it
 ([ADR-0107](adr/0107-the-execution-model.md),
-[ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md)).
+[ADR-0121](adr/0121-a-game-as-a-simulation-and-a-presentation.md)). Decided, not built yet: update only
+reads the world, and the commands are applied after it ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
 
 **Physical key.** The position of a key on the keyboard, whatever the layout
 (`slime_platform::KeyCode`), named after the character it produces on a US keyboard: the first
@@ -1574,6 +1591,10 @@ and returns at once, its texels given once wgpu has seen the copy done, a frame 
 camera and the dev overlay run on it whatever the *game time*
 ([ADR-0107](adr/0107-the-execution-model.md)). uwui's interface reads the host's clock instead,
 uncapped ([ADR-0227](adr/0227-the-time-that-motion-reads.md)).
+
+**Recording (inputs).** A run of a game kept as what it started from and what came at each step, its
+inputs first, to be run again to the same bits on the version that made it. Decided, not built yet
+([ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md)).
 
 **Redraw request.** A notice from the windowing system that the window should be drawn now:
 either the engine asked for it (`Window::request_redraw`), or the system did on its own, for
@@ -1997,6 +2018,10 @@ engine *acquires* one, the application draws into it, and the engine *presents* 
 (`slime_gfx::Surface`). The graphics API can report it *lost*: it is then created again, and given
 up, which stops the run, when that fails or when it is lost again each time
 ([ADR-0025](adr/0025-giving-up-a-lost-surface.md)).
+
+**Surface (matter).** What a triangle of a shape is made of, wet stone or thick glass: a name whose row
+in one table of the game says its friction, the sound of a step on it, what it muffles. Decided, not
+built yet ([ADR-0371](adr/0371-what-the-files-of-the-runtime-hold-units-names-surfaces-a-characters-recipe.md)).
 
 **Tangent.** A direction in a surface, along which the texture's u coordinate grows. With the
 normal and the *handedness* w (±1, −1 where the texture is mirrored on the surface), it gives the
