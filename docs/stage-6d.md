@@ -3896,8 +3896,21 @@ check no longer waits for the owner nor for a virtual machine.
   the desktop's manager as the run ends, 1 second at most.
 - **Done when.** The series' test of the clipboard passes under Xvfb, in place of *not run*; a text
   longer than X11's largest request goes both ways; CI is green.
-- **To know.** The wait of `x11/mod.rs` sets its deadline once, before its loop: a transfer's own
+- **To know.** The wait of `x11/mod.rs` set its deadline once, before its loop: a transfer's own
   deadline needs it set at each step, as Wayland's.
+- **Result.** Done on 2026-12-25
+  ([ADR-0384](adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)).
+  - A copy names the time of the person's last input, as the card said; a read names the server's own,
+    asked for each read: a program may read without an input, and an owner refuses a time older than its
+    copy.
+  - `uwui-windowing`'s test `x11_clipboard` plays the other program, well and badly behaved, and a
+    clipboard manager; the series' test copies between two programs under Xvfb
+    ([figures](measurements.md#m6d8a2-x11s-clipboard)).
+  - The program's end first waited its whole second though the manager had taken the text: nothing told
+    the wait. The test found it.
+  - The series' test now stops a program while seventeen reads wait on it, in every compositor. It found
+    that Wayland's pipes count readers gone until the next wait: left as debt
+    ([`debt.md`](debt.md)).
 
 ### M6d.8b — Input methods on Wayland
 
