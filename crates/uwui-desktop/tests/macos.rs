@@ -38,10 +38,10 @@
 //! (`proc_pidinfo`), which reading does not wake. macOS itself wakes any program with a window, uwui
 //! or not (`docs/measurements.md`, "What wakes a program at rest on macOS"): for the 30 s after its
 //! launch and once 30 s after its surface is made again, to tell that its images showed; and now and
-//! then for its news, another program that starts, a preference that changes. The watch starts once the program is still, and one where
-//! something ran is made again, three times at most, a whole watch where nothing runs still asked.
-//! So a program that woke by itself every 13 seconds or more could pass; one that wakes more often,
-//! or draws, does not. What ran is written, each thread with its name.
+//! then for its news, another program that starts, a preference that changes. So the 16 s in a row
+//! where nothing may run are sought from whichever wake they follow, within a limit: a program that
+//! wakes by itself more often, or draws, never gives them; one that wakes less often could pass. What
+//! ran before is written, each thread with its name.
 
 #![cfg(target_os = "macos")]
 #![expect(unsafe_code, reason = "macOS' calls, through objc2 and its C library")]
@@ -81,13 +81,15 @@ const DRAWS: Duration = Duration::from_secs(3);
 const RECORDS: Duration = Duration::from_secs(60);
 /// How long it may take to be still, once that is over.
 const SETTLE: Duration = Duration::from_secs(30);
-/// How long it is watched at rest.
-const REST: Duration = Duration::from_secs(10);
+/// How long nothing of it may run, in a row, for it to be at rest.
+const REST: Duration = Duration::from_secs(16);
+/// How much longer than to be still it may take to begin its rest, for macOS's news in between.
+const NEWS: Duration = Duration::from_secs(48);
 /// How long it must be still to count as settled: longer than a worker thread of the system's stays
 /// idle before it ends.
 const STILL: Duration = Duration::from_secs(6);
-/// How many watches where something ran are made again.
-const WATCHED_AGAIN: usize = 3;
+/// The time between two readings of its threads.
+const LOOK: Duration = Duration::from_millis(250);
 /// How long what the example does may take.
 const PATIENCE: Duration = Duration::from_secs(10);
 /// The height of the example's content as it opens, in logical pixels.
@@ -174,6 +176,33 @@ fn ran(before: &Threads, after: &Threads) -> String {
         Some(format!("{name} {id}: {what}"))
     });
     told.collect::<Vec<_>>().join("; ")
+}
+
+/// Waits until nothing of the process `pid` ran for `long` in a row, which must begin by `latest`:
+/// how many threads it has then, or why not. What ran meanwhile is written.
+fn still(pid: i32, long: Duration, latest: Instant) -> Result<usize, String> {
+    let start = Instant::now();
+    let mut before = threads(pid);
+    let mut since = Instant::now();
+    loop {
+        if before.is_empty() {
+            return Err("it ended".to_owned());
+        }
+        std::thread::sleep(LOOK);
+        let read = Instant::now();
+        let after = threads(pid);
+        if after != before {
+            let ran = ran(&before, &after);
+            println!("  ran after {:.1?}: {ran}", start.elapsed());
+            if read > latest {
+                return Err(format!("not {long:?} without a thread that ran, {ran}"));
+            }
+            before = after;
+            since = Instant::now();
+        } else if read.duration_since(since) >= long {
+            return Ok(before.len());
+        }
+    }
 }
 
 fn microseconds(nanoseconds: u64) -> String {
@@ -726,46 +755,33 @@ impl Example {
         fs::read_to_string(&self.trace).unwrap_or_default()
     }
 
-    /// Waits until it stays still for [`STILL`], for at most [`SETTLE`], or until [`RECORDS`]
-    /// after its surface was last made: its threads then.
-    fn settled(&self) -> Threads {
-        let deadline = (Instant::now() + SETTLE).max(self.surfaced + RECORDS);
-        let mut before = threads(self.pid);
-        loop {
-            std::thread::sleep(STILL);
-            let after = threads(self.pid);
-            if after == before {
-                return before;
-            }
-            if Instant::now() >= deadline {
-                let ran = ran(&before, &after);
-                panic!("never still, {ran}:\n{}", sampled(self.pid));
-            }
-            before = after;
+    /// When it must be still at the latest: [`SETTLE`] from now, or [`RECORDS`] after its surface was
+    /// last made.
+    fn still_by(&self) -> Instant {
+        (Instant::now() + SETTLE).max(self.surfaced + RECORDS)
+    }
+
+    /// Waits until it stays still for [`STILL`].
+    fn settled(&self) {
+        if let Err(why) = still(self.pid, STILL, self.still_by()) {
+            panic!("never still: {why}\n{}", sampled(self.pid));
         }
     }
 
-    /// Waits until it settles, then watches it for [`REST`]: nothing of it runs, and it draws no
-    /// frame from [`DRAWS`] after what it did.
+    /// Waits until it rests: nothing of it runs for [`REST`] in a row, and it draws no frame from
+    /// [`DRAWS`] after what it did.
     fn rests(&self, when: &str) {
         std::thread::sleep(DRAWS);
-        let frames = self.frames();
-        for watch in 0..=WATCHED_AGAIN {
-            let start = Instant::now();
-            let before = self.settled();
-            assert!(!before.is_empty(), "the example ended {when}");
-            println!("still {when} after {:.0?}", start.elapsed());
-            std::thread::sleep(REST);
-            let after = threads(self.pid);
-            assert_eq!(self.frames(), frames, "it draws {when}");
-            if after == before {
-                println!("at rest {when}: {} threads watched", before.len());
-                return;
+        let (start, frames) = (Instant::now(), self.frames());
+        let rested = still(self.pid, REST, self.still_by() + NEWS);
+        assert_eq!(self.frames(), frames, "it draws {when}");
+        match rested {
+            Ok(threads) => {
+                let took = start.elapsed();
+                println!("at rest {when} within {took:.1?}: {threads} threads watched");
             }
-            let ran = ran(&before, &after);
-            println!("watch {watch} {when}: {ran}, {} threads", after.len());
+            Err(why) => panic!("not at rest {when}: {why}\n{}", sampled(self.pid)),
         }
-        panic!("the example is not at rest {when}:\n{}", sampled(self.pid));
     }
 
     /// Waits until its trace holds more frames than `before`: how long it took.
@@ -914,6 +930,29 @@ fn lines_of(path: &Path, pid: i32) -> mpsc::Receiver<String> {
 /// The mouse away from every window of the example's.
 fn park_mouse() {
     post(CGEventType::MouseMoved, [5.0, 400.0]);
+}
+
+/// The tests' own watch: it finds the rest of a program that waits, and tells one that wakes by
+/// itself, however late it is let begin, and one that ended.
+#[test]
+fn a_program_that_wakes_by_itself_is_not_at_rest() {
+    let watched = |script: &str| {
+        let mut shell = Command::new("sh")
+            .args(["-c", script])
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("a shell starts");
+        let latest = Instant::now() + Duration::from_secs(4);
+        let found = still(shell.id().cast_signed(), Duration::from_secs(2), latest);
+        let _ = shell.kill();
+        shell.wait().expect("the shell ends");
+        found
+    };
+    assert_eq!(watched("read line"), Ok(1));
+    let woke = watched("while sleep 1; do :; done").expect_err("it wakes each second");
+    assert!(woke.contains("main"), "{woke}");
+    // It ends while it is watched: nothing is left to run.
+    assert!(watched("sleep 1").is_err());
 }
 
 #[test]
