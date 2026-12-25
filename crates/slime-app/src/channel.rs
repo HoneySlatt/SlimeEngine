@@ -94,9 +94,9 @@ pub(crate) struct DevChannel {
     proposals: VecDeque<Incoming>,
     /// The requests that wait for a change, a page of the journal from its end or a proposal's
     /// answer, with `wait`, which the simulation answers ([`Simulation::wait`]): asked again once
-    /// each frame's simulation ran ([`DevChannel::answer_waits`]), and not counted in [`DevChannel::waiting`], so that a run at
-    /// rest runs no frame for them. A cancel, or a connection that closes, wakes the run, whose
-    /// next frame answers it.
+    /// each frame's simulation ran ([`DevChannel::answer_waits`]), and not counted in
+    /// [`DevChannel::waiting`], so that a run at rest runs no frame for them. A cancel, or a
+    /// connection that closes, wakes the run, whose next frame answers it.
     waits: Vec<Incoming>,
     /// The waits on the elements of the presentation's interface, `interface/wait`, which uwui
     /// holds, each on the window's target: checked after each point of a frame where the
