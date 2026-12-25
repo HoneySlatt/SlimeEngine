@@ -3,7 +3,8 @@
 - Status: Accepted; amends [0107](0107-the-execution-model.md) (the loads' tasks run two at a time,
   while the pool's other background work takes every thread but one; a budget of copies lasts a
   frame, or a frame's time without one, and none holds them before the first frame nor 100 ms after
-  the last)
+  the last); superseded in part by
+  [0365](0365-systems-in-the-order-written-each-loop-on-every-core.md) (a task owns what it reads)
 - Date: 2026-10-21
 
 ## Context

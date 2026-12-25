@@ -6,7 +6,8 @@
   what a run spawned), [0109](0109-stable-references-and-undo.md) (a created entity written into a
   scene is carried once), [0112](0112-levels-saves-and-worlds-for-open-worlds.md) (saves made of
   differences per scene, and what persists) and [0125](0125-saves-per-scene.md) (a run carried
-  without the start of the scenes before they changed)
+  without the start of the scenes before they changed); superseded in part by
+  [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (what a load does not know or cannot place)
 - Date: 2026-10-18
 
 ## Context

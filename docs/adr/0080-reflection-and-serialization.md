@@ -9,7 +9,8 @@
   [0225](0225-layouts-written-in-kdl-reached-from-code-by-their-names.md) (layouts, the engine's UI
   documents among them, are KDL) and
   [0241](0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md) (`slime-reflect` describes
-  `LinearColor` and depends on `slime-color`, which depends on nothing: it is no longer a leaf)
+  `LinearColor` and depends on `slime-color`, which depends on nothing: it is no longer a leaf); superseded in part by
+  [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (saves written as text)
 - Date: 2026-10-16
 
 ## Context

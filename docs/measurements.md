@@ -6556,7 +6556,7 @@ What it says:
 |---|---|---|---|
 | Q1, a car of its own code, 1,020 sub-steps a second, within 10 cm of itself 16 times finer | Yes | Yes | 2.8 cm; 2.9 cm |
 | Q2, the same car in a faster world of the library | Yes | Yes | 3.1 cm from its finest run in double precision, 13 cm from the one in single, which drifts by its rounding; double 3.6 cm. Jolt 4.8 cm, double 4.6 cm; but 32 cm from Rapier's finest run, for want of a force, below |
-| Q3, the car meets the world once a step: loose bodies pushed, a wall not passed through | Yes | Yes | Launched at 83 m/s, both ways of making the car; it strikes the wall at some 67 m/s, slowed by the loose bodies |
+| Q3, the car meets the world once a step: loose bodies pushed, a wall not passed through | Yes | Yes | Launched at 83 m/s, both ways of making the car; it strikes the wall at some 67 m/s, slowed by the loose bodies. In one run in single precision, its farthest corner enters the wall, 1 m thick, by 1 cm with Rapier and 20 cm with Jolt, each turned another way; in the faster world, by 2 cm with both |
 | Q4, a jointed body follows a clip, 5 cm and 10° | Yes | Yes | 99.1 % of steps, double 96.5 %; Jolt 99.5 % |
 | Q5, struck, it gives way and rises | Yes | Yes | Back on the clip 1.4 s after it starts to rise; double and Jolt 1.1 s |
 | Q6, Q17, a copy put back is exact, a body added since | Yes | Yes | Six scenes, each copied at two moments; Jolt also without the bodies that never move |
@@ -6683,7 +6683,8 @@ over by the size of what the trial gave the game.
 
 ### What it does not say
 
-- Windows, another build or another processor: no hash was compared across them.
+- Windows, another build or another processor: no hash was compared across them here;
+  [M7.0c](#m70c-the-same-bits-on-four-systems-hosted-machines) compared four systems.
 - A cache smaller than 96 MB: the times of the copies, first, may be worse there.
 - What a quiet machine gives where the table says *open*, and by how much a limit is missed.
 - Whether other settings of either library would do better. The scenes, the car, the jointed body's
@@ -6693,3 +6694,38 @@ over by the size of what the trial gave the game.
 To run it again, in `nix develop` on that branch: `trial/build-jolt.sh single double fast`;
 `trial/run.sh single check jolt q6`, for a question; `trial/take-times.py out.tsv 5`, then
 `trial/sum-times.py out.tsv`, once `run.sh` has made its four builds.
+
+## M7.0c, the same bits on four systems, hosted machines
+
+On 2026-12-25, for [M7.0c](stage-7.md#m70c--the-contracts-decided) and
+[ADR-0366](adr/0366-the-same-bits-on-every-system-by-default.md): M7.0b's trial, changed and thrown away,
+on GitHub's machines `ubuntu-24.04` (x86-64), `ubuntu-24.04-arm`, `windows-2025` (x86-64, MSVC) and
+`macos-15` (ARM). Rapier 0.36.1; Jolt 5.7.0 and its commit `cdd8a157201f`; each in its mode of the same
+bits, in single and double precision. **No time was measured:** a hosted machine tells none.
+
+Six scenes, on one thread and on four, 600 steps, their hashes compared at several steps, 84 in all. Jolt
+5.7.0 did not run on Linux on ARM; its commit ran on the four.
+
+| The mathematics of the simulation | Against Linux on x86-64 |
+|---|---|
+| The system's functions | Every system differs: 64 to 68 hashes on Windows, 60 to 68 on macOS, 10 on Linux on ARM |
+| The crate `libm`'s, with `glam`'s vector instructions | Windows is the same; ARM differs on 10 |
+| The crate `libm`'s, with `glam`'s plain arithmetic | **Every hash the same**, by both libraries, in both precisions |
+
+Function by function, over 22 lines of results: the square root and the multiply and add in one operation
+are the same everywhere; the 18 lines of the others differ between systems, 4 of them between Linux on
+x86-64 and on ARM; those of `libm` are the same everywhere.
+
+Rays cast far from the origin, in double precision, on 20,000 slanted ones for each distance:
+
+| Distance from the origin | Lost by Jolt 5.7.0 | By `cdd8a157201f` | By Rapier |
+|---|---|---|---|
+| Up to 1,000 km | none | none | none |
+| 10,000 km | 1,053 | none | none |
+| 10 million km | 14,993 | none | none |
+
+No swept body passed through a wall, at any distance, in any version.
+
+Not said: what `libm` and plain arithmetic cost in time, which
+[M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system) measures first; x86-64 on macOS; a graphics
+card's results, which no simulation reads.

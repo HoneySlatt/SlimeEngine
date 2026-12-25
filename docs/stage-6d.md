@@ -5347,7 +5347,7 @@ change what left goes back to the owner first.
 ### M6d.10a — What the move needs
 
 - **Goal.** uwui's repository is ready to receive its code. Builds nothing.
-- **When.** After [M7.2](stage-7.md#m72--the-simulations-host-apart) if that one is about to be merged; it never
+- **When.** After [M7.2a](stage-7.md#m72a--the-simulations-host-apart) if that one is about to be merged; it never
   waits for it.
 - **Delivers.** Put to the owner, then recorded: how uwui's ADRs are numbered; the moved crates'
   names, each then kept on crates.io by a version 0.0.0 at the owner's go

@@ -10,7 +10,9 @@
   by [0122](0122-the-development-channel.md) (a game holds game time apart from the pause),
   [0134](0134-the-editors-core.md) (applying a command gives back the command that undoes it),
   [0135](0135-the-editors-program.md) (the commands sent to a host go through its simulation) and
-  [0155](0155-the-editors-design.md) (the editor's window reads the editor's core)
+  [0155](0155-the-editors-design.md) (the editor's window reads the editor's core); superseded in part by
+  [0364](0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md) (a frame's order, `update`, commands, the input and the look)
+  and [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (what a simulation keeps in itself)
 - Date: 2026-10-21
 
 ## Context

@@ -7,7 +7,8 @@
   [0108](0108-what-the-world-knows-of-its-changes.md) (change detection for every component, and
   components that clone), [0109](0109-stable-references-and-undo.md) (undo by persistent identities)
   and [0112](0112-levels-saves-and-worlds-for-open-worlds.md) (identities across the cells of a
-  streamed world)
+  streamed world); superseded in part by
+  [0367](0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md) (what is drawn between two steps)
 - Date: 2026-10-16
 
 ## Context

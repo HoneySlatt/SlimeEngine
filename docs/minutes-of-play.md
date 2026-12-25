@@ -12,8 +12,8 @@ A minute describes a kind of game, not one that will be made.
   against each minute.
 - [The time that each minute leaves](#the-time-that-each-minute-leaves), from which
   [M7.0b](stage-7.md#m70b--the-trial) writes its limits.
-- [What the questions leave out](#what-the-questions-leave-out), for
-  [M7.0c](stage-7.md#m70c--the-contracts-decided).
+- [What the questions leave out](#what-the-questions-leave-out), and what
+  [M7.0c](stage-7.md#m70c--the-contracts-decided) answered.
 - [What no stage serves](#what-no-stage-serves).
 
 Whoever plans a stage reads the minutes that it touches again. A genre that joins the profiles brings
@@ -27,8 +27,8 @@ Every figure says where it comes from:
 - `~60`: estimated here, to be replaced by a measure;
 - `400 [1]`: published; the number is that of the [source](#sources), read, not measured by us;
 - *set*: decided already, in the roadmap's [quality bar](ROADMAP.md#4-quality-bar) or an ADR;
-- *measured*: taken on the engine, in [`measurements.md`](measurements.md); none yet, the trial brings
-  the first;
+- *measured*: taken on the engine, in [`measurements.md`](measurements.md), by
+  [the trial](measurements.md#m70b-the-trial-of-physics-and-of-the-worlds-copies-ryzen-7-7800x3d) first;
 - *worked out*: arithmetic on the figures beside it.
 
 A *step* is a fixed step of the simulation, a *frame* an image. A *thing* is whatever the simulation
@@ -652,55 +652,56 @@ What the runs must settle or heed first:
 
 ## What the questions leave out
 
-What the minutes ask and ADR-0345 does not list. M7.0c answers each, or says that a game does without.
+What the minutes ask and ADR-0345 does not list. M7.0c answered each on 2026-12-25, or said that a game
+does without; *Today* is as M7.0a found it.
 *Tried* marks what [M7.0b](stage-7.md#m70b--the-trial) runs.
 
 ### Time
 
-| Left out | The minutes that ask | Today, and why it matters |
-|---|---|---|
-| **A time of its own for one body**, *tried* | Stylised action | One speed for the whole game; [ADR-0107](adr/0107-the-execution-model.md) refuses shorter steps, so that a body at 0.2 of its speed takes one step in five, drawn between its own two. Physics libraries step a whole world by one duration. Whose time measures the hold and the force when a fast body strikes a slow one? Which time do its sounds, its timers and what it threw read? |
-| **A step longer than a frame** | Strategy, management, the end of a turn | Steps run in the frame, before the drawing (`slime_app::Host::frame`). A step of 20 ms stops the image. May a step run beside the frames, while they read the last one finished? |
-| **How late the picture is** | Shooter, platformer, 2D, fighting, stylised action | Drawing between the last two steps shows the hero up to a whole step late: 16.7 ms at 60 a second, when a shooter's whole answer must take 6.9. Faster steps, a hero drawn ahead of the rest, or a camera that reads the input itself |
-| **What leaves a step for a device** | Driving simulation, racing | Sub-steps run in a burst, inside a frame; a wheel wants its force 333 to 400 times a second, evenly. Who keeps the pace, and how late is the force? |
-| **Time that passes without steps** | Survival, life and making, management | A region asleep for a week. What is due at a known step waits for it at no cost; what would have happened is worked out at once |
-| **The hour is not the count of steps** | Survival, open world, life and making | A night slept through: the hour leaps in a world awake. A save says whether a thing is due at an hour or at a step |
-| **A duration in a file: seconds, or steps?** | Stylised action, fighting, platformer | A blow open for four steps lasts 67 ms at 60 steps a second, 80 ms at 50. To be chosen before the first animation is written with its blow, and before the car's rate changes the step |
-| **A step that waits for the image** | Turn-based story, branching story | The length of what is shown comes from data, so that a run without a window takes the same steps; a press in time with a blow is part of it |
+| Left out | The minutes that ask | Today, and why it matters | Answered |
+|---|---|---|---|
+| **A time of its own for one body**, *tried* | Stylised action | One speed for the whole game; [ADR-0107](adr/0107-the-execution-model.md) refuses shorter steps, so that a body at 0.2 of its speed takes one step in five, drawn between its own two. Physics libraries step a whole world by one duration. Whose time measures the hold and the force when a fast body strikes a slow one? Which time do its sounds, its timers and what it threw read? | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): whole steps, when its share adds up to one; the blow worked out by the engine, in a way not tried yet; the hold, in the time of the one held |
+| **A step longer than a frame** | Strategy, management, the end of a turn | Steps run in the frame, before the drawing (`slime_app::Host::frame`). A step of 20 ms stops the image. May a step run beside the frames, while they read the last one finished? | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): allowed beside the frames; built at Stage 10a |
+| **How late the picture is** | Shooter, platformer, 2D, fighting, stylised action | Drawing between the last two steps shows the hero up to a whole step late: 16.7 ms at 60 a second, when a shooter's whole answer must take 6.9. Faster steps, a hero drawn ahead of the rest, or a camera that reads the input itself | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): what the player drives at the present |
+| **What leaves a step for a device** | Driving simulation, racing | Sub-steps run in a burst, inside a frame; a wheel wants its force 333 to 400 times a second, evenly. Who keeps the pace, and how late is the force? | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): a series with its times; the device's thread keeps the pace; how late, M7.14 measures |
+| **Time that passes without steps** | Survival, life and making, management | A region asleep for a week. What is due at a known step waits for it at no cost; what would have happened is worked out at once | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): what is due says when; the hour leaps, the game works out the rest |
+| **The hour is not the count of steps** | Survival, open world, life and making | A night slept through: the hour leaps in a world awake. A save says whether a thing is due at an hour or at a step | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): a value of the world |
+| **A duration in a file: seconds, or steps?** | Stylised action, fighting, platformer | A blow open for four steps lasts 67 ms at 60 steps a second, 80 ms at 50. To be chosen before the first animation is written with its blow, and before the car's rate changes the step | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): seconds, rounded once |
+| **A step that waits for the image** | Turn-based story, branching story | The length of what is shown comes from data, so that a run without a window takes the same steps; a press in time with a blow is part of it | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): by a duration known from the data |
 
 ### The world and its copies
 
-| Left out | The minutes that ask | Today, and why it matters |
-|---|---|---|
-| **A part of the world taken back alone**, *tried* | Shooter, co-op, massive online, survival | The question speaks of a copy of the world. Online, a player's own body is run again 6 to 13 steps, with what it fired or built ahead of the server, over things that must stand where they stood at each of these steps. A server puts poses and doors back between two steps, for one shot |
-| **What is simulated for the image alone**, *tried* | Every game with loose bodies | Casings, rubble and the fallen strike the walls; no rule reads them, and a tier has more of them than another. In the copied world, they weigh on each copy and give each tier its own hash; out of it, the library runs a second time against the same walls. Smoke that hides someone is not among them: the game draws the line |
-| **What a step must never read** | Stealth, small horror, life and making | The light drawn, the pixels seen, the sound that comes out, a tier's settings: they differ from one GPU to another. How lit a place is, or whether a door is in sight, is worked out by the simulation. The roadmap has the light read by the AI at Stage 9a |
-| **What lives outside the world** | Fighting, stealth, every restore | A physics library's contacts, a game's own fields beside its world (`slime_app::Simulation`). ADR-0121 lets them be, if they can be made again; run again after a restore, a step that makes them otherwise gives another result |
-| **Everything saved at one step** | Survival, massive online, co-op, open world | A save by region, written while the game runs, must hold regions, bags and people as they stood at one same step. Otherwise a fall doubles or loses what passed between two of them. A death written at once, or a region put back alone, is of another step: what passed between them then? |
-| **Motion in a save** | Stealth, space opera | No file holds a physics library's own state. Speeds, a fire's cells, a guard's suspicion are then the engine's or the game's, and saved |
-| **A thing that changes its grain** | Open world, life and making, management | A simple car becomes the fine one at 100 km/h, a passer-by becomes someone. The same name, the same speed, between two steps, both ways |
-| **Several worlds at once** | Turn-based strategy, branching story, shooter | Thousands of copies tried on every core: nothing shared by the whole process, other dice than the real ones, and an end after a count of tries, never after a time. Or a past world shown to one who died, while the present one goes on unseen: a sound then bears its world and its step (`slime_app::Host` owns one world) |
-| **One pose that follows another** | Open world, co-op, fighting | The rider after the horse, which follows the ground; someone on a truck; two bodies in one hold. In one step, in an order that is told |
+| Left out | The minutes that ask | Today, and why it matters | Answered |
+|---|---|---|---|
+| **A part of the world taken back alone**, *tried* | Shooter, co-op, massive online, survival | The question speaks of a copy of the world. Online, a player's own body is run again 6 to 13 steps, with what it fired or built ahead of the server, over things that must stand where they stood at each of these steps. A server puts poses and doors back between two steps, for one shot | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): one body run again among the poses kept of the others; what it fired or built, and a server's doors and poses, are Stage 10b's |
+| **What is simulated for the image alone**, *tried* | Every game with loose bodies | Casings, rubble and the fallen strike the walls; no rule reads them, and a tier has more of them than another. In the copied world, they weigh on each copy and give each tier its own hash; out of it, the library runs a second time against the same walls. Smoke that hides someone is not among them: the game draws the line | [ADR-0369](adr/0369-jolt-for-physics-behind-the-engines-own-layer.md): a second world of physics |
+| **What a step must never read** | Stealth, small horror, life and making | The light drawn, the pixels seen, the sound that comes out, a tier's settings: they differ from one GPU to another. How lit a place is, or whether a door is in sight, is worked out by the simulation. The roadmap has the light read by the AI at Stage 9a | [ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md): listed, and checked with two tiers' settings |
+| **What lives outside the world** | Fighting, stealth, every restore | A physics library's contacts, a game's own fields beside its world (`slime_app::Simulation`). ADR-0121 lets them be, if they can be made again; run again after a restore, a step that makes them otherwise gives another result | [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md): in the world, or registered as state |
+| **Everything saved at one step** | Survival, massive online, co-op, open world | A save by region, written while the game runs, must hold regions, bags and people as they stood at one same step. Otherwise a fall doubles or loses what passed between two of them. A death written at once, or a region put back alone, is of another step: what passed between them then? | [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md): parts of one step; a part written or put back alone is told to the game, which decides |
+| **Motion in a save** | Stealth, space opera | No file holds a physics library's own state. Speeds, a fire's cells, a guard's suspicion are then the engine's or the game's, and saved | [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md): the engine's or the game's values, never the library's |
+| **A thing that changes its grain** | Open world, life and making, management | A simple car becomes the fine one at 100 km/h, a passer-by becomes someone. The same name, the same speed, between two steps, both ways | [ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md): the same identity, place and speed, within one step |
+| **Several worlds at once** | Turn-based strategy, branching story, shooter | Thousands of copies tried on every core: nothing shared by the whole process, other dice than the real ones, and an end after a count of tries, never after a time. Or a past world shown to one who died, while the present one goes on unseen: a sound then bears its world and its step (`slime_app::Host` owns one world) | [ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md): a run is a value |
+| **One pose that follows another** | Open world, co-op, fighting | The rider after the horse, which follows the ground; someone on a truck; two bodies in one hold. In one step, in an order that is told | [ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md): after physics, from parent to child |
 
 ### Machines and recordings
 
-| Left out | The minutes that ask | Today, and why it matters |
-|---|---|---|
-| **The machine that is late** | Strategy, fighting, every server | A frame runs eight steps at most and drops the rest. Where several machines share one world, no step may be dropped: the others wait, it catches up, or time slows for all |
-| **An input that did not come** | Shooter, survival, co-op, massive online | *Nothing came* is not *nothing pressed*. A server goes on without waiting: it guesses, and the guess stays [24]. The step keeps what it used; two inputs that come at once each find their step; a player's machine runs a little ahead, its pace set by the network and apart from the game's speed |
-| **Two lengths of step for one body** | Massive online, survival | The server makes 20 or 30 steps a second, the player's machine 60. Two short steps do not give what a long one gives [24]: corrections come without a fault |
-| **The same bits for a part of a game** | Survival, massive online, large worlds | The arithmetic is asked for a whole game. Ground made from a seed on each machine must be the same on every system, though the rest of the game may differ; a save says which version made it |
-| **What else enters a step** | All, online and replayed | A recording of inputs alone does not replay a street that arrived, a speed that changed, a command, where the player looked, a map of ways made again after a wall fell. Each enters at a step, and is recorded |
-| **What should not have been shown** | Fighting, co-op, shooter | The question asks that nothing plays twice. A step run again can also undo the cause: the sound and the vibration stop, the flash goes; and a body put elsewhere glides there on the image |
-| **A recording that proves** | Platformer, 2D, racing, driving simulation | A ghost kept as states can be written by hand. A time that others compare is proven by its presses, run again on the same build, on another system than the player's |
-| **A replay that players keep, too heavy as states** | Strategy, turn-based strategy, fighting | ADR-0345 keeps states for players, inputs for tests. Half an hour of strategy is ~2.4 GB as states, ~1.4 MB as orders that only the same version plays. Few states with orders between, or a replay that says it has expired |
+| Left out | The minutes that ask | Today, and why it matters | Answered |
+|---|---|---|---|
+| **The machine that is late** | Strategy, fighting, every server | A frame runs eight steps at most and drops the rest. Where several machines share one world, no step may be dropped: the others wait, it catches up, or time slows for all | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): drops steps when it plays alone; where every machine runs the whole simulation, the others wait; a server never does |
+| **An input that did not come** | Shooter, survival, co-op, massive online | *Nothing came* is not *nothing pressed*. A server goes on without waiting: it guesses, and the guess stays [24]. The step keeps what it used; two inputs that come at once each find their step; a player's machine runs a little ahead, its pace set by the network and apart from the game's speed | [ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md): the step keeps what it used, guessed or not; [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): how far a player's machine runs ahead is Stage 10b's |
+| **Two lengths of step for one body** | Massive online, survival | The server makes 20 or 30 steps a second, the player's machine 60. Two short steps do not give what a long one gives [24]: corrections come without a fault | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): declined: one length on every machine, less looked at in each |
+| **The same bits for a part of a game** | Survival, massive online, large worlds | The arithmetic is asked for a whole game. Ground made from a seed on each machine must be the same on every system, though the rest of the game may differ; a save says which version made it | [ADR-0366](adr/0366-the-same-bits-on-every-system-by-default.md): every game, whole; [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) freezes a generator by version |
+| **What else enters a step** | All, online and replayed | A recording of inputs alone does not replay a street that arrived, a speed that changed, a command, where the player looked, a map of ways made again after a wall fell. Each enters at a step, and is recorded | [ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md): inputs, commands and arrivals, numbered; [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) records them |
+| **What should not have been shown** | Fighting, co-op, shooter | The question asks that nothing plays twice. A step run again can also undo the cause: the sound and the vibration stop, the flash goes; and a body put elsewhere glides there on the image | [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md): an event whose cause is undone stops; [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): the image glides |
+| **A recording that proves** | Platformer, 2D, racing, driving simulation | A ghost kept as states can be written by hand. A time that others compare is proven by its presses, run again on the same build, on another system than the player's | [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md): inputs, on the version that made it, any system |
+| **A replay that players keep, too heavy as states** | Strategy, turn-based strategy, fighting | ADR-0345 keeps states for players, inputs for tests. Half an hour of strategy is ~2.4 GB as states, ~1.4 MB as orders that only the same version plays. Few states with orders between, or a replay that says it has expired | [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md): inputs, with a warning on another version; or turned into poses |
 
 ### Figures
 
-| Left out | The minutes that ask | Today, and why it matters |
-|---|---|---|
-| **Turning a planet** | Space opera | Positions are `f64`, rotations `f32`: 6,400 km from the centre of something that turns, a thing placed upon it jumps by up to 0.5 m; at 50 km, by 4 mm (*worked out*) |
-| **What the quality bar lacks** | 2D, stylised, all | No frame nor *input to present* is set for the minimal tier, a 2D game or a stylised one, nor a processor's ratio for a tier. *A game's frames, kept even* names loading, not saving |
+| Left out | The minutes that ask | Today, and why it matters | Answered |
+|---|---|---|---|
+| **Turning a planet** | Space opera | Positions are `f64`, rotations `f32`: 6,400 km from the centre of something that turns, a thing placed upon it jumps by up to 0.5 m; at 50 km, by 4 mm (*worked out*) | [ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md): declined: the sky turns |
+| **What the quality bar lacks** | 2D, stylised, all | No frame nor *input to present* is set for the minimal tier, a 2D game or a stylised one, nor a processor's ratio for a tier. *A game's frames, kept even* names loading, not saving | [ADR-0372](adr/0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md): frames set. Still open: their *input to present*, a tier's processor's ratio, and saving beside loading |
 
 ## What later stages should read here
 

@@ -6,7 +6,9 @@
   supersedes in part [0190](0190-uwuis-requirements.md) (Stages 6c and 7 waiting for uwui's 1.0) and
   [0220](0220-the-roadmap-reshaped-by-the-market.md) (when Stage 6e, the rest of Stage 6c and Stage 7
   run); superseded in part by
-  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (which stage of uwui's each part of the engine waits for)
+  [0354](0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md) (which stage of uwui's each part of the engine waits for),
+  [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (what a recording holds) and
+  [0373](0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md) (the order of the systems after uwui's move, and input's devices last)
 - Date: 2026-12-24
 
 ## Context

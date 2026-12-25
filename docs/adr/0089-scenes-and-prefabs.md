@@ -7,7 +7,8 @@
   (references to entities of other scenes, former identities written by the editor, and hot reload
   without a start world), [0134](0134-the-editors-core.md) (the editor keeps the comments of a
   level that it writes) and [0155](0155-the-editors-design.md) (the editor opens a level that holds
-  what the program does not know; the world updated in place at Stage 8)
+  what the program does not know; the world updated in place at Stage 8); superseded in part by
+  [0368](0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) (saves stay text)
 - Date: 2026-10-17
 
 ## Context
