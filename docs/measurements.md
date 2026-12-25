@@ -5998,38 +5998,58 @@ On the branch's last commit, `ec1adbde`, the same day (CI's run 51753295432 and 
 
 ## What wakes a program at rest on macOS
 
-Measured on 2026-12-25 on GitHub's hosted Macs, macOS 26.7.3, on throwaway branches: each thread's
-time on the processor read every 20 ms, and the calls of the threads that ran, read from within the
-program by a library that it loaded; the `application` example of uwui's desktop host, beside a bare
-window of AppKit's without uwui.
+Measured on 2026-12-25 on GitHub's hosted Macs, macOS 26.7.3, on throwaway branches from `47d940cd`:
+each thread's time on the processor, asked every 20 ms and read some 40 to 50 ms apart; and the calls
+of the threads that ran, read from within the program by a library that it loaded. The program is the
+`application` example of uwui's desktop host, beside a bare window of AppKit's without uwui.
 
 | What wakes it | When | Main thread, each time | The bare window too |
 |---|---|---|---|
-| AppKit writes the state of the windows (`NSPersistentUIManager`) | 15 s and 30 s after the launch, and after a window closed | 0.7 to 12 ms | yes |
-| Core Animation tells that an image showed; `FramePacing` counts the images | about once a second for the 30 s after the launch, and once 30 s after a surface made again | none, or below 0.5 ms | yes |
-| A message of the window server's, which gives no event | one to three times in the first two minutes | 0.2 to 0.7 ms | yes |
+| AppKit writes the state of the windows (`NSPersistentUIManager`) | 15 s and 30 s after the launch, and after a window closed | 0.7 to 22 ms | yes |
+| Core Animation tells that an image showed; `FramePacing` counts the images | about once a second for the 30 s after the launch, and once 30 s after a surface made again | none, up to 1.1 ms | yes |
+| AppKit's timer that asks whether the program may quit quietly (`_updateCanQuitQuietlyAndSafely`) | 5 s after the launch, after a write of the state, and after a layout of the title bar | 0.1 to 0.5 ms | yes |
+| A timer on the main dispatch queue, whose owner was not read | some 30 s after the launch | 0.06 to 0.3 ms | yes |
+| A message of the window server's, which gives no event | one to three times in the first two minutes | 0.2 to 2.2 ms | yes |
 | A preference changed, anywhere in the system | now and then | 0.5 to 3 ms | yes |
-| Another program started or changed its name | now and then | 0.5 to 4 ms | yes |
-| AppKit lays the title bar out again, once as macOS told its appearance again to every program | seen four times in 18 runs | 9 to 17 ms | yes |
+| Another program started or changed its name | now and then | 0.3 to 4 ms | yes |
+| AppKit lays the title bar out again, as macOS tells its appearance again to every program | now and then, once in a program's life at most | 9 to 24 ms | yes |
 
-A few wakes of a system's worker alone, for 0.2 to 0.4 ms, were not named: the calls were over when
-read. None of the calls read came from a timer, a source or a thread of uwui's: its observer of the
+A few wakes, of a system's worker alone or with the main thread, up to 1.8 ms, were not named: the
+calls were over when read. None of the calls read came from a timer, a source or a thread of uwui's: its observer of the
 main run loop, called each time that something else wakes the loop, saw that nothing came and turned
-nothing. The library's own work is counted in these times.
+nothing. The reading library's own work is counted in these times.
 
-uwui refuses the first alone since. With the state kept, AppKit wrote it in each of four runs of the
-example; refused, in none of four. In the tests of rest of
-`crates/uwui-desktop/tests/macos.rs`, a watch of 10 s made again, after one where something ran:
+uwui refuses the first alone since `45f16137`. With the state kept, AppKit wrote it in each of four
+runs of the example; refused, in none of four. The test that reads the log for it passed on macOS 15
+and 26, and failed on both with the refusal taken out. In the test of an application without a window
+(`crates/uwui-desktop/tests/macos.rs`), the watch from 27 to 37 s after the window closed holds the
+second write. What the main thread ran in it:
 
-| | Rests | Watches made again | Of these, something ran |
-|---|---|---|---|
-| CI's 27 runs before, on macOS 15, 26 and 27 | 147 | 65 | 24 |
-| Six runs with the state refused, on two Macs | 36 | 21 | 2 |
+| | Runs | Least | Median | Most |
+|---|---|---|---|---|
+| CI's runs before, the state kept | 8 | 1.5 ms | 4.3 ms | 10.3 ms |
+| Three rounds on two Macs, refused | 6 | 0.5 ms | 0.6 ms | 1.5 ms |
 
-The six runs passed. They are too few to tell how often the tests still fail by chance.
+How often the tests of rest fail is not seen to change. On a new Mac, a watch made again saw something
+run 4 times of 15 before, 3 of 13 after. The six rounds passed; so had 21 of CI's 27 runs before.
 
-An agent attached wakes nothing more: its test's first watch falls 20 to 30 s after the last images,
-when Core Animation tells of them.
+In those 27 runs, more ran where an agent is attached: in 18 of 33 watches made again, up to 28 ms,
+against 6 of 32 elsewhere. It is also the first test to rest on each Mac. The two were then told apart,
+the same clicks with an agent and without, each first on a Mac and each second: from 33 s to 125 s
+after the launch, the program was woken so many times.
+
+| | First on its Mac | Second |
+|---|---|---|
+| An agent attached | 5 | 1 |
+| None | 4 | 3 |
+
+Ten of the thirteen had a cause of the table above; the calls of two with an agent and one without
+were over when read. No thread but the main one, AppKit's for events and the system's workers ran.
+These are four lives: they show no part of the agent's, and do not prove that it has none.
+
+A longer interval for `FramePacing` changed nothing, asked by the program's defaults (six intervals,
+up to a year) or by the variable that its own text names, `FRAMEPACING_AGGREGATION_WINDOW_IN_SECONDS`
+(an hour). Nothing shows that it read either.
 
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
