@@ -133,6 +133,11 @@ impl Ui {
     /// built, and gives it back to what held it as it closes, but a floating panel, which leaves
     /// the focus where it is as it opens, and gives it to nothing as it closes: F6 gives it the
     /// focus (`docs/adr/0154-floating-panels-and-held-keys.md`).
+    ///
+    /// # Panics
+    ///
+    /// If what it stands beside or over is gone while every target is removed
+    /// ([`Ui::remove_target`]): nothing is left to open it on.
     #[track_caller]
     pub fn open_layer(
         &mut self,

@@ -11,7 +11,7 @@ use std::time::Duration;
 use slime_input::{
     ButtonState, CursorShape, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer,
 };
-use uwui::action::{Action, ActionKind, Origin};
+use uwui::action::{Action, ActionKind, Intent, Origin};
 use uwui::display::DisplayList;
 use uwui::host::{
     Answer, Event, Input, InputMethod, PointKind, TargetId, TargetSize, TextQuery, TextUnit,
@@ -1336,6 +1336,81 @@ fn what_is_told_without_a_target_waits_for_the_next_one() {
     let outputs = ui.outputs(next);
     assert_eq!(outputs.clipboard_write.as_deref(), Some("a path"));
     assert_eq!(outputs.clipboard_reads, [read]);
+}
+
+/// Every target removed, what is asked without an element meanwhile gives none of them back: two
+/// targets come then, the first goes, and the one left is the active one, which shows what is told.
+#[test]
+fn a_target_removed_never_becomes_active_again() {
+    let nothing: fn(&mut Ui) = |_| {};
+    let unfocus: fn(&mut Ui) = |ui| ui.set_focus(None);
+    let cancel: fn(&mut Ui) = |ui| {
+        ui.act(Action {
+            element: None,
+            kind: ActionKind::Intent(Intent::Cancel),
+            origin: Origin::Agent(1),
+        });
+    };
+    for (what, meanwhile) in [
+        ("nothing", nothing),
+        ("the focus taken away", unfocus),
+        ("an agent's cancel", cancel),
+    ] {
+        let Two { mut ui, .. } = two_targets();
+        for target in [A, B, TargetId::MAIN] {
+            ui.remove_target(target);
+        }
+        meanwhile(&mut ui);
+        let next = [TargetId(8), TargetId(9)];
+        for target in next {
+            ui.set_target_size(target, TargetSize::new([800, 600], 1.0).expect("a size"));
+            ui.add_root("next", settings(target), |s| s);
+        }
+        assert_eq!(ui.active_target(), next[0], "{what}");
+        ui.remove_target(next[0]);
+        assert_eq!(ui.active_target(), next[1], "{what}");
+        ui.notify(Notification {
+            kind: NotificationKind::Error,
+            text: "The disk is full".to_owned(),
+            ..Notification::default()
+        });
+        ui.write_clipboard("a path");
+        let (shown, _) = ui.frame(next[1]);
+        assert!(!shown.is_empty(), "{what}: the notification shows nowhere");
+        let written = ui.outputs(next[1]).clipboard_write;
+        assert_eq!(written.as_deref(), Some("a path"), "{what}");
+    }
+}
+
+/// A program may open a layer as a work of its own ends, over a root whose target is gone: it opens
+/// on one left, and closes at its next frame, having nothing to stand over.
+#[test]
+fn a_layer_over_a_root_gone_opens_on_a_target_left_until_its_next_frame() {
+    let Two { mut ui, roots, .. } = two_targets();
+    ui.remove_target(A);
+    ui.remove_target(TargetId::MAIN);
+    let layer = Layer {
+        place: Place::At {
+            over: roots[0],
+            point: [0.0, 0.0],
+        },
+        modal: true,
+        dismiss: false,
+    };
+    let dialog = ui.open_layer("dialog", layer, |s| s);
+    assert_eq!(ui.root_settings(dialog).expect("a root").target, B);
+    ui.frame(B);
+    assert!(ui.root_settings(dialog).is_none(), "nothing to stand over");
+}
+
+#[test]
+#[should_panic(expected = "a root added on a target removed")]
+fn a_layer_over_a_root_gone_panics_without_a_target() {
+    let Two { mut ui, roots, .. } = two_targets();
+    for target in [A, B, TargetId::MAIN] {
+        ui.remove_target(target);
+    }
+    dialog_over(&mut ui, roots[0]);
 }
 
 #[test]
