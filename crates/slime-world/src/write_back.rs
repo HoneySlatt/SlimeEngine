@@ -269,10 +269,10 @@ impl World {
     ///
     /// The cost is linear in the entities of the subtree, but that each entity created outside
     /// scenes looks for [`Unsaved`] among its ancestors below the root. Measured in a release build
-    /// on the owner's machine: a world of a thousand placements of a prefab of 10 entities, 11 001
-    /// entities, is written in 0.12 s; of a prefab of 100 entities, 101 001 entities, in 1.06 s,
-    /// both files 136 kB, the prefab's entities placed, not copied; 10 000 entities created outside
-    /// scenes, in 0.08 s, 548 kB; 80 000, in 1.0 s, 4.5 MB.
+    /// on a Ryzen 7 7800X3D: a world of a thousand placements of a prefab of 10 entities, 11 001
+    /// entities, is written in 0.07 s; of a prefab of 100 entities, 101 001 entities, in 0.52 s,
+    /// both files 163 kB, the prefab's entities placed, not copied; 10 000 entities created outside
+    /// scenes, in 0.03 s, 568 kB; 80 000, in 0.41 s, 4.7 MB.
     ///
     /// ```
     /// use slime_assets::AssetId;
@@ -942,7 +942,6 @@ impl World {
         }
         for (entry, sections, former) in &level.entries {
             let id = entry.id.as_str();
-            file.table(&[ENTITIES, id]).map_err(write)?;
             let mut put = |place: &[&str], (ty, value): (&str, Value)| {
                 let place = [&[ENTITIES, id], place].concat();
                 file.put(&place, ty, &value).map_err(write)

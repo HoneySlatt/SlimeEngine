@@ -51,11 +51,20 @@ pub struct Composer<'a> {
     /// Each place that holds something, by its keys from the root: where it is in its table, and
     /// whether it is a table that the composer made to lead to a value, which a value can go into.
     places: HashMap<Vec<String>, (usize, bool)>,
-    /// The versions of the types of the values put within each table that holds its own, by the
-    /// table's keys from the root, and the key that they go under ([`Composer::versions_at`]).
-    held_versions: HashMap<Vec<String>, (String, BTreeMap<String, u32>)>,
+    /// The versions that each table holds of its own, by the table's keys from the root
+    /// ([`Composer::versions_at`]).
+    held_versions: HashMap<Vec<String>, HeldVersions>,
     /// The tables whose tables each go under a header of their own ([`Composer::with_headers`]).
     headed: Vec<Vec<String>>,
+}
+
+/// The versions of the types of the values put within a table, which holds them itself.
+struct HeldVersions {
+    /// The key that they go under.
+    key: String,
+    /// Where they go in the table, once they are known: before what is put in it after them.
+    index: usize,
+    versions: BTreeMap<String, u32>,
 }
 
 impl<'a> Composer<'a> {
@@ -151,23 +160,30 @@ impl<'a> Composer<'a> {
     ///
     /// # Errors
     ///
-    /// As [`Composer::table`], for `holder`; and when it holds something under `key` already.
+    /// As [`Composer::table`], for `holder`; and when it holds something under `key` already, or its
+    /// versions under another.
     pub fn versions_at(&mut self, holder: &[&str], key: &str) -> Result<(), ReflectError> {
-        let mut place = holder.to_vec();
-        place.push(key);
-        self.table(holder)?;
-        let keys: Vec<String> = place.iter().map(|&key| key.to_owned()).collect();
-        if self.places.contains_key(&keys) {
-            return Err(occupied(&place));
+        let Some(&first) = holder.first() else {
+            return Err(occupied(holder));
+        };
+        not_reserved(first)?;
+        let (keys, table) =
+            table_at(&mut self.root, &mut self.places, holder).ok_or_else(|| occupied(holder))?;
+        let index = table.len();
+        let mut place = keys.clone();
+        place.push(key.to_owned());
+        if self.held_versions.contains_key(&keys) || self.places.contains_key(&place) {
+            return Err(occupied(&[holder, &[key]].concat()));
         }
-        self.table(&place)?;
-        // No value goes into it but the versions.
-        if let Some((_, made)) = self.places.get_mut(&keys) {
-            *made = false;
-        }
+        // No value goes there but the versions, which `finish` puts there, if there are any.
+        self.places.insert(place, (index, false));
         self.held_versions.insert(
-            keys[..holder.len()].to_vec(),
-            (key.to_owned(), BTreeMap::new()),
+            keys,
+            HeldVersions {
+                key: key.to_owned(),
+                index,
+                versions: BTreeMap::new(),
+            },
         );
         Ok(())
     }
@@ -208,30 +224,11 @@ impl<'a> Composer<'a> {
     /// When `place` is empty, holds a value put, or goes through one, or when its first key starts
     /// with `$`.
     pub fn table(&mut self, place: &[&str]) -> Result<(), ReflectError> {
-        let occupied = || occupied(place);
-        if place.is_empty() {
-            return Err(occupied());
-        }
-        not_reserved(place[0])?;
-        let places = &mut self.places;
-        let mut table = &mut self.root;
-        let mut keys = Vec::with_capacity(place.len());
-        for key in place {
-            keys.push((*key).to_owned());
-            let index = match places.get(&keys) {
-                Some(&(index, true)) => index,
-                Some(&(_, false)) => return Err(occupied()),
-                None => {
-                    table.push(((*key).to_owned(), Value::Struct(Vec::new())));
-                    places.insert(keys.clone(), (table.len() - 1, true));
-                    table.len() - 1
-                }
-            };
-            table = match &mut table[index].1 {
-                Value::Struct(inner) => inner,
-                _ => return Err(occupied()),
-            };
-        }
+        let Some(&first) = place.first() else {
+            return Err(occupied(place));
+        };
+        not_reserved(first)?;
+        table_at(&mut self.root, &mut self.places, place).ok_or_else(|| occupied(place))?;
         Ok(())
     }
 
@@ -258,7 +255,7 @@ impl<'a> Composer<'a> {
                 .rev()
                 .find(|&length| self.held_versions.contains_key(&keys[..length]));
             let held = holder.and_then(|length| self.held_versions.get_mut(&keys[..length]));
-            held.map_or(&mut self.versions, |(_, versions)| versions)
+            held.map_or(&mut self.versions, |held| &mut held.versions)
                 .append(&mut self.writer.versions);
         }
         let occupied = || occupied(place);
@@ -281,31 +278,14 @@ impl<'a> Composer<'a> {
             return Ok(());
         };
         not_reserved(place[0])?;
-        let places = &mut self.places;
-        let mut table = &mut self.root;
-        let mut keys = Vec::with_capacity(place.len());
-        for key in parents {
-            keys.push((*key).to_owned());
-            let index = match places.get(&keys) {
-                Some(&(index, true)) => index,
-                Some(&(_, false)) => return Err(occupied()),
-                None => {
-                    table.push(((*key).to_owned(), Value::Struct(Vec::new())));
-                    places.insert(keys.clone(), (table.len() - 1, true));
-                    table.len() - 1
-                }
-            };
-            table = match &mut table[index].1 {
-                Value::Struct(inner) => inner,
-                _ => return Err(occupied()),
-            };
-        }
+        let (mut keys, table) =
+            table_at(&mut self.root, &mut self.places, parents).ok_or_else(occupied)?;
         keys.push((*last).to_owned());
-        if places.contains_key(&keys) {
+        if self.places.contains_key(&keys) {
             return Err(occupied());
         }
         table.push(((*last).to_owned(), document));
-        places.insert(keys, (table.len() - 1, false));
+        self.places.insert(keys, (table.len() - 1, false));
         Ok(())
     }
 
@@ -317,10 +297,14 @@ impl<'a> Composer<'a> {
     /// When the text would be larger than [`MAX_SIZE`], hold more than [`MAX_VALUES`] values, or
     /// nest deeper than [`MAX_DEPTH`], which a reader refuses: what is written can be read.
     pub fn finish(mut self) -> Result<String, ReflectError> {
-        // The innermost first: a table of versions left out moves the places beside it alone.
-        let mut held: Vec<_> = self.held_versions.into_iter().collect();
+        // The innermost first: versions put in a table move the places in it alone.
+        let mut held: Vec<_> = self
+            .held_versions
+            .into_iter()
+            .filter(|(_, held)| !held.versions.is_empty())
+            .collect();
         held.sort_by_key(|(holder, _)| Reverse(holder.len()));
-        for (holder, (key, versions)) in held {
+        for (holder, held) in held {
             let mut table = &mut self.root;
             for length in 1..=holder.len() {
                 let (index, _) = self.places[&holder[..length]];
@@ -329,14 +313,7 @@ impl<'a> Composer<'a> {
                 };
                 table = inner;
             }
-            let mut place = holder;
-            place.push(key);
-            let (index, _) = self.places[&place];
-            if versions.is_empty() {
-                table.remove(index);
-            } else {
-                table[index].1 = versions_table(versions);
-            }
+            table.insert(held.index, (held.key, versions_table(held.versions)));
         }
         let mut root = Vec::new();
         if !self.versions.is_empty() {
@@ -369,6 +346,38 @@ impl<'a> Composer<'a> {
         }
         Ok(text)
     }
+}
+
+/// What a table holds, by its keys, in their order.
+type Fields = Vec<(String, Value)>;
+
+/// The table of `root` that the keys `place` lead to, and `place` as `places` knows it
+/// ([`Composer::places`]), the tables made where missing; `None` when a value is put on the way.
+fn table_at<'t>(
+    root: &'t mut Fields,
+    places: &mut HashMap<Vec<String>, (usize, bool)>,
+    place: &[&str],
+) -> Option<(Vec<String>, &'t mut Fields)> {
+    let mut table = root;
+    // Room for the key of what goes in the table.
+    let mut keys = Vec::with_capacity(place.len() + 1);
+    for key in place {
+        keys.push((*key).to_owned());
+        let index = match places.get(&keys) {
+            Some(&(index, true)) => index,
+            Some(&(_, false)) => return None,
+            None => {
+                table.push(((*key).to_owned(), Value::Struct(Vec::new())));
+                places.insert(keys.clone(), (table.len() - 1, true));
+                table.len() - 1
+            }
+        };
+        table = match &mut table[index].1 {
+            Value::Struct(inner) => inner,
+            _ => return None,
+        };
+    }
+    Some((keys, table))
 }
 
 /// The error of a value put at `place`, which holds one already, or goes through one.

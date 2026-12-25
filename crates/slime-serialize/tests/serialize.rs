@@ -1415,6 +1415,60 @@ fn tables_hold_the_versions_of_their_own_values() {
 }
 
 #[test]
+fn versions_go_where_they_were_asked_for_whatever_is_put_after() {
+    let registry = lamps();
+    let lamp = Lamp {
+        power: 60.0,
+        tint: Tint {
+            r: 1.0,
+            g: 0.5,
+            b: 0.25,
+        },
+        lit: true,
+    }
+    .to_value();
+    let mut composer = Composer::new(&registry);
+    let number = Value::F32(1.0);
+    composer
+        .put(&["yard", "wide"], "f32", &number)
+        .expect("free");
+    composer.versions_at(&["yard"], "versions").expect("free");
+    // A holder in a holder, both with versions, and one between them whose types have none.
+    for (holder, versioned) in [("shed", false), ("porch", true)] {
+        let place = ["yard", holder];
+        composer.versions_at(&place, "versions").expect("a table");
+        let (ty, value) = if versioned {
+            ("test::Lamp", &lamp)
+        } else {
+            ("f32", &number)
+        };
+        composer
+            .put(&["yard", holder, "is"], ty, value)
+            .expect("free");
+    }
+    composer
+        .put(&["yard", "is"], "test::Lamp", &lamp)
+        .expect("a lamp");
+    // One place for the versions of a table, where nothing else goes.
+    for key in ["versions", "others"] {
+        assert!(composer.versions_at(&["yard"], key).is_err());
+    }
+    assert!(composer.versions_at(&["yard", "shed"], "is").is_err());
+    assert!(composer.versions_at(&[], "versions").is_err());
+    assert!(composer.versions_at(&["$yard"], "versions").is_err());
+    assert!(composer.put(&["yard", "versions"], "f32", &number).is_err());
+    let is = "power = 60.0\ntint = { r = 1.0, g = 0.5, b = 0.25 }\nlit = true\n";
+    let versions = "versions = { \"test::Lamp\" = 2 }\n";
+    assert_eq!(
+        composer.finish().expect("small"),
+        format!(
+            "[yard]\nwide = 1.0\n{versions}shed = {{ is = 1.0 }}\n\n\
+             [yard.porch]\n{versions}\n[yard.porch.is]\n{is}\n[yard.is]\n{is}"
+        )
+    );
+}
+
+#[test]
 fn a_text_is_brought_to_a_later_layout_with_its_comments() {
     use slime_serialize::upgrade_text;
 
