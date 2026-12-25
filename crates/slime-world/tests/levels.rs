@@ -46,6 +46,7 @@ const ZONE: AssetId = AssetId::from_u128(3);
 const NORTH: AssetId = AssetId::from_u128(4);
 const SOUTH: AssetId = AssetId::from_u128(5);
 const STALL: AssetId = AssetId::from_u128(6);
+const MARKET: AssetId = AssetId::from_u128(7);
 
 const LAMP_FILE: &str = r#"layout = 2
 
@@ -1113,22 +1114,27 @@ fn the_former_identities_of_a_level_go_on_through_those_of_its_prefabs() {
 }
 
 #[test]
-fn a_save_follows_what_the_prefab_of_a_prefab_renamed() {
+fn a_save_and_a_file_follow_what_a_prefab_three_levels_down_renamed() {
     let stall = format!(
         "layout = 2\n\n[assets]\nlamp = {{ id = \"{LAMP}\" }}\n\n[entities.lamp]\nprefab = \"lamp\"\n"
     );
-    let zone = format!(
+    let market = format!(
         "layout = 2\n\n[assets]\nstall = {{ id = \"{STALL}\" }}\n\n[entities.stall]\nprefab = \"stall\"\n"
+    );
+    let zone = format!(
+        "layout = 2\n\n[assets]\nmarket = {{ id = \"{MARKET}\" }}\n\n[entities.market]\nprefab = \"market\"\n\n\
+         [entities.lever.components]\n\"test::Opens\" = {{ door = \"market/stall/lamp/light\" }}\n"
     );
     let with = |lamp: &str| {
         library(&[
             (LAMP, "lamp", lamp),
             (STALL, "stall", &stall),
+            (MARKET, "market", &market),
             (ZONE, "zone", &zone),
         ])
     };
     let (mut run, _) = spawned(&mut with(LAMP_FILE));
-    let light = entity(&run, "zone/stall/lamp/light");
+    let light = entity(&run, "zone/market/stall/lamp/light");
     run.insert(light, Door { opening: 0.25 });
     let save = run.save(&BTreeMap::new()).expect("saved");
     let mut scenes = with(&lamp_renamed());
@@ -1137,8 +1143,11 @@ fn a_save_follows_what_the_prefab_of_a_prefab_renamed() {
         .load(&save, &mut scenes, &mut |_, _| {})
         .expect("loaded");
     assert!(loaded.set_aside.is_empty(), "{:?}", loaded.set_aside);
-    let bulb = world.get::<Door>(entity(&world, "zone/stall/lamp/bulb"));
+    let bulb = world.get::<Door>(entity(&world, "zone/market/stall/lamp/bulb"));
     assert_eq!(bulb, Some(&Door { opening: 0.25 }));
+    let opens = world.get::<Opens>(entity(&world, "zone/lever"));
+    let bulb = entity(&world, "zone/market/stall/lamp/bulb");
+    assert_eq!(opens.expect("held").door, bulb);
 }
 
 #[test]
