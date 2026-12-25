@@ -73,7 +73,8 @@ elsewhere, a program does not listen and a tool connects to none.
   other hellos that wait included. A hello whose tool leaves takes its question away. *Always*
   draws a grant of 128 bits, which the welcome gives the tool and the program keeps hashed by BLAKE3
   with the executable that the system named (`Grants`): a later hello that gives it, from that
-  executable, is welcomed without a question. The tool keeps the grant whole (`Keys`). Both are KDL
+  executable and under the same names, is welcomed without a question. A new one takes the place of
+  that agent's. The tool keeps the grant whole (`Keys`). Both are KDL
   documents, the program's at version 2, whose grants hold a level, one of version 1 letting its
   agent look, and the tool's at version 1, written whole, of mode 0600 on Unix; the host says where
   they lie.
@@ -81,7 +82,8 @@ elsewhere, a program does not listen and a tool connects to none.
   that drives the program for the person, let in by the pass for it. While the program shows no mark
   (`Listener::set_marked`), a grant lets no agent in: its hello waits for the person. The person
   detaches an agent, which no secret lets in again in that run but a grant given since, or detaches
-  it and forgets its grant. The mark says of each its level, and whether it asked to act while it
+  it and forgets its grants; a decision on an agent that has just left holds for its return. The
+  mark says of each its level, and whether it asked to act while it
   may only look (`uwui_agent::Attached`). Every attach, answer and detach is
   logged.
 - **The person's decisions.** The host shows the prompt and the mark, and gives the listener what

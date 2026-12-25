@@ -28,6 +28,16 @@ fn token() -> Token {
 
 const EXECUTABLE: &str = "/usr/bin/an-mcp-server";
 
+/// What `secret` proves for `agent`, carried by `slime-mcp` in the process of `executable`.
+fn proved<'a>(
+    grants: &'a Grants,
+    secret: &str,
+    executable: Option<&str>,
+    agent: &str,
+) -> Option<&'a Granted> {
+    grants.proves(secret, executable, &named(agent), &named("slime-mcp"))
+}
+
 /// A grant kept is proved by its secret from its executable, read back from its file, which holds
 /// its hash alone, and forgotten; another secret, or another executable, proves none.
 #[test]
@@ -61,38 +71,27 @@ fn a_program_s_grant_is_kept_hashed_and_proved_from_its_executable() {
         assert_eq!(mode & 0o777, 0o600);
     }
     let read = Grants::open(folder.file()).expect("read back");
-    let proved = read
-        .proves(&grant.to_string(), Some(EXECUTABLE))
-        .expect("proved");
-    assert_eq!(proved.agent, "claude \"code\"");
-    assert_eq!(proved.client, "slime-mcp");
-    assert_eq!(proved.level(), Level::Act);
+    let name = "claude \"code\"";
+    let secret = grant.to_string();
+    let granted = proved(&read, &secret, Some(EXECUTABLE), name).expect("proved");
+    assert_eq!(granted.agent, name);
+    assert_eq!(granted.client, "slime-mcp");
+    assert_eq!(granted.level(), Level::Act);
+    assert!(proved(&read, &secret.to_uppercase(), Some(EXECUTABLE), name).is_some());
+    assert!(proved(&read, &secret, Some("/usr/bin/other"), name).is_none());
+    assert!(proved(&read, &secret, None, name).is_none());
+    assert!(proved(&read, &token().to_string(), Some(EXECUTABLE), name).is_none());
+    assert!(proved(&read, "", Some(EXECUTABLE), name).is_none());
+    assert!(proved(&read, &secret, Some(EXECUTABLE), "claude").is_none());
+    let (agent, other) = (named(name), named("another client"));
     assert!(
-        read.proves(&grant.to_string().to_uppercase(), Some(EXECUTABLE))
-            .is_some()
-    );
-    assert!(
-        read.proves(&grant.to_string(), Some("/usr/bin/other"))
+        read.proves(&secret, Some(EXECUTABLE), &agent, &other)
             .is_none()
     );
-    assert!(read.proves(&grant.to_string(), None).is_none());
-    assert!(
-        read.proves(&token().to_string(), Some(EXECUTABLE))
-            .is_none()
-    );
-    assert!(read.proves("", Some(EXECUTABLE)).is_none());
     let mut read = read;
-    let granted = read
-        .proves(&grant.to_string(), Some(EXECUTABLE))
-        .cloned()
-        .expect("proved");
-    read.forget(&granted).expect("written");
-    assert!(
-        Grants::open(folder.file())
-            .expect("read back")
-            .proves(&grant.to_string(), Some(EXECUTABLE))
-            .is_none()
-    );
+    read.forget(&agent, &named("slime-mcp")).expect("written");
+    let read = Grants::open(folder.file()).expect("read back");
+    assert!(proved(&read, &secret, Some(EXECUTABLE), name).is_none());
 }
 
 /// Past the most grants, the oldest is forgotten.
@@ -100,28 +99,42 @@ fn a_program_s_grant_is_kept_hashed_and_proved_from_its_executable() {
 fn a_program_keeps_its_newest_grants() {
     let mut grants = Grants::for_the_run();
     let first = token();
-    grants
-        .grant(&first, EXECUTABLE, "a", "b", Level::Act)
-        .expect("kept");
-    for _ in 1..MAX_GRANTS {
+    let mut keep = |grant: &Token, agent: usize| {
         grants
-            .grant(&token(), EXECUTABLE, "a", "b", Level::Act)
+            .grant(
+                grant,
+                EXECUTABLE,
+                &agent.to_string(),
+                "slime-mcp",
+                Level::Act,
+            )
             .expect("kept");
+        let kept = proved(&grants, &first.to_string(), Some(EXECUTABLE), "0").is_some();
+        (grants.len(), kept)
+    };
+    keep(&first, 0);
+    for agent in 1..MAX_GRANTS {
+        assert_eq!(keep(&token(), agent), (agent + 1, true));
     }
-    assert!(
+    assert_eq!(keep(&token(), MAX_GRANTS), (MAX_GRANTS, false));
+}
+
+/// A grant takes the place of the one that the same agent and client had from that executable, and
+/// of no other.
+#[test]
+fn a_new_grant_replaces_that_of_the_same_agent_client_and_executable() {
+    let mut grants = Grants::for_the_run();
+    let mut keep = |executable, agent, client| {
         grants
-            .proves(&first.to_string(), Some(EXECUTABLE))
-            .is_some()
-    );
-    grants
-        .grant(&token(), EXECUTABLE, "a", "b", Level::Act)
-        .expect("kept");
-    assert_eq!(grants.len(), MAX_GRANTS);
-    assert!(
-        grants
-            .proves(&first.to_string(), Some(EXECUTABLE))
-            .is_none()
-    );
+            .grant(&token(), executable, agent, client, Level::Act)
+            .expect("kept");
+        grants.len()
+    };
+    assert_eq!(keep(EXECUTABLE, "claude", "slime-mcp"), 1);
+    assert_eq!(keep("/usr/bin/other", "claude", "slime-mcp"), 2);
+    assert_eq!(keep(EXECUTABLE, "codex", "slime-mcp"), 3);
+    assert_eq!(keep(EXECUTABLE, "claude", "another"), 4);
+    assert_eq!(keep(EXECUTABLE, "claude", "slime-mcp"), 4);
 }
 
 /// A document of a later version is refused, naming both, and never written over; one that is not
@@ -203,25 +216,18 @@ fn a_grant_forgotten_in_one_run_stays_forgotten_when_another_run_writes() {
         .expect("written");
     let mut first = Grants::open(folder.file()).expect("read");
     let mut second = Grants::open(folder.file()).expect("read");
-    let granted = first
-        .proves(&forgotten.to_string(), Some(EXECUTABLE))
-        .cloned()
-        .expect("granted");
-    first.forget(&granted).expect("written");
+    first
+        .forget(&named("claude"), &named("slime-mcp"))
+        .expect("written");
     second
         .grant(&kept, EXECUTABLE, "codex", "slime-mcp", Level::Act)
         .expect("written");
     let read = Grants::open(folder.file()).expect("read back");
-    assert!(
-        read.proves(&forgotten.to_string(), Some(EXECUTABLE))
-            .is_none(),
-        "forgotten"
-    );
-    assert!(read.proves(&kept.to_string(), Some(EXECUTABLE)).is_some());
-    assert!(
-        second
-            .proves(&forgotten.to_string(), Some(EXECUTABLE))
-            .is_none(),
+    assert_eq!(level(&read, &forgotten, "claude"), None, "forgotten");
+    assert!(level(&read, &kept, "codex").is_some());
+    assert_eq!(
+        level(&second, &forgotten, "claude"),
+        None,
         "the other run forgot it too as it wrote"
     );
 }
@@ -240,11 +246,9 @@ fn written(folder: &Folder, text: &str) -> Grants {
     Grants::open(folder.file()).expect("read")
 }
 
-/// The level at which `grants` let in whom `grant` proves.
-fn level(grants: &Grants, grant: &Token) -> Option<Level> {
-    grants
-        .proves(&grant.to_string(), Some(EXECUTABLE))
-        .map(Granted::level)
+/// The level at which `grants` let `agent` in by `grant`.
+fn level(grants: &Grants, grant: &Token, agent: &str) -> Option<Level> {
+    proved(grants, &grant.to_string(), Some(EXECUTABLE), agent).map(Granted::level)
 }
 
 /// A document of version 1 is read, each of its grants letting its agent look alone; it stays as
@@ -256,7 +260,7 @@ fn grants_of_version_1_let_look_and_none_is_lost() {
         let (old, new) = (token(), token());
         let text = version_1(&old, headed);
         let mut grants = written(&folder, &text);
-        assert_eq!(level(&grants, &old), Some(Level::Look));
+        assert_eq!(level(&grants, &old, "claude"), Some(Level::Look));
         assert_eq!(fs::read_to_string(folder.file()).expect("kept"), text);
         grants
             .grant(&new, EXECUTABLE, "codex", "slime-mcp", Level::Act)
@@ -264,8 +268,8 @@ fn grants_of_version_1_let_look_and_none_is_lost() {
         let text = fs::read_to_string(folder.file()).expect("the file");
         assert!(text.starts_with("version 2\n"), "{text}");
         let read = Grants::open(folder.file()).expect("read back");
-        assert_eq!(level(&read, &old), Some(Level::Look));
-        assert_eq!(level(&read, &new), Some(Level::Act));
+        assert_eq!(level(&read, &old, "claude"), Some(Level::Look));
+        assert_eq!(level(&read, &new, "codex"), Some(Level::Act));
     }
 }
 
@@ -280,14 +284,14 @@ fn a_level_unknown_lets_look_and_its_word_is_kept() {
             .replace("version 1", "version 2")
             .replace("slime-mcp", &format!("slime-mcp level=\"{word}\""));
         let mut grants = written(&folder, &text);
-        assert_eq!(level(&grants, &old), Some(Level::Look), "{word}");
+        assert_eq!(level(&grants, &old, "claude"), Some(Level::Look), "{word}");
         grants
             .grant(&token(), EXECUTABLE, "codex", "slime-mcp", Level::Act)
             .expect("written");
         let kept = Grants::open(folder.file()).expect("read back");
         assert_eq!(kept.granted[0].level, word);
         grants
-            .lower(&named("claude"), &named("slime-mcp"), &[])
+            .lower(&named("claude"), &named("slime-mcp"))
             .expect("written");
         let lowered = Grants::open(folder.file()).expect("read back");
         assert_eq!(lowered.granted[0].level, "look");
@@ -299,42 +303,47 @@ fn named(name: &str) -> Named {
     Named::new(name, "2")
 }
 
-/// A lowering holds for each grant of that agent and client, whatever their versions, one that
-/// another run gave meanwhile included, and for the grant that let the agent in under other names;
-/// it is kept in the document, and one that changes nothing writes nothing.
+/// A lowering holds for each grant of that agent and client, whatever their versions and
+/// executables, one that another run gave meanwhile included, and for no other's; it is kept in the
+/// document, and one that changes nothing writes nothing.
 #[test]
 fn a_lowering_is_kept_with_every_grant_of_the_agent() {
     let folder = Folder::new("lowered");
-    let (own, renamed, other) = (token(), token(), token());
+    let (own, elsewhere, other) = (token(), token(), token());
     let mut grants = Grants::open(folder.file()).expect("no file yet");
-    for (grant, agent) in [(&renamed, "before"), (&other, "codex")] {
+    for (grant, executable, agent) in [
+        (&elsewhere, "/usr/bin/other", "claude"),
+        (&other, EXECUTABLE, "codex"),
+    ] {
         grants
-            .grant(grant, EXECUTABLE, agent, "slime-mcp", Level::Act)
+            .grant(grant, executable, agent, "slime-mcp", Level::Act)
             .expect("written");
     }
-    let let_in = grants
-        .proves(&renamed.to_string(), Some(EXECUTABLE))
-        .cloned()
-        .expect("granted");
     Grants::open(folder.file())
         .expect("another run")
         .grant(&own, EXECUTABLE, "claude", "slime-mcp", Level::Act)
         .expect("written");
     let lower = |grants: &mut Grants| {
         grants
-            .lower(
-                &named("claude"),
-                &named("slime-mcp"),
-                std::slice::from_ref(&let_in),
-            )
+            .lower(&named("claude"), &named("slime-mcp"))
             .expect("written");
     };
     lower(&mut grants);
     for read in [&grants, &Grants::open(folder.file()).expect("read back")] {
-        assert_eq!(level(read, &own), Some(Level::Look), "another run's");
-        assert_eq!(level(read, &renamed), Some(Level::Look), "let it in");
-        assert_eq!(level(read, &other), Some(Level::Act), "another agent's");
-        assert_eq!(read.kept(&let_in).map(Granted::level), Some(Level::Look));
+        assert_eq!(
+            level(read, &own, "claude"),
+            Some(Level::Look),
+            "another run's"
+        );
+        let from = Some("/usr/bin/other");
+        let granted = proved(read, &elsewhere.to_string(), from, "claude").expect("kept");
+        assert_eq!(granted.level(), Level::Look);
+        assert_eq!(read.kept(granted), Some(granted));
+        assert_eq!(
+            level(read, &other, "codex"),
+            Some(Level::Act),
+            "another agent's"
+        );
     }
     fs::remove_file(folder.file()).expect("removed");
     let mut looks = grants;
@@ -344,4 +353,91 @@ fn a_lowering_is_kept_with_every_grant_of_the_agent() {
         !folder.file().exists(),
         "nothing to change, nothing written"
     );
+}
+
+/// A lowering reaches a grant that another run gave, though this run holds none of that agent's.
+#[test]
+fn a_lowering_reaches_the_grants_of_another_run_alone() {
+    let folder = Folder::new("lowered-elsewhere");
+    let mut grants = Grants::open(folder.file()).expect("no file yet");
+    let own = token();
+    Grants::open(folder.file())
+        .expect("another run")
+        .grant(&own, EXECUTABLE, "claude", "slime-mcp", Level::Act)
+        .expect("written");
+    grants
+        .lower(&named("claude"), &named("slime-mcp"))
+        .expect("written");
+    let read = Grants::open(folder.file()).expect("read back");
+    assert_eq!(level(&read, &own, "claude"), Some(Level::Look));
+}
+
+/// Set aside, the grants of an agent let no one in for the run, those that another run gave
+/// included; one given since does, no other agent's is touched, and the document keeps them.
+#[test]
+fn grants_set_aside_let_no_one_in_for_the_run() {
+    let folder = Folder::new("aside");
+    let mut grants = Grants::open(folder.file()).expect("no file yet");
+    let (own, elsewhere, other, since) = (token(), token(), token(), token());
+    grants
+        .grant(&own, EXECUTABLE, "claude", "slime-mcp", Level::Act)
+        .expect("written");
+    let mut another = Grants::open(folder.file()).expect("another run");
+    for (grant, executable, agent) in [
+        (&elsewhere, "/usr/bin/other", "claude"),
+        (&other, EXECUTABLE, "codex"),
+    ] {
+        another
+            .grant(grant, executable, agent, "slime-mcp", Level::Act)
+            .expect("written");
+    }
+    grants.set_aside(&named("claude"), &named("slime-mcp"));
+    assert_eq!(level(&grants, &own, "claude"), None);
+    // A change reads the other run's grants again.
+    grants
+        .grant(&since, EXECUTABLE, "claude", "slime-mcp", Level::Look)
+        .expect("written");
+    let from = Some("/usr/bin/other");
+    assert!(proved(&grants, &elsewhere.to_string(), from, "claude").is_none());
+    assert_eq!(level(&grants, &since, "claude"), Some(Level::Look));
+    assert_eq!(level(&grants, &other, "codex"), Some(Level::Act));
+    let read = Grants::open(folder.file()).expect("read back");
+    assert!(proved(&read, &elsewhere.to_string(), from, "claude").is_some());
+}
+
+/// A change that could not be written holds for the run, past the next change, which writes both.
+/// Another run that holds the document's lock is waited for a bounded time.
+#[test]
+fn a_change_that_was_not_written_is_written_with_the_next() {
+    let folder = Folder::new("unwritten");
+    let mut grants = Grants::open(folder.file()).expect("no file yet");
+    let (lowered, forgotten, new) = (token(), token(), token());
+    for (grant, agent) in [(&lowered, "claude"), (&forgotten, "codex")] {
+        grants
+            .grant(grant, EXECUTABLE, agent, "slime-mcp", Level::Act)
+            .expect("written");
+    }
+    let held = locked_document(&folder.file()).expect("the lock");
+    let before = Instant::now();
+    let error = grants
+        .lower(&named("claude"), &named("slime-mcp"))
+        .expect_err("held by another run");
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    assert!(before.elapsed() >= LOCK_PATIENCE);
+    assert!(grants.forget(&named("codex"), &named("slime-mcp")).is_err());
+    drop(held);
+    assert_eq!(
+        level(&grants, &lowered, "claude"),
+        Some(Level::Look),
+        "for the run"
+    );
+    assert_eq!(level(&grants, &forgotten, "codex"), None, "for the run");
+    grants
+        .grant(&new, EXECUTABLE, "vibe", "slime-mcp", Level::Act)
+        .expect("written");
+    for read in [&grants, &Grants::open(folder.file()).expect("read back")] {
+        assert_eq!(level(read, &lowered, "claude"), Some(Level::Look));
+        assert_eq!(level(read, &forgotten, "codex"), None);
+        assert_eq!(level(read, &new, "vibe"), Some(Level::Act));
+    }
 }

@@ -120,6 +120,9 @@ struct Shared<F: Families> {
     door: Mutex<Door>,
     /// The grants that the person gave.
     grants: Mutex<Grants>,
+    /// The agents whose connections closed last, [`MAX_WELCOMED`] at most: the person may take a
+    /// right away at the mark from one that has just left, which its secrets would let in again.
+    left: Mutex<VecDeque<Agent>>,
     /// The hellos that wait for the person's answer, the oldest first, which the program asks
     /// about one at a time ([`Listener::asked`]).
     asks: Mutex<VecDeque<Asked<F>>>,
@@ -365,6 +368,7 @@ impl<F: Families> Listener<F> {
             token,
             door: Mutex::new(door),
             grants: Mutex::new(grants),
+            left: Mutex::new(VecDeque::new()),
             asks: Mutex::new(VecDeque::new()),
             marked: AtomicBool::new(false),
         });
@@ -569,7 +573,7 @@ impl<F: Families> Listener<F> {
                     tracing::warn!(%error, "the grants cannot be written: the grant lasts this run");
                 }
                 let granted = grants
-                    .proves(&token.to_string(), Some(executable))
+                    .proves(&token.to_string(), Some(executable), &agent.agent, &agent.client)
                     .cloned();
                 Some((token, granted))
             })
@@ -692,7 +696,8 @@ impl<F: Families> Listener<F> {
     }
 
     /// Does what the person decided at the prompt or the mark. The agent that it names, where it
-    /// was still there: its tool may have left. *Always* keeps a grant for the agent, at the level
+    /// was still there, or had just left where the decision takes a right away: what it asks holds
+    /// for that agent's return. *Always* keeps a grant for the agent, at the level
     /// that the person chose, and gives its tool the grant's secret, unless the system named no
     /// executable for it, which a grant needs, or the grants cannot be written, which the log says;
     /// a refusal holds for that agent and client for the rest of the run, their other hellos that
@@ -714,31 +719,57 @@ impl<F: Families> Listener<F> {
             // A decision that the core gained: it lets no one in.
             return None;
         };
-        let agent = self.agent(session)?;
+        let answers = matches!(
+            decision,
+            Decision::AllowOnce(..) | Decision::AllowAlways(..) | Decision::Refuse(_)
+        );
+        let agent = if answers {
+            self.waiting_agent(session)?
+        } else {
+            self.attached_agent(session)?
+        };
         let done = match decision {
             Decision::AllowOnce(_, level) => self.allow(session, level, false),
             Decision::AllowAlways(_, level) => self.allow(session, level, true),
             Decision::Refuse(_) => self.refuse(session),
-            Decision::Detach(_) => self.detach(session),
-            Decision::Forget(_) => self.forget(session),
-            Decision::LookOnly(_) => self.set_looks_only(session, true),
-            Decision::LetAct(_) => self.set_looks_only(session, false),
+            Decision::LetAct(_) => self.let_act(session),
+            Decision::LookOnly(_) => {
+                self.lower(&agent);
+                true
+            }
+            Decision::Detach(_) => {
+                self.detach(&agent);
+                true
+            }
+            Decision::Forget(_) => {
+                self.forget(&agent);
+                true
+            }
             _ => false,
         };
         done.then_some(agent)
     }
 
-    /// The agent of `session`, attached or waiting for the person's answer.
-    fn agent(&self, session: u64) -> Option<Agent> {
-        let asked = locked(&self.shared.asks)
+    /// The agent whose hello waits under `session` for the person's answer.
+    fn waiting_agent(&self, session: u64) -> Option<Agent> {
+        locked(&self.shared.asks)
             .iter()
             .find(|asked| asked.connection.number == session)
-            .map(|asked| asked.connection.agent.clone());
-        asked.or_else(|| {
-            locked(&self.shared.connections)
+            .map(|asked| asked.connection.agent.clone())
+    }
+
+    /// The agent attached under `session`, or that has just left it; never the person's own tool.
+    fn attached_agent(&self, session: u64) -> Option<Agent> {
+        let attached = locked(&self.shared.connections)
+            .iter()
+            .filter(|connection| connection.holder != Holder::Person)
+            .find(|connection| connection.number == session)
+            .map(|connection| connection.agent.clone());
+        attached.or_else(|| {
+            locked(&self.shared.left)
                 .iter()
-                .find(|connection| connection.number == session)
-                .map(|connection| connection.agent.clone())
+                .find(|agent| agent.session == session)
+                .cloned()
         })
     }
 
@@ -746,13 +777,7 @@ impl<F: Families> Listener<F> {
     /// attached or not yet: what the program that drives this one for the person asks, as an editor
     /// of its played game, once the person lowered that agent there. Its grants stay as they are.
     pub fn look_only(&self, agent: &Named, client: &Named) {
-        let mut door = locked(&self.shared.door);
-        door.set_looks_only(agent, client, true);
-        for connection in locked(&self.shared.connections).iter() {
-            if connection.is_an_agent_named(agent, client) {
-                connection.set_level(Level::Look);
-            }
-        }
+        self.look_alone(agent, client);
         tracing::info!(
             agent = ?agent.name,
             client = ?client.name,
@@ -765,13 +790,14 @@ impl<F: Families> Listener<F> {
     /// lowers them.
     pub fn detach_agent(&self, agent: &Named, client: &Named) {
         locked(&self.shared.door).set_detached(agent, client);
-        let sessions: Vec<u64> = locked(&self.shared.connections)
+        locked(&self.shared.grants).set_aside(agent, client);
+        let theirs: Vec<Agent> = locked(&self.shared.connections)
             .iter()
             .filter(|connection| connection.is_an_agent_named(agent, client))
-            .map(|connection| connection.number)
+            .map(|connection| connection.agent.clone())
             .collect();
-        for session in sessions {
-            self.detach(session);
+        for agent in &theirs {
+            self.detach(agent);
         }
     }
 
@@ -786,52 +812,12 @@ impl<F: Families> Listener<F> {
             .map(|connection| connection.level())
     }
 
-    /// Lets the agent of `session` look alone, with every session of that agent and client, or act,
-    /// that session alone, at the level that let it in if that one is wider. Whether it was
-    /// attached, and is not the person's own tool.
-    fn set_looks_only(&self, session: u64, looks: bool) -> bool {
-        let mut door = locked(&self.shared.door);
-        let connections = locked(&self.shared.connections);
-        // One that closed is none of the agent's sessions any more, though no frame dropped it yet.
-        let agents = || {
-            connections.iter().filter_map(|connection| {
-                let Holder::Agent(let_in) = connection.holder else {
-                    return None;
-                };
-                (!locked(&connection.state).closed).then_some((connection, let_in))
-            })
-        };
-        let Some((lowered, let_in)) = agents().find(|(connection, _)| connection.number == session)
-        else {
-            return false;
-        };
-        let agent = lowered.agent.clone();
-        let mut granted = Vec::new();
-        let same = || {
-            agents()
-                .map(|(connection, _)| connection)
-                .filter(|connection| connection.is_an_agent_named(&agent.agent, &agent.client))
-        };
-        if looks {
-            for connection in same() {
-                connection.set_level(Level::Look);
-                granted.extend(locked(&connection.granted).clone());
-            }
-        } else {
-            lowered.set_level(let_in.max(Level::Act));
-        }
-        // Kept while one of theirs still looks alone, so that none acts again by coming back.
-        let kept = looks
-            || (door.looks_only(&agent.agent, &agent.client)
-                && same().any(|connection| connection.level() == Level::Look));
-        door.set_looks_only(&agent.agent, &agent.client, kept);
-        drop(connections);
-        drop(door);
-        // Written with neither lock held, which the connections' threads take.
-        if looks
-            && let Err(error) =
-                locked(&self.shared.grants).lower(&agent.agent, &agent.client, &granted)
-        {
+    /// Lets `agent` look alone, with every session of its names, now and for the rest of the run,
+    /// and its grants let it look in later runs too.
+    fn lower(&self, agent: &Agent) {
+        self.look_alone(&agent.agent, &agent.client);
+        // Written with no other lock held, which the connections' threads take.
+        if let Err(error) = locked(&self.shared.grants).lower(&agent.agent, &agent.client) {
             tracing::warn!(
                 %error,
                 "the grants cannot be written: the agent looks alone in this run, and may act again \
@@ -840,9 +826,51 @@ impl<F: Families> Listener<F> {
         }
         tracing::info!(
             agent = ?agent.agent.to_string(),
+            session = agent.session,
+            "the person lets an agent look alone on the channel for agents"
+        );
+    }
+
+    /// Every session of `agent`, carried by `client`, looks alone, now and for the rest of the run.
+    fn look_alone(&self, agent: &Named, client: &Named) {
+        let mut door = locked(&self.shared.door);
+        door.set_looks_only(agent, client, true);
+        for connection in locked(&self.shared.connections).iter() {
+            if connection.is_an_agent_named(agent, client) {
+                connection.set_level(Level::Look);
+            }
+        }
+    }
+
+    /// Lets the agent of `session` act, that session alone, at the level that let it in if that one
+    /// is wider. Whether it was attached, and is not the person's own tool.
+    fn let_act(&self, session: u64) -> bool {
+        let mut door = locked(&self.shared.door);
+        let connections = locked(&self.shared.connections);
+        // One that closed is none of the agent's sessions any more, though no frame dropped it yet.
+        let Some((raised, let_in)) = connections
+            .iter()
+            .filter(|connection| connection.number == session)
+            .filter(|connection| !locked(&connection.state).closed)
+            .find_map(|connection| match connection.holder {
+                Holder::Agent(let_in) => Some((connection, let_in)),
+                Holder::Person => None,
+            })
+        else {
+            return false;
+        };
+        raised.set_level(let_in.max(Level::Act));
+        let Agent { agent, client, .. } = &raised.agent;
+        // Kept while one of theirs still looks alone, so that none acts again by coming back.
+        let kept = door.looks_only(agent, client)
+            && connections.iter().any(|connection| {
+                connection.is_an_agent_named(agent, client) && connection.level() == Level::Look
+            });
+        door.set_looks_only(agent, client, kept);
+        tracing::info!(
+            agent = ?agent.to_string(),
             session,
-            "the person lets an agent {} on the channel for agents",
-            if looks { "look alone" } else { "act" }
+            "the person lets an agent act on the channel for agents"
         );
         true
     }
@@ -865,28 +893,25 @@ impl<F: Families> Listener<F> {
             .collect()
     }
 
-    /// Detaches the agent of `session`, as the person asks from the mark: its connection is shut,
-    /// its requests cancelled, and no secret lets it in again in this run. Whether it was attached.
-    pub(crate) fn detach(&self, session: u64) -> bool {
-        let connection = {
-            // Before its connection shuts, so that a tool that connects again at once finds the
-            // door shut; the door locked first, as by the connections that come meanwhile.
-            let mut door = locked(&self.shared.door);
-            let connections = locked(&self.shared.connections);
-            let Some(connection) = connections
-                .iter()
-                .find(|connection| connection.number == session)
-                .filter(|connection| connection.holder != Holder::Person)
-            else {
-                return false;
-            };
-            door.set_detached(&connection.agent.agent, &connection.agent.client);
-            Arc::clone(connection)
-        };
+    /// Detaches `agent`, as the person asks from the mark: no secret that it has lets it in again
+    /// in this run, and the connection of its session, where it still has one, is shut, its
+    /// requests cancelled.
+    pub(crate) fn detach(&self, agent: &Agent) {
+        // Before its connection shuts, so that a tool that connects again at once finds the door
+        // shut: one let in before is among the connections already.
+        locked(&self.shared.door).set_detached(&agent.agent, &agent.client);
+        locked(&self.shared.grants).set_aside(&agent.agent, &agent.client);
         tracing::info!(
-            session,
+            session = agent.session,
             "the person detached an agent from the channel for agents"
         );
+        let connection = locked(&self.shared.connections)
+            .iter()
+            .find(|connection| connection.number == agent.session)
+            .map(Arc::clone);
+        let Some(connection) = connection else {
+            return;
+        };
         // Closed at once, under its lock, so that this frame takes none of its requests and those
         // that the program holds read as cancelled; its threads end as the stream shuts.
         let inbox = {
@@ -898,29 +923,32 @@ impl<F: Families> Listener<F> {
         };
         drop(inbox);
         connection.shutdown();
-        true
     }
 
-    /// Detaches the agent of `session` and forgets its grant, which lets it in no more, as the
-    /// person asks from the mark. Whether it was attached.
-    pub(crate) fn forget(&self, session: u64) -> bool {
-        let granted = locked(&self.shared.connections)
-            .iter()
-            .find(|connection| connection.number == session)
-            .and_then(|connection| locked(&connection.granted).take());
-        if let Some(granted) = granted
-            && let Err(error) = locked(&self.shared.grants).forget(&granted)
-        {
-            tracing::warn!(%error, "the grants cannot be written: the grant is forgotten for this run");
+    /// Detaches `agent` and forgets every grant of its names, which let it in no more, as the
+    /// person asks from the mark.
+    pub(crate) fn forget(&self, agent: &Agent) {
+        self.detach(agent);
+        if let Err(error) = locked(&self.shared.grants).forget(&agent.agent, &agent.client) {
+            tracing::warn!(%error, "the grants cannot be written: they are forgotten for this run");
         }
-        self.detach(session)
     }
 
     /// At most `most` requests, one of each connection, starting from the connection whose turn it
     /// is.
     fn take(&self, most: usize) -> Vec<Incoming<F>> {
         let mut connections = locked(&self.shared.connections);
-        connections.retain(|connection| !locked(&connection.state).closed);
+        connections.retain(|connection| {
+            let closed = locked(&connection.state).closed;
+            if closed && connection.holder != Holder::Person {
+                let mut left = locked(&self.shared.left);
+                if left.len() >= MAX_WELCOMED {
+                    left.pop_front();
+                }
+                left.push_back(connection.agent.clone());
+            }
+            !closed
+        });
         let count = connections.len();
         let first = self.turn.load(Ordering::Relaxed);
         let mut taken = Vec::new();
@@ -1381,16 +1409,16 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
         // its connection there.
         Some((welcomed, proof)) => {
             drop(waits);
+            if !shared.serve(Arc::clone(&connection), proof) {
+                tracing::info!(session = number, "the person detached an agent as it came");
+                stream.shutdown();
+                return;
+            }
             attached(
                 &connection,
                 peer.process,
                 "an agent connected to the channel for agents",
             );
-            if !shared.serve(Arc::clone(&connection), proof) {
-                // The person detached it as it came.
-                stream.shutdown();
-                return;
-            }
             connection.attached.store(true, Ordering::Relaxed);
             (shared.wake)();
             let mut state = locked(&connection.state);
@@ -1530,7 +1558,10 @@ fn judge<F: Families>(
                 }
                 return proof;
             }
-            let Some(proved) = locked(&shared.grants).proves(secret, executable).cloned() else {
+            let Some(proved) = locked(&shared.grants)
+                .proves(secret, executable, agent, client)
+                .cloned()
+            else {
                 return proof;
             };
             let granting = Proof::Grant(proved.level());

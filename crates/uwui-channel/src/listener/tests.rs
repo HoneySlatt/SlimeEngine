@@ -2221,7 +2221,7 @@ fn a_hello_without_a_token_waits_for_the_person_s_answer() {
     assert_eq!(incoming.agent(), &agent, "as the person was asked about it");
     incoming.answer(Reply::Done);
     assert!(matches!(pending.wait(), Ok((Reply::Done, _))));
-    assert!(listener.detach(agent.session));
+    assert!(listener.decide(Decision::Detach(agent.session)).is_some());
     eventually("detached", || connection.is_broken());
     eventually("no longer marked", || listener.attached().is_empty());
 }
@@ -2247,7 +2247,8 @@ fn a_grant_lets_an_agent_in_again_until_the_person_forgets_it() {
     let marked = listener.attached();
     assert_eq!(marked.len(), 1);
     assert!(marked[0].granted, "the mark offers to forget it");
-    assert!(listener.forget(marked[0].agent.session));
+    let session = marked[0].agent.session;
+    assert!(listener.decide(Decision::Forget(session)).is_some());
     eventually("detached", || again.is_broken());
     let attach = attaching(&listener, "an agent", Some(grant));
     let agent = asked(&listener);
@@ -2771,7 +2772,7 @@ fn a_detach_stops_the_agent_s_requests_at_once() {
     let held_incoming = taken(&listener);
     let queued = client.send(&Request::Pause).expect("sent");
     eventually("queued", || listener.waiting());
-    assert!(listener.detach(agent.session));
+    assert!(listener.decide(Decision::Detach(agent.session)).is_some());
     assert!(
         listener.next().is_none(),
         "nothing of its taken after the detach"
@@ -3088,12 +3089,12 @@ fn an_agent_detached_comes_back_only_as_the_person_allows_it() {
     // The person allowed it always anew: that grant lets it in again.
     drop(client);
     eventually("it left", || listener.attached().is_empty());
-    let (client, _) = ended(attaching(&listener, "an agent", newer)).expect("welcomed");
+    let (client, _) = ended(attaching(&listener, "an agent", newer.clone())).expect("welcomed");
     drop(client);
     drop(listener);
     // The next run knows nothing of the detach.
     let next = folder.run();
-    let (client, _) = ended(attaching(&next, "an agent", grant)).expect("welcomed");
+    let (client, _) = ended(attaching(&next, "an agent", newer)).expect("welcomed");
     drop(client);
 }
 
@@ -3169,4 +3170,316 @@ fn the_person_s_program_limits_an_agent_attached_or_yet_to_come() {
         );
     }
     served(&listener, &other, &Request::Pause);
+}
+
+/// The agent `name` let in always at *Act*, detached, then let in always at *Look*: the grant that
+/// the detach set aside, and the newer.
+fn detached_then_granted(listener: &Listener) -> (Option<Token>, Option<Token>) {
+    let (client, older) = let_in(listener, "an agent", |session| {
+        Decision::AllowAlways(session, Level::Act)
+    });
+    let session = listener.attached()[0].agent.session;
+    assert!(listener.decide(Decision::Detach(session)).is_some());
+    eventually("detached", || client.is_broken());
+    let (client, newer) = let_in(listener, "an agent", |session| {
+        Decision::AllowAlways(session, Level::Look)
+    });
+    assert_eq!(client.level(), Some(Level::Look));
+    drop(client);
+    eventually("it left", || listener.attached().is_empty());
+    (older, newer)
+}
+
+/// Attaches `name` with `grant`, which must let no one in: the person is asked, and refuses.
+fn asked_despite(listener: &Listener, name: &str, grant: Option<Token>) {
+    let attach = attaching(listener, name, grant);
+    eventually("asked, or let in", || {
+        listener.asked().is_some() || attach.is_finished()
+    });
+    let asked = listener.asked().expect("let in without a prompt");
+    assert!(listener.decide(Decision::Refuse(asked.session)).is_some());
+    assert!(ended(attach).is_err());
+}
+
+/// A grant given after a detach lets the agent in; the one before it does not, neither in this run
+/// nor, replaced, in the next.
+#[test]
+fn a_new_grant_brings_back_none_of_those_before_it() {
+    let folder = Folder::new("older");
+    let listener = folder.run();
+    let (older, newer) = detached_then_granted(&listener);
+    let (client, _) = ended(attaching(&listener, "an agent", newer.clone())).expect("welcomed");
+    assert_eq!(client.level(), Some(Level::Look));
+    drop(client);
+    asked_despite(&listener, "an agent", older.clone());
+    drop(listener);
+    asked_despite(&folder.run(), "an agent", older);
+    let next = folder.run();
+    let (client, _) = ended(attaching(&next, "an agent", newer)).expect("welcomed");
+    assert_eq!(client.level(), Some(Level::Look));
+}
+
+/// Allowed this time after a detach, the agent has no grant of the run again: the one from before
+/// the detach stays without effect.
+#[test]
+fn an_agent_allowed_this_time_after_a_detach_gets_no_old_grant_back() {
+    let listener = asking();
+    let (client, older) = let_in(&listener, "an agent", |session| {
+        Decision::AllowAlways(session, Level::Act)
+    });
+    let session = listener.attached()[0].agent.session;
+    assert!(listener.decide(Decision::Detach(session)).is_some());
+    eventually("detached", || client.is_broken());
+    let (_client, none) = let_in(&listener, "an agent", |session| {
+        Decision::AllowOnce(session, Level::Act)
+    });
+    assert!(none.is_none());
+    asked_despite(&listener, "an agent", older);
+}
+
+/// Forgotten, an agent is asked about in later runs whatever grant it gives, one replaced by a
+/// newer included.
+#[test]
+fn an_agent_forgotten_is_asked_about_whatever_grant_it_gives() {
+    let folder = Folder::new("forgotten");
+    let first = folder.run();
+    let grants = [(); 2].map(|()| {
+        let (client, grant) = let_in(&first, "an agent", |session| {
+            Decision::AllowAlways(session, Level::Act)
+        });
+        drop(client);
+        eventually("it left", || first.attached().is_empty());
+        grant
+    });
+    let [older, newer] = grants;
+    let (_client, _) = ended(attaching(&first, "an agent", newer.clone())).expect("welcomed");
+    let session = first.attached()[0].agent.session;
+    assert!(first.decide(Decision::Forget(session)).is_some());
+    drop(first);
+    for grant in [older, newer] {
+        asked_despite(&folder.run(), "an agent", grant);
+    }
+}
+
+/// A grant lets in the agent and the client that it was given to, under no other name: a detached
+/// agent does not come back by calling itself something else.
+#[test]
+fn a_grant_lets_no_one_in_under_another_name() {
+    let folder = Folder::new("renamed");
+    let listener = folder.run();
+    let (client, grant) = let_in(&listener, "an agent", |session| {
+        Decision::AllowAlways(session, Level::Act)
+    });
+    asked_despite(&listener, "another name", grant.clone());
+    let session = listener.attached()[0].agent.session;
+    assert!(listener.decide(Decision::Detach(session)).is_some());
+    eventually("detached", || client.is_broken());
+    asked_despite(&listener, "a third name", grant);
+}
+
+/// What the person takes away as the agent's connection ends holds for its return: its number is
+/// known a while after. Nothing can be given to it then.
+#[test]
+fn what_is_taken_from_an_agent_that_just_left_holds_for_its_return() {
+    for decision in [
+        Decision::LookOnly as fn(u64) -> Decision,
+        Decision::Detach,
+        Decision::Forget,
+        Decision::LetAct,
+    ] {
+        let folder = Folder::new(&format!("left-{:?}", decision(0)));
+        let listener = folder.run();
+        let (client, grant) = let_in(&listener, "an agent", |session| {
+            Decision::AllowAlways(session, Level::Act)
+        });
+        let agent = listener.attached()[0].agent.clone();
+        drop(client);
+        eventually("it left", || listener.attached().is_empty());
+        assert!(listener.next().is_none());
+        let decision = decision(agent.session);
+        let gives = matches!(decision, Decision::LetAct(_));
+        assert_eq!(listener.decide(decision), (!gives).then_some(agent));
+        match decision {
+            Decision::LookOnly(_) => {
+                drop(listener);
+                let next = folder.run();
+                let (client, _) = ended(attaching(&next, "an agent", grant)).expect("welcomed");
+                assert_eq!(client.level(), Some(Level::Look));
+            }
+            Decision::Detach(_) => asked_despite(&listener, "an agent", grant),
+            Decision::Forget(_) => asked_despite(&folder.run(), "an agent", grant),
+            _ => {}
+        }
+    }
+}
+
+/// An agent that looks alone acts again in its later sessions once the person allows one at *Act*
+/// at the prompt, but not while another of its sessions still looks alone.
+#[test]
+fn allowed_to_act_at_the_prompt_an_agent_looks_alone_no_more_unless_a_session_of_its_does() {
+    for looks_still in [false, true] {
+        let listener = asking();
+        let (client, _) = let_in(&listener, "an agent", |session| {
+            Decision::AllowAlways(session, Level::Act)
+        });
+        let session = listener.attached()[0].agent.session;
+        assert!(listener.decide(Decision::LookOnly(session)).is_some());
+        if !looks_still {
+            drop(client);
+            eventually("it left", || listener.attached().is_empty());
+        }
+        let (_second, grant) = let_in(&listener, "an agent", |session| {
+            Decision::AllowAlways(session, Level::Act)
+        });
+        let (third, _) = ended(attaching(&listener, "an agent", grant)).expect("welcomed");
+        let level = if looks_still { Level::Look } else { Level::Act };
+        assert_eq!(third.level(), Some(level), "another looks: {looks_still}");
+    }
+}
+
+/// An agent whose grant waits for the mark to show is let in as things stand then: asked about once
+/// the grant was forgotten or the agent detached, looking alone once it was lowered, there or in
+/// the grant.
+#[test]
+fn a_grant_that_waits_for_the_mark_lets_in_as_the_person_decided_meanwhile() {
+    let names = (Named::new("an agent", "1"), client());
+    type Meanwhile = fn(&Listener, &(Named, Named));
+    let cases: [(&str, Meanwhile, Option<Level>); 6] = [
+        ("nothing", |_, _| {}, Some(Level::Act)),
+        (
+            "its grant forgotten",
+            |listener, (agent, client)| {
+                locked(&listener.shared.grants)
+                    .forget(agent, client)
+                    .expect("for the run");
+            },
+            None,
+        ),
+        (
+            "its grant lowered",
+            |listener, (agent, client)| {
+                locked(&listener.shared.grants)
+                    .lower(agent, client)
+                    .expect("for the run");
+            },
+            Some(Level::Look),
+        ),
+        (
+            "its grant set aside",
+            |listener, (agent, client)| locked(&listener.shared.grants).set_aside(agent, client),
+            None,
+        ),
+        (
+            "detached",
+            |listener, (agent, client)| locked(&listener.shared.door).set_detached(agent, client),
+            None,
+        ),
+        (
+            "lowered",
+            |listener, (agent, client)| listener.look_only(agent, client),
+            Some(Level::Look),
+        ),
+    ];
+    for (what, meanwhile, level) in cases {
+        let listener = asking();
+        let (first, grant) = let_in(&listener, "an agent", |session| {
+            Decision::AllowAlways(session, Level::Act)
+        });
+        drop(first);
+        eventually("it left", || listener.attached().is_empty());
+        listener.set_marked(false);
+        let attach = attaching(&listener, "an agent", grant);
+        asked(&listener);
+        meanwhile(&listener, &names);
+        listener.set_marked(true);
+        let Some(level) = level else {
+            let still = listener.asked().expect(what);
+            assert!(listener.attached().is_empty(), "{what}");
+            assert!(listener.decide(Decision::Refuse(still.session)).is_some());
+            assert!(ended(attach).is_err(), "{what}");
+            continue;
+        };
+        let (client, _) = ended(attach).expect(what);
+        assert_eq!(client.level(), Some(level), "{what}");
+        assert_eq!(marked(&listener).0, level, "{what}");
+    }
+}
+
+/// The door judges a connection again as it is served: one whose agent the person detached
+/// meanwhile is not.
+#[test]
+fn a_connection_whose_agent_was_detached_as_it_came_is_not_served() {
+    let (listener, token) = opened();
+    let _client =
+        Client::connect(listener.address(), &token, &agent(), &client()).expect("welcomed");
+    eventually("attached", || listener.attached().len() == 1);
+    let connection = locked(&listener.shared.connections)
+        .pop()
+        .expect("attached");
+    let proof = Proof::Token(Level::Act);
+    assert!(listener.shared.serve(Arc::clone(&connection), proof));
+    assert!(locked(&listener.shared.connections).pop().is_some());
+    locked(&listener.shared.door).set_detached(&agent(), &client());
+    assert!(!listener.shared.serve(connection, proof));
+    assert!(locked(&listener.shared.connections).is_empty());
+}
+
+/// An agent that gave the program's token has all that the token gives; detached, then let in by
+/// the person, it has what the person lends, whatever secret it holds.
+#[test]
+fn an_agent_detached_that_holds_the_token_acts_at_most() {
+    let token = Token::generate().expect("random bits");
+    let listener = Listener::open(
+        Some(token.clone()),
+        Door::asking(),
+        Grants::for_the_run(),
+        "test",
+        || {},
+    )
+    .expect("a port");
+    listener.set_marked(true);
+    let (first, _) =
+        ended(attaching(&listener, "an agent", Some(token.clone()))).expect("welcomed");
+    assert_eq!(first.level(), Some(Level::Everything));
+    let session = listener.attached()[0].agent.session;
+    assert!(listener.decide(Decision::Detach(session)).is_some());
+    eventually("detached", || {
+        first.is_broken() && listener.attached().is_empty()
+    });
+    let back = attaching(&listener, "an agent", Some(token));
+    let session = asked(&listener).session;
+    assert!(
+        listener
+            .decide(Decision::AllowOnce(session, Level::Look))
+            .is_some()
+    );
+    let (_client, _) = ended(back).expect("welcomed");
+    assert!(listener.decide(Decision::LetAct(session)).is_some());
+    assert_eq!(listener.level(session), Some(Level::Act));
+}
+
+/// What the person limits is the agent and its client of those names both: neither the same agent
+/// in another client, nor the person's own tool, whatever its names.
+#[test]
+fn a_limit_is_of_the_agent_and_its_client_and_never_of_the_person_s_tool() {
+    let (listener, token) = opened();
+    let connect = |token: &Token, client: &Named| {
+        Client::connect(listener.address(), token, &agent(), client).expect("welcomed")
+    };
+    let elsewhere = Named::new("another client", "1");
+    let theirs = connect(&token, &client());
+    let other = connect(&token, &elsewhere);
+    let own = connect(&token.for_the_person(), &client());
+    eventually("both marked", || listener.attached().len() == 2);
+    listener.look_only(&agent(), &client());
+    assert_eq!(
+        refused(&listener, theirs.send(&Request::Pause)),
+        Fault::NOT_ALLOWED
+    );
+    served(&listener, &other, &Request::Pause);
+    served(&listener, &own, &Request::Pause);
+    listener.detach_agent(&agent(), &client());
+    eventually("detached", || theirs.is_broken());
+    served(&listener, &other, &Request::Pause);
+    served(&listener, &own, &Request::Pause);
 }

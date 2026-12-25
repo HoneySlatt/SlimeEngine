@@ -224,7 +224,7 @@ impl Door {
         if !self.asks {
             return Admission::Refuse(if self.is_detached(&hello.agent, &hello.client) {
                 "the person detached this agent, which its secret lets in no more until the \
-                 program runs again; it asks the person once they turn listening on"
+                 program runs again, as this program asks no one about an agent"
                     .to_owned()
             } else if proof == Proof::Neither && !hello.secret.is_empty() {
                 "the secret is not the program's".to_owned()
