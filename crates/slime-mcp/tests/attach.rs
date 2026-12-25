@@ -337,7 +337,7 @@ fn proposes(workspace: &Path, session: &mut Session, pid: u32) {
     interface::path_of(
         session,
         "Label",
-        "Name.0 of yard/lamp 1: lamp 1 → raised lamp",
+        "Name.0 of yard/lamp 1: “lamp 1” → “raised lamp”",
     );
     assert!(!lamp(session, true).contains(raised), "shown, not kept");
     assert!(!lamp(session, false).contains(raised), "shown, not kept");

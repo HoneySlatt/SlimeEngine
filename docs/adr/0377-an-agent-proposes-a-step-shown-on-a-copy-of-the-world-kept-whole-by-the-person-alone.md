@@ -27,15 +27,18 @@ The first four are the owner's, of 2026-12-25.
 **A bar at the foot of the viewports.** It says who proposes, what the editor counts of it,
 *deletes 3 entities, changes 2*, then the agent's title. Its buttons are *Refuse* and *Show in the
 view*, whose place the two sides *Now* and *Proposed* take once pressed; *Keep* comes only once the
-viewports showed what the proposal does. Shown, the bar also says its first three changes in the
-editor's own words, how many follow, and how many entities no viewport shows: a view cannot show a
-name changed, or a lamp deleted behind the camera.
+viewports drew what the proposal does, its meshes loaded. Shown, the bar also says its first three
+changes in the editor's own words, deletions first, how many follow, and how many entities no
+viewport shows, those that the bar covers among them: a view cannot show a name changed, or a lamp
+deleted behind the camera. The texts that the agent chose stand between quotes. The bar takes a third
+of the view at most, its text scrolling past that. On both sides, what the proposal touches is boxed
+in the pink of what agents do, and what is selected stays outlined, since the editing keys act on it.
 
 **A proposal follows the level.** The person edits, saves, undoes and plays as if there were none.
 While they look, each change of the level tries the proposal again on the level as it is. What it
-changes that is no longer as it was when proposed is said, *400 when proposed, 500 now*. If what it
-does differs from what the person saw, *Keep* waits half a second again, or goes until they look
-again. If the level refuses it now, the bar says why, offers *Refuse* alone, and the agent is told;
+changes that is no longer as it was when proposed is said, *400 when proposed, 500 now*. If anything
+that it changes, replaces or deletes, what lies below a deletion included, differs from what the
+person saw, *Keep* waits half a second again, or goes until they look again. If the level refuses it now, the bar says why, offers *Refuse* alone, and the agent is told;
 it can be kept again once the level takes it again.
 
 **All of it, or none of it.** The commands stay numbered in their order, so that a tile of the agent's
@@ -44,9 +47,12 @@ can later let the person untick some.
 
 **uwui holds the zone, the editor holds the rest.** `Element::guarded` makes an element, and what it
 holds, the person's alone: no agent acts on it nor moves the focus into it, and it takes no press in
-the half second after it showed, moved, asked for another answer, or its window took the focus. It
-is what [a person's root](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)
-does, for a part of the program's own interface. What a proposal is, how it is shown and what the
+the half second after it showed, moved, asked for another answer, its window took the focus, or
+what covered it was pressed or went. A press begun before, however late it is let go, and a key held
+answer nothing. It is what [a person's root](0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)
+does, for a part of the program's own interface, but that its buttons do not grey while they wait.
+*Refuse* has a zone of its own, which a newer proposal of the same agent does not make wait again: the
+half second guards what gives, not what refuses. What a proposal is, how it is shown and what the
 agent is told are the editor's, in the engine's family `editing`; they move to uwui's core when a
 second program needs them.
 
@@ -66,9 +72,13 @@ as before ([ADR-0278](0278-families-versioned-by-major-and-minor-tools-speaking-
   looks at the one before.
 - A proposal goes with its session and with its level. An agent lowered to *look* keeps its own.
 - An editor without a window refuses proposals: nobody would answer.
-- Its title, words, commands, bytes and entities are bounded, and the time that checking it takes.
-  One is checked in a frame, and the agents' next edits then wait four times as long as the check
-  took: checking takes a fifth of the editor's time at most, whatever agents send.
+- Its title, words, commands, bytes and entities are bounded, and the time that checking it takes,
+  50 ms past the copy of the world. Proposals wait in a line of their own, behind the edits, which
+  they never hold up; one is checked in a frame, each session in its turn, and the next waits nine
+  times as long as the check took: a tenth of the editor's time at most, whatever agents send.
+- A look tried again as the level changes has a limit of its own, twice that time, past which it is
+  refused, and the same rest: another tenth at most. An answer always tries it again first.
+- The scenes that the editor read to check a proposal go with it, unless it is kept.
 - The person alone answers, through the bar's buttons. No operation, shortcut nor command of the
   palette keeps a proposal, and the core refuses an answer whose author is not the person.
 - The answer carries the number of what the bar showed: a level that changed as the button was
@@ -90,6 +100,10 @@ as before ([ADR-0278](0278-families-versioned-by-major-and-minor-tools-speaking-
 
 ## Consequences
 
+- An agent that captures the editor's window during a look gets what the person sees, the proposed
+  side too.
+- On a machine so busy that a look passes its limit, the person can only refuse it, until the level
+  changes again.
 - A look costs a copy of the world at each change of the level
   ([`measurements.md`](../measurements.md#m6d9a3b3-what-a-proposal-costs)); its cost on very large
   levels is in [`debt.md`](../debt.md).

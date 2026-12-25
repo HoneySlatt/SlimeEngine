@@ -28,7 +28,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines); next,
     [M6d.8](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility).
   - Track C, macOS, likewise: done to [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one);
-    the rest waits for uwui's 1.0.
+    the rest waits for uwui's 1.0. [What wakes a program at rest](measurements.md#what-wakes-a-program-at-rest-on-macos) found.
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; its
     design, M7.1 and M7.2a done; next,
     [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world).
@@ -114,6 +114,8 @@ names that virtual machine. The owner keeps what those machines cannot tell.
   and a hibernation, their time told in the log; a restart with the example open; a touch screen and a pen;
   the system's firewall as Play starts the game; how the editor feels ([Checkpoint A](stage-6c.md#checkpoint-a--the-owner-tries-the-editor)).
 
+- **An agent's proposal in the editor** (M6d.9a3b3): how *Keep*'s half second feels, whether the bar
+  reads well at 4K on the graphics card, and what a screen reader says as a step is proposed.
 - **The very modest laptop** (M6d.0c): its inventory, given on 2026-11-06 from `lshw -short` and
   `inxi -CGmSz`, lacks its display's size and rate, its storage and its Vulkan driver, which
   `nix-shell -p inxi pciutils vulkan-tools --run "inxi -GDz; vulkaninfo --summary"` and

@@ -1,11 +1,15 @@
 //! What an agent proposes, through the session and the window, as the program runs them
 //! (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
 
+use slime_app::{Editing, Simulation};
 use slime_channel::{Edit, Reply};
 
 use super::*;
-use crate::proposal::{MAX_COMMANDS, MAX_ENTITIES, MAX_TITLE, Side};
+use crate::proposal::{MAX_COMMANDS, MAX_ENTITIES, MAX_TITLE, MAX_WORDS, Side};
 use crate::shared::ShownLook;
+
+mod bar;
+mod look;
 
 /// The command that gives the well `name`.
 fn named(name: &str) -> String {
@@ -88,25 +92,42 @@ impl Yard {
         look.expect("a look")
     }
 
-    /// The button, segment or label named `name` in the bar, by its middle, if it shows.
-    fn in_bar(&self, name: &str) -> Option<(f32, f32)> {
-        let slot = self.model.proposal_slot?;
+    /// The buttons, segments and labels of the bar, in their order, each with its text as it reads.
+    fn bar_elements(&self) -> Vec<(ElementId, String)> {
         let ui = &self.model.ui;
-        let mut next = ui.children(slot).to_vec();
+        let mut next: Vec<ElementId> = self.model.proposal_slot.into_iter().collect();
+        let mut elements = Vec::new();
         while let Some(id) = next.pop() {
-            let found = ui.element(id).is_some_and(|element| match &element.kind {
+            if let Some(
                 uwui::tree::Kind::Button { label: text }
                 | uwui::tree::Kind::Segment { title: text }
-                | uwui::tree::Kind::Label(text) => text == name,
-                _ => false,
-            });
-            if found {
-                let rect = ui.rect(id)?;
-                return Some((rect.x + rect.width / 2.0, rect.y + rect.height / 2.0));
+                | uwui::tree::Kind::Label(text),
+            ) = ui.element(id).map(|element| &element.kind)
+            {
+                // Where a long word may break.
+                elements.push((id, text.replace('\u{200b}', "")));
             }
-            next.extend(ui.children(id));
+            next.extend(ui.children(id).iter().rev());
         }
-        None
+        elements
+    }
+
+    /// The texts of the bar, in their order.
+    fn bar_texts(&self) -> Vec<String> {
+        let elements = self.bar_elements().into_iter();
+        elements.map(|(_, text)| text).collect()
+    }
+
+    /// The button, segment or label named `name` in the bar, if it shows.
+    fn button(&self, name: &str) -> Option<ElementId> {
+        let mut elements = self.bar_elements().into_iter();
+        elements.find(|(_, text)| text == name).map(|(id, _)| id)
+    }
+
+    /// Its middle, in pixels of the screen.
+    fn in_bar(&self, name: &str) -> Option<(f32, f32)> {
+        let rect = self.model.ui.rect(self.button(name)?)?;
+        Some((rect.x + rect.width / 2.0, rect.y + rect.height / 2.0))
     }
 
     /// The person clicks what the bar names `name`.
@@ -216,7 +237,7 @@ fn a_proposal_shown_then_kept_is_the_agent_s_step() {
     yard.frame_at(500);
     yard.click("Show in the view");
     assert!(
-        yard.in_bar("Name.0 of yard/well: well → new well")
+        yard.in_bar("Name.0 of yard/well: “well” → “new well”")
             .is_some()
     );
     let draft = yard.model.drawn().expect("the copy drawn");
@@ -228,7 +249,7 @@ fn a_proposal_shown_then_kept_is_the_agent_s_step() {
     );
     assert_eq!(draft.proposed, [well]);
     let marks = yard.model.marks(0, yard.host.world(), 1.0);
-    assert_eq!((marks.selection, marks.handles), (vec![well], None));
+    assert_eq!((marks.proposed, marks.handles), (vec![well], None));
     assert_eq!(yard.well().as_deref(), Some("well"), "the level as it was");
     // A second click, at the place that *Keep* came to.
     yard.click("Keep");
@@ -280,7 +301,7 @@ fn a_look_follows_the_level_as_the_person_changes_it() {
     );
     // The value that it replaces.
     yard.rename("old well");
-    let moved = "Name.0 of yard/well: well when proposed, old well now";
+    let moved = "Name.0 of yard/well: “well” when proposed, “old well” now";
     assert!(
         yard.in_bar(moved).is_some(),
         "{:?}",
@@ -430,10 +451,9 @@ fn a_proposal_is_replaced_by_its_agent_and_goes_with_its_session_and_its_level()
     assert!(yard.shared.borrow().proposal.is_none());
 }
 
-/// Past its bounds, a proposal is refused before it costs anything; and the edits of agents wait
-/// after a check, so that no agent holds the editor by proposing again and again.
+/// Past its bounds, a proposal is refused, before it costs anything where that can be told.
 #[test]
-fn a_proposal_past_its_bounds_is_refused_and_checks_leave_the_editor_its_time() {
+fn a_proposal_past_its_bounds_is_refused() {
     let mut yard = Yard::new("proposal bounds");
     let long = Edit::Propose {
         title: "a".repeat(MAX_TITLE + 1),
@@ -445,6 +465,22 @@ fn a_proposal_past_its_bounds_is_refused_and_checks_leave_the_editor_its_time() 
             .expect_err("refused")
             .contains("title")
     );
+    let long = Edit::Propose {
+        title: String::new(),
+        words: "a".repeat(MAX_WORDS + 1),
+        commands: vec![named("a")],
+    };
+    let refused = yard.ask_as(AGENT, &long).expect_err("refused");
+    assert!(refused.contains("words are longer"), "{refused}");
+    // A deletion counts all that it takes, at each command that deletes it.
+    let world = yard.host.world_mut();
+    let well = world.find(&"yard/well".parse().expect("an identity"));
+    for _ in 0..MAX_ENTITIES {
+        let below = world.spawn();
+        world.set_parent(below, well).expect("placed");
+    }
+    let refused = yard.ask_as(AGENT, &proposed(&[DELETED.to_owned()]));
+    assert!(refused.expect_err("refused").contains("entities"));
     // Entities made and deleted again and again count each time.
     let many = MAX_COMMANDS / 2;
     let gates = |count: usize| (0..count).map(|gate| created(&format!("gate{gate}"), "yard"));
@@ -453,12 +489,7 @@ fn a_proposal_past_its_bounds_is_refused_and_checks_leave_the_editor_its_time() 
         .collect();
     assert!(2 * many < MAX_ENTITIES);
     assert!(yard.ask_as(AGENT, &proposed(&twice)).is_ok());
-    assert!(
-        slime_app::Editing::edits_wait(&yard.session),
-        "a check a frame"
-    );
-    yard.frame();
-    yard.session.check_proposals_within(Duration::ZERO);
+    yard.session.check_proposals_within(Duration::ZERO, 0);
     let late = yard.ask_as(AGENT, &proposed(&[named("a")]));
     assert!(late.expect_err("refused").contains("too long"));
 }

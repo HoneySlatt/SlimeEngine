@@ -5996,6 +5996,61 @@ On the branch's last commit, `ec1adbde`, the same day (CI's run 51753295432 and 
 786 s above. `main` at `1a48eee4`, without this milestone, took as long, minutes before:
 `compositors (x11)` 23 min, `compositors (sway)` 22 min.
 
+## What wakes a program at rest on macOS
+
+Measured on 2026-12-25 on GitHub's hosted Macs, macOS 26.7.3, on throwaway branches from `47d940cd`:
+each thread's time on the processor, asked every 20 ms and read some 40 to 50 ms apart; and the calls
+of the threads that ran, read from within the program by a library that it loaded. The program is the
+`application` example of uwui's desktop host, beside a bare window of AppKit's without uwui.
+
+| What wakes it | When | Main thread, each time | The bare window too |
+|---|---|---|---|
+| AppKit writes the state of the windows (`NSPersistentUIManager`) | 15 s and 30 s after the launch, and after a window closed | 0.7 to 22 ms | yes |
+| Core Animation tells that an image showed; `FramePacing` counts the images | about once a second for the 30 s after the launch, and once 30 s after a surface made again | none, up to 1.1 ms | yes |
+| AppKit's timer that asks whether the program may quit quietly (`_updateCanQuitQuietlyAndSafely`) | 5 s after the launch, after a write of the state, and after a layout of the title bar | 0.1 to 0.5 ms | yes |
+| A timer on the main dispatch queue, whose owner was not read | some 30 s after the launch | 0.06 to 0.3 ms | yes |
+| A message of the window server's, which gives no event | one to three times in the first two minutes | 0.2 to 2.2 ms | yes |
+| A preference changed, anywhere in the system | now and then | 0.5 to 3 ms | yes |
+| Another program started or changed its name | now and then | 0.3 to 4 ms | yes |
+| AppKit lays the title bar out again, as macOS tells its appearance again to every program | now and then, once in a program's life at most | 9 to 24 ms | yes |
+
+A few wakes, of a system's worker alone or with the main thread, up to 1.8 ms, were not named: the
+calls were over when read. None of the calls read came from a timer, a source or a thread of uwui's: its observer of the
+main run loop, called each time that something else wakes the loop, saw that nothing came and turned
+nothing. The reading library's own work is counted in these times.
+
+uwui refuses the first alone since `45f16137`. With the state kept, AppKit wrote it in each of four
+runs of the example; refused, in none of four. The test that reads the log for it passed on macOS 15
+and 26, and failed on both with the refusal taken out. In the test of an application without a window
+(`crates/uwui-desktop/tests/macos.rs`), the watch from 27 to 37 s after the window closed holds the
+second write. What the main thread ran in it:
+
+| | Runs | Least | Median | Most |
+|---|---|---|---|---|
+| CI's runs before, the state kept | 8 | 1.5 ms | 4.3 ms | 10.3 ms |
+| Three rounds on two Macs, refused | 6 | 0.5 ms | 0.6 ms | 1.5 ms |
+
+How often the tests of rest fail is not seen to change. On a new Mac, a watch made again saw something
+run 4 times of 15 before, 3 of 13 after. The six rounds passed; so had 21 of CI's 27 runs before.
+
+In those 27 runs, more ran where an agent is attached: in 18 of 33 watches made again, up to 28 ms,
+against 6 of 32 elsewhere. It is also the first test to rest on each Mac. The two were then told apart,
+the same clicks with an agent and without, each first on a Mac and each second: from 33 s to 125 s
+after the launch, the program was woken so many times.
+
+| | First on its Mac | Second |
+|---|---|---|
+| An agent attached | 5 | 1 |
+| None | 4 | 3 |
+
+Ten of the thirteen had a cause of the table above; the calls of two with an agent and one without
+were over when read. No thread but the main one, AppKit's for events and the system's workers ran.
+These are four lives: they show no part of the agent's, and do not prove that it has none.
+
+A longer interval for `FramePacing` changed nothing, asked by the program's defaults (six intervals,
+up to a year) or by the variable that its own text names, `FRAMEPACING_AGGREGATION_WINDOW_IN_SECONDS`
+(an hour). Nothing shows that it read either.
+
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
 How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,
@@ -6735,22 +6790,23 @@ card's results, which no simulation reads.
 On 2026-12-25, for [M6d.9a3b3](stage-6d.md#m6d9a3b3--previews-in-the-editor), a Ryzen 7 7800X3D, a release
 build, medians of 11, by `slime-editor`'s test `proposals_timed`
 (`cargo test --release -p slime-editor --lib proposals_timed -- --ignored --nocapture`). **Disturbed:**
-other sessions built meanwhile, the machine's load between 24 and 31 on its 16 threads; the times on a
+other sessions built meanwhile, the machine's load between 19 and 24 on its 16 threads; the times on a
 quiet machine are lower.
 
 On the editor's thread, in a level whose entities each hold a name and a transform:
 
 | Entities | `World::copy`, with its release | A proposal of 1 command checked | Of 1,000 or 1,024 | A look tried again, 1 command | 1,000 or 1,024 |
 |---|---|---|---|---|---|
-| 1,000 | 0.19 ms | 0.20 ms | 8.9 ms | 0.20 ms | 8.7 ms |
-| 10,000 | 3.6 ms | 1.8 ms | 10.7 ms | 1.8 ms | 10.5 ms |
-| 100,000 | 41 ms | 25 ms | 34 ms | 26 ms | 37 ms |
+| 1,000 | 0.23 ms | 0.22 ms | 9.0 ms | 0.20 ms | 9.4 ms |
+| 10,000 | 3.7 ms | 1.8 ms | 11 ms | 1.8 ms | 12 ms |
+| 100,000 | 43 ms | 27 ms | 37 ms | 27 ms | 36 ms |
 
 The copy alone was timed first, its memory not touched yet; each proposal checked after it copies the
-world too, in memory that the process had already. A copy of 100,000 entities takes some 41 MB.
+world too, in memory that the process had already.
 
-After a check, the agents' next edits wait four times as long as it took, so that proposals take a fifth
-of the editor's time at most. Without a look open, a proposal that waits costs nothing.
+A check may take 50 ms past the copy, a look tried again twice that. After each, the next of its kind
+waits nine times as long as it took: proposals take a tenth of the editor's time at most, and a look
+that follows the level another. The edits wait for neither. Without a look open, a proposal that waits costs nothing.
 
 ## M7.2a, the simulation's host apart
 

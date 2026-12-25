@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use slime_input::{ButtonState, MouseButton};
+use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui_agent::Fault;
 use uwui_agent::interface::{Action as AgentAction, Request};
 use uwui_agent::page::Page;
@@ -274,4 +274,176 @@ fn the_person_s_keys_answer_it() {
     asked.at(PERSON_ROOT_DELAY);
     asked.ui.act(accept);
     assert_eq!(asked.pressed(), [keep]);
+}
+
+/// The buttons pressed by a click where the pointer is.
+fn clicked(asked: &mut Asked) -> Vec<ElementId> {
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        asked.ui.pointer_button(MouseButton::Left, state);
+    }
+    asked.pressed()
+}
+
+/// The Enter key, `state`, a repeat of the one held if `repeat`.
+fn enter(asked: &mut Asked, state: ButtonState, repeat: bool) {
+    asked.ui.key(&KeyEvent {
+        physical: KeyCode::Unidentified,
+        logical: Key::Named(NamedKey::Enter),
+        text: None,
+        state,
+        repeat,
+    });
+}
+
+/// A press begun for one answer, let go long after the bar asked for another.
+#[test]
+fn a_press_begun_for_another_answer_answers_nothing() {
+    let mut asked = Asked::new();
+    asked.at(PERSON_ROOT_DELAY);
+    let rect = asked.ui.rect(asked.button("ask/keep")).expect("laid out");
+    asked.ui.pointer_moved(rect.x + 1.0, rect.y + 1.0);
+    asked
+        .ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
+    // What a press answers changed under the button held.
+    asked.show(100.0, Some(2));
+    asked.at(PERSON_ROOT_DELAY + Duration::from_millis(16));
+    asked.at(PERSON_ROOT_DELAY * 3);
+    asked
+        .ui
+        .pointer_button(MouseButton::Left, ButtonState::Released);
+    assert_eq!(
+        asked.pressed(),
+        [],
+        "pressed for the answer 1, let go on the answer 2"
+    );
+}
+
+/// A press begun before the element moved under the pointer held.
+#[test]
+fn a_press_begun_before_it_showed_there() {
+    let mut asked = Asked::new();
+    asked.at(PERSON_ROOT_DELAY);
+    let rect = asked.ui.rect(asked.button("ask/keep")).expect("laid out");
+    asked.ui.pointer_moved(rect.x + 60.0, rect.y + 1.0);
+    asked
+        .ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
+    // It moved by half a button, the pointer still over it.
+    asked.show(130.0, Some(1));
+    asked.at(PERSON_ROOT_DELAY + Duration::from_millis(16));
+    asked.at(PERSON_ROOT_DELAY * 3);
+    asked
+        .ui
+        .pointer_button(MouseButton::Left, ButtonState::Released);
+    assert_eq!(asked.pressed(), [], "pressed before it moved");
+}
+
+/// A key pressed in the half second, and held: its repeats answer nothing.
+#[test]
+fn a_key_held_from_the_half_second_answers_nothing() {
+    let mut asked = Asked::new();
+    let keep = asked.button("ask/keep");
+    asked.ui.set_focus(Some(keep));
+    asked.at(Duration::from_millis(100));
+    enter(&mut asked, ButtonState::Pressed, false);
+    assert_eq!(asked.pressed(), [], "in the half second");
+    for at in (130..800).step_by(30) {
+        asked.at(Duration::from_millis(at));
+        enter(&mut asked, ButtonState::Pressed, true);
+        assert_eq!(
+            asked.pressed(),
+            [],
+            "the key still held, {at} ms after it showed"
+        );
+    }
+}
+
+/// A key held presses a button once.
+#[test]
+fn a_key_held_presses_once() {
+    let mut asked = Asked::new();
+    let keep = asked.button("ask/keep");
+    asked.ui.set_focus(Some(keep));
+    asked.at(PERSON_ROOT_DELAY);
+    enter(&mut asked, ButtonState::Pressed, false);
+    assert_eq!(asked.pressed(), [keep]);
+    // The answer changes as the key is held.
+    asked.show(100.0, Some(2));
+    asked.at(PERSON_ROOT_DELAY);
+    for at in (530..1300).step_by(30) {
+        asked.at(Duration::from_millis(at));
+        enter(&mut asked, ButtonState::Pressed, true);
+        assert_eq!(asked.pressed(), [], "the key still held, at {at} ms");
+    }
+}
+
+/// What lay over it goes: the second click of a double click meant for that answers nothing.
+#[test]
+fn it_waits_once_what_covered_it_goes() {
+    let mut asked = Asked::new();
+    asked.at(PERSON_ROOT_DELAY * 4);
+    let keep = asked.ui.rect(asked.button("ask/keep")).expect("laid out");
+    let over = asked.ui.add_root(
+        "dialog",
+        RootSettings {
+            modal: true,
+            ..RootSettings::on(TargetId::MAIN)
+        },
+        |s| s,
+    );
+    asked.ui.build(over, 1, |children| {
+        children.add(
+            "ok",
+            Element::button("ok").style(|s| {
+                s.width(Dimension::Pixels(800.0))
+                    .height(Dimension::Pixels(600.0))
+            }),
+            |_| {},
+        );
+    });
+    asked.at(PERSON_ROOT_DELAY * 4);
+    let ok = asked.ui.children(over)[0];
+    asked.ui.pointer_moved(keep.x + 5.0, keep.y + 5.0);
+    assert_eq!(clicked(&mut asked), [ok]);
+    asked.ui.remove(over);
+    asked.at(PERSON_ROOT_DELAY * 4 + Duration::from_millis(16));
+    assert_eq!(
+        clicked(&mut asked),
+        [],
+        "the second click of a double click"
+    );
+    // Nor does the key that closed it, pressed again.
+    asked.ui.set_focus(Some(asked.button("ask/keep")));
+    asked.at(PERSON_ROOT_DELAY * 4 + Duration::from_millis(100));
+    enter(&mut asked, ButtonState::Pressed, false);
+    assert_eq!(asked.pressed(), []);
+}
+
+/// A menu that covers it closes at the click that chooses: the second click of a double click
+/// answers nothing, though no modal root stood over it.
+#[test]
+fn it_waits_after_a_press_on_what_covers_it() {
+    let mut asked = Asked::new();
+    asked.at(PERSON_ROOT_DELAY * 4);
+    let keep = asked.ui.rect(asked.button("ask/keep")).expect("laid out");
+    let over = asked
+        .ui
+        .add_root("menu", RootSettings::on(TargetId::MAIN), |s| s);
+    asked.ui.build(over, 1, |children| {
+        let all = |s: crate::style::StyleBuilder| {
+            s.width(Dimension::Pixels(800.0))
+                .height(Dimension::Pixels(600.0))
+        };
+        children.add("choose", Element::button("choose").style(all), |_| {});
+    });
+    asked.at(PERSON_ROOT_DELAY * 4);
+    let choose = asked.ui.children(over)[0];
+    asked.ui.pointer_moved(keep.x + 5.0, keep.y + 5.0);
+    assert_eq!(clicked(&mut asked), [choose]);
+    asked.ui.remove(over);
+    asked.at(PERSON_ROOT_DELAY * 4 + Duration::from_millis(16));
+    assert_eq!(clicked(&mut asked), []);
+    asked.at(PERSON_ROOT_DELAY * 6);
+    assert_eq!(clicked(&mut asked), [asked.button("ask/keep")]);
 }

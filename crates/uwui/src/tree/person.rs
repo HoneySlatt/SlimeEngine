@@ -71,6 +71,9 @@ struct Guard {
     /// The time from which the person's presses act on what it holds; none until a frame shows it
     /// with what it asks now.
     from: Option<Instant>,
+    /// Whether a modal root kept its target's last frame from it: once it goes, the next key or
+    /// click may still be meant for it.
+    covered: bool,
 }
 
 impl Ui {
@@ -194,7 +197,10 @@ impl Ui {
             .iter()
             .position(|each| each.element == id);
         match (at, answer) {
-            (Some(at), Some(_)) => self.persons.guards[at].from = None,
+            (Some(at), Some(_)) => {
+                self.persons.guards[at].from = None;
+                self.drop_press_in(id);
+            }
             (Some(at), None) => {
                 self.persons.guards.swap_remove(at);
             }
@@ -202,13 +208,63 @@ impl Ui {
                 element: id,
                 rect: Rect::default(),
                 from: None,
+                covered: false,
             }),
             (None, None) => {}
         }
     }
 
+    /// Lets go of a press of the pointer held on what `guard`, a guarded element, holds: begun for
+    /// what it asked before, it acts at no release.
+    fn drop_press_in(&mut self, guard: ElementId) {
+        let Some(t) = self.target_of(guard) else {
+            return;
+        };
+        let held = self.interaction.of(t).captured.filter(|&held| {
+            let nearest = self.guard_of(held);
+            nearest.is_some_and(|nearest| nearest.element == guard)
+        });
+        if let Some(held) = held {
+            self.interaction.of_mut(t).captured = None;
+            self.change_state(held, |state| state.pressed = false);
+        }
+    }
+
+    /// Whether a key held, whose press repeats, does nothing on `id`: on what asks something of the
+    /// person alone, a key pressed for what was there before would act as its half second ends.
+    pub(super) fn ignores_repeats(&self, id: ElementId) -> bool {
+        self.is_persons(id) || self.is_guarded(id)
+    }
+
+    /// A press came at `x` and `y` on `t`: a guarded element that lies there under something else,
+    /// a menu or a dialog, takes no action for half a second, since the second click of a double
+    /// click would reach it once what covered it went.
+    pub(super) fn guards_pressed_over(&mut self, t: TargetId, [x, y]: [f32; 2]) {
+        if self.persons.guards.is_empty() {
+            return;
+        }
+        let pressed = self.element_at(t, x, y);
+        let again = self.now + PERSON_ROOT_DELAY;
+        for at in 0..self.persons.guards.len() {
+            let Guard { element, rect, .. } = self.persons.guards[at];
+            if super::interact::inside(rect, x, y)
+                && self.target_of(element) == Some(t)
+                && !pressed.is_some_and(|pressed| self.lies_in(pressed, element))
+                && let Some(from) = &mut self.persons.guards[at].from
+            {
+                *from = again.max(*from);
+            }
+        }
+    }
+
+    /// Whether `id` is `element` or lies under it.
+    fn lies_in(&self, id: ElementId, element: ElementId) -> bool {
+        std::iter::successors(Some(id), |&id| self.node(id)?.parent).any(|each| each == element)
+    }
+
     /// `target`'s frame laid its roots out: what it guards takes no action for half a second where
-    /// this frame shows it first, elsewhere, or with another answer asked.
+    /// this frame shows it first, elsewhere, with another answer asked, or once the modal root that
+    /// kept the person from it went.
     pub(super) fn guards_laid_out(&mut self, target: TargetId) {
         let ready = self.frame_time(target).max(self.now) + PERSON_ROOT_DELAY;
         for at in 0..self.persons.guards.len() {
@@ -216,16 +272,20 @@ impl Ui {
                 element,
                 rect,
                 from,
+                covered,
             } = self.persons.guards[at];
             if self.target_of(element) != Some(target) {
                 continue;
             }
             let shown = self.rect(element).unwrap_or_default();
+            let covers = !self.in_scope(element);
             let guard = &mut self.persons.guards[at];
-            if from.is_none() || shown != rect {
-                guard.from = Some(ready);
-            }
             guard.rect = shown;
+            guard.covered = covers;
+            if from.is_none() || shown != rect || (covered && !covers) {
+                guard.from = Some(ready);
+                self.drop_press_in(element);
+            }
         }
     }
 

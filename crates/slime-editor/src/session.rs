@@ -9,6 +9,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Instant;
 
 use slime_app::{AppError, Editing, Simulation, SimulationContext, Waker};
 use slime_assets::{AssetId, CookedAssets};
@@ -31,7 +32,7 @@ use crate::history::HistoryStep;
 use crate::operation::{self, Changes, OPERATIONS};
 use crate::play::{Control, Event, Game, Player};
 use crate::program::{Options, Program};
-use crate::proposal::{Outcome, Proposals, Side, one_line, paragraph};
+use crate::proposal::{Outcome, Proposals, Side, paragraph};
 use crate::shared::{
     Asked, BuildMark, CONSOLE_LINES, Notice, Playing, Request, Shared, ShownLook, ShownProposal,
     ShownStep, State, named_agent,
@@ -95,11 +96,12 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// Lets the check of a proposal take `most`: a test's answer is no matter of how busy its
-    /// machine is.
+    /// Lets the check of a proposal take `most`, and the next one wait `resting` times as long: a
+    /// test's answer is no matter of how busy its machine is.
     #[cfg(test)]
-    pub(crate) fn check_proposals_within(&mut self, most: std::time::Duration) {
+    pub(crate) fn check_proposals_within(&mut self, most: std::time::Duration, resting: u32) {
         self.proposals.most = most;
+        self.proposals.resting = resting;
     }
 
     /// The session of `program`, run with `options`, sharing `shared` with its window, keeping
@@ -390,12 +392,13 @@ impl Session {
             .or(waiting.first());
         shared.proposal = first.map(|proposal| ShownProposal {
             id: proposal.id,
+            session: proposal.agent.session,
             by: named_agent(&proposal.agent),
             after: waiting.len() - 1,
             effects: proposal.effects.said(),
             first: proposal.effects.first.clone(),
             more: proposal.effects.more,
-            title: one_line(&proposal.title),
+            title: paragraph(&proposal.title),
             words: paragraph(&proposal.words),
             moved: proposal.effects.moved.clone(),
             look: look.map(|look| ShownLook {
@@ -437,6 +440,7 @@ impl Session {
         by: Option<Author>,
     ) -> Result<Reply, AppError> {
         let answered = self.answer(world, request, &Signature::now(by));
+        self.forget_scenes();
         self.send_applied();
         self.publish();
         answered
@@ -1455,11 +1459,15 @@ impl Session {
     /// Tries again the proposal that the person looks at if the level changed since, so that the
     /// viewports show what keeping it would make, and shows the level during a gesture.
     fn follow_the_look(&mut self, world: &World) {
+        self.shared.borrow_mut().draft_due = None;
         let (Some(editor), Some(look)) = (&mut self.editor, self.proposals.look()) else {
             return;
         };
         let tried = look.level;
-        self.proposals.follow(editor, world);
+        match self.proposals.follows_at(editor, world) {
+            Some(at) if at > Instant::now() => self.shared.borrow_mut().draft_due = Some(at),
+            _ => self.proposals.follow(editor, world),
+        }
         let Some(look) = self.proposals.look() else {
             return self.publish();
         };
@@ -1467,6 +1475,13 @@ impl Session {
         let shows = look.tried.is_ok().then(|| self.side_shown(look.side));
         if look.level != tried || shown != shows {
             self.publish();
+        }
+    }
+
+    /// Lets go the scenes that the editor read for proposals that wait no more.
+    fn forget_scenes(&mut self) {
+        if let Some(editor) = &mut self.editor {
+            self.proposals.forget_scenes(editor.scenes());
         }
     }
 
@@ -1726,7 +1741,6 @@ impl Simulation for Session {
             }
         }
         self.follow_the_look(world);
-        self.proposals.framed();
         if self.quit {
             ctx.request_exit();
         }
@@ -1782,7 +1796,12 @@ impl Editing for Session {
                 .requests
                 .iter()
                 .any(|asked| matches!(asked.request, Request::Gesture(_)))
-            || self.proposals.rest()
+    }
+
+    /// A check that took long is followed by a rest, so that agents never take the editor's thread
+    /// by proposing.
+    fn proposals_wait(&self) -> Option<Instant> {
+        self.proposals.rests()
     }
 
     /// What an agent proposed goes with its session: nobody would learn the person's answer. The
@@ -1795,6 +1814,7 @@ impl Editing for Session {
             self.tell(false, text);
         }
         if self.proposals.waiting().len() != before {
+            self.forget_scenes();
             self.publish();
         }
     }

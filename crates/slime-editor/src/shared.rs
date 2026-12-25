@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Instant;
 
 use slime_assets::{AssetId, CookedAssets};
 use slime_channel::Author;
@@ -108,6 +109,9 @@ pub(crate) struct State {
     /// While the person looks at a proposal that can be applied, the side of it that the viewports
     /// show, and the copy of the level that it was tried on, which they draw on its proposed side.
     pub(crate) draft: Option<(Side, Rc<Draft>)>,
+    /// When the core shows that proposal as the level is now, while what the viewports show of it
+    /// is behind: the window asks for a frame then.
+    pub(crate) draft_due: Option<Instant>,
     /// What the user hid and locked in the level open, forgotten when another opens
     /// (`docs/adr/0169-the-eye-and-the-lock.md`).
     pub(crate) eyes: Eyes,
@@ -206,8 +210,8 @@ impl ShownStep {
         one_line(&self.label)
     }
 
-    /// What the panel says of its author: `agent claude-code` ([`named_agent`]); or that the author is not known; nothing for the person, whose steps the panel
-    /// leaves bare.
+    /// What the panel says of its author: `agent claude-code` ([`named_agent`]); or that the
+    /// author is not known; nothing for the person, whose steps the panel leaves bare.
     pub(crate) fn by(&self) -> Option<String> {
         match &self.author {
             Some(Author::Person) => None,
@@ -229,8 +233,9 @@ impl From<HistoryStep<'_>> for ShownStep {
 /// A step that an agent proposes, as the window shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ShownProposal {
-    /// Its number.
+    /// Its number, and that of its agent's session.
     pub(crate) id: u64,
+    pub(crate) session: u64,
     /// Who proposes it, `agent claude-code`, and how many proposals of other agents wait after it.
     pub(crate) by: String,
     pub(crate) after: usize,
@@ -254,7 +259,8 @@ pub(crate) struct ShownLook {
     pub(crate) side: Side,
     /// Why the level as it is now refuses the proposal, if it does.
     pub(crate) refused: Option<String>,
-    /// What the person answers, and whether the viewports showed it: *Keep* shows then.
+    /// What the person answers, and whether they chose its proposed side: *Keep* shows once the
+    /// viewports drew it.
     pub(crate) answer: u64,
     pub(crate) seen: bool,
 }

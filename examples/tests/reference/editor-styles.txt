@@ -90,7 +90,7 @@ yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel view
 yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/views 35e115fa0e8870cc
 yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/views/viewports 0fa98b7fc5b032ac
 yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/views/viewports/viewport 4367e8d6c1a0572c
-yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/views/proposal e9a7b58b976bebd8
+yard editor/window/dock/split hierarchy/split viewport/stack viewport/panel viewport/views/proposal 5572647854b17d5b
 yard editor/window/dock/split hierarchy/split viewport/border history 9f31dbf0bdf22b3c
 yard editor/window/dock/split hierarchy/split viewport/stack history fbff6c8aff38725b
 yard editor/window/dock/split hierarchy/split viewport/stack history/tabs ac3d4af3c8c21a27
