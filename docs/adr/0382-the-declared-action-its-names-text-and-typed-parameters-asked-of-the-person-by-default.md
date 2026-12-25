@@ -1,4 +1,4 @@
-# 0381. The declared action: a name, typed parameters, the person's by default, checked against three systems
+# 0382. The declared action: a name, typed parameters, the person's by default, checked against three systems
 
 - Status: Accepted; supersedes in part
   [0293](0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md) (each operation
@@ -75,7 +75,11 @@ its name, nor through what shows it.
 - **The palette that an agent opened, or whose field it wrote in,** gives the person's Enter no such
   action: the person opens it again, or presses the row.
 - **What a program does to its interface for an agent, it does as that agent** (`Ui::as_origin`), so
-  that a palette opened for one takes no focus from what asks the person.
+  that a palette, a menu or a dialog opened for one takes no focus from what asks the person.
+- **The focus remembers who gave it.** What an agent focused may come to run the person's action
+  later: a row of a list that shows other lines, a button built again. The person's key then presses
+  nothing there, and no chord that such a focus alone gives runs an action of the person's; a click
+  does, or the focus that the person gives again.
 
 **Undo stays the program's, without a trait.** The declaration names the action that undoes and the one
 that redoes; running them is running any action. "Whether it can" of ADR-0293 is told, not asked:
@@ -105,6 +109,8 @@ declaration, and keeps the level that ADR-0343 gives it.
   The person's own Enter then runs what an agent put under it.
 - **A trait of undo that the program fills:** nothing in uwui would call it, since the program takes
   its actions from a queue.
+- **Who gave the focus judged as it is given, not kept:** built first. The closing review had an
+  agent focus a row of the palette that it might run, then search until the same row ran the person's.
 - **An action that cannot run refused by uwui:** a shortcut pressed in the frame after the first
   change would be lost, where the program answers it rightly today.
 - **An interface built unseen for a run without a window:** nearly every operation runs, as

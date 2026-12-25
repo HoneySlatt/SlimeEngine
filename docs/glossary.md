@@ -358,7 +358,7 @@ of uwui's generates them from the style's types
 
 **Declared action.** An action that a program declares once, by a name such as `file.save`, a label,
 its parameters and what it asks of who runs it, for its menus, its *shortcuts*, its palette and
-agents (`uwui::declaration`, [ADR-0381](adr/0381-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
+agents (`uwui::declaration`, [ADR-0382](adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
 
 **Definition of done.** The conditions a milestone must meet before it is reported as finished,
 listed in [`AGENTS.md`](../AGENTS.md#definition-of-done).
@@ -1301,7 +1301,7 @@ wait while one is open (`Editor::gesture`, [ADR-0155](adr/0155-the-editors-desig
 its parameters, `file.save`, which menus, shortcuts, the palette and agents run alike, by its name;
 its shortcut lives in the editor's table of shortcuts. Those that make a step enter the history,
 those that change the selection or the window do not. Not a world's *command*, which an operation
-may make (`slime_editor::OPERATIONS`, [ADR-0155](adr/0155-the-editors-design.md),
+may make; each is a *declared action* (`slime_editor::actions`, [ADR-0155](adr/0155-the-editors-design.md),
 [ADR-0156](adr/0156-the-editors-window-and-its-operations.md)).
 
 **Origin (action).** Who did an *action*: the person, through the host's input or the program, or
@@ -1365,8 +1365,8 @@ renderer and its loads place their meshes in its pages (`slime_render::Mesh`,
 [ADR-0117](adr/0117-frustum-culling-and-instancing.md)).
 
 **Palette of commands.** A layer that the interface opens over a window, a field and a list, which
-finds every command that the program names by the letters typed, in their order, and gives the
-chosen one to the program as a shortcut gives its command (`Ui::open_palette`,
+finds every *declared action* without a parameter by the letters typed, in their order, and runs
+the chosen one as a shortcut does (`Ui::open_palette`,
 [ADR-0151](adr/0151-rich-widgets.md)).
 
 **Pane (editor).** A part of the editor's window that holds a *viewport (editor)*: its surface, its
@@ -1877,11 +1877,11 @@ that a script's letters take beside each other, ligatures, marks placed on their
 shapes the engine's text ([ADR-0136](adr/0136-the-interfaces-text.md)).
 
 **Sheet of shortcuts.** A layer that the interface opens over a window, which lists the chords of
-the tables of shortcuts by scope, each with the name of its command (`Ui::open_shortcut_sheet`,
+the tables of shortcuts by scope, each with the label of what it runs (`Ui::open_shortcut_sheet`,
 [ADR-0151](adr/0151-rich-widgets.md)).
 
-**Shortcut.** A chord, modifiers and a key named by its meaning, `Primary+Z`, that names a command
-in a scope, `global` or the class of an element around the *focus*, read from a table of shortcuts,
+**Shortcut.** A chord, modifiers and a key named by its meaning, `Primary+Z`, that names a *declared
+action* in a scope, `global` or the class of an element around the *focus*, read from a table of shortcuts,
 a document of KDL in a `.keys.kdl` file, cooked as its text (`uwui::shortcuts::Shortcuts`,
 [ADR-0142](adr/0142-input-and-focus.md),
 [ADR-0241](adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)). A menu shows it as

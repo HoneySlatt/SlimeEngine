@@ -81,6 +81,12 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   It is measured by a headless run's frames with agents at the channel's bounds; `scripts/input-to-present.sh` starts its programs without a channel, and gives no agent.
   A frame's start takes one request of each connection whatever the budget; a page of a list takes its share of it past a floor of visits, so that seven agents listing make frames of about 1.7 ms, 1 ms of it the measure's rest ([`measurements.md`](measurements.md#m6d9a1b3b1-lists)), where they made frames of about 4 ms before; a request of another kind that costs much, as a capture, still takes what it costs.
   Followed at uwui's first stage, whose measures of input to present run on uwui's own host, with its agents.
+- **A key that the interface keeps from the person's own action says nothing on the screen** ([ADR-0382](adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
+  Enter on what an agent focused, or in a palette that an agent had a hand in, runs nothing that asks the person: the log alone says why, and a person who does not read it presses again. The reason that an action cannot run now (`Ui::unavailable`) is not shown on what it greys either.
+  uwui writes no words of its own to a person but those that the program gives it; followed at uwui's first stage, with its own texts.
+- **Nothing checks that an action's name never comes back for another** ([ADR-0382](adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
+  `Actions::new` sees one version's set alone; a record of the names that a program gave, held by a test, would.
+  Followed at [M6d.12](stage-6d.md#m6d12--the-audit-of-stage-6d): no name is promised before a first stable version.
 - **Two helpers write an error and its causes on one line** ([ADR-0282](adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md)).
   `slime_app::error_chain`, for a program's log, and `slime_channel::why`, for a tool, which `slime-mcp` takes, write the same, the first leaving out a cause whose text the chain holds already.
   The build for shipping links no `slime-channel`, and `slime-channel` lies below `slime-app` and links no logging: neither can take the other's.

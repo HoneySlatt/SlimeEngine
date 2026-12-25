@@ -30,8 +30,8 @@ it. What each edits, and its limits, are in their rustdoc.
 ## Role
 
 - Holds the overlay's interface, in the editor's look, and its panels, which float over the
-  window, each opened and closed by a chord, a shortcut of the interface, and by the command that
-  the chord gives, which an agent gives too.
+  window, each opened and closed by an action that the overlay declares, which a chord runs, a
+  shortcut of the interface, and an agent too.
 - Draws them after the view, through the engine's bridge to uwui, `slime_app::InterfaceRenderer`,
   which it makes at its first draw; it reaches no wgpu.
 - Lists a world's entities by name and edits the components of the one selected through the

@@ -5120,7 +5120,7 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
 ### M6d.9b — Actions declared once
 
 Cut in two
-([ADR-0381](adr/0381-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)):
+([ADR-0382](adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)):
 [M6d.9b1](#m6d9b1--the-declaration-and-the-editor-its-first-client), then
 [M6d.9b2](#m6d9b2--agents-run-the-declared-actions). The card of the whole:
 
@@ -5157,12 +5157,15 @@ Cut in two
   run it; CI is green.
 - **How to test.** `cargo test -p uwui --features agents,editor-look`; `cargo test -p slime-editor`.
 - **Result.** Done on 2026-12-25
-  ([ADR-0381](adr/0381-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)):
+  ([ADR-0382](adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)):
   - Every operation of the editor is one variant of an enum, declared from one table and matched
     whole. The dev overlay and the examples declare theirs.
   - The design was attacked before it was finished. Found then: an agent could give a person's button
     the focus, or find its action in the palette, and the person's next Enter ran it. Such an element
     is guarded now, and the palette that an agent had a hand in gives nothing of the person's.
+  - The closing review found the same Enter reached another way: a row that an agent focused, then
+    searched under. The focus keeps who gave it now, through layers too; the editor's menus, dialog and
+    renames that an agent asks for leave the person's focus where it is.
   - A shortcut pressed while agents' mark holds the focus reaches the program; it was lost before.
 
 #### M6d.9b2 — Agents run the declared actions
@@ -5171,6 +5174,12 @@ Cut in two
 - **Crates.** uwui's core for agents; `slime-channel`, `slime-app`, `slime-editor`, `slime-mcp`.
 - **Delivers.** A family of agents' that lists and runs the declared actions, in place of the editing
   family's operations and of the interface family's command; which builds serve it.
+- **To settle.** Which shipped builds answer it: the owner's. A run's reply: done, with the label and
+  the author of the step that an undo took back; or handed to the program, its outcome not known, for a
+  program that takes its actions from the queue.
+- **To keep.** The person's alone refused by its name, whatever the agent's level; why an action cannot
+  run now told in the refusal; a request that changes something counted so wherever `slime-app` sorts
+  them; no argument in a log.
 - **Done when.** The rest of the card above holds.
 - **Measured.** The MCP server's start, before and after.
 

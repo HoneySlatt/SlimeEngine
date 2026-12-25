@@ -2,7 +2,7 @@
 
 - Status: Accepted; supersedes in part [0218](0218-one-core-for-agents-in-uwui.md) (the actions
   declared once, and who owns commands, undo and their journal); superseded in part by
-  [0381](0381-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md) (each operation runnable
+  [0382](0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md) (each operation runnable
   without a window)
 - Date: 2026-11-17
 

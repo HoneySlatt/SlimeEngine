@@ -198,10 +198,10 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   gives it to the interface, whose shortcuts, palette, menus, buttons (`Element::runs`) and
   notifications run calls, which the program reads as `action::ActionKind::Run`. An action asks the
   person until it is declared for agents: no agent runs it, by its name nor through what shows it,
-  nor puts it under the person's next key, and what a program does for an agent it does within
-  `Ui::as_origin`. `Ui::set_unavailable` greys what runs an action that cannot run now. Undo is the
+  nor puts it under the person's next key, the focus keeping who gave it, and what a program does for
+  an agent it does within `Ui::as_origin`. `Ui::set_unavailable` greys what runs an action that cannot run now. Undo is the
   program's: uwui keeps no history
-  ([ADR-0381](../../docs/adr/0381-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
+  ([ADR-0382](../../docs/adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
 - `shortcuts::Shortcuts` is a table of shortcuts, a document of KDL: chords of the keys' meaning
   that name declared actions, in scopes, the classes of the elements around the focus;
   `Ui::set_shortcuts` takes them, after `Ui::set_actions`, and refuses one that names none.
