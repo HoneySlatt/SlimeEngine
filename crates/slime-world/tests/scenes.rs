@@ -1179,6 +1179,36 @@ fn what_a_scene_file_cannot_hold_is_reported_and_a_placement_is_written_by_its_s
 }
 
 #[test]
+fn a_scene_past_what_a_reader_opens_is_not_written() {
+    // A lamp of 2 MB, whose copies in the world are cut to a letter once placed: the file is small,
+    // and what its placements copy as it is read again is past the limit.
+    let lamp = format!(
+        "[entities.post.components]\nName = \"{}\"\n",
+        "a".repeat(2 << 20)
+    );
+    let mut scenes = library(&[(YARD, "yard", ""), (LAMP, "lamp", &lamp)]);
+    let mut world = world();
+    let root = spawn(&mut world, &mut scenes, YARD, "yard");
+    let prefab = scenes.resolve(world.registry(), LAMP).expect("a lamp");
+    let place = |world: &mut World, count: usize| {
+        for _ in 0..count {
+            let id = world.new_id("yard", "lamp");
+            let lamp = world.place_as(&id, &prefab).expect("placed");
+            world.set_parent(lamp, Some(root)).expect("alive");
+            let post = world.children(lamp).next().expect("a post");
+            world.insert(post, Name("a".to_owned()));
+        }
+    };
+    place(&mut world, 100);
+    let written = world.write_scene(root).expect("within the limit").text;
+    scenes.insert_file(YARD, "yard", &written);
+    scenes.resolve(world.registry(), YARD).expect("read again");
+    place(&mut world, 100);
+    let error = world.write_scene(root).expect_err("past the limit");
+    assert!(error.to_string().contains("not opened again"), "{error}");
+}
+
+#[test]
 fn an_entity_says_which_placement_it_belongs_to_and_whether_it_differs_from_the_prefab() {
     let mut scenes = library(&[(YARD, "yard", YARD_FILE), (LAMP, "lamp", LAMP_FILE)]);
     let mut world = world();

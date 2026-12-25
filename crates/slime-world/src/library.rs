@@ -470,6 +470,23 @@ pub(crate) fn placed_size(scene: &ResolvedScene, under: &str) -> usize {
         .saturating_add(scene.0.records.len().saturating_mul(repeated))
 }
 
+/// How many entities a scene holds, its root included, whose entries are `placed`, each its ID and
+/// the prefab that it places, if it is a placement; `None` past what a scene may hold: more than
+/// [`MAX_ENTITIES`], or placements' copies of their prefabs that take more than [`MAX_SCENE_SIZE`].
+pub(crate) fn entity_count<'a>(
+    placed: impl IntoIterator<Item = (&'a str, Option<&'a ResolvedScene>)>,
+) -> Option<usize> {
+    let mut entities = 1_usize;
+    let mut copied = 0_usize;
+    for (id, prefab) in placed {
+        entities = entities.saturating_add(prefab.map_or(1, |prefab| prefab.0.records.len()));
+        if let Some(prefab) = prefab {
+            copied = copied.saturating_add(placed_size(prefab, id));
+        }
+    }
+    (entities <= MAX_ENTITIES && copied <= MAX_SCENE_SIZE).then_some(entities)
+}
+
 /// About the bytes that `value` takes in memory, what it holds included.
 pub(crate) fn value_size(value: &Value) -> usize {
     let fields = |fields: &[(String, Value)]| -> usize {

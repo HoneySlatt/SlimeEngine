@@ -14,8 +14,8 @@ use slime_serialize::{Document, Mode, ReadError, References};
 use crate::components::Name;
 use crate::document::{ADDED, CHANGED, REMOVED, SetAside};
 use crate::library::{
-    AssetName, MAX_ENTITIES, MAX_SCENE_SIZE, NO_RECORD, Overrides, Placement, Record, Resolved,
-    ResolvedScene, SceneError, SceneFile, SceneLibrary, fingerprint, placed_size, size,
+    AssetName, NO_RECORD, Overrides, Placement, Record, Resolved, ResolvedScene, SceneError,
+    SceneFile, SceneLibrary, entity_count, fingerprint, size,
 };
 use crate::transform::Transform;
 
@@ -550,28 +550,18 @@ impl Resolution<'_> {
     ///
     /// # Errors
     ///
-    /// [`SceneError::TooLarge`] for a scene of more than [`MAX_ENTITIES`] entities, or whose
-    /// placements' copies of their prefabs take more than [`MAX_SCENE_SIZE`] bytes: the scene
+    /// [`SceneError::TooLarge`] for a scene of more than [`MAX_ENTITIES`](crate::MAX_ENTITIES) entities, or whose
+    /// placements' copies of their prefabs take more than [`MAX_SCENE_SIZE`](crate::MAX_SCENE_SIZE) bytes: the scene
     /// `name`.
     fn place(&mut self, name: &str) -> Result<(), SceneError> {
         let too_large = || SceneError::TooLarge {
             scene: name.to_owned(),
         };
         // Counted before anything is made, so that a scene too large costs nothing.
-        let entities: usize = 1 + self
-            .prefabs
-            .iter()
-            .map(|prefab| prefab.as_ref().map_or(1, |prefab| prefab.0.records.len()))
-            .sum::<usize>();
-        let copied = self
-            .entries
-            .iter()
-            .zip(self.prefabs)
-            .filter_map(|(entry, prefab)| Some(placed_size(prefab.as_ref()?, &entry.id)))
-            .fold(0_usize, usize::saturating_add);
-        if entities > MAX_ENTITIES || copied > MAX_SCENE_SIZE {
-            return Err(too_large());
-        }
+        let placed = self.entries.iter().zip(self.prefabs);
+        let entities =
+            entity_count(placed.map(|(entry, prefab)| (entry.id.as_str(), prefab.as_ref())))
+                .ok_or_else(too_large)?;
         self.records.reserve(entities);
         self.records.push(Record {
             path: Vec::new(),

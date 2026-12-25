@@ -6,14 +6,16 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 
 use slime_assets::AssetId;
-use slime_reflect::{Reflect, Value};
+use slime_reflect::{Problem, Reflect, ReflectError, Value};
 use slime_serialize::{Composer, References};
 
 use crate::components::{Name, Unsaved};
 use crate::document::{ADDED, CHANGED, DocumentError, REMOVED, SetAside};
 use crate::entity::Entity;
 use crate::identity::PersistentId;
-use crate::library::{NO_RECORD, Placement, Record, ResolvedScene};
+use crate::library::{
+    MAX_ENTITIES, MAX_SCENE_SIZE, NO_RECORD, Placement, Record, ResolvedScene, entity_count,
+};
 use crate::scene_file::{
     ASSETS, COMPONENTS, COMPONENTS_REMOVED, ENTITIES, ENTITIES_REMOVED, ID, PARENT, PATH, PREFAB,
     ROOT, ROOT_NAME, for_each_entity, valid_id,
@@ -104,24 +106,43 @@ pub(crate) fn id_base(name: Option<&str>) -> String {
         .unwrap_or_else(|| "entity".to_owned())
 }
 
-/// `base`, `-` and four letters or digits, `torch-k3f9`, drawn from `random` with `salt`, the slot
-/// of the entity named, and `attempt`, which another draw for the same entity counts up.
-pub(crate) fn random_id(random: &RandomState, base: &str, salt: u32, attempt: u64) -> String {
-    let mut bits = random.hash_one((salt, attempt));
-    let letters: String = (0..SUFFIX)
-        .map(|_| {
-            let digit = (bits % 36) as u32;
-            bits /= 36;
-            char::from_digit(digit, 36).expect("a digit below 36")
+/// `base`, `-` and four random letters or digits, `torch-k3f9`: the first drawn that `free`
+/// accepts, `salt`, the slot of the entity named, making the draws of a file's entities differ. A
+/// base whose IDs of four are mostly taken gets longer ones, so that a free one is always found.
+pub(crate) fn free_id<T>(
+    random: &RandomState,
+    base: &str,
+    salt: u32,
+    free: impl Fn(String) -> Option<T>,
+) -> T {
+    (0_u64..)
+        .find_map(|attempt| {
+            let longer = usize::try_from(attempt / DRAWS).unwrap_or(LONGEST_SUFFIX);
+            let length = SUFFIX.saturating_add(longer).min(LONGEST_SUFFIX);
+            let mut bits = random.hash_one((salt, attempt));
+            let letters: String = (0..length)
+                .map(|_| {
+                    let digit = (bits % 36) as u32;
+                    bits /= 36;
+                    char::from_digit(digit, 36).expect("a digit below 36")
+                })
+                .collect();
+            free(format!("{base}-{letters}"))
         })
-        .collect();
-    format!("{base}-{letters}")
+        .expect("an ID is free among 36¹² for each name")
 }
 
-/// How many letters or digits end an ID that [`random_id`] makes, after a dash.
+/// How many letters or digits end an ID that [`free_id`] makes, after a dash, but for a base that
+/// too many entities share.
 const SUFFIX: usize = 4;
 
-/// `id` without the dash and the letters and digits that [`random_id`] ends an ID with, so that a
+/// The most letters or digits that end an ID: what the 64 bits of a draw give.
+const LONGEST_SUFFIX: usize = 12;
+
+/// How many draws of one length are tried before a longer one.
+const DRAWS: u64 = 32;
+
+/// `id` without the dash and the letters and digits that [`free_id`] ends an ID with, so that a
 /// copy of a copy does not grow a suffix at each copy: those whose letters hold a digit, which
 /// most of its suffixes do, and few words, so that `stone-wall` keeps its last word.
 pub(crate) fn unsuffixed(id: &str) -> &str {
@@ -221,7 +242,8 @@ impl World {
     ///
     /// [`DocumentError::NotARoot`] if `root` is not alive, has no identity, is a placement, or is an
     /// entity of one, which the scene that places it writes; [`DocumentError::Write`] if a value
-    /// cannot be written, or the file would be larger or deeper than a reader reads.
+    /// cannot be written, the file would be larger or deeper than a reader reads, or the scene
+    /// larger than one is resolved: [`MAX_ENTITIES`], [`MAX_SCENE_SIZE`].
     pub fn write_scene(&mut self, root: Entity) -> Result<Written, DocumentError> {
         let namespace = self.namespace_of(root)?;
         let mut left_out = Vec::new();
@@ -246,6 +268,19 @@ impl World {
                 placement: self.nodes[entity.index() as usize].placement.clone(),
             })
             .collect();
+        let placed = entries.iter().map(|entry| {
+            let placement = entry.placement.as_deref();
+            (entry.id.as_str(), placement.map(|placed| &placed.prefab))
+        });
+        if entity_count(placed).is_none() {
+            return Err(DocumentError::Write(ReflectError::new(Problem::Invalid(
+                format!(
+                    "the scene would hold more than {MAX_ENTITIES} entities, or take more than \
+                     {MAX_SCENE_SIZE} bytes, its placements' counted, past which it is not opened \
+                     again"
+                ),
+            ))));
+        }
         self.compose(root, namespace.as_deref(), &entries, left_out)
     }
 
@@ -407,8 +442,8 @@ impl World {
 
     /// Gives an ID of the file to each entity of `entries` that has none it can keep: one created
     /// outside a scene, and one of the scene whose ID a file cannot hold, which is reported. The ID
-    /// is its name, or its prefab's name for a placement, or `entity`, and four random letters or
-    /// digits, unique in the file and in the scene `namespace`; one that the world gave before is
+    /// is its name, or its prefab's name for a placement, or `entity`, and random letters or digits
+    /// ([`free_id`]), unique in the file and in the scene `namespace`; one that the world gave before is
     /// kept while it is free.
     fn give_ids(
         &mut self,
@@ -453,10 +488,9 @@ impl World {
                 .as_ref()
                 .map(|placement| placement.prefab.name());
             let base = id_base(name.or(prefab));
-            let id = (0..)
-                .map(|attempt| random_id(&random, &base, entity.index(), attempt))
-                .find(|id| free(self, &taken, id))
-                .expect("an ID is free among 36⁴ for each name");
+            let id = free_id(&random, &base, entity.index(), |id| {
+                free(self, &taken, &id).then_some(id)
+            });
             if let Identity::Scene(own) = &node.identity {
                 left_out.push(SetAside {
                     entity: own.to_string(),
@@ -1257,5 +1291,22 @@ fn part_like(value: &Value, shape: &Value) -> Value {
             Value::Enum(name.clone(), fields_like(fields, shape))
         }
         _ => value.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_id_is_found_when_every_one_of_four_letters_is_taken() {
+        let random = RandomState::new();
+        let id = free_id(&random, "lamp", 7, |id| {
+            (id.len() > "lamp-".len() + SUFFIX).then_some(id)
+        });
+        assert_eq!(id.len(), "lamp-".len() + SUFFIX + 1, "{id}");
+        assert!(valid_id(&id).is_ok(), "{id}");
+        let first = free_id(&random, "lamp", 7, Some);
+        assert_eq!(first.len(), "lamp-".len() + SUFFIX, "{first}");
     }
 }
