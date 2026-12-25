@@ -1017,10 +1017,12 @@ impl Element {
     /// change that an agent proposes, to keep or to refuse. No agent acts on it nor on what it
     /// holds, nor moves the focus into it, though it reads them as any element. The person's
     /// presses there act only once half a second passed ([`PERSON_ROOT_DELAY`]) since it first
-    /// showed, moved, asked for another answer, or since its window took the focus, so that a
-    /// click or a key meant for what stood there before answers nothing. `answer` names what is
-    /// asked: the program gives another number whenever what a press would answer changes, or
-    /// what the element holds moves inside it.
+    /// showed, moved, asked for another answer, since its window took the focus, or since what
+    /// covered it was pressed or went, so that a click or a key meant for what stood there before
+    /// answers nothing: nor does a press begun before then, however late it is let go, nor a key
+    /// held. `answer` names what is asked: the program gives another number whenever what a press
+    /// would answer changes, or what the element holds moves inside it. One guarded element may
+    /// hold another, which then counts its own half second alone.
     ///
     /// Unlike a root of the person's ([`RootSettings::person`]), it stands among the program's
     /// elements, below its dialogs and its menus, and its actions are the program's
