@@ -11,6 +11,7 @@ use crate::entity::Entity;
 use crate::error::WorldError;
 use crate::identity::PersistentId;
 use crate::library::{ResolvedScene, SceneError, SceneLibrary};
+use crate::parts::OWN_FILE;
 use crate::world::World;
 use crate::write_back::unsuffixed;
 
@@ -28,6 +29,10 @@ use crate::write_back::unsuffixed;
 /// A rank is a place among a parent's children, the first at 0: a child put at a rank past the
 /// last is put last, as `None` puts it. A command that names no parent puts its entity at the
 /// world's root.
+///
+/// In a level of several files (`docs/adr/0362-levels-of-several-files.md`), a command that puts an
+/// entity under the level's root puts it among those of its file, at the nearest rank to the one
+/// asked: no file says an order between the entities of two.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// Sets the part of a component that `path` leads to, as [`World::set_property`] does.
@@ -51,6 +56,10 @@ pub enum Command {
         parent: Option<PersistentId>,
         /// Its rank among its parent's children; `None` for the last.
         rank: Option<usize>,
+        /// The file of its level that holds it, as [`World::file_of`] names it, where its parent is
+        /// the level's root; `None` for the level's own, and for an entity below another, which is
+        /// in the file of its parent.
+        file: Option<String>,
         /// Its components, each by the name of its type and its value, attached in this order.
         components: Vec<(String, Value)>,
     },
@@ -62,6 +71,10 @@ pub enum Command {
         parent: Option<PersistentId>,
         /// Its rank among its parent's children; `None` for the last.
         rank: Option<usize>,
+        /// The file of its level that holds it, as [`World::file_of`] names it, where its parent is
+        /// the level's root; `None` for the level's own, and for an entity below another, which is
+        /// in the file of its parent.
+        file: Option<String>,
         /// The prefab placed.
         prefab: ResolvedScene,
     },
@@ -79,6 +92,28 @@ pub enum Command {
         parent: Option<PersistentId>,
         /// Its rank among its parent's children; `None` for the last.
         rank: Option<usize>,
+        /// The file of its level that holds it, as [`World::file_of`] names it, where its parent is
+        /// the level's root; `None` for the one that holds it already, and for an entity below
+        /// another, which is in the file of its parent.
+        file: Option<String>,
+    },
+    /// Adds a part to a level, another file that holds its entities, last among them.
+    AddPart {
+        /// The level's root, by its persistent identity.
+        level: PersistentId,
+        /// The part's ID, which no other part of the level has: `north`.
+        part: String,
+        /// The asset ID of its scene file.
+        scene: AssetId,
+        /// Where its scene file is, relative to the level's own and written with `/`.
+        path: String,
+    },
+    /// Takes out of a level a part that holds no entity.
+    RemovePart {
+        /// The level's root, by its persistent identity.
+        level: PersistentId,
+        /// The part's ID.
+        part: String,
     },
     /// Attaches a component, in place of the one of its type that the entity holds, if it holds
     /// one, as [`World::insert_component_value`] does.
@@ -114,6 +149,8 @@ impl Command {
             Self::Place { .. } => "Place",
             Self::Delete { .. } => "Delete",
             Self::Reparent { .. } => "Reparent",
+            Self::AddPart { .. } => "AddPart",
+            Self::RemovePart { .. } => "RemovePart",
             Self::Insert { .. } => "Insert",
             Self::Remove { .. } => "Remove",
             Self::Restore(_) => "Restore",
@@ -121,7 +158,8 @@ impl Command {
     }
 
     /// The entity that the command names first: the one it changes, creates, places, deletes or
-    /// moves, or the root of what a restoration creates again.
+    /// moves, the root of what a restoration creates again, or that of the level whose parts it
+    /// changes.
     pub fn entity(&self) -> &PersistentId {
         match self {
             Self::SetProperty { entity, .. }
@@ -130,7 +168,9 @@ impl Command {
             | Self::Delete { entity }
             | Self::Reparent { entity, .. }
             | Self::Insert { entity, .. }
-            | Self::Remove { entity, .. } => entity,
+            | Self::Remove { entity, .. }
+            | Self::AddPart { level: entity, .. }
+            | Self::RemovePart { level: entity, .. } => entity,
             Self::Restore(deleted) => deleted.root(),
         }
     }
@@ -210,9 +250,11 @@ impl World {
                 entity,
                 parent,
                 rank,
+                file,
                 components,
             } => {
                 let parent = self.found_parent(parent.as_ref())?;
+                let file = self.file_asked(entity, parent, file.as_deref(), None)?;
                 let created = self.spawn_as(entity)?;
                 for (name, value) in components {
                     if let Err(error) = self.insert_component_value(created, name, value.clone()) {
@@ -220,7 +262,7 @@ impl World {
                         return Err(error);
                     }
                 }
-                self.put_under(created, parent, *rank)?;
+                self.put_in_file(created, parent, *rank, file)?;
                 Ok(Command::Delete {
                     entity: entity.clone(),
                 })
@@ -229,11 +271,13 @@ impl World {
                 entity,
                 parent,
                 rank,
+                file,
                 prefab,
             } => {
                 let parent = self.found_parent(parent.as_ref())?;
+                let file = self.file_asked(entity, parent, file.as_deref(), None)?;
                 let placed = self.place_as(entity, prefab)?;
-                self.put_under(placed, parent, *rank)?;
+                self.put_in_file(placed, parent, *rank, file)?;
                 Ok(Command::Delete {
                     entity: entity.clone(),
                 })
@@ -248,18 +292,44 @@ impl World {
                 entity,
                 parent,
                 rank,
+                file,
             } => {
                 let found = self.found(entity)?;
                 let parent = self.found_parent(parent.as_ref())?;
+                let held = self.file_held(found);
+                let file = self.file_asked(entity, parent, file.as_deref(), held)?;
+                let file_before = self.file_named(found);
                 let before = self
                     .parent(found)
                     .and_then(|parent| self.persistent_id(parent));
                 let rank_before = self.rank(found);
-                self.put_under(found, parent, *rank)?;
+                self.put_in_file(found, parent, *rank, file)?;
                 Ok(Command::Reparent {
                     entity: entity.clone(),
                     parent: before,
                     rank: rank_before,
+                    file: file_before,
+                })
+            }
+            Command::AddPart {
+                level,
+                part,
+                scene,
+                path,
+            } => {
+                self.add_part(level, part, *scene, path)?;
+                Ok(Command::RemovePart {
+                    level: level.clone(),
+                    part: part.clone(),
+                })
+            }
+            Command::RemovePart { level, part } => {
+                let (scene, path) = self.remove_part(level, part)?;
+                Ok(Command::AddPart {
+                    level: level.clone(),
+                    part: part.clone(),
+                    scene,
+                    path,
                 })
             }
             Command::Insert {
@@ -321,6 +391,32 @@ impl World {
             .map_or_else(|| component.to_owned(), |ty| ty.info().name.clone())
     }
 
+    /// Puts `entity` under `parent` at `rank`, in the file numbered `file` when `parent` is a
+    /// level's root ([`World::file_asked`]), among those of that file.
+    fn put_in_file(
+        &mut self,
+        entity: Entity,
+        parent: Option<Entity>,
+        rank: Option<usize>,
+        file: Option<u32>,
+    ) -> Result<(), WorldError> {
+        let (Some(root), Some(file)) = (parent, file) else {
+            return self.put_under(entity, parent, rank);
+        };
+        let several = self.of_several_files(root);
+        let rank = match several {
+            true => Some(self.rank_in_file(entity, root, file, rank)),
+            false => rank,
+        };
+        self.put_under(entity, parent, rank)?;
+        if several && self.nodes[entity.index() as usize].file != file {
+            self.nodes[entity.index() as usize].file = file;
+            // Where the entity is changed, though its parent and its rank may not have.
+            self.structure = self.next_tick();
+        }
+        Ok(())
+    }
+
     /// Puts `entity` under `parent` at `rank`, or at the world's root.
     fn put_under(
         &mut self,
@@ -336,12 +432,17 @@ impl World {
 }
 
 /// The keys of each kind of command that its text holds, the kind first.
-const KINDS: [(&str, &[&str]); 7] = [
+const KINDS: [(&str, &[&str]); 9] = [
     ("SetProperty", &["entity", "component", "path", "value"]),
-    ("Create", &["entity", "parent", "rank", "components"]),
-    ("Place", &["entity", "parent", "rank", "prefab"]),
+    (
+        "Create",
+        &["entity", "parent", "rank", "file", "components"],
+    ),
+    ("Place", &["entity", "parent", "rank", "file", "prefab"]),
     ("Delete", &["entity"]),
-    ("Reparent", &["entity", "parent", "rank"]),
+    ("Reparent", &["entity", "parent", "rank", "file"]),
+    ("AddPart", &["level", "part", "scene", "path"]),
+    ("RemovePart", &["level", "part"]),
     ("Insert", &["entity", "component", "value"]),
     ("Remove", &["entity", "component"]),
 ];
@@ -350,8 +451,8 @@ impl Command {
     /// The command as text, a document of the engine's notation (`slime_serialize::format`), that
     /// [`Command::read`] reads back in the same world: a table named after its kind, whose keys
     /// are its fields; entities, those that the command names and those that its values refer to,
-    /// by their persistent identities, and a prefab by its asset ID. A rank that is `None`, a
-    /// parent that is `None` and an empty path are left out.
+    /// by their persistent identities, and a prefab by its asset ID. A rank, a
+    /// parent or a file that is `None` and an empty path are left out.
     ///
     /// ```
     /// use slime_reflect::Value;
@@ -383,12 +484,15 @@ impl Command {
     /// `slime-serialize` says.
     pub fn write(&self, world: &World) -> Result<String, CommandTextError> {
         let text = |text: &dyn ToString| Value::Text(text.to_string());
-        let place = |parent: &Option<PersistentId>, rank: &Option<usize>| {
+        let place = |parent: &Option<PersistentId>, rank: &Option<usize>, file: &Option<String>| {
             let parent = parent
                 .as_ref()
                 .map(|parent| ("parent", "String".to_owned(), text(parent)));
             let rank = rank.map(|rank| ("rank", "u64".to_owned(), Value::UInt(rank as u64)));
-            parent.into_iter().chain(rank)
+            let file = file
+                .as_ref()
+                .map(|file| ("file", "String".to_owned(), text(file)));
+            parent.into_iter().chain(rank).chain(file)
         };
         let entity = |entity: &PersistentId| ("entity", "String".to_owned(), text(entity));
         let component = |component: &str| ("component", "String".to_owned(), text(&component));
@@ -413,20 +517,22 @@ impl Command {
                 entity: id,
                 parent,
                 rank,
+                file,
                 components: held,
             } => {
                 keys.push(entity(id));
-                keys.extend(place(parent, rank));
+                keys.extend(place(parent, rank, file));
                 components = held;
             }
             Self::Place {
                 entity: id,
                 parent,
                 rank,
+                file,
                 prefab,
             } => {
                 keys.push(entity(id));
-                keys.extend(place(parent, rank));
+                keys.extend(place(parent, rank, file));
                 let prefab = Value::Asset(prefab.id().as_u128());
                 keys.push(("prefab", "AssetId".to_owned(), prefab));
             }
@@ -435,9 +541,27 @@ impl Command {
                 entity: id,
                 parent,
                 rank,
+                file,
             } => {
                 keys.push(entity(id));
-                keys.extend(place(parent, rank));
+                keys.extend(place(parent, rank, file));
+            }
+            Self::AddPart {
+                level,
+                part,
+                scene,
+                path,
+            } => {
+                let string = |key, value| (key, "String".to_owned(), value);
+                keys.extend([string("level", text(level)), string("part", text(part))]);
+                keys.push(("scene", "AssetId".to_owned(), Value::Asset(scene.as_u128())));
+                keys.push(string("path", text(path)));
+            }
+            Self::RemovePart { level, part } => {
+                keys.extend(
+                    [("level", level.to_string()), ("part", part.clone())]
+                        .map(|(key, value)| (key, "String".to_owned(), Value::Text(value))),
+                );
             }
             Self::Insert {
                 entity: id,
@@ -561,6 +685,9 @@ impl Command {
             names: &names,
             kind,
         };
+        if matches!(kind, "AddPart" | "RemovePart") {
+            return reader.part();
+        }
         let entity = reader
             .identity("entity")?
             .ok_or_else(|| reader.missing("entity"))?;
@@ -574,6 +701,16 @@ impl Command {
                     Some(PersistentId::new([renaming.key.as_str()]))
                 }
                 (_, parent) => parent.map(|parent| reader.names.renamed(parent)),
+            })
+        };
+        // One that the level does not have is another level's, which a copy pasted elsewhere names.
+        let file = |reader: &mut Reader<'_, '_>| -> Result<_, CommandTextError> {
+            let file = reader.text("file")?;
+            Ok(match renaming {
+                Some(renaming) => file.filter(|file| {
+                    file == OWN_FILE || world.parts(&renaming.key).any(|part| part.id == file)
+                }),
+                None => file,
             })
         };
         Ok(match kind {
@@ -600,6 +737,7 @@ impl Command {
             "Create" => {
                 let parent = parent(&mut reader)?;
                 let rank = reader.rank()?;
+                let file = file(&mut reader)?;
                 if reader
                     .document
                     .keys(&[kind])
@@ -623,12 +761,14 @@ impl Command {
                     entity,
                     parent,
                     rank,
+                    file,
                     components,
                 }
             }
             "Place" => {
                 let parent = parent(&mut reader)?;
                 let rank = reader.rank()?;
+                let file = file(&mut reader)?;
                 let Some(Value::Asset(id)) = reader.value("prefab", "AssetId")? else {
                     return Err(reader.missing("prefab"));
                 };
@@ -639,6 +779,7 @@ impl Command {
                     entity,
                     parent,
                     rank,
+                    file,
                     prefab,
                 }
             }
@@ -647,6 +788,7 @@ impl Command {
                 entity,
                 parent: reader.identity("parent")?,
                 rank: reader.rank()?,
+                file: reader.text("file")?,
             },
             "Insert" => {
                 let component = reader
@@ -741,6 +883,26 @@ impl Reader<'_, '_> {
         Ok(match self.value("rank", "u64")? {
             Some(Value::UInt(rank)) => Some(usize::try_from(rank).unwrap_or(usize::MAX)),
             _ => None,
+        })
+    }
+
+    /// The command that adds a part to a level, or takes one out, as the kind says.
+    fn part(&mut self) -> Result<Command, CommandTextError> {
+        let level = self
+            .raw_identity("level")?
+            .ok_or_else(|| self.missing("level"))?;
+        let part = self.text("part")?.ok_or_else(|| self.missing("part"))?;
+        if self.kind == "RemovePart" {
+            return Ok(Command::RemovePart { level, part });
+        }
+        let Some(Value::Asset(scene)) = self.value("scene", "AssetId")? else {
+            return Err(self.missing("scene"));
+        };
+        Ok(Command::AddPart {
+            level,
+            part,
+            scene: AssetId::from_u128(scene),
+            path: self.text("path")?.ok_or_else(|| self.missing("path"))?,
         })
     }
 

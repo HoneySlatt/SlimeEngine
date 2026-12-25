@@ -19,7 +19,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 - Left: the rest of the [quality milestones](#the-quality-milestones)
   ([ADR-0175](adr/0175-the-quality-bar.md)),
   [M6c.Q2f](#m6cq2f--the-editor-at-the-displays-rate), M6c.Q3 and M6c.Q4;
-  [M6c.L](#m6cl--the-editors-look), the editor's look; [M6c.5f](#m6c5f--the-inspector), the inspector; M6c.6a2, M6c.6a3, M6c.M,
+  [M6c.L](#m6cl--the-editors-look), the editor's look; [M6c.5f](#m6c5f--the-inspector), the inspector; M6c.6a2b, M6c.6a3, M6c.M,
   M6c.6b, M6c.7, Checkpoint B, M6c.8,
   M6c.Q5, the stage's audit, and M6c.9. Those that draw panels keep this order.
 - What each milestone left waits for ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)):
@@ -49,7 +49,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 - Added on 2026-11-06: M6c.Q2f, the editor at the display's rate; its rule is
   designed with uwui's desktop host, at Stage 6d
   ([ADR-0191](adr/0191-input-in-sway-start-budgets-and-the-editors-rate.md)).
-- M6c.6 is cut in two, M6c.6a and M6c.6b; M6c.6a into 6a1, 6a2 and 6a3, and the merge tool of levels,
+- M6c.6 is cut in two, M6c.6a and M6c.6b; M6c.6a into 6a1, 6a2 and 6a3, 6a2 into 6a2a and 6a2b, and the merge tool of levels,
   M6c.M, comes after it (2026-12-25).
 
 ## Status
@@ -87,7 +87,7 @@ milestones wait for are in [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-ow
 | [M6c.Q4 — Fuzzing and crash reports](#m6cq4--fuzzing-and-crash-reports) | Planned |
 | [M6c.L — The editor's look](#m6cl--the-editors-look) | Planned |
 | [M6c.5f — The inspector](#m6c5f--the-inspector) | Planned |
-| [M6c.6 — Levels of several files, and links](#m6c6--levels-of-several-files-and-links) | M6c.6a1 done 2026-12-25, [ADR-0362](adr/0362-levels-of-several-files.md); M6c.6a2, M6c.6a3, M6c.M and M6c.6b planned |
+| [M6c.6 — Levels of several files, and links](#m6c6--levels-of-several-files-and-links) | M6c.6a1 done 2026-12-25, [ADR-0362](adr/0362-levels-of-several-files.md); M6c.6a2a done 2026-12-25, [ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md); M6c.6a2b, M6c.6a3, M6c.M and M6c.6b planned |
 | [M6c.7 — Build from a kit](#m6c7--build-from-a-kit) | Planned |
 | [Checkpoint B — The exit rehearsal](#checkpoint-b--the-exit-rehearsal) | Planned |
 | [M6c.8 — Panels dragged to dock](#m6c8--panels-dragged-to-dock) | Planned |
@@ -383,23 +383,17 @@ Once uwui's desktop host follows the rule
       entity, versions and former identities in it. A level cut by hand is read, cooked, played,
       saved and written back; the files of layout 1 are read, and converted when asked; the yard and
       the zone are. The editor opens a level of one file, and refuses the others as they are.
-    - *M6c.6a2, the editor on several files.* A level opened, whole or some of its parts, and
-      changed: a step across files, an entity moved from one file to another, a new entity in the
-      file of its parent, every file written or none. The conversion proposed at opening. A part
-      opened alone is refused, or opened with its level: today it opens as a level of its own.
-      - [M6d.9a3b3](stage-6d.md#m6d9a3b3--previews-in-the-editor), done on 2026-12-25, changed the
-        editor's core too: an agent's proposal is tried on a copy of the level's world
-        (`Editor::try_on`), again as the level changes, and applied as any step once kept
-        ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
-        A step across files must be tried so too.
-      - A power cut between two renames must leave a set of files that the next start finishes.
-        Before the first, the journal forces to the disk an entry that holds each file's old and new
-        fingerprint; the files staged stay until the entry that says them written. The files that
-        gain entities are renamed first, then the level's, then those that lose them.
-      - Writing some files alone is refused when it would cut a move, the missing file named.
-      - The journal says the level's text in one entry for each file: a level of 100 000 placements
-        exceeds a document's limits in one.
-      - The text of a comment follows its entity to another file.
+    - *M6c.6a2, the editor on several files*, cut in two at its start by
+      [ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md), which holds the save and the owner's choices.
+      - *M6c.6a2a, a level opened whole.* A level of several files is opened, changed and saved: a
+        file made for it, an entity moved from one to another, a step across files, undone, proposed
+        by an agent and played as any step. A save writes the files that changed, all or none,
+        through a record beside the level; the journal holds a text for each file. A comment follows
+        its entity to another file. A part opened alone is refused, its level named.
+      - *M6c.6a2b, some of its files.* The whole level is shown, and the files not opened are locked:
+        nothing in them changes, and they are never written. The file that new entities go to. A part
+        opened with its level. The conversion of an earlier layout proposed at opening. Some files
+        written alone, refused when it would cut a move, the missing file named.
     - *M6c.6a3, what the editor does not know.* A level holding a component or a field that the
       program does not know opens, its text written back byte for byte. A reference or a parent into
       what is missing is kept as text, and written back, rather than emptied. A check before writing
@@ -417,9 +411,11 @@ Once uwui's desktop host follows the rule
 - **Done when, M6c.6a1.** `slime-world`'s round trips on levels of several files; one edit changes one
   hunk of a file; a save made before a change of identity loads after it; the yard and the zone
   converted, and played; CI is green.
-- **Done when, M6c.6a2.** Tests of the core's steps across files; a failure injected between two
-  renames leaves the files as they were, or names those written; an agent splits the yard into
+- **Done when, M6c.6a2a.** Tests of the core's steps across files; a failure injected between two
+  renames leaves the files as they were, or names those that wait; an agent splits the yard into
   parts; CI is green.
+- **Done when, M6c.6a2b.** A step that reaches a locked file is refused, the file named, and no save
+  writes one; an entity made goes to the file chosen; CI is green.
 - **Done when, M6c.6a3.** A level with an unknown component opened, changed and written back with that
   component's text unchanged; CI is green.
 - **Done when, M6c.M.** Two edits of one part merged, those that conflict named by entity and

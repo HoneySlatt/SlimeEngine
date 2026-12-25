@@ -77,6 +77,7 @@ pub(crate) const MENUS: &[(&str, &[Entry])] = &[
             Entry::Operation("file.choose"),
             Entry::Recent,
             Entry::Operation("file.save"),
+            Entry::Operation("file.name_part"),
             Entry::Separator,
             Entry::Operation(operation::LISTEN_FOR_AGENTS),
             Entry::Separator,
@@ -98,6 +99,7 @@ pub(crate) const MENUS: &[(&str, &[Entry])] = &[
             Entry::Operation("edit.delete"),
             Entry::Operation("edit.rename"),
             Entry::Operation("edit.group"),
+            Entry::Operation("hierarchy.choose_file"),
             Entry::Separator,
             Entry::Operation("edit.select_none"),
             Entry::Separator,
@@ -154,6 +156,10 @@ pub(crate) const MENUS: &[(&str, &[Entry])] = &[
 /// What the palette's command that places a prefab starts with, its asset ID following.
 const PLACE: &str = "edit.place:";
 
+/// What the command of a file of the level starts with in the palette, before the file's name in
+/// the level.
+const MOVE_TO_FILE: &str = "hierarchy.move_to_file:";
+
 /// The width of the layer that waits for the system's dialog to open a level, in logical pixels.
 const CHOOSING_WIDTH: f32 = 460.0;
 
@@ -198,6 +204,10 @@ const NO_DIALOG_SHOWED: &str = "No dialog of the system showed: type the level's
 /// What it says in a program that opens no dialog of the system, which a tool started.
 const TYPE_THE_PATH: &str = "Type the level's path.";
 
+/// What the layer that asks for the name of a file of the level says.
+const NAME_THE_FILE: &str = "Type a short name: `north` makes north.scene beside the level's file, once \
+                             the level is saved.";
+
 /// How soon a dialog of the system that answers no file answers before a person could have: none
 /// showed, where neither the desktop's portal nor `zenity` answers. The layer that waits stays
 /// then, for the level's path to be typed, where a cancel closes it.
@@ -217,9 +227,37 @@ enum Item {
     MoveTo(String),
 }
 
-/// The modal layer that waits over the window for the system's dialog to open a level, where the
-/// level's path can be typed too.
+/// What the layer that waits over the window asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asks {
+    /// The path of a level to open, as the system's dialog does.
+    Level,
+    /// The name of a file to make for the level.
+    Part,
+}
+
+impl Asks {
+    /// What the layer is called, the name of its field, and that of the button that answers it.
+    fn said(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Level => ("Open a level", "Level's path", "Open"),
+            Self::Part => ("Make a file of the level", "File's name", "Make"),
+        }
+    }
+
+    /// The operation that the text typed is the argument of.
+    fn operation(self) -> &'static str {
+        match self {
+            Self::Level => "file.open",
+            Self::Part => "file.new_part",
+        }
+    }
+}
+
+/// The modal layer that waits over the window for a text: a level's path, for which the system's
+/// dialog opens too, or the name of a file.
 struct Choosing {
+    asks: Asks,
     layer: ElementId,
     field: ElementId,
     open: ElementId,
@@ -872,6 +910,13 @@ impl Model {
                 name: "edit.place".to_owned(),
                 arguments: vec![name[PLACE.len()..].to_owned()],
             }),
+            // A file of the level chosen so, by its name in the level.
+            (ActionKind::Command(name), _) if name.starts_with(MOVE_TO_FILE) => {
+                Some(Request::Run {
+                    name: "hierarchy.move_to_file".to_owned(),
+                    arguments: vec![name[MOVE_TO_FILE.len()..].to_owned()],
+                })
+            }
             (ActionKind::Command(name), _) => Some(Request::Run {
                 name: name.clone(),
                 arguments: Vec::new(),
@@ -1142,9 +1187,10 @@ impl Model {
         self.items.extend(items);
     }
 
-    /// Opens the layer that waits over the window, `size` logical pixels, for the system's dialog
-    /// to open a level, which the window opens ([`Model::dialog_wanted`]); one at a time.
-    fn choose_level(&mut self, size: [f32; 2]) {
+    /// Opens the layer that waits over the window, `size` logical pixels, for what `asks` says, for
+    /// a level with the system's dialog, which the window opens ([`Model::dialog_wanted`]); one at
+    /// a time.
+    fn ask(&mut self, asks: Asks, size: [f32; 2]) {
         if self.choosing.is_some() {
             return;
         }
@@ -1154,11 +1200,16 @@ impl Model {
             dismiss: true,
         };
         let layer = self.ui.open_layer("choose", layer, |s| s);
-        let dialogs = self.shared.borrow().dialogs;
-        let said = if dialogs { CHOOSE } else { TYPE_THE_PATH };
-        let (field, open, cancel) = self.build_choosing(layer, said, 0);
+        let dialogs = asks == Asks::Level && self.shared.borrow().dialogs;
+        let said = match asks {
+            Asks::Level if dialogs => CHOOSE,
+            Asks::Level => TYPE_THE_PATH,
+            Asks::Part => NAME_THE_FILE,
+        };
+        let (field, open, cancel) = self.build_choosing(asks, layer, said, 0);
         self.ui.set_focus(Some(field));
         self.choosing = Some(Choosing {
+            asks,
             layer,
             field,
             open,
@@ -1168,7 +1219,56 @@ impl Model {
         });
     }
 
-    /// Where the layer that waits for the system's dialog stands over a window of `size` logical
+    /// Opens the palette on the files of the level, to one of which what is selected moves, saying
+    /// which holds the first entity selected now.
+    fn choose_file(&mut self, world: &World) {
+        let selected = self.selected_entities(world);
+        let first = selected.first().and_then(|&entity| {
+            let id = world.persistent_id(entity)?;
+            Some((id.parts()[0].clone(), id, world.file_of(entity)?))
+        });
+        let said = match first {
+            None => "Select what moves to a file of the level first.",
+            Some((key, ..)) if world.parts(&key).next().is_none() => {
+                "The level has one file: make another first."
+            }
+            Some((key, id, held)) => {
+                let own = self
+                    .shared
+                    .borrow()
+                    .level
+                    .as_deref()
+                    .and_then(Path::file_name)
+                    .map_or_else(
+                        || "the level's own".to_owned(),
+                        |name| name.to_string_lossy().into_owned(),
+                    );
+                let named = |file: &str| match file {
+                    "." => own.clone(),
+                    part => part.to_owned(),
+                };
+                let parts = world.parts(&key).map(|part| part.id);
+                let files = std::iter::once(".")
+                    .chain(parts)
+                    .filter(|&file| file != held);
+                let files = files.map(|file| PaletteCommand {
+                    name: named(file),
+                    command: format!("{MOVE_TO_FILE}{file}"),
+                });
+                let asked = format!("{id} is in {}: move to", named(held));
+                self.ui.open_palette(&asked, files.collect());
+                return;
+            }
+        };
+        let mut shared = self.shared.borrow_mut();
+        shared.notices.push(Notice {
+            failure: false,
+            text: said.to_owned(),
+        });
+        shared.revision += 1;
+    }
+
+    /// Where the layer that waits for a text stands over a window of `size` logical
     /// pixels: in the middle across, a quarter of the way down.
     fn choosing_place(&self, size: [f32; 2]) -> Place {
         let point = [
@@ -1181,33 +1281,35 @@ impl Model {
         }
     }
 
-    /// Builds the layer that waits for the system's dialog, `layer`, for `revision`, saying `said`:
-    /// its field and its buttons Open and Cancel.
+    /// Builds the layer that waits for what `asks` says, `layer`, for `revision`, saying `said`:
+    /// its field, the button that answers and Cancel.
     fn build_choosing(
         &mut self,
+        asks: Asks,
         layer: ElementId,
         said: &str,
         revision: u64,
     ) -> (ElementId, ElementId, ElementId) {
         let mut built = None;
+        let (title, field_name, answer) = asks.said();
         self.ui.build(layer, revision, |children| {
             let dialog = Element::container()
                 .style(|s| column(s).width(Dimension::Pixels(CHOOSING_WIDTH)))
                 .class("dialog")
                 .role(Role::Dialog)
-                .named("Open a level");
+                .named(title);
             children.add("dialog", dialog, |dialog| {
-                let title = Element::label("Open a level").class("heading");
+                let title = Element::label(title).class("heading");
                 dialog.add("title", title, |_| {});
                 dialog.add("said", Element::label(said), |_| {});
-                let field = Element::text_field("").named("Level's path");
+                let field = Element::text_field("").named(field_name);
                 let field = dialog.add("path", field, |_| {});
                 let mut buttons = None;
                 let row = Element::container().style(|s| s.justify(Justify::End).column_gap(8.0));
                 dialog.add("buttons", row, |row| {
                     let cancel = Element::button("Cancel");
                     let cancel = row.add("cancel", cancel, |_| {});
-                    let open = row.add("open", Element::button("Open"), |_| {});
+                    let open = row.add("open", Element::button(answer), |_| {});
                     buttons = Some((open, cancel));
                 });
                 let (open, cancel) = buttons.expect("built above");
@@ -1217,18 +1319,18 @@ impl Model {
         built.expect("built above")
     }
 
-    /// The request to open the level whose path the waiting layer's field holds, which closes the
-    /// layer; none while the field is empty.
+    /// The request that the text of the waiting layer's field answers, which closes the layer; none
+    /// while the field is empty.
     fn open_typed(&mut self) -> Option<Request> {
-        let field = self.choosing.as_ref()?.field;
-        let path = self.ui.field_text(field)?.trim().to_owned();
-        if path.is_empty() {
+        let Choosing { asks, field, .. } = *self.choosing.as_ref()?;
+        let text = self.ui.field_text(field)?.trim().to_owned();
+        if text.is_empty() {
             return None;
         }
         self.close_choosing();
         Some(Request::Run {
-            name: "file.open".to_owned(),
-            arguments: vec![path],
+            name: asks.operation().to_owned(),
+            arguments: vec![text],
         })
     }
 
@@ -1303,7 +1405,7 @@ impl Model {
             None if now.saturating_duration_since(opened) < NO_DIALOG => {
                 choosing.dialog = None;
                 let (layer, field) = (choosing.layer, choosing.field);
-                self.build_choosing(layer, NO_DIALOG_SHOWED, 1);
+                self.build_choosing(Asks::Level, layer, NO_DIALOG_SHOWED, 1);
                 self.ui.set_focus(Some(field));
             }
             None => self.close_choosing(),
@@ -1357,7 +1459,9 @@ impl Model {
                     }));
                     self.ui.open_shortcut_sheet("Shortcuts", &commands);
                 }
-                "file.choose" => self.choose_level(size),
+                "file.choose" => self.ask(Asks::Level, size),
+                "file.name_part" => self.ask(Asks::Part, size),
+                "hierarchy.choose_file" => self.choose_file(world),
                 "view.frame_selection" => self.panes[self.active].frame_wanted = true,
                 "view.wireframe" => {
                     let pane = &mut self.panes[self.active];
@@ -3246,6 +3350,7 @@ mod tests {
         assert!(drawn_whole(model.ui.fonts_mut()));
     }
 
+    mod files;
     mod proposals;
 
     /// The number of the session of the agent that acts in the tests.
@@ -3926,6 +4031,7 @@ mod tests {
                         entity: base.clone(),
                         parent: Some(id("yard")),
                         rank: None,
+                        file: None,
                         components: vec![(
                             "Transform".to_owned(),
                             transform(DVec3::new(1.0, 0.0, 0.0), true, 2.0),
@@ -3935,6 +4041,7 @@ mod tests {
                         entity: post.clone(),
                         parent: Some(base.clone()),
                         rank: None,
+                        file: None,
                         components: vec![(
                             "Transform".to_owned(),
                             transform(DVec3::new(1.0, 0.0, 0.0), false, 1.0),
@@ -4015,7 +4122,7 @@ mod tests {
         assert!(
             yard.board
                 .as_deref()
-                .is_some_and(|text| text.starts_with("# journal 2\n# do")),
+                .is_some_and(|text| text.starts_with("# journal 3\n# do")),
             "the copy on the system's clipboard"
         );
     }

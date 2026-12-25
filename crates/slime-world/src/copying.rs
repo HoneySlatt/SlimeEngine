@@ -110,6 +110,7 @@ impl World {
                 entity: id.clone(),
                 parent,
                 rank: None,
+                file: self.file_named(entity),
                 components,
             });
             for child in self.children(entity) {
@@ -121,6 +122,7 @@ impl World {
             entity: id.clone(),
             parent,
             rank: None,
+            file: self.file_named(entity),
             prefab: placement.prefab().clone(),
         });
         let placed = self.placed(entity, placement);

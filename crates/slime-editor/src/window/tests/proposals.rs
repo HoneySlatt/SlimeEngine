@@ -583,3 +583,64 @@ fn proposals_timed() {
         }
     }
 }
+
+/// A proposal that splits the level says the files that it adds and where each entity goes, asks
+/// again once the person moves one of these to another file, and, kept, is one step.
+#[test]
+fn a_proposal_across_files_says_them_and_follows_them() {
+    let mut yard = Yard::new("proposal files");
+    let add = |part: &str, id: u8| {
+        format!(
+            "[AddPart]\nlevel = \"yard\"\npart = \"{part}\"\nscene = \"00000000-0000-0000-0000-0000000000{id}\"\npath = \"{part}.scene\"\n"
+        )
+    };
+    let to = |file: &str| {
+        format!("[Reparent]\nentity = \"yard/well\"\nparent = \"yard\"\nfile = \"{file}\"\n")
+    };
+    let held = |yard: &Yard| {
+        let world = yard.host.world();
+        let well = world.find(&"yard/well".parse().expect("an identity"));
+        world.file_of(well.expect("alive")).map(str::to_owned)
+    };
+    yard.person_steps(vec![add("south", 50)]);
+    let proposal = yard.propose(&[add("north", 51), to("north")]);
+    let texts = yard.bar_texts();
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.contains("changes 1 entity") && text.contains("1 file")),
+        "{texts:?}"
+    );
+    yard.look(proposal, Side::Proposed);
+    let texts = yard.bar_texts();
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.contains("adds the file north to the level")),
+        "{texts:?}"
+    );
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.contains("moves yard/well under yard in the file north")),
+        "{texts:?}"
+    );
+    let before = yard.shown_look().answer;
+    yard.person_steps(vec![to("south")]);
+    assert_ne!(yard.shown_look().answer, before);
+    let texts = yard.bar_texts();
+    assert!(
+        texts.iter().any(|text| text.contains("changed since")),
+        "{texts:?}"
+    );
+    let answer = yard.shown_look().answer;
+    yard.person(Request::Keep { proposal, answer })
+        .expect("kept");
+    assert_eq!(held(&yard).as_deref(), Some("north"));
+    yard.person(Request::Run {
+        name: "edit.undo".to_owned(),
+        arguments: Vec::new(),
+    })
+    .expect("undone");
+    assert_eq!(held(&yard).as_deref(), Some("south"));
+}

@@ -64,15 +64,30 @@ fn held(world: &World, entity: Entity) -> bool {
         .is_some_and(|root| root != entity)
 }
 
+/// Whether `parent` is the root of a level of several files, each of whose children is in the file
+/// that a command says.
+pub(crate) fn in_files(world: &World, parent: Entity) -> bool {
+    world
+        .persistent_id(parent)
+        .is_some_and(|id| match id.parts() {
+            [key] => world.parts(key).next().is_some(),
+            _ => false,
+        })
+}
+
 /// The commands that make each move, an entity, its new parent and its spot among the parent's
 /// children, in their order, the entity where it was in the world: each rank is counted as the
-/// world counts it once the commands before it applied, without the entity. A move that
-/// [`refusal`] refuses is left out; none at all when no entity changes its parent or its rank.
+/// world counts it once the commands before it applied, without the entity. A move that [`refusal`]
+/// refuses is left out; none at all when no entity changes its parent, its rank or the file that
+/// holds it, which is that of the sibling that it goes beside under the root of a level of several
+/// files.
 pub(crate) fn moved(world: &World, moves: &[(Entity, Entity, Spot)]) -> Vec<Command> {
     // The children of each parent that a move reads, as the moves before leave them.
     let mut children: HashMap<Entity, Vec<Entity>> = HashMap::new();
     let mut commands = Vec::new();
     let mut changed = false;
+    // The files that the moves before put entities in.
+    let mut files: HashMap<Entity, String> = HashMap::new();
     for &(entity, parent, spot) in moves {
         if refusal(world, entity, parent, spot).is_some() {
             continue;
@@ -105,11 +120,25 @@ pub(crate) fn moved(world: &World, moves: &[(Entity, Entity, Spot)]) -> Vec<Comm
         }
         .unwrap_or(siblings.len());
         siblings.insert(rank, entity);
-        changed |= was != Some(parent) || stood != Some(rank);
+        // Beside an entity of another file of the level, it goes to that file.
+        let file = match spot {
+            Spot::Before(sibling) | Spot::After(sibling) if in_files(world, parent) => {
+                let moved = files.get(&sibling).cloned();
+                moved.or_else(|| world.file_of(sibling).map(str::to_owned))
+            }
+            _ => None,
+        };
+        if let Some(file) = &file {
+            files.insert(entity, file.clone());
+        }
+        changed |= was != Some(parent)
+            || stood != Some(rank)
+            || file.is_some() && file.as_deref() != world.file_of(entity);
         commands.push(Command::Reparent {
             entity: id.clone(),
             parent: Some(parent_id.clone()),
             rank: Some(rank),
+            file,
         });
         if was != Some(parent)
             && let Some(kept) =
@@ -250,7 +279,7 @@ pub(crate) fn tree_order(world: &World, entities: &[Entity]) -> Vec<Entity> {
 
 #[cfg(test)]
 mod tests {
-    use slime_world::Name;
+    use slime_world::{Name, PersistentId};
 
     use super::*;
 
@@ -309,6 +338,50 @@ mod tests {
         assert!(moved(&world, &[(c, yard, Spot::After(b))]).is_empty());
         assert!(moved(&world, &[(e, yard, Spot::Last)]).is_empty());
         assert_eq!(moved(&world, &[(a, yard, Spot::After(b))]).len(), 1);
+    }
+
+    /// Under the root of a level of several files, an entity put beside another goes to its file,
+    /// and one put beside that one in the same moves too.
+    #[test]
+    fn an_entity_put_beside_another_goes_to_its_file() {
+        let mut world = World::new();
+        let id = slime_assets::AssetId::from_u128;
+        let mut scenes = slime_world::SceneLibrary::new();
+        let level = "layout = 2\n\n[entities.a]\n\n[entities.b]\n\n[entities.c]\n";
+        scenes.insert_file(id(1), "yard.scene", level);
+        let level = scenes.resolve(world.registry(), id(1)).expect("the level");
+        let yard = world.spawn_scene("yard", &level).expect("made");
+        let children: Vec<Entity> = world.children(yard).collect();
+        let [a, b, c] = children[..] else {
+            panic!("{children:?}");
+        };
+        let root = PersistentId::new(["yard"]);
+        let north = Command::AddPart {
+            level: root.clone(),
+            part: "north".to_owned(),
+            scene: id(2),
+            path: "north.scene".to_owned(),
+        };
+        world.apply(&north).expect("added");
+        let to_north = Command::Reparent {
+            entity: world.persistent_id(c).expect("an identity"),
+            parent: Some(root),
+            rank: None,
+            file: Some("north".to_owned()),
+        };
+        world.apply(&to_north).expect("moved");
+        // The order of the files is that of the children: `b` stands before `c` already.
+        for command in moved(
+            &world,
+            &[(b, yard, Spot::Before(c)), (a, yard, Spot::After(b))],
+        ) {
+            world.apply(&command).expect("applied");
+        }
+        assert_eq!(world.children(yard).collect::<Vec<_>>(), [b, a, c]);
+        for entity in [a, b, c] {
+            assert_eq!(world.file_of(entity), Some("north"));
+        }
+        assert!(moved(&world, &[(b, yard, Spot::Before(a))]).is_empty());
     }
 
     #[test]

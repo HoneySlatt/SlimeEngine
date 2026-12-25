@@ -16,6 +16,7 @@ use crate::entity::{Entities, Entity};
 use crate::hierarchy::{children_of, leave_parent};
 use crate::identity::PersistentId;
 use crate::library::{Placement, ResolvedScene};
+use crate::parts::SpawnedPart;
 use crate::query::{Query, QueryIter, QueryMut};
 use crate::storage::{AnyStorage, Storage};
 use crate::transform::{GlobalTransform, Transform};
@@ -205,6 +206,9 @@ pub(crate) struct Node {
     /// save says of it, so that the run carried into the file cooked again finds it there
     /// (`docs/adr/0109-stable-references-and-undo.md`).
     pub(crate) written_as: Option<PersistentId>,
+    /// The number of its level's file that holds it (`crate::parts`), read for a child of the
+    /// level's root alone: any other is in the file of its parent.
+    pub(crate) file: u32,
 }
 
 /// How files and saves name an entity.
@@ -237,6 +241,8 @@ pub(crate) struct SpawnedScene {
     pub(crate) content: u64,
     /// The scene, as it was resolved: what writing the world back as a scene file reads.
     pub(crate) scene: ResolvedScene,
+    /// Its parts, for a level of several files: those of `scene`, then those that commands added.
+    pub(crate) parts: Vec<SpawnedPart>,
     /// Whether the world settled it since it was spawned (`World::settle`), which applies what the
     /// world kept of it when it was unloaded.
     pub(crate) settled: bool,

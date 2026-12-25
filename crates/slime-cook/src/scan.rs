@@ -235,6 +235,30 @@ pub fn metadata_path(source: &Path) -> PathBuf {
     PathBuf::from(path)
 }
 
+/// The path of the record of a save under way of the level `scene`, which an editor writes beside
+/// it before it writes the level's files, and removes once each is written
+/// (`docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`): while it
+/// is there, the files may not be of one save, and the cooker refuses them.
+pub fn saving_path(scene: &Path) -> PathBuf {
+    let mut path = OsString::from(scene.as_os_str());
+    path.push(".writing");
+    PathBuf::from(path)
+}
+
+/// The paths of the scene files inside the directory `root`, and inside the directories inside
+/// it, in their order.
+///
+/// # Errors
+///
+/// [`ScanError::Io`] if a directory cannot be read.
+pub fn scene_files(root: &Path) -> Result<Vec<PathBuf>, ScanError> {
+    let mut files = Vec::new();
+    walk(root, &mut files)?;
+    files.retain(|path| has_extension(path, "scene"));
+    files.sort();
+    Ok(files)
+}
+
 /// Whether `path`'s name ends, without regard to case, with a dot and `extension`, which may hold
 /// dots itself, after something else. The name's bytes are compared as the platform encodes them,
 /// so that a name that is not UTF-8 is a source as any other.

@@ -464,3 +464,4 @@ the ADR linking to it.
 | [0378](0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md) | The simulation's host in a crate of its own, its queue bounded, an editor a trait apart | Accepted; supersedes in part 0121, 0135, 0310 and 0373 |
 | [0379](0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md) | The clipboard always read through the system, its text carried within the loop | Accepted; supersedes in part 0255 |
 | [0380](0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md) | M6d.8 cut by subject in five; the middle button's paste with the desktop's settings | Accepted; supersedes in part 0270 |
+| [0383](0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md) | A level of several files saved whole, through a record beside it | Accepted |

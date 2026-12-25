@@ -58,6 +58,8 @@ one of its files changes, for games that load their data again while they run
   place each other; checks the files of a level together
   ([ADR-0362](../../docs/adr/0362-levels-of-several-files.md)): a part is a scene file that holds
   entities alone, of one level, which nothing places, and an ID is of one entity in all of them;
+  refuses a level beside which an editor left the record of a save cut half-way
+  ([ADR-0383](../../docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md));
   warns of a path that a table gives where the source is not; writes their
   binary encoding, which needs the assets of their table.
 - Converts, when asked, the scene files of an earlier layout where they are, their comments kept and

@@ -79,6 +79,19 @@ pub const OPERATIONS: &[Operation] = &[
         parameters: &[],
         changes: Changes::File,
     },
+    // The files of a level (`docs/adr/0362-levels-of-several-files.md`).
+    Operation {
+        name: "file.new_part",
+        label: "Make a file of the level",
+        parameters: &["name"],
+        changes: Changes::Level,
+    },
+    Operation {
+        name: "file.name_part",
+        label: "Make a file of the level…",
+        parameters: &[],
+        changes: Changes::Window,
+    },
     // The person's door to agents that the editor did not start: each that comes is asked about
     // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
     Operation {
@@ -376,6 +389,18 @@ pub const OPERATIONS: &[Operation] = &[
         label: "Move into the sibling above",
         parameters: &[],
         changes: Changes::Level,
+    },
+    Operation {
+        name: "hierarchy.move_to_file",
+        label: "Move to a file of the level",
+        parameters: &["file"],
+        changes: Changes::Level,
+    },
+    Operation {
+        name: "hierarchy.choose_file",
+        label: "Move to a file of the level…",
+        parameters: &[],
+        changes: Changes::Window,
     },
     Operation {
         name: "view.split",

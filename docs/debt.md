@@ -662,9 +662,16 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Comments inside an array of tables, or inside a value written on several lines or after its end, are lost, and those of the list of removed entities go before the first entity; the copy beside keeps them all.
 - **A journal of the editor's kept on a level of scene layout 1, written since it started, is refused once the level is converted** ([ADR-0362](adr/0362-levels-of-several-files.md)).
   The writer now gives other bytes than the one of then. The journal and the copy of the old file stay, which the editor before opens.
-- **The editor opens a part of a level as a level of its own** ([ADR-0362](adr/0362-levels-of-several-files.md)).
-  An ID that it gives twice in the level is refused at the cook; M6c.6a2 opens a part with its level.
-  Its palette also offers the parts of other levels as prefabs, which the cook then refuses.
+- **The editor's palette offers the parts of other levels as prefabs** ([ADR-0362](adr/0362-levels-of-several-files.md)), which the cook then refuses.
+  The cooked data does not say which scene files are parts. M6c.6a2b.
+- **A level of several files opens whole or not at all, and a part is refused alone** ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
+  Two people change one level by its files; neither can keep the other's from changing under their hand. M6c.6a2b opens some files, the others locked.
+- **A step not saved in a file that a merge changed stops the save** ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
+  The editor writes no file over another's changes, and merges none: the steps stay in its journal, and the file is put back by hand first, then merged after the save. M6c.M merges the two.
+- **No operation takes a file out of a level but the undo of the step that added it** ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
+  One emptied stays, an empty scene file. By hand: its table `[parts.<ID>]` and its asset taken out of the level's file, once the editor is closed.
+- **Moving entities to another file costs their number times that of the root's children** ([measured at M6c.6a2a](measurements.md#m6c6a2a-a-level-of-several-files-saved-ryzen-7-7800x3d)).
+  Each command puts one entity at its rank among the children, which stay in the order of the files. A command that moves several would do it in one pass; none is asked for yet.
 - **Two costs grow as the square of what one file holds** ([ADR-0362](adr/0362-levels-of-several-files.md)).
   Loading a save of 8 000 adopted placements takes 16 s in a release build; writing back 20 000 overrides that a file gives one placement, 0.6 s.
   Both are older than scene layout 2, and far past what a level or a run holds today.

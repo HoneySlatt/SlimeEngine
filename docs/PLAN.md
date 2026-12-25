@@ -32,8 +32,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; its
     design, M7.1 and M7.2a done; next,
     [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world).
-  - Track E, levels of several files, beside Track D: M6c.6a1 done; next,
-    [M6c.6a2](stage-6c.md#m6c6--levels-of-several-files-and-links).
+  - Track E, levels of several files, beside Track D: M6c.6a1 and M6c.6a2a done; next,
+    [M6c.6a2b](stage-6c.md#m6c6--levels-of-several-files-and-links).
   - M6d.10a, D1, M6d.11, once M7.2b1 is done, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures and shared files: one session at a time.
@@ -133,6 +133,7 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 - **Creating and arranging** (M6c.3b): creating, duplicating, copying between the yard and the
   zone, grouping and nudging, on Linux.
 - **Placing prefabs and the history panel** (M6c.3c), with agents' names: in the yard and the zone, on Linux.
+- **A level in several files** (M6c.6a2a): on a copy of the yard, *File > Make a file of the level…*, a lamp moved there, saved.
 - **Play, and edits while playing** (M6c.4a, M6c.4b): Play, Pause, Step and Stop with *Hunna
   Wood* and the yard, on Linux.
 - **Building the game again** (M6c.4c): a change of *Hunna Wood*'s rules built and started again,
@@ -184,4 +185,4 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 
 ## Known debt
 
-The open known debt, 274 items, is in [`debt.md`](debt.md).
+The open known debt, 278 items, is in [`debt.md`](debt.md).

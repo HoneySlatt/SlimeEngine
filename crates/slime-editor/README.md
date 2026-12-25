@@ -15,9 +15,14 @@ editor's other panels come with Stage 6c's next milestones.
 
 - `Editor::open` opens a level: a scene file, its asset ID read from its metadata file, spawned
   into a world under the key that the game spawns it under, the prefabs that it places resolved
-  through a library of the cooked scenes. A level of several files (`EditError::SeveralFiles`) or of
-  an earlier layout (`EditError::EarlierLayout`) is refused, and left as it is
-  (`docs/adr/0362-levels-of-several-files.md`).
+  through a library of the cooked scenes; a level of several files, whole, with each of its parts
+  (`docs/adr/0362-levels-of-several-files.md`). A level of an earlier layout
+  (`EditError::EarlierLayout`) and a part alone (`EditError::PartAlone`, which names its level) are
+  refused, and left as they are.
+- `Editor::new_part` gives the command that adds a file to the level, `Editor::files` lists them; a
+  command's `file` says which holds an entity put under the level's root. Nothing touches the disk
+  before the next `Editor::write`
+  (`docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`).
 - `Editor::apply` and `Editor::apply_text` change the level through the world's commands
   (`slime_world::Command`), given as values or as text, grouped into a step that is made whole or
   not at all; a command that would change what is not under the level's root is refused.
@@ -29,17 +34,24 @@ editor's other panels come with Stage 6c's next milestones.
   not a step, but undoing or redoing a step selects again what was selected before or after it.
 - `Editor::new_id` gives what the editor creates the identity that the level's file gives it,
   `zone/torch-0rdxk3`, at once.
-- `Editor::write` writes the level back to its file, whole or not at all, with the comments of the
-  file kept (`slime_serialize::keep_comments`), and never over a file that changed apart from the
-  editor since it read or last wrote it (`EditError::Changed`).
+- `Editor::write` writes the level back to its files, all of them or none, with their comments kept
+  (`slime_serialize::keep_comments_among`), a comment following its entity to another file, and never
+  over a file that changed apart from the editor since it read or last wrote it
+  (`EditError::Changed`). Of a level of several files, it writes those whose entities changed, through
+  a record beside the level, `zone.scene.writing`, which the next writing or opening ends if a crash
+  cut it (`Editor::finish_saving`, which a program calls before it cooks); `Saved` names the files
+  written, those that wait and those left as another program changed them
+  (`docs/adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md`).
 - `Editor::keep_journal` keeps a journal of the steps, as text, written as they are made, from the
   level as it is before any step; `Editor::recover` opens the level from the journal and plays it
   again: what recovers an editor that crashed, with its history and its selection, and what
   replays a session of tests or of an agent. `Editor::keep_journal`'s documentation describes a
   journal's entries; its first line names its format's version (`Editor::JOURNAL_VERSION`), and
   a later version is refused, and left as it is (`EditError::LaterJournal`). One of version 1,
-  which named no author, is recovered of unknown authors, and written again as version 2 before
-  the editor goes on with it (`docs/adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md`). A level written
+  which named no author, is recovered of unknown authors; versions 1 and 2, which held the level in
+  one text, are written again as version 3, a text for each file, before the editor goes on with them
+  (`docs/adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md`).
+  A level written
   whose journal's `# written` entry a crash lost is recovered as written. A tool reads the
   journal by pages through the development channel (`slime_channel::Edit::Journal`), each read by
   seek on the editor's thread

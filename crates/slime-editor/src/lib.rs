@@ -18,6 +18,7 @@ mod program;
 mod proposal;
 mod proposal_bar;
 mod recent;
+mod saving;
 mod session;
 mod shared;
 mod signature;
@@ -25,7 +26,7 @@ mod speeds;
 mod viewport;
 mod window;
 
-pub use editor::{EditError, Editor};
+pub use editor::{EditError, Editor, Saved};
 pub use hierarchy::{Hierarchy, SEARCH_PAUSE};
 pub use history::{HISTORY_BUDGET, HistoryStep};
 pub use operation::{BLENDER_SHORTCUTS, Changes, OPERATIONS, Operation, SHORTCUTS, operation};

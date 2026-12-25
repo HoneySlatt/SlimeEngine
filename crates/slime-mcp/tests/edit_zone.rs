@@ -86,7 +86,8 @@ fn main() {
     let (said, _) = session.tool("inspect_entity", json!({ "entity": "zone/stone-0rdx" }));
     assert!(said[0].contains("[hunnawood::Collider]"), "{said:?}");
     let (said, _) = session.tool("write_level", json!({}));
-    assert_eq!(said, ["the level is written, whole"]);
+    let written_whole = format!("the level is written, whole: {}", level.display());
+    assert_eq!(said, [written_whole]);
     let written = fs::read_to_string(&level).expect("written");
     assert!(
         written.contains("\"hunnawood::Flickers\" = { intensity = 90.0 }")

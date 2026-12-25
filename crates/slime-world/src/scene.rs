@@ -271,9 +271,20 @@ impl World {
             SpawnedScene {
                 content: scene.0.fingerprint,
                 scene: scene.clone(),
+                parts: SpawnedScene::parts_of(scene),
                 settled: false,
             },
         );
+        if !scene.0.parts.is_empty() {
+            for (record, &entity) in scene.0.records.iter().zip(&entities) {
+                if let [id] = &record.path[..]
+                    && let Some(part) = scene.0.entries.get(id).and_then(|facts| facts.part)
+                {
+                    let part = u32::try_from(part).expect("a level's parts fit a file");
+                    self.nodes[entity.index() as usize].file = part + 1;
+                }
+            }
+        }
         self.base_spawned(&entities);
         Ok(entities[0])
     }

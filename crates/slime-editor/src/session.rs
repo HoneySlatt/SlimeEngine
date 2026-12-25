@@ -15,8 +15,8 @@ use slime_app::{AppError, Editing, Simulation, SimulationContext, Waker};
 use slime_assets::{AssetId, CookedAssets};
 use slime_channel::page::Page;
 use slime_channel::{
-    AgentLimit, Author, Edit, EditorHistory, Named, OperationSummary, Reply, StepAgent, StepAuthor,
-    StepAuthors,
+    AgentLimit, Author, Edit, EditorFile, EditorHistory, Named, OperationSummary, Reply, StepAgent,
+    StepAuthor, StepAuthors,
 };
 use slime_files::HeldFile;
 use slime_reflect::Reflect;
@@ -26,7 +26,7 @@ use slime_world::{
 };
 use slime_world_render::Picker;
 
-use crate::editor::{EditError, Editor};
+use crate::editor::{EditError, Editor, Saved};
 use crate::eyes::Eyes;
 use crate::history::HistoryStep;
 use crate::operation::{self, Changes, OPERATIONS};
@@ -102,6 +102,13 @@ impl Session {
     pub(crate) fn check_proposals_within(&mut self, most: std::time::Duration, resting: u32) {
         self.proposals.most = most;
         self.proposals.resting = resting;
+    }
+
+    /// The files of the level open, as Play writes them.
+    #[cfg(test)]
+    pub(crate) fn texts(&mut self, world: &mut World) -> Vec<(AssetId, String)> {
+        let editor = self.editor().expect("a level open");
+        editor.texts(world).expect("written")
     }
 
     /// The session of `program`, run with `options`, sharing `shared` with its window, keeping
@@ -192,6 +199,21 @@ impl Session {
         discard: bool,
     ) -> Result<(Editor, PathBuf), AppError> {
         let whole = level::whole(level);
+        // A part alone would lose what it names of the other files.
+        let beside = level.parent().unwrap_or(Path::new("."));
+        let sources = self.program.sources.as_deref().into_iter();
+        if let Some(of) = sources
+            .chain([beside])
+            .find_map(|sources| Editor::level_of_part(sources, level))
+        {
+            return Err(EditError::PartAlone {
+                part: level.to_owned(),
+                level: of,
+            }
+            .into());
+        }
+        // Ended before anything of the level is read.
+        Editor::finish_saving(level)?;
         let assets = CookedAssets::open(&self.options.assets).map_err(|error| {
             format!(
                 "the cooked data in {}: {error}",
@@ -286,9 +308,7 @@ impl Session {
                          start again once it can be written"
                     ),
                     // Of the level's file, before the journal is read.
-                    error @ (EditError::EarlierLayout(_) | EditError::SeveralFiles(_)) => {
-                        error.to_string()
-                    }
+                    error @ EditError::EarlierLayout(_) => error.to_string(),
                     error => format!("the journal {shown} cannot be played again: {error}"),
                 })?;
                 tracing::info!(
@@ -517,6 +537,7 @@ impl Session {
                 Ok(Reply::History {
                     history: EditorHistory {
                         level: editor.file().display().to_string(),
+                        files: files_of(editor, world),
                         done: editor.done().map(|step| step.label.to_owned()).collect(),
                         undone: editor.undone().map(|step| step.label.to_owned()).collect(),
                         done_by,
@@ -541,17 +562,10 @@ impl Session {
                 self.shared.borrow_mut().eyes.set_locked(entity, locked);
                 Ok(Reply::Done)
             }
-            Request::Write => self.editor()?.write(world).map(|left_out| Reply::Written {
-                left_out: left_out
-                    .into_iter()
-                    .map(|aside| match aside.component {
-                        Some(component) => {
-                            format!("{}, {component}: {}", aside.entity, aside.reason)
-                        }
-                        None => format!("{}: {}", aside.entity, aside.reason),
-                    })
-                    .collect(),
-            }),
+            Request::Write => match self.editor()?.write(world) {
+                Ok(saved) => Ok(self.written(saved)),
+                Err(error) => Err(error),
+            },
             Request::Operations => Ok(Reply::Operations {
                 operations: OPERATIONS
                     .iter()
@@ -743,6 +757,19 @@ impl Session {
                 }
             }
             "edit.group" => self.grouped(world)?,
+            "file.new_part" => {
+                let editor = self.editor.as_ref().ok_or(NOT_OPENED)?;
+                Request::Apply {
+                    label: operation.label.to_owned(),
+                    commands: vec![editor.new_part(world, arguments[0].trim())?],
+                    selection: None,
+                }
+            }
+            "hierarchy.move_to_file" => Request::Apply {
+                label: operation.label.to_owned(),
+                commands: self.moved_to_file(world, &arguments[0])?,
+                selection: None,
+            },
             "hierarchy.move_up"
             | "hierarchy.move_down"
             | "hierarchy.outdent"
@@ -837,6 +864,7 @@ impl Session {
                 entity: id.clone(),
                 parent: Some(PersistentId::new([editor.key()])),
                 rank: None,
+                file: None,
                 components: vec![
                     ("Name".to_owned(), Name("entity".to_owned()).to_value()),
                     ("Transform".to_owned(), transform.to_value()),
@@ -879,6 +907,13 @@ impl Session {
         let parent_id = world
             .persistent_id(parent)
             .ok_or("the parent has no identity")?;
+        // The group goes to the file of what it holds, where that is one.
+        let file = world.file_of(selected[0]);
+        let file = file.filter(|file| {
+            let mut selected = selected.iter();
+            arrange::in_files(world, parent)
+                && selected.all(|&entity| world.file_of(entity) == Some(file))
+        });
         let around = handles::placed_at(world, Some(parent));
         let pivot = handles::middle(world, &selected).unwrap_or(around.translation);
         let id = editor.new_id(world, "group");
@@ -891,6 +926,7 @@ impl Session {
             entity: id.clone(),
             parent: Some(parent_id),
             rank: None,
+            file: file.map(str::to_owned),
             components: vec![
                 ("Name".to_owned(), Name("group".to_owned()).to_value()),
                 (
@@ -911,6 +947,7 @@ impl Session {
                 entity: entity_id.clone(),
                 parent: Some(id.clone()),
                 rank: None,
+                file: None,
             });
             // Where it was in the world, if it is placed.
             if let Some(moved) = handles::kept(world, entity, &group) {
@@ -922,6 +959,92 @@ impl Session {
             commands,
             selection: Some(vec![id]),
         })
+    }
+
+    /// The commands that move the outermost of what is selected, children of the level's root, to
+    /// the file `file` of the level, as commands name it: a part's ID, or `.` for the level's own.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::outermost`], for an entity below another, which is in the file of its parent,
+    /// and when each is in the file already. A file that the level does not have is refused as the
+    /// commands apply.
+    fn moved_to_file(&self, world: &World, file: &str) -> Result<Vec<Command>, AppError> {
+        let selected = arrange::tree_order(world, &self.outermost(world)?);
+        let editor = self.editor.as_ref().ok_or(NOT_OPENED)?;
+        let root = editor.root(world).ok_or("the level's root is not alive")?;
+        let mut commands = Vec::new();
+        for entity in selected {
+            let id = world.persistent_id(entity).ok_or("it has no identity")?;
+            if world.parent(entity) != Some(root) {
+                return Err(format!(
+                    "`{id}` is below another entity, and in its file: move that one, or take it out of \
+                     it first"
+                )
+                .into());
+            }
+            if world.file_of(entity) != Some(file) {
+                commands.push(Command::Reparent {
+                    entity: id,
+                    parent: Some(PersistentId::new([editor.key()])),
+                    rank: None,
+                    file: Some(file.to_owned()),
+                });
+            }
+        }
+        if commands.is_empty() {
+            return Err("what is selected is in that file already".into());
+        }
+        Ok(commands)
+    }
+
+    /// The reply to a writing of the level that did `saved`, whose files that wait, or that another
+    /// program changed, the person is told of too.
+    fn written(&self, saved: Saved) -> Reply {
+        let left_out = saved
+            .left_out
+            .into_iter()
+            .map(|aside| match aside.component {
+                Some(component) => format!("{}, {component}: {}", aside.entity, aside.reason),
+                None => format!("{}: {}", aside.entity, aside.reason),
+            });
+        let waiting: Vec<String> = saved
+            .waiting
+            .iter()
+            .map(|(file, why)| {
+                format!(
+                    "{} waits: {why}. Save again once it can be written, or open the level again",
+                    file.display()
+                )
+            })
+            .collect();
+        let apart: Vec<String> = saved
+            .apart
+            .iter()
+            .map(|file| {
+                format!(
+                    "{} changed apart from the editor, and is left as it is: open the level again to \
+                     see it",
+                    file.display()
+                )
+            })
+            .collect();
+        for said in &waiting {
+            self.tell(true, said.clone());
+        }
+        for said in &apart {
+            self.tell(false, said.clone());
+        }
+        Reply::Written {
+            left_out: left_out.collect(),
+            files: saved
+                .files
+                .iter()
+                .map(|file| file.display().to_string())
+                .collect(),
+            waiting,
+            apart,
+        }
     }
 
     /// The commands of the hierarchy's operation `name` on the outermost of what is selected
@@ -993,6 +1116,7 @@ impl Session {
                     entity: placement.clone(),
                     parent: Some(PersistentId::new([editor.key()])),
                     rank: None,
+                    file: None,
                     prefab: resolved,
                 },
                 Command::Insert {
@@ -1032,7 +1156,7 @@ impl Session {
         if editor.in_gesture() {
             return Err("a gesture is under way: it ends first".into());
         }
-        let text = editor.text(world)?;
+        let texts = editor.texts(world)?;
         // A directory that no other program made, of a name that it could not have guessed.
         let random = std::hash::BuildHasher::hash_one(
             &std::collections::hash_map::RandomState::new(),
@@ -1045,8 +1169,7 @@ impl Session {
         ));
         self.plays += 1;
         fs::create_dir(&directory)?;
-        let written = fs::write(directory.join(format!("{}.scene", editor.asset())), text);
-        if let Err(error) = written {
+        if let Err(error) = write_scenes(&directory, texts) {
             let _ = fs::remove_dir_all(&directory);
             return Err(error.into());
         }
@@ -1283,10 +1406,8 @@ impl Session {
         let (Some(player), Some(editor)) = (&self.player, &mut self.editor) else {
             return Ok(());
         };
-        let written = editor.text(world).map_err(AppError::from).and_then(|text| {
-            let file = player.directory().join(format!("{}.scene", editor.asset()));
-            fs::write(file, text).map_err(AppError::from)
-        });
+        let texts = editor.texts(world).map_err(AppError::from);
+        let written = texts.and_then(|texts| Ok(write_scenes(player.directory(), texts)?));
         if written.is_ok() {
             editor.take_applied();
         }
@@ -1332,8 +1453,10 @@ impl Session {
         let (Some(assets), Some(editor)) = (assets, self.editor.as_mut()) else {
             return;
         };
-        let level = editor.asset();
-        let listed = prefabs(&assets, level, editor.scenes(), world.registry());
+        // The level, and its parts, which nothing places.
+        let mut level = vec![editor.asset()];
+        level.extend(world.parts(editor.key()).map(|part| part.scene));
+        let listed = prefabs(&assets, &level, editor.scenes(), world.registry());
         self.shared.borrow_mut().prefabs = listed;
     }
 
@@ -1689,6 +1812,8 @@ impl Simulation for Session {
                 cooked = %self.options.assets.display(),
                 "the cooked data is missing: the editor cooks it first"
             );
+            // The cooker refuses a level whose save was stopped.
+            Editor::finish_saving(&self.options.level)?;
             slime_cook::cook(sources, &self.options.assets).map_err(|error| {
                 format!(
                     "{} cannot be cooked into {}: {error}",
@@ -1889,20 +2014,48 @@ impl Editing for Session {
     }
 }
 
-/// The prefabs of `assets` that a level of the asset ID `level` can place: the scenes and the scene
-/// files but the level, each named by its source file, in their order; a file of several scenes,
+/// Writes `texts`, the scene files of a level by their asset IDs, into Play's directory, where the
+/// game reads them in place of its cooked ones: every one beside its place first, so that a disk
+/// without room leaves those of before, and never some of each.
+pub(crate) fn write_scenes(directory: &Path, texts: Vec<(AssetId, String)>) -> io::Result<()> {
+    let mut beside = Vec::with_capacity(texts.len());
+    for (id, text) in texts {
+        let file = directory.join(format!("{id}.scene"));
+        let part = directory.join(format!("{id}.scene.part"));
+        fs::write(&part, text)?;
+        beside.push((part, file));
+    }
+    beside
+        .into_iter()
+        .try_for_each(|(part, file)| fs::rename(part, file))
+}
+
+/// The files of the level of `editor`, as `world` has it, as the development channel says them.
+fn files_of(editor: &Editor, world: &World) -> Vec<EditorFile> {
+    let ids = world.parts(editor.key()).map(|part| part.id);
+    let ids = std::iter::once(".").chain(ids);
+    ids.zip(editor.files(world))
+        .map(|(id, file)| EditorFile {
+            id: id.to_owned(),
+            path: file.display().to_string(),
+        })
+        .collect()
+}
+
+/// The prefabs of `assets` that a level of the files `level` can place: the scenes and the scene
+/// files but those, each named by its source file, in their order; a file of several scenes,
 /// as a glTF file may be, names each by the file and the scene's name, `props.glb: tree`, which
 /// `scenes` resolves, or its asset ID where it cannot.
 fn prefabs(
     assets: &CookedAssets,
-    level: AssetId,
+    level: &[AssetId],
     scenes: &mut SceneLibrary,
     registry: &slime_reflect::Registry,
 ) -> Vec<(AssetId, String)> {
     let mut prefabs: Vec<(AssetId, String)> = assets
         .manifest()
         .iter()
-        .filter(|(id, entry)| *id != level && entry.kind.is_scene())
+        .filter(|(id, entry)| !level.contains(id) && entry.kind.is_scene())
         .map(|(id, entry)| (id, entry.source.clone()))
         .collect();
     prefabs.sort_by(|a, b| a.1.cmp(&b.1));
@@ -1986,7 +2139,7 @@ mod tests {
         let assets = CookedAssets::open(&directory).expect("opened");
         let world = World::new();
         let mut scenes = SceneLibrary::of(assets.clone());
-        let listed = prefabs(&assets, id(1), &mut scenes, world.registry());
+        let listed = prefabs(&assets, &[id(1)], &mut scenes, world.registry());
         let names: Vec<&str> = listed.iter().map(|(_, name)| name.as_str()).collect();
         let (three, four) = (
             format!("props.glb: {}", id(3)),
@@ -2049,7 +2202,17 @@ mod tests {
 
         /// A session of the yard, started with `arguments` alone.
         fn start_with(&self, arguments: Vec<OsString>) -> Result<(Host, Session), String> {
-            let program = Program {
+            self.start_program(arguments, |_| {})
+        }
+
+        /// A session of the yard, started with `arguments` alone, its program as `change` leaves
+        /// it.
+        fn start_program(
+            &self,
+            arguments: Vec<OsString>,
+            change: impl FnOnce(&mut Program),
+        ) -> Result<(Host, Session), String> {
+            let mut program = Program {
                 name: "editor",
                 level: self.directory.join("yard.scene"),
                 key: "yard",
@@ -2061,6 +2224,7 @@ mod tests {
                 build: None,
                 layout: None,
             };
+            change(&mut program);
             let options = crate::program::parse(&program, arguments)
                 .expect("options")
                 .expect("not --help");
@@ -2139,6 +2303,99 @@ mod tests {
         // Nothing unwritten: the level opens from its file, its journal anew.
         let (mut host, mut session) = yard.start(&[]).expect("started again");
         assert_eq!(done(&mut host, &mut session), (Vec::new(), 0));
+    }
+
+    /// The part `north` of the yard, whose level names it from now on.
+    fn cut(yard: &Yard) -> PathBuf {
+        let id = "00000000-0000-0000-0000-000000000002";
+        let north = yard.directory.join("north.scene");
+        fs::write(
+            yard.directory.join("yard.scene"),
+            format!(
+                "layout = 2\n\n[assets]\nnorth = {{ id = \"{id}\", path = \"north.scene\" }}\n\n\
+                 [parts.north]\nscene = \"north\"\n\n[entities.well]\n"
+            ),
+        )
+        .expect("the yard");
+        fs::write(&north, "layout = 2\n\n[entities.gate]\n").expect("the part");
+        fs::write(
+            yard.directory.join("north.scene.meta"),
+            format!("id = \"{id}\"\n"),
+        )
+        .expect("its metadata");
+        north
+    }
+
+    #[test]
+    fn a_part_opened_alone_is_refused_and_names_its_level() {
+        let yard = Yard::new("part alone");
+        let north = cut(&yard);
+        let (mut host, mut session) = yard.start(&[]).expect("started");
+        let open = Edit::Run {
+            name: "file.open".to_owned(),
+            arguments: vec![north.display().to_string()],
+        };
+        let why = edit(&mut host, &mut session, &open)
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            why.contains("north.scene") && why.contains("yard.scene"),
+            "{why}"
+        );
+        // The level open stays.
+        let editor = session.editor().expect("a level open");
+        assert_eq!(editor.file(), yard.directory.join("yard.scene"));
+        assert!(
+            host.world()
+                .find(&"yard/gate".parse().expect("one"))
+                .is_some()
+        );
+    }
+
+    /// A save cut by a crash, and no cooked data: the cooker, which refuses such a level, finds it
+    /// whole.
+    #[test]
+    fn a_save_cut_is_ended_before_the_editor_cooks() {
+        let yard = Yard::new("cut before cooking");
+        cut(&yard);
+        let quoted = |file: &str, before: &str| {
+            let text = fs::read_to_string(yard.directory.join(file)).expect("read");
+            assert_eq!(text, before);
+            format!("{text:?}")
+        };
+        let (gate, post) = (
+            "layout = 2\n\n[entities.gate]\n",
+            "layout = 2\n\n[entities.post]\n",
+        );
+        let record = yard.directory.join("yard.scene.writing");
+        fs::write(
+            &record,
+            format!(
+                "version = 1\nfiles = [{{ path = \"north.scene\", before = {}, after = {post:?} }}]\n",
+                quoted("north.scene", gate)
+            ),
+        )
+        .expect("the record");
+        let cooked = yard.directory.join("cooked");
+        fs::remove_dir_all(&cooked).expect("no cooked data");
+        let sources = yard.directory.join("sources");
+        fs::create_dir(&sources).expect("a directory");
+        for file in ["yard.scene", "north.scene"] {
+            for file in [file.to_owned(), format!("{file}.meta")] {
+                fs::rename(yard.directory.join(&file), sources.join(&file)).expect("moved");
+            }
+        }
+        let moved = sources.join("yard.scene.writing");
+        fs::rename(&record, &moved).expect("moved");
+        let (host, _session) = yard
+            .start_program(Vec::new(), |program| {
+                program.level = sources.join("yard.scene");
+                program.sources = Some(sources);
+            })
+            .expect("cooked, then opened");
+        let found = |id: &str| host.world().find(&id.parse().expect("one")).is_some();
+        assert!(found("yard/post") && !found("yard/gate"));
+        assert!(!moved.exists() && cooked.is_dir());
     }
 
     #[test]
@@ -2234,9 +2491,9 @@ mod tests {
         // The editor crashed once the level's file was renamed, before its journal's mark.
         let marked = fs::read_to_string(yard.journal()).expect("the journal");
         let unmarked = marked
-            .strip_suffix("# written\n")
-            .expect("the mark last")
-            .to_owned();
+            .rfind("# written\n")
+            .map(|mark| marked[..mark].to_owned())
+            .expect("the mark last");
         fs::write(yard.journal(), &unmarked).expect("the mark lost");
         let level = fs::read(yard.directory.join("yard.scene")).expect("the yard");
         let (mut host, mut session) = yard.start(&[]).expect("started again");
@@ -2320,7 +2577,11 @@ mod tests {
         let yard = Yard::new("unwritable");
         drop(yard.start(&[]).expect("started"));
         let level = fs::read_to_string(yard.journal()).expect("the journal");
-        let kept = level.replace("# journal 2\n", "# journal 1\n")
+        // The level's text was in its own entry then.
+        let file = level.find("# file\n").expect("the level's file");
+        let text = level.find("text = ").expect("its text");
+        let kept = level[..file].replace("# journal 3\n", "# journal 1\n")
+            + &level[text..]
             + "# do\nlabel = \"Rename\"\n# command\n[SetProperty]\nentity = \"yard/well\"\n\
                component = \"Name\"\npath = \"0\"\nvalue = \"old well\"\n";
         fs::write(yard.journal(), &kept).expect("a journal of version 1");
@@ -2345,8 +2606,8 @@ mod tests {
         let yard = Yard::new("later");
         // Whatever a later editor writes after its version, all of it written, or bytes that are
         // not UTF-8.
-        let later: &[u8] = b"# journal 3 more\n# level\nkey = \"yard\"\n# written\n";
-        let not_text: &[u8] = b"# journal 3\n\xC3";
+        let later: &[u8] = b"# journal 4 more\n# level\nkey = \"yard\"\n# written\n";
+        let not_text: &[u8] = b"# journal 4\n\xC3";
         for (later, journal, arguments) in [
             (later, yard.journal(), None),
             (later, yard.journal_in_journals(), Some(Vec::new())),
@@ -2370,7 +2631,7 @@ mod tests {
                 panic!("a later journal started");
             };
             assert!(
-                why.contains("version 3, later than 2") && why.contains("--discard"),
+                why.contains("version 4, later than 3") && why.contains("--discard"),
                 "{why}"
             );
             assert_eq!(fs::read(&journal).expect("kept"), later);
@@ -2399,7 +2660,7 @@ mod tests {
         // The yard's journal second among its asset ID's, a later editor's journal of a copy first.
         let own = yard.journal_in_journals().with_extension("2.journal");
         fs::rename(yard.journal_in_journals(), &own).expect("moved");
-        let later = "# journal 3\n# level\n";
+        let later = "# journal 4\n# level\n";
         fs::write(yard.journal_in_journals(), later).expect("a later journal");
         let journal = fs::read(&own).expect("the yard's");
         let (mut host, mut session) = yard.start_with(Vec::new()).expect("recovered");

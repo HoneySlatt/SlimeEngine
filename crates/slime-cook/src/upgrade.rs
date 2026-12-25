@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use slime_world::{SceneError, upgrade_scene};
 
 use crate::cook::CookError;
-use crate::scan::{has_extension, walk};
+use crate::scan::scene_files;
 
 /// What follows the name of a scene file in that of the copy kept of it: `yard.scene.layout-1`,
 /// which no importer reads.
@@ -41,10 +41,7 @@ pub struct Upgraded {
 /// [`CookError::Scan`] or [`CookError::Io`] when a directory or a file cannot be read, or one
 /// written: those written before stay so.
 pub fn upgrade(root: &Path) -> Result<Vec<Upgraded>, CookError> {
-    let mut files = Vec::new();
-    walk(root, &mut files)?;
-    files.retain(|path| has_extension(path, "scene"));
-    files.sort();
+    let files = scene_files(root)?;
     let mut converted = Vec::new();
     for path in files {
         let io = |source| CookError::Io {

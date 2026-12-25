@@ -24,7 +24,7 @@ const INSTRUCTIONS: &str = "An editor's tools reach the editor, whatever the gam
      first, and `read_proposal` waits for their answer, `undo` and `redo` undo and make it again, `select` selects \
      entities, `editor_history` says its steps and selection, `editor_journal` gives its journal \
      by pages and waits at its end for the next steps, `write_level` writes the level back to its \
-     file, `list_operations` lists every action of its menus, shortcuts and palette, and \
+     files, `list_operations` lists every action of its menus, shortcuts and palette, and \
      `run_operation` runs one by its name, as a person does.";
 
 /// The family `editing`, for the server.
@@ -41,10 +41,13 @@ pub(crate) struct EditStep {
     /// world is when it comes: `[Create]\nentity = "yard/torch-0rdx"\nparent = "yard"\n\n
     /// [Create.components]\nName = "torch"\n`, `[Delete]\nentity = "yard/lamp 4"\n`. A table named
     /// after the command's kind: `SetProperty` (entity, component, path, value), `Create` (entity,
-    /// parent, rank, components), `Place` (entity, parent, rank, prefab, its asset ID), `Delete`
-    /// (entity), `Reparent` (entity, parent, rank), `Insert` (entity, component, value), `Remove`
-    /// (entity, component). An entity that a command creates is named under the level's key,
-    /// `yard/<a name and six letters or digits>`; entities are under the level's root.
+    /// parent, rank, file, components), `Place` (entity, parent, rank, file, prefab, its asset ID),
+    /// `Delete` (entity), `Reparent` (entity, parent, rank, file), `Insert` (entity, component,
+    /// value), `Remove` (entity, component). In a level of several files, `file` says which holds
+    /// an entity put under the level's root, by its name in `editor_history`; what is below an
+    /// entity is in its file. The operation `file.new_part` makes a file. An entity that a command
+    /// creates is named under the level's key, `yard/<a name and six letters or digits>`; entities
+    /// are under the level's root.
     commands: Vec<String>,
     /// The entities to select after the step, by persistent identity; left out to keep the
     /// selection.
@@ -262,8 +265,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Writes an editor's level back to its file, whole or not at all, its comments \
-                       kept, and says what the file could not hold."
+        description = "Writes an editor's level back to its files, those that changed, all of them or \
+                       none, their comments kept, and says what they could not hold."
     )]
     async fn write_level(
         &self,

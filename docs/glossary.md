@@ -919,8 +919,8 @@ c × irradiance / π. The roughest of the *prefiltered levels* holds the irradia
 
 **Journal (editor).** The editor's *steps*, as text, written to a file as they are made, undone and
 done again, each with its *signature*, each *command* naming entities by their *persistent
-identities*, after the text of the level as it was when the journal started: an editor that crashed
-is recovered from it, with its history, and a test or an agent replays an editing session
+identities*, after the text of each file of the level as it was when the journal started: an editor
+that crashed is recovered from it, with its history, and a test or an agent replays an editing session
 ([ADR-0109](adr/0109-stable-references-and-undo.md), [ADR-0134](adr/0134-the-editors-core.md)).
 The *editor's program* keeps one per level's file, and recovers by itself, as it starts, a journal
 that holds steps that the level's file does not, which a crash or a stop without writing leaves
@@ -1379,7 +1379,8 @@ Decided, not built yet.
 **Part (level).** Another file that holds a level's entities, named in the level's file, `[parts.<ID>]`,
 so that several people change one level at once. It is storage alone: no file is in an entity's
 *persistent identity*, a part is of one level, and what several share is a *prefab*
-([ADR-0362](adr/0362-levels-of-several-files.md)). The editor does not change a level of several files yet.
+([ADR-0362](adr/0362-levels-of-several-files.md)). The editor opens it whole and writes the
+files that changed ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
 
 **Part (save).** What a *save* holds of one region, one person or the story's facts, read, checked and put
 back alone; the parts of a save are of one same step. Decided, not built yet
@@ -1622,6 +1623,11 @@ and returns at once, its texels given once wgpu has seen the copy done, a frame 
 camera and the dev overlay run on it whatever the *game time*
 ([ADR-0107](adr/0107-the-execution-model.md)). uwui's interface reads the host's clock instead,
 uncapped ([ADR-0227](adr/0227-the-time-that-motion-reads.md)).
+
+**Record (save of a level).** The file that the editor writes beside a level of several files before it
+writes them, `zone.scene.writing`: what each held and what it is to hold. It is there only while a
+save is under way; one that a crash cut is ended from it as the level opens
+([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
 
 **Recording (inputs).** A run of a game kept as what it started from and what came at each step, its
 inputs first, to be run again to the same bits on the version that made it. Decided, not built yet

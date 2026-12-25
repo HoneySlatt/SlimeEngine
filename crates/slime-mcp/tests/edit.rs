@@ -90,6 +90,7 @@ fn main() {
     )
     .expect("its metadata copied");
     let journal = directory.join("yard.journal");
+    let written_whole = format!("the level is written, whole: {}", level.display());
     let command = json!([
         example.to_str().expect("a path of text"),
         "--headless",
@@ -131,7 +132,7 @@ fn main() {
     assert!(said[0].contains("takes `cursor`"), "{said:?}");
     // Written back unchanged, the yard is the file written by hand.
     let (said, _) = session.tool("write_level", json!({}));
-    assert_eq!(said, ["the level is written, whole"]);
+    assert_eq!(said, [written_whole.as_str()]);
     assert_eq!(
         fs::read(&level).expect("written"),
         fs::read(&original).expect("the original")
@@ -254,7 +255,7 @@ fn main() {
         "read whole by pages"
     );
     assert!(pages > 1, "{pages} pages");
-    assert!(read.starts_with("# journal 2\n# level\n"), "{read:?}");
+    assert!(read.starts_with("# journal 3\n# level\n"), "{read:?}");
     for entry in [
         "# level\n",
         "# do\n",
@@ -314,7 +315,7 @@ fn main() {
     assert!(said[1].starts_with("# select\nselection = "), "{said:?}");
     session.tool("select", json!({ "selection": ["yard/torch-0rdx"] }));
     let (said, _) = session.tool("run_operation", json!({ "name": "file.save" }));
-    assert_eq!(said, ["the level is written, whole"]);
+    assert_eq!(said, [written_whole.as_str()]);
     let (said, _) = session.tool("editor_history", json!({}));
     assert!(
         said[0].contains("steps that the level's file does not hold: 0;"),
@@ -368,7 +369,7 @@ fn main() {
     assert!(!said[0].contains("yard/torch-0rdx"), "{said:?}");
     // Written, then started again: the editor opens the yard from its file, with nothing to recover.
     let (said, _) = session.tool("write_level", json!({}));
-    assert_eq!(said, ["the level is written, whole"]);
+    assert_eq!(said, [written_whole.as_str()]);
     session.tool("stop_game", json!({}));
     let (said, _) = session.tool("start_game", json!({ "command": command }));
     assert!(said[0].contains("editor runs"), "{said:?}");
