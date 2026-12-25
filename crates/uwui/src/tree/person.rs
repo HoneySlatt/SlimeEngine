@@ -9,7 +9,7 @@
 //! second after its first frame, nor after its window takes the focus, and a press begun then acts
 //! at no release, so that a click or a key meant for what stood there before answers nothing. What
 //! takes a right away from an agent, in the mark, acts at the very click that brings the window
-//! forward: only what gives one waits again
+//! forward: it waits again only where it has just moved, as a row above it went
 //! (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
 
 use std::time::Duration;
@@ -17,11 +17,13 @@ use std::time::Duration;
 use super::{ElementId, RootSettings, Ui};
 use crate::action::{Action, ActionKind, FieldValue, Origin};
 use crate::host::TargetId;
+use crate::rect::Rect;
 use crate::time::Instant;
 
 /// How long a person's root takes no action once its first frame shows it, or its window takes
 /// the focus: longer than a click or a key already on its way, short enough not to keep the person
-/// waiting. What takes a right away from an agent, in the mark, does not wait for the focus.
+/// waiting. What takes a right away from an agent, in the mark, does not wait for the focus, and
+/// waits again where it moved.
 pub const PERSON_ROOT_DELAY: Duration = Duration::from_millis(500);
 
 /// A person's root that stands.
@@ -30,12 +32,23 @@ struct PersonRoot {
     root: ElementId,
     /// The time from which its elements take actions; none until its target's next frame.
     from: Option<Instant>,
-    /// Its elements that take a right away from an agent, which the window's focus and the root's
-    /// changes make wait no more.
-    takes_away: Vec<ElementId>,
-    /// The time from which those take actions, half a second after the root's first frame; none
-    /// until then.
-    away_from: Option<Instant>,
+    /// Its elements that take a right away from an agent, which the window's focus does not make
+    /// wait.
+    takes_away: Vec<TakesAway>,
+    /// Whether it shows other things since its last frame, which may move those.
+    changed: bool,
+}
+
+/// An element of a person's root that takes a right away from an agent.
+#[derive(Debug)]
+struct TakesAway {
+    element: ElementId,
+    /// Where the last frame showed it, so that a click meant for what stood there before a change
+    /// takes nothing from the agent whose row took its place.
+    rect: Rect,
+    /// The time from which it takes actions, half a second after the frame that showed it first,
+    /// or elsewhere than before a change; none until then.
+    from: Option<Instant>,
 }
 
 /// The person's roots that stand.
@@ -116,17 +129,14 @@ impl Ui {
     }
 
     /// Whether an action of `origin` reaches `id`: any element that is not the person's alone; an
-    /// element of a person's root, for the person, once its half second has passed, which counts
-    /// from the root's first frame alone for one that takes a right away.
+    /// element of a person's root, for the person, once its half second has passed, which the
+    /// window's focus does not count again for one that takes a right away.
     pub(super) fn takes_action(&self, id: ElementId, origin: Origin) -> bool {
         let Some(root) = self.person_root_of(id) else {
             return true;
         };
-        let from = if root.takes_away.contains(&id) {
-            root.away_from
-        } else {
-            root.from
-        };
+        let takes_away = root.takes_away.iter().find(|each| each.element == id);
+        let from = takes_away.map_or(root.from, |each| each.from);
         !origin.is_agent() && from.is_some_and(|from| self.now >= from)
     }
 
@@ -178,7 +188,7 @@ impl Ui {
                 root,
                 from: None,
                 takes_away: Vec::new(),
-                away_from: None,
+                changed: false,
             });
         }
         self.keep_person_roots_on_top();
@@ -202,7 +212,6 @@ impl Ui {
             }
             let entry = &mut self.persons.roots[at];
             let ready = shown + PERSON_ROOT_DELAY;
-            entry.away_from.get_or_insert(ready);
             let from = *entry.from.get_or_insert(ready);
             let modal = self
                 .node(root)
@@ -211,6 +220,31 @@ impl Ui {
             if modal {
                 self.disable_controls(root, shown < from);
             }
+        }
+    }
+
+    /// `target`'s frame laid its roots out: what takes a right away in its person's roots takes no
+    /// action for half a second where this frame shows it first, or elsewhere than before the root
+    /// changed. One that the person scrolled waits for nothing.
+    pub(super) fn person_roots_laid_out(&mut self, target: TargetId) {
+        if self.persons.roots.is_empty() {
+            return;
+        }
+        let ready = self.frame_time(target).max(self.now) + PERSON_ROOT_DELAY;
+        for at in 0..self.persons.roots.len() {
+            if self.root_target(self.persons.roots[at].root) != target {
+                continue;
+            }
+            let changed = std::mem::take(&mut self.persons.roots[at].changed);
+            let mut takes_away = std::mem::take(&mut self.persons.roots[at].takes_away);
+            for each in &mut takes_away {
+                let rect = self.rect(each.element).unwrap_or_default();
+                if each.from.is_none() || (changed && rect != each.rect) {
+                    each.from = Some(ready);
+                }
+                each.rect = rect;
+            }
+            self.persons.roots[at].takes_away = takes_away;
         }
     }
 
@@ -279,18 +313,35 @@ impl Ui {
     pub(super) fn person_root_unshown(&mut self, root: ElementId) {
         if let Some(entry) = self.person_root_mut(root) {
             entry.from = None;
-            entry.away_from = None;
+            for each in &mut entry.takes_away {
+                each.from = None;
+            }
         }
     }
 
     /// `root`, a person's, shows other things than before, of which `takes_away` take a right away
     /// from an agent: what gives one takes no action until the next frame, then for half a second,
-    /// so that a click meant for what stood there before gives nothing.
+    /// so that a click meant for what stood there before gives nothing. What takes one away waits
+    /// so only where that frame shows it elsewhere, or first.
     #[cfg(feature = "agents")]
     pub(crate) fn person_root_changed(&mut self, root: ElementId, takes_away: Vec<ElementId>) {
         if let Some(entry) = self.person_root_mut(root) {
             entry.from = None;
-            entry.takes_away = takes_away;
+            entry.changed = true;
+            let mut before = std::mem::take(&mut entry.takes_away);
+            entry.takes_away = takes_away
+                .into_iter()
+                .map(
+                    |element| match before.iter().position(|each| each.element == element) {
+                        Some(at) => before.swap_remove(at),
+                        None => TakesAway {
+                            element,
+                            rect: Rect::default(),
+                            from: None,
+                        },
+                    },
+                )
+                .collect();
         }
     }
 

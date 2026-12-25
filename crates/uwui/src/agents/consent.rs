@@ -127,16 +127,19 @@ fn chosen_level(action: &Action, bar: ElementId) -> Option<Level> {
 }
 
 /// Adds the control of segments that shows `level` and that the person changes it by, read as
-/// `name` by screen readers.
-fn level_choice(children: &mut Children<'_>, level: Level, name: String) -> ElementId {
+/// `name` by screen readers: the control, and its segment *Look*.
+fn level_choice(children: &mut Children<'_>, level: Level, name: String) -> (ElementId, ElementId) {
     let bar = Element::segments(place_of(level))
         .named(name)
         .style(drawn_choice);
-    children.add("level", bar, |children| {
-        for (key, title) in [("look", "Look"), ("act", "Act")] {
-            children.add(key, Element::segment(title).style(drawn_segment), |_| {});
-        }
-    })
+    let mut look = None;
+    let choice = children.add("level", bar, |children| {
+        let mut segment =
+            |key, title| children.add(key, Element::segment(title).style(drawn_segment), |_| {});
+        look = Some(segment("look", "Look"));
+        segment("act", "Act");
+    });
+    (choice, look.unwrap_or(choice))
 }
 
 /// The prompt that asks the person whether an agent may drive the program: a person's root,
@@ -235,7 +238,7 @@ impl Prompt {
                         let may = Element::label("The agent may:").style(drawn_text);
                         children.add("name", may, |_| {});
                         let name = "What the agent may do".to_owned();
-                        choice = level_choice(children, Level::Look, name);
+                        (choice, _) = level_choice(children, Level::Look, name);
                     });
                     for (key, line) in ["look", "act"].into_iter().zip(explained) {
                         let line = Element::label(line).style(drawn_muted);
@@ -328,8 +331,10 @@ pub enum MarkChoice {
 /// level, and opens nothing for it. A person's root at the top end of its target, which lets the
 /// pointer through where it shows nothing. *Act* acts nothing in the half second after the rows
 /// change or its window takes the focus, as a click may be meant for what stood there before; the
-/// others, which take a right away, act at the click that brings the window forward. It takes half
-/// of the height at most, past which its agents scroll. Still: it moves under no preference.
+/// others, which take a right away, act at the click that brings the window forward, and nothing in
+/// the half second after a change moved them. *Look*, chosen already, says no to an agent that
+/// asked to act. It takes half of the height at most, past which its agents scroll. Still: it moves
+/// under no preference.
 #[derive(Debug, Default)]
 pub struct Mark {
     root: Option<ElementId>,
@@ -348,6 +353,8 @@ struct Row {
     session: u64,
     /// The choice of what it may do.
     choice: ElementId,
+    /// *Look* in it.
+    look: ElementId,
     detach: ElementId,
     /// *Forget this agent*, for one that has a grant.
     forget: Option<ElementId>,
@@ -426,7 +433,7 @@ impl Mark {
                             children.add("asked", asked, |_| {});
                         }
                         let name_of_choice = format!("What {name} may do");
-                        let choice = level_choice(children, each.level, name_of_choice);
+                        let (choice, look) = level_choice(children, each.level, name_of_choice);
                         let detach = children.add(
                             "detach",
                             Element::button("Detach")
@@ -446,6 +453,7 @@ impl Mark {
                         rows.push(Row {
                             session,
                             choice,
+                            look,
                             detach,
                             forget,
                         });
@@ -454,14 +462,16 @@ impl Mark {
             });
         });
         self.rows = rows;
-        let rows_of = |attached: &[Attached]| -> Vec<(u64, bool)> {
-            let row = |each: &Attached| (each.agent.session, each.granted);
+        // What changes the place of a control: *asked to act* too, which may wrap its row.
+        let rows_of = |attached: &[Attached]| -> Vec<(u64, bool, bool)> {
+            let row = |each: &Attached| (each.agent.session, each.granted, each.asked_to_act);
             attached.iter().map(row).collect()
         };
         if !on_target || rows_of(&self.shown) != rows_of(attached) {
             let takes_away = |row: &Row| {
-                let look = ui.children(row.choice).first().copied();
-                [look, Some(row.detach), row.forget].into_iter().flatten()
+                [Some(row.look), Some(row.detach), row.forget]
+                    .into_iter()
+                    .flatten()
             };
             let takes_away = self.rows.iter().flat_map(takes_away).collect();
             ui.person_root_changed(root, takes_away);
@@ -501,7 +511,9 @@ impl Mark {
             let pressed = action
                 .element
                 .filter(|_| action.kind == ActionKind::Press)?;
-            if pressed == row.detach {
+            if pressed == row.look {
+                Some(MarkChoice::LookOnly(session))
+            } else if pressed == row.detach {
                 Some(MarkChoice::Detach(session))
             } else if Some(pressed) == row.forget {
                 Some(MarkChoice::Forget(session))

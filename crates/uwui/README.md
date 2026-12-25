@@ -392,8 +392,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   which the person changes there, *asked to act* beside one refused for its level, *Detach*, and
   *Forget this agent* for one granted always
   ([ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
-  Each reads a person's press of its
-  buttons alone, which the host takes (`Prompt::answer`, `Mark::answer`); names are shown cut and
+  Each reads a person's press of its buttons and choice of a level alone, which the host takes
+  (`Prompt::answer`, `Mark::answer`); names are shown cut and
   cleaned of what controls lines and directions (`consent::shown_name`). `consent::Person` is what a host holds of both: it shows the
   prompt on the window that the person used last and a mark on each window, and gives the person's
   decisions, which the host hands to its channel. Their own styles alone lay them out and draw them,

@@ -1816,8 +1816,12 @@ fn the_mark_shows_each_level_and_the_person_changes_it_there() {
     press(&mut ui, 3, "act");
     assert_eq!(
         person.decisions(&mut ui),
-        [Decision::LetAct(1), Decision::LookOnly(2)],
-        "what is chosen already decides nothing"
+        [
+            Decision::LetAct(1),
+            Decision::LookOnly(2),
+            Decision::LookOnly(2)
+        ],
+        "*Act* chosen already decides nothing, *Look* the same again"
     );
     // The host did what the first decided, and could not do the second: the mark shows what is.
     attached[0] = row(1, Level::Act, false);
@@ -1896,8 +1900,234 @@ fn the_click_that_brings_the_window_forward_takes_a_right_away_and_gives_none() 
     assert_eq!(choices(&mut ui), [MarkChoice::LetAct(2)]);
 }
 
+/// A row of the mark: `name`'s, attached under `session`.
+fn attached_as(
+    name: &str,
+    session: u64,
+    level: Level,
+    granted: bool,
+    asked_to_act: bool,
+) -> Attached {
+    Attached {
+        agent: agent(name, session),
+        granted,
+        level,
+        asked_to_act,
+    }
+}
+
+/// A mark in a window of `size`, its texts measured in a real font, that shows `attached` and takes
+/// every action.
+fn marked(size: [u32; 2], attached: &[Attached]) -> (Ui, Shown) {
+    let (mut ui, _) = interface();
+    ui.fonts_mut().register(GEIST).expect("a font");
+    ui.set_target_size(TargetId::MAIN, TargetSize::new(size, 1.0).expect("a size"));
+    let mut person = Shown::new("a program");
+    person.show(&mut ui, &[TargetId::MAIN], None, attached);
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, READY);
+    (ui, person)
+}
+
+/// When the marks of [`marked`] take every action.
+const READY: Duration = Duration::from_secs(2);
+
+/// The middle of the control at `path` of the mark.
+fn middle(ui: &Ui, path: &str) -> [f32; 2] {
+    let id = ui
+        .element_by_path(&format!("agents-mark/panel/{path}"))
+        .unwrap_or_else(|| panic!("no {path}"));
+    let rect = ui.rect(id).expect("laid out");
+    [rect.x + rect.width / 2.0, rect.y + rect.height / 2.0]
+}
+
+fn click_at(ui: &mut Ui, at: [f32; 2]) {
+    ui.pointer_moved(at[0], at[1]);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_button(MouseButton::Left, ButtonState::Released);
+}
+
+/// The second click of a double click on *Detach* or *Forget this agent*, once the next agent's row
+/// took the place of the first's, decides nothing of that agent, at the top or at the end of a mark
+/// that scrolls.
+#[test]
+fn a_double_click_on_a_row_that_goes_decides_nothing_of_the_next() {
+    for size in [[420, 900], [800, 600], [3840, 2160]] {
+        for (button, first, second) in [
+            ("detach", true, false),
+            ("forget", true, false),
+            ("detach", false, false),
+            ("detach", false, true),
+        ] {
+            let next = attached_as("claude-code", 2, Level::Look, second, false);
+            let both = [
+                attached_as("codex", 1, Level::Look, first, false),
+                next.clone(),
+            ];
+            let (mut ui, mut person) = marked(size, &both);
+            let at = middle(&ui, &format!("#1/{button}"));
+            click_at(&mut ui, at);
+            let decided = person.decisions(&mut ui);
+            assert_eq!(decided.len(), 1, "{size:?} {button}: {decided:?}");
+            person.show(&mut ui, &[TargetId::MAIN], None, &[next]);
+            later(&mut ui, READY + Duration::from_millis(100));
+            click_at(&mut ui, at);
+            assert_eq!(person.decisions(&mut ui), [], "{size:?} {button}");
+            later(
+                &mut ui,
+                READY + Duration::from_millis(100) + PERSON_ROOT_DELAY,
+            );
+            let at = middle(&ui, "#2/detach");
+            click_at(&mut ui, at);
+            assert_eq!(person.decisions(&mut ui), [Decision::Detach(2)], "{size:?}");
+        }
+    }
+    // Scrolled to its end, the mark whose last row goes moves the others down under the pointer.
+    let mut all: Vec<_> = (1..=6)
+        .map(|session| attached_as("codex", session, Level::Look, false, false))
+        .collect();
+    let (mut ui, mut person) = marked([800, 240], &all);
+    let last = ui
+        .element_by_path("agents-mark/panel/#6/detach")
+        .expect("its button");
+    ui.scroll_into_view(last);
+    later(&mut ui, READY + Duration::from_millis(16));
+    let at = middle(&ui, "#6/detach");
+    click_at(&mut ui, at);
+    assert_eq!(
+        person.decisions(&mut ui),
+        [Decision::Detach(6)],
+        "scrolled, it waits for nothing"
+    );
+    all.pop();
+    person.show(&mut ui, &[TargetId::MAIN], None, &all);
+    later(&mut ui, READY + Duration::from_millis(100));
+    let [_, moved] = middle(&ui, "#5/detach");
+    assert!((moved - at[1]).abs() < 16.0, "the row above came there");
+    click_at(&mut ui, at);
+    assert_eq!(person.decisions(&mut ui), []);
+}
+
+/// What takes a right away in a row that did not move acts at once, whatever agents come and go
+/// below it: none keeps the person from detaching another so.
+#[test]
+fn an_agent_that_comes_and_goes_keeps_no_other_from_being_detached() {
+    let first = attached_as("codex", 1, Level::Act, true, false);
+    let (mut ui, mut person) = marked([800, 600], std::slice::from_ref(&first));
+    for (session, button, decision) in [
+        (2, "level/look", Decision::LookOnly(1)),
+        (3, "detach", Decision::Detach(1)),
+        (4, "forget", Decision::Forget(1)),
+    ] {
+        let other = attached_as("claude-code", session, Level::Look, false, false);
+        person.show(&mut ui, &[TargetId::MAIN], None, &[first.clone(), other]);
+        later(&mut ui, READY + Duration::from_millis(16 * session));
+        let at = middle(&ui, &format!("#1/{button}"));
+        click_at(&mut ui, at);
+        assert_eq!(person.decisions(&mut ui), [decision], "{button}");
+    }
+}
+
+/// A click aimed at what takes a right away never gives one, nor takes from another agent, though
+/// the rows change just before it: the agent asks to act, whose words may wrap its row, or the one
+/// above leaves, in windows of every width.
+#[test]
+fn a_click_aimed_at_what_takes_away_gives_nothing_as_the_rows_change() {
+    for name in [
+        "codex",
+        "claude-code",
+        "an agent of a longer name, for a project",
+    ] {
+        for (granted, width) in [false, true]
+            .into_iter()
+            .flat_map(|granted| (300..=700).step_by(20).map(move |width| (granted, width)))
+        {
+            let one = |asked| attached_as(name, 1, Level::Look, granted, asked);
+            let above = attached_as("codex", 2, Level::Look, !granted, false);
+            for (before, after) in [
+                (vec![one(false)], one(true)),
+                (vec![above.clone(), one(false)], one(false)),
+                (vec![above, one(true)], one(true)),
+            ] {
+                for aimed in before.iter().map(|each| each.agent.session) {
+                    for button in ["level/look", "detach"] {
+                        let (mut ui, mut person) = marked([width, 900], &before);
+                        let at = middle(&ui, &format!("#{aimed}/{button}"));
+                        let after = std::slice::from_ref(&after);
+                        person.show(&mut ui, &[TargetId::MAIN], None, after);
+                        later(&mut ui, READY + Duration::from_millis(16));
+                        click_at(&mut ui, at);
+                        let decided = person.decisions(&mut ui);
+                        // A row that stayed where it was takes the click.
+                        let meant = match button {
+                            "detach" => Decision::Detach(1),
+                            _ => Decision::LookOnly(1),
+                        };
+                        assert!(
+                            decided.is_empty() || (aimed == 1 && decided == [meant]),
+                            "{name:?}, granted {granted}, {width} wide, `{button}` of {aimed}: \
+                             {decided:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// *Look*, chosen already, says no to an agent that asked to act: the person's choice again, by the
+/// pointer or a key.
+#[test]
+fn look_chosen_again_answers_an_agent_that_asked_to_act() {
+    let row = attached_as("claude-code", 1, Level::Look, false, true);
+    let (mut ui, mut person) = marked([800, 600], &[row]);
+    let at = middle(&ui, "#1/level/look");
+    click_at(&mut ui, at);
+    assert_eq!(person.decisions(&mut ui), [Decision::LookOnly(1)]);
+    let look = ui
+        .element_by_path("agents-mark/panel/#1/level/look")
+        .expect("its segment");
+    ui.set_focus(Some(look));
+    key(&mut ui, NamedKey::Enter);
+    assert_eq!(person.decisions(&mut ui), [Decision::LookOnly(1)]);
+    assert_eq!(chosen_at(&ui, "agents-mark/panel/#1/level"), 0);
+}
+
+/// Each level is titled as it is, in the prompt and the mark, and explained under its own name.
+#[test]
+fn each_level_is_titled_and_explained_as_what_it_lets_do() {
+    let (mut ui, _) = interface();
+    let mut person = Shown::new("a program");
+    let row = attached_as("codex", 1, Level::Look, false, false);
+    let asks = agent("claude", 2);
+    person.show(&mut ui, &[TargetId::MAIN], Some(&asks), &[row]);
+    ui.frame(TargetId::MAIN);
+    let name = |path: &str| {
+        let id = ui
+            .element_by_path(path)
+            .unwrap_or_else(|| panic!("no {path}"));
+        ui.meaning_of(id).expect("read").name
+    };
+    for bar in [
+        "agents-prompt/panel/texts/may/level",
+        "agents-mark/panel/#1/level",
+    ] {
+        assert_eq!(name(&format!("{bar}/look")), "Look", "{bar}");
+        assert_eq!(name(&format!("{bar}/act")), "Act", "{bar}");
+    }
+    let explained = |key: &str| name(&format!("agents-prompt/panel/texts/{key}"));
+    assert_eq!(
+        explained("look"),
+        "Look: it reads all that the program shows, and changes nothing."
+    );
+    assert_eq!(
+        explained("act"),
+        "Act: it does what you could do in this window."
+    );
+}
+
 /// As an agent leaves, the row below takes its place under the pointer: a click then gives that
-/// agent nothing for half a second, and still takes from it.
+/// agent nothing for half a second, and takes nothing from it.
 #[test]
 fn a_row_that_moves_under_the_pointer_is_given_nothing_at_once() {
     let (mut ui, _) = interface();
@@ -1926,12 +2156,7 @@ fn a_row_that_moves_under_the_pointer_is_given_nothing_at_once() {
         .element_by_path("agents-mark/panel/#2/detach")
         .expect("its button");
     click(&mut ui, detach);
-    let actions = ui.take_person_actions();
-    let choices: Vec<_> = actions
-        .iter()
-        .filter_map(|action| mark.answer(action))
-        .collect();
-    assert_eq!(choices, [MarkChoice::Detach(2)]);
+    assert_eq!(ui.take_person_actions(), [], "moved");
     later(&mut ui, Duration::from_secs(3));
     let act = ui
         .element_by_path("agents-mark/panel/#2/level/act")

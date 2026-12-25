@@ -1157,8 +1157,9 @@ pub struct RootSettings {
     /// reaches it ([`Origin::Agent`](crate::action::Origin::Agent)), and its elements take no
     /// action in the half second after its first frame or its window's focus
     /// ([`PERSON_ROOT_DELAY`]), but for what takes a right away from an agent, which does not wait
-    /// for the focus. A style sheet gives its elements the fonts of their texts, before
-    /// every family registered, and nothing else: their own styles lay them out and draw them
+    /// for the focus, and waits again where it moved. A style sheet gives its elements the fonts of
+    /// their texts, before every family registered, and nothing else: their own styles lay them out
+    /// and draw them
     /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
     pub person: bool,
 }
@@ -2186,6 +2187,8 @@ impl Ui {
         if stats.layouts + stats.lists > 0 || !lists.is_empty() {
             self.moved(t);
         }
+        // What takes a right away from an agent waits again where this frame moved it.
+        self.person_roots_laid_out(t);
         for list in lists {
             self.update_rows(list);
         }

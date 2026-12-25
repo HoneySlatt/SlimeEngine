@@ -501,9 +501,16 @@ impl Ui {
         Some((bar, place))
     }
 
-    /// Chooses the tab `tab`, as a press on it does.
+    /// Chooses the tab `tab`, as a press on it does. A segment of the person's that is chosen
+    /// already says that it was pressed: the person chose it again, as an answer to an agent that
+    /// asks for more.
     pub(crate) fn press_tab(&mut self, tab: ElementId) {
-        if let Some((bar, place)) = self.tab_place(tab) {
+        let Some((bar, place)) = self.tab_place(tab) else {
+            return;
+        };
+        if self.chosen(bar) == Some(place) && self.is_persons(tab) {
+            self.queue(Some(tab), ActionKind::Press);
+        } else {
             self.choose_tab(bar, place);
         }
     }
