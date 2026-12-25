@@ -1707,12 +1707,13 @@ fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
             within(FOREGROUND, || dpi() != from),
             "the window did not follow the display's scale to step {step}"
         );
+        std::thread::sleep(DISPLAY_CALM);
         let expected = first
             .map(|side| (f64::from(side) * f64::from(dpi()) / f64::from(first_dpi)).round() as i32);
-        assert!(
-            within_two_seconds(|| client() == expected),
-            "{first:?} at {first_dpi} dpi became {:?} at {} dpi, not {expected:?}",
+        assert_eq!(
             client(),
+            expected,
+            "{first:?} at {first_dpi} dpi became the first at {} dpi, not the second",
             dpi()
         );
         println!("scale: {:?} at {} dpi", client(), dpi());
@@ -1741,8 +1742,7 @@ fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
             within(FOREGROUND, || dpi() != from),
             "the snapped window did not follow the display's scale to step {step}"
         );
-        // Windows places it again a moment after.
-        std::thread::sleep(STILL);
+        std::thread::sleep(DISPLAY_CALM);
         assert!(
             half(client()),
             "the window snapped to half of the display takes {:?} at {} dpi",
@@ -1762,6 +1762,13 @@ const SCAN_ESCAPE: u16 = 0x01;
 /// The scan codes of the Windows key and of the left arrow, extended keys.
 const SCAN_WINDOWS: u16 = 0xE05B;
 const SCAN_LEFT: u16 = 0xE04B;
+
+/// How long after a change of the display's scale the window's size is read, and the next change
+/// asked. Where a change comes before Windows is done with the one before, Windows sizes the window
+/// once more by itself, by the ratio of both scales, without a word to it: a pixel lost, or a third
+/// of a snapped window's size. Seen on a hosted machine after half of the changes 0.3 s apart, and
+/// after none of those 1 s apart or more; a busier one did so after a second.
+const DISPLAY_CALM: Duration = Duration::from_secs(3);
 
 /// How far from half of the display a snapped window's client area may be wide, in pixels: its
 /// frame's borders, which Windows lays outside of the half, and what it rounds.
