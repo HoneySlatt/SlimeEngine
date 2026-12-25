@@ -1344,6 +1344,10 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
   `slime-tasks`' pool starts its threads once for the process and never stops them, its count fixed, its two queues unbounded (`crates/slime-tasks/src/lib.rs`); the renderer's lane of loads, `Context`'s commands and the asset cache's loads are unbounded too.
   The threads that read standard input, the system's dialogs and Play's log are not joined; the channel's thread that accepts connections ends with its `Listener` since M6d.9a3a2b, but is not joined either (`crates/uwui-channel/src/listener.rs`).
   Followed at Stage 7's design session ([`ROADMAP.md`](ROADMAP.md#stage-7--runtime-systems--08)), whose job system grows from the pool.
+- **The pool takes only work that owns its data.**
+  `slime_tasks::map` and `run` ask for `'static` work (`crates/slime-tasks/src/lib.rs`): a system that walks the world on every core cannot borrow it there, and would copy it or share it by reference counts.
+  M7.0b's trial went round it with `unsafe`, which no crate should.
+  Followed at Stage 7's design session, [M7.0c](stage-7.md#m70c--the-contracts-decided).
 - **What `update` writes, `fixed_step` reads.**
   *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
   Its rules also work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
