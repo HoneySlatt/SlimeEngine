@@ -205,12 +205,21 @@ onto it.
   alone, so that every platform compiles and tests it: Win32's messages of the keys, Windows'
   state of the modifier keys at each and the layout's table in, `slime-input`'s keys, modifiers
   and focus out.
+- Gives the clipboard's text, on Wayland and Windows (`Layer::write_clipboard`,
+  `Layer::read_clipboard`, answered in `Happened::clipboard`;
+  [ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)):
+  every read asks the system, the program's own copy included. The core holds what a text is
+  (`clipboard`): its line breaks, its end, the most that is read. Wayland's goes through the seat's
+  data device, its pipes moved within the loop's wait, each with its end whatever the other program
+  does (`transfer`); as the run ends well, the layer lets a desktop read a fresh copy, a second at
+  most. Windows' is given whole at once, tried again while another program holds the clipboard, and
+  read on a thread that ends with the read.
 - Holds the keyboard's code of libxkbcommon, Linux's (`xkb`): the platform's keymap, as a text on
   Wayland or read from the X server, its state, the compose tables of the person's locale, each
   key turned into `slime-input`'s `KeyEvent`.
 
-What waits for its milestone: on macOS, the keyboard, the focus and the wake that the system tells
-(M6d.7d3); the clipboard and input methods (M6d.8), an
+What waits for its milestone: on macOS, the keyboard, the focus, the wake that the system tells
+and the clipboard (M6d.7d3); on X11, the clipboard (M6d.8a2); input methods (M6d.8b, M6d.8c), an
 input method's text reaching Windows' layer meanwhile as an unnamed key's
 ([`debt.md`](../../docs/debt.md)).
 
@@ -238,7 +247,8 @@ or a resize names, a finger leaving as the compositor takes it,
 the pointer, the keyboard's focus and each finger following theirs, a window closed forgotten;
 X11's pointer, its wheel, keys, focus window by window, touch, scale, cursor's theme, its frames' signal and the display's period, without
 a server; the time suspended that tells a resume, and the kernel's notice armed, read from
-`/proc/self/fdinfo`, ending the wait and armed again. One test, ignored elsewhere, sets the clock
+`/proc/self/fdinfo`, ending the wait and armed again; the clipboard's text, its line breaks and its
+end, and its transfers on pipes: long, silent, endless, given up, too many. One test, ignored elsewhere, sets the clock
 through `sudo` to make the kernel cancel the notice: CI's headless job alone runs it, on its
 throwaway runner, with `UWUI_TEST_SETS_CLOCK=1`; a real suspend is checked by hand. Tests that
 compose dead keys read the tests' own compose file, `tests/compose/Compose`, never the

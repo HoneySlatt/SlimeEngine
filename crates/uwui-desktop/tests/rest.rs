@@ -27,6 +27,10 @@
 //! run ends with status 101, without another call, each with its report. The third keeps the
 //! window open when asked to close: a second termination signal ends it with status 130.
 //!
+//! On Wayland where the compositor takes a person's input, one runs the example twice and copies
+//! and pastes between the two, by the keys in a field and as a program does; it writes `clipboard:
+//! copied and pasted, kept after its program's end`, or `lost`, or why it did not run.
+//!
 //! Where the compositor draws no bar and takes a person's input, one more moves the example's
 //! window by uwui's bar, resizes it by its corner from its frame's margin, clicks in the margin
 //! beyond the edges' reach, which passes through, maximizes it, without margins, restores and
@@ -725,15 +729,7 @@ fn the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal() {
     let mut typed = false;
     if move_pointer(960, 540) {
         std::thread::sleep(Duration::from_secs(1));
-        // Where the top left of the window's content lies on the output: below the bar that the
-        // host draws where the compositor draws none.
-        let origin = match example.display {
-            Display::Wayland => {
-                let [x, y] = window_origin(&example);
-                [x, y + host_bar(&example.read_log())]
-            }
-            Display::X11 => example.x11_origin(),
-        };
+        let origin = content_origin(&example);
         let before = example.presented().0;
         let place =
             |at: [f64; 2]| [origin[0] + at[0], origin[1] + at[1]].map(|side| side.round() as u32);
@@ -1176,6 +1172,149 @@ fn the_last_window_closed_ends_the_run() {
     assert_eq!(rest, ["stopped", "dropped"]);
 }
 
+/// How many lines `copy lines` puts on the clipboard: over a megabyte, many times what a pipe holds.
+const LINES: usize = 200_000;
+
+/// What the example writes once it pasted [`LINES`] lines.
+fn lines_pasted() -> String {
+    let lines: String = (0..LINES).map(|at| format!("{at}\n")).collect();
+    let shown: String = lines.chars().take(60).collect();
+    format!("pasted {} {}", lines.len(), shown.replace('\n', "\\n"))
+}
+
+/// Waits until `example`'s window shows and lies still: a compositor may move it as it opens.
+fn opened(example: &Example) {
+    example.first_image_of(0);
+    if let Err(error) = settled(example) {
+        panic!("the example never settled: {error}");
+    }
+}
+
+/// The clipboard on Wayland, between two programs and within each, as a person copies and pastes
+/// by the keys in a field and as a program does: a text with an accent, another of over a megabyte
+/// each way, one that replaces another, several after one press, or from behind another program's
+/// window; the program at rest after it; a copy that the program makes in the step that ends it, or
+/// as it is asked to close. It writes
+/// `clipboard: copied and pasted, kept after its program's end`, or `lost`, as the compositor
+/// keeps a text or not once its program went.
+#[test]
+fn a_text_is_copied_and_pasted_between_programs() {
+    if display() == Display::X11 {
+        // The layer refuses the read: the program is told so at once, though no event comes.
+        let mut only = Example::start_with("clipboard-first.log", "", true);
+        opened(&only);
+        assert_eq!(only.asked("paste"), "pasted nothing");
+        let _ = only.end_on_sigterm();
+        println!("clipboard: not run, M6d.8a2's");
+        return;
+    }
+    let mut first = Example::start_with("clipboard-first.log", "", true);
+    opened(&first);
+    if std::env::var_os("SLIME_COMPOSITOR_INPUT").is_none() {
+        println!("clipboard: not run, no input");
+        let _ = first.end_on_sigterm();
+        return;
+    }
+    let origin = content_origin(&first);
+    let place = |at: [f64; 2]| [origin[0] + at[0], origin[1] + at[1]];
+
+    // Within the program: a field's keys, and the program's own.
+    click_at(place(FIELD));
+    for keys in ["s", "a", "ctrl+a", "ctrl+c"] {
+        assert!(input(&format!("key {keys}")));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(first.asked("paste"), "pasted 2 sa", "the field's copy");
+    // The selection replaced, then the same text after it.
+    assert!(input("key ctrl+v"));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(input("key ctrl+v"));
+    std::thread::sleep(Duration::from_millis(500));
+    click_at(place(ADD));
+    assert_eq!(first.next_line("the row added"), "added sasa");
+    first.command("copy café", "copying");
+    assert_eq!(first.asked("paste"), "pasted 5 café");
+    // Many copies after one press, each in the place of the one before, which Mutter refuses while
+    // that one lives.
+    for at in 0..4 {
+        first.command(&format!("copy {at}"), "copying");
+    }
+    assert_eq!(first.asked("paste"), "pasted 1 3");
+    assert_eq!(first.asked("paste after both"), "pasted 4 both");
+    first.command(&format!("copy lines {LINES}"), "copying");
+    assert_eq!(first.asked("paste"), lines_pasted());
+
+    // To another program, which takes the focus as it opens, or once it is clicked.
+    let mut second = Example::start_with("clipboard-second.log", "", true);
+    opened(&second);
+    let origin = content_origin(&second);
+    let place = |at: [f64; 2]| [origin[0] + at[0], origin[1] + at[1]];
+    click_at(place(FIELD));
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(second.asked("paste"), lines_pasted(), "from the other");
+    // The first copies again while the second has the keyboard: some compositors refuse it, and the
+    // copy that it still holds gives the new text.
+    for at in 0..6 {
+        first.command(&format!("copy behind {at}"), "copying");
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(second.asked("paste"), "pasted 8 behind 5", "from behind");
+    // Replaced by the second, the first's copies are let go of, but for one that the compositor
+    // refused without a word.
+    second.command("copy other", "copying");
+    assert_eq!(second.asked("paste"), "pasted 5 other");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let log = first.read_log();
+        let made = log.matches(".create_data_source(").count();
+        let gone = log
+            .lines()
+            .filter(|line| line.contains("wl_data_source") && line.contains(".destroy("))
+            .count();
+        if made - gone <= 1 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{gone} let go of, of {made}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if let Err(error) = at_rest(&first) {
+        panic!("the first is not at rest once its copies were replaced: {error}");
+    }
+
+    // Copied in the step that ends the program, after the same press as the copy before.
+    let asked = Instant::now();
+    second.command("quit with last words", "copying and closing");
+    let (status, rest) = second.end_by_itself();
+    let took = asked.elapsed();
+    assert!(status.success(), "the run ended with {status}");
+    assert_eq!(rest, ["stopped", "dropped"]);
+    // The layer waits a second at most, which its own tests check; a loaded machine adds its own.
+    assert!(
+        (Duration::from_millis(200)..Duration::from_secs(5)).contains(&took),
+        "the end took {took:?}"
+    );
+    let log = second.read_log();
+    let copies = log.matches(".set_selection(wl_data_source").count();
+    assert_eq!(copies, 2, "the last copy reached the compositor");
+    // The first takes the focus back, by a click where the second lay above it.
+    click_at(place(FIELD));
+    std::thread::sleep(Duration::from_millis(500));
+    let kept = match first.asked("paste").as_str() {
+        "pasted 10 last words" => "kept",
+        "pasted nothing" => "lost",
+        other => panic!("another text: {other:?}"),
+    };
+    println!("clipboard: copied and pasted, {kept} after its program's end");
+    // Copied as the program is asked to close.
+    first.command("closing with goodbye", "copying once asked to close");
+    let copies = |log: &str| log.matches(".set_selection(wl_data_source").count();
+    let before = copies(&first.read_log());
+    let log = first.log.clone();
+    let _ = first.end_on_sigterm();
+    let log = std::fs::read_to_string(log).expect("the example's log reads");
+    assert_eq!(copies(&log), before + 1, "the copy as it closed");
+}
+
 /// A token of activation that no compositor gave, which the example's start passes on all the same.
 const TOKEN: &str = "uwui-desktop-test-token";
 
@@ -1487,6 +1626,18 @@ fn window_origin(example: &Example) -> [f64; 2] {
         "the pointer reached the window at none of {points:?}: {}",
         example.log.display()
     );
+}
+
+/// Where the top left of the window's content lies on the output: below the bar that the host draws
+/// where the compositor draws none.
+fn content_origin(example: &Example) -> [f64; 2] {
+    match example.display {
+        Display::Wayland => {
+            let [x, y] = window_origin(example);
+            [x, y + host_bar(&example.read_log())]
+        }
+        Display::X11 => example.x11_origin(),
+    }
 }
 
 /// Drags the primary button from `from` to `to` on the output, in steps, once the window asked

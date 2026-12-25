@@ -70,6 +70,8 @@
 //!   `SC_KEYMENU` answered by the layer. The focus, `WM_SETFOCUS` and `WM_KILLFOCUS`; the keys held
 //!   forgotten as it goes, and at the end of a modal loop, which takes the keys meanwhile; at each
 //!   turn, a Shift or Windows key found up told released.
+//! - *The clipboard* (`clipboard`): its Unicode text, given whole at the copy, read on a thread that
+//!   ends with the read.
 //! - *The clock*: the performance counter, which counts sleep (`crate::clock`); a resume is told at
 //!   the turn that Windows' notice of it starts, or at the first turn after it, measured against
 //!   the unbiased interrupt time, else from Windows' notice of the suspend.
@@ -80,6 +82,7 @@
 
 #![expect(unsafe_code, reason = "Win32's calls, through windows-sys")]
 
+mod clipboard;
 mod cover;
 mod frame;
 mod keyboard;
@@ -130,6 +133,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
+use self::clipboard::Clipboard;
 use self::cover::Cover;
 use self::life::{CloakHook, Hidden, Notices};
 use self::signal::Signals;
@@ -142,18 +146,24 @@ use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::win32_cover as rules;
 use crate::win32_keys::{Keys, Layout, Stamp};
-use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, Region, WindowId};
+use crate::{
+    Activation, ClipboardRead, Control, Drawn, Edge, Error, Happened, Input, Opening, Region,
+    WindowId,
+};
 
 /// The layer's own messages, all posted to its window of messages: another thread woke the loop
 /// (no parameter), a display's refresh came (the display's number, the refresh's count), the
 /// deadline passed (none), other windows cover a window or no longer do (the window's number, 1
-/// where covered).
+/// where covered), a read of the clipboard ended (none).
 const WAKE: u32 = WM_APP;
 const SIGNAL: u32 = WM_APP + 1;
 const DEADLINE: u32 = WM_APP + 2;
 const COVERED: u32 = WM_APP + 3;
+const CLIPBOARD: u32 = WM_APP + 4;
 /// The timer of the window of messages that a turn put off for input waits for.
 const PUT_OFF: usize = 1;
+/// Its timer that a copy refused by another program's open clipboard waits for.
+const CLIPBOARD_AGAIN: usize = 2;
 
 /// The mouse left the window, as `TrackMouseEvent` asked: `windows-sys` declares it among the
 /// common controls, a feature the layer needs nothing else of.
@@ -236,6 +246,7 @@ struct Run {
     /// None where it did not start, or where `UWUI_COVERED_DRAWS` keeps a covered window drawing.
     cover: RefCell<Option<Cover>>,
     signals: RefCell<Option<Signals>>,
+    clipboard: Clipboard,
     cloak: RefCell<Option<CloakHook>>,
     deadline: Cell<Option<Instant>>,
     /// The keyboard: the focus, the modifiers told, the keys held, what waits for its characters.
@@ -278,6 +289,7 @@ impl Run {
             deadlines: RefCell::default(),
             cover: RefCell::default(),
             signals: RefCell::default(),
+            clipboard: Clipboard::default(),
             cloak: RefCell::default(),
             deadline: Cell::new(None),
             keys: RefCell::default(),
@@ -445,6 +457,7 @@ impl Run {
             woken: asks.is_some_and(|asks| asks.take_woken()),
             resumed,
             reopened: false,
+            clipboard: self.clipboard.take_answers(),
         }
     }
 
@@ -658,6 +671,14 @@ impl Run {
                 if let Some(window) = self.window_numbered(wparam) {
                     window.hide(Hidden::Covered, lparam != 0);
                 }
+                Some(0)
+            }
+            CLIPBOARD => {
+                self.pending.set(true);
+                Some(0)
+            }
+            WM_TIMER if wparam == CLIPBOARD_AGAIN => {
+                self.clipboard.again(self.messages.get(), &self.wakes);
                 Some(0)
             }
             _ => None,
@@ -1278,6 +1299,15 @@ impl running::Platform for View<'_> {
         self.command(window, SC_MINIMIZE);
     }
 
+    fn write_clipboard(&mut self, text: String) {
+        let run = self.0;
+        run.clipboard.write(run.messages.get(), &run.wakes, &text);
+    }
+
+    fn read_clipboard(&mut self) -> Option<ClipboardRead> {
+        self.0.clipboard.read(&self.0.wakes)
+    }
+
     fn ask_signal(&mut self, window: WindowId) -> u64 {
         self.0
             .window(window)
@@ -1458,6 +1488,25 @@ impl running::Platform for Platform {
 
     fn minimize(&mut self, window: WindowId) {
         View(&self.run).minimize(window);
+    }
+
+    fn write_clipboard(&mut self, text: String) {
+        View(&self.run).write_clipboard(text);
+    }
+
+    fn read_clipboard(&mut self) -> Option<ClipboardRead> {
+        View(&self.run).read_clipboard()
+    }
+
+    /// What the program copied is Windows' already, unless another program holds the clipboard.
+    fn end(&mut self) {
+        let run = &self.run;
+        if run.clipboard.waits() {
+            for window in run.windows() {
+                run.destroy_window(window.id);
+            }
+            run.clipboard.end(run.messages.get());
+        }
     }
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {
@@ -2054,6 +2103,110 @@ mod tests {
             run.modal_exited(window.hwnd(), Modal::SizeMove);
             assert!(!run.in_modal());
         });
+    }
+
+    /// A host that copies "newer" in its first turn.
+    struct Copies {
+        copied: bool,
+    }
+
+    impl Turn for Copies {
+        fn turn(&mut self, platform: &mut dyn running::Platform, _: Happened) -> Control {
+            if !std::mem::replace(&mut self.copied, true) {
+                platform.write_clipboard("newer".to_owned());
+            }
+            Control::Wait(None)
+        }
+
+        fn session_ends(&mut self) -> i32 {
+            0
+        }
+
+        fn point(&mut self, _: WindowId, _: [f32; 2]) -> Region {
+            Region::Client
+        }
+    }
+
+    /// A copy refused, tried again within a modal loop, tells the window of messages that the
+    /// clipboard changes, which turns the host: what it copies then is the last.
+    #[test]
+    #[ignore = "writes the user's clipboard: CI's Windows job alone runs it, by its name"]
+    fn the_last_copy_stays_though_an_older_one_is_tried_again_in_a_modal_loop() {
+        use windows_sys::Win32::System::DataExchange::{CloseClipboard, OpenClipboard};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            DispatchMessageW, HWND_MESSAGE, MSG, PM_REMOVE, PeekMessageW, SendMessageW,
+        };
+        let (run, window) = a_run();
+        let class = wide("uwui test messages");
+        let description = WNDCLASSEXW {
+            cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).unwrap_or(u32::MAX),
+            lpfnWndProc: Some(messages_procedure),
+            lpszClassName: class.as_ptr(),
+            // SAFETY: a structure of numbers and pointers, null and zero being values of theirs.
+            ..unsafe { std::mem::zeroed() }
+        };
+        // SAFETY: a description whose name lives during the calls, and the run's pointer.
+        let hwnd = unsafe {
+            RegisterClassExW(&raw const description);
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                Rc::as_ptr(&run).cast(),
+            )
+        };
+        assert!(!hwnd.is_null());
+        run.messages.set(hwnd);
+        // The program's own copy, so that its window of messages owns the clipboard.
+        run.clipboard.write(hwnd, &run.wakes, "oldest");
+        assert!(!run.clipboard.waits());
+        // Another program holds the clipboard while the person copies.
+        let (held, holds) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let other = std::thread::spawn(move || {
+            // SAFETY: calls without pointers, on this thread.
+            unsafe { assert_ne!(OpenClipboard(std::ptr::null_mut()), 0) };
+            held.send(()).expect("told");
+            let _ = released.recv();
+            // SAFETY: as above.
+            unsafe { CloseClipboard() };
+        });
+        holds.recv().expect("held");
+        run.clipboard.write(hwnd, &run.wakes, "older");
+        assert!(run.clipboard.waits(), "the copy is refused");
+        release.send(()).expect("told");
+        other.join().expect("ended");
+        // The window is dragged; something is to be told to the host as the retry comes.
+        run.modal_entered(window.hwnd(), Modal::SizeMove);
+        run.pending.set(true);
+        let mut host = Copies { copied: false };
+        run.lent.during(&mut host, || {
+            // SAFETY: the timer's message, as the modal loop dispatches it, to the live window.
+            unsafe { SendMessageW(hwnd, WM_TIMER, CLIPBOARD_AGAIN, 0) };
+        });
+        assert!(host.copied, "the host was turned within the retry");
+        run.modal_exited(window.hwnd(), Modal::SizeMove);
+        let until = std::time::Instant::now() + Duration::from_millis(300);
+        while std::time::Instant::now() < until {
+            // SAFETY: a message's structure, filled then read; this thread's messages.
+            unsafe {
+                let mut message: MSG = std::mem::zeroed();
+                while PeekMessageW(&raw mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    DispatchMessageW(&raw const message);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let read = clipboard::taken();
+        assert_eq!(read.as_deref(), Some("newer"));
     }
 
     #[test]

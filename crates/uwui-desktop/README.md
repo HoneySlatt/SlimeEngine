@@ -99,7 +99,10 @@ MIT OR Apache-2.0.
   the person's input given to the interface on its window's target, each window's pointers' moves
   gathered, each event's time the layer's; the agents' requests, with the feature `agents`; the
   application's step, once; the windows that it
-  opened asked of the layer, those that close told to it and closed; each window's requests made;
+  opened asked of the layer, those that close told to it and closed; the text that a window's outputs
+  copy written on the clipboard, then each read that they ask passed to the layer, answered to the
+  interface at a later turn, or at once with no text where the layer has no clipboard or sixteen wait
+  ([ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)); each window's requests made;
   where the platform draws no bar, each window's frame told to the interface, which draws it, and
   what the frame asks served, a move, a resize, the window's menu, a maximize or a minimize on the
   layer, a close asked of the application as the platform's own would, the window's size the
@@ -146,7 +149,8 @@ MIT OR Apache-2.0.
   ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
 What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d3
-([`uwui-windowing`](../uwui-windowing/README.md)); the clipboard, input methods and screen readers (M6d.8).
+([`uwui-windowing`](../uwui-windowing/README.md)); the clipboard on X11 (M6d.8a2), input
+methods (M6d.8b, M6d.8c) and screen readers (M6d.8d).
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
 [`debt.md`](../../docs/debt.md) holds the rest.
@@ -173,8 +177,10 @@ application with a token of its own.
   (`close <n>`), its first window filling the display, maximized, minimized or brought back
   (`fill`, `unfill`, `maximize`, `restore`, `minimize`, `front`), the application staying open
   without a window (`stay`), an element's place by its path, the prompt's buttons among them
-  (`where <path>`), and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
-  input. Built with the feature `agents`, its bar holds *Agents*, which has it listen for agents,
+  (`where <path>`), a text copied or the clipboard read by the program (`copy <text>`,
+  `copy lines <n>`, `paste`, `paste after <text>`, which copies it in the same step, `quit with
+  <text>` and `closing with <text>`, which copy as it ends, or as it is asked to), and, on Windows,
+  its window cloaked (`cloak`, `uncloak`) taken on its standard input. Built with the feature `agents`, its bar holds *Agents*, which has it listen for agents,
   or stop.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its
   window and presents it again at each input, and nothing at rest; it writes the same trace, with
@@ -215,10 +221,12 @@ more, built with the feature `agents`, where the compositor takes input: *Agents
 that attaches, *Act* then *Allow this time* clicked in the prompt, the tool then pressing *Agents*
 without effect, finding and pressing *Add*, a capture refused, at rest with the mark shown, and the
 mark's *Detach* clicked, which ends the
-tool's connection. The last:
+tool's connection. One more, on Wayland where the compositor takes input, on the clipboard: a text
+copied by the keys in a field and pasted by them, a long one copied by one program and read by
+another, a copy replaced, and what is left of a copy once its program ended. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
-Yuna, whose seat's virtual pointer and keyboard click and type as a person, and `scripts/compositors.sh` the first three and the two of several windows in Yuna,
+Yuna, whose seat's virtual pointer and keyboard click and type as a person, and `scripts/compositors.sh` the first three, the two of several windows and the clipboard's in Yuna,
 sway, KWin and Mutter, the third on an output at 1.5; the bar's and the frame's in all four too,
 which run where uwui draws them, under Mutter alone (ADR-0326, ADR-0337); and the first two and the
 two of several windows under Xvfb, where the window's images' presentations are not told
@@ -246,7 +254,9 @@ a window of the test's own, the first under the second, the second while minimiz
 then its end with status 0 when asked to close; the blank window opened with `--fullscreen`,
 covering its display without a frame; the field clicked, the window waited for until it holds
 the foreground, the keys `s` and `a` sent by scan codes, each let go however the test ends, and
-the row `sa` that *Add* makes found; *Add* tapped through Windows' touch injection, where the
+the row `sa` that *Add* makes found; a text copied by Ctrl+C to a program of the test's own, and
+pasted by Ctrl+V from it, the clipboard held open meanwhile, a promised text given late;
+*Add* tapped through Windows' touch injection, where the
 runner allows it, its one row found and no second one, and where it does not, `touch: not run`
 and the error written, or a failure where `UWUI_TEST_EXPECTS_TOUCH=1` asks for touch, as on CI's
 runner, a test run last, apart from the others, as Windows' touch keyboard, started after a first touch, asks
