@@ -214,7 +214,8 @@ impl Window {
     }
 
     /// Asks the system to maximize the window, or to restore the size that it had: on macOS, its
-    /// zoom. On Windows and macOS, nothing while the window fills the screen or is minimized.
+    /// zoom. On Windows and macOS, nothing while the window is minimized, or fills the screen or is
+    /// asked to in the same step.
     pub fn set_maximized(&mut self, maximized: bool) {
         self.requests.maximized = Some(maximized);
     }
@@ -282,6 +283,14 @@ impl Window {
     /// Whether the application closed the window.
     pub(crate) fn closing(&self) -> bool {
         self.closing
+    }
+
+    /// Takes the requests that the window's opening makes, its title, its smallest size and whether
+    /// it fills the screen, which it answers; the others wait for the window.
+    pub(crate) fn take_opening_requests(&mut self) -> bool {
+        self.requests.title = false;
+        self.requests.min_size = false;
+        self.requests.fullscreen.take() == Some(true)
     }
 
     /// The requests made since the last call.

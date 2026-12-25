@@ -163,15 +163,15 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     host.end_application(ran, true)
 }
 
-/// How `window` opens, its settings' requests taken.
+/// How `window` opens: the requests that its opening makes taken, the others left for the turn.
 fn opening_of(window: &mut Window) -> Opening {
-    let requests = window.take_requests();
+    let fullscreen = window.take_opening_requests();
     Opening {
         title: window.title().to_owned(),
         app_id: window.app_id().to_owned(),
         size: window.size(),
         min_size: window.min_size(),
-        fullscreen: requests.fullscreen == Some(true),
+        fullscreen,
         bar: BAR_HEIGHT as u32,
     }
 }
@@ -1509,6 +1509,29 @@ mod tests {
     use uwui_windowing::Input as Given;
 
     use super::*;
+
+    /// What an application asks of a window in the step that opens it is asked of the system: what
+    /// the opening itself does once, the rest after it.
+    #[test]
+    fn what_is_asked_of_a_window_as_it_opens_is_kept() {
+        let settings = WindowSettings::new("a window", "org.example.Test");
+        let mut windows = Windows::new(settings);
+        let window = windows.get_mut(TargetId::MAIN).expect("its window");
+        window.set_title("another title");
+        window.set_min_size(Some([200, 100]));
+        window.set_fullscreen(true);
+        window.set_maximized(true);
+        window.minimize();
+        window.bring_to_front();
+        let opening = opening_of(window);
+        assert_eq!(opening.title, "another title");
+        assert_eq!(opening.min_size, Some([200, 100]));
+        assert!(opening.fullscreen);
+        let left = window.take_requests();
+        assert!(!left.title && !left.min_size && left.fullscreen.is_none());
+        assert_eq!(left.maximized, Some(true));
+        assert!(left.minimize && left.activation.is_some());
+    }
 
     /// An application that writes down its calls and its drop.
     struct Calls(Rc<RefCell<Vec<&'static str>>>);
