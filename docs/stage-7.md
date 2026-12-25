@@ -23,9 +23,8 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
   no stage served are placed
   ([ADR-0352](adr/0352-the-needs-that-no-stage-served-found-by-the-minutes-of-play.md)).
 - An asset kind is made in one place: [M7.1](#m71--an-asset-kind-in-one-place).
-- Next: [M7.0b](#m70b--the-trial), whose limits come from
-  [the time that each minute leaves](minutes-of-play.md#the-limits-that-come-out), and beside the
-  design [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links).
+- The trial is done, on code thrown away: [M7.0b](#m70b--the-trial).
+- Next: [M7.0c](#m70c--the-contracts-decided), with the owner, and beside the design [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links).
 
 ## The order
 
@@ -109,6 +108,41 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md),
   [`debt.md`](debt.md)).
 - **What it cannot say.** Across platforms, the hash stays unknown until CI runs it on Windows.
+- **Result.** Done on 2026-12-25. Each question has its figure and its answer
+  ([figures](measurements.md#m70b-the-trial-of-physics-and-of-the-worlds-copies-ryzen-7-7800x3d)); the
+  code stays on the branch `m7-0b`, in `trial/`.
+  - The world's hash is the same on one thread and on every core, at 40 and at 240 frames a second,
+    and after a restore, with Rapier and with Jolt, in every scene tried.
+  - Yes with both: a car that meets the world once a step, a jointed body that follows a clip, is
+    struck and rises, eight steps run again within a frame, a pull and a "down" of a body's own, 2D.
+  - No with both: a large world's step on one thread, its copy, 1,000 loose bodies within their
+    time, a body at its own speed struck by another, two bodies held that go on with the same bits.
+  - Rapier alone fails one body run again alone. Jolt alone fails the car against its own finest run,
+    where some of its rays miss the ground. Far from the origin, only Rapier in double precision holds
+    everywhere.
+  - Without a library, a step over a million things passes, on one thread and on every core, and so
+    does its copy, when it is kept up to date at each step and what moves lies side by side.
+- **What M7.0c starts from.**
+  - A large world's copy: the library's part is what costs, the game's state is cheap. Leave out the
+    bodies that never move, spread the copy, or keep the library out of it: none was tried far enough
+    to pass.
+  - A body at its own speed keeps its path when it is stepped one step in five; a blow between two
+    speeds is the engine's to work out, no library does it.
+  - A press must carry its step: read when a frame falls, the same presses give another world.
+  - What moves in a million things is kept side by side, or its copy misses its time.
+  - `slime-tasks`' pool takes only work that owns its data ([`debt.md`](debt.md)): a system cannot
+    borrow the world there.
+  - Each library asks for care. Both size a joint's motor by the two parts that it joins, not by the
+    chain that it carries; both cap a body's speed unless told otherwise. Jolt copies neither a
+    body's kind of motion nor its friction nor its pull, and wants the bodies added since a copy
+    removed before it is put back; its walker moves before the step. Rapier's walker is not carried by
+    a truck, which the engine must do; asked for contacts before the first step, it never moves a body
+    again.
+  - A recommendation, no more: **Jolt**, whose copies are smaller and faster, and which runs one body
+    again alone. Its price is C++ in every build, behind a layer of the engine's own or a young
+    binding, a step slower on one thread, and heaps that move by a centimetre far from the origin.
+    Rapier, in Rust, is the choice if that price is too high; its copy of a large world is then the
+    first thing to solve.
 
 ### M7.0c — The contracts decided
 
