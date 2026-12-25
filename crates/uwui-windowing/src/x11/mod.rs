@@ -1273,6 +1273,7 @@ impl running::Platform for Platform {
             woken: self.asks.take_woken(),
             resumed,
             reopened: false,
+            clipboard: Vec::new(),
         })
     }
 
@@ -1310,7 +1311,7 @@ impl running::Platform for Platform {
             flush(&self.connection)?;
             let readable = self
                 .waits
-                .wait(self.connection.as_fd(), deadline, false)
+                .wait(self.connection.as_fd(), deadline, false, std::iter::empty())
                 .map_err(|cause| Error::new("the loop's wait", cause))?;
             let told = readable && self.read_events()?;
             if told || !readable || self.waits.interrupted() {

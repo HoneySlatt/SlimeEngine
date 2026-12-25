@@ -444,7 +444,7 @@ if runs windowed; then
     # purpose, each drawn again (ADR-0305); then drawn at the compositor's scale; a panic and a
     # killed run leaving their report and marker, and a second termination ending it (ADR-0306);
     # an agent let in by the person's click, at rest with its mark, and let go by another
-    # (ADR-0336);
+    # (ADR-0336); a text copied and pasted between two of it (ADR-0379);
     # the blank window that the host is measured above, ended by SIGTERM (ADR-0307). One test at a
     # time: each test of rest watches a window alone in its compositor. The test fails unless the
     # keys typed reached the row added.

@@ -50,6 +50,7 @@ A cell that starts with "—" is not observed: what it says comes from elsewhere
 | uwui's host's scale | 1.5 | 1.5 | 1.5 | 1.5 | 1.5 |
 | uwui's host's losses | drawn again | drawn again | drawn again | drawn again | drawn again |
 | uwui's host's windows | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one |
+| uwui's host's clipboard | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, kept after its program's end | not run, M6d.8a2's |
 
 The rows:
 
@@ -125,6 +126,10 @@ The rows:
   signal is asked once for both, which end with the run; then the only window closed ends the run
   with status 0
   ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
+- **uwui's host's clipboard**: the same example, twice: a text copied by the keys in one's field and
+  pasted by them, a long one copied by one program and read by the other, then whether the copy is
+  still there once its program ended, which is the compositor's choice
+  ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
 - **uwui's host's frame**: where uwui draws the frame, the same example, its shadow forced on
   lavapipe, gives the compositor its window's shape with its images, as its protocol tells: the
   window within margins of its surface, wider below; its geometry, the window's size; an input
@@ -140,7 +145,11 @@ The rows:
 - **Clipboard.** Mutter gives no protocol of the clipboard's managers, nor does Yuna on an agent's
   seat, the one that takes the series' input: the engine opens no clipboard there, and its fields
   copy and paste nothing ([`debt.md`](debt.md)). sway and KWin give `ext_data_control_v1`, X11 its
-  selections. M6d.8 designs the desktop host's clipboard across the series.
+  selections. uwui's desktop host reads and writes through the core protocol instead, which all four
+  give to the program that holds the keyboard
+  ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
+  Mutter alone keeps a copy once its program ended; it refuses, without a word, a second copy that
+  names the same press while the first lives, which the host lets go of before.
 - **A minimized window.** sway minimizes nothing, and Xvfb, without a window manager, iconifies
   nothing: the window stays shown, and the game rightly draws its frames. Mutter configures a
   minimized window again about 3 s later, which wakes the game once, then leaves it at rest.
