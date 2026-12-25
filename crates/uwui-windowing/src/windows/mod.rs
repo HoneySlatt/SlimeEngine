@@ -12,8 +12,8 @@
 //!   which its activation would end. Its title, its smallest size (`WM_GETMINMAXINFO`), filling its
 //!   display without borders, brought to the front or flashed for attention; its closing
 //!   (`WM_CLOSE`) told to the host rather than done. Its scale follows the display that holds it
-//!   (`WM_DPICHANGED`), at the size that Windows suggests, or still filling its display where it
-//!   fills one. Leaving its display, it comes back at its place, at the size in logical pixels that
+//!   (`WM_DPICHANGED`), its client area of the same size in logical pixels
+//!   (`WM_GETDPISCALEDSIZE`), or still filling its display where it fills one. Leaving its display, it comes back at its place, at the size in logical pixels that
 //!   it had there, at the scale of the display that then holds it: Windows' placement keeps a size
 //!   in physical pixels, which a scale changed meanwhile would make another. The system groups the
 //!   windows by their program: the application's identity is not used. Where the host draws the
