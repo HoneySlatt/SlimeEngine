@@ -11,6 +11,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use slime_app::{
@@ -33,7 +34,7 @@ use uwui::host::{ReadId, TargetId, TargetSize};
 use uwui::look::{self, Colors, Density};
 use uwui::preferences::Preferences;
 use uwui::shortcuts::Shortcuts;
-use uwui::style::{Dimension, FlexDirection, Justify, StyleBuilder};
+use uwui::style::{Align, Dimension, Display, FlexDirection, Justify, StyleBuilder, Track};
 use uwui::text::Fonts;
 use uwui::tree::{
     Along, Element, ElementId, FrameStats, ItemMark, Key, Layer, Notification, NotificationKind,
@@ -47,6 +48,8 @@ use crate::pane::{Bound, Pane};
 use crate::panels::{self, FLOAT, LayoutFile, PANELS, panel_move, title};
 use crate::picking::{self, Wanted};
 use crate::program::Program;
+use crate::proposal::{self, Draft};
+use crate::proposal_bar::{self, ProposalBar};
 use crate::session::Session;
 use crate::shared::{Asked, BuildMark, Notice, Playing, Request, Shared, ShownStep};
 use crate::speeds;
@@ -298,6 +301,10 @@ pub(crate) struct Model {
     /// speeds of game time.
     toolbar: Vec<(ElementId, &'static str)>,
     speeds: Option<ElementId>,
+    /// The bar through which the person answers what an agent proposes, and its box at the foot of
+    /// the viewports, while their panel shows.
+    proposal: ProposalBar,
+    proposal_slot: Option<ElementId>,
     /// The console's box of lines, while it shows and Play has run.
     console_slot: Option<ElementId>,
     /// The entities that what the user hid and locked cover, made again when the world's structure,
@@ -383,6 +390,8 @@ impl Model {
             history: Vec::new(),
             toolbar: Vec::new(),
             speeds: None,
+            proposal: ProposalBar::default(),
+            proposal_slot: None,
             console_slot: None,
             eyes: None,
             hidden: HashSet::new(),
@@ -629,21 +638,56 @@ impl Model {
         Some((side(rect.width), side(rect.height)))
     }
 
+    /// The copy of the level that the viewports draw in its place, while the person looks at what
+    /// a proposal makes of it.
+    pub(crate) fn drawn(&self) -> Option<Rc<Draft>> {
+        let shared = self.shared.borrow();
+        let (side, draft) = shared.draft.as_ref()?;
+        (*side == proposal::Side::Proposed).then(|| Rc::clone(draft))
+    }
+
+    /// The number of the world of the copy that the viewports draw, if they draw one
+    /// ([`Model::drawn`]).
+    fn draft_number(&self) -> Option<u64> {
+        self.drawn().map(|draft| draft.world.number())
+    }
+
     /// What the viewport of `pane` marks of `world`, at `scale` pixels of the screen per logical
-    /// pixel: what the core says is selected, its wireframe if asked for, and its handles.
+    /// pixel: what the core says is selected, its wireframe if asked for, and its handles; with
+    /// what the proposal that the person looks at touches of the level, or, on its proposed side,
+    /// what it changes and makes alone, without handles, as nothing there is the level's.
     pub(crate) fn marks(&self, pane: usize, world: &World, scale: f32) -> Marks {
+        let mut selection = self.selected_entities(world);
+        let mut proposed = false;
+        if let Some((side, draft)) = &self.shared.borrow().draft {
+            match side {
+                proposal::Side::Proposed => {
+                    proposed = true;
+                    selection = draft.proposed.clone();
+                }
+                proposal::Side::Now => {
+                    let selected: HashSet<Entity> = selection.iter().copied().collect();
+                    let touched = draft.now.iter().copied();
+                    selection
+                        .extend(touched.filter(|entity| {
+                            !selected.contains(entity) && world.contains(*entity)
+                        }));
+                }
+            }
+        }
         let dragged = self
             .panes
             .get(pane)
             .and_then(|pane| pane.drag.as_ref())
             .map(|(drag, _)| drag.part());
         Marks {
-            selection: self.selected_entities(world),
+            selection,
             eyes: self.eyes_made,
             wireframe: self.panes.get(pane).is_some_and(|pane| pane.wireframe),
             scale,
-            handles: self
-                .gizmo(pane, world, scale)
+            handles: (!proposed)
+                .then(|| self.gizmo(pane, world, scale))
+                .flatten()
                 .map(|gizmo| (self.tool, gizmo, dragged)),
         }
     }
@@ -695,7 +739,9 @@ impl Model {
                     .button_command(VIEWPORT_SCOPE, button, modifiers)
                     .and_then(Bound::named)
                     == Some(Bound::Select);
-                if !selects || self.panes[pane].navigation.holds_cursor() {
+                // No handle shows on what a proposal makes of the level.
+                let proposed = self.drawn().is_some();
+                if !selects || proposed || self.panes[pane].navigation.holds_cursor() {
                     return None;
                 }
                 let gizmo = self.gizmo(pane, world, self.scale())?;
@@ -798,6 +844,9 @@ impl Model {
             if listens {
                 return None;
             }
+        }
+        if let Some(request) = self.proposal.request(action) {
+            return Some(request);
         }
         match (&action.kind, action.element) {
             (ActionKind::ClipboardText { text, .. }, None) => Some(self.paste(text.clone())),
@@ -1424,6 +1473,7 @@ impl Model {
             self.hierarchy
                 .build(&mut self.ui, slot, world, &selected, Instant::now());
         }
+        self.build_proposal(world);
         let (mut display, stats) = self.ui.frame(TargetId::MAIN);
         // Over the viewport, under nothing: the pointer is the surface's while it is drawn.
         if let Some((rect, viewport)) = self.marquee(scale) {
@@ -1656,32 +1706,78 @@ impl Model {
     fn build_viewport_panel(&mut self, panes: usize, playing: Playing, mark: BuildMark) {
         let Some(slot) = self.dock.slot("viewport") else {
             self.set_surfaces(&[]);
+            self.proposal_slot = None;
             return;
         };
         let mut toolbar = None;
+        let mut proposal = None;
         let mut surfaces = Vec::new();
         self.ui.build(slot, self.built, |center| {
             toolbar = Some(play_toolbar(center, playing, mark));
-            let row = Element::container().style(|s| {
-                s.grow(1.0)
+            // One cell, which the viewports fill and the bar of a proposal lies over: it comes
+            // and goes without a change of their size.
+            let cell = Element::container().style(|s| {
+                s.display(Display::Grid)
+                    .columns(vec![Track::Fraction(1.0)])
+                    .rows(vec![Track::Fraction(1.0)])
+                    .grow(1.0)
                     .min_width(Dimension::Pixels(0.0))
                     .min_height(Dimension::Pixels(0.0))
-                    .gap(8.0)
             });
-            center.add("viewports", row, |viewports| {
-                for pane in 0..panes {
-                    let name = viewport::name(pane);
-                    let surface = Element::surface(viewport::image_key(pane))
-                        .style(|s| s.grow(1.0).min_width(Dimension::Pixels(0.0)))
-                        .named(name.as_str());
-                    surfaces.push(viewports.add(name.as_str(), surface, |_| {}));
-                }
+            center.add("views", cell, |views| {
+                let row = Element::container().style(|s| {
+                    s.column_start(Some(1))
+                        .row_start(Some(1))
+                        .min_width(Dimension::Pixels(0.0))
+                        .min_height(Dimension::Pixels(0.0))
+                        .gap(8.0)
+                });
+                views.add("viewports", row, |viewports| {
+                    for pane in 0..panes {
+                        let name = viewport::name(pane);
+                        let surface = Element::surface(viewport::image_key(pane))
+                            .style(|s| s.grow(1.0).min_width(Dimension::Pixels(0.0)))
+                            .named(name.as_str());
+                        surfaces.push(viewports.add(name.as_str(), surface, |_| {}));
+                    }
+                });
+                let foot = Element::container().style(|s| {
+                    s.column_start(Some(1))
+                        .row_start(Some(1))
+                        .align_self(Some(Align::End))
+                        .padding(8.0)
+                });
+                proposal = Some(views.add_slot("proposal", foot));
             });
         });
+        if proposal.is_some() {
+            self.proposal_slot = proposal;
+        }
         if let Some(toolbar) = toolbar {
             (self.toolbar, self.speeds) = toolbar;
             self.set_surfaces(&surfaces);
         }
+    }
+
+    /// Builds the bar of the proposal that the person answers first, over the foot of the
+    /// viewports, with how many of the entities that it touches none of them shows.
+    fn build_proposal(&mut self, world: &World) {
+        let Some(slot) = self.proposal_slot else {
+            return;
+        };
+        let shared = self.shared.borrow();
+        let unseen = shared.draft.as_ref().map_or(0, |(_, draft)| {
+            let views: Vec<(&Pane, f32)> = (0..self.panes.len())
+                .filter_map(|pane| {
+                    let rect = self.viewport_rect(pane)?;
+                    Some((&self.panes[pane], rect.width / rect.height.max(1.0)))
+                })
+                .collect();
+            let hidden = |entity: Entity| self.hidden.contains(&entity);
+            proposal_bar::unseen(world, draft, &views, &hidden)
+        });
+        let proposal = shared.proposal.as_ref();
+        self.proposal.build(&mut self.ui, slot, proposal, unseen);
     }
 
     /// Gives the panes `surfaces`, in their order, none to those past them: a pane whose surface
@@ -1813,6 +1909,14 @@ impl Model {
                 },
             ),
         ];
+        // Said wherever the viewports are, whose foot holds the bar that answers it.
+        if let Some(proposal) = &shared.proposal {
+            let text = match proposal.after + 1 {
+                1 => "1 step proposed".to_owned(),
+                count => format!("{count} steps proposed"),
+            };
+            status.push(("proposals", text));
+        }
         if let Some(speed) = self.flight {
             status.push(("flying", flying(speed)));
         }
@@ -2295,6 +2399,10 @@ impl Offscreen {
         for _ in 0..2 {
             self.update();
             self.frame();
+            let draft = self.model.drawn();
+            let drawn = draft
+                .as_ref()
+                .map_or(self.host.world(), |draft| &draft.world);
             for (pane, viewport) in self.viewports.iter_mut().enumerate() {
                 if let (Some(size), Some(level)) = (self.model.viewport_size(pane), &mut self.level)
                 {
@@ -2306,7 +2414,7 @@ impl Offscreen {
                             .model
                             .marks(pane, self.host.world(), self.model.scale()),
                         &self.model.panes[pane],
-                        self.host.world(),
+                        drawn,
                         size,
                     )?;
                 }
@@ -2484,10 +2592,11 @@ pub(crate) struct Window {
     /// pane, in their order.
     level: Option<Level>,
     viewports: Vec<Viewport>,
-    /// The pickings asked of the viewports' views that have not come back, each with its pane and
-    /// who asked: the user, for what, or a tool, where to answer it
+    /// The pickings asked of the viewports' views that have not come back, each with its pane, the
+    /// draft that it drew in the level's place, if it drew one ([`Model::draft_number`]), and who
+    /// asked: the user, for what, or a tool, where to answer it
     /// (`docs/adr/0159-picking-and-the-selection.md`).
-    picks: Vec<(Pick, usize, Asker)>,
+    picks: Vec<(Pick, usize, Option<u64>, Asker)>,
     /// What the last extraction laid out, which the frame draws.
     display: Option<DisplayList>,
     /// The title that the window shows.
@@ -2600,7 +2709,7 @@ impl Window {
         // tool's told that no answer came.
         self.viewports.truncate(model.panes.len());
         // So do those of a viewport behind its tab, which draws nothing.
-        self.picks.retain(|&(_, pane, _)| {
+        self.picks.retain(|&(_, pane, ..)| {
             model
                 .panes
                 .get(pane)
@@ -2616,6 +2725,9 @@ impl Window {
                 }
             }
         }
+        // What a proposal makes of the level, in its place, while the person looks at it.
+        let draft = model.drawn();
+        let drawn = draft.as_ref().map_or(world, |draft| &draft.world);
         let scale = model.scale();
         let navigated = model
             .panes
@@ -2651,15 +2763,18 @@ impl Window {
             for wanted in std::mem::take(&mut pane.wanted) {
                 match area(&wanted, scale, size) {
                     Some(area) => {
-                        self.picks
-                            .push((viewport.pick(area), index, Asker::User(wanted)));
+                        let asker = Asker::User(wanted);
+                        let pick = viewport.pick(area);
+                        let number = draft.as_ref().map(|draft| draft.world.number());
+                        self.picks.push((pick, index, number, asker));
                     }
                     None => {
                         let Wanted::Through { at } = wanted else {
                             continue;
                         };
                         let at = [at[0] * scale, at[1] * scale];
-                        let met = level.cast_through(world, &camera, size, at);
+                        let mut met = level.cast_through(drawn, &camera, size, at);
+                        met.retain(|&entity| world.contains(entity));
                         model.picked(world, &wanted, &met);
                     }
                 }
@@ -2671,7 +2786,7 @@ impl Window {
             match viewport.prepare(
                 level,
                 gpu,
-                world,
+                drawn,
                 camera,
                 size,
                 &marks,
@@ -2700,9 +2815,12 @@ impl Window {
         };
         let mut waiting = Vec::new();
         let mut selected = false;
-        for (pick, pane, asker) in std::mem::take(&mut self.picks) {
+        for (pick, pane, drawn, asker) in std::mem::take(&mut self.picks) {
             match (pick.take(gpu), asker) {
-                (None, asker) => waiting.push((pick, pane, asker)),
+                (None, asker) => waiting.push((pick, pane, drawn, asker)),
+                // Another world shows since, a proposal's or the level again: what it found there
+                // may name another entity here. A tool is told that no answer came.
+                (Some(Ok(_)), _) if model.draft_number() != drawn => {}
                 (Some(Ok(picked)), Asker::User(wanted)) => {
                     model.picked(world, &wanted, &found(world, &picked));
                     selected = true;
@@ -2948,6 +3066,7 @@ impl Presentation for Window {
         let pane = self
             .pane_named(view)
             .ok_or_else(|| format!("the editor has no view `{view}`"))?;
+        let drawn = self.model.as_ref().and_then(Model::draft_number);
         let viewport = self
             .viewports
             .get_mut(pane)
@@ -2959,7 +3078,7 @@ impl Presentation for Window {
             height: 1,
         };
         self.picks
-            .push((viewport.pick(area), pane, Asker::Tool(answer)));
+            .push((viewport.pick(area), pane, drawn, Asker::Tool(answer)));
         Ok(())
     }
 
@@ -3038,6 +3157,8 @@ mod tests {
         let mut model = Model::new(Shared::default());
         assert!(drawn_whole(model.ui.fonts_mut()));
     }
+
+    mod proposals;
 
     /// The number of the session of the agent that acts in the tests.
     const AGENT: u64 = 3;

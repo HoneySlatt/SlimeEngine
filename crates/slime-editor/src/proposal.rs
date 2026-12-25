@@ -26,6 +26,9 @@ pub(crate) const MAX_BYTES: usize = 256 << 10;
 /// applied: a few bytes of text place a prefab of thousands.
 pub(crate) const MAX_ENTITIES: usize = 16_384;
 
+/// How many of a proposal's commands the bar says one by one, the others counted.
+const SAID: usize = 3;
+
 /// The time that checking a proposal takes at most, past the copy of the world: the editor stands
 /// still meanwhile.
 pub(crate) const MAX_CHECK: Duration = Duration::from_millis(250);
@@ -68,6 +71,8 @@ pub(crate) struct Trial {
     /// How many entities the commands made, deleted and changed, each time counted.
     counted: usize,
     before: Vec<Before>,
+    /// What the first commands do, at most [`SAID`], as the person reads it.
+    said: Vec<String>,
 }
 
 /// What a command is about to change, read before it is applied.
@@ -138,6 +143,9 @@ impl Trial {
         expected: Expected,
     ) {
         let entity = draft.find(command.entity());
+        if self.said.len() < SAID {
+            self.said.push(done(command, expected.value.as_deref()));
+        }
         let before = match command {
             Command::Create { .. } | Command::Place { .. } => {
                 let mut next: Vec<Entity> = entity.into_iter().collect();
@@ -170,7 +178,11 @@ impl Trial {
                 self.changed.extend(entity);
                 Before::Held {
                     what: named(command),
-                    hash: hashed(&expected.parent.and_then(|parent| draft.persistent_id(parent))),
+                    hash: hashed(
+                        &expected
+                            .parent
+                            .and_then(|parent| draft.persistent_id(parent)),
+                    ),
                     value: None,
                 }
             }
@@ -214,6 +226,28 @@ fn named(command: &Command) -> String {
         _ => entity.to_string(),
     };
     one_line(&text)
+}
+
+/// What `command` does, as the person reads it, on one line, `value` the one that it replaces if it
+/// is written: `Light.intensity of yard/lamp 1: 400 → 500`, `deletes yard/gate`.
+fn done(command: &Command, value: Option<&str>) -> String {
+    let what = named(command);
+    match command {
+        Command::Create { .. } | Command::Place { .. } => format!("adds {what}"),
+        Command::Delete { .. } => format!("deletes {what}"),
+        Command::SetProperty { value: new, .. } => match (value, written(new)) {
+            (Some(old), Some(new)) => format!("{what}: {old} → {new}"),
+            _ => format!("changes {what}"),
+        },
+        Command::Insert { .. } => format!("adds {what}"),
+        Command::Remove { .. } => format!("removes {what}"),
+        Command::Reparent { entity, parent, .. } => {
+            let parent = parent.as_ref().map(ToString::to_string);
+            let [entity, parent] = [entity.to_string(), parent.unwrap_or_default()];
+            format!("moves {} under {}", one_line(&entity), one_line(&parent))
+        }
+        Command::Restore(_) => format!("restores {what}"),
+    }
 }
 
 /// The hash of `value`.
@@ -272,6 +306,9 @@ pub(crate) struct Effects {
     pub(crate) deleted: usize,
     pub(crate) changed: usize,
     pub(crate) made: usize,
+    /// What its first commands do, a sentence each, and how many commands follow them.
+    pub(crate) first: Vec<String>,
+    pub(crate) more: usize,
     /// What the level holds now that it did not as the proposal was made, of what it changes, a
     /// sentence each.
     pub(crate) moved: Vec<String>,
@@ -420,10 +457,7 @@ impl Proposals {
         (title, words, commands): (String, String, Vec<String>),
     ) -> Result<u64, EditError> {
         let refused = |why: String| Err(EditError::Proposal(why));
-        for (what, text, most) in [
-            ("title", &title, MAX_TITLE),
-            ("words", &words, MAX_WORDS),
-        ] {
+        for (what, text, most) in [("title", &title, MAX_TITLE), ("words", &words, MAX_WORDS)] {
             if text.chars().nth(most).is_some() {
                 return refused(format!("its {what} are longer than {most} characters"));
             }
@@ -514,7 +548,7 @@ impl Proposals {
 
     /// Lets go the proposals and the outcomes of the sessions that `here` no longer holds. Gives
     /// the proposal that the person was looking at, if it is one of them.
-    pub(crate) fn sessions(&mut self, here: &dyn Fn(u64) -> bool) -> Result<bool, Proposal> {
+    pub(crate) fn sessions(&mut self, here: &dyn Fn(u64) -> bool) -> Option<Proposal> {
         let gone = |each: &Proposal| !here(each.agent.session);
         self.ended.retain(|&(_, session, _)| here(session));
         let looked = self.look.as_ref().map(|look| look.id);
@@ -523,15 +557,11 @@ impl Proposals {
             .iter()
             .position(|each| gone(each) && Some(each.id) == looked)
             .map(|at| self.waiting.remove(at));
-        let before = self.waiting.len();
         self.waiting.retain(|each| !gone(each));
-        match looked {
-            Some(proposal) => {
-                self.look = None;
-                Err(proposal)
-            }
-            None => Ok(self.waiting.len() != before),
+        if looked.is_some() {
+            self.look = None;
         }
+        looked
     }
 
     /// Another level took the place of the one that they change: none waits any more.
@@ -544,13 +574,7 @@ impl Proposals {
 
     /// Shows `side` of the proposal numbered `id` in the viewports, tried on `world` as it is; ends
     /// the look at another. Gives whether it waits.
-    pub(crate) fn show(
-        &mut self,
-        editor: &mut Editor,
-        world: &World,
-        id: u64,
-        side: Side,
-    ) -> bool {
+    pub(crate) fn show(&mut self, editor: &mut Editor, world: &World, id: u64, side: Side) -> bool {
         if !self.waiting.iter().any(|each| each.id == id) {
             return false;
         }
@@ -568,11 +592,6 @@ impl Proposals {
             look.seen |= side == Side::Proposed && look.tried.is_ok();
         }
         true
-    }
-
-    /// Ends the look: the viewports show the level again, and the proposal waits on.
-    pub(crate) fn hide(&mut self) {
-        self.look = None;
     }
 
     /// Tries again the proposal that the person looks at if `world` changed since it was tried, but
@@ -610,13 +629,7 @@ impl Proposals {
     }
 
     /// The look at `side` of the proposal numbered `id`, tried on a copy of `world`.
-    fn tried(
-        &mut self,
-        editor: &mut Editor,
-        world: &World,
-        id: u64,
-        side: Side,
-    ) -> Option<Look> {
+    fn tried(&mut self, editor: &mut Editor, world: &World, id: u64, side: Side) -> Option<Look> {
         let proposal = self.waiting.iter_mut().find(|each| each.id == id)?;
         let mut draft = world.copy();
         let tried = match editor.try_on(&mut draft, &proposal.commands, &mut || false) {
@@ -721,6 +734,8 @@ fn effects(trial: &Trial, before: &[Before]) -> Effects {
         deleted: trial.deleted.len(),
         changed: trial.changed.len(),
         made: trial.made.len(),
+        first: trial.said.clone(),
+        more: trial.before.len() - trial.said.len(),
         moved: moved.collect(),
     }
 }

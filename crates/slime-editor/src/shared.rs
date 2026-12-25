@@ -14,6 +14,7 @@ use slime_world::{Command, PersistentId};
 use crate::eyes::Eyes;
 use crate::history::HistoryStep;
 use crate::program::Lighting;
+use crate::proposal::{Draft, Side, one_line};
 
 /// The value that the core and the window share, on the thread that runs both.
 pub(crate) type Shared = Rc<RefCell<State>>;
@@ -101,6 +102,12 @@ pub(crate) struct State {
     pub(crate) copies: u64,
     /// What the window asks of the core, which the core answers at its next update.
     pub(crate) requests: VecDeque<Asked>,
+    /// The step that an agent proposes and that the person answers first, as the bar at the foot
+    /// of the viewports shows it.
+    pub(crate) proposal: Option<ShownProposal>,
+    /// While the person looks at a proposal that can be applied, the side of it that the viewports
+    /// show, and the copy of the level that it was tried on, which they draw on its proposed side.
+    pub(crate) draft: Option<(Side, Rc<Draft>)>,
     /// What the user hid and locked in the level open, forgotten when another opens
     /// (`docs/adr/0169-the-eye-and-the-lock.md`).
     pub(crate) eyes: Eyes,
@@ -157,6 +164,16 @@ pub(crate) struct ShownStep {
     pub(crate) author: Option<Author>,
 }
 
+/// `agent claude-code`: the name of `agent`, cleaned and cut to [`AGENT_NAME`] characters, after a
+/// word that tells it from what it may say, as it may say anything.
+pub(crate) fn named_agent(agent: &slime_channel::Agent) -> String {
+    let name = uwui::agents::consent::shown_name(&agent.agent.name);
+    match name.char_indices().nth(AGENT_NAME) {
+        Some((end, _)) => format!("agent {}…", name[..end].trim_end()),
+        None => format!("agent {name}"),
+    }
+}
+
 impl ShownStep {
     /// Makes `shown` show `steps`, in their order, and says whether it changed: the first of them
     /// that it shows already stay, and those past them alone are copied, as the core asks after
@@ -186,24 +203,15 @@ impl ShownStep {
     /// name is, since an agent chooses it as freely, and must not push out of sight who made the
     /// step nor draw a row of its own.
     pub(crate) fn name(&self) -> String {
-        let words: Vec<&str> = self.label.split_whitespace().collect();
-        uwui::agents::consent::shown_name(&words.join(" "))
+        one_line(&self.label)
     }
 
-    /// What the panel says of its author: `agent claude-code`, an agent's name, cleaned and cut to
-    /// [`AGENT_NAME`] characters, after a word that tells it from what it may say, as it may say
-    /// anything; or that the author is not known; nothing for the person, whose steps the panel
+    /// What the panel says of its author: `agent claude-code` ([`named_agent`]); or that the author is not known; nothing for the person, whose steps the panel
     /// leaves bare.
     pub(crate) fn by(&self) -> Option<String> {
         match &self.author {
             Some(Author::Person) => None,
-            Some(Author::Agent(agent)) => {
-                let name = uwui::agents::consent::shown_name(&agent.agent.name);
-                Some(match name.char_indices().nth(AGENT_NAME) {
-                    Some((end, _)) => format!("agent {}…", name[..end].trim_end()),
-                    None => format!("agent {name}"),
-                })
-            }
+            Some(Author::Agent(agent)) => Some(named_agent(agent)),
             Some(_) | None => Some("unknown author".to_owned()),
         }
     }
@@ -216,6 +224,39 @@ impl From<HistoryStep<'_>> for ShownStep {
             author: step.made.author.clone(),
         }
     }
+}
+
+/// A step that an agent proposes, as the window shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShownProposal {
+    /// Its number.
+    pub(crate) id: u64,
+    /// Who proposes it, `agent claude-code`, and how many proposals of other agents wait after it.
+    pub(crate) by: String,
+    pub(crate) after: usize,
+    /// What it does, in the editor's own words; then its title and what the agent says of it,
+    /// cleaned.
+    pub(crate) effects: String,
+    pub(crate) title: String,
+    pub(crate) words: String,
+    /// What its first commands do, in the editor's own words too, and how many follow them.
+    pub(crate) first: Vec<String>,
+    pub(crate) more: usize,
+    /// What the level holds now that it did not as the proposal was made, of what it changes.
+    pub(crate) moved: Vec<String>,
+    /// The person's look at it, if it is open.
+    pub(crate) look: Option<ShownLook>,
+}
+
+/// The person's look at a proposal, as the window shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShownLook {
+    pub(crate) side: Side,
+    /// Why the level as it is now refuses the proposal, if it does.
+    pub(crate) refused: Option<String>,
+    /// What the person answers, and whether the viewports showed it: *Keep* shows then.
+    pub(crate) answer: u64,
+    pub(crate) seen: bool,
 }
 
 /// What the window asks of the core, and for whom: the person, or an agent that acts on the
@@ -296,6 +337,26 @@ pub(crate) enum Request {
     EndGesture(String),
     /// The gesture cancelled, as Escape cancels it.
     CancelGesture,
+    /// A step that an agent proposes, which waits for the person's answer.
+    Propose {
+        title: String,
+        words: String,
+        commands: Vec<String>,
+    },
+    /// What became of a proposal, by its number.
+    Proposal(u64),
+    /// A side of a proposal shown in the viewports; the person's alone, as the two after it.
+    Look {
+        proposal: u64,
+        side: Side,
+    },
+    /// A proposal kept as the look showed it, numbered `answer`.
+    Keep {
+        proposal: u64,
+        answer: u64,
+    },
+    /// A proposal refused.
+    Refuse(u64),
 }
 
 #[cfg(test)]
