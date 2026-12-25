@@ -185,7 +185,11 @@ impl Clipboard {
     /// other threads send is taken between two tries.
     pub(super) fn end(&self, owner: HWND) {
         while let Some(refused) = self.refused.take() {
-            if put(owner, &refused.text).is_err() && clock::now() < refused.until {
+            if let Err(error) = put(owner, &refused.text) {
+                if clock::now() >= refused.until {
+                    tracing::warn!(%error, "nothing is copied: the clipboard is held by another program");
+                    return;
+                }
                 self.refused.replace(Some(refused));
                 // SAFETY: a structure of numbers and pointers, zero and null being values of
                 // theirs, which the call fills; the window is this thread's.

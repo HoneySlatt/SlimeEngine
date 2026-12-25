@@ -657,9 +657,9 @@ fn mouse_input(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) -> bool {
     })
 }
 
-/// The scan codes of the keys labelled `S`, `A`, `C` and `V`, and of the left Ctrl, in the first set that keyboards give: the
-/// physical keys, whatever the layout, which a US layout, the runner's, types as
-/// their letters.
+/// The scan codes of the keys labelled `S`, `A`, `C` and `V`, and of the left Ctrl, in the first set
+/// that keyboards give: the physical keys, whatever the layout, which a US layout, the runner's,
+/// types as their letters.
 const SCAN_S: u16 = 0x1F;
 const SCAN_A: u16 = 0x1E;
 const SCAN_C: u16 = 0x2E;

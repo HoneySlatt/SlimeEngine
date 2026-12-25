@@ -228,9 +228,10 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Under X11 and on macOS, fields copy and paste nothing: X11's follows at [M6d.8a2](stage-6d.md#m6d8a2--copy-and-paste-on-x11), macOS's at M6d.7d3.
   On X11, a person who composes, Chinese, Japanese or Korean, on Xfce, MATE, i3 or KDE's X11 session, composes nothing there; dead keys and Compose work. Left out, the owner's choice; reopened if a person asks for it.
   On Wayland, a copy goes as its program ends, unless the desktop has a manager of the clipboard; one made before a window of the program had the keyboard or a press does nothing, nor what `App::stop` copies.
-  A text past 16 MiB is not pasted, and nothing but the log tells the person.
+  A text past 16 MiB, or as many units of Windows' UTF-16, is not pasted, and nothing but the log tells the person.
+  On Wayland, a paste asked within some 50 ms of its holder's end may give nothing; an old X11 program that offers `STRING` alone, in Latin-1, has its accents replaced.
   The middle button pastes nothing: with the desktop's settings, at uwui's first stage.
-  The compositors' silent refusals have no test of their own, and a program that never answers is tested on pipes alone: in a compositor, both were seen by hand.
+  A program that never answers is tested on pipes alone, and a seat without a keyboard by no test: in a compositor, both were seen by hand.
 - **uwui's desktop host reads one Wayland seat** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The outputs and the seats that come or go during the run are followed since M6d.7e1a, but the layer reads one seat at a time, the first that the compositor names, another once it goes: a second seat's pointer and keyboard, as sway's several seats give, reach no window.
   An output that comes or goes, a seat replaced, and the period read from the output that an image was in step with are not tested: their objects are a compositor's, which no unit test makes, and the series adds no output during a run; Yuna can, through `yuna msg request`.

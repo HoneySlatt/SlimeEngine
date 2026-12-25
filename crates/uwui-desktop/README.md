@@ -101,7 +101,7 @@ MIT OR Apache-2.0.
   application's step, once; the windows that it
   opened asked of the layer, those that close told to it and closed; the text that a window's outputs
   copy written on the clipboard, then each read that they ask passed to the layer, answered to the
-  interface at a later turn, or at once with no text where the layer has no clipboard
+  interface at a later turn, or at once with no text where the layer has no clipboard or sixteen wait
   ([ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)); each window's requests made;
   where the platform draws no bar, each window's frame told to the interface, which draws it, and
   what the frame asks served, a move, a resize, the window's menu, a maximize or a minimize on the
@@ -178,8 +178,9 @@ application with a token of its own.
   (`fill`, `unfill`, `maximize`, `restore`, `minimize`, `front`), the application staying open
   without a window (`stay`), an element's place by its path, the prompt's buttons among them
   (`where <path>`), a text copied or the clipboard read by the program (`copy <text>`,
-  `copy lines <n>`, `paste`, and `quit with <text>`, which copies as it ends), and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
-  input. Built with the feature `agents`, its bar holds *Agents*, which has it listen for agents,
+  `copy lines <n>`, `paste`, `paste after <text>`, which copies it in the same step, `quit with
+  <text>` and `closing with <text>`, which copy as it ends, or as it is asked to), and, on Windows,
+  its window cloaked (`cloak`, `uncloak`) taken on its standard input. Built with the feature `agents`, its bar holds *Agents*, which has it listen for agents,
   or stop.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its
   window and presents it again at each input, and nothing at rest; it writes the same trace, with

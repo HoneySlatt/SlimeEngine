@@ -856,7 +856,7 @@ impl running::Platform for Platform {
 
     fn write_clipboard(&mut self, text: String) {
         let serial = self.told.serial;
-        let focused = self.told.keys.focused.is_some();
+        let focused = self.told.keys.focused();
         self.told
             .clipboard
             .copy(text, serial, focused, &self.handle);

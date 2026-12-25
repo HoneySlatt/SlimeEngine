@@ -2351,7 +2351,8 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
               Input::ClipboardText;
               what the frame asks ─▶ Layer::start_move, start_resize, show_menu (the press's
               serial), set_maximized, minimize, or a close ─▶ App::close_requested
-            App::step, once; the windows that it opened ─▶ Layer::open; those that close while
+            App::step, once; every window's outputs served, as again before the run ends; the
+              windows that it opened ─▶ Layer::open; those that close while
               another stays ─▶ App::window_closed, their outputs served, Ui::remove_target,
               Layer::close; then each window's requests (title, minimum size, fullscreen,
               maximized, minimized, activation)
@@ -2371,7 +2372,8 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
             a timerfd on CLOCK_REALTIME that a resume or a clock set cancels (ADR-0315); the
             clipboard's pipes moved meanwhile, without a turn (ADR-0379)
      ─▶ Handler::closing(each window left): the host drops its surface, and its device with the
-        last; the layer destroys the windows
+        last; the layer destroys the windows, then lets a desktop read a fresh copy, a second at
+        most (ADR-0379)
      ─▶ App::stop, the interface whole, after a failure of the host too; the process exits with 0,
         or with
         EXIT_HOST_FAILED or EXIT_START_FAILED, the failure told on the standard error
@@ -2379,11 +2381,13 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
 
 On Windows, the layer makes several Win32 windows; its turns read what their procedures gathered
 from Win32's messages, the run's apart from each window's, and it waits in
-`MsgWaitForMultipleObjectsEx`. A wake, the deadline, a display's refresh and a window's cover each
-reach a window of messages alone, which lives for the run, as a message of the layer's own posted
-by another thread that names a display or a window by its number: the deadline's thread waits on a
-waitable timer, each display's signal's thread on the display driver's vertical blank, the cover's
-thread on the windows' events. While the person moves or resizes a window, Win32 holds the thread
+`MsgWaitForMultipleObjectsEx`. A wake, the deadline, a display's refresh, a window's cover and the
+end of a read of the clipboard each reach a window of messages alone, which lives for the run, as a
+message of the layer's own posted by another thread that names a display or a window by its number:
+the deadline's thread waits on a waitable timer, each display's signal's thread on the display
+driver's vertical blank, the cover's thread on the windows' events, and each read has a thread,
+which ends with it. A copy refused while another program holds the clipboard is tried again by a
+timer of the same window ([ADR-0379](adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)). While the person moves or resizes a window, Win32 holds the thread
 in its own modal loop, which dispatches those messages too: a procedure then turns the host itself,
 through the host that the core lent the layer's wait (`running::Turn`), every window drawing, and a
 turn that ends the run ends the modal loop

@@ -33,8 +33,9 @@ use crate::ClipboardRead;
 use crate::clock;
 use crate::transfer::{MOST_AT_ONCE, Transfers};
 
-/// The types that name a text in UTF-8, the best first: the web's, then X11's names, which the
-/// programs of its days still ask, and the compositors' bridges to it.
+/// The types that name a text, given and read as UTF-8, the best first: the web's, then X11's names,
+/// which the programs of its days still ask, and the compositors' bridges to it. `STRING` was Latin-1
+/// in X11: most give UTF-8 there now, and the accents of one that does not are read as replaced.
 const TYPES: [&str; 5] = [
     "text/plain;charset=utf-8",
     "UTF8_STRING",
@@ -384,5 +385,15 @@ mod tests {
         // A program reads: until it ends, a second at most.
         assert_eq!(until(end, at(500), None, true), Some(at(1000)));
         assert_eq!(until(end, at(1000), None, true), None);
+    }
+
+    #[test]
+    fn the_programs_end_waits_for_the_program_that_reads_its_copy() {
+        let now = clock::now();
+        let mut clipboard = Clipboard::default();
+        assert_eq!(clipboard.end_waits(now, now), None);
+        let (_theirs, ours) = pipe_with(PipeFlags::CLOEXEC).expect("a pipe");
+        clipboard.transfers.write("a text".into(), ours, now);
+        assert_eq!(clipboard.end_waits(now, now), Some(now + LONGEST_END));
     }
 }

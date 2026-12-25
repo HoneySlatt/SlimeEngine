@@ -1192,9 +1192,9 @@ fn opened(example: &Example) {
 
 /// The clipboard on Wayland, between two programs and within each, as a person copies and pastes
 /// by the keys in a field and as a program does: a text with an accent, another of over a megabyte
-/// each way, one that replaces another, several after one press, or from behind another program's window;
-/// the program at rest after it; a copy that the program makes in the step that ends it, or as it is
-/// asked to close. It writes
+/// each way, one that replaces another, several after one press, or from behind another program's
+/// window; the program at rest after it; a copy that the program makes in the step that ends it, or
+/// as it is asked to close. It writes
 /// `clipboard: copied and pasted, kept after its program's end`, or `lost`, as the compositor
 /// keeps a text or not once its program went.
 #[test]
@@ -1236,10 +1236,10 @@ fn a_text_is_copied_and_pasted_between_programs() {
     assert_eq!(first.asked("paste"), "pasted 5 café");
     // Many copies after one press, each in the place of the one before, which Mutter refuses while
     // that one lives.
-    for at in 0..5 {
+    for at in 0..4 {
         first.command(&format!("copy {at}"), "copying");
     }
-    assert_eq!(first.asked("paste"), "pasted 1 4");
+    assert_eq!(first.asked("paste"), "pasted 1 3");
     assert_eq!(first.asked("paste after both"), "pasted 4 both");
     first.command(&format!("copy lines {LINES}"), "copying");
     assert_eq!(first.asked("paste"), lines_pasted());

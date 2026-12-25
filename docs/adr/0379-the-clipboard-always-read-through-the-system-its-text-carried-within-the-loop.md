@@ -17,8 +17,8 @@ The facts, read in current sources and seen in the series' compositors on 2026-1
   Mutter does not give, nor Yuna on an agent's seat. The core protocol's `wl_data_device` is given
   by every compositor to the program that holds the keyboard.
 - A Wayland copy names the serial of a person's input. A compositor refuses an old one without a
-  word. Mutter also refuses, as silently, a second copy that names the same press: two copies in a
-  row by keys held, or by a program after one click.
+  word. Mutter 50 also refuses, as silently, a second copy that names the same press: two copies in
+  a row by keys held, or by a program after one click.
 - On Wayland the text goes from program to program through a pipe, for as long as both live: the
   program that copied must answer, and its copy goes with it, unless the desktop keeps one. Of the
   series, Mutter does.
@@ -37,10 +37,10 @@ read after a copy reads that copy.
 
 - The program holds one text, the last that it copied, and gives that one to whoever asks. A second
   copy after the same press takes the first's place: the first is let go of before, without which
-  Mutter refuses the second.
+  Mutter 50 refuses the second.
 - While another program has the keyboard, Mutter, niri and Yuna refuse a copy. The program then
   keeps the copy before, which gives the new text if it still holds the clipboard; else nothing is
-  copied.
+  copied. A seat without a keyboard, a tablet's, counts as having it.
 - The pipes never block and join the wait of the loop's one thread; one that moves does not turn the
   host. A transfer has its end: a read, after 5 seconds of silence or 30 in all; a write, after 30
   seconds in which nothing is taken; sixteen of each at once.
@@ -84,7 +84,7 @@ once, so that uwui never waits for nothing.
 - A program that copies then ends takes up to 1 second more, its windows closed already;
   `App::stop` comes after it.
 - On Wayland, a copy made before a window of the program had the keyboard or a press does nothing, nor
-  one that names an older input than another program's copy, in KWin.
+  one that names an older input than another program's copy.
 - The last text that a program can copy is in `App::close_requested`, or the step that closes its last
   window: what `App::stop` copies goes nowhere.
 - X11 follows in M6d.8a2; until then, and on macOS, the host has no clipboard.
