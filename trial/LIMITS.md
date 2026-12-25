@@ -136,3 +136,9 @@ came from the trial and not from the libraries. No limit changed. What did:
 - **Q14 and L10:** the million things are put back and run again, the step's number with them; the copy of what
   three steps change is timed too, the most that a frame of that game holds.
 - **L13's** loose bodies are all moved by forces: a sixth of them were led.
+- **The trial's layer over Jolt** asks for its own optimisation: it had it only from the flags removed above.
+
+**2026-12-25, how the second times are taken.** The other sessions work meanwhile: no pause was asked.
+Five rounds, and of each measure the three whose machine was the least loaded, chosen on the load alone
+(`sum-times.py`). They give an idea; they are no reference, and a limit missed or held by little is
+not settled.

@@ -6,5 +6,5 @@ project(slime_trial_jolt CXX)
 add_subdirectory(${JOLT_SOURCE}/Build ${CMAKE_BINARY_DIR}/jolt)
 add_library(jolt_shim STATIC jolt.cpp)
 target_link_libraries(jolt_shim PUBLIC Jolt)
-# As Jolt itself, which is built without them.
-target_compile_options(jolt_shim PRIVATE -fno-rtti -fno-exceptions)
+# As Jolt itself, which sets its own optimisation: `Distribution` gives this layer none.
+target_compile_options(jolt_shim PRIVATE -O3 -fno-rtti -fno-exceptions)
