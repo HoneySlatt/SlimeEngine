@@ -58,7 +58,8 @@ pub struct Declaration {
     asks: Asks,
     undoable: bool,
     needs_window: bool,
-    history: Option<History>,
+    undoes: bool,
+    redoes: bool,
 }
 
 /// What an action asks of who runs it.
@@ -71,13 +72,6 @@ pub enum Asks {
     Person,
     /// The right to act in the program, which the person gives an agent.
     Act,
-}
-
-/// Which way an action moves through the program's history.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum History {
-    Undo,
-    Redo,
 }
 
 impl Declaration {
@@ -94,7 +88,8 @@ impl Declaration {
             asks: Asks::default(),
             undoable: false,
             needs_window: false,
-            history: None,
+            undoes: false,
+            redoes: false,
         }
     }
 
@@ -138,14 +133,14 @@ impl Declaration {
     /// The action, the program's undo: it takes back the last thing done that can be.
     #[must_use]
     pub fn undoes(mut self) -> Self {
-        self.history = Some(History::Undo);
+        self.undoes = true;
         self
     }
 
     /// The action, the program's redo: it does again what the undo took back.
     #[must_use]
     pub fn redoes(mut self) -> Self {
-        self.history = Some(History::Redo);
+        self.redoes = true;
         self
     }
 
@@ -208,7 +203,7 @@ pub enum ParameterKind {
     Path,
     /// A whole number.
     Whole,
-    /// A finite number.
+    /// A finite number; a whole one given for it is read as the nearest that an `f64` holds.
     Number,
     /// The value of one of these.
     OneOf(Vec<Choice>),
@@ -475,14 +470,17 @@ pub enum DeclarationError {
         /// The parameter's name.
         parameter: String,
     },
-    /// An action, or a parameter of one, named twice.
+    /// An action, a parameter of one, or a choice of a parameter, given twice.
     #[error("`{0}` is declared twice")]
     Twice(String),
     /// A second undo, or a second redo.
     #[error("`{0}` and `{1}` are both declared as the program's undo, or as its redo")]
     History(String, String),
-    /// A label or a family left empty, the description of an action for agents, who choose by it,
-    /// or the choices of a parameter that takes one of them.
+    /// One action, both the undo and the redo.
+    #[error("`{0}` is declared as the program's undo and as its redo")]
+    BothWays(String),
+    /// A label or a family left empty, the description of an action for agents, who choose by it, or
+    /// of a parameter of one, or the choices of a parameter that takes one of them.
     #[error("`{0}` is declared without its {1}")]
     Empty(String, &'static str),
 }
@@ -548,8 +546,9 @@ impl Actions {
     /// # Errors
     ///
     /// [`DeclarationError`], the first found: a name not written as one or given twice, an empty
-    /// label or family, an action for agents that nothing describes, a parameter that takes one of
-    /// nothing, two undos or two redos.
+    /// label or family, an action for agents that nothing describes, or a parameter of one, a
+    /// parameter that takes one of nothing or of a value given twice, two undos, two redos, or one
+    /// action that is both.
     pub fn new(declared: impl IntoIterator<Item = Declaration>) -> Result<Self, DeclarationError> {
         Self::default().with(declared)
     }
@@ -596,16 +595,28 @@ impl Actions {
                         parameter.name
                     )));
                 }
-                if matches!(&parameter.kind, ParameterKind::OneOf(choices) if choices.is_empty()) {
-                    let parameter = format!("{name}, {}", parameter.name);
-                    return Err(DeclarationError::Empty(parameter, "choices"));
+                let named = || format!("{name}, {}", parameter.name);
+                if declaration.asks != Asks::Person && parameter.description.is_empty() {
+                    return Err(DeclarationError::Empty(named(), "description"));
+                }
+                if let ParameterKind::OneOf(choices) = &parameter.kind {
+                    if choices.is_empty() {
+                        return Err(DeclarationError::Empty(named(), "choices"));
+                    }
+                    for (at, choice) in choices.iter().enumerate() {
+                        if choices[..at].iter().any(|each| each.value == choice.value) {
+                            let twice = format!("{}, {}", named(), choice.value);
+                            return Err(DeclarationError::Twice(twice));
+                        }
+                    }
                 }
             }
             let place = actions.declared.len();
-            let way = match declaration.history {
-                Some(History::Undo) => Some(&mut actions.undo),
-                Some(History::Redo) => Some(&mut actions.redo),
-                None => None,
+            let way = match (declaration.undoes, declaration.redoes) {
+                (true, true) => return Err(DeclarationError::BothWays(name)),
+                (true, false) => Some(&mut actions.undo),
+                (false, true) => Some(&mut actions.redo),
+                (false, false) => None,
             };
             if let Some(way) = way
                 && let Some(first) = way.replace(place)
@@ -794,6 +805,10 @@ mod tests {
             DeclarationError::History("a".to_owned(), "b".to_owned())
         );
         assert_eq!(
+            refused(vec![plain("a").undoes().redoes()]),
+            DeclarationError::BothWays("a".to_owned())
+        );
+        assert_eq!(
             refused(vec![Declaration::new("a", "", "f")]),
             DeclarationError::Empty("a".to_owned(), "label")
         );
@@ -819,6 +834,18 @@ mod tests {
         assert_eq!(
             refused(vec![nothing]),
             DeclarationError::Empty("a, x".to_owned(), "choices")
+        );
+        let same = plain("a").takes(Parameter::one_of("x", "", ["left", "right", "left"]));
+        assert_eq!(
+            refused(vec![same]),
+            DeclarationError::Twice("a, x, left".to_owned())
+        );
+        // An agent chooses by what is written of a parameter too; a person reads its label.
+        let untold = plain("a").takes(Parameter::text("x", ""));
+        assert!(Actions::new([untold.clone()]).is_ok());
+        assert_eq!(
+            refused(vec![untold.described("Does it.").for_agents()]),
+            DeclarationError::Empty("a, x".to_owned(), "description")
         );
     }
 
