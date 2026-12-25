@@ -6629,7 +6629,8 @@ over by the size of what the trial gave the game.
 
 ### What it does not say
 
-- Windows, another build or another processor: no hash was compared across them.
+- Windows, another build or another processor: no hash was compared across them here;
+  [M7.0c](#m70c-the-same-bits-on-four-systems-hosted-machines) compared four systems.
 - A cache smaller than 96 MB: the times of the copies, first, may be worse there.
 - What a quiet machine gives where the table says *open*, and by how much a limit is missed.
 - Whether other settings of either library would do better. The scenes, the car, the jointed body's
@@ -6639,3 +6640,37 @@ over by the size of what the trial gave the game.
 To run it again, in `nix develop` on that branch: `trial/build-jolt.sh single double fast`;
 `trial/run.sh single check jolt q6`, for a question; `trial/take-times.py out.tsv 5`, then
 `trial/sum-times.py out.tsv`, once `run.sh` has made its four builds.
+
+## M7.0c, the same bits on four systems, hosted machines
+
+On 2026-12-25, for [M7.0c](stage-7.md#m70c--the-contracts-decided) and
+[ADR-0366](adr/0366-the-same-bits-on-every-system-by-default.md): M7.0b's trial, changed and thrown away,
+on GitHub's machines `ubuntu-24.04` (x86-64), `ubuntu-24.04-arm`, `windows-2025` (x86-64, MSVC) and
+`macos-15` (ARM). Rapier 0.36.1; Jolt 5.7.0 and its commit `cdd8a157201f`; each in its mode of the same
+bits, in single and double precision. **No time was measured:** a hosted machine tells none.
+
+Six scenes, on one thread and on four, 600 steps, their hashes compared at several steps, 85 lines in all:
+
+| The mathematics of the simulation | Against Linux on x86-64 |
+|---|---|
+| The system's functions | Every system differs: 64 to 68 lines on Windows, 60 on macOS, 10 on Linux on ARM |
+| The crate `libm`'s, with `glam`'s vector instructions | Windows is the same; ARM differs on 10 lines |
+| The crate `libm`'s, with `glam`'s plain arithmetic | **Every line the same on the four**, by both libraries, in both precisions |
+
+Function by function, over 22 lines of results: the square root and the multiply and add in one operation
+are the same everywhere; the 18 lines of the others differ between systems, 4 of them between Linux on
+x86-64 and on ARM; those of `libm` are the same everywhere.
+
+Rays cast far from the origin, in double precision, on 20,000 slanted ones for each distance:
+
+| Distance from the origin | Lost by Jolt 5.7.0 | By `cdd8a157201f` | By Rapier |
+|---|---|---|---|
+| Up to 1,000 km | none | none | none |
+| 10,000 km | 1,053 | none | none |
+| 10 million km | 14,993 | none | none |
+
+No swept body passed through a wall, at any distance, in any version.
+
+Not said: what `libm` and plain arithmetic cost in time, which
+[M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system) measures first; x86-64 on macOS; a graphics
+card's results, which no simulation reads.
