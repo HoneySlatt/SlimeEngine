@@ -1,7 +1,18 @@
 //! The editor's operations: every action that its menus, its shortcuts, its palette and agents run,
-//! each by its name (`docs/adr/0156-the-editors-window-and-its-operations.md`).
+//! declared once to `uwui` (`docs/adr/0156-the-editors-window-and-its-operations.md`,
+//! `docs/adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md`).
+//!
+//! An operation is added in one line of the table below: what matches on [`Operation`] then refuses
+//! to compile until it says what runs it.
 
-/// What an operation changes, which says whether it enters the history.
+use std::sync::{Arc, LazyLock};
+
+use uwui::declaration::{Actions, Asks, Call, Declaration, Parameter, ParameterKind, Value};
+
+use crate::panels::{EDGES, FLOAT, PANELS};
+
+/// What an operation changes, which gives its family, by which agents find it, what it asks of who
+/// runs it, and whether undo takes it back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Changes {
     /// It moves through the history, undoing or doing again a step, and enters it no more than
@@ -17,16 +28,18 @@ pub enum Changes {
     Clipboard,
     /// The game that Play runs.
     Play,
-    /// What the editor's window shows, which a program without a window cannot run.
+    /// What the editor's window shows.
     Window,
     /// The program: quitting it.
     Program,
+    /// Which agents reach the editor.
+    Agents,
 }
 
 impl Changes {
-    /// The word that names it to agents: `history`, `file`, `selection`, `level`, `clipboard`,
-    /// `play`, `window`, `program`.
-    pub fn word(self) -> &'static str {
+    /// The family of the operations that change it: `history`, `file`, `selection`, `level`,
+    /// `clipboard`, `play`, `window`, `program`, `agents`.
+    pub fn family(self) -> &'static str {
         match self {
             Self::History => "history",
             Self::File => "file",
@@ -36,432 +49,373 @@ impl Changes {
             Self::Play => "play",
             Self::Window => "window",
             Self::Program => "program",
+            Self::Agents => "agents",
+        }
+    }
+
+    /// What it asks of who changes it: an agent that the person lets act changes all but who
+    /// reaches the editor. Turning the listening on would open the door to every agent that the
+    /// person once granted always
+    /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    pub fn asks(self) -> Asks {
+        match self {
+            Self::Agents => Asks::Person,
+            Self::History
+            | Self::File
+            | Self::Selection
+            | Self::Level
+            | Self::Clipboard
+            | Self::Play
+            | Self::Window
+            | Self::Program => Asks::Act,
         }
     }
 }
 
-/// An operation of the editor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Operation {
-    /// The name that runs it, which the menus, the table of shortcuts, the palette and agents
-    /// give: `file.save`.
-    pub name: &'static str,
-    /// What a person reads in a menu or the palette: `Save`.
-    pub label: &'static str,
-    /// The names of its parameters, whose arguments it is run with, as text, in their order.
-    pub parameters: &'static [&'static str],
-    /// What it changes.
-    pub changes: Changes,
+/// Makes [`Operation`] of its table, a line for each: its variant, its name, its label, what it
+/// changes, and what it does.
+macro_rules! operations {
+    ($($(#[$note:meta])* $variant:ident: $name:literal, $label:literal, $changes:ident,
+        $does:literal;)*) => {
+        /// An operation of the editor.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum Operation {
+            $($(#[$note])* #[doc = $does] $variant,)*
+        }
+
+        impl Operation {
+            /// Every operation, in the order in which the palette and agents list them.
+            pub const ALL: &[Self] = &[$(Self::$variant),*];
+
+            /// The name that runs it, which the tables of shortcuts and agents give: `file.save`.
+            pub fn name(self) -> &'static str {
+                match self { $(Self::$variant => $name,)* }
+            }
+
+            /// What a person reads in a menu or the palette: `Save`.
+            pub fn label(self) -> &'static str {
+                match self { $(Self::$variant => $label,)* }
+            }
+
+            /// What it changes.
+            pub fn changes(self) -> Changes {
+                match self { $(Self::$variant => Changes::$changes,)* }
+            }
+
+            /// What it does, in a sentence, which agents read.
+            fn does(self) -> &'static str {
+                match self { $(Self::$variant => $does,)* }
+            }
+        }
+    };
 }
 
-/// The operation that turns the editor's listening for agents on or off: the person's alone, which
-/// no agent runs, by its name nor through the interface.
-pub(crate) const LISTEN_FOR_AGENTS: &str = "file.listen_for_agents";
-
-/// Every operation of the editor, in the order in which agents read them. Their shortcuts are the
-/// editor's table of shortcuts' ([`SHORTCUTS`]), the one place that binds keys.
-pub const OPERATIONS: &[Operation] = &[
-    Operation {
-        name: "file.choose",
-        label: "Open a level…",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "file.open",
-        label: "Open a level",
-        parameters: &["path"],
-        changes: Changes::File,
-    },
-    Operation {
-        name: "file.save",
-        label: "Save",
-        parameters: &[],
-        changes: Changes::File,
-    },
+// Their shortcuts are the editor's table of shortcuts' ([`SHORTCUTS`]), the one place that binds
+// keys.
+operations! {
+    FileChoose: "file.choose", "Open a level…", Window,
+        "Opens the system's dialog to choose a level's file, or a field to type its path where there is none.";
+    FileOpen: "file.open", "Open a level", File,
+        "Opens the level of a scene file in place of the one open, whose steps its journal keeps.";
+    FileSave: "file.save", "Save", File,
+        "Writes the level to its scene file.";
     // The files of a level (`docs/adr/0362-levels-of-several-files.md`).
-    Operation {
-        name: "file.new_part",
-        label: "Make a file of the level",
-        parameters: &["name"],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "file.name_part",
-        label: "Make a file of the level…",
-        parameters: &[],
-        changes: Changes::Window,
-    },
+    FileNewPart: "file.new_part", "Make a file of the level", Level,
+        "Adds a file to the level, empty, which the next save makes beside the level's own.";
+    FileNamePart: "file.name_part", "Make a file of the level…", Window,
+        "Asks for the name of a file to add to the level.";
     // The person's door to agents that the editor did not start: each that comes is asked about
     // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
-    Operation {
-        name: LISTEN_FOR_AGENTS,
-        label: "Listen for agents",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "file.quit",
-        label: "Quit",
-        parameters: &[],
-        changes: Changes::Program,
-    },
-    Operation {
-        name: "edit.undo",
-        label: "Undo",
-        parameters: &[],
-        changes: Changes::History,
-    },
-    Operation {
-        name: "edit.redo",
-        label: "Redo",
-        parameters: &[],
-        changes: Changes::History,
-    },
-    Operation {
-        name: "edit.select_none",
-        label: "Select nothing",
-        parameters: &[],
-        changes: Changes::Selection,
-    },
-    Operation {
-        name: "edit.create",
-        label: "Create an entity",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.delete",
-        label: "Delete",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.duplicate",
-        label: "Duplicate",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.copy",
-        label: "Copy",
-        parameters: &[],
-        changes: Changes::Clipboard,
-    },
-    Operation {
-        name: "edit.paste",
-        label: "Paste",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.group",
-        label: "Group",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.repeat",
-        label: "Repeat the last operation",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.nudge_left",
-        label: "Nudge left",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.nudge_right",
-        label: "Nudge right",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.nudge_forward",
-        label: "Nudge forward",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.nudge_back",
-        label: "Nudge back",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.nudge_up",
-        label: "Nudge up",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.nudge_down",
-        label: "Nudge down",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.choose_prefab",
-        label: "Place a prefab…",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "edit.place",
-        label: "Place a prefab",
-        parameters: &["prefab"],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.go_to_step",
-        label: "Go to a step of the history",
-        parameters: &["steps"],
-        changes: Changes::History,
-    },
-    Operation {
-        name: "edit.drop",
-        label: "Drop on what lies below",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.drop_bottom",
-        label: "Drop its bottom on what lies below",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "edit.handles_move",
-        label: "Move",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "edit.handles_turn",
-        label: "Turn",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "edit.handles_scale",
-        label: "Scale",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "edit.handles_local",
-        label: "Handles in the selection's axes",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "edit.snap",
-        label: "Snap",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "play.start",
-        label: "Play",
-        parameters: &[],
-        changes: Changes::Play,
-    },
-    Operation {
-        name: "play.pause",
-        label: "Pause or resume",
-        parameters: &[],
-        changes: Changes::Play,
-    },
-    Operation {
-        name: "play.step",
-        label: "Step",
-        parameters: &[],
-        changes: Changes::Play,
-    },
-    Operation {
-        name: "play.speed",
-        label: "Speed of game time",
-        parameters: &["speed"],
-        changes: Changes::Play,
-    },
-    Operation {
-        name: "play.stop",
-        label: "Stop",
-        parameters: &[],
-        changes: Changes::Play,
-    },
-    Operation {
-        name: "view.frame_selection",
-        label: "Frame the selection",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.shade_lit",
-        label: "Lit",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.shade_base_color",
-        label: "Base color",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.shade_light",
-        label: "Light alone",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.shade_normals",
-        label: "Normals",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.shade_shadows",
-        label: "Shadows",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.wireframe",
-        label: "Wireframe of the selection",
-        parameters: &[],
-        changes: Changes::Window,
-    },
+    FileListenForAgents: "file.listen_for_agents", "Listen for agents", Agents,
+        "Starts or stops listening for agents that the editor did not start; the person answers for each that comes.";
+    FileQuit: "file.quit", "Quit", Program,
+        "Quits the editor; the steps not written to the level's file stay in its journal.";
+    EditUndo: "edit.undo", "Undo", History,
+        "Undoes the last step, whoever made it.";
+    EditRedo: "edit.redo", "Redo", History,
+        "Does again the step undone last.";
+    EditSelectNone: "edit.select_none", "Select nothing", Selection,
+        "Selects nothing.";
+    EditCreate: "edit.create", "Create an entity", Level,
+        "Creates an entity at the level's root, at the middle of what is selected or at the origin, and selects it.";
+    EditDelete: "edit.delete", "Delete", Level,
+        "Deletes what is selected, with what lies below it in the hierarchy.";
+    EditDuplicate: "edit.duplicate", "Duplicate", Level,
+        "Copies what is selected, in the same place, without touching the clipboard, and selects the copy.";
+    EditCopy: "edit.copy", "Copy", Clipboard,
+        "Copies what is selected to the clipboard.";
+    EditPaste: "edit.paste", "Paste", Level,
+        "Pastes the entities that the clipboard holds, and selects them.";
+    EditGroup: "edit.group", "Group", Level,
+        "Puts what is selected under a new entity, `group`, at its middle, each entity staying where it is, and selects the group.";
+    EditRepeat: "edit.repeat", "Repeat the last operation", Level,
+        "Runs again the last operation that made a step, on what is selected now.";
+    EditNudgeLeft: "edit.nudge_left", "Nudge left", Level,
+        "Moves what is selected by 0.25 metres towards the world's -X.";
+    EditNudgeRight: "edit.nudge_right", "Nudge right", Level,
+        "Moves what is selected by 0.25 metres towards the world's +X.";
+    EditNudgeForward: "edit.nudge_forward", "Nudge forward", Level,
+        "Moves what is selected by 0.25 metres towards the world's -Z.";
+    EditNudgeBack: "edit.nudge_back", "Nudge back", Level,
+        "Moves what is selected by 0.25 metres towards the world's +Z.";
+    EditNudgeUp: "edit.nudge_up", "Nudge up", Level,
+        "Moves what is selected by 0.25 metres towards the world's +Y.";
+    EditNudgeDown: "edit.nudge_down", "Nudge down", Level,
+        "Moves what is selected by 0.25 metres towards the world's -Y.";
+    EditChoosePrefab: "edit.choose_prefab", "Place a prefab…", Window,
+        "Opens the palette on the prefabs that the level can place.";
+    EditPlace: "edit.place", "Place a prefab", Level,
+        "Places a prefab at the level's root, at the middle of what is selected or at the origin, and selects it.";
+    EditGoToStep: "edit.go_to_step", "Go to a step of the history", History,
+        "Undoes or does again as many steps as it takes to stand at one of the history's.";
+    EditDrop: "edit.drop", "Drop on what lies below", Level,
+        "Moves what is selected down until its origin meets what lies below.";
+    EditDropBottom: "edit.drop_bottom", "Drop its bottom on what lies below", Level,
+        "Moves what is selected down until its meshes' lowest point meets what lies below.";
+    EditHandlesMove: "edit.handles_move", "Move", Window,
+        "Shows the handles that move what is selected.";
+    EditHandlesTurn: "edit.handles_turn", "Turn", Window,
+        "Shows the handles that turn what is selected.";
+    EditHandlesScale: "edit.handles_scale", "Scale", Window,
+        "Shows the handles that scale what is selected.";
+    EditHandlesLocal: "edit.handles_local", "Handles in the selection's axes", Window,
+        "Turns the handles to the selection's own axes, or back to the world's.";
+    EditSnap: "edit.snap", "Snap", Window,
+        "Has the handles move, turn and scale by steps of 0.25 metres, 15 degrees and 0.1, or freely again.";
+    PlayStart: "play.start", "Play", Play,
+        "Starts the game on the level as it is now, written or not.";
+    PlayPause: "play.pause", "Pause or resume", Play,
+        "Pauses the game that plays, or resumes it.";
+    PlayStep: "play.step", "Step", Play,
+        "Runs one step of the game that plays, and pauses it.";
+    PlaySpeed: "play.speed", "Speed of game time", Play,
+        "Runs the game that plays faster or slower.";
+    PlayStop: "play.stop", "Stop", Play,
+        "Stops the game that plays, or the one that starts.";
+    ViewFrameSelection: "view.frame_selection", "Frame the selection", Window,
+        "Moves the active viewport's camera so that it shows what is selected.";
+    ViewShadeLit: "view.shade_lit", "Lit", Window,
+        "Draws the active viewport as the game does.";
+    ViewShadeBaseColor: "view.shade_base_color", "Base color", Window,
+        "Draws the active viewport in the materials' base colors, without light.";
+    ViewShadeLight: "view.shade_light", "Light alone", Window,
+        "Draws the active viewport with its light alone, without the materials' colors.";
+    ViewShadeNormals: "view.shade_normals", "Normals", Window,
+        "Draws the active viewport in the directions that the surfaces face.";
+    ViewShadeShadows: "view.shade_shadows", "Shadows", Window,
+        "Draws the active viewport with its shadows' cascades told apart.";
+    ViewWireframe: "view.wireframe", "Wireframe of the selection", Window,
+        "Shows or hides the triangles' edges of what is selected, in the active viewport.";
     // The hierarchy's (`docs/adr/0167-the-hierarchy.md`).
-    Operation {
-        name: "edit.rename",
-        label: "Rename",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "hierarchy.previous",
-        label: "Select the row above",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "hierarchy.next",
-        label: "Select the row below",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "hierarchy.fold",
-        label: "Fold, or select the parent",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "hierarchy.unfold",
-        label: "Unfold, or select the first child",
-        parameters: &[],
-        changes: Changes::Window,
-    },
+    EditRename: "edit.rename", "Rename", Window,
+        "Starts the rename of the entity selected, in the hierarchy.";
+    HierarchyPrevious: "hierarchy.previous", "Select the row above", Window,
+        "Selects the row above in the hierarchy.";
+    HierarchyNext: "hierarchy.next", "Select the row below", Window,
+        "Selects the row below in the hierarchy.";
+    HierarchyFold: "hierarchy.fold", "Fold, or select the parent", Window,
+        "Folds the row selected in the hierarchy, or selects its parent if it is folded.";
+    HierarchyUnfold: "hierarchy.unfold", "Unfold, or select the first child", Window,
+        "Unfolds the row selected in the hierarchy, or selects its first child if it is unfolded.";
     // Rearranging it (`docs/adr/0168-rearranging-the-hierarchy.md`).
-    Operation {
-        name: "hierarchy.move_up",
-        label: "Move up among the siblings",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "hierarchy.move_down",
-        label: "Move down among the siblings",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "hierarchy.outdent",
-        label: "Move out of the parent",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "hierarchy.indent",
-        label: "Move into the sibling above",
-        parameters: &[],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "hierarchy.move_to_file",
-        label: "Move to a file of the level",
-        parameters: &["file"],
-        changes: Changes::Level,
-    },
-    Operation {
-        name: "hierarchy.choose_file",
-        label: "Move to a file of the level…",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.split",
-        label: "Two viewports",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.move_panel",
-        label: "Move a panel",
-        parameters: &["panel", "to"],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.close_panel",
-        label: "Close a panel",
-        parameters: &["panel"],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.open_panel",
-        label: "Open a panel",
-        parameters: &["panel"],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.reset_layout",
-        label: "Reset layout",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.keys_default",
-        label: "Keys of most editors",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.keys_blender",
-        label: "Keys of Blender",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.palette",
-        label: "Find an operation",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-    Operation {
-        name: "view.shortcuts",
-        label: "Show the shortcuts",
-        parameters: &[],
-        changes: Changes::Window,
-    },
-];
+    HierarchyMoveUp: "hierarchy.move_up", "Move up among the siblings", Level,
+        "Moves what is selected before its previous sibling.";
+    HierarchyMoveDown: "hierarchy.move_down", "Move down among the siblings", Level,
+        "Moves what is selected after its next sibling.";
+    HierarchyOutdent: "hierarchy.outdent", "Move out of the parent", Level,
+        "Moves what is selected out of its parent, after it.";
+    HierarchyIndent: "hierarchy.indent", "Move into the sibling above", Level,
+        "Moves what is selected into its previous sibling, last.";
+    HierarchyMoveToFile: "hierarchy.move_to_file", "Move to a file of the level", Level,
+        "Moves what is selected, children of the level's root, to another file of the level.";
+    HierarchyChooseFile: "hierarchy.choose_file", "Move to a file of the level…", Window,
+        "Opens the palette on the files of the level that what is selected can move to.";
+    ViewSplit: "view.split", "Two viewports", Window,
+        "Shows the level in two viewports, or in one again.";
+    ViewMovePanel: "view.move_panel", "Move a panel", Window,
+        "Moves a panel of the window: beside another as a tab, to an edge, or afloat.";
+    ViewClosePanel: "view.close_panel", "Close a panel", Window,
+        "Closes a panel of the window.";
+    ViewOpenPanel: "view.open_panel", "Open a panel", Window,
+        "Shows a panel of the window, where it was when it closed.";
+    ViewResetLayout: "view.reset_layout", "Reset layout", Window,
+        "Lays the panels out as the project does.";
+    ViewKeysDefault: "view.keys_default", "Keys of most editors", Window,
+        "Uses the keys of most editors, from now on.";
+    ViewKeysBlender: "view.keys_blender", "Keys of Blender", Window,
+        "Uses the keys of Blender, from now on.";
+    ViewPalette: "view.palette", "Find an operation", Window,
+        "Opens the palette, which finds an operation by its name.";
+    ViewShortcuts: "view.shortcuts", "Show the shortcuts", Window,
+        "Shows every shortcut.";
+}
+
+impl Operation {
+    /// The operation that `call` runs, if it is one of the editor's.
+    pub fn of(call: &Call) -> Option<Self> {
+        Self::named(call.name())
+    }
+
+    /// The operation named `name`, if there is one.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|operation| operation.name() == name)
+    }
+
+    /// The call that runs it, which takes no parameter.
+    ///
+    /// # Panics
+    ///
+    /// If it takes one: a mistake of the editor's own code, which gives it none.
+    pub fn call(self) -> Call {
+        actions()
+            .bare_call(self.name())
+            .unwrap_or_else(|refused| panic!("{refused}"))
+    }
+
+    /// The call that runs it with `arguments`, in the order of its parameters.
+    ///
+    /// # Panics
+    ///
+    /// If it takes others: a mistake of the editor's own code, which gives them.
+    pub(crate) fn call_with<T: Into<Value>>(self, arguments: impl IntoIterator<Item = T>) -> Call {
+        let parameters = self.parameters();
+        let named = parameters
+            .iter()
+            .map(Parameter::name)
+            .zip(arguments.into_iter().map(Into::into));
+        actions()
+            .call(self.name(), named)
+            .unwrap_or_else(|refused| panic!("{refused}"))
+    }
+
+    /// The call that runs it with `words`, its arguments in their order as a command line gives
+    /// them, a number written as one.
+    ///
+    /// # Errors
+    ///
+    /// When it takes others: which.
+    pub(crate) fn call_with_words(
+        self,
+        words: impl IntoIterator<Item = String>,
+    ) -> Result<Call, String> {
+        let parameters = self.parameters();
+        let words: Vec<String> = words.into_iter().collect();
+        if words.len() != parameters.len() {
+            let names: Vec<&str> = parameters.iter().map(Parameter::name).collect();
+            return Err(format!(
+                "`{}` takes {} arguments, {}, not {}",
+                self.name(),
+                names.len(),
+                names.join(", "),
+                words.len()
+            ));
+        }
+        let arguments = parameters.iter().zip(words).map(|(parameter, word)| {
+            let value = match parameter.kind() {
+                ParameterKind::Whole => word.parse().ok().map(Value::Whole),
+                ParameterKind::Number => word.parse().ok().map(Value::Number),
+                _ => None,
+            };
+            (parameter.name(), value.unwrap_or(Value::Text(word)))
+        });
+        actions()
+            .call(self.name(), arguments)
+            .map_err(|refused| refused.to_string())
+    }
+
+    /// Its parameters, in their order.
+    fn parameters(self) -> Vec<Parameter> {
+        let panels = || PANELS.iter().map(|&(name, _)| name);
+        match self {
+            Self::FileOpen => vec![Parameter::path("path", "The level's scene file.")],
+            Self::FileNewPart => vec![Parameter::text(
+                "name",
+                "The file's name in the level, `north` for north.scene.",
+            )],
+            Self::HierarchyMoveToFile => vec![Parameter::text(
+                "file",
+                "The file's name in the level, or `.` for the level's own.",
+            )],
+            Self::EditPlace => vec![Parameter::text(
+                "prefab",
+                "The prefab's asset ID, or its name: the source file that it is cooked from.",
+            )],
+            Self::EditGoToStep => vec![Parameter::whole(
+                "steps",
+                "How many steps are done once there, counted from the first that the history keeps.",
+            )],
+            Self::PlaySpeed => vec![Parameter::number(
+                "speed",
+                "How many times faster than real time, above 0: 1 for real time.",
+            )],
+            Self::ViewMovePanel => vec![
+                Parameter::one_of("panel", "The panel.", panels()),
+                Parameter::one_of(
+                    "to",
+                    "The panel to lie with, the edge of the window, or afloat.",
+                    panels()
+                        .chain(EDGES.iter().map(|&(name, _)| name))
+                        .chain([FLOAT]),
+                ),
+            ],
+            Self::ViewClosePanel | Self::ViewOpenPanel => {
+                vec![Parameter::one_of("panel", "The panel.", panels())]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// What the editor declares of it.
+    fn declared(self) -> Declaration {
+        let changes = self.changes();
+        let mut declared =
+            Declaration::new(self.name(), self.label(), changes.family()).described(self.does());
+        for parameter in self.parameters() {
+            declared = declared.takes(parameter);
+        }
+        if changes.asks() == Asks::Act {
+            declared = declared.for_agents();
+        }
+        if changes == Changes::Level {
+            declared = declared.undoable();
+        }
+        if matches!(changes, Changes::Window | Changes::Agents) {
+            declared = declared.in_the_window();
+        }
+        match self {
+            Self::EditUndo => declared.undoes(),
+            Self::EditRedo => declared.redoes(),
+            _ => declared,
+        }
+    }
+}
+
+/// The editor's operations, declared.
+pub fn actions() -> &'static Arc<Actions> {
+    static ACTIONS: LazyLock<Arc<Actions>> = LazyLock::new(|| {
+        let declared = Operation::ALL.iter().map(|operation| operation.declared());
+        Arc::new(Actions::new(declared).expect("the editor's operations make a set"))
+    });
+    &ACTIONS
+}
 
 /// The editor's table of shortcuts, a document of `uwui`'s notation
 /// (`uwui::shortcuts`), whose every command is an operation's name, but those of the scope
-/// `viewport`, which say what the buttons of the mouse do over the viewport.
+/// `viewport`, which are [`GESTURES`].
 pub const SHORTCUTS: &str = include_str!("../editor.keys.kdl");
+
+/// What the buttons of the mouse do over the viewport, by the commands that the tables of shortcuts
+/// name, each with what the sheet of shortcuts reads for it: no operations, as a button is held.
+pub const GESTURES: &[(&str, &str)] = &[
+    ("fly", "Fly"),
+    ("orbit", "Orbit"),
+    ("pan", "Pan"),
+    ("select", "Select, Shift adding"),
+    ("through", "Select what lies behind"),
+];
 
 /// What Blender's way changes of [`SHORTCUTS`], laid over it when a person turns it on, *View* >
 /// *Keys of Blender* (`view.keys_blender`): the middle button orbits, Alt and a click go through
@@ -469,27 +423,36 @@ pub const SHORTCUTS: &str = include_str!("../editor.keys.kdl");
 /// (`docs/adr/0160-two-viewports-and-blenders-way.md`).
 pub const BLENDER_SHORTCUTS: &str = include_str!("../editor-blender.keys.kdl");
 
-/// The operation named `name`, if there is one.
-pub fn operation(name: &str) -> Option<&'static Operation> {
-    OPERATIONS.iter().find(|operation| operation.name == name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn every_operation_has_a_name_of_its_own() {
-        for (place, operation) in OPERATIONS.iter().enumerate() {
-            assert!(
-                OPERATIONS[..place]
-                    .iter()
-                    .all(|before| before.name != operation.name),
-                "{} twice",
-                operation.name
+    fn every_operation_is_declared_told_and_found_by_its_name() {
+        assert_eq!(actions().iter().len(), Operation::ALL.len());
+        for (&operation, declared) in Operation::ALL.iter().zip(actions().iter()) {
+            assert_eq!(declared.name(), operation.name());
+            assert_eq!(Operation::named(operation.name()), Some(operation));
+            assert!(declared.description().ends_with('.'), "{operation:?}");
+            assert_eq!(
+                declared.is_undoable(),
+                operation.changes() == Changes::Level,
+                "{operation:?}"
             );
-            assert_eq!(super::operation(operation.name), Some(operation));
         }
-        assert_eq!(operation("file.nothing"), None);
+        assert_eq!(Operation::named("file.nothing"), None);
+        for (gesture, _) in GESTURES {
+            assert_eq!(Operation::named(gesture), None, "a gesture is no action");
+        }
+    }
+
+    #[test]
+    fn the_persons_alone_are_those_that_change_who_reaches_the_editor() {
+        let persons: Vec<&str> = actions()
+            .iter()
+            .filter(|declared| declared.asks() == Asks::Person)
+            .map(Declaration::name)
+            .collect();
+        assert_eq!(persons, ["file.listen_for_agents"]);
     }
 }

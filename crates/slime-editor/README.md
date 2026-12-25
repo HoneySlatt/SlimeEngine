@@ -84,11 +84,11 @@ editor's other panels come with Stage 6c's next milestones.
   step of the journal writes them, and that text pasted as one step under new identities, the
   references inside the copy pointed at the copy and a placement's overrides kept
   (`docs/adr/0162-creating-copying-and-arranging.md`).
-- `OPERATIONS`, `operation(name)`, `SHORTCUTS` and `BLENDER_SHORTCUTS`: the registry of the
-  editor's operations, each its name, `file.save`, its label, its parameters and what it changes
-  (`Changes`), of which only steps enter the history; the editor's table of shortcuts,
-  `editor.keys.kdl`, which binds keys to operations' names and the mouse's buttons to what they do
-  over the viewport, `Primary` naming Ctrl, or ⌘ on macOS; and what Blender's way changes of it,
+- `Operation`, `actions()`, `SHORTCUTS`, `GESTURES` and `BLENDER_SHORTCUTS`: the editor's
+  operations, each its name, `file.save`, its label, its parameters and what it changes
+  (`Changes`), of which only steps enter the history, declared as `uwui`'s actions; the editor's
+  table of shortcuts, `editor.keys.kdl`, which binds keys to operations' names and the mouse's
+  buttons to its gestures over the viewport, `Primary` naming Ctrl, or ⌘ on macOS; and what Blender's way changes of it,
   `editor-blender.keys.kdl`, laid over it when the user chooses it. The shortcuts below write Ctrl
   as Linux and Windows show it.
 - `run(&Program)`: the editor's program, which a game's editor package calls with the game's level,

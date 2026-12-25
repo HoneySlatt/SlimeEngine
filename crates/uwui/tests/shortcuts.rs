@@ -3,21 +3,38 @@
 //! resolved on each platform, a shortcut written as each platform writes it, chords compared as
 //! they resolve, and each refusal at its line.
 
+mod declared;
+
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers};
 use uwui::DocumentErrors;
 use uwui::action::ActionKind;
+use uwui::declaration::{Actions, Declaration, Parameter};
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
 use uwui::shortcuts::{Platform, Shortcuts};
 use uwui::text::Fonts;
 use uwui::tree::{LayoutDirection, RootSettings, Ui};
 
+/// The actions that the tests' tables name.
+const COMMANDS: &[&str] = &[
+    "undo", "redo", "kill", "all", "switch", "top", "erase", "rename", "quit", "save", "spell",
+    "other", "one", "two", "three", "first", "zoom", "bigger", "frame", "smaller", "next", "mark",
+];
+
 /// An interface following `platform`'s ways, its shortcuts `table`.
 fn interface(platform: Platform, table: &str) -> Ui {
     let mut ui = Ui::new(Fonts::new());
     ui.set_platform(platform);
+    ui.set_actions(declared::actions(COMMANDS));
     ui.set_shortcuts(&[Shortcuts::from_text("test.keys.kdl", table)])
         .expect("a table of shortcuts");
+    ui
+}
+
+/// An interface whose actions are [`COMMANDS`], without a table of shortcuts yet.
+fn declaring() -> Ui {
+    let mut ui = Ui::new(Fonts::new());
+    ui.set_actions(declared::actions(COMMANDS));
     ui
 }
 
@@ -35,7 +52,7 @@ fn commands(ui: &mut Ui, modifiers: Modifiers, letter: &str) -> Vec<String> {
     ui.take_actions()
         .into_iter()
         .filter_map(|action| match action.kind {
-            ActionKind::Command(name) => Some(name),
+            ActionKind::Run(call) => Some(call.name().to_owned()),
             _ => None,
         })
         .collect()
@@ -136,6 +153,7 @@ fn a_later_table_gives_a_chord_again_as_the_platform_resolves_it() {
     ] {
         let mut ui = Ui::new(Fonts::new());
         ui.set_platform(platform);
+        ui.set_actions(declared::actions(COMMANDS));
         ui.set_shortcuts(&[earlier.clone(), later.clone()])
             .expect("two tables");
         assert_eq!(ui.command_chord("save").as_deref(), save, "{platform:?}");
@@ -243,7 +261,7 @@ fn a_table_is_refused_at_its_line_for_each_thing_wrong_on_any_platform() {
         // Not KDL.
         ("scope a {\n", 2, "line 2"),
     ] {
-        let error = Ui::new(Fonts::new())
+        let error = declaring()
             .set_shortcuts(&[Shortcuts::from_text("wrong.keys.kdl", table)])
             .expect_err(table)
             .to_string();
@@ -253,7 +271,7 @@ fn a_table_is_refused_at_its_line_for_each_thing_wrong_on_any_platform() {
         );
     }
     // Every error is told, each at its line.
-    let error = Ui::new(Fonts::new())
+    let error = declaring()
         .set_shortcuts(&[Shortcuts::from_text(
             "wrong.keys.kdl",
             "scope a {\n    Foo one\n    Z two\n    Bar three\n}\nscope a\n",
@@ -290,7 +308,7 @@ fn the_errors_of_a_table_are_gathered_up_to_their_cap_in_time_linear_in_the_tabl
         table.push_str("    Z one\n");
     }
     table.push_str("}\n");
-    let error = Ui::new(Fonts::new())
+    let error = declaring()
         .set_shortcuts(&[Shortcuts::from_text("wrong.keys.kdl", table)])
         .expect_err("chords given twice");
     assert_eq!(error.errors().len(), DocumentErrors::MOST);
@@ -321,9 +339,46 @@ fn the_sheet_of_shortcuts_lists_two_chords_that_show_alike() {
         person: false,
     };
     ui.add_root("main", settings, |s| s);
-    ui.open_shortcut_sheet("Shortcuts", &[]);
+    ui.open_shortcut_sheet("Shortcuts");
     ui.frame(TargetId::MAIN);
     let chords = &ui.shortcuts()[0].1;
     assert_eq!(chords.len(), 2);
     assert_eq!(chords[0].0, chords[1].0);
+}
+
+#[test]
+fn a_keys_chord_gives_an_action_that_the_program_declares_without_parameters() {
+    let mut ui = Ui::new(Fonts::new());
+    let save = Declaration::new("save", "Save", "file");
+    let open = Declaration::new("open", "Open", "file").takes(Parameter::path("path", "The file"));
+    ui.set_actions(Actions::new([save, open]).expect("a set of actions"));
+    let known = Shortcuts::from_text("known", "scope global { Primary+S save; }\n");
+    ui.set_shortcuts(std::slice::from_ref(&known))
+        .expect("a declared action");
+    // A button's chord names one of the program's gestures.
+    ui.set_gestures(&[("select", "Select what lies under the pointer")]);
+    let table = "scope global {\n    F1 save\n    F2 saev\n    F3 open\n    LeftButton select\n    \
+                 RightButton save\n}\n";
+    let error = ui
+        .set_shortcuts(&[Shortcuts::from_text("wrong", table)])
+        .expect_err("three wrong commands");
+    let errors: Vec<String> = error.errors().iter().map(ToString::to_string).collect();
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    assert!(
+        errors[2].starts_with("wrong: line 6,") && errors[2].contains("no gesture `save`"),
+        "{errors:?}"
+    );
+    assert!(
+        errors[0].starts_with("wrong: line 3,") && errors[0].contains("`saev`"),
+        "{errors:?}"
+    );
+    assert!(
+        errors[1].starts_with("wrong: line 4,") && errors[1].contains("`path`"),
+        "{errors:?}"
+    );
+    // The shortcuts before stay; once the program declares other actions, their keys give nothing.
+    ui.set_platform(Platform::Linux);
+    assert_eq!(commands(&mut ui, held(true, false), "s"), ["save"]);
+    ui.set_actions(declared::actions(&["other"]));
+    assert!(commands(&mut ui, held(true, false), "s").is_empty());
 }

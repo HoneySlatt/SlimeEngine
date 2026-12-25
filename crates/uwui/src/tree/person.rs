@@ -106,9 +106,24 @@ impl Ui {
 
     /// Queues the action `kind` on `element`, done by the origin of what the interface does now
     /// ([`Action::origin`]): left out for an element of a person's root that an agent reaches, or
-    /// that takes no action yet ([`PERSON_ROOT_DELAY`]).
+    /// that takes no action yet ([`PERSON_ROOT_DELAY`]), and for an action to run that the program
+    /// does not declare, or that asks the person and that an agent runs, by whatever way it came
+    /// ([`Ui::may_run`]).
     pub(super) fn queue(&mut self, element: Option<ElementId>, kind: ActionKind) {
         let origin = self.interaction.origin;
+        if let ActionKind::Run(call) = &kind
+            && !self.may_run(call, origin)
+        {
+            tracing::warn!(
+                action = call.name(),
+                by_an_agent = origin.is_agent(),
+                "an action left out: the program declares none such, or it is the person's alone"
+            );
+            return;
+        }
+        if matches!(kind, ActionKind::Changed(_) | ActionKind::Committed(_)) {
+            self.palette_searched_by(element, origin);
+        }
         // A choice among segments is the act of the one chosen.
         let chosen = match (element, &kind) {
             (
@@ -144,8 +159,16 @@ impl Ui {
         std::mem::take(&mut self.persons.actions)
     }
 
-    /// Does `act` as `origin` did it: every action that it queues carries that origin.
-    pub(crate) fn as_origin<R>(&mut self, origin: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
+    /// Does `act` as `origin` did it: every action that it queues carries that origin, and an
+    /// agent's moves no focus from what is the person's alone, nor chooses in the palette what the
+    /// person's next key would run. What it opens, a menu or a dialog, takes the focus in the same
+    /// name, frames later too.
+    ///
+    /// A program that runs an action for an agent ([`Action::origin`]) does so within it whatever it
+    /// does to its interface: opening the palette, a dialog, giving the focus. `act` is given the
+    /// interface alone: a program whose methods hold it passes them the origin, for each to use here,
+    /// and keeps it with what it does at a later frame.
+    pub fn as_origin<R>(&mut self, origin: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
         let before = std::mem::replace(&mut self.interaction.origin, origin);
         let done = act(self);
         self.interaction.origin = before;
@@ -157,8 +180,10 @@ impl Ui {
     /// for the person, once its half second has passed, which the window's focus does not count
     /// again for one of a root that takes a right away.
     pub(super) fn takes_action(&self, id: ElementId, origin: Origin) -> bool {
-        if let Some(guard) = self.guard_of(id) {
-            return !origin.is_agent() && guard.from.is_some_and(|from| self.now >= from);
+        let mut guards = self.guards_of(id).peekable();
+        if guards.peek().is_some() {
+            let acts = |guard: &Guard| guard.from.is_some_and(|from| self.now >= from);
+            return !origin.is_agent() && guards.all(acts);
         }
         let Some(root) = self.person_root_of(id) else {
             return true;
@@ -177,23 +202,49 @@ impl Ui {
     /// Whether `id` is guarded, or lies under an element that is
     /// ([`Element::guarded`](super::Element::guarded)): no agent acts on it.
     pub fn is_guarded(&self, id: ElementId) -> bool {
-        self.guard_of(id).is_some()
+        self.guards_of(id).next().is_some()
     }
 
-    /// The nearest guard of `id`, its own or that of an element above it.
-    fn guard_of(&self, id: ElementId) -> Option<&Guard> {
+    /// The guards that `id` waits for: that of the nearest guarded element, its own or one above it,
+    /// and, below it, those that only the action that an element runs asks for: these make no zone.
+    fn guards_of(&self, id: ElementId) -> impl Iterator<Item = &Guard> {
         // Most interfaces guard nothing: no walk to the root then.
-        if self.persons.guards.is_empty() {
-            return None;
-        }
-        let mut at = Some(id);
-        while let Some(id) = at {
-            if let Some(guard) = self.persons.guards.iter().find(|each| each.element == id) {
-                return Some(guard);
+        let guards = &self.persons.guards;
+        let mut at = (!guards.is_empty()).then_some(id);
+        std::iter::from_fn(move || {
+            while let Some(id) = at {
+                let node = self.node(id)?;
+                at = node.parent;
+                if let Some(guard) = guards.iter().find(|each| each.element == id) {
+                    if node.element.guard.is_some() {
+                        at = None;
+                    }
+                    return Some(guard);
+                }
             }
-            at = self.node(id)?.parent;
+            None
+        })
+    }
+
+    /// What `element` asks of the person alone: its own answer ([`Element::guarded`]), the action
+    /// that its press runs, if that asks the person, or both, another where either changes. Without agents to keep out, an action guards
+    /// nothing: its half second would only slow the person down.
+    ///
+    /// [`Element::guarded`]: super::Element::guarded
+    pub(super) fn asked_by(&self, element: &super::Element) -> Option<u64> {
+        let action = || {
+            let call = element.runs.as_ref()?;
+            (cfg!(feature = "agents") && !self.agents_run(call)).then(|| call.number_of_answer())
+        };
+        match (element.guard, action()) {
+            (Some(own), Some(action)) => {
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let mut both = DefaultHasher::new();
+                (own, action).hash(&mut both);
+                Some(both.finish())
+            }
+            (own, action) => own.or(action),
         }
-        None
     }
 
     /// `id` asks `answer` of the person alone, or nothing: it takes no action until the next frame
@@ -214,12 +265,15 @@ impl Ui {
             (Some(at), None) => {
                 self.persons.guards.swap_remove(at);
             }
-            (None, Some(_)) => self.persons.guards.push(Guard {
-                element: id,
-                rect: Rect::default(),
-                from: None,
-                covered: Covered::default(),
-            }),
+            (None, Some(_)) => {
+                self.persons.guards.push(Guard {
+                    element: id,
+                    rect: Rect::default(),
+                    from: None,
+                    covered: Covered::default(),
+                });
+                self.mark_paint(id);
+            }
             (None, None) => {}
         }
     }
@@ -231,8 +285,8 @@ impl Ui {
             return;
         };
         let held = self.interaction.of(t).captured.filter(|&held| {
-            let nearest = self.guard_of(held);
-            nearest.is_some_and(|nearest| nearest.element == guard)
+            let mut guards = self.guards_of(held);
+            guards.any(|each| each.element == guard)
         });
         if let Some(held) = held {
             self.interaction.of_mut(t).captured = None;

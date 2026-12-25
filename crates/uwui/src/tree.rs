@@ -13,6 +13,7 @@ use slime_color::LinearColor;
 
 use crate::DocumentErrors;
 use crate::Rect;
+use crate::declaration::Call;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
@@ -71,7 +72,6 @@ pub use meaning::{
     RUN_CHARACTERS, Role, RunCharacter, TextRun, ValueRange,
 };
 pub use notify::{Notification, NotificationId, NotificationKind};
-pub use palette::PaletteCommand;
 pub use person::PERSON_ROOT_DELAY;
 
 /// An element of a [`Ui`]: the place it holds in the tree's arena, and the generation of that
@@ -610,16 +610,19 @@ impl Kind {
 
 /// The state of an element that its builder does not give: whether the pointer is over it, it is
 /// pressed, disabled or holds the focus. The interface's input sets whether it is hovered, pressed
-/// and focused, and the program whether it is disabled ([`Ui::set_state`]); rules select elements
-/// by it.
+/// and focused, the action that it runs whether it is unavailable, and the program whether it is
+/// disabled ([`Ui::set_state`]); rules select elements by it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ElementState {
     /// The pointer is over it.
     pub hovered: bool,
     /// It is pressed.
     pub pressed: bool,
-    /// It takes no input.
+    /// The program disabled it: it takes no input ([`ElementState::shows_disabled`]).
     pub disabled: bool,
+    /// The action that it runs cannot run now ([`Ui::set_unavailable`]): it takes no input either.
+    /// The interface sets it.
+    pub unavailable: bool,
     /// It holds the focus: the keys reach it first. The interface sets it ([`Ui::set_focus`]).
     pub focused: bool,
     /// It holds a focus that shows: one that the keyboard, an agent or the program gave, not a
@@ -631,6 +634,14 @@ pub struct ElementState {
     pub expanded: bool,
     /// It is the chosen tab of its bar.
     pub selected: bool,
+}
+
+impl ElementState {
+    /// Whether it takes no input, and shows so: the program disabled it, or the action that it runs
+    /// cannot run now.
+    pub fn shows_disabled(&self) -> bool {
+        self.disabled || self.unavailable
+    }
 }
 
 /// An element as a builder describes it: what it is, its classes and its style. The tree keeps
@@ -681,6 +692,9 @@ pub struct Element {
     /// The number of the answer that it and what it holds ask of the person alone, whom no agent
     /// answers for ([`Element::guarded`]); `None` for an element that asks nothing so.
     pub guard: Option<u64>,
+    /// The action that a press of it runs ([`Element::runs`]); `None` for an element whose press
+    /// the program reads itself.
+    pub runs: Option<Box<Call>>,
 }
 
 impl Element {
@@ -958,6 +972,7 @@ impl Element {
             drop_target: false,
             pane: false,
             guard: None,
+            runs: None,
         }
     }
 
@@ -1031,6 +1046,20 @@ impl Element {
     #[must_use]
     pub fn guarded(mut self, answer: u64) -> Self {
         self.guard = Some(answer);
+        self
+    }
+
+    /// The element, a button or an item of a menu, whose press runs `call`: the program reads
+    /// [`ActionKind::Run`](crate::action::ActionKind::Run) in place of a press. It shows disabled
+    /// while the program says that the action cannot run ([`Ui::set_unavailable`]). Where the action
+    /// asks the person ([`Asks::Person`](crate::declaration::Asks)), it is guarded as
+    /// [`Element::guarded`] says, in a program that serves agents (the feature `agents`): no agent
+    /// presses it nor gives it the focus, for the person's next key to press, and the person's own
+    /// press waits for its half second.
+    /// An item that opens a submenu, and any other element, is pressed as without it.
+    #[must_use]
+    pub fn runs(mut self, call: Call) -> Self {
+        self.runs = Some(Box::new(call));
         self
     }
 
@@ -1568,7 +1597,7 @@ impl Ui {
         self.changed_on(settings.target);
         self.top_changed_on(settings.target);
         if settings.modal {
-            self.opened_modal(id);
+            self.opened_modal(id, self.interaction.origin);
         }
         id
     }
@@ -1932,7 +1961,8 @@ impl Ui {
 
     /// Sets the state of `id`, which rules select elements by: its style is made again. Whether it
     /// holds the focus, and whether its focus shows, stay as they were, the focus's
-    /// ([`Ui::set_focus`]); whether it is hovered or pressed, which the input sets too, holds until
+    /// ([`Ui::set_focus`]), and so does whether its action cannot run
+    /// ([`Ui::set_unavailable`]); whether it is hovered or pressed, which the input sets too, holds until
     /// the input next changes it. A disabled element loses the focus at the next [`Ui::frame`].
     /// Nothing happens for an id that names nothing.
     pub fn set_state(&mut self, id: ElementId, state: ElementState) {
@@ -1940,6 +1970,7 @@ impl Ui {
             let state = ElementState {
                 focused: node.state.focused,
                 focus_visible: node.state.focus_visible,
+                unavailable: node.state.unavailable,
                 ..state
             };
             if node.state == state {
@@ -2363,7 +2394,7 @@ impl Ui {
 
     fn insert(&mut self, mut node: Node) -> ElementId {
         node.number = self.number();
-        let guard = node.element.guard;
+        let guard = self.asked_by(&node.element);
         let id = match self.free.pop() {
             Some(index) => {
                 let slot = &mut self.slots[index as usize];
@@ -2385,6 +2416,7 @@ impl Ui {
             }
         };
         self.guard_given(id, guard);
+        self.grey_as_its_action(id);
         self.mark_meaning(id);
         id
     }
@@ -3168,10 +3200,15 @@ impl<'a> Children<'a> {
                         || node.element.name != element.name
                         || node.element.tooltip != element.tooltip
                         || node.element.placeholder != element.placeholder;
-                    let guard = (node.element.guard != element.guard).then_some(element.guard);
-                    node.element = element;
-                    if let Some(guard) = guard {
+                    let runs = node.element.runs != element.runs;
+                    let before = self.ui.asked_by(&self.ui.node(id).expect("kept").element);
+                    let guard = self.ui.asked_by(&element);
+                    self.ui.node_mut(id).expect("kept").element = element;
+                    if guard != before {
                         self.ui.guard_given(id, guard);
+                    }
+                    if runs {
+                        self.ui.grey_as_its_action(id);
                     }
                     if meant {
                         self.ui.mark_meaning(id);
@@ -3421,7 +3458,7 @@ fn holds(states: &ElementState, state: StateName) -> bool {
     match state {
         StateName::Hovered => states.hovered,
         StateName::Pressed => states.pressed,
-        StateName::Disabled => states.disabled,
+        StateName::Disabled => states.shows_disabled(),
         StateName::Focused => states.focused,
         StateName::FocusVisible => states.focus_visible,
         StateName::Checked => states.checked,

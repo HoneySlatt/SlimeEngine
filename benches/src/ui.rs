@@ -1040,6 +1040,10 @@ pub fn look_tree(context: &mut Context) -> Result<Vec<Row>, String> {
         Shortcuts::from_text("editor.keys.kdl", slime_editor::SHORTCUTS),
         Shortcuts::from_text("editor-blender.keys.kdl", slime_editor::BLENDER_SHORTCUTS),
     ];
+    editor
+        .ui
+        .set_actions(std::sync::Arc::clone(slime_editor::actions()));
+    editor.ui.set_gestures(slime_editor::GESTURES);
     let read_keys = |editor: &mut Editor| {
         editor
             .ui

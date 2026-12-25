@@ -13,6 +13,7 @@
 use slime_color::LinearColor;
 use slime_input::{Modifiers, MouseButton, ScrollDelta};
 
+use crate::declaration::Call;
 use crate::tree::ElementId;
 
 /// An action: what was done, the element it was done to, if any, and who did it.
@@ -57,8 +58,12 @@ pub enum ActionKind {
     Press,
     /// A navigation intent.
     Intent(Intent),
-    /// The command that a shortcut names ([`Shortcuts`](crate::shortcuts::Shortcuts)).
-    Command(String),
+    /// An action that the program declares, to run: a shortcut's, one chosen in the palette of
+    /// commands, that of an element or of a notification's button that names it, or one that an
+    /// agent runs by its name ([`Actions`](crate::declaration::Actions)). The program runs it, told by
+    /// the action's origin who asks. One that the interface's set does not declare, or that asks
+    /// the person and an agent runs, never reaches the queue.
+    Run(Call),
     /// What a field holds changed, as the user edits it: at each edit, the composition of an
     /// input method once committed, and each step of a drag of a field of numbers or of a slider;
     /// a check box or a button that toggles turned, a list to choose from or a control of segments

@@ -50,10 +50,7 @@ impl Yard {
 
     /// Why the operation `name` is refused.
     fn refused(&mut self, name: &str, arguments: &[&str]) -> String {
-        let request = Request::Run {
-            name: name.to_owned(),
-            arguments: arguments.iter().map(|&each| each.to_owned()).collect(),
-        };
+        let request = Request::run(name, arguments);
         let world = self.host.world_mut();
         let answer = self.session.handle(world, request, Some(Author::Person));
         answer.expect_err("refused").to_string()
@@ -103,22 +100,17 @@ fn a_file_is_named_in_its_layer_and_what_is_selected_goes_there_by_the_palette()
         .collect();
     assert!(listed.contains(&"north"), "{listed:?}");
     assert!(!listed.contains(&"yard.scene"), "{listed:?}");
-    let chosen = Action {
-        element: None,
-        kind: ActionKind::Command(format!("{MOVE_TO_FILE}north")),
-        origin: Origin::Person,
-    };
-    let Some(Request::Run { name, arguments }) = yard.model.request_of(&chosen) else {
-        panic!("a file chosen moves what is selected");
-    };
-    assert_eq!(
-        (name.as_str(), &arguments[..]),
-        ("hierarchy.move_to_file", &["north".to_owned()][..])
-    );
-    run_with(&mut yard, &name, &["north"]);
+    yard.key(Key::Named(NamedKey::Enter), false);
+    yard.frame();
     assert_eq!(yard.file_of("yard/well"), Some("north"));
-    assert!(yard.refused(&name, &["north"]).contains("already"));
-    assert!(yard.refused(&name, &["south"]).contains("south"));
+    assert!(
+        yard.refused("hierarchy.move_to_file", &["north"])
+            .contains("already")
+    );
+    assert!(
+        yard.refused("hierarchy.move_to_file", &["south"])
+            .contains("south")
+    );
 
     let saved = yard.ask(&Edit::Write).expect("saved");
     let north = yard.directory.join("north.scene");

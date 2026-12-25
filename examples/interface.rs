@@ -98,6 +98,7 @@ use slime_render::RenderError;
 use slime_world::{Command, Component, PersistentId, World};
 use uwui::Rect;
 use uwui::action::{ActionKind, FieldValue, Intent};
+use uwui::declaration::{Actions, Declaration};
 use uwui::display::{ImageKey, ImageKind};
 use uwui::host::{TargetId, TargetSize};
 use uwui::shortcuts::Shortcuts;
@@ -361,6 +362,15 @@ impl Interface {
         self.ui.set_style(&[sheet], std::slice::from_ref(&theme))?;
         let keys =
             Shortcuts::from_text(name(KEYS), String::from_utf8(self.assets.shortcuts(KEYS)?)?);
+        let declared = [
+            Declaration::new("open", "Open the dialog", "example")
+                .described("Opens the example's dialog.")
+                .for_agents(),
+            Declaration::new("switch-theme", "Switch the theme", "example")
+                .described("Draws the interface in the other of its two themes, dark and light.")
+                .for_agents(),
+        ];
+        self.ui.set_actions(Actions::new(declared)?);
         self.ui.set_shortcuts(&[keys])?;
         Ok(())
     }
@@ -413,8 +423,8 @@ impl Interface {
                 }
                 ActionKind::Intent(Intent::Cancel) => stop = true,
                 ActionKind::Intent(_) => {}
-                ActionKind::Command(command) if command == "open" => self.open_dialog(),
-                ActionKind::Command(command) if command == "switch-theme" => {
+                ActionKind::Run(call) if call.name() == "open" => self.open_dialog(),
+                ActionKind::Run(call) if call.name() == "switch-theme" => {
                     let before = self.theme;
                     self.theme = match before {
                         ThemeName::Dark => ThemeName::Light,
@@ -428,7 +438,7 @@ impl Interface {
                         }
                     }
                 }
-                ActionKind::Command(command) => self.tell(format!("command {command}")),
+                ActionKind::Run(_) => {}
                 // The program takes what a field holds when the user commits it, which the bar
                 // gives the field again: the field keeps what the user typed.
                 ActionKind::Changed(_) => {}

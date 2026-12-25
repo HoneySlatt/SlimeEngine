@@ -22,7 +22,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 - As many tracks as can advance at once (the owner, 2026-12-24), each milestone in its session:
   - Track A, uwui's core: M6d.9a, cut in five
     ([ADR-0246](adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)):
-    done whole; next, [M6d.9b](stage-6d.md#m6d9b--actions-declared-once), then [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
+    done whole; [M6d.9b1](stage-6d.md#m6d9b1--the-declaration-and-the-editor-its-first-client) done; next, [M6d.9b2](stage-6d.md#m6d9b2--agents-run-the-declared-actions), then [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
     done to M6d.7c3b and M6d.8a1, with [F1](stage-6d.md#f1--images-that-never-queue-up) and
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines); next,
@@ -54,7 +54,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | M6d.7d1 and M6d.7d2 done; M6d.7d3 and M6d.7d4 after uwui's 1.0 |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | M6d.8a1 done; M6d.8a2 to M6d.8d planned |
 | [M6d.9a — One core for agents, and its MCP server, to previews in the editor](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
-| [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
+| [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | M6d.9b1 done; M6d.9b2 next |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
 | [F1 — Images that never queue up](stage-6d.md#f1--images-that-never-queue-up) | Done |
 | [H1 — Windows' checks by hand, on hosted machines](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) | Done |

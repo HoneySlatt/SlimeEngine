@@ -9,6 +9,7 @@ use crate::proposal::{MAX_COMMANDS, MAX_ENTITIES, MAX_TITLE, MAX_WORDS, Side};
 use crate::shared::ShownLook;
 
 mod bar;
+mod focus;
 mod look;
 mod meant;
 
@@ -291,11 +292,7 @@ fn a_proposal_shown_then_kept_is_the_agent_s_step() {
         assert_eq!(step.label, "Tidy the yard");
         assert_eq!(step.by().as_deref(), Some("agent claude-code"));
     }
-    yard.person(Request::Run {
-        name: "edit.undo".to_owned(),
-        arguments: Vec::new(),
-    })
-    .expect("undone");
+    yard.person(Request::run("edit.undo", &[])).expect("undone");
     assert_eq!(yard.well().as_deref(), Some("well"));
 }
 
@@ -368,11 +365,7 @@ fn a_look_follows_the_level_as_the_person_changes_it() {
         answer: blocked.answer,
     };
     assert!(yard.person(keep).is_err());
-    yard.person(Request::Run {
-        name: "edit.undo".to_owned(),
-        arguments: Vec::new(),
-    })
-    .expect("undone");
+    yard.person(Request::run("edit.undo", &[])).expect("undone");
     assert!(yard.shown_look().refused.is_none());
     assert_eq!(yard.state(proposal), ("waiting".to_owned(), None));
 }
@@ -464,11 +457,8 @@ fn a_proposal_is_replaced_by_its_agent_and_goes_with_its_session_and_its_level()
     };
     assert!(yard.ask_as(7, &gone).is_err(), "forgotten");
     let garden = yard.directory.join("garden.scene");
-    yard.person(Request::Run {
-        name: "file.open".to_owned(),
-        arguments: vec![garden.display().to_string()],
-    })
-    .expect("opened");
+    yard.person(Request::run("file.open", &[&garden.display().to_string()]))
+        .expect("opened");
     let (state, why) = yard.state(other);
     assert_eq!(state, "gone");
     assert!(why.is_some());
@@ -637,10 +627,6 @@ fn a_proposal_across_files_says_them_and_follows_them() {
     yard.person(Request::Keep { proposal, answer })
         .expect("kept");
     assert_eq!(held(&yard).as_deref(), Some("north"));
-    yard.person(Request::Run {
-        name: "edit.undo".to_owned(),
-        arguments: Vec::new(),
-    })
-    .expect("undone");
+    yard.person(Request::run("edit.undo", &[])).expect("undone");
     assert_eq!(held(&yard).as_deref(), Some("south"));
 }

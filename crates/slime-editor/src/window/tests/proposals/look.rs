@@ -24,11 +24,8 @@ impl Yard {
 
     /// The person runs the operation `name`.
     fn run(&mut self, name: &str) {
-        self.person(Request::Run {
-            name: name.to_owned(),
-            arguments: Vec::new(),
-        })
-        .unwrap_or_else(|error| panic!("{name}: {error}"));
+        self.person(Request::run(name, &[]))
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
     }
 
     fn entity(&self, id: &str) -> Option<Entity> {

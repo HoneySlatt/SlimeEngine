@@ -347,20 +347,6 @@ pub(crate) fn panel_move(panel: &str, to: &str) -> Result<Target, String> {
     Ok(Target::With(to.to_owned()))
 }
 
-/// Checks the arguments of the window's operation `name` that name panels, `view.move_panel`,
-/// `view.close_panel` and `view.open_panel`, as the core does before the window runs it.
-///
-/// # Errors
-///
-/// When they name no panel, or no target of a move: why.
-pub(crate) fn check(name: &str, arguments: &[String]) -> Result<(), String> {
-    match (name, arguments) {
-        ("view.move_panel", [panel, to]) => panel_move(panel, to).map(|_| ()),
-        ("view.close_panel" | "view.open_panel", [panel]) => known(panel),
-        _ => Ok(()),
-    }
-}
-
 /// The title of the panel `panel`, which its tab shows.
 pub(crate) fn title(panel: &str) -> String {
     PANELS
@@ -629,7 +615,7 @@ mod tests {
     }
 
     #[test]
-    fn the_operations_that_name_panels_are_checked() {
+    fn a_panel_moves_to_an_edge_afloat_or_beside_another() {
         assert_eq!(panel_move("history", "float"), Ok(Target::Float));
         assert_eq!(panel_move("history", "left"), Ok(Target::Edge(Edge::Left)));
         assert_eq!(
@@ -638,8 +624,5 @@ mod tests {
         );
         assert!(panel_move("history", "history").is_err());
         assert!(panel_move("map", "left").is_err());
-        assert!(check("view.close_panel", &["map".to_owned()]).is_err());
-        assert!(check("view.open_panel", &["console".to_owned()]).is_ok());
-        assert!(check("view.split", &[]).is_ok());
     }
 }

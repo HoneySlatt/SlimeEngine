@@ -14,10 +14,12 @@ use super::consent::{
 };
 use super::{Answer, Waiting, Waits, answer, wait};
 use crate::action::{Action, ActionKind, FieldValue, Intent, Origin};
+use crate::declaration::{Actions, Declaration};
 use crate::display::{DisplayList, Primitive};
 use crate::host::{Event, Input, Person, TargetId, TargetSize, WindowFrame};
 #[cfg(feature = "editor-look")]
 use crate::look::{self, Colors, Density};
+use crate::shortcuts::Shortcuts;
 use crate::style::Dimension;
 use crate::text::Fonts;
 use crate::theme::{StyleSheet, Theme};
@@ -969,6 +971,45 @@ fn the_person_s_focus_on_the_mark_leaves_agents_the_program() {
         }]
     );
     assert_eq!(ui.focus(), Some(detach));
+}
+
+/// The mark, once pressed, holds the focus: the program's shortcuts still reach the program, which
+/// reads no element of the mark.
+#[test]
+fn a_shortcut_reaches_the_program_while_the_mark_holds_the_focus() {
+    let (mut ui, _) = interface();
+    let save = Declaration::new("save", "Save", "file");
+    ui.set_actions(Actions::new([save]).expect("a set of actions"));
+    let table = "version 1\nscope global {\n    \"F5\" \"save\"\n}\n";
+    ui.set_shortcuts(&[Shortcuts::from_text("save.keys.kdl", table)])
+        .expect("a table");
+    let mut mark = Mark::new();
+    let attached = Attached {
+        agent: agent("claude", AGENT),
+        granted: false,
+        level: Level::Act,
+        asked_to_act: false,
+    };
+    mark.show(&mut ui, TargetId::MAIN, &[attached]);
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    let detach = ui
+        .element_by_path(&format!("agents-mark/panel/#{AGENT}/detach"))
+        .expect("its button");
+    ui.set_focus(Some(detach));
+    assert_eq!(ui.focus(), Some(detach));
+    ui.key(&KeyEvent {
+        physical: KeyCode::Unidentified,
+        logical: Key::Named(NamedKey::F5),
+        text: None,
+        state: ButtonState::Pressed,
+        repeat: false,
+    });
+    let given = ui.take_actions();
+    assert_eq!(given.len(), 1, "{given:?}");
+    assert!(matches!(&given[0].kind, ActionKind::Run(call) if call.name() == "save"));
+    assert_eq!(given[0].element, None);
+    assert_eq!(ui.take_person_actions(), []);
 }
 
 /// A floating layer of the program's, raised by the person's press while the mark shows, stays

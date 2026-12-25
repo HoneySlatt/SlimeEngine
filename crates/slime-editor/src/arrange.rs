@@ -153,16 +153,22 @@ pub(crate) fn moved(world: &World, moves: &[(Entity, Entity, Spot)]) -> Vec<Comm
     commands
 }
 
-/// The moves of the operation `name` of the hierarchy on `selected`, the outermost of what is
-/// selected: `hierarchy.move_up` before its previous sibling, `hierarchy.move_down` after its next,
-/// `hierarchy.outdent` beside its parent, after it, `hierarchy.indent` into its previous sibling,
-/// last. Entities selected one after the other move together, in their order; none passes over
-/// another selected.
-///
-/// # Panics
-///
-/// For a name that is none of these four.
-pub(crate) fn moves(world: &World, selected: &[Entity], name: &str) -> Vec<(Entity, Entity, Spot)> {
+/// Which way what is selected moves in the hierarchy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Way {
+    /// Before its previous sibling.
+    Up,
+    /// After its next sibling.
+    Down,
+    /// Beside its parent, after it.
+    Out,
+    /// Into its previous sibling, last.
+    In,
+}
+
+/// The moves of `selected`, the outermost of what is selected, the way `way`. Entities selected one
+/// after the other move together, in their order; none passes over another selected.
+pub(crate) fn moves(world: &World, selected: &[Entity], way: Way) -> Vec<(Entity, Entity, Spot)> {
     let chosen: HashSet<Entity> = selected.iter().copied().collect();
     // Each parent of what is selected, with its children as they stand, in the order in which the
     // selection first names them.
@@ -179,11 +185,11 @@ pub(crate) fn moves(world: &World, selected: &[Entity], name: &str) -> Vec<(Enti
     let mut moves = Vec::new();
     for (parent, siblings) in parents {
         let is_chosen = |at: usize| chosen.contains(&siblings[at]);
-        match name {
+        match way {
             // Each run of entities selected one after the other passes the sibling before it, its
             // last first, each before the one after it; down, its first first, each after the one
             // before it, so that they keep their order.
-            "hierarchy.move_up" => {
+            Way::Up => {
                 for at in (1..siblings.len()).rev() {
                     if is_chosen(at) && !is_chosen(at - 1) {
                         let mut end = at;
@@ -201,7 +207,7 @@ pub(crate) fn moves(world: &World, selected: &[Entity], name: &str) -> Vec<(Enti
                     }
                 }
             }
-            "hierarchy.move_down" => {
+            Way::Down => {
                 for at in 0..siblings.len().saturating_sub(1) {
                     if is_chosen(at) && !is_chosen(at + 1) {
                         let mut start = at;
@@ -219,7 +225,7 @@ pub(crate) fn moves(world: &World, selected: &[Entity], name: &str) -> Vec<(Enti
                     }
                 }
             }
-            "hierarchy.outdent" => {
+            Way::Out => {
                 let Some(grandparent) = world.parent(parent) else {
                     continue;
                 };
@@ -229,7 +235,7 @@ pub(crate) fn moves(world: &World, selected: &[Entity], name: &str) -> Vec<(Enti
                     }
                 }
             }
-            "hierarchy.indent" => {
+            Way::In => {
                 let mut into = None;
                 for (at, &entity) in siblings.iter().enumerate() {
                     if !is_chosen(at) {
@@ -239,7 +245,6 @@ pub(crate) fn moves(world: &World, selected: &[Entity], name: &str) -> Vec<(Enti
                     }
                 }
             }
-            name => panic!("`{name}` is no move of the hierarchy"),
         }
     }
     moves
@@ -403,35 +408,35 @@ mod tests {
 
     #[test]
     fn the_keys_move_what_is_selected_together_in_its_order() {
-        let keyed = |name: &'static str, picked: fn([Entity; 5]) -> Vec<Entity>| {
-            applied(move |children, world| moves(world, &picked(children), name))
+        let keyed = |way: Way, picked: fn([Entity; 5]) -> Vec<Entity>| {
+            applied(move |children, world| moves(world, &picked(children), way))
         };
         assert_eq!(
-            keyed("hierarchy.move_up", |[_, _, c, d, _]| vec![c, d]),
+            keyed(Way::Up, |[_, _, c, d, _]| vec![c, d]),
             ["a", "c", "d", "b", "e"]
         );
         assert_eq!(
-            keyed("hierarchy.move_up", |[a, _, c, ..]| vec![a, c]),
+            keyed(Way::Up, |[a, _, c, ..]| vec![a, c]),
             ["a", "c", "b", "d", "e"]
         );
         assert_eq!(
-            keyed("hierarchy.move_down", |[_, b, c, ..]| vec![b, c]),
+            keyed(Way::Down, |[_, b, c, ..]| vec![b, c]),
             ["a", "d", "b", "c", "e"]
         );
         assert_eq!(
-            keyed("hierarchy.move_down", |[.., c, _, e]| vec![c, e]),
+            keyed(Way::Down, |[.., c, _, e]| vec![c, e]),
             ["a", "b", "d", "c", "e"]
         );
         assert_eq!(
-            keyed("hierarchy.indent", |[_, _, c, d, _]| vec![c, d]),
+            keyed(Way::In, |[_, _, c, d, _]| vec![c, d]),
             ["a", "b", "e"]
         );
         let (mut world, yard, [a, b, c, d, e]) = row();
-        for name in ["hierarchy.indent", "hierarchy.outdent"] {
-            for command in moved(&world, &moves(&world, &[c, d], name)) {
+        for way in [Way::In, Way::Out] {
+            for command in moved(&world, &moves(&world, &[c, d], way)) {
                 world.apply(&command).expect("applied");
             }
-            if name == "hierarchy.indent" {
+            if way == Way::In {
                 assert_eq!(world.children(b).collect::<Vec<_>>(), [c, d]);
             }
         }
