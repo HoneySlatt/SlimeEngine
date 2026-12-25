@@ -97,6 +97,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 scripts/check.sh                                          # everything above, plus the checks below
 cargo run -p slime-cook -- cook examples/assets target/cooked/examples  # cook what the scene, world and interface examples read
 cargo run --release -p slime-cook -- watch <sources> <output>  # cook again each change (ADR-0076)
+cargo run -p slime-cook -- upgrade <directory>  # convert its scene files of layout 1, a copy of each kept (ADR-0362)
 cargo run --example <name>                                # run an example (list in examples/README.md)
 cargo run --release -p slime-benches -- [<name>...]       # run the benchmarks (benches/README.md)
 taskset -c 0-3 cargo run --release -p slime-benches -- [<name>...]  # the CPU benchmarks on 4 cores, the handheld tier's proxy (ADR-0175)
@@ -279,21 +280,23 @@ tried yet.
 
 A scene file, `.scene`, is TOML that places entities and other scenes, glTF scenes or scene files,
 as prefabs, each placement with values of its own
-([ADR-0091](docs/adr/0091-scene-documents-and-placements.md)); the rustdoc of
+([ADR-0362](docs/adr/0362-levels-of-several-files.md)); the rustdoc of
 `slime_world::SceneLibrary` lays out its keys. `examples/assets/yard.scene` places the sample scene
 and four lamps of `lamp.scene`:
 
 ```toml
+layout = 2
+
 [assets]
 lamp = { id = "6647a9c8-d378-4f9a-89d7-3ec9fc2b172a", path = "lamp.scene" }
 
-[entities]
-"lamp 2" = { prefab = "lamp" }
+[entities."lamp 2"]
+prefab = "lamp"
 
-[changed."lamp 2".Transform]
+[entities."lamp 2".changed.".".Transform]
 translation = { x = -3.5, z = 3.5 }
 
-[changed."lamp 2/light".Light.Point]
+[entities."lamp 2".changed.light.Light.Point]
 color = { r = 1.0, g = 0.1, b = 0.05 }
 ```
 
@@ -311,8 +314,25 @@ Blender node gives a game's component as a custom property named `slime:<type na
 holds the component's value in the same notation, on one line, `{ height = 2.6 }`, or a boolean or a
 number for a tuple struct of one field, which the cooker keeps typed. A type past version 1 gives
 the version that its value is written in in the node's property `slime:$versions`,
-`{ "hunnawood::Collider" = 2 }`, as a scene file does under `$versions`: a type left out is at
+`{ "hunnawood::Collider" = 2 }`, as an entity of a scene file does under `versions`: a type left out is at
 version 1, and its value is brought through the type's upgrades.
+
+A level is cut in several files so that several people change it at once. Its own file names the
+others, its parts, which hold entities alone:
+
+```toml
+layout = 2
+
+[assets]
+north = { id = "<the ID in north.scene.meta>", path = "yard/north.scene" }
+
+[parts.north]
+scene = "north"
+```
+
+An entity's ID is unique in all the files of a level, and says nothing of the file that holds it: one
+moved to another part keeps its saves and its links. One that is renamed says what it was,
+`former = ["old name"]`. The editor does not open such a level yet: change its files by hand.
 
 ### Changing assets while a game runs
 
@@ -368,9 +388,11 @@ tools still reaching the editor ([ADR-0165](docs/adr/0165-editing-while-playing.
 A program that you start yourself listens for agents once you turn it on: `UWUI_AGENTS=listen` as
 it starts, in the editor, File > Listen for agents, or, in uwui-desktop's `application` example
 built with `--features agents`, its button *Agents*. The server's `list_programs` finds it, and
-`attach_program` attaches, once you answer the program's prompt; *Always allow this agent* lets
-that agent in again later without asking
-([ADR-0321](docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+`attach_program` attaches, once you answer the program's prompt, where you choose whether the agent
+may look alone or act; *Always allow this agent* lets it in again later without asking. The mark in
+the program's window names it; there you change what it may do, or detach it
+([ADR-0321](docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+[ADR-0360](docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 The program keeps the grants in its folder of your state directory, the server in its own: give a
 program run by hand its own `XDG_STATE_HOME`, as for the editor.
 

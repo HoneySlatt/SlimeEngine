@@ -122,7 +122,11 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
   the text of scene files (`insert_file`). It resolves one (`SceneLibrary::resolve`) into a
   `ResolvedScene`: its entities, the prefabs that it places resolved with it, and their overrides
   applied, those whose target the prefab no longer has set aside (`ResolvedScene::set_aside`);
-  `ResolvedScene::places` says whether it places another scene, at any depth. With the
+  `ResolvedScene::places` says whether it places another scene, at any depth, and
+  `ResolvedScene::parts` which other files hold a level's entities. An entity renamed, or moved into
+  a prefab, says its former identities in its file, and links and saves find it by them
+  (`docs/adr/0362-levels-of-several-files.md`). `upgrade_scene` converts the text of a scene file of
+  layout 1. With the
   `development` feature, `SceneLibrary::of` reads the scene files that an editor's Play hands a game
   in place of their cooked files (`docs/adr/0164-play.md`).
   `ResolvedScene::from_cooked` resolves a glTF scene alone, an entity per node with its
@@ -140,7 +144,7 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
   `PersistentId`; `World::placement` says what the world remembers of a placement: its prefab, and
   the overrides of the scene that placed it that were set aside. `World::spawn_placement` places a
   prefab while the world runs, under `created/<number>`. `World::spawn_as` and `World::place_as`
-  create an entity, or place a prefab, under an identity of a scene, `zone/torch-0rdx`, as the
+  create an entity, or place a prefab, under an identity of a scene, `zone/torch-0rdxk3`, as the
   editor names what it creates, and `World::new_id` gives one that no entity has
   (`docs/adr/0109-stable-references-and-undo.md`).
 - `World::write_scene` writes a subtree back as a scene file (`Written`): placements as placements

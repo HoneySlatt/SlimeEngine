@@ -16,6 +16,7 @@ mod query;
 mod reflection;
 mod scene;
 mod scene_file;
+mod scene_upgrade;
 mod steps;
 mod storage;
 mod transform;
@@ -38,10 +39,11 @@ pub use library::{
     MAX_ENTITIES, MAX_NESTING, MAX_SCENE_SIZE, Placement, ResolvedScene, SceneError, SceneLibrary,
 };
 pub use query::{Query, QueryIter, QueryMut};
-pub use scene_file::{OutlineAsset, OutlineEntity, SceneOutline, outline};
+pub use scene_file::{OutlineAsset, OutlineEntity, OutlinePart, SceneOutline, outline};
+pub use scene_upgrade::upgrade_scene;
 pub use transform::{GlobalTransform, Transform};
 pub use world::{Component, World};
-pub use write_back::Written;
+pub use write_back::{Written, WrittenPart};
 
 /// The math crate the API uses, re-exported so that callers use the same version.
 pub use glam;

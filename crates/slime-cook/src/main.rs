@@ -5,6 +5,7 @@
 //! slime-cook check <directory>...      # writes nothing; fails on what is wrong, as the checks do
 //! slime-cook cook <sources> <output>   # cooks the sources into a directory of cooked data
 //! slime-cook watch <sources> <output>  # cooks them, then again each time a source changes
+//! slime-cook upgrade <directory>...    # converts the scene files of an earlier layout
 //! ```
 //!
 //! It prints what it writes and each problem it finds, and exits with status 1 if it found a
@@ -15,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use slime_cook::{CookError, Cooked, Mode, cook, scan, watch};
+use slime_cook::{CookError, Cooked, Mode, cook, scan, upgrade, watch};
 
 const USAGE: &str = "usage: slime-cook <command> <directory>...
 
@@ -30,7 +31,10 @@ commands:
                             again
   watch <sources> <output>  cooks as cook does, then again each time a file of the sources
                             changes, until it is stopped (Ctrl+C); a cook that fails is reported,
-                            and the next change cooks again";
+                            and the next change cooks again
+  upgrade <directory>...    converts each scene file of an earlier layout to the layout now, where
+                            it is, and keeps what it held beside it, in a file named after it and
+                            that layout, yard.scene.layout-1, to delete once all is well";
 
 fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
@@ -41,6 +45,7 @@ fn main() -> ExitCode {
         (Some("check"), [_, ..]) => directories.iter().all(|d| run_scan(d, Mode::Check)),
         (Some("cook"), [sources, output]) => run_cook(sources, output),
         (Some("watch"), [sources, output]) => run_watch(sources, output),
+        (Some("upgrade"), [_, ..]) => directories.iter().all(|d| run_upgrade(d)),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -73,6 +78,29 @@ fn run_scan(directory: &Path, mode: Mode) -> bool {
                 );
             }
             result.problems.is_empty()
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            false
+        }
+    }
+}
+
+/// Converts the scene files of `directory`, prints which, and returns whether it succeeded.
+fn run_upgrade(directory: &Path) -> bool {
+    match upgrade(directory) {
+        Ok(upgraded) => {
+            for file in &upgraded {
+                println!(
+                    "converted: {}, kept as it was in {}",
+                    file.path.display(),
+                    file.kept.display()
+                );
+            }
+            if upgraded.is_empty() {
+                println!("{}: nothing to convert", directory.display());
+            }
+            true
         }
         Err(error) => {
             eprintln!("error: {error}");

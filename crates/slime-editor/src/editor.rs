@@ -9,7 +9,7 @@ use slime_files::HeldFile;
 use slime_serialize::ReadError;
 use slime_world::{
     Command, CommandTextError, DocumentError, Entity, PersistentId, Renaming, SceneError,
-    SceneLibrary, SetAside, World, WorldError,
+    SceneLibrary, SetAside, World, WorldError, upgrade_scene,
 };
 
 use crate::history::{Held, History, HistoryStep, Step};
@@ -986,7 +986,11 @@ impl Editor {
     /// the editor goes on with, written whole with it.
     ///
     /// Each step keeps the signature that its entry gives, of an unknown author in a journal of
-    /// version 1. The journal that the editor goes on with is of this editor's version: one of
+    /// version 1. A level of an earlier layout as the journal starts, converted since by
+    /// `slime-cook upgrade`, is converted the same way before its steps are played; one that the
+    /// earlier editor wrote after the journal's start reads as changed apart from the editor.
+    ///
+    /// The journal that the editor goes on with is of this editor's version: one of
     /// version 1 is written there whole under its new version's line, its entries as they were, or
     /// left as it was when that cannot be done.
     ///
@@ -998,7 +1002,8 @@ impl Editor {
     /// cannot be written, every entry played;
     /// [`EditError::Changed`] if the level's file is neither the text that the journal last wrote,
     /// or opened if it wrote none, nor what writing the level played again gives: the file changed
-    /// apart from the editor; [`EditError::Replay`] for an entry that cannot be played, a step
+    /// apart from the editor; [`EditError::EarlierLayout`] if it is of an earlier layout;
+    /// [`EditError::Replay`] for an entry that cannot be played, a step
     /// that the world refuses, an undo or a redo of a step that the history does not hold; and the
     /// errors of [`Editor::open`]. The world holds what was played then, and a program that
     /// recovers starts again from a new world; `keep` is not written to then, nor when it cannot
@@ -1042,6 +1047,12 @@ impl Editor {
             )));
         }
         let on_disk = level::read(file)?;
+        level::of_this_layout(file, &on_disk)?;
+        // The level was converted since the journal started: what the journal says of it is converted
+        // the same way, and its steps, which name entities, are played on it.
+        let text = upgrade_scene(key, &text)
+            .map_err(EditError::Scene)?
+            .unwrap_or(text);
         let level = Level::open_as(world, &mut scenes, file, key, text)?;
         let mut editor = Self::of(level, scenes);
         for (line, entry) in entries {
@@ -1195,6 +1206,20 @@ pub enum EditError {
         .0.display()
     )]
     Changed(PathBuf),
+    /// The level's file is of an earlier layout, which writing the level would convert.
+    #[error(
+        "{} is a level of an earlier version of the engine, and is left as it is: `slime-cook upgrade \
+         <directory>` converts it, and keeps a copy of it beside it; then open it again",
+        .0.display()
+    )]
+    EarlierLayout(PathBuf),
+    /// The level is cut in several files, and the editor reads and writes one.
+    #[error(
+        "{} is a level of several files, which the editor does not change yet: a game plays it, and \
+         its files are changed by hand",
+        .0.display()
+    )]
+    SeveralFiles(PathBuf),
     /// The level's root is not alive in the world.
     #[error("the level's root `{0}` is not alive")]
     NoLevel(PersistentId),

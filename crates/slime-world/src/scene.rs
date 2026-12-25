@@ -18,7 +18,7 @@ use crate::reflection::storage_in_registry;
 use crate::scene_file::valid_id;
 use crate::transform::Transform;
 use crate::world::{ComponentIds, Identity, SpawnedScene, World};
-use crate::write_back::{id_base, random_id, with_handles};
+use crate::write_back::{free_id, id_base, with_handles};
 
 /// The identity of what is spawned under `key`, if it can be a key: not empty, without `/`, and not
 /// `created`, under which the world names the entities it creates outside scenes.
@@ -219,10 +219,10 @@ impl World {
 
     /// An identity that no entity has, for a new entity of the scene spawned under `key`: `key`,
     /// then `name` made an ID that a scene file can hold, `/` replaced by `-` and trimmed, or
-    /// `entity` if it still cannot be one, then `-` and four random letters or digits:
-    /// `zone/torch-0rdx`, as a scene file written from the world names what it creates
-    /// ([`World::write_scene`]). It costs a lookup per four letters drawn, a draw in about 1.7
-    /// million but for a name that many entities of the scene share.
+    /// `entity` if it still cannot be one, then `-` and six random letters or digits:
+    /// `zone/torch-0rdxk3`, as a scene file written from the world names what it creates
+    /// ([`World::write_scene`]). It costs a lookup per draw, one but for a name that many entities
+    /// of the scene share, which gets more letters once those of six are mostly taken.
     ///
     /// # Panics
     ///
@@ -230,10 +230,10 @@ impl World {
     pub fn new_id(&self, key: &str, name: &str) -> PersistentId {
         let base = id_base(Some(name));
         let random = RandomState::new();
-        (0..)
-            .map(|attempt| PersistentId::new([key, &random_id(&random, &base, 0, attempt)]))
-            .find(|id| !self.identities.contains_key(id))
-            .expect("an identity is free among 36⁴ for each name")
+        free_id(&random, &base, 0, |own| {
+            let id = PersistentId::new([key, &own]);
+            (!self.identities.contains_key(&id)).then_some(id)
+        })
     }
 
     /// Accepts `id` as the identity of an entity of a scene that [`World::spawn_as`] creates.

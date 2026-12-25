@@ -1115,7 +1115,9 @@ slime-cook cook <sources> <output>                     the cooker's program, bef
     ├── for each scene file: slime_world::outline      its layout, without its values' types;
     │   │                                              refused, by line, for an asset that no
     │   │                                              source makes, a prefab that is not a
-    │   │                                              scene, scene files that place each other
+    │   │                                              scene, scene files that place each other,
+    │   │                                              or files of a level that do not hold
+    │   │                                              together (ADR-0362)
     │   └── slime_serialize::encode                    its binary encoding, written to
     │                                                  output/<name>.scenefile unless the file
     │                                                  there holds it; it needs the assets of
@@ -1292,15 +1294,18 @@ library.resolve(world.registry(), id)               slime-world
 └── a scene file, read strictly                     slime-serialize's Document, from its text or
     │                                               its binary encoding, as cooked
     ├── layout                                      [assets], [root], [entities]: IDs, parents,
-    │                                               prefabs
+    │                                               prefabs, former identities; one of layout 1
+    │                                               upgraded as it is read
+    ├── each file that [parts] names                its entities, the level's own as the others:
+    │                                               one set of IDs, one space of paths (ADR-0362)
     ├── each prefab resolved first, recursively     a cycle refused; nesting and the entities
     │                                               made limited
     ├── records                                     the file's entities, and each placement's
     │                                               prefab's records under its ID
     ├── components                                  read whole, references as paths from the
     │                                               file's root, assets by the table's names
-    └── overrides                                   [removed], [added], [changed], applied to the
-                                                    values in a save's order; what the prefab no
+    └── overrides                                   removed, added, changed, in the placement's
+                                                    record, in a save's order; what the prefab no
                                                     longer has set aside, and kept, as are
                                                     references and parents into it
 
@@ -1313,10 +1318,12 @@ world.spawn_scene(key, &resolved)                   all or nothing: identities k
 world.spawn_placement(&prefab, parent)              a placement made while the world runs:
                                                     created/N, its entities created/N/ID
 
-world.write_scene(root)                             the subtree back as a scene file (ADR-0092)
+world.write_scene(root)                             the subtree back as a scene file (ADR-0092), or
+│                                                   as the level's files, each entity in the one
+│                                                   that held it, or its parent's (ADR-0362)
 ├── records                                         the root's components, then the entities of
 │                                                   its scene and those created since, which get
-│                                                   IDs that they keep, in the order of a walk,
+│                                                   IDs that they keep, in the order of the file,
 │                                                   and the identities that they take in the file,
 │                                                   which saves say (ADR-0124); a driven component
 │                                                   as the scene's record holds it
@@ -2516,7 +2523,8 @@ editor's requests ([ADR-0135](adr/0135-the-editors-program.md)).
 
 A program already running listens for agents that the person allows once the person turned it on
 ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
-[ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)):
+[ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md),
+[ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)):
 
 ```text
 tool (slime-mcp)                                 program, UWUI_AGENTS=listen or
@@ -2531,10 +2539,13 @@ Client::attach(address, grant or none) ────────▶ judged by the
                                                  meanwhile an agent's keys and captures are
                                                  refused, and its acts on the prompt's window,
                                                  on every window under uwui's desktop host
-welcome, with a grant for Always ◀────────────── at the level Act (ADR-0343);
-                                                 the grant's hash kept with the executable;
-Keys::keep(program, agent, grant)                the Mark names Listener::attached; Detach and
-                                                 Forget are decisions too
+welcome, with its level, and a grant for ◀────── at the level that the person chose, Look or Act;
+  Always                                         the grant's hash kept with the executable and
+Keys::keep(program, agent, grant)                the level; the Mark names Listener::attached and
+                                                 the level of each; Look, Act, Detach and Forget
+                                                 there are decisions too; what one takes away
+                                                 goes to Simulation::limit_agent, which an
+                                                 editor passes on to the game that it plays
 a capture ◀───────────────────────────────────── the image of Ui::frame, read before the host draws
                                                  the person's roots over it, Ui::person_frame
 ```

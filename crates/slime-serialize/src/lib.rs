@@ -13,7 +13,7 @@ use std::io::Read as _;
 use slime_reflect::{Path, Reflect, ReflectError, Registry, Value};
 
 pub use crate::comments::keep_comments;
-pub use crate::compose::{Composer, Document};
+pub use crate::compose::{Composer, Document, upgrade_text};
 use crate::compose::{line_breaks, parsed, position, too_large};
 pub use crate::error::{ReadError, ReadProblem};
 
@@ -268,6 +268,12 @@ pub fn encode(text: &str) -> Result<Vec<u8>, ReadError> {
         return Err(too_large(bytes.len()));
     }
     Ok(bytes)
+}
+
+/// Whether `bytes` begin as a document in the binary encoding does ([`encode`]), as no text does
+/// that is TOML.
+pub fn is_binary(bytes: &[u8]) -> bool {
+    bytes.starts_with(binary::MARK)
 }
 
 /// Writes `value` as [`write`](fn@write) does, its type registered in a registry of its own.

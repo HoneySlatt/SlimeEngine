@@ -190,7 +190,18 @@ impl World {
 
     /// Applies what the world kept of the scene `asset` spawned under `key` when it unloaded it,
     /// `kept`, as a save applies; what cannot be, as when the scene changed since, is logged.
-    pub(crate) fn apply_unloaded(&mut self, key: &str, asset: AssetId, kept: Unloaded) {
+    pub(crate) fn apply_unloaded(&mut self, key: &str, asset: AssetId, mut kept: Unloaded) {
+        // Files changed since may say that an entity has another identity now: applying what was kept
+        // finds each entity by it, but not those that are looked for below.
+        let named = kept.removed.iter_mut().chain(&mut kept.references);
+        for id in named.chain(kept.parents.values_mut().flatten()) {
+            *id = self.identity_now(id.clone());
+        }
+        let mut formers = std::mem::take(&mut self.formers);
+        for former in formers.values_mut().filter(|it| it.id.parts()[0] == key) {
+            self.follow(former);
+        }
+        self.formers = formers;
         // The records of what the run adopted out of the scene, which spawning it again gave anew:
         // what of the scene refers to one, or is under it, goes to the entity adopted, before the
         // record is removed.
@@ -338,35 +349,45 @@ impl World {
                 continue;
             };
             let new = PersistentId::new(id.parts().iter().chain(rest).map(String::as_str));
-            let old = old.clone();
-            // Gone from its scene for good, whatever the scene's mark, if saves hold it.
-            if self.nodes[at.index() as usize].base != Tick::default() && !self.unsaved(at) {
-                self.gone.insert(old.clone(), Some(Persistence::Persistent));
-            }
-            // A child that stays of its scene, as a scene file's entity whose parent it names, has
-            // another parent's identity, which a save says.
-            for child in children {
-                let node = &self.nodes[child.index() as usize];
-                let adopted = matches!(&node.identity, Identity::Scene(id)
-                    if id.parts().starts_with(former.parts()));
-                if !adopted && node.base != Tick::default() && node.parent_kept.is_none() {
-                    self.nodes[child.index() as usize].parent_kept = Some(Some(old.clone()));
-                }
-            }
-            self.identities.remove(&old);
-            self.identify(at, new);
-            // Unsettled, as what the run creates: a save holds it whole.
-            let node = &mut self.nodes[at.index() as usize];
-            node.base = Tick::default();
-            node.parent_kept = None;
-            for storage in &mut self.storages {
-                storage.forget_kept(at.index());
-            }
+            self.leave_scene(at, new, &former);
         }
         self.formers
             .insert(key.to_owned(), Former { id: former, scene });
         self.structure = self.next_tick();
         Ok(())
+    }
+
+    /// Takes `entity`, of a scene, out of it, under the identity `new`, as what the run creates; its
+    /// children whose identities are not under `former`, which leave the scene with it, stay there.
+    pub(crate) fn leave_scene(&mut self, entity: Entity, new: PersistentId, former: &PersistentId) {
+        let Identity::Scene(old) = &self.nodes[entity.index() as usize].identity else {
+            return;
+        };
+        let old = old.clone();
+        // Gone from its scene for good, whatever the scene's mark, if saves hold it.
+        if self.nodes[entity.index() as usize].base != Tick::default() && !self.unsaved(entity) {
+            self.gone.insert(old.clone(), Some(Persistence::Persistent));
+        }
+        // A child that stays of its scene, as a scene file's entity whose parent it names, has
+        // another parent's identity, which a save says.
+        let children: Vec<Entity> = self.children(entity).collect();
+        for child in children {
+            let node = &self.nodes[child.index() as usize];
+            let leaves = matches!(&node.identity, Identity::Scene(id)
+                if id.parts().starts_with(former.parts()));
+            if !leaves && node.base != Tick::default() && node.parent_kept.is_none() {
+                self.nodes[child.index() as usize].parent_kept = Some(Some(old.clone()));
+            }
+        }
+        self.identities.remove(&old);
+        self.identify(entity, new);
+        // Unsettled, as what the run creates: a save holds it whole.
+        let node = &mut self.nodes[entity.index() as usize];
+        node.base = Tick::default();
+        node.parent_kept = None;
+        for storage in &mut self.storages {
+            storage.forget_kept(entity.index());
+        }
     }
 
     /// Makes what refers to `from` among the components of `among` refer to `to`, and the children

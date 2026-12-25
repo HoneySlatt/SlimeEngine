@@ -214,6 +214,21 @@ pub trait Simulation {
         Err(NOT_AN_EDITOR.into())
     }
 
+    /// The person took away, at the prompt or the mark, what `agent`, carried by `client`, may do
+    /// here, down to `limit`, at the start of a frame: an editor takes it away in the game that it
+    /// plays too
+    /// (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+    /// By default, nothing.
+    #[cfg(feature = "development")]
+    fn limit_agent(
+        &mut self,
+        agent: &slime_channel::Named,
+        client: &slime_channel::Named,
+        limit: slime_channel::AgentLimit,
+    ) {
+        let _ = (agent, client, limit);
+    }
+
     /// The library of scenes through which the commands that a tool sends place prefabs, as an
     /// editor's Play sends the steps made while the game runs
     /// (`docs/adr/0165-editing-while-playing.md`): a game that keeps one gives it, so that a prefab

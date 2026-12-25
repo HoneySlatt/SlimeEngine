@@ -65,6 +65,7 @@ color {
     agents_button "#2F3239"
     agents_button_hover "#40444D"
     agents_focus "#8AB4F8"
+    agents_asked "#8AB4F8"
     agents_backdrop "#00000099"
 }
 "##;

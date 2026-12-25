@@ -181,8 +181,9 @@ in git.
   [M6d.9a3a2c2b](#m6d9a3a2c2b--uwuis-desktop-host-serves-agents) and
   [M6d.9a3a2d](#m6d9a3a2d--the-author-kept); then M6d.9a3b, cut in three on the same day
   ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)): done,
-  [M6d.9a3b1](#m6d9a3b1--an-agent-looks-or-acts); next,
-  [M6d.9a3b2](#m6d9a3b2--the-persons-choice).
+  [M6d.9a3b1](#m6d9a3b1--an-agent-looks-or-acts), then
+  [M6d.9a3b2](#m6d9a3b2--the-persons-choice) on 2026-12-25; next,
+  [M6d.9a3b3](#m6d9a3b3--previews-in-the-editor).
 - Done between M6d.1c3b and M6d.1d: [C1](#c1--compiling-within-its-budgets), the engine's
   compiling within its budgets ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
 - The bench's branch, `m6d1b-bench`, waits for the owner's go to be deleted: uwui's measurements
@@ -3815,7 +3816,8 @@ check no longer waits for the owner nor for a virtual machine.
   windows, as its events alone would miss a view open already, or its end.
 - **Three faults left**, in [`debt.md`](debt.md): a window seen through a translucent Windows Terminal is
   held; the engine's own host draws while covered, a paused game the images alone that its window's
-  events ask; a snapped window may come up to 21 pixels short of its place as the scale changes.
+  events ask; a window may keep a wrong size after two changes of scale close to each other, as
+  Windows then sizes it once more by itself.
 - **The owner's.** What [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner) lists for a Windows PC:
   no hosted machine has a graphics card, a second display, a touch screen, a pen, Windows 11's Win+V
   and Game Bar, a sleep, or a restart that the job survives.
@@ -4942,13 +4944,33 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
   document at version 2, one of version 1 read; the tool told its level as it attaches.
   Lowering an agent in an editor lowers it in the game that the editor plays, and a pass into that
   game holds for the names of the agent that asked for it alone ([`debt.md`](debt.md)).
-- **To settle at its start.** What a grant of version 1 allows; a level that a later version wrote,
-  read as *Look*; an agent that the person detached and that comes back by the program's token; the
-  pause or the speed that an agent set, which stays as it is lowered.
+- **Settled at its start**, by the owner: a grant of version 1 lets its agent look; a level that a
+  later version wrote reads as *Look*, its word kept; an agent that the person detached comes back
+  by no secret in that run; *Let it act* lasts for the session, *Only look* is kept with the grant;
+  the pause or the speed that an agent set stays as it is lowered.
 - **Collides with.** M6d.7d2: `crates/uwui-desktop/tests/macos.rs` clicks the prompt's *Allow this
   time* by its place in the tree.
 - **Done when.** An agent let in to look changes nothing until the person lets it act from the mark,
   in a headless Yuna; a grant given with a level gives it back in the next run; CI is green.
+- **Result.** Done on 2026-12-25
+  ([ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)):
+  - The prompt asks what the agent may do, *Look*, chosen beforehand, or *Act*; the mark shows each
+    agent's level by the same two choices, in place of the button planned, whose second click would
+    have given the right back, and says *asked to act*.
+  - Beyond the card, `slime-channel` and `slime-editor`: what the person takes away from an agent in
+    an editor, the editor takes away in the game that it plays (`play/limit_agent`).
+  - The card, by `slime-mcp`'s `attach` test in a headless Yuna, the person's clicks and keys
+    through the seat: an agent let in to look, refused without a prompt, acts once *Act* is clicked
+    in the mark; a grant gives *Act* back in the next run; an agent lowered in the editor is refused
+    by the game that it plays, a check seen to fail without the link.
+  - The closing review found that a new grant revived those before it, that *asked to act* could
+    slide *Act* under a click for *Detach*, that a double click on *Detach* reached the next agent,
+    that a newcomer refused in the editor took the first out of the game, and rules that no test
+    held: settled, each with its test.
+  - How long CI's jobs took is in
+    [`measurements.md`](measurements.md#m6d9a3b2-the-persons-choice).
+  - Left for later ([`debt.md`](debt.md)): two runs of one program share their grants' file, not a
+    lowering made meanwhile.
 
 ### M6d.9a3b3 — Previews in the editor
 

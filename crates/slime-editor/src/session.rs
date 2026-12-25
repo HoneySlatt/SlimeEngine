@@ -13,7 +13,8 @@ use slime_app::{AppError, Simulation, SimulationContext, Waker};
 use slime_assets::{AssetId, CookedAssets};
 use slime_channel::page::Page;
 use slime_channel::{
-    Author, Edit, EditorHistory, OperationSummary, Reply, StepAgent, StepAuthor, StepAuthors,
+    AgentLimit, Author, Edit, EditorHistory, Named, OperationSummary, Reply, StepAgent, StepAuthor,
+    StepAuthors,
 };
 use slime_files::HeldFile;
 use slime_reflect::Reflect;
@@ -267,6 +268,10 @@ impl Session {
                          written to go on from it: {error}; it is as it was, and nothing is lost: \
                          start again once it can be written"
                     ),
+                    // Of the level's file, before the journal is read.
+                    error @ (EditError::EarlierLayout(_) | EditError::SeveralFiles(_)) => {
+                        error.to_string()
+                    }
                     error => format!("the journal {shown} cannot be played again: {error}"),
                 })?;
                 tracing::info!(
@@ -1599,6 +1604,20 @@ impl Simulation for Session {
                 .any(|asked| matches!(asked.request, Request::Gesture(_)))
     }
 
+    /// The game that the editor plays gives an agent no more than the editor does: it is told what
+    /// the person took away here, once it answers if it builds or starts. What the person gives
+    /// back here, they give there at its own mark
+    /// (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+    fn limit_agent(&mut self, agent: &Named, client: &Named, to: AgentLimit) {
+        if let Some(player) = &self.player {
+            player.control(Control::LimitAgent {
+                agent: agent.clone(),
+                client: client.clone(),
+                to,
+            });
+        }
+    }
+
     fn edit(
         &mut self,
         world: &mut World,
@@ -1777,7 +1796,7 @@ mod tests {
             .expect("an empty manifest");
             fs::write(
                 directory.join("yard.scene"),
-                "# The yard.\n\n[entities]\nwell = { components = { Name = \"well\" } }\n",
+                "# The yard.\n\nlayout = 2\n\n[entities]\nwell = { components = { Name = \"well\" } }\n",
             )
             .expect("the yard");
             fs::write(
@@ -1914,7 +1933,7 @@ mod tests {
         drop(session);
         let journal = fs::read(yard.journal()).expect("the journal");
         // The level changed apart from the editor: its journal cannot be played on it.
-        fs::write(yard.directory.join("yard.scene"), "[entities]\n").expect("changed by hand");
+        fs::write(yard.directory.join("yard.scene"), "layout = 2\n").expect("changed by hand");
         let Err(why) = yard.start(&[]) else {
             panic!("a journal of another text of the level played again");
         };
@@ -2250,7 +2269,7 @@ mod tests {
         fs::write(
             yard.directory.join("yard.scene"),
             format!(
-                "# {}\n\n[entities]\nwell = {{ components = {{ Name = \"well\" }} }}\n",
+                "# {}\n\nlayout = 2\n\n[entities]\nwell = {{ components = {{ Name = \"well\" }} }}\n",
                 "a \"quoted\" \\ yard ".repeat((10 << 20) / 20)
             ),
         )
@@ -2289,7 +2308,7 @@ mod tests {
         let yard = Yard::new("journal-stale");
         fs::write(
             yard.directory.join("court.scene"),
-            "[entities]\nbench = { components = { Name = \"bench\" } }\n",
+            "layout = 2\n\n[entities]\nbench = { components = { Name = \"bench\" } }\n",
         )
         .expect("the court");
         fs::write(
@@ -2371,7 +2390,7 @@ mod tests {
         let yard = Yard::new("journal-wait");
         fs::write(
             yard.directory.join("court.scene"),
-            "[entities]\nbench = { components = { Name = \"bench\" } }\n",
+            "layout = 2\n\n[entities]\nbench = { components = { Name = \"bench\" } }\n",
         )
         .expect("the court");
         fs::write(
@@ -2577,7 +2596,7 @@ mod tests {
             fs::write(
                 yard.directory.join("yard.scene"),
                 format!(
-                    "# {}\n\n[entities]\nwell = {{ components = {{ Name = \"well\" }} }}\n",
+                    "# {}\n\nlayout = 2\n\n[entities]\nwell = {{ components = {{ Name = \"well\" }} }}\n",
                     "a yard of text ".repeat(size / 15)
                 ),
             )

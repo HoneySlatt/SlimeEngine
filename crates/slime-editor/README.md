@@ -15,7 +15,9 @@ editor's other panels come with Stage 6c's next milestones.
 
 - `Editor::open` opens a level: a scene file, its asset ID read from its metadata file, spawned
   into a world under the key that the game spawns it under, the prefabs that it places resolved
-  through a library of the cooked scenes.
+  through a library of the cooked scenes. A level of several files (`EditError::SeveralFiles`) or of
+  an earlier layout (`EditError::EarlierLayout`) is refused, and left as it is
+  (`docs/adr/0362-levels-of-several-files.md`).
 - `Editor::apply` and `Editor::apply_text` change the level through the world's commands
   (`slime_world::Command`), given as values or as text, grouped into a step that is made whole or
   not at all; a command that would change what is not under the level's root is refused.
@@ -26,7 +28,7 @@ editor's other panels come with Stage 6c's next milestones.
 - `Editor::select` and `Editor::selection`: what is selected, by persistent identity. Selecting is
   not a step, but undoing or redoing a step selects again what was selected before or after it.
 - `Editor::new_id` gives what the editor creates the identity that the level's file gives it,
-  `zone/torch-0rdx`, at once.
+  `zone/torch-0rdxk3`, at once.
 - `Editor::write` writes the level back to its file, whole or not at all, with the comments of the
   file kept (`slime_serialize::keep_comments`), and never over a file that changed apart from the
   editor since it read or last wrote it (`EditError::Changed`).
@@ -137,7 +139,10 @@ editor's other panels come with Stage 6c's next milestones.
   (`docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md`),
   its log in a console below the viewports (`docs/adr/0164-play.md`); the steps made,
   undone and done again while it runs reach it, the game's refusals told
-  (`docs/adr/0165-editing-while-playing.md`). Play builds the game with cargo as `Program::build`
+  (`docs/adr/0165-editing-while-playing.md`), and so does what the person takes away from an agent
+  at the editor's mark
+  (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+  Play builds the game with cargo as `Program::build`
   says, as it starts it and again as its code changes while it plays, the game then starting again
   on a save of its run (`Played::resume`), a build that fails told
   (`docs/adr/0166-building-the-game-again.md`); the editor's log says how long the game took to give

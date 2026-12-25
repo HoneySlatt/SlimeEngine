@@ -399,7 +399,7 @@ impl References for Names<'_> {
     fn entity(&self, name: &str) -> Option<u64> {
         let found = aliased(&self.aliases, name)
             .or_else(|| self.numbers.identity(name))
-            .and_then(|id| self.world.find(&id));
+            .and_then(|id| self.world.find_now(&id));
         if found.is_none() && name != NO_ENTITY {
             self.unknown.borrow_mut().push(name.to_owned());
         }
@@ -409,6 +409,10 @@ impl References for Names<'_> {
         }
     }
 }
+
+/// How many changes of identity are followed from the one that a save or a link names: far more
+/// than an entity goes through.
+const MAX_FORMER: usize = 1000;
 
 impl World {
     /// The run that the world holds, as the text of a save (`docs/adr/0125-saves-per-scene.md`):
@@ -641,6 +645,10 @@ impl World {
     ///   entities removed despawned, the entities saved under them that the save does not remove
     ///   taken out of them first; the components removed, added and changed; and the count of the
     ///   entities created outside scenes kept.
+    ///
+    /// An entity that the save names by an identity that it no longer has, and that its scene file
+    /// says it had, renamed or moved into a prefab since, is found by it
+    /// (`docs/adr/0362-levels-of-several-files.md`).
     ///
     /// What the run created outside scenes, its entities and its placements, takes the numbers that
     /// follow this world's count, whatever the start creates now; what the start of the run created
@@ -901,7 +909,7 @@ impl World {
         scenes: &mut SceneLibrary,
     ) -> Result<(Save, Loaded), DocumentError> {
         let mut loaded = Loaded::default();
-        let (mut save, plan) = self.read_layout(document, &mut loaded)?;
+        let (mut save, mut plan) = self.read_layout(document, &mut loaded)?;
         // Nothing refuses the save from here on: the world changes. The scenes that the run
         // unloaded and that this world holds, unless the save names them under their keys, are
         // unloaded as the run left them: what the run kept of them is the save's. What it kept of a
@@ -941,16 +949,56 @@ impl World {
                 Creation::Number(..) => None,
             })
             .collect();
-        for (key, former) in &plan.adopted {
+        for (key, former) in &mut plan.adopted {
             let root = PersistentId::new([key.as_str()]);
+            let saved = former.id.clone();
+            self.follow(former);
             if self.formers.get(key) == Some(former) || !created.contains(&root) {
                 continue;
             }
             let Some(entity) = self.find(&former.id) else {
                 continue;
             };
+            // The entities that the save creates under the key, as its scene names them now: a prefab
+            // may have given one another identity since, which it takes back once adopted; the scene
+            // may have taken one out of the placement, which leaves it as the others do.
+            let mut renamed: Vec<(PersistentId, &PersistentId)> = Vec::new();
+            let mut taken_out: Vec<(PersistentId, Entity, &PersistentId)> = Vec::new();
+            for &id in &created {
+                let Some(inner) = id.parts().strip_prefix(root.parts()) else {
+                    continue;
+                };
+                let had = saved.parts().iter().chain(inner).map(String::as_str);
+                let now = self.identity_now(PersistentId::new(had));
+                if let Some(inner) = now.parts().strip_prefix(former.id.parts()) {
+                    let adopted = root.parts().iter().chain(inner).map(String::as_str);
+                    let adopted = PersistentId::new(adopted);
+                    if adopted != *id {
+                        renamed.push((adopted, id));
+                    }
+                } else if now.parts().len() > 1
+                    && self.scene_of(&now) == Some(former.scene)
+                    && let Some(entity) = self.find(&now)
+                {
+                    taken_out.push((now, entity, id));
+                }
+            }
             if self.scene_of(&former.id) != Some(former.scene) || self.adopt(entity, key).is_err() {
                 continue;
+            }
+            for (adopted, id) in renamed {
+                if self.find(id).is_none()
+                    && let Some(entity) = self.identities.remove(&adopted)
+                {
+                    self.identify(entity, id.clone());
+                }
+            }
+            let mut left: HashSet<PersistentId> = HashSet::new();
+            for (now, entity, id) in taken_out {
+                if self.find(id).is_none() {
+                    self.leave_scene(entity, id.clone(), &root);
+                    left.insert(now);
+                }
             }
             // What it destroys, what is under it taken out first, which the save places.
             let mut next = vec![entity];
@@ -971,7 +1019,7 @@ impl World {
             let gone = save.removed.iter().filter(|removed| {
                 removed
                     .parse::<PersistentId>()
-                    .is_ok_and(|id| id.parts().starts_with(former.id.parts()))
+                    .is_ok_and(|id| id.parts().starts_with(saved.parts()) || left.contains(&id))
             });
             save.gone.extend(gone.cloned());
         }
@@ -1289,7 +1337,7 @@ impl World {
                     // Written into a scene file that the world spawned: the file's placement of
                     // the same prefab, once.
                     let in_file = written.as_ref().and_then(|id| {
-                        let root = self.find(id)?;
+                        let root = self.find_now(id)?;
                         let placement = self.nodes[root.index() as usize].placement.as_ref()?;
                         (placement.prefab.id() == asset_id && save.claimed.insert(root))
                             .then_some(root)
@@ -1364,7 +1412,7 @@ impl World {
                     // Written into a scene file that the world spawned: that entity, once, which
                     // keeps only the components that the save gives it, by their types' names.
                     if let Some(written) = &written
-                        && let Some(entity) = self.find(&written.id)
+                        && let Some(entity) = self.find_now(&written.id)
                         && matches!(
                             self.nodes[entity.index() as usize].identity,
                             Identity::Scene(_)
@@ -1480,7 +1528,7 @@ impl World {
         // The entity that the save names `key`: the one that a scene file holds for what the save
         // creates and the world has, else the one of its identity.
         let named = |world: &World, key: &str| match aliased(&save.aliases, key) {
-            Some(id) => world.find(&id),
+            Some(id) => world.find_now(&id),
             None => world.entity_named(numbers, key),
         };
         // Why a difference is set aside whose entity, `key`, the world does not have.
@@ -1619,7 +1667,65 @@ impl World {
 
     /// The entity of the persistent identity that `text` writes, if one is alive.
     fn entity_named(&self, numbers: Numbers, text: &str) -> Option<Entity> {
-        self.find(&numbers.identity(text)?)
+        self.find_now(&numbers.identity(text)?)
+    }
+
+    /// The entity of the identity `id`, or the one that has it no more and that the files of its
+    /// scene, or of the prefabs that it places, say had it before
+    /// (`docs/adr/0362-levels-of-several-files.md`): what a save, a run carried or a link made before
+    /// a change of identity still names.
+    pub(crate) fn find_now(&self, id: &PersistentId) -> Option<Entity> {
+        self.find(id)
+            .or_else(|| self.find(&self.identity_now(id.clone())))
+    }
+
+    /// The identity that stands now for `id`: itself, if an entity has it, or if no file says who
+    /// had it.
+    pub(crate) fn identity_now(&self, mut id: PersistentId) -> PersistentId {
+        // Each step goes to an identity that files say came later, and files name no entity alive
+        // as a former one, so none is met twice; bounded all the same.
+        for _ in 0..MAX_FORMER {
+            if self.find(&id).is_some() {
+                break;
+            }
+            let Some(now) = self.followed(&id) else {
+                break;
+            };
+            id = now;
+        }
+        id
+    }
+
+    /// Gives `former`, which an entity adopted had in its scene, the identity that stands for it
+    /// now, if the world holds that scene: what the scene spawns under it is that entity.
+    pub(crate) fn follow(&self, former: &mut Former) {
+        if self.scene_of(&former.id) == Some(former.scene) {
+            former.id = self.identity_now(former.id.clone());
+        }
+    }
+
+    /// The identity that stands for `id`, that of no entity alive, as the scene that it is of says,
+    /// or else the prefab of the outermost placement that holds it.
+    fn followed(&self, id: &PersistentId) -> Option<PersistentId> {
+        let under = |length: usize, scene: &ResolvedScene| {
+            let (above, path) = id.parts().split_at(length);
+            let now = scene.followed(&path.join("/"))?;
+            let parts = above.iter().map(String::as_str).chain(now.split('/'));
+            Some(PersistentId::new(parts))
+        };
+        let key = id.parts().first()?;
+        if let Some(held) = self.scenes.get(key)
+            && let Some(now) = under(1, &held.scene)
+        {
+            return Some(now);
+        }
+        // A placement that no file of the scene holds: made while the world ran.
+        (2..id.parts().len()).find_map(|length| {
+            let above = PersistentId::new(id.parts()[..length].iter().map(String::as_str));
+            let root = self.find(&above)?;
+            let placement = self.nodes[root.index() as usize].placement.as_ref()?;
+            under(length, &placement.prefab)
+        })
     }
 
     /// The entities that have a persistent identity, by their identities.

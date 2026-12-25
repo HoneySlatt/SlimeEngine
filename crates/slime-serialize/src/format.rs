@@ -13,8 +13,10 @@
 //!   version 1, so that a document of types that never changed holds no versions. A value of an
 //!   earlier version is brought to its type's version by the type's upgrade
 //!   ([`slime_reflect::Upgrade`]), as this document holds it, before the type reads it; a later
-//!   version is refused. `$format` gives the version of the format itself, [`VERSION`] if left out:
-//!   a later one is refused.
+//!   version is refused. A table may hold instead the versions of what it holds, under a key that
+//!   the document's layout gives it, as a scene file's entities do
+//!   ([`Composer::versions_at`](crate::Composer::versions_at)). `$format` gives the version of the
+//!   format itself, [`VERSION`] if left out: a later one is refused.
 //! - **Structs** are tables of their fields, in the order of their declarations, by their names; a
 //!   reader takes their aliases too. A tuple struct is an array of its fields, and a tuple struct
 //!   of one field that field's value: `Name("door")` is `"door"`. A unit struct is an empty table,
@@ -44,7 +46,9 @@
 //!   tables of which one is larger under `[[a.b]]`, once each table's values on their keys' lines
 //!   are written; a table that holds nothing but tables under headers has no header of its own.
 //!   Once a value of a table goes under a header, the tables after it do too, small or empty, so
-//!   that the tables of a table keep their order, as the entities of a scene file must.
+//!   that the tables of a table keep their order. A layout may ask it of every table of one, as a
+//!   scene file asks it of its entities
+//!   ([`Composer::with_headers`](crate::Composer::with_headers)).
 //!   Keys are bare where TOML lets them be, quoted otherwise; text is a basic string, `"..."`, with
 //!   TOML's escapes. Lines end with LF.
 //!

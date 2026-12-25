@@ -175,7 +175,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The application's identity is not used: Windows groups the windows by their program.
   Filling the display is tested as the window opens, and through the example's F11 on CI's runner, there and back at one scale; a refused activation turned into a flash is not: seen once on a hosted machine, through the example's F8 and F9.
   A window that fills its display follows a change of its display's scale, not of its size alone, which `WM_DISPLAYCHANGE` tells the signal only: after a change of the display's resolution it keeps its size until it leaves the display. Leaving it, it comes back at its place, at the size in logical pixels that it had there, at the scale of the display that then holds it; the arithmetic is unit-tested, its way back seen in CI at one scale, and once across a change of scale on a hosted machine. A window that Windows had snapped to a side comes back at its place before the snap (seen on CI's runner), Windows' placement holding that one.
-  A snapped window keeps its place as its display's scale changes; the example, slow on WARP, came two pixels too wide out of six changes of eleven, and twice, of five changes to 150 %, 21 pixels short of the taskbar, a strip of the desktop showing until the next change; restored after them, it had lost a pixel of width once. The blank window, under Windows' caption, and Notepad stayed exact (seen on a hosted machine on 2026-12-25). The cause is not known, nor whether it was so before the correction of the sizes: to be looked at on a Windows PC.
+  A window may keep a wrong size after two changes of its display's scale close to each other: Windows, not done with the first, sizes the window once more by itself, by the ratio of both scales, without a word of it (a `WM_WINDOWPOSCHANGING` alone, no `WM_DPICHANGED`). A free window loses or gains a pixel or two; a snapped one may fall to two thirds of its size, or lose its place. Traced on a hosted machine on 2026-12-25: it resized after 19 of 59 changes 0.3 s apart, never after 120 changes 1 to 3 s apart; in CI, on a busier machine, once after a second. The pixels missed by a snapped window earlier that day probably have this cause. Nothing corrects it: no documented sign tells this resize from one that is wanted. Whether a dock that changes the scale twice shows it, and whether other programs' windows suffer it, are not known: to be looked at on a Windows PC.
   Windows gives the mouse's moves coalesced, one a message; the points between, which `GetMouseMovePointsEx` keeps, are not read, nor the points of touch and the pen that Windows coalesces into one pointer message, which `GetPointerInfoHistory` keeps.
   The vertical blank followed is the one of the display that holds most of the window; a window across two displays draws at that one's rate.
   A Windows session's end gives the application its `stop` within `WM_ENDSESSION`, never held back, since M6d.7c3a; CI sends the messages; a real log-off was seen once on a hosted machine, the application stopping in it; a restart is checked by hand. A `stop` longer than Windows' limit, which `App::stop`'s rustdoc gives, may be cut short when the person or Windows ends the program. An end told while the host's own turn runs, which pumps no message today, is left to Windows without `stop`. After `stop`, the process ends at once through `TerminateProcess`, as Chromium ends it: no library's handler of a process's exit runs, as one could wait for a thread that Windows already stopped. An end that comes after the window closed, while `stop` runs, ends the process within five seconds, as Windows ends a program without a visible window. The application is not registered for a restart after an update (`RegisterApplicationRestart`, its command line its own), nor does the host read the battery saver's state (`GUID_POWER_SAVING_STATUS`): both followed at uwui's first stage. The engine's host still leaves the end to Windows ([ADR-0012](adr/0012-clean-shutdown-on-termination-signals.md)).
@@ -183,7 +183,6 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Not checked on Windows: whether the driver's wait for a vertical blank blocks or returns while the display is off, which ADR-0317 assumes it returns, so that a display's signal's thread ends within a period as the run ends or its display goes; and the resolution of `GetMessageTime`, which the mouse's times are anchored from: the system's tick, 15.6 ms by default, would give them in steps.
   The layer turns the host from Win32's loops of a move or a resize, which `WM_ENTERSIZEMOVE` starts. Windows' own wait after a press on the window's title, before its move begins, takes no message of the layer's: its frames and a termination signal wait for the move to begin, about half a second by winit's account; on a hosted machine, on 2026-12-25, no frame came from 0.3 to 0.6 s after the press, then they went on. Windows' loops while a button of the title (close, minimize, maximize) or the right button on the title is held take none either: they wait for the button's release. Since M6d.7e1b, every window of the program waits so, not the pressed one alone. With uwui's own bar, whose buttons answer the press themselves, the frames went on there while the close button or the right button was held; Windows' own caption was not tried.
   CI's runner has one display at 96 dots an inch, and no GPU; a test changes the display's scale there, by a call that Windows does not document (`DisplayConfigSetDeviceInfo`, of the kind -4), which an update of Windows may take away: two displays and a real driver's vertical blank run by hand alone.
-  The unit test of the primary display's vertical blank reads the median of ten blanks, which a busy hosted machine that sleeps through one blank in two doubles: it failed so once in CI, on 2026-12-25.
   Followed by the owner's [checks by hand](PLAN.md#checks-by-hand-waiting-for-the-owner) on a Windows PC.
 - **uwui's desktop host's notice of a resume on Linux is tested through a clock set, not a suspend** ([ADR-0315](adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md)).
   The kernel cancels the layer's timer on `CLOCK_REALTIME` as the system resumes or its clock is set: CI's headless job sets its runner's clock through `sudo`, and no test suspends a machine, so the kernel's call at a resume, `timerfd_resume`, is checked by hand alone.
@@ -241,8 +240,12 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   found the cursor still Windows' own after the border: a resize's modal loop starved of the
   button's release, as the drag's was of the mouse's moves, would leave it so, which W1's fix
   would cover; not confirmed.
-  Both tests now name the cursor shown and the window under it. Followed at the next failure of
-  either, from what it tells.
+  Both tests now name the cursor shown and the window under it.
+  On 2026-12-25, on M6d.9a3b2's run of `94bd0d68`, the second test failed so again, and named
+  Windows' cursor of a program that starts (`IDC_APPSTARTING`), not an arrow of resizing, over the
+  example's own window: the feedback that Windows gives as a process starts may explain it, not the
+  resize; not confirmed. Followed at M6d.8, the next milestone on Windows: whether the example, or
+  the test that starts it, turns that feedback off.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
   Each window's swap chain holds its images: the memory of several windows at 4K, and the turns and wakes of ten windows that move, are not measured; the quality bar sets no figure for them.
@@ -627,10 +630,26 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   ADR-0089 orders the remedies, inside the world: typed components copied rather than made from values, identities that share their parts, scenes prepared on another thread.
 - **A world written back writes what it holds of what spawning set aside** (ADR-0092).
   A reference, or a parent, that a scene file wrote into a placement whose prefab no longer had its entity is written as the world holds it, no entity or the root: what it named is lost, as a save loses it.
-  An entity of a placement moved out of the place that its prefab gives it is written in that place.
-  The children of a placement's entity are written in its prefab's order, then the file's.
-  Both are reported: a scene file has no parents for a placement's entities, nor an order among them.
-  M6c.6 decides whether a file says them, with the new layout of scene files ([ADR-0155](adr/0155-the-editors-design.md)).
+  M6c.6a3 keeps the text ([`stage-6c.md`](stage-6c.md#m6c6--levels-of-several-files-and-links)).
+- **The place of an entity inside its prefab cannot be changed by the file that places it** (ADR-0092, [ADR-0362](adr/0362-levels-of-several-files.md)).
+  An entity of a placement moved, or put in another order, while a world runs is written at its prefab's place, and reported.
+  What the level put under it may so come in another order once read again, or under the root if its place is removed, without a report of its own.
+- **A node renamed in a glTF file has nowhere to say its former identity** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  Overrides, links and saves that name it lose it, unless each placement says it under `former`.
+  Its metadata file could hold it; followed at M6c.7, which cooks from the editor.
+- **An error in a scene file of layout 1 names no line** ([ADR-0362](adr/0362-levels-of-several-files.md)): it is read as the layout now, whose places are not the text's.
+  `slime-cook upgrade` converts the file.
+- **The conversion of a scene file of layout 1 writes a type's version in each record that holds it, and loses some comments** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  A file of thousands of entities whose types have versions grows, and one that comes to hold more values than a reader reads is refused, left as it was.
+  Comments inside an array of tables, or inside a value written on several lines or after its end, are lost, and those of the list of removed entities go before the first entity; the copy beside keeps them all.
+- **A journal of the editor's kept on a level of scene layout 1, written since it started, is refused once the level is converted** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  The writer now gives other bytes than the one of then. The journal and the copy of the old file stay, which the editor before opens.
+- **The editor opens a part of a level as a level of its own** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  An ID that it gives twice in the level is refused at the cook; M6c.6a2 opens a part with its level.
+  Its palette also offers the parts of other levels as prefabs, which the cook then refuses.
+- **Two costs grow as the square of what one file holds** ([ADR-0362](adr/0362-levels-of-several-files.md)).
+  Loading a save of 8 000 adopted placements takes 16 s in a release build; writing back 20 000 overrides that a file gives one placement, 0.6 s.
+  Both are older than scene layout 2, and far past what a level or a run holds today.
 - **`World::write_scene` drops a scene file's comments** (ADR-0089): it writes the canonical form.
   The editor puts them back (`slime_serialize::keep_comments`, [ADR-0134](adr/0134-the-editors-core.md)), within the limit of "A comment within a value written on several lines is lost", below.
 - **The cooked glTF scene is a format apart from the binary encoding** (ADR-0089, ADR-0095).
@@ -727,7 +746,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   `world.undo.1k` measures the world's commands on a subtree of 1 000 entities, of types that refer to none, not the editor's step.
 - **The editor does not follow the prefabs that change on disk while it edits** ([ADR-0134](adr/0134-the-editors-core.md)).
   Its library holds the cooked scenes as it opened them.
-  M6c.6 follows them.
+  M6c.6a3 follows them.
 - **The editor's viewport shows every light that a level places** ([ADR-0158](adr/0158-the-viewport.md)).
   Which lights shine is a game's rules', which the editor runs none of.
   *Hunna Wood*'s zone shows its night's lanterns lit by day, and its moon, the one light in its sky, as the sky's sun.
@@ -762,8 +781,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Grouping refuses an entity that a placement holds but for its root.
   A copy carries every component of what it creates but placements, of which it carries what differs from their prefabs, and the entities that saves leave out too.
   Pasting reads any text in the system's clipboard, and refuses what is not a copy or changes what it does not create.
-  A copy keeps an ID's last word of four letters, and drops one that holds a digit, as the editor's IDs end.
-  So an ID of four letters that the editor made stays, `torch-abcd`, and grows a suffix at each copy.
+  A copy keeps an ID's last word of four or six letters, and drops one that holds a digit, as the editor's IDs end.
+  So an ID of six letters that the editor made stays, `torch-abcdef`, and grows a suffix at each copy.
   With a window, an agent's `edit.paste` is answered before the window pastes, two frames later: the host answers the window's read of the clipboard after the frame that asked it, and the window makes its request at the next ([ADR-0255](adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)).
   A shortcut that a field of one line does not take reaches the editor while the field holds the focus: Ctrl and the up arrow in a number of the world panel nudge what is selected, and Ctrl+D duplicates it.
 - **Placing prefabs and the history panel** ([ADR-0163](adr/0163-placing-prefabs-and-the-history-panel.md)).
@@ -835,8 +854,8 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   On Windows, the copy that runs left the build free to replace the program, and no console window opened, on a hosted machine on 2026-12-24 ([H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines)); no test keeps it.
 - **Play's time to control** ([`docs/measurements.md`](measurements.md), M6c.4d).
   A level of 100 000 entities gives control far over ADR-0110's budget in a debug build: the editor writes the level, and the game reads and spawns it, without optimizations.
-  Such a level fits one scene file only with entities that hold little (`slime_serialize::MAX_VALUES`), which levels of several files, M6c.6, are to settle.
-  The owner chose, on 2026-10-29, to leave it until M6c.6 measures it again.
+  Such a level fits one scene file only with entities that hold little (`slime_serialize::MAX_VALUES`), which a level cut in several files does not have to.
+  The owner chose, on 2026-10-29, to leave it until M6c.6b measures it again.
 - **Compiling** ([ADR-0221](adr/0221-compiling-within-its-budgets.md), [`measurements.md`](measurements.md#c1-after-ryzen-7-5800x)).
   A change of a game's code runs again in a debug build within [ADR-0215](adr/0215-the-engine-measured-against-the-market.md)'s budget by a tenth of it, and only with mold, in the Nix shell on Linux: rustc's own lld, outside it, misses the budget, and Windows is not measured.
   The figure is a sum of the build's time and Play's time to control, not one interval timed end to end.
@@ -1175,15 +1194,10 @@ The audit did not cover NVIDIA and Intel GPUs, X11, a game outside the workspace
 - **Masked foliage loses its coverage in its smaller mip levels** (G30, medium; Stage 9a).
   The cooker averages alpha from one level to the next: the share of texels above the cutoff falls in the levels drawn far away, down to none, and trees fade in the distance.
   Preserving coverage per level for textures that a masked material reads is to do before large exteriors.
-- **`World::write_scene` writes, without an error, a level that cannot be opened again** (G31, medium; M6c.6).
-  It never counts the entities that the file gives once its placements resolve, which the reader refuses beyond `MAX_ENTITIES`, nor what they take, refused beyond `MAX_SCENE_SIZE`.
 - **Between two fixed steps, the children of a turning parent cut the arc's chord while their siblings stay on it** (G38, low; Stage 7).
   A child moved by its parent is drawn in a straight line between its two positions.
   Interpolating through the hierarchy is to decide before skeletal animation turns many hierarchies.
-- **A negative integer, or one too large, for an unsigned field gives a wrong message** (G42, low; M6c.6): "not an integer" or "not text", rather than its range.
-- **The writer of documents accepts what the reader refuses** (G43, low; M6c.6): a reserved key `$…` at the root, and a field given twice, the second lost.
 - **A camera target farther than about 2 × 10¹⁹ m draws nothing, without a message** (G44, low; later): `view_from_eye` squares the direction in `f32`.
-- **`World::write_scene` loops without end when more than 1 679 616 entities need IDs from one base** (G45, low; M6c.6): it draws four base-36 characters until one is free.
 - **`Registry::register_dynamic` accepts version 0, which the derive refuses** (G48, low; Stage 8): the values are written, then never read back, with a wrong message.
 - **Two cooks in one process share their temporary files** (G49, low; M6c.7, before the editor cooks).
   Named after the process, they separate processes, not threads: one cook fails at random, naming a file that exists.
@@ -1305,13 +1319,15 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   It asks a read while 600 steps run, and checks that the read is answered first: where the server is late to send it, the steps have all run (`crates/slime-mcp/tests/edit.rs`).
   On 2026-12-24, at a load of about 30 on 16 threads, 1 run of 11 failed so on `809dd453`, and 1 of 18 on the milestone after it.
   Followed at M6d.12: the read sent once the game says that its steps started.
-- **An agent's levels have limits** ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
-  The person has no way to choose or change an agent's level yet: one let in acts. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).
-  The pass into the game that an editor plays names no agent, and holds as long as that game runs. An agent that got one keeps the pass's level in the game, entered later or not, though the person lowers it in the editor; lowered in the game, it comes back under another name at the pass's level. `slime-mcp` keeps the pass from its agent, another client may not. Followed at [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice).
-  A lowering holds by the names that an agent gives, as a refusal does: the token's holder comes back under another name at the token's level.
+- **An agent's levels have limits** ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md), [ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+  A lowering and a detach hold by the names that an agent gives, as a refusal does: the token's holder comes back under another name at the token's level.
+  Two sessions of one name are one agent to the game that an editor plays: what the person takes away from one in the editor's mark is taken from both there.
+  An agent detached in the editor, then allowed again, enters the game that it plays only once the game is played again.
+  Another run of the same program, already open, keeps the grants that it read: it learns of a lowering or of a grant forgotten as it next changes a grant itself, or starts again.
   An agent's key let go comes up even if the person holds the same key.
   *Look* reads everything, the paths of the code's files that `interface/style` gives included.
   The levels bind a program, not `slime-mcp`'s own tools (`start_game`, `cook`, `run_tests`), which the agent's client allows or not.
+  Followed when a program shows agents what a person must be able to withhold, or when agents prove who they are.
 - **A command by its name is any text.**
   `interface/act` passes a command's name on unchecked (`crates/uwui/src/agents.rs`); only the tool that started the program may give one, at the level *Everything* ([ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
   Followed at M6d.9b, which refuses one not declared ([ADR-0293](adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md)).
@@ -1352,9 +1368,6 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
   *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
   Its rules also work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
   Followed at Stage 7's design session, among ADR-0345's questions.
-- **The editor's identities are short enough to meet across branches.**
-  `World::new_id` adds four characters of base 36 to a name, unique within one world alone (`crates/slime-world/src/write_back.rs`); two branches that each add k entities of one name meet about k² / 36⁴ times, which a scene file then holds as one key written twice.
-  Followed at Stage 6c's rest, before the tool that merges levels: longer identities for new entities, the old ones read as they are; Stage 7's seeded randomness leaves them to the editor.
 - **Six public functions return their errors as text.**
   Three of `slime-assets` and three of the editor's window return `Result<_, String>`, against [ADR-0282](adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md); a caller cannot tell their cases apart.
   Followed by each milestone that touches one of them; a check once none is left.

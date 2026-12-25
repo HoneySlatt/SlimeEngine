@@ -141,6 +141,13 @@ reply written left_out[] string
 request play/capture
 request play/capture . object
 request play/capture view string
+request play/limit_agent
+request play/limit_agent . object
+request play/limit_agent agent string
+request play/limit_agent client string
+request play/limit_agent to choice
+request play/limit_agent to<="detached"> string const="detached"
+request play/limit_agent to<="look_only"> string const="look_only"
 request play/load
 request play/load . object
 request play/load file string
