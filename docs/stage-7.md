@@ -25,7 +25,8 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 - The contracts are decided, the stage is cut: [M7.0c](#m70c--the-contracts-decided).
 - Beside it, a track of its own, [levels of several files](stage-6c.md#m6c6--levels-of-several-files-and-links),
   whose first part, M6c.6a1, is done.
-- Next: [M7.2a](#m72a--the-simulations-host-apart).
+- The simulation's host is a crate of its own: [M7.2a](#m72a--the-simulations-host-apart).
+- Next: [M7.2b1](#m72b1--steps-and-commands-alone-change-the-world).
 
 ## The order
 
@@ -33,7 +34,7 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 |---|---|---|
 | The design | [M7.0a](#m70a--the-minutes-of-play), [M7.0b](#m70b--the-trial), [M7.0c](#m70c--the-contracts-decided) | now, in this order |
 | The foundations | [M7.1](#m71--an-asset-kind-in-one-place); [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links), levels of several files | now, beside the design, one at a time |
-| The host | [M7.2a](#m72a--the-simulations-host-apart), then [M7.2b1 to M7.2b3](#m72b1--steps-and-commands-alone-change-the-world) | after M7.0c, [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying) and [F1](stage-6d.md#f1--images-that-never-queue-up); if it is not merged when [M6d.10a](stage-6d.md#m6d10a--what-the-move-needs) is ready, M6d.10a goes first and it follows the move |
+| The host | [M7.2a](#m72a--the-simulations-host-apart), then [M7.2b1 to M7.2b3](#m72b1--steps-and-commands-alone-change-the-world) | after M7.0c, [M6d.9a3b](stage-6d.md#m6d9a3b--rights-and-previews-before-applying) and [F1](stage-6d.md#f1--images-that-never-queue-up); if it is not merged when [M6d.10a](stage-6d.md#m6d10a--what-the-move-needs) is ready, M6d.10a goes first and it follows the move, but M7.2b1, which M6d.11 waits for |
 | Agents compare | [M7.3](#m73--what-agents-compare-and-find) | after [M6d.9b](stage-6d.md#m6d9b--actions-declared-once); before M6d.10a, or after the move |
 | The first new crates | [M7.5a to M7.5d](#the-new-crates-during-uwuis-move), side by side | from M6d.10a to M6d.12, on their branch, nothing merged |
 | The systems | [M7.4](#m74--gamesopen-world-in-hunna-woods-place), then [M7.6 to M7.11](#what-follows-cut-when-it-begins) | after uwui's move, M6d.11 and M6d.12 |
@@ -41,7 +42,8 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 
 M7.0c cut the stage: what comes first is written whole, the rest is cut when it begins
 ([ADR-0373](adr/0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md)). In the host's row, a
-part not merged when M6d.10a is ready follows the move.
+part not merged when M6d.10a is ready follows the move, but M7.2b1: M6d.11 waits for it
+([ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)).
 
 ## Rules of the track
 
@@ -254,7 +256,7 @@ part not merged when M6d.10a is ready follows the move.
   commands, now bounded, moved out of `slime-app`, which keeps the window, the frames and the interface;
   a run as a value, several in one process
   ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)). The input
-  is `slime_platform::Input` today, beside winit, on keys that `slime-input` names and that leave with
+  was `slime_platform::Input`, beside winit, on keys that `slime-input` names and that leave with
   uwui: where it lives is settled at the start. Nothing changes in what a game does.
 - **Done when.** `cargo tree` shows neither wgpu, winit nor uwui under `slime-sim`, checked by
   `scripts/check.sh`; two runs side by side in one test never meet; every game and example runs as
@@ -263,6 +265,19 @@ part not merged when M6d.10a is ready follows the move.
 - **Measured.** The time to control and a game's frame, before and after; `slime-sim`'s build time.
 - **Debt settled.** `slime-app` always builds the GPU, the window and uwui; the queue of commands without
   a bound ([`debt.md`](debt.md)).
+- **Result.** Done on 2026-12-25
+  ([ADR-0378](adr/0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md)):
+  - `slime-sim` holds the rules' trait, the host, both times, the input, the commands, and what wakes
+    or stops a run. `slime-app` drives it and gives its names again.
+  - A queue of 4,096 commands refuses the next at once, and hands it back.
+  - What only an editor's simulation answers is a trait apart, `slime_app::Editing`.
+  - Each run is stopped by its own handle; a signal stops every run of the process.
+  - Two runs in one process, in turns on a thread or on two, each give what they give alone.
+  - Found by the way and written as debt: *Hunna Wood*'s rules still build the window, and many
+    deletions in one frame are slow.
+  - Measured ([`measurements.md`](measurements.md#m72a-the-simulations-host-apart)): a game does the
+    same work as before, and a server compiles 28 crates where `slime-app` compiles 201. The times,
+    disturbed by other sessions, are to be read again on a machine at rest.
 
 ### M7.2b1 — Steps and commands alone change the world
 
@@ -278,7 +293,8 @@ part not merged when M6d.10a is ready follows the move.
   named actions, their files and gamepads are M7.7's.
 - **Done when.** A game that writes in `update` does not compile; a menu's command shows in the image of
   its frame, paused or not; *Hunna Wood* and the editor play, load and restart as before; one script of
-  inputs, run at 40 and at 240 images a second, gives the same world; CI is green.
+  inputs, run at 40 and at 240 images a second, gives the same world; `slime-sim` no longer depends on
+  `slime-input`, and `scripts/check.sh` refuses it; CI is green.
 - **How to test.** `cargo test --workspace`; `scripts/check.sh`.
 - **Measured.** Input to present in *Hunna Wood*, before and after.
 - **Debt settled.** What `update` writes, `fixed_step` reads.

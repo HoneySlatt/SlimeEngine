@@ -305,7 +305,7 @@ fn the_next_agent_s_bar_waits_its_half_second() {
     let third = propose(&mut yard, 9, "c");
     assert!(yard.in_bar("2 other proposals wait after it").is_some());
     yard.look(first, Side::Proposed);
-    slime_app::Simulation::sessions(&mut yard.session, &|session| session != AGENT);
+    slime_app::Editing::sessions(&mut yard.session, &|session| session != AGENT);
     yard.frame_at(2000);
     let shown = |yard: &Yard| {
         let shared = yard.shared.borrow();

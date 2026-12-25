@@ -26,8 +26,9 @@ use uwui::agents::{Answer, WaitId, Waiting, Waits};
 use uwui::host::TargetId;
 use uwui::tree::Ui;
 
-use crate::game::{PickAnswer, PickSlot, Presentation, Reflected, ShownView, Simulation};
-use crate::host::{Context, Host};
+use crate::context::AppHost;
+use crate::editing::Rules;
+use crate::game::{PickAnswer, PickSlot, Presentation, Reflected, ShownView};
 use crate::log_lines;
 
 /// How many frames the measurements of the frames' times cover.
@@ -85,17 +86,17 @@ pub(crate) struct DevChannel {
     /// longer act, or closed ([`DevChannel::let_go`]).
     keys: Vec<(u64, KeyCode)>,
     /// The requests that change an editor's level or what it selects, asked for while the
-    /// simulation said that they wait ([`Simulation::edits_wait`]), in their order: answered at the
-    /// first frame at which it no longer does.
+    /// simulation said that they wait ([`Editing::edits_wait`](crate::Editing::edits_wait)), in
+    /// their order: answered at the first frame at which it no longer does.
     edits: VecDeque<Incoming>,
     /// The steps that agents propose, each checked in a frame of its own at most, behind the edits
-    /// and never before them ([`Simulation::proposals_wait`]): the first is the next one checked,
-    /// and what is left of its session goes behind the others'.
+    /// and never before them ([`Editing::proposals_wait`](crate::Editing::proposals_wait)): the
+    /// first is the next one checked, and what is left of its session goes behind the others'.
     proposals: VecDeque<Incoming>,
     /// The requests that wait for a change, a page of the journal from its end or a proposal's
-    /// answer, with `wait`, which the simulation answers ([`Simulation::wait`]): asked again once
-    /// each frame's simulation ran ([`DevChannel::answer_waits`]), and not counted in
-    /// [`DevChannel::waiting`], so that a run at rest runs no frame for them. A cancel, or a
+    /// answer, with `wait`, which the simulation answers ([`Editing::wait`](crate::Editing::wait)):
+    /// asked again once each frame's simulation ran ([`DevChannel::answer_waits`]), and not counted
+    /// in [`DevChannel::waiting`], so that a run at rest runs no frame for them. A cancel, or a
     /// connection that closes, wakes the run, whose next frame answers it.
     waits: Vec<Incoming>,
     /// The waits on the elements of the presentation's interface, `interface/wait`, which uwui
@@ -146,7 +147,7 @@ fn watch_standard_input() {
             let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
             tracing::info!("the tool that started the game ended: the run stops");
             TOOL_ENDED.store(true, Ordering::Relaxed);
-            crate::wake::wake_current();
+            crate::runs::stop_all();
         });
     if let Err(error) = watching {
         tracing::warn!(%error, "the game cannot watch for the end of the tool that started it");
@@ -281,29 +282,29 @@ impl DevChannel {
     /// request that waits for a change of the simulation for it ([`DevChannel::answer_waits`]),
     /// and one that waits on the interface for its frame ([`DevChannel::check_interface`]); the
     /// waits that their tools cancelled are answered so first;
-    /// `windowed` says whether the run has one. A save and a load are `simulation`'s
+    /// `windowed` says whether the run has one. A save and a load are `rules`'
     /// ([`Simulation::save`]); the views that the last frame drew, and their settings,
     /// `presentation`'s ([`Presentation::views`]).
     pub(crate) fn answer(
         &mut self,
-        host: &mut Host,
-        simulation: &mut dyn Simulation,
+        host: &mut AppHost,
+        rules: &mut Rules<'_>,
         presentation: &mut dyn Presentation,
         frames: u64,
         real: Duration,
         windowed: bool,
     ) {
-        self.tend_person(host, simulation, presentation);
+        self.tend_person(host, rules, presentation);
         self.let_go(host);
-        simulation.sessions(&|session| self.listener.level(session).is_some());
+        rules.sessions(&|session| self.listener.level(session).is_some());
         let views = presentation.views();
         self.frames.push_back(real);
         if self.frames.len() > FRAMES_MEASURED {
             self.frames.pop_front();
         }
         let (run, asked) = (
-            host.context().time().game().steps(),
-            host.context().steps_asked(),
+            host.sim.control().time().game().steps(),
+            host.sim.control().steps_asked(),
         );
         self.tell_steps(run, asked == 0);
         // What waits and changed nothing yet, and its tool cancelled.
@@ -351,7 +352,7 @@ impl DevChannel {
             let alone = Arc::strong_count(&slot) == 1;
             let answer = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
             match answer {
-                Some(entity) => incoming.answer(picked(host.world(), entity)),
+                Some(entity) => incoming.answer(picked(host.sim.world(), entity)),
                 // The presentation dropped it: no answer comes.
                 None if alone => incoming.answer(failed(
                     "the game gave no answer: its GPU device was lost, or the view went away",
@@ -361,12 +362,12 @@ impl DevChannel {
         }
         self.picks = waiting;
         // The edits that waited, in their order, once they no longer do.
-        while !simulation.edits_wait()
+        while !rules.edits_wait()
             && let Some(incoming) = self.edits.pop_front()
         {
             let reply = self.reply(
                 host,
-                simulation,
+                rules,
                 presentation,
                 &views,
                 frames,
@@ -384,7 +385,7 @@ impl DevChannel {
                 channel.take(
                     incoming,
                     host,
-                    simulation,
+                    rules,
                     presentation,
                     &views,
                     frames,
@@ -393,10 +394,10 @@ impl DevChannel {
                 );
             },
         );
-        if let Some(incoming) = self.next_proposal(simulation, host.context_mut()) {
+        if let Some(incoming) = self.next_proposal(rules, host) {
             let reply = self.reply(
                 host,
-                simulation,
+                rules,
                 presentation,
                 &views,
                 frames,
@@ -407,32 +408,28 @@ impl DevChannel {
             incoming.answer(reply);
             // The next one runs in a frame of its own, once the simulation takes it.
             if !self.proposals.is_empty() {
-                let next = simulation.proposals_wait().unwrap_or_else(Instant::now);
-                host.context_mut().request_frame_at(next);
+                let next = rules.proposals_wait().unwrap_or_else(Instant::now);
+                host.context().request_frame_at(next);
             }
         }
     }
 
-    /// The step that an agent proposes and that `simulation` checks in this frame, if one: none
+    /// The step that an agent proposes and that `rules` check in this frame, if one: none
     /// while an edit waits, whose end runs the next frame, nor while the simulation rests from the
-    /// check before ([`Simulation::proposals_wait`]), at the end of which `context` gives a frame.
+    /// check before ([`Editing::proposals_wait`](crate::Editing::proposals_wait)), at the end of which `host` gives a frame.
     /// The others of its session go behind those of the other sessions, so that they take turns.
-    fn next_proposal(
-        &mut self,
-        simulation: &dyn Simulation,
-        context: &mut Context,
-    ) -> Option<Incoming> {
+    fn next_proposal(&mut self, rules: &Rules<'_>, host: &mut AppHost) -> Option<Incoming> {
         if self.proposals.is_empty() {
             return None;
         }
-        if simulation.edits_wait() || !self.edits.is_empty() {
-            context.request_frame();
+        if rules.edits_wait() || !self.edits.is_empty() {
+            host.context().request_frame();
             return None;
         }
-        if let Some(until) = simulation.proposals_wait()
+        if let Some(until) = rules.proposals_wait()
             && until > Instant::now()
         {
-            context.request_frame_at(until);
+            host.context().request_frame_at(until);
             return None;
         }
         let next = self.proposals.pop_front()?;
@@ -464,7 +461,7 @@ impl DevChannel {
     /// still do: the edits that wait are refused, the keys that they hold down come up, and the
     /// steps that they asked for and that have not run are dropped, those of the others kept
     /// (`docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md`).
-    fn let_go(&mut self, host: &mut Host) {
+    fn let_go(&mut self, host: &mut AppHost) {
         let listener = &self.listener;
         let acts = |session| {
             listener
@@ -498,7 +495,7 @@ impl DevChannel {
         for (_, key) in let_go {
             // Another session may hold the same key.
             if !self.keys.iter().any(|(_, held)| *held == key) {
-                host.input_mut().keys_mut().release(key);
+                host.sim.input_mut().keys_mut().release(key);
             }
         }
         if self
@@ -510,7 +507,7 @@ impl DevChannel {
         }
         // The steps run in the order that they were asked: each request's are the last `steps`
         // before its count, and those after it come sooner by what it drops.
-        let run = host.context().time().game().steps();
+        let run = host.sim.control().time().game().steps();
         let mut dropped = 0;
         for (incoming, until) in std::mem::take(&mut self.steps) {
             let until = until.saturating_sub(dropped);
@@ -525,7 +522,7 @@ impl DevChannel {
             }
         }
         let dropped = u32::try_from(dropped).unwrap_or(u32::MAX);
-        host.context_mut().drop_steps(dropped);
+        host.sim.drop_steps(dropped);
     }
 
     /// Shows the prompt and the mark on the presentation's interface, gives the listener the
@@ -534,8 +531,8 @@ impl DevChannel {
     /// no agent in, which no mark would name.
     fn tend_person(
         &mut self,
-        host: &mut Host,
-        simulation: &mut dyn Simulation,
+        host: &mut AppHost,
+        rules: &mut Rules<'_>,
         presentation: &mut dyn Presentation,
     ) {
         let ui = if self.windowed {
@@ -556,7 +553,7 @@ impl DevChannel {
                 each.agent.session != agent.session && names(&each.agent) == names(&agent)
             });
             if let Some(limit) = taken_away(decision, others.map(|each| each.level).max()) {
-                simulation.limit_agent(&agent.agent, &agent.client, limit);
+                rules.limit_agent(&agent.agent, &agent.client, limit);
             }
         }
         let asked = self.listener.asked();
@@ -565,7 +562,7 @@ impl DevChannel {
             .person
             .show(ui, &[TargetId::MAIN], asked.as_ref(), &attached);
         if opened.is_some()
-            && let Some(window) = host.context().window()
+            && let Some(window) = host.shell.window()
         {
             window.request_attention();
         }
@@ -581,8 +578,8 @@ impl DevChannel {
     fn take(
         &mut self,
         incoming: Incoming,
-        host: &mut Host,
-        simulation: &mut dyn Simulation,
+        host: &mut AppHost,
+        rules: &mut Rules<'_>,
         presentation: &mut dyn Presentation,
         views: &[ShownView],
         frames: u64,
@@ -599,16 +596,14 @@ impl DevChannel {
             return;
         }
         // An edit waits while the simulation says so, and behind those that wait already.
-        if changes_an_editor(incoming.request())
-            && (simulation.edits_wait() || !self.edits.is_empty())
-        {
+        if changes_an_editor(incoming.request()) && (rules.edits_wait() || !self.edits.is_empty()) {
             self.edits.push_back(incoming);
             return;
         }
         if let Request::Edit { edit } = incoming.request()
             && waits(edit)
         {
-            self.wait(incoming, simulation, share);
+            self.wait(incoming, rules, share);
             return;
         }
         if matches!(
@@ -638,7 +633,7 @@ impl DevChannel {
         }
         let reply = self.reply(
             host,
-            simulation,
+            rules,
             presentation,
             views,
             frames,
@@ -647,23 +642,23 @@ impl DevChannel {
             share,
         );
         if matches!(incoming.request(), Request::Step { .. }) && reply == Reply::Done {
-            let ctx = host.context();
-            let until = ctx.time().game().steps() + u64::from(ctx.steps_asked());
+            let control = host.sim.control();
+            let until = control.time().game().steps() + u64::from(control.steps_asked());
             self.steps.push((incoming, until));
         } else {
             incoming.answer(reply);
         }
     }
 
-    /// Asks `simulation` the request that waits, `incoming`, within `share` of time: answers it,
+    /// Asks `rules` the request that waits, `incoming`, within `share` of time: answers it,
     /// or holds it while it waits, past [`MAX_WAITS`] of its connection answering it `BUSY`. A
     /// wait cancelled frees its place at once; the next frame's start answers it so, or
     /// [`DevChannel::answer_waits`] before it asks it again.
-    fn wait(&mut self, incoming: Incoming, simulation: &dyn Simulation, share: Duration) {
+    fn wait(&mut self, incoming: Incoming, rules: &Rules<'_>, share: Duration) {
         let Request::Edit { edit } = incoming.request() else {
             unreachable!("only an editor's requests wait");
         };
-        if let Some(reply) = waited(simulation.wait(edit, incoming.page(), &mut within(share))) {
+        if let Some(reply) = waited(rules.wait(edit, incoming.page(), &mut within(share))) {
             incoming.answer(reply);
             return;
         }
@@ -785,11 +780,11 @@ impl DevChannel {
     }
 
     /// Once a frame's simulation ran, after all that may have changed what they wait for: asks
-    /// `simulation` the requests that wait for a change of it again, those that ask the same page
+    /// `rules` the requests that wait for a change of the simulation again, those that ask the same page
     /// once, within the requests' budget parted among them; answers those that it answers, and
     /// holds the rest, but those that their tools cancelled, answered so. Asks nothing while none
     /// waits.
-    pub(crate) fn answer_waits(&mut self, simulation: &dyn Simulation) {
+    pub(crate) fn answer_waits(&mut self, rules: &Rules<'_>) {
         if self.waits.is_empty() {
             return;
         }
@@ -813,7 +808,7 @@ impl DevChannel {
             {
                 Some((.., reply)) => reply.clone(),
                 None => {
-                    let reply = waited(simulation.wait(edit, page, &mut within(share)));
+                    let reply = waited(rules.wait(edit, page, &mut within(share)));
                     asked.push((edit, page, reply.clone()));
                     reply
                 }
@@ -830,12 +825,12 @@ impl DevChannel {
     }
 
     /// At the end of a frame, after its presentation: tells each connection subscribed to
-    /// `play/time` how game time stands in `ctx`, when it changed since the last frame, or when a
+    /// `play/time` how game time stands in `control`, when it changed since the last frame, or when a
     /// subscription started since, whose first value it is; builds nothing while no connection
     /// subscribed. At the end, so that what changed it in the frame, a request, the game's input,
     /// its presentation that lets go of game time, is told without a frame more
     /// (`docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md`).
-    pub(crate) fn publish(&mut self, ctx: &Context) {
+    pub(crate) fn publish(&mut self, control: &slime_sim::Control) {
         // The count of subscriptions read before whether one wants the event: a subscription
         // counted in it is counted in what `wants` reads.
         let subscriptions = self.listener.subscriptions();
@@ -844,9 +839,9 @@ impl DevChannel {
             return;
         }
         let time = GameTime {
-            paused: ctx.paused(),
-            speed: ctx.speed(),
-            held: ctx.held(),
+            paused: control.paused(),
+            speed: control.speed(),
+            held: control.held(),
         };
         if self.published != Some(time) || self.subscriptions != subscriptions {
             self.listener.publish(&Event::Time(time));
@@ -862,7 +857,7 @@ impl DevChannel {
 
     /// Whether what a tool asked waits for the next frame: a capture, the steps asked for, a
     /// picking that the presentation answers a frame or more later, an edit that waits for the
-    /// simulation, or a request that the last frame's budget left; not a request that waits for a
+    /// rules, or a request that the last frame's budget left; not a request that waits for a
     /// change, which only a frame that runs for something else can bring.
     pub(crate) fn waiting(&self) -> bool {
         !self.captures.is_empty()
@@ -951,8 +946,8 @@ impl DevChannel {
     )]
     fn reply(
         &mut self,
-        host: &mut Host,
-        simulation: &mut dyn Simulation,
+        host: &mut AppHost,
+        rules: &mut Rules<'_>,
         presentation: &mut dyn Presentation,
         views: &[ShownView],
         frames: u64,
@@ -961,31 +956,31 @@ impl DevChannel {
         share: Duration,
     ) -> Reply {
         let request = incoming.request();
-        let ctx = host.context_mut();
+        let control = host.sim.control_mut();
         match request {
             Request::State => Reply::State {
                 state: self.state(host, presentation, views, frames),
             },
             Request::Pause => {
-                ctx.pause();
+                control.pause();
                 Reply::Done
             }
             Request::Resume => {
-                ctx.resume();
+                control.resume();
                 // Told at once: paused again in this frame, game time counts the steps asked next
                 // from where it stands, before those that wait here.
-                let run = ctx.time().game().steps();
+                let run = control.time().game().steps();
                 self.tell_steps(run, true);
                 Reply::Done
             }
             Request::Step { steps } => {
-                if !ctx.paused() {
+                if !control.paused() {
                     return failed("game time runs: pause it first");
                 }
-                if ctx.steps_asked().checked_add(*steps).is_none() {
+                if control.steps_asked().checked_add(*steps).is_none() {
                     return failed("more steps than game time counts are asked already");
                 }
-                ctx.ask_steps(*steps);
+                control.ask_steps(*steps);
                 Reply::Done
             }
             Request::Speed { speed } => {
@@ -994,16 +989,16 @@ impl DevChannel {
                         "{speed} is no speed: a finite number above zero is"
                     ));
                 }
-                ctx.set_speed(*speed);
+                control.set_speed(*speed);
                 Reply::Done
             }
             Request::Stop => {
-                ctx.request_exit();
+                control.request_exit();
                 Reply::Done
             }
             // It would hide the question from the person.
             Request::Minimize if asks_person(presentation) => failed(ASKS_PERSON),
-            Request::Minimize => match ctx.window() {
+            Request::Minimize => match host.shell.window() {
                 Some(window) => {
                     window.minimize();
                     Reply::Done
@@ -1028,14 +1023,16 @@ impl DevChannel {
                 limit,
                 bytes,
             } => entities(
-                host.world(),
+                host.sim.world(),
                 filter,
                 cursor.as_deref(),
                 incoming.page().within(*limit, *bytes),
                 within(share),
             )
             .unwrap_or_else(Reply::from),
-            Request::Entity { entity } => entity_text(host.world(), entity).unwrap_or_else(failed),
+            Request::Entity { entity } => {
+                entity_text(host.sim.world(), entity).unwrap_or_else(failed)
+            }
             Request::SetProperty {
                 entity,
                 component,
@@ -1043,8 +1040,8 @@ impl DevChannel {
                 value,
             } => {
                 let set = set_property(
-                    simulation,
-                    host.world_mut(),
+                    rules,
+                    host.sim.world_mut(),
                     &author(incoming),
                     entity,
                     component,
@@ -1066,7 +1063,7 @@ impl DevChannel {
                         "no key `{key}`: keys are named by their position, `KeyW`, `Escape`"
                     ));
                 };
-                let keys = host.input_mut().keys_mut();
+                let keys = host.sim.input_mut().keys_mut();
                 let held = (incoming.session(), code);
                 self.keys.retain(|key| *key != held);
                 if matches!(request, Request::Press { .. }) {
@@ -1081,7 +1078,7 @@ impl DevChannel {
                 report(presentation, name).map_or_else(failed, |text| Reply::Report { text })
             }
             Request::SetViewSettings { view, path, value } => {
-                set_view_settings(host.world(), presentation, views, view, path, value)
+                set_view_settings(host.sim.world(), presentation, views, view, path, value)
                     .map_or_else(failed, |()| Reply::Done)
             }
             Request::Capture { .. }
@@ -1094,7 +1091,7 @@ impl DevChannel {
             Request::Interface { request } => {
                 let act = act(request);
                 if act.is_some() {
-                    ctx.acts(incoming.agent());
+                    host.shell.acts(incoming.agent());
                 }
                 let reply = answer_interface(
                     presentation,
@@ -1120,14 +1117,14 @@ impl DevChannel {
                     log_lines::page(*after, incoming.page().within(*limit, *bytes));
                 Reply::Logs { lines, partial }
             }
-            Request::Save { file } => simulation
-                .save(host.world(), std::path::Path::new(file))
+            Request::Save { file } => rules
+                .save(host.sim.world(), std::path::Path::new(file))
                 .map_or_else(
                     |error| failed(crate::error_chain(&*error)),
                     |()| Reply::Done,
                 ),
             Request::Load { file } => {
-                match simulation.load(host.world_mut(), std::path::Path::new(file)) {
+                match rules.load(host.sim.world_mut(), std::path::Path::new(file)) {
                     Ok(()) => {
                         self.log(incoming, format_args!("loaded a save into the world"));
                         Reply::Done
@@ -1136,9 +1133,9 @@ impl DevChannel {
                 }
             }
             Request::Edit { edit } => {
-                let reply = simulation
+                let reply = rules
                     .edit(
-                        host.world_mut(),
+                        host.sim.world_mut(),
                         edit,
                         &author(incoming),
                         incoming.page(),
@@ -1154,7 +1151,7 @@ impl DevChannel {
             }
             Request::Apply { commands } => {
                 let (applied, reply) =
-                    apply(host.world_mut(), simulation, &author(incoming), commands);
+                    apply(host.sim.world_mut(), rules, &author(incoming), commands);
                 if applied > 0 {
                     self.log(
                         incoming,
@@ -1187,20 +1184,20 @@ impl DevChannel {
     /// `views`, whose settings `presentation` gives.
     fn state(
         &self,
-        host: &Host,
+        host: &AppHost,
         presentation: &dyn Presentation,
         views: &[ShownView],
         frames: u64,
     ) -> GameState {
-        let ctx = host.context();
-        let (real, game) = (ctx.time().real(), ctx.time().game());
+        let control = host.sim.control();
+        let (real, game) = (control.time().real(), control.time().game());
         let milliseconds = |time: Duration| time.as_secs_f64() * 1000.0;
         let measured = self.frames.len().max(1) as f64;
         GameState {
             frame: frames,
-            paused: ctx.paused(),
-            held: ctx.held(),
-            speed: ctx.speed(),
+            paused: control.paused(),
+            held: control.held(),
+            speed: control.speed(),
             steps: game.steps(),
             game_seconds: game.elapsed().as_secs_f64(),
             real_seconds: real.elapsed().as_secs_f64(),
@@ -1211,7 +1208,7 @@ impl DevChannel {
                 .copied()
                 .map(milliseconds)
                 .fold(0.0, f64::max),
-            entities: host.world().len() as u64,
+            entities: host.sim.world().len() as u64,
             views: views
                 .iter()
                 .map(|shown| ViewSummary {
@@ -1324,7 +1321,7 @@ fn edited(edit: &Edit) -> Option<String> {
 }
 
 /// Whether `edit` waits for a change rather than being answered at once: a page of the journal or a
-/// proposal with `wait`, which [`Simulation::wait`] answers.
+/// proposal with `wait`, which [`Editing::wait`](crate::Editing::wait) answers.
 fn waits(edit: &Edit) -> bool {
     matches!(
         edit,
@@ -1332,8 +1329,8 @@ fn waits(edit: &Edit) -> bool {
     )
 }
 
-/// The reply of what [`Simulation::wait`] answered: none while it waits, a refusal saying why it
-/// cannot answer.
+/// The reply of what [`Editing::wait`](crate::Editing::wait) answered: none while it waits, a
+/// refusal saying why it cannot answer.
 fn waited(answered: Result<Option<Reply>, crate::AppError>) -> Option<Reply> {
     answered.unwrap_or_else(|error| Some(failed(crate::error_chain(&*error))))
 }
@@ -1706,10 +1703,10 @@ fn entity_text(world: &World, identity: &str) -> Result<Reply, String> {
 }
 
 /// Sets the part at `path` of the component of `world`'s entity `identity` to `text`, a value in the
-/// engine's notation, as a command of `author` does at the start of a frame, through `simulation`
-/// ([`Simulation::apply_for`]).
+/// engine's notation, as a command of `author` does at the start of a frame, through `rules`
+/// ([`Rules::apply_for`]).
 fn set_property(
-    simulation: &mut dyn Simulation,
+    rules: &mut Rules<'_>,
     world: &mut World,
     author: &Author,
     identity: &str,
@@ -1739,7 +1736,7 @@ fn set_property(
         path,
         value,
     };
-    simulation
+    rules
         .apply_for(world, &command, author)
         .map_err(|error| crate::error_chain(&*error))
 }
@@ -1774,8 +1771,8 @@ fn read_value(
 }
 
 /// Whether `request` changes an editor's level or what it selects, which waits while its simulation
-/// says so ([`Simulation::edits_wait`]): an editor's requests, but those that only read, and the
-/// values set and commands applied, which an editor makes steps of.
+/// says so ([`Editing::edits_wait`](crate::Editing::edits_wait)): an editor's requests, but those
+/// that only read, and the values set and commands applied, which an editor makes steps of.
 fn changes_an_editor(request: &Request) -> bool {
     match request {
         Request::Edit { edit } => edited(edit).is_some(),
@@ -1785,24 +1782,24 @@ fn changes_an_editor(request: &Request) -> bool {
 }
 
 /// Applies `commands` of `author`, the texts of the world's commands, each read as `world` is when
-/// it comes, through `simulation`'s library of scenes for those that place a prefab, and applied
-/// through its rules ([`Simulation::apply_for`]), in their order
+/// it comes, through the library of scenes of `rules` for those that place a prefab, and applied
+/// by them ([`Rules::apply_for`]), in their order
 /// (`docs/adr/0165-editing-while-playing.md`): it fails at the first that cannot be read or that the
 /// rules refuse, those after it not applied. Also how many were applied.
 fn apply(
     world: &mut World,
-    simulation: &mut dyn Simulation,
+    rules: &mut Rules<'_>,
     author: &Author,
     commands: &[String],
 ) -> (usize, Reply) {
     for (index, text) in commands.iter().enumerate() {
         let read = {
             let mut none = SceneLibrary::new();
-            let scenes = simulation.scenes().unwrap_or(&mut none);
+            let scenes = rules.scenes().unwrap_or(&mut none);
             Command::read(text, world, scenes)
         };
         let applied = read.map_err(|error| error.to_string()).and_then(|command| {
-            simulation
+            rules
                 .apply_for(world, &command, author)
                 .map_err(|error| crate::error_chain(&*error))
         });
@@ -1819,6 +1816,42 @@ fn apply(
 mod tests {
 
     use super::*;
+    use crate::{Editing, Simulation};
+
+    /// [`Editing::edit`] of an editor that edits nothing.
+    macro_rules! edits_nothing {
+        () => {
+            fn edit(
+                &mut self,
+                _world: &mut World,
+                _edit: &Edit,
+                _author: &Author,
+                _page: Page,
+                _time_up: &mut dyn FnMut() -> bool,
+            ) -> Result<Reply, crate::AppError> {
+                Err("this editor edits nothing".into())
+            }
+        };
+    }
+
+    /// [`Editing::wait`] of an editor for which nothing waits.
+    macro_rules! waits_for_nothing {
+        () => {
+            fn wait(
+                &self,
+                _edit: &Edit,
+                _page: Page,
+                _time_up: &mut dyn FnMut() -> bool,
+            ) -> Result<Option<Reply>, crate::AppError> {
+                Err("nothing waits here".into())
+            }
+        };
+    }
+
+    impl Editing for () {
+        edits_nothing!();
+        waits_for_nothing!();
+    }
 
     /// A view's part of the image, cut at the image's edges; none for a view beyond them.
     #[test]
@@ -2360,7 +2393,11 @@ mod tests {
     /// journal's start, given at once.
     struct Journal;
 
-    impl Simulation for Journal {
+    impl Simulation for Journal {}
+
+    impl Editing for Journal {
+        edits_nothing!();
+
         fn wait(
             &self,
             edit: &Edit,
@@ -2380,7 +2417,7 @@ mod tests {
         token: Token,
         /// The tool that drives the run for the person.
         tool: slime_channel::Client,
-        host: Host,
+        host: AppHost,
     }
 
     /// How long a test waits for what a thread of the listener does, past which it fails.
@@ -2413,7 +2450,7 @@ mod tests {
                 channel: DevChannel::listening_with(listener, "slime-app's tests".to_owned()),
                 token,
                 tool,
-                host: Host::new(&crate::AppConfig::default()),
+                host: AppHost::new(&crate::AppConfig::default()),
             }
         }
 
@@ -2439,7 +2476,7 @@ mod tests {
             &mut self,
             client: &slime_channel::Client,
             request: &Request,
-            simulation: &mut dyn Simulation,
+            simulation: &mut dyn Editing,
         ) -> slime_channel::Pending {
             let sent = client.send(request).expect("sent");
             self.take(simulation, &mut ());
@@ -2466,7 +2503,7 @@ mod tests {
 
         /// Waits until a request came to the listener, then runs a frame's start, which takes
         /// those that came.
-        fn take(&mut self, simulation: &mut dyn Simulation, presentation: &mut dyn Presentation) {
+        fn take(&mut self, simulation: &mut dyn Editing, presentation: &mut dyn Presentation) {
             let until = Instant::now() + PATIENCE;
             while !self.channel.listener.waiting() {
                 assert!(Instant::now() < until, "no request came");
@@ -2476,10 +2513,16 @@ mod tests {
         }
 
         /// Runs a frame's start.
-        fn start(&mut self, simulation: &mut dyn Simulation, presentation: &mut dyn Presentation) {
+        fn start(&mut self, simulation: &mut dyn Editing, presentation: &mut dyn Presentation) {
             let host = &mut self.host;
-            self.channel
-                .answer(host, simulation, presentation, 0, Duration::ZERO, true);
+            self.channel.answer(
+                host,
+                &mut Rules::Editor(simulation),
+                presentation,
+                0,
+                Duration::ZERO,
+                true,
+            );
         }
 
         /// How many waits the channel holds, of the journal and of the interface.
@@ -2641,18 +2684,22 @@ mod tests {
     /// by [`Context::refused`](crate::Context::refused).
     #[test]
     fn a_command_refused_for_its_value_is_logged_without_it() {
-        let mut host = Host::new(&crate::AppConfig::default());
-        host.start(&mut ()).expect("started");
-        let entity = host.world_mut().spawn_keyed("hero").expect("spawned");
-        host.world_mut()
+        let mut host = AppHost::new(&crate::AppConfig::default());
+        host.sim.start(&mut ()).expect("started");
+        let entity = host.sim.world_mut().spawn_keyed("hero").expect("spawned");
+        host.sim
+            .world_mut()
             .insert(entity, slime_world::Transform::IDENTITY);
-        host.context_mut().send(slime_world::Command::SetProperty {
-            entity: "hero".parse().expect("an identity"),
-            component: "Transform".to_owned(),
-            path: "rotation.x".parse().expect("a path"),
-            value: slime_reflect::Value::F32(4321.0),
-        });
-        let lines = logged(|| host.frame(&mut (), Duration::from_millis(16)));
+        host.sim
+            .control_mut()
+            .send(slime_world::Command::SetProperty {
+                entity: "hero".parse().expect("an identity"),
+                component: "Transform".to_owned(),
+                path: "rotation.x".parse().expect("a path"),
+                value: slime_reflect::Value::F32(4321.0),
+            })
+            .expect("room");
+        let lines = logged(|| host.sim.frame(&mut (), Duration::from_millis(16)));
         let refused = lines
             .iter()
             .find(|line| line.contains("a command is refused"));
@@ -2661,10 +2708,35 @@ mod tests {
             "{lines:?}"
         );
         assert!(!lines.iter().any(|line| line.contains("4321")), "{lines:?}");
-        let [(_, why)] = host.context().refused() else {
+        let [(_, why)] = host.sim.control().refused() else {
             panic!("one command refused");
         };
         assert!(why.to_string().contains("4321"), "{why}");
+    }
+
+    /// The commands that the queue refused are counted in the next frame's log, once.
+    #[test]
+    fn the_commands_refused_past_the_bound_are_counted_in_the_log() {
+        let mut host = AppHost::new(&crate::AppConfig::default());
+        let command = || slime_world::Command::Delete {
+            entity: "nobody".parse().expect("an identity"),
+        };
+        let refused = (0..slime_sim::MAX_COMMANDS + 3)
+            .filter(|_| host.sim.control_mut().send(command()).is_err())
+            .count();
+        assert_eq!(refused, 3);
+        let mut told = || -> Vec<String> {
+            logged(|| host.sim.frame(&mut (), Duration::from_millis(16)))
+                .into_iter()
+                .filter(|line| line.contains("commands are refused"))
+                .collect()
+        };
+        let lines = told();
+        assert!(
+            matches!(&lines[..], [line] if line.contains("refused=3")),
+            "{lines:?}"
+        );
+        assert!(told().is_empty(), "told once");
     }
 
     /// A save loaded, an edit and an act are logged once they are done, and none that is refused.
@@ -2683,6 +2755,10 @@ mod tests {
                     _ => Ok(()),
                 }
             }
+        }
+
+        impl Editing for Changing {
+            waits_for_nothing!();
 
             fn edit(
                 &mut self,
@@ -2779,20 +2855,21 @@ mod tests {
     fn the_agents_that_acted_last_are_known_and_the_first_forgotten_past_the_bound() {
         use uwui::action::Origin;
 
-        let mut host = Host::new(&crate::AppConfig::default());
+        let mut host = AppHost::new(&crate::AppConfig::default());
         let agent = |session| slime_channel::Agent {
             agent: slime_channel::Named::new("claude", "1"),
             client: slime_channel::Named::new("an MCP server", "1"),
             executable: None,
             session,
         };
-        let ctx = host.context_mut();
+        let shell = &mut host.shell;
         for session in 1..=64 {
-            ctx.acts(&agent(session));
+            shell.acts(&agent(session));
         }
         // The first acts again: the second is then the one that acted the longest ago.
-        ctx.acts(&agent(1));
-        ctx.acts(&agent(65));
+        shell.acts(&agent(1));
+        shell.acts(&agent(65));
+        let ctx = host.context();
         let known =
             |session| ctx.author(Origin::Agent(session)) == Some(Author::Agent(agent(session)));
         assert!(known(1) && !known(2) && known(3) && known(65));
@@ -2855,7 +2932,11 @@ mod tests {
     /// A simulation that answers every page that waits.
     struct Answering;
 
-    impl Simulation for Answering {
+    impl Simulation for Answering {}
+
+    impl Editing for Answering {
+        edits_nothing!();
+
         fn wait(
             &self,
             _edit: &Edit,
@@ -2876,7 +2957,7 @@ mod tests {
         assert_eq!(bench.held(), (1, 0));
         waiting.cancel();
         bench.until(|channel| channel.waits[0].cancelled());
-        bench.channel.answer_waits(&Answering);
+        bench.channel.answer_waits(&Rules::Editor(&mut Answering));
         assert!(matches!(
             replied(waiting),
             Err(slime_channel::ChannelError::Cancelled)
@@ -3008,7 +3089,7 @@ mod tests {
         bench.channel.take(
             incoming,
             &mut bench.host,
-            &mut Journal,
+            &mut Rules::Editor(&mut Journal),
             &mut panel,
             &views,
             0,
@@ -3169,7 +3250,11 @@ mod tests {
     /// A simulation whose edits wait, and that plays a game whose token it gives.
     struct Held(String);
 
-    impl Simulation for Held {
+    impl Simulation for Held {}
+
+    impl Editing for Held {
+        waits_for_nothing!();
+
         fn edits_wait(&self) -> bool {
             true
         }
@@ -3206,7 +3291,7 @@ mod tests {
             let sent = bench.ask(client, &press(key), held);
             assert!(matches!(replied(sent), Ok(Reply::Done)));
         }
-        let down = |bench: &mut Bench, key| bench.host.input_mut().keys_mut().held(key);
+        let down = |bench: &mut Bench, key| bench.host.sim.input_mut().keys_mut().held(key);
         assert!(down(&mut bench, KeyCode::KeyW) && down(&mut bench, KeyCode::KeyA));
         let paused = bench.ask(&two, &Request::Pause, held);
         assert!(matches!(replied(paused), Ok(Reply::Done)));
@@ -3214,7 +3299,7 @@ mod tests {
         let dropped = bench.ask(&one, &Request::Step { steps: 5 }, held);
         let last = bench.ask(&two, &Request::Step { steps: 2 }, held);
         let waits = bench.ask(&one, &Request::Edit { edit: Edit::Undo }, held);
-        let run = bench.host.context().time().game().steps();
+        let run = bench.host.sim.control().time().game().steps();
         let ends = |bench: &Bench| -> Vec<u64> {
             let steps = bench.channel.steps.iter();
             steps.map(|(_, until)| until - run).collect()
@@ -3233,14 +3318,14 @@ mod tests {
             assert_eq!(refused(refused_now).0, Fault::NOT_ALLOWED);
         }
         assert_eq!(ends(&bench), [3, 5], "the others' steps are kept");
-        assert_eq!(bench.host.context().steps_asked(), 5);
+        assert_eq!(bench.host.sim.control().steps_asked(), 5);
         assert!(!down(&mut bench, KeyCode::KeyW), "let go");
         assert!(down(&mut bench, KeyCode::KeyA), "another agent holds it");
         drop(two);
         bench.until(|channel| channel.listener.attached().len() == 1);
         bench.start(held, &mut ());
         assert!(!down(&mut bench, KeyCode::KeyA), "it left");
-        assert_eq!(bench.host.context().steps_asked(), 0);
+        assert_eq!(bench.host.sim.control().steps_asked(), 0);
         drop((first, last));
     }
 
@@ -3255,7 +3340,11 @@ mod tests {
         here: Vec<u64>,
     }
 
-    impl Simulation for Proposed {
+    impl Simulation for Proposed {}
+
+    impl Editing for Proposed {
+        waits_for_nothing!();
+
         fn edits_wait(&self) -> bool {
             self.busy
         }
@@ -3312,7 +3401,7 @@ mod tests {
         let second = bench.ask(&two, &asked, &mut editor);
         let kept = |bench: &Bench| (bench.channel.edits.len(), bench.channel.proposals.len());
         assert_eq!((kept(&bench), editor.edits.len()), ((1, 2), 0));
-        assert!(bench.host.context_mut().take_frame_request());
+        assert!(bench.host.sim.take_frame_request());
         assert_eq!(editor.here, [looks, lowered]);
         let listener = &bench.channel.listener;
         assert!(
@@ -3326,7 +3415,7 @@ mod tests {
         editor.busy = false;
         bench.start(&mut editor, &mut ());
         assert_eq!(kept(&bench), (0, 1), "one a frame");
-        let due = bench.host.context_mut().take_frame_due();
+        let due = bench.host.shell.take_frame_due();
         assert!(due.is_some(), "a frame for the next");
         bench.start(&mut editor, &mut ());
         for answered in [first, second] {
@@ -3365,7 +3454,7 @@ mod tests {
             waiting.push(bench.ask(asks, &asked, &mut editor));
         }
         assert_eq!(bench.channel.proposals.len(), 6);
-        assert_eq!(bench.host.context_mut().take_frame_due(), Some(until));
+        assert_eq!(bench.host.shell.take_frame_due(), Some(until));
         assert!(!bench.channel.waiting(), "at rest until then");
         let undo = bench.ask(&acts, &Request::Edit { edit: Edit::Undo }, &mut editor);
         assert_eq!(editor.edits, [(acting, Edit::Undo)], "at once");
@@ -3394,7 +3483,7 @@ mod tests {
         assert!(matches!(replied(paused), Ok(Reply::Done)));
         let dropped = bench.ask(&one, &Request::Step { steps: u32::MAX }, held);
         let kept = bench.ask(&two, &Request::Step { steps: 2 }, held);
-        let run = bench.host.context().time().game().steps();
+        let run = bench.host.sim.control().time().game().steps();
         let listener = &bench.channel.listener;
         assert!(
             listener
@@ -3404,7 +3493,7 @@ mod tests {
         bench.start(held, &mut ());
         assert_eq!(refused(dropped).0, Fault::NOT_ALLOWED);
         assert_eq!(
-            bench.host.context().time().game().steps(),
+            bench.host.sim.control().time().game().steps(),
             run,
             "no step ran"
         );
@@ -3421,7 +3510,7 @@ mod tests {
         bench: &mut Bench,
         client: &slime_channel::Client,
         requests: &[Request],
-        simulation: &mut dyn Simulation,
+        simulation: &mut dyn Editing,
     ) -> Vec<slime_channel::Pending> {
         let sent = requests
             .iter()
@@ -3450,7 +3539,7 @@ mod tests {
             Request::Step { steps: 100 },
         ];
         let sent = together(&mut bench, &two, &asked, held);
-        assert_eq!(bench.host.context().steps_asked(), 100);
+        assert_eq!(bench.host.sim.control().steps_asked(), 100);
         drop(two);
         bench.until(|channel| channel.listener.attached().len() == 1);
         bench.start(held, &mut ());
@@ -3481,7 +3570,7 @@ mod tests {
                 .is_some()
         );
         bench.start(held, &mut ());
-        let asked = bench.host.context().steps_asked();
+        let asked = bench.host.sim.control().steps_asked();
         let waiting = bench.channel.steps.len();
         let last = sent.pop().expect("the steps");
         assert_eq!((waiting, asked), (1, 100), "its answer: {:?}", {
@@ -3503,9 +3592,9 @@ mod tests {
         assert!(matches!(replied(paused), Ok(Reply::Done)));
         let first = bench.ask(&one, &Request::Step { steps: 600 }, held);
         let kept = bench.ask(&two, &Request::Step { steps: 100 }, held);
-        bench.host.start(&mut ()).expect("started");
-        bench.host.frame(&mut (), Duration::from_millis(16));
-        let run = bench.host.context().time().game().steps();
+        bench.host.sim.start(&mut ()).expect("started");
+        bench.host.sim.frame(&mut (), Duration::from_millis(16));
+        let run = bench.host.sim.control().time().game().steps();
         assert!(run > 0 && run < 600, "part of them ran: {run}");
         let listener = &bench.channel.listener;
         assert!(
@@ -3515,7 +3604,7 @@ mod tests {
         );
         bench.start(held, &mut ());
         assert_eq!(refused(first).0, Fault::NOT_ALLOWED);
-        assert_eq!(bench.host.context().steps_asked(), 100);
+        assert_eq!(bench.host.sim.control().steps_asked(), 100);
         let [(_, until)] = bench.channel.steps[..] else {
             panic!("the other's alone");
         };
@@ -3533,8 +3622,8 @@ mod tests {
         let paused = bench.ask(&one, &Request::Pause, held);
         assert!(matches!(replied(paused), Ok(Reply::Done)));
         let ran = bench.ask(&one, &Request::Step { steps: 1 }, held);
-        bench.host.start(&mut ()).expect("started");
-        bench.host.frame(&mut (), Duration::from_millis(16));
+        bench.host.sim.start(&mut ()).expect("started");
+        bench.host.sim.frame(&mut (), Duration::from_millis(16));
         let listener = &bench.channel.listener;
         assert!(
             listener
@@ -3564,12 +3653,12 @@ mod tests {
             assert!(matches!(replied(sent), Ok(Reply::Done)));
         }
         assert!(bench.channel.keys.is_empty());
-        bench.host.input_mut().keys_mut().press(KeyCode::KeyW);
+        bench.host.sim.input_mut().keys_mut().press(KeyCode::KeyW);
         drop(one);
         bench.until(|channel| channel.listener.attached().is_empty());
         bench.start(held, &mut ());
         assert!(
-            bench.host.input_mut().keys_mut().held(KeyCode::KeyW),
+            bench.host.sim.input_mut().keys_mut().held(KeyCode::KeyW),
             "the person's"
         );
     }
@@ -3642,7 +3731,12 @@ mod tests {
     #[derive(Default)]
     struct Limits(Vec<(String, AgentLimit)>);
 
-    impl Simulation for Limits {
+    impl Simulation for Limits {}
+
+    impl Editing for Limits {
+        edits_nothing!();
+        waits_for_nothing!();
+
         fn limit_agent(&mut self, agent: &Named, client: &Named, limit: AgentLimit) {
             assert_eq!(client.name, "an MCP server");
             self.0.push((agent.name.clone(), limit));
@@ -3816,7 +3910,7 @@ mod tests {
             bench.start(&mut Journal, &mut ());
         };
         told(&mut bench, &limit("one", AgentLimit::LookOnly));
-        assert!(!bench.host.input_mut().keys_mut().held(KeyCode::KeyW));
+        assert!(!bench.host.sim.input_mut().keys_mut().held(KeyCode::KeyW));
         let levels = |bench: &Bench| -> Vec<Level> {
             let attached = bench.channel.listener.attached();
             attached.iter().map(|attached| attached.level).collect()

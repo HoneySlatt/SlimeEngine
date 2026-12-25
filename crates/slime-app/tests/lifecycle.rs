@@ -1,5 +1,5 @@
-//! Tests of the lifecycle of a game's simulation, driven by `slime_app::run` in headless mode, and
-//! of the phases of a frame, game time and commands, driven by a `Host`. The windowed lifecycle,
+//! Tests of the lifecycle of a game's simulation, driven by `slime_app::run` in headless mode; the
+//! phases of a frame, game time and commands are `slime-sim`'s to test. The windowed lifecycle,
 //! with a presentation, is checked by `windowed_lifecycle.rs`, which `scripts/check.sh` runs in a
 //! headless compositor (ADR-0024), and the errors of a windowed run by `windowed_errors.rs`.
 
@@ -7,10 +7,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use slime_app::{AppConfig, AppError, Host, RunError, Simulation, SimulationContext, run};
-use slime_platform::KeyCode;
-use slime_reflect::Value;
-use slime_world::{Command, Entity, Transform, World};
+use slime_app::{AppConfig, AppError, HostConfig, RunError, Simulation, SimulationContext, run};
+use slime_world::World;
 
 const STEP: Duration = Duration::from_millis(10);
 
@@ -104,7 +102,10 @@ fn config(frame_limit: Option<u64>) -> AppConfig {
     quiet_logs();
     AppConfig {
         frame_limit,
-        fixed_step: STEP,
+        host: HostConfig {
+            fixed_step: STEP,
+            ..HostConfig::default()
+        },
         ..AppConfig::default()
     }
 }
@@ -207,10 +208,8 @@ fn headless_time_is_simulated_and_identical_between_runs() {
 fn update_reads_the_fraction_of_a_fixed_step_left_to_run() {
     let mut game = Recorder::default();
     // Frames limited to 4 ms of a 10 ms step run a step every two or three frames.
-    let limited = AppConfig {
-        max_frame_delta: Duration::from_millis(4),
-        ..config(Some(5))
-    };
+    let mut limited = config(Some(5));
+    limited.host.max_frame_delta = Duration::from_millis(4);
     run(&mut game, &mut (), &limited).expect("this game starts");
     assert_eq!(game.alphas, [0.4, 0.8, 0.2, 0.6, 0.0]);
 
@@ -305,160 +304,6 @@ fn a_panic_in_start_ends_the_run_with_its_error_without_frames_or_stop() {
     assert_eq!(game.calls, [Call::Start]);
 }
 
-/// Moves a hero 1 m along x at each fixed step and a marker in each `update`; records, in each
-/// `update`, where the world draws the hero at the frame's fraction of a step, and the phases as
-/// they ran.
-#[derive(Default)]
-struct Mover {
-    hero: Option<Entity>,
-    marker: Option<Entity>,
-    /// Where the world draws the hero in each `update`.
-    drawn: Vec<f64>,
-    /// The phases as they ran: `step <x>` for a fixed step, `update <x>` for an update, with the
-    /// hero's x as each found it.
-    phases: Vec<String>,
-}
-
-impl Mover {
-    fn x(world: &World, entity: Option<Entity>, alpha: f64) -> f64 {
-        world
-            .interpolated_transform(entity.expect("spawned"), alpha)
-            .expect("placed")
-            .translation
-            .x
-    }
-}
-
-impl Simulation for Mover {
-    fn start(
-        &mut self,
-        _ctx: &mut SimulationContext<'_>,
-        world: &mut World,
-    ) -> Result<(), AppError> {
-        for (key, entity) in [("hero", &mut self.hero), ("marker", &mut self.marker)] {
-            let spawned = world.spawn_keyed(key)?;
-            world.insert(spawned, Transform::IDENTITY);
-            *entity = Some(spawned);
-        }
-        Ok(())
-    }
-
-    fn fixed_step(&mut self, _ctx: &mut SimulationContext<'_>, world: &mut World) {
-        let hero = self.hero.expect("spawned");
-        let mut transform = world.get_mut::<Transform>(hero).expect("placed");
-        self.phases
-            .push(format!("step {}", transform.translation.x));
-        transform.translation.x += 1.0;
-    }
-
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        let alpha = ctx.time().game().alpha();
-        self.drawn.push(Self::x(world, self.hero, alpha));
-        let hero = world.get::<Transform>(self.hero.expect("spawned"));
-        let x = hero.expect("placed").translation.x;
-        self.phases.push(format!("update {x}"));
-        // Moved outside a fixed step: drawn at once where it goes.
-        let marker = self.marker.expect("spawned");
-        let x = ctx.time().real().index() as f64 * 10.0;
-        world
-            .get_mut::<Transform>(marker)
-            .expect("placed")
-            .translation
-            .x = x;
-        assert_eq!(Self::x(world, self.marker, alpha), x);
-    }
-}
-
-#[test]
-fn the_world_draws_what_moved_during_a_fixed_step_between_its_two_transforms() {
-    let mut game = Mover::default();
-    // Frames limited to 4 ms of a 10 ms step: the fractions 0.4, 0.8, 0.2, 0.6 and 0.0, a step in
-    // the third frame and in the fifth.
-    let limited = AppConfig {
-        max_frame_delta: Duration::from_millis(4),
-        ..config(Some(5))
-    };
-    run(&mut game, &mut (), &limited).expect("this game starts");
-    // Not moved, not moved, 0.2 of the first step, 0.6 of it, then the second step's start.
-    let expected = [0.0, 0.0, 0.2, 0.6, 1.0];
-    for (drawn, expected) in game.drawn.iter().zip(expected) {
-        assert!((drawn - expected).abs() < 1e-9, "{:?}", game.drawn);
-    }
-    assert_eq!(game.drawn.len(), 5);
-}
-
-/// A host of `game`, started, its fixed steps of `STEP`.
-fn host(game: &mut impl Simulation) -> Host {
-    let mut host = Host::new(&config(None));
-    host.start(game).expect("this game starts");
-    host
-}
-
-/// The command that sets the hero's x.
-fn place_hero(x: f64) -> Command {
-    Command::SetProperty {
-        entity: "hero".parse().expect("an identity"),
-        component: "Transform".to_owned(),
-        path: "translation.x".parse().expect("a path"),
-        value: Value::F64(x),
-    }
-}
-
-#[test]
-fn a_frame_applies_the_commands_then_runs_its_fixed_steps_then_its_update() {
-    let mut game = Mover::default();
-    let mut host = host(&mut game);
-    host.frame(&mut game, STEP * 2);
-    // Sent during the frame: applied at the next one's start, before its steps.
-    host.context_mut().send(place_hero(10.0));
-    assert_eq!(game.phases, ["step 0", "step 1", "update 2"]);
-    host.frame(&mut game, STEP);
-    assert!(host.context().refused().is_empty());
-    assert_eq!(game.phases[3..], ["step 10", "update 11"]);
-    // The transforms computed after the update.
-    let hero = game.hero.expect("spawned");
-    assert_eq!(
-        host.world()
-            .global_transform(hero)
-            .map(|at| at.translation.x),
-        Some(11.0)
-    );
-}
-
-#[test]
-fn a_refused_command_changes_nothing_and_is_handed_back_for_one_frame() {
-    let mut game = Mover::default();
-    let mut host = host(&mut game);
-    host.context_mut().pause();
-    let Command::SetProperty {
-        component,
-        path,
-        value,
-        ..
-    } = place_hero(3.0)
-    else {
-        unreachable!("`place_hero` sets a property");
-    };
-    let nobody = Command::SetProperty {
-        entity: "nobody".parse().expect("an identity"),
-        component,
-        path,
-        value,
-    };
-    host.context_mut().send(nobody.clone());
-    host.context_mut().send(place_hero(4.0));
-    host.frame(&mut game, STEP);
-    let refused: Vec<&Command> = host.context().refused().iter().map(|(c, _)| c).collect();
-    assert_eq!(refused, [&nobody]);
-    assert_eq!(
-        game.phases,
-        ["update 4"],
-        "the next command is applied all the same"
-    );
-    host.frame(&mut game, STEP);
-    assert!(host.context().refused().is_empty());
-}
-
 #[test]
 fn a_headless_run_on_demand_runs_a_frame_only_when_something_asks_for_one() {
     /// Woken four times, 40 ms apart, from a thread of its own, then once more, 200 ms later, to
@@ -519,154 +364,61 @@ fn a_headless_run_on_demand_runs_a_frame_only_when_something_asks_for_one() {
     assert_eq!(woken.steps, woken.frames, "one fixed step per frame");
 }
 
-/// A simulation that keeps the commands sent to it rather than applying them to the world, as an
-/// editor makes steps of them, and refuses those that name no one.
-#[derive(Default)]
-struct Keeper {
-    kept: Vec<Command>,
-}
-
-impl Simulation for Keeper {
-    fn apply(&mut self, _: &mut World, command: &Command) -> Result<(), AppError> {
-        if command.entity().to_string() == "nobody" {
-            return Err("nobody is here".into());
+#[test]
+fn a_run_stopped_from_another_thread_stops_as_after_an_exit_request_and_alone() {
+    /// Counts its frames, and gives what stops it to a thread of its own.
+    #[derive(Default)]
+    struct Stopped {
+        frames: u32,
+        ended: Arc<AtomicBool>,
+        thread: Option<std::thread::JoinHandle<()>>,
+    }
+    impl Simulation for Stopped {
+        fn update(&mut self, _: &mut SimulationContext<'_>, _: &mut World) {
+            self.frames += 1;
         }
-        self.kept.push(command.clone());
-        Ok(())
+        fn stop(&mut self, ctx: &mut SimulationContext<'_>, _: &mut World) {
+            assert!(ctx.exit_requested());
+            self.ended.store(true, Ordering::SeqCst);
+        }
+        fn start(
+            &mut self,
+            ctx: &mut SimulationContext<'_>,
+            _: &mut World,
+        ) -> Result<(), AppError> {
+            let (stopper, waker) = (ctx.stopper(), ctx.waker());
+            let ended = Arc::clone(&self.ended);
+            self.thread = Some(std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                stopper.stop();
+                // Wakes a run that missed the stop, which its limit then ends.
+                while !ended.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                    waker.wake();
+                }
+            }));
+            Ok(())
+        }
     }
-}
-
-#[test]
-fn a_simulation_applies_the_commands_sent_to_it_its_own_way() {
-    let mut keeper = Keeper::default();
-    let mut host = host(&mut keeper);
-    let Command::SetProperty {
-        component,
-        path,
-        value,
-        ..
-    } = place_hero(3.0)
-    else {
-        unreachable!("`place_hero` sets a property");
+    let mut stopped = Stopped::default();
+    let config = AppConfig {
+        frame_limit: Some(20),
+        on_demand: true,
+        ..self::config(None)
     };
-    host.context_mut().send(place_hero(3.0));
-    host.context_mut().send(Command::SetProperty {
-        entity: "nobody".parse().expect("an identity"),
-        component,
-        path,
-        value,
-    });
-    host.frame(&mut keeper, STEP);
-    assert_eq!(keeper.kept, [place_hero(3.0)]);
-    let refused: Vec<String> = host
-        .context()
-        .refused()
-        .iter()
-        .map(|(command, why)| format!("{}: {why}", command.entity()))
-        .collect();
-    assert_eq!(refused, ["nobody: nobody is here"]);
-}
-
-#[test]
-fn at_a_quarter_of_the_speed_a_step_runs_at_every_fourth_frame_and_what_moves_is_drawn_between() {
-    let mut game = Mover::default();
-    let mut host = host(&mut game);
-    host.context_mut().set_speed(0.25);
-    for _ in 0..12 {
-        host.frame(&mut game, STEP);
-    }
-    let phases: Vec<&str> = game
-        .phases
-        .iter()
-        .map(|phase| phase.split(' ').next().expect("a phase"))
-        .collect();
-    let four = ["update", "update", "update", "step", "update"];
-    assert_eq!(phases, [four, four, four].concat());
-    // A quarter of a step further at each frame: the hero moves 1 m a step.
-    let expected = [
-        0.0, 0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0,
-    ];
-    for (drawn, expected) in game.drawn.iter().zip(expected) {
-        assert!((drawn - expected).abs() < 1e-9, "{:?}", game.drawn);
-    }
-    assert_eq!(host.context().time().game().steps(), 3);
-}
-
-#[test]
-fn paused_no_step_runs_and_one_step_runs_exactly_one() {
-    let mut game = Mover::default();
-    let mut host = host(&mut game);
-    host.context_mut().pause();
-    for _ in 0..3 {
-        host.frame(&mut game, STEP);
-    }
-    assert_eq!(game.phases, ["update 0"; 3], "the update runs, no step");
-    host.context_mut().step();
-    host.frame(&mut game, STEP);
-    host.frame(&mut game, STEP);
-    assert_eq!(game.phases[3..], ["step 0", "update 1", "update 1"]);
-    assert_eq!(host.context().time().game().steps(), 1);
-    assert_eq!(host.context().time().game().delta(), Duration::ZERO);
-    host.context_mut().resume();
-    host.frame(&mut game, STEP);
-    assert_eq!(game.phases[6..], ["step 1", "update 2"]);
-}
-
-/// Records, at each update, whether E was put down in the frame and whether it is held.
-#[derive(Default)]
-struct Keys {
-    seen: Vec<(bool, bool)>,
-}
-
-impl Simulation for Keys {
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
-        let keys = ctx.input().keys();
-        self.seen
-            .push((keys.pressed(KeyCode::KeyE), keys.held(KeyCode::KeyE)));
-    }
-}
-
-#[test]
-fn a_key_put_down_is_pressed_in_the_next_frame_alone_and_held_until_let_go() {
-    let mut game = Keys::default();
-    let mut host = host(&mut game);
-    host.input_mut().keys_mut().press(KeyCode::KeyE);
-    host.frame(&mut game, STEP);
-    host.frame(&mut game, STEP);
-    host.input_mut().keys_mut().release(KeyCode::KeyE);
-    host.frame(&mut game, STEP);
-    assert_eq!(game.seen, [(true, true), (false, true), (false, false)]);
-}
-
-#[test]
-fn at_60_hz_and_a_quarter_of_the_speed_what_moves_is_drawn_a_quarter_of_a_step_further_each_frame()
-{
-    let mut game = Mover::default();
-    let config = AppConfig::default();
-    let mut host = Host::new(&config);
-    host.start(&mut game).expect("this game starts");
-    host.context_mut().set_speed(0.25);
-    for _ in 0..8 {
-        host.frame(&mut game, config.fixed_step);
-    }
-    // A step at the fourth frame and the eighth, but for the nanosecond that rounding adds.
-    let expected = [0.0, 0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0];
-    for (drawn, expected) in game.drawn.iter().zip(expected) {
-        assert!((drawn - expected).abs() < 1e-6, "{:?}", game.drawn);
-    }
-}
-
-#[test]
-fn the_commands_sent_after_the_last_frame_are_applied_before_the_simulation_stops() {
-    let mut game = Mover::default();
-    let mut host = host(&mut game);
-    host.frame(&mut game, STEP);
-    host.context_mut().send(place_hero(7.0));
-    host.stop(&mut game);
-    let hero = game.hero.expect("spawned");
-    let x = host
-        .world()
-        .get::<Transform>(hero)
-        .map(|at| at.translation.x);
-    assert_eq!(x, Some(7.0));
+    run(&mut stopped, &mut (), &config).expect("it stops well");
+    stopped
+        .thread
+        .take()
+        .expect("started")
+        .join()
+        .expect("it stopped the run");
+    assert_eq!(
+        stopped.frames, 1,
+        "the first frame alone, none after the stop"
+    );
+    // Another run goes on to its end.
+    let mut game = Recorder::default();
+    run(&mut game, &mut (), &self::config(Some(3))).expect("this game starts");
+    assert_eq!(game.calls.len(), 1 + 3 * 2 + 1);
 }

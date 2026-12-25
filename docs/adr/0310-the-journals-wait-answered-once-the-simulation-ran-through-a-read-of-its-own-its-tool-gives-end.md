@@ -2,7 +2,8 @@
 
 - Status: Accepted; supersedes in part
   [0269](0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md)
-  (what the tools that wait give back)
+  (what the tools that wait give back); superseded in part by
+  [0378](0378-the-simulations-host-in-a-crate-of-its-own-its-queue-bounded-an-editor-a-trait-apart.md) (the trait that holds `wait`)
 - Date: 2026-11-18
 
 ## Context

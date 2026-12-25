@@ -5,30 +5,39 @@ mod accessibility;
 mod app;
 #[cfg(feature = "development")]
 mod channel;
+mod context;
 mod diagnostics;
 mod drawing;
+mod editing;
 mod error;
 mod game;
-mod host;
+mod host_clock;
 mod interface;
 #[cfg(feature = "development")]
 mod log_lines;
+mod runs;
 mod signal;
-pub mod time;
 mod trace;
-mod wake;
 mod windowed;
 
+#[cfg(feature = "development")]
+pub use app::run_editor;
 pub use app::{AppConfig, run};
+pub use context::Context;
 pub use diagnostics::{
     DEFAULT_LOG_FILTER, LOG_ENV_VAR, error_chain, init_diagnostics, since_start,
 };
 pub use drawing::{InterfaceImage, InterfaceRenderer};
-pub use error::{AppError, RunError};
-pub use game::{PickAnswer, Presentation, Reflected, ShownView, Simulation};
-pub use host::{Context, Host, SimulationContext};
+#[cfg(feature = "development")]
+pub use editing::Editing;
+pub use error::RunError;
+pub use game::{PickAnswer, Presentation, Reflected, ShownView};
+/// What a game names of its simulation's host, so that its rules and its program use one crate.
+pub use slime_sim::{
+    AppError, Buttons, Control, Ending, Host, HostConfig, Input, MAX_COMMANDS, QueueFull,
+    Simulation, SimulationContext, Stopper, Waker, time,
+};
 pub use trace::TRACE_ENV_VAR;
-pub use wake::Waker;
 
 /// Which types may cross threads (`docs/ARCHITECTURE.md`, "Threads"): checked when the tests are
 /// compiled.
@@ -39,12 +48,10 @@ mod threads {
     fn send_and_sync<T: Send + Sync>() {}
 
     #[test]
-    fn the_host_its_context_and_the_errors_can_be_shared_between_threads() {
-        send_and_sync::<Host>();
-        send_and_sync::<Context>();
+    fn a_runs_context_and_the_errors_can_be_shared_between_threads() {
+        send_and_sync::<Context<'_>>();
         send_and_sync::<AppConfig>();
         send_and_sync::<RunError>();
-        send_and_sync::<Waker>();
         send_and_sync::<InterfaceRenderer>();
     }
 }

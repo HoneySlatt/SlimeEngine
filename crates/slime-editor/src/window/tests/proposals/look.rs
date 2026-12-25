@@ -146,13 +146,13 @@ fn a_look_leaves_the_editor_its_time() {
 #[test]
 fn proposals_rest_after_a_check_and_edits_do_not() {
     let mut yard = Yard::new("proposals rest");
-    assert_eq!(Simulation::proposals_wait(&yard.session), None);
+    assert_eq!(Editing::proposals_wait(&yard.session), None);
     yard.session.check_proposals_within(Duration::MAX, 9);
     let before = Instant::now();
     yard.propose(&[named("a")]);
-    let rests = Simulation::proposals_wait(&yard.session).expect("a rest");
+    let rests = Editing::proposals_wait(&yard.session).expect("a rest");
     assert!(rests > before);
-    assert!(!Simulation::edits_wait(&yard.session));
+    assert!(!Editing::edits_wait(&yard.session));
 }
 
 /// During a gesture the level shows, and an answer keeps nothing.

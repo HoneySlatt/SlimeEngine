@@ -1,288 +1,24 @@
-//! A game as a simulation and a presentation (`docs/adr/0107-the-execution-model.md`): the two
-//! traits that a game implements, which a host runs.
+//! What the player sees of a game (`docs/adr/0107-the-execution-model.md`): the trait that a game
+//! implements beside its rules, [`slime_sim::Simulation`].
 
 use std::fmt;
-use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use slime_gfx::RenderTarget;
 use slime_platform::Event;
 use slime_reflect::{Reflect, ReflectError, Registry, Value};
-use slime_world::{Command, Entity, World};
+use slime_sim::AppError;
+use slime_world::{Entity, World};
 use uwui::tree::Ui;
 
-use crate::error::AppError;
-use crate::host::{Context, SimulationContext};
-
-/// Why a simulation that is not an editor answers nothing of what a tool asks of an editor.
-#[cfg(feature = "development")]
-const NOT_AN_EDITOR: &str = "the program is not an editor: it plays its level, and edits none";
-
-/// A game's rules: what changes its world, on game time, from the input given as data
-/// (`docs/adr/0107-the-execution-model.md`). It has no GPU and no window, and does not end the
-/// process: it asks its host to stop ([`SimulationContext::request_exit`]), and the host decides
-/// what stopping means. The game's program runs it with its [`Presentation`] ([`run`](crate::run));
-/// a test runs it alone, without a GPU ([`Host`](crate::Host)).
-///
-/// Every method has a default that does nothing. A host calls, in the phases of a frame:
-///
-/// 1. [`start`](Self::start), once, before the first frame;
-/// 2. for each frame, once the host applied the commands queued since the last one,
-///    [`fixed_step`](Self::fixed_step) once per fixed step of game time due in that frame (zero or
-///    more times), then [`update`](Self::update) once; the host then computes the world's
-///    transforms, and the presentation reads the world;
-/// 3. [`stop`](Self::stop), once, after the last frame, if the run started and did not panic.
-///
-/// Each method receives the world, which it changes, and a [`SimulationContext`]: the input, both
-/// times, and the run's stop.
-///
-/// A simulation reads time from its context alone, never a clock, and no randomness of the system:
-/// so that a run can be replayed, as Stage 7 builds
-/// (`docs/adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md`).
-///
-/// ```
-/// use slime_app::{AppConfig, Host, Simulation, SimulationContext};
-/// use slime_world::World;
-///
-/// /// Counts the steps of game time.
-/// #[derive(Default)]
-/// struct Clock {
-///     steps: u32,
-/// }
-///
-/// impl Simulation for Clock {
-///     fn fixed_step(&mut self, _ctx: &mut SimulationContext<'_>, _world: &mut World) {
-///         self.steps += 1;
-///     }
-/// }
-///
-/// let (mut host, mut clock) = (Host::new(&AppConfig::default()), Clock::default());
-/// host.start(&mut clock).expect("it starts");
-/// let step = AppConfig::default().fixed_step;
-/// host.context_mut().set_speed(0.5);
-/// for _ in 0..4 {
-///     host.frame(&mut clock, step);
-/// }
-/// assert_eq!(clock.steps, 2, "at half the speed, a step every other frame");
-/// ```
-pub trait Simulation {
-    /// Called once, before the first frame: where a simulation puts its world in the host's, when
-    /// it built it beforehand. In a windowed run, after the window and the GPU are open; neither
-    /// the simulation nor the presentation runs a frame when this method or the presentation's
-    /// [`Presentation::start`] fails.
-    ///
-    /// # Errors
-    ///
-    /// A simulation returns an error when it cannot start: no frame runs, neither `stop` is called,
-    /// and [`run`](crate::run) returns [`RunError::Init`](crate::RunError::Init) with this error.
-    fn start(
-        &mut self,
-        ctx: &mut SimulationContext<'_>,
-        world: &mut World,
-    ) -> Result<(), AppError> {
-        let _ = (ctx, world);
-        Ok(())
-    }
-
-    /// Called once per fixed step of game time, at phase 2 of a frame. The step lasts
-    /// [`GameTime::step`](crate::time::GameTime::step) of game time, whatever the speed. What it
-    /// moves in the world is drawn between where it was before the step and where the step leaves
-    /// it ([`World::interpolated_transform`]).
-    fn fixed_step(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        let _ = (ctx, world);
-    }
-
-    /// Called once per frame, at phase 3, after the frame's fixed steps, while game time is paused
-    /// too. What it changes in the world is drawn at once. The input's presses and releases are
-    /// those since the last frame: a simulation that reads a key going down reads it here, which
-    /// every frame runs, where a fixed step runs in some frames only.
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        let _ = (ctx, world);
-    }
-
-    /// Called once, after the last frame, however the run stopped, unless it did not start, it
-    /// panicked, or the process ends before the run stops (see [`run`](crate::run)): a game saves
-    /// its run here. After a panic, in the game's code or the engine's, it is not called, so that
-    /// the state that panicked is never written over the last good save: the run returns
-    /// [`RunError::Panicked`](crate::RunError::Panicked), and a player loses what they did since
-    /// their last save
-    /// (`docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md`).
-    fn stop(&mut self, ctx: &mut SimulationContext<'_>, world: &mut World) {
-        let _ = (ctx, world);
-    }
-
-    /// Saves the run in `world` to `file`, as a game saves its own runs: what a tool that drives
-    /// the game asks through the development channel, at the start of a frame
-    /// (`docs/adr/0122-the-development-channel.md`, `docs/adr/0125-saves-per-scene.md`).
-    ///
-    /// # Errors
-    ///
-    /// Why the run is not saved: by default, that the game does not save its runs.
-    fn save(&mut self, world: &World, file: &Path) -> Result<(), AppError> {
-        let _ = (world, file);
-        Err("the game does not save its runs".into())
-    }
-
-    /// Loads the run of the save in `file` in place of the run in `world`, as a game resumes its
-    /// own saves: what a tool asks as for [`save`](Self::save). A save that the game does not
-    /// resume leaves the run as it is.
-    ///
-    /// # Errors
-    ///
-    /// Why the save is not loaded: by default, that the game does not save its runs.
-    fn load(&mut self, world: &mut World, file: &Path) -> Result<(), AppError> {
-        let _ = (world, file);
-        Err("the game does not save its runs".into())
-    }
-
-    /// Applies `command`, which the presentation or the dev overlay sent, or a tool (`apply_for`),
-    /// at the start of a frame, before the commands that follow it: by default, to the world
-    /// ([`World::apply`]). An editor makes it a step of its history, which undoes
-    /// (`docs/adr/0135-the-editors-program.md`).
-    ///
-    /// # Errors
-    ///
-    /// Why the command is refused, which leaves the world as it was: by default, the world's
-    /// refusal ([`WorldError`](slime_world::WorldError)).
-    fn apply(&mut self, world: &mut World, command: &Command) -> Result<(), AppError> {
-        world.apply(command).map(drop).map_err(Into::into)
-    }
-
-    /// Applies `command`, which a tool sent through the development channel, made by `author`: by
-    /// default, as [`apply`](Self::apply), whose rules hold for all. An editor keeps the author with
-    /// the step.
-    ///
-    /// # Errors
-    ///
-    /// As [`apply`](Self::apply).
-    #[cfg(feature = "development")]
-    fn apply_for(
-        &mut self,
-        world: &mut World,
-        command: &Command,
-        author: &slime_channel::Author,
-    ) -> Result<(), AppError> {
-        let _ = author;
-        self.apply(world, command)
-    }
-
-    /// Answers what a tool asks of an editor through the development channel, `author` the agent
-    /// that asks, at the start of a frame (`docs/adr/0135-the-editors-program.md`). A page of a list
-    /// that it gives, the journal's, is bounded by `page`, the request's, and by `time_up`, which
-    /// says whether the page's share of the frame's start has passed (`slime_channel::page::Pager`).
-    /// A fault that keeps its code, as a stale cursor, is answered as
-    /// [`Reply::Failed`](slime_channel::Reply).
-    ///
-    /// # Errors
-    ///
-    /// Why it cannot answer, which a tool reads as a refusal: by default, that the program is not
-    /// an editor.
-    #[cfg(feature = "development")]
-    fn edit(
-        &mut self,
-        world: &mut World,
-        edit: &slime_channel::Edit,
-        author: &slime_channel::Author,
-        page: slime_channel::page::Page,
-        time_up: &mut dyn FnMut() -> bool,
-    ) -> Result<slime_channel::Reply, AppError> {
-        let _ = (world, edit, author, page, time_up);
-        Err(NOT_AN_EDITOR.into())
-    }
-
-    /// Answers what a tool asks of an editor that waits, a page of the journal from its end or a
-    /// proposal, with `wait` ([`Edit::Journal`](slime_channel::Edit::Journal),
-    /// [`Edit::Proposal`](slime_channel::Edit::Proposal)): `None` while what it waits for has
-    /// not come, which the development channel asks again in each frame that runs, once its phases
-    /// ran, until it gives a reply, its tool cancels it or its connection closes. It only reads:
-    /// the channel asks it as often as it likes. Its page and `time_up` are as
-    /// [`edit`](Self::edit)'s; a fault that keeps its code is answered as
-    /// [`Reply::Failed`](slime_channel::Reply)
-    /// (`docs/adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md`).
-    ///
-    /// # Errors
-    ///
-    /// Why it cannot answer, which a tool reads as a refusal: by default, that the program is not
-    /// an editor.
-    #[cfg(feature = "development")]
-    fn wait(
-        &self,
-        edit: &slime_channel::Edit,
-        page: slime_channel::page::Page,
-        time_up: &mut dyn FnMut() -> bool,
-    ) -> Result<Option<slime_channel::Reply>, AppError> {
-        let _ = (edit, page, time_up);
-        Err(NOT_AN_EDITOR.into())
-    }
-
-    /// The person took away, at the prompt or the mark, what `agent`, carried by `client`, may do
-    /// here, down to `limit`, at the start of a frame: an editor takes it away in the game that it
-    /// plays too
-    /// (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
-    /// By default, nothing.
-    #[cfg(feature = "development")]
-    fn limit_agent(
-        &mut self,
-        agent: &slime_channel::Named,
-        client: &slime_channel::Named,
-        limit: slime_channel::AgentLimit,
-    ) {
-        let _ = (agent, client, limit);
-    }
-
-    /// Until when a step that an agent proposes waits, checking the last one having taken long: the
-    /// development channel keeps the proposals in a line of their own, gives one a frame at most,
-    /// the sessions taking turns, once no edit waits, and asks for a frame at that time, so that no
-    /// proposal holds up what the agents that act change
-    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
-    /// By default, none waits.
-    #[cfg(feature = "development")]
-    fn proposals_wait(&self) -> Option<std::time::Instant> {
-        None
-    }
-
-    /// Which agents' sessions are still there, `here` saying so of each by its number, at the start
-    /// of each frame of a run that has a development channel: what an editor holds for a session,
-    /// a step that it proposed, goes with it
-    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
-    /// By default, nothing.
-    #[cfg(feature = "development")]
-    fn sessions(&mut self, here: &dyn Fn(u64) -> bool) {
-        let _ = here;
-    }
-
-    /// The library of scenes through which the commands that a tool sends place prefabs, as an
-    /// editor's Play sends the steps made while the game runs
-    /// (`docs/adr/0165-editing-while-playing.md`): a game that keeps one gives it, so that a prefab
-    /// placed in the editor while it plays is placed in its world too. By default, none, which
-    /// refuses those commands.
-    #[cfg(feature = "development")]
-    fn scenes(&mut self) -> Option<&mut slime_world::SceneLibrary> {
-        None
-    }
-
-    /// Whether what a tool asks of an editor that changes its level or what it selects waits: as
-    /// an editor's requests do while a person's gesture is under way
-    /// (`docs/adr/0161-the-open-step-and-the-handles.md`). The development channel keeps them, the
-    /// editor's requests but those that read its history, its journal, its operations or the game
-    /// that it plays, and the values set and commands applied, in their order, and answers them at
-    /// the first frame at which it no longer does, through [`edit`](Self::edit) and
-    /// [`apply_for`](Self::apply_for); the tool waits meanwhile. What a tool reads is answered at once. By
-    /// default, never.
-    #[cfg(feature = "development")]
-    fn edits_wait(&self) -> bool {
-        false
-    }
-}
-
-/// A game with no rules, as a program that only draws.
-impl Simulation for () {}
+use crate::context::Context;
 
 /// What the player sees and hears of a game: the camera, the drawing, the dev overlay
 /// (`docs/adr/0107-the-execution-model.md`). It reads the world, and never writes it: every method
 /// receives it as `&World`, or not at all. A change of the world that it asks for, as the dev
-/// overlay's edits, is a command ([`Context::send`]), which the host applies at the start of the
-/// next frame. It keeps state of its own, its camera's, and runs on real time.
+/// overlay's edits, is a command ([`Control::send`](slime_sim::Control::send)), which the host
+/// applies at the start of the next frame. It keeps state of its own, its camera's, and runs on
+/// real time.
 ///
 /// Every method has a default that does nothing. Only windowed runs call them; headless runs
 /// ignore the presentation. [`run`](crate::run) calls:
@@ -313,9 +49,10 @@ impl Simulation for () {}
 /// }
 /// ```
 pub trait Presentation {
-    /// Called once, after the simulation's [`Simulation::start`], when the window and the GPU are
-    /// open ([`Context::window`], [`Context::gpu`]): where a presentation creates its GPU objects,
-    /// for targets of [`Context::surface_format`], from the world as the simulation started it.
+    /// Called once, after the simulation's [`Simulation::start`](slime_sim::Simulation::start),
+    /// when the window and the GPU are open ([`Context::window`], [`Context::gpu`]): where a
+    /// presentation creates its GPU objects, for targets of [`Context::surface_format`], from the
+    /// world as the simulation started it.
     ///
     /// # Errors
     ///
@@ -329,14 +66,13 @@ pub trait Presentation {
 
     /// Called for each event of the window that the presentation's interface did not take
     /// ([`ui`](Self::ui)), between frames, before the host's input follows it
-    /// ([`Input::handle`](slime_platform::Input::handle)). Returns whether the presentation takes
-    /// the event for itself, as a key that it alone reads: the simulation's input then does not see
-    /// a key or a button that it puts down. A
-    /// key or a button let go always reaches the input, so that none stays held. The default takes
-    /// none.
+    /// ([`Input`](crate::Input)). Returns whether the presentation
+    /// takes the event for itself, as a key that it alone reads: the simulation's input then does
+    /// not see a key or a button that it puts down. A key or a button let go always reaches the
+    /// input, so that none stays held. The default takes none.
     ///
     /// When the event is [`Event::CloseRequested`], the run stops after this call, as after
-    /// [`Context::request_exit`].
+    /// [`Control::request_exit`](slime_sim::Control::request_exit).
     fn on_event(&mut self, ctx: &mut Context, event: &Event) -> bool {
         let _ = (ctx, event);
         false
@@ -346,7 +82,7 @@ pub trait Presentation {
     /// before the window's image is acquired: reads the world, read only, and makes what
     /// [`render`](Self::render) draws, as `slime-world-render`'s frame builder does. It runs in
     /// frames that the window cannot show too, which `render` then does not draw. What moved during
-    /// a fixed step is drawn at [`GameTime::alpha`](crate::time::GameTime::alpha) of the way
+    /// a fixed step is drawn at [`GameTime::alpha`](slime_sim::time::GameTime::alpha) of the way
     /// between its last two steps.
     fn extract(&mut self, ctx: &mut Context, world: &World) {
         let _ = (ctx, world);
@@ -505,11 +241,11 @@ pub trait Presentation {
     }
 
     /// Called once, after the last frame, however the run stopped, before the simulation's
-    /// [`Simulation::stop`], unless the run did not start, it panicked, or the process ends before
-    /// it stops (see [`run`](crate::run)): after a panic, neither `stop` is called. The window and
-    /// the GPU still exist, but for a GPU lost that no new one replaced after
-    /// [`gpu_lost`](Self::gpu_lost); a presentation that keeps a clone of the window should drop it
-    /// here.
+    /// [`Simulation::stop`](slime_sim::Simulation::stop), unless the run did not start, it
+    /// panicked, or the process ends before it stops (see [`run`](crate::run)): after a panic,
+    /// neither `stop` is called. The window and the GPU still exist, but for a GPU lost that no new
+    /// one replaced after [`gpu_lost`](Self::gpu_lost); a presentation that keeps a clone of the
+    /// window should drop it here.
     fn stop(&mut self, ctx: &mut Context) {
         let _ = ctx;
     }
@@ -618,42 +354,5 @@ impl Reflected {
     /// When it is not a value of type `T`, with the part at fault.
     pub fn get<T: Reflect>(&self) -> Result<T, ReflectError> {
         T::from_value(&self.value)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_simulation_that_does_not_save_its_runs_refuses_to_save_or_load_one() {
-        let mut world = World::new();
-        let file = Path::new("run.toml");
-        for refused in [().save(&world, file), ().load(&mut world, file)] {
-            let refused = refused.expect_err("refused");
-            assert_eq!(refused.to_string(), "the game does not save its runs");
-        }
-        assert!(!file.exists(), "nothing written");
-    }
-
-    #[cfg(feature = "development")]
-    #[test]
-    fn a_simulation_that_is_not_an_editor_refuses_what_a_tool_asks_of_an_editor() {
-        let mut world = World::new();
-        let refused = ().edit(
-            &mut world,
-            &slime_channel::Edit::Undo,
-            &slime_channel::Author::Person,
-            slime_channel::page::Page::new(1, usize::MAX),
-            &mut || false,
-        );
-        let refused = refused.expect_err("refused");
-        assert_eq!(refused.to_string(), NOT_AN_EDITOR);
-        let refused = ().wait(
-            &slime_channel::Edit::Undo,
-            slime_channel::page::Page::new(1, usize::MAX),
-            &mut || false,
-        );
-        assert_eq!(refused.expect_err("refused").to_string(), NOT_AN_EDITOR);
     }
 }

@@ -160,7 +160,7 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
   in the sky or not, and the subtrees left out; `World::is_hidden` says whether an entity is, by
   itself or through an ancestor, which the world keeps as a flag of each entity, as it keeps
   whether `Unsaved` leaves it out of saves.
-- `World::begin_fixed_step` and `World::end_fixed_step`, which `slime-app`'s host calls around each
+- `World::begin_fixed_step` and `World::end_fixed_step`, which the simulation's host (`slime-sim`) calls around each
   fixed step, keep the transforms before the step of what moves during it;
   `World::interpolated_transform(entity, fraction)` gives where it is drawn between the two, and
   `World::teleport` makes an entity be drawn at once where it goes.
@@ -176,7 +176,7 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
   which names its entities by their persistent identities: a value set at a property path of a
   component, an entity created, a prefab placed, an entity deleted with its descendants, a parent
   and a rank given, a component attached or detached, and what a deletion took out restored.
-  `World::apply` applies one, as `slime-app`'s host does at the start of each frame with those
+  `World::apply` applies one, as the simulation's host does at the start of each frame with those
   queued since the last one, and as the editor does, and gives back the command that undoes it:
   a deletion gives back `Command::Restore`, which holds what it took out (`Deleted`), its values
   referring to entities by identity. `Command::write` and `Command::read` give a command's text,

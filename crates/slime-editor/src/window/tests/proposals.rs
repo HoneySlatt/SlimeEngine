@@ -1,6 +1,7 @@
 //! What an agent proposes, through the session and the window, as the program runs them
 //! (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
 
+use slime_app::{Editing, Simulation};
 use slime_channel::{Edit, Reply};
 
 use super::*;
@@ -450,7 +451,7 @@ fn a_proposal_is_replaced_by_its_agent_and_goes_with_its_session_and_its_level()
             .iter()
             .any(|each| each.name.contains("left: what it proposed went with it"))
     };
-    slime_app::Simulation::sessions(&mut yard.session, &|session| session == 7);
+    slime_app::Editing::sessions(&mut yard.session, &|session| session == 7);
     yard.frame();
     assert!(yard.model.drawn().is_none() && notices(&yard));
     assert_eq!(

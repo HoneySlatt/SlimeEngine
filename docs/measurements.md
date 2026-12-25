@@ -6813,3 +6813,34 @@ world too, in memory that the process had already.
 A check may take 50 ms past the copy, a look tried again twice that. After each, the next of its kind
 waits nine times as long as it took: proposals take a tenth of the editor's time at most, and a look
 that follows the level another. The edits wait for neither. Without a look open, a proposal that waits costs nothing.
+
+## M7.2a, the simulation's host apart
+
+*Hunna Wood* before the milestone (`1b75d580`) and after it (`f4b8cb21`, but the corrections of its
+review), on 2026-12-25, on the Ryzen 7 7800X3D and the RX 9070 XT, in a headless Yuna on the GPU.
+Other sessions built meanwhile, the load between 7 and 50 for 16 threads: **the times are
+disturbed**, and only the processor's work compares. The two programs ran in turns.
+
+| What | Before | After |
+|---|---|---|
+| to the zone drawn, instructions, median of 5 | 5,732 million | 5,735 million |
+| 600 frames, the start included, instructions, median of 5 | 8,221 million | 8,216 million |
+| the first image, median of 60, disturbed | 142.8 ms | 141.0 ms |
+| time to control, the zone drawn, median of 60, disturbed | 396.9 ms | 416.6 ms |
+| the same, another series of 60, disturbed | 420.9 ms | 383.3 ms |
+| a frame, median of 8 runs' medians, disturbed | 936 µs | 917 µs |
+| of it, the fixed step | 14.9 µs | 13.7 µs |
+| of it, the update | 1.3 µs | 1.3 µs |
+
+The time to control changed sign between series: by 3 to 39 ms more in three, by 38 ms less in the
+fourth, medians compared. Its spread, 270 to 840 ms, is the machine's; the instructions say that the
+work is the same.
+
+What a clean build compiles, and how long it takes, disturbed:
+
+| What | Crates | Debug | Release |
+|---|---|---|---|
+| `slime-sim` | 28 | 7.4 to 13.6 s, 3 builds | 9.2 to 16.8 s, 3 builds |
+| `slime-app` | 201 | 53.3 s, 1 build | 59.0 s, 1 build |
+
+Not measured: the time to control and a frame on a machine at rest; the game on Windows.

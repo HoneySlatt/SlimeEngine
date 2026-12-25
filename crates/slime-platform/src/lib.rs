@@ -7,7 +7,6 @@ mod dialog;
 mod error;
 mod event;
 mod event_loop;
-mod held;
 mod input;
 mod window;
 
@@ -18,7 +17,6 @@ pub use dialog::{DialogId, FileChoice};
 pub use error::PlatformError;
 pub use event::Event;
 pub use event_loop::{EventHandler, LoopControl, Waker, run_event_loop};
-pub use held::{Buttons, Input};
 pub use slime_input::{
     ButtonState, CursorShape, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey,
     Pointer, ScrollDelta,
@@ -36,10 +34,9 @@ mod threads {
     fn send<T: Send>() {}
 
     #[test]
-    fn windows_events_and_input_can_be_shared_between_threads() {
+    fn windows_and_events_can_be_shared_between_threads() {
         send_and_sync::<Window>();
         send_and_sync::<Event>();
-        send_and_sync::<Input>();
         send_and_sync::<PlatformError>();
         // The clipboard goes with the run that serves the interface's outputs.
         send::<Clipboard>();

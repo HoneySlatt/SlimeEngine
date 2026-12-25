@@ -1,8 +1,9 @@
 //! What the keys the player holds ask for, read from the input that the engine gives as data
-//! (`slime_platform::Input`, `docs/adr/0107-the-execution-model.md`). Keys are read by their
+//! (`slime_app::Input`, `docs/adr/0107-the-execution-model.md`). Keys are read by their
 //! position on the keyboard, so that W, A, S and D are Z, Q, S and D on a French layout.
 
-use slime_platform::{Input, KeyCode};
+use slime_app::Input;
+use slime_platform::KeyCode;
 use slime_render::glam::Vec2;
 
 /// Where the player asks to move: x to the right, y forward, each from −1 to 1. Opposite keys

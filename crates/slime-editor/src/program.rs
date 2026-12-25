@@ -248,14 +248,14 @@ pub fn run(program: &Program) -> ExitCode {
         ..AppConfig::default()
     };
     let ran = if headless {
-        slime_app::run(&mut session, &mut (), &config)
+        slime_app::run_editor(&mut session, &mut (), &config)
     } else {
         let mut state = shared.borrow_mut();
         state.window = true;
         state.dialogs = std::env::var_os(slime_channel::TOKEN_ENV_VAR).is_none();
         drop(state);
         let mut window = Window::new(shared);
-        let ran = slime_app::run(&mut session, &mut window, &config);
+        let ran = slime_app::run_editor(&mut session, &mut window, &config);
         // The window that panicked writes nothing of its state as it drops (ADR-0298).
         if matches!(ran, Err(slime_app::RunError::Panicked(_))) {
             window.after_panic();

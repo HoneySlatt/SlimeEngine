@@ -17,6 +17,7 @@ use tracing_subscriber::registry::LookupSpan;
 pub fn span_log(sink: impl Fn(String) + Send + Sync + 'static) -> impl Subscriber + Send + Sync {
     let engine = Targets::new()
         .with_target("slime_app", Level::TRACE)
+        .with_target("slime_sim", Level::TRACE)
         .with_target("slime_gfx", Level::TRACE);
     tracing_subscriber::registry()
         .with(engine)

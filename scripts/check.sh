@@ -268,16 +268,20 @@ if runs lint; then
     # The windowing libraries and the GPU's, which the data layer and uwui's core both build without.
     window_and_gpu='winit|wgpu|wgpu-core|wgpu-hal|wgpu-types|naga|ash|raw-window-handle|wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|x11rb|x11-dl|smithay-client-toolkit|objc2-app-kit'
 
-    step "The engine's data layer and its safe files build without the GPU, the window or uwui (AGENTS.md, ADR-0297)"
+    step "The engine's data layer, its safe files and the simulation's host build without the GPU, the window or uwui (AGENTS.md, ADR-0297, ADR-0364)"
     # The engine runs headless: these crates are what a server or a tool without a window builds.
     # Every edge but tests', on every platform and with every feature; the tree is read first, so
     # that a failure of cargo stops the check rather than passing it.
     data_dependencies=$(cargo tree --locked -p slime-files -p slime-color -p slime-reflect \
-        -p slime-serialize -p slime-assets -p slime-world -e normal,build --target all \
-        --all-features --prefix none)
-    if grep -E "^($window_and_gpu|uwui[a-z-]*|slime-(gfx|platform|render|app)) " \
-        <<< "$data_dependencies"; then
-        echo "the engine's data layer depends on the crates above: it builds without the GPU, the window or uwui"
+        -p slime-serialize -p slime-assets -p slime-world -e normal,build \
+        --target all --all-features --prefix none)
+    # slime-input leaves with uwui (ADR-0296): the simulation's host alone may name keys with it,
+    # until M7.2b1 removes the link, and this exception with it (ADR-0378).
+    simulation_dependencies=$(cargo tree --locked -p slime-sim -e normal,build \
+        --target all --all-features --prefix none | sed '/^slime-input /d')
+    if grep -E "^($window_and_gpu|uwui[a-z-]*|slime-(gfx|platform|render|app|input)) " \
+        <<< "$data_dependencies"$'\n'"$simulation_dependencies"; then
+        echo "the engine's data layer or the simulation's host depends on the crates above: they build without the GPU, the window or uwui"
         exit 1
     fi
 

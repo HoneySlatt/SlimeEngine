@@ -362,6 +362,91 @@ fn a_signal_stops_every_later_run_in_the_process() {
     );
 }
 
+/// Another run that begins once a signal came hears of it in its `start`, as the first would.
+#[test]
+fn a_later_runs_start_sees_the_signal() {
+    if is_child() {
+        run_child_app(false);
+        let mut second = Announcer {
+            wait_for_exit_in_start: true,
+            ..Announcer::default()
+        };
+        run(&mut second, &mut (), &AppConfig::default()).expect("the second run starts");
+        return;
+    }
+    let (child, lines) = spawn_child(
+        "a_later_runs_start_sees_the_signal",
+        false,
+        Stdio::null(),
+        &[],
+    );
+    send_signal(&child, "INT");
+    let (status, output) = wait_for_end(child, &lines);
+    assert!(status.success(), "{status}");
+    assert!(
+        output.contains("ready\nstart cancelled\nstop frames=0"),
+        "{output}"
+    );
+}
+
+/// The log names the signal, not the handle by which it stops the run.
+#[test]
+fn the_log_says_that_a_signal_stopped_the_run() {
+    if is_child() {
+        return run_child_app(false);
+    }
+    let (mut child, lines) = spawn_child(
+        "the_log_says_that_a_signal_stopped_the_run",
+        false,
+        Stdio::piped(),
+        &[],
+    );
+    let mut stderr = child.stderr.take().expect("piped");
+    let log = thread::spawn(move || {
+        let mut log = String::new();
+        stderr.read_to_string(&mut log).map(|_| log)
+    });
+    send_signal(&child, "INT");
+    let (status, _) = wait_for_end(child, &lines);
+    assert!(status.success(), "{status}");
+    let log = log.join().expect("read").expect("the log is text");
+    assert!(
+        log.contains("stopping: a termination signal was received"),
+        "{log}"
+    );
+}
+
+/// Two runs side by side share nothing but the process: a signal wakes and stops both, at rest, where
+/// neither looks for one.
+#[test]
+fn a_signal_stops_every_run_in_progress() {
+    fn run_at_rest() {
+        let config = AppConfig {
+            on_demand: true,
+            ..AppConfig::default()
+        };
+        run(&mut Announcer::default(), &mut (), &config).expect("this application starts");
+    }
+    if is_child() {
+        let other = thread::spawn(run_at_rest);
+        run_at_rest();
+        other.join().expect("the other run stopped");
+        return;
+    }
+    let (child, lines) = spawn_child(
+        "a_signal_stops_every_run_in_progress",
+        false,
+        Stdio::null(),
+        &[],
+    );
+    // Leaves both time to start and to come to rest.
+    thread::sleep(Duration::from_millis(500));
+    send_signal(&child, "INT");
+    let (status, output) = wait_for_end(child, &lines);
+    assert!(status.success(), "{status}");
+    assert_eq!(output.matches("stop frames").count(), 2, "{output}");
+}
+
 /// A handler installed through the `ctrlc` crate before `run`, by the game, is kept: the signal
 /// goes to it and does not stop the run.
 #[test]

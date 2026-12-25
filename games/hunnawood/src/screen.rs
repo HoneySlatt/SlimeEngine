@@ -239,7 +239,9 @@ impl Screen {
         }
         // Applied by the host at the next frame's start: the next frame shows them.
         for command in asked.commands {
-            ctx.send(command);
+            if let Err(full) = ctx.send(command) {
+                self.overlay.refused(&full);
+            }
         }
     }
 }

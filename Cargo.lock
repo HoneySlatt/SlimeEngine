@@ -3077,6 +3077,7 @@ dependencies = [
  "slime-platform",
  "slime-reflect",
  "slime-serialize",
+ "slime-sim",
  "slime-world",
  "thiserror 2.0.21",
  "tracing",
@@ -3307,6 +3308,17 @@ dependencies = [
  "slime-reflect",
  "thiserror 2.0.21",
  "toml_edit",
+]
+
+[[package]]
+name = "slime-sim"
+version = "0.6.0"
+dependencies = [
+ "slime-input",
+ "slime-reflect",
+ "slime-world",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

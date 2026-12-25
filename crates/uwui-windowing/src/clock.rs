@@ -7,7 +7,7 @@
 //!   that the compositor names for its presentations, placed on the host's.
 //! - Windows: the performance counter, which counts sleep and hibernation, against the unbiased
 //!   interrupt time, which does not; both read from the same counter of the processor. Taken from
-//!   the engine's own clock (`crates/slime-app/src/time.rs`), under uwui's licence, the owner's go
+//!   the engine's own clock (`crates/slime-app/src/host_clock.rs`), under uwui's licence, the owner's go
 //!   (`docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md`).
 //!   A pointer's points come stamped by the same counter, read as they are. Where Windows tells a
 //!   resume and the clocks part by less than [`RESUMED`], as perhaps on Modern Standby, where the

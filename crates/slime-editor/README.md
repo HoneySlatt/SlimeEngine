@@ -44,7 +44,7 @@ editor's other panels come with Stage 6c's next milestones.
   journal by pages through the development channel (`slime_channel::Edit::Journal`), each read by
   seek on the editor's thread
   (`docs/adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md`),
-  and waits at its end for the entries written next, which `Simulation::wait` answers without
+  and waits at its end for the entries written next, which `Editing::wait` answers without
   reading the file while none came.
 - `Signature`: who made a step, undid it or did it again, the person or an agent, and when; none
   is guessed. What makes, undoes or does again a step takes one, the history (`Editor::done`,
