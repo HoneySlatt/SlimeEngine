@@ -26,6 +26,27 @@ pub(crate) fn text_of(mut bytes: Vec<u8>) -> Option<String> {
     given(text)
 }
 
+/// The text of `bytes` in Latin-1, X11's `STRING`, as [`text_of`] reads UTF-8.
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "only X11's programs give Latin-1")
+)]
+pub(crate) fn text_of_latin1(bytes: &[u8]) -> Option<String> {
+    let text: String = bytes.iter().map(|&byte| char::from(byte)).collect();
+    given(text.trim_end_matches('\0').to_owned())
+}
+
+/// `text` in Latin-1, X11's `STRING`: a character that it has not is a question mark there.
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "only X11's programs ask Latin-1")
+)]
+pub(crate) fn latin1_of(text: &str) -> Vec<u8> {
+    text.chars()
+        .map(|each| u8::try_from(u32::from(each)).unwrap_or(b'?'))
+        .collect()
+}
+
 /// The text of Windows' `units`, in UTF-16, as [`text_of`] reads bytes: it ends at its first null,
 /// as Windows says, the memory that holds it being larger.
 #[cfg_attr(not(windows), allow(dead_code, reason = "only Windows gives units"))]
@@ -85,6 +106,13 @@ mod tests {
         assert_eq!(text_of(vec![0]), None);
         assert_eq!(text_of_wide(&[]), None);
         assert_eq!(text_of_wide(&[0, 65]), None);
+    }
+
+    #[test]
+    fn latin1_gives_and_takes_the_characters_that_it_has() {
+        assert_eq!(latin1_of("où €"), b"o\xf9 ?");
+        assert_eq!(text_of_latin1(b"o\xf9\r\n\0").as_deref(), Some("où\n"));
+        assert_eq!(text_of_latin1(b"\0"), None);
     }
 
     #[test]

@@ -465,3 +465,4 @@ the ADR linking to it.
 | [0379](0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md) | The clipboard always read through the system, its text carried within the loop | Accepted; supersedes in part 0255 |
 | [0380](0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md) | M6d.8 cut by subject in five; the middle button's paste with the desktop's settings | Accepted; supersedes in part 0270 |
 | [0382](0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md) | The declared action: a name, typed parameters, the person's by default, checked against three systems | Accepted; supersedes in part 0293 |
+| [0384](0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md) | X11's clipboard: a copy at the person's time, a read at the server's | Accepted |

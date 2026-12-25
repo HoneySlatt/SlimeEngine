@@ -94,7 +94,7 @@ cargo build --locked -p hunnawood
 cargo test --locked --no-run -p slime-mcp --test compositor --test edit_window --test drive
 cargo build --locked -p uwui-desktop --example application
 cargo test --locked --no-run -p uwui-desktop --test rest
-cargo test --locked --no-run -p uwui-windowing --test x11
+cargo test --locked --no-run -p uwui-windowing --test x11 --test x11_clipboard
 cooked=target/cooked/examples
 cargo run --locked -p slime-cook -- cook examples/assets "$cooked"
 scripts/fetch-assets.sh zone/
@@ -346,6 +346,12 @@ if [ "$name" = x11 ]; then
         --nocapture 2>"$report/x11-layer.log" | tee "$work/x11-layer.txt" ||
         { cat "$report/x11-layer.log"; exit 1; }
     observe "uwui's host's cursor" "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}cursor: //p' "$work/x11-layer.txt")"
+    # X11's clipboard against another client, which the tests play (ADR-0384): its forms, its long
+    # texts in pieces, programs that leave or say nothing, a clipboard manager as the run ends.
+    run env -u WAYLAND_DISPLAY timeout -k 10 120 cargo test --locked -p uwui-windowing \
+        --test x11_clipboard -- --test-threads=1 --nocapture 2>"$report/x11-clipboard.log" |
+        tee "$report/x11-clipboard.txt" ||
+        { cat "$report/x11-clipboard.log"; exit 1; }
     # The example at rest while another window is clicked, scrolled and typed Shift into.
     run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
         the_application_rests_through_a_click_elsewhere 2>"$report/application-elsewhere.log" ||

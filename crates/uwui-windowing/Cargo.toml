@@ -43,7 +43,7 @@ xkbcommon-dl.workspace = true
 # X11 spoken by the layer itself, on libxcb's connection that Vulkan's driver presents on; its
 # window, XInput2's pointer, keys and touch, RandR's rates, Present's notices, XKB's notices of the
 # keymap and the modifiers, the cursor's shapes from the person's theme and the X resources
-# (ADR-0270, ADR-0311, ADR-0313).
+# (ADR-0270, ADR-0311, ADR-0313); the selections, for the clipboard (ADR-0384).
 x11rb.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -129,7 +129,11 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Needs an X server of its own, which `DISPLAY` names: run by the series' column of X11.
+# Both need an X server of their own, which `DISPLAY` names: run by the series' column of X11.
 [[test]]
 name = "x11"
+test = false
+
+[[test]]
+name = "x11_clipboard"
 test = false
