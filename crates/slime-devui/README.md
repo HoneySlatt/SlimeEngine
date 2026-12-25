@@ -37,7 +37,7 @@ it. What each edits, and its limits, are in their rustdoc.
 - Lists a world's entities by name and edits the components of the one selected through the
   world's type registry, without knowing their types (`slime-world`, `slime-reflect`). Each change
   is given as a command (`slime_world::Command`), which names the entity by its persistent
-  identity, and which the program sends to its host, to apply at the start of the next frame.
+  identity, and which the program sends to its host, to apply between two fixed steps.
 
 ## Entry points
 

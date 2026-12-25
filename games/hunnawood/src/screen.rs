@@ -1,24 +1,25 @@
 //! What the player sees of the game, as a presentation that a host runs
 //! (`slime_app::Presentation`, `docs/adr/0107-the-execution-model.md`): the view of the world, the
 //! camera behind the hero, and the dev overlay. It reads the world, never writes it: the overlay's
-//! edits are commands, which the host applies at the start of the next frame. It holds game time
+//! edits are commands, which the host applies before the frame's image. It holds game time
 //! until the zone is drawn, so that the hero does not walk where the player cannot see.
 
 use std::time::{Duration, Instant};
 
-use slime_app::{AppError, Context, Presentation, Reflected, ShownView};
+use slime_app::{AppError, Context, Input, Presentation, Reflected, ShownView};
 use slime_assets::{CookedAssets, ManifestWatch};
 use slime_gfx::RenderTarget;
 use slime_platform::Event;
 #[cfg(feature = "development")]
 use slime_platform::{ButtonState, KeyCode, KeyEvent};
 use slime_render::glam::Vec2;
-use slime_render::{RenderStats, ShaderSources, ShaderWatch, ViewSettings};
+use slime_render::{Camera, RenderStats, ShaderSources, ShaderWatch, ViewSettings};
 use slime_world::World;
 #[cfg(feature = "development")]
 use uwui::tree::Ui;
 
 use crate::camera;
+use crate::controls;
 use crate::look::Look;
 #[cfg(feature = "development")]
 use crate::overlay::{DevOverlay, GameSpeed};
@@ -213,11 +214,26 @@ impl Screen {
 }
 
 impl Screen {
-    /// Builds the dev overlay over the view, from the last frame's statistics and the world, and
-    /// does what it asks: the speed of game time set, the commands sent, the device lost once the
-    /// frame is drawn.
+    /// Does what the user asked in the dev overlay: the speed of game time set, the commands sent,
+    /// the device lost once the frame is drawn.
     #[cfg(feature = "development")]
-    fn build_overlay(&mut self, ctx: &mut Context, world: &World) {
+    fn act_in_overlay(&mut self, ctx: &mut Context) {
+        let asked = self.overlay.act(&mut self.settings);
+        self.lose_asked |= asked.lose_device;
+        self.lose_surface_asked |= asked.lose_surface;
+        if let Some(speed) = asked.speed {
+            ctx.set_speed(speed);
+        }
+        for command in asked.commands {
+            if let Err(full) = ctx.send(command) {
+                self.overlay.refused(&full);
+            }
+        }
+    }
+
+    /// Builds the dev overlay over the view, from the last frame's statistics and the world.
+    #[cfg(feature = "development")]
+    fn build_overlay(&mut self, ctx: &Context, world: &World) {
         let (Some(gpu), Some(view)) = (ctx.gpu(), &self.view) else {
             return;
         };
@@ -225,24 +241,13 @@ impl Screen {
             paused: ctx.paused(),
             speed: ctx.speed(),
         };
-        let asked = self.overlay.build(
+        self.overlay.build(
             &self.stats,
             gpu.adapter_name(),
             speed,
-            (&mut self.settings, view.render_size()),
+            (&self.settings, view.render_size()),
             world,
         );
-        self.lose_asked |= asked.lose_device;
-        self.lose_surface_asked |= asked.lose_surface;
-        if let Some(speed) = asked.speed {
-            ctx.set_speed(speed);
-        }
-        // Applied by the host at the next frame's start: the next frame shows them.
-        for command in asked.commands {
-            if let Err(full) = ctx.send(command) {
-                self.overlay.refused(&full);
-            }
-        }
     }
 }
 
@@ -284,6 +289,11 @@ impl Presentation for Screen {
         false
     }
 
+    #[cfg(feature = "development")]
+    fn update(&mut self, ctx: &mut Context, _world: &World) {
+        self.act_in_overlay(ctx);
+    }
+
     fn extract(&mut self, ctx: &mut Context, world: &World) {
         let now = Instant::now();
         if let Some(loading) = &mut self.loading {
@@ -302,8 +312,8 @@ impl Presentation for Screen {
         #[cfg(feature = "development")]
         {
             self.overlay.frame(ctx.time().real().delta().as_secs_f32());
-            for (_, error) in ctx.refused() {
-                self.overlay.refused(error);
+            for refused in ctx.refused() {
+                self.overlay.refused(&refused.error);
             }
         }
         // A handle of the device, which the frame drops: the context changes as the frame goes.
@@ -316,16 +326,7 @@ impl Presentation for Screen {
         let game = *ctx.time().game();
         let alpha = game.alpha();
         let seconds = game.elapsed().as_secs_f64() + alpha * game.step().as_secs_f64();
-        let hero = rules::hero_in(world);
-        let at = hero
-            .and_then(|hero| world.interpolated_transform(hero, alpha))
-            .map_or(Vec2::ZERO, |at| {
-                Vec2::new(at.translation.x as f32, at.translation.z as f32)
-            });
-        let look = hero
-            .and_then(|hero| world.get::<Look>(hero).copied())
-            .unwrap_or(Look { yaw: 0.0 });
-        let camera = camera::follow(look, at, &zone::colliders(world));
+        let camera = camera_in(world, ctx.input(), alpha);
         let night = rules::night(world);
         let extracted = view.extract(&gpu, world, night, alpha, seconds, camera);
         #[cfg(feature = "development")]
@@ -513,5 +514,45 @@ impl Presentation for Screen {
         if self.frame_limit.is_some_and(|limit| limit > 0) && self.drawn == 0 {
             ctx.exit_with_error("no frame drew the zone");
         }
+    }
+}
+
+/// The camera behind the hero of `world`, drawn `alpha` of a step after its last one, looking where
+/// the player's hands have the look now, which the next step will read.
+fn camera_in(world: &World, input: &Input, alpha: f64) -> Camera {
+    let at = rules::hero_in(world)
+        .and_then(|hero| world.interpolated_transform(hero, alpha))
+        .map_or(Vec2::ZERO, |at| {
+            Vec2::new(at.translation.x as f32, at.translation.z as f32)
+        });
+    let look = Look {
+        yaw: input.value(controls::LOOK),
+    };
+    camera::follow(look, at, &zone::colliders(world))
+}
+
+#[cfg(test)]
+mod tests {
+    use slime_app::{Host, HostConfig};
+
+    use super::*;
+    use crate::controls::LOOK;
+    use crate::look::TURN_SPEED;
+    use crate::simulation::tests::hosted;
+
+    /// The view turns with the player at each image, before the step that will read where they
+    /// look.
+    #[test]
+    fn the_camera_turns_before_the_step_that_reads_the_look() {
+        let (mut host, mut rules) = hosted();
+        let hero = rules::hero_in(host.world()).expect("a hero");
+        let looks = |host: &Host| host.world().get::<Look>(hero).copied();
+        let before = looks(&host);
+        let start = camera_in(host.world(), host.control().input(), 0.0);
+        host.input_mut().turn(LOOK, TURN_SPEED);
+        host.frame(&mut rules, HostConfig::default().fixed_step / 2);
+        assert_eq!(looks(&host), before, "no step ran");
+        let turned = camera_in(host.world(), host.control().input(), 0.0);
+        assert_ne!(turned.eye, start.eye);
     }
 }

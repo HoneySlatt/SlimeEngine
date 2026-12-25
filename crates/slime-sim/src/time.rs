@@ -23,6 +23,8 @@
 
 use std::time::Duration;
 
+use crate::control::Control;
+
 /// The two times of a frame (`docs/adr/0107-the-execution-model.md`): *real time*, the time between
 /// frames, which the camera and the dev overlay run on, and *game time*, the simulation's,
 /// which pauses, slows down and steps. Each phase of a frame is given both, and reads the one it
@@ -165,6 +167,11 @@ impl FrameClock {
         }
     }
 
+    /// The sum of the deltas of all frames so far.
+    pub(crate) fn elapsed(&self) -> Duration {
+        self.elapsed
+    }
+
     /// The longest time a single frame can represent.
     pub fn max_delta(&self) -> Duration {
         self.max_delta
@@ -262,12 +269,21 @@ impl FixedStep {
     }
 }
 
+/// `time` times `speed`, to the nanosecond.
+pub(crate) fn scaled(time: Duration, speed: f64) -> Duration {
+    // Exact for a speed of 1, up to the 2^53 nanoseconds that f64 holds, 104 days.
+    Duration::from_nanos((time.as_nanos() as f64 * speed).round() as u64)
+}
+
 /// The clock of game time: the fixed steps it holds, its speed, whether it is paused, and the steps
 /// asked for while it is. The host counts the steps run ([`GameTime::steps`]).
 #[derive(Clone, Debug)]
 pub(crate) struct GameClock {
     fixed: FixedStep,
     speed: f64,
+    /// The real time run at this speed, from which game time is worked out whole: how it is cut
+    /// into frames then changes nothing, where each frame's share rounded would.
+    run: Duration,
     paused: bool,
     /// Whether the program holds game time, apart from the pause.
     held: bool,
@@ -280,6 +296,7 @@ impl GameClock {
         Self {
             fixed,
             speed: 1.0,
+            run: Duration::ZERO,
             paused: false,
             held: false,
             asked: 0,
@@ -291,17 +308,38 @@ impl GameClock {
         self.fixed.step()
     }
 
+    /// The game time accumulated that no step has run yet.
+    pub(crate) fn place_in_step(&self) -> Duration {
+        self.fixed.accumulator
+    }
+
+    /// Whether a frame adds game time: neither paused nor held.
+    pub(crate) fn runs(&self) -> bool {
+        !self.paused && !self.held
+    }
+
     pub(crate) fn speed(&self) -> f64 {
         self.speed
     }
 
-    /// Sets the speed, a finite number above zero.
+    /// Sets the speed, one of [`Control::SPEEDS`](crate::Control::SPEEDS).
     pub(crate) fn set_speed(&mut self, speed: f64) {
+        let speeds = Control::SPEEDS;
         assert!(
-            speed.is_finite() && speed > 0.0,
-            "the speed of game time is a finite number above zero, not {speed}: pausing stops it"
+            speeds.contains(&speed),
+            "the speed of game time is from {} to {}, not {speed}: pausing stops it",
+            speeds.start(),
+            speeds.end()
         );
-        self.speed = speed;
+        if speed != self.speed {
+            self.speed = speed;
+            self.run = Duration::ZERO;
+        }
+    }
+
+    /// The real time run at this speed.
+    pub(crate) fn run(&self) -> Duration {
+        self.run
     }
 
     pub(crate) fn paused(&self) -> bool {
@@ -355,9 +393,9 @@ impl GameClock {
         } else if self.held {
             (0, Duration::ZERO)
         } else {
-            // Exact for a speed of 1, a delta being far below the 2^53 nanoseconds that f64 holds.
-            let nanos = (real.as_nanos() as f64 * self.speed).round();
-            let delta = Duration::from_nanos(nanos as u64);
+            let before = scaled(self.run, self.speed);
+            self.run = self.run.saturating_add(real);
+            let delta = scaled(self.run, self.speed).saturating_sub(before);
             (self.fixed.advance(delta), delta)
         };
         (steps, delta, self.fixed.alpha())
@@ -586,5 +624,15 @@ mod tests {
     #[should_panic(expected = "speed of game time")]
     fn a_speed_of_zero_is_refused() {
         clock().set_speed(0.0);
+    }
+
+    #[test]
+    fn the_speeds_taken_bring_steps_and_no_other_speed_is_one() {
+        for speed in [*Control::SPEEDS.start(), *Control::SPEEDS.end()] {
+            clock().set_speed(speed);
+        }
+        for speed in [0.0099, 100.1, -1.0, f64::NAN, f64::INFINITY] {
+            assert!(!Control::SPEEDS.contains(&speed), "{speed}");
+        }
     }
 }

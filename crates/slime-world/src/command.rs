@@ -16,10 +16,12 @@ use crate::write_back::unsuffixed;
 
 /// A change of the world asked for outside the phases of a frame that may make it, by the editor,
 /// the dev overlay, a tool or a game's presentation, which reads the world without writing it: the
-/// host queues it and applies it at the start of the next frame ([`World::apply`],
-/// `docs/adr/0107-the-execution-model.md`). It names its entities by their persistent identities,
-/// which hold from one run to the next and after a load or a hot reload replaced the world, where a
-/// handle would name another entity, or none (`docs/adr/0109-stable-references-and-undo.md`).
+/// host queues it and applies it before the frame's image, between two steps
+/// ([`World::carry_out`],
+/// `docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`). It names
+/// its entities by their persistent identities, which hold from one run to the next and after a
+/// load or a hot reload replaced the world, where a handle would name another entity, or none
+/// (`docs/adr/0109-stable-references-and-undo.md`).
 ///
 /// Applying a command gives back the command that undoes it, which the editor keeps to undo and
 /// redo. A command but [`Command::Restore`] is written and read as text ([`Command::write`],
@@ -137,9 +139,8 @@ impl Command {
 }
 
 impl World {
-    /// Applies `command`, and returns the command that undoes it: what a host does at the start of
-    /// each frame with the commands queued since the last one, and what the editor does with its
-    /// own.
+    /// Applies `command`, and returns the command that undoes it: what the editor does with its
+    /// own. [`carry_out`](Self::carry_out) applies one for good.
     ///
     /// ```
     /// use slime_color::LinearColor;
@@ -301,6 +302,23 @@ impl World {
                 })
             }
         }
+    }
+
+    /// Applies `command` for good, as [`apply`](Self::apply) does, without what would undo it: what
+    /// a host does with the commands of a run. A [`Command::Delete`] then costs what
+    /// [`World::despawn`] does, where recording its undo looks through the world for what refers to
+    /// what it deletes.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`apply`](Self::apply).
+    pub fn carry_out(&mut self, command: &Command) -> Result<(), WorldError> {
+        if let Command::Delete { entity } = command {
+            let found = self.found(entity)?;
+            self.despawn(found);
+            return Ok(());
+        }
+        self.apply(command).map(drop)
     }
 
     /// The entity alive whose persistent identity is `id`.
@@ -983,6 +1001,38 @@ mod tests {
         assert!(matches!(
             world.apply(&dim(&id, 5.0)),
             Err(WorldError::NotFound(_))
+        ));
+    }
+
+    /// Carried out for good, a deletion takes the entity with its descendants, and any other
+    /// command does what applying it does; both are refused as applying them is.
+    #[test]
+    fn a_command_carried_out_does_what_applying_it_does() {
+        let mut world = World::new();
+        let lamp = world.spawn_keyed("lamp").expect("a key");
+        let flame = world.spawn();
+        world.set_parent(flame, Some(lamp)).expect("both alive");
+        world.insert(
+            lamp,
+            Light::Point {
+                color: LinearColor::WHITE,
+                intensity: 30.0,
+                range: None,
+            },
+        );
+        world.carry_out(&dim("lamp", 5.0)).expect("applied");
+        assert!(matches!(
+            world.get::<Light>(lamp),
+            Some(Light::Point { intensity: 5.0, .. })
+        ));
+        let delete = Command::Delete {
+            entity: "lamp".parse().expect("an identity"),
+        };
+        world.carry_out(&delete).expect("deleted");
+        assert!(!world.contains(lamp) && !world.contains(flame));
+        assert!(matches!(
+            world.carry_out(&delete),
+            Err(WorldError::NotFound(id)) if id.to_string() == "lamp"
         ));
     }
 }

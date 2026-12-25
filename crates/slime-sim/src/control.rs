@@ -1,46 +1,52 @@
 //! The control of a run: its times, its queue of commands and its stop, which a presentation, a
 //! tool or a test acts on between two frames.
 
+use std::collections::VecDeque;
 use std::fmt;
+use std::ops::RangeInclusive;
 
-use slime_world::Command;
-
+use crate::command::{Arrival, Arrivals, Refused, RunCommand};
+use crate::input::{Action, Input, InputQueue};
 use crate::simulation::AppError;
 use crate::time::{FrameTime, GameClock, Time};
 use crate::wake::{Stopper, Waker};
 
-/// The most commands that wait for the next frame ([`Control::send`]): more than a person or a menu
-/// asks within one frame. It stops a sender that never ends; it bounds neither the time that a frame
-/// takes to apply them, which is each command's, nor the memory that they hold.
+/// The most commands that wait for a frame to apply them ([`Control::send`]): more than a person or
+/// a menu asks within one frame. It stops a sender that never ends; it bounds neither the time that
+/// a frame takes to apply them, which is each command's, nor the memory that they hold.
 pub const MAX_COMMANDS: usize = 4096;
 
 /// A command that [`Control::send`] refused, since [`MAX_COMMANDS`] wait already. It hands the
 /// command back, to send it again once a frame ran, or to tell who asked.
 #[derive(thiserror::Error)]
-#[error("{MAX_COMMANDS} commands wait for the next frame already: one more is refused")]
-pub struct QueueFull(pub Box<Command>);
+#[error("{MAX_COMMANDS} commands wait already: one more is refused")]
+pub struct QueueFull(pub Box<RunCommand>);
 
-/// The command by its kind and its entity, without the value that it gives, as every agent reads the
-/// log, where an `expect` writes this.
+/// The command by its name and its entity, without the value that it gives, as every agent reads
+/// the log, where an `expect` writes this.
 impl fmt::Debug for QueueFull {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "QueueFull({} {})", self.0.kind(), self.0.entity())
+        write!(f, "QueueFull({})", self.0)
     }
 }
 
 /// What acts on a run from outside its simulation, a presentation, a tool or a test
 /// ([`Host::control_mut`](crate::Host::control_mut)): both times, game time's speed and pause, the
-/// commands that change the world, and the run's stop.
+/// commands that change the world, the input, and the run's stop.
 #[derive(Debug)]
 pub struct Control {
     pub(crate) time: Time,
     pub(crate) clock: GameClock,
-    /// The commands sent since the last frame's start, at most [`MAX_COMMANDS`].
-    commands: Vec<Command>,
-    /// How many commands were refused since the last frame's start, the queue being full.
+    /// The values of the game's actions.
+    pub(crate) input: InputQueue,
+    /// The commands sent and not applied yet, at most [`MAX_COMMANDS`].
+    commands: Vec<RunCommand>,
+    /// How many commands were refused since commands were last applied, the queue being full.
     past_the_bound: u64,
-    /// The commands that the simulation refused at this frame's start, and why.
-    refused: Vec<(Command, AppError)>,
+    /// The commands that the simulation refused when they were last applied.
+    refused: Vec<Refused>,
+    /// What work in the background hands over.
+    arrivals: Arrivals,
     /// Why the run ends, the first reason.
     pub(crate) ending: Option<Ending>,
     /// The error passed to [`Control::exit_with_error`].
@@ -66,8 +72,16 @@ pub enum Ending {
 }
 
 impl Control {
+    /// The speeds that game time runs at, 1 being real time's. Slower, a step would wait seconds
+    /// and more, the changes that it will read with it; faster, a frame would hold hundreds of
+    /// steps, of which it runs a few. Neither rounds a step's length away, however long the run.
+    pub const SPEEDS: RangeInclusive<f64> = 0.01..=100.0;
+
     pub(crate) fn new(clock: GameClock) -> Self {
+        let stopper = Stopper::default();
         Self {
+            input: InputQueue::default(),
+            arrivals: Arrivals::new(stopper.waker().clone()),
             time: Time::default(),
             clock,
             commands: Vec::new(),
@@ -75,7 +89,7 @@ impl Control {
             refused: Vec::new(),
             ending: None,
             error: None,
-            stopper: Stopper::default(),
+            stopper,
             frame_requested: false,
         }
     }
@@ -89,27 +103,41 @@ impl Control {
         steps
     }
 
-    /// The commands queued, in their order, which the frame that begins applies; forgets those
-    /// refused in the last one.
-    pub(crate) fn take_commands(&mut self) -> Vec<Command> {
+    /// The commands queued, in their order, which the frame applies; forgets those refused in the
+    /// last one.
+    pub(crate) fn take_commands(&mut self) -> Vec<RunCommand> {
         self.refused.clear();
         if self.past_the_bound > 0 {
             let refused = std::mem::take(&mut self.past_the_bound);
             tracing::warn!(
                 refused,
-                "commands are refused: {MAX_COMMANDS} waited for this frame already"
+                "commands are refused: {MAX_COMMANDS} waited already"
             );
         }
         std::mem::take(&mut self.commands)
     }
 
+    /// Whether commands wait for a frame to apply them.
+    pub(crate) fn has_commands(&self) -> bool {
+        !self.commands.is_empty()
+    }
+
+    /// What the background handed over since the last step, in its order.
+    pub(crate) fn take_arrivals(&self) -> VecDeque<Arrival> {
+        self.arrivals.take()
+    }
+
     /// Keeps `command`, which the simulation refused because of `error`.
-    pub(crate) fn refuse(&mut self, command: Command, error: AppError) {
+    pub(crate) fn refuse(&mut self, command: RunCommand, error: AppError) {
         // Neither the value that it gives nor the error, which may quote it, as every agent reads
         // the log: `Control::refused` says why.
-        let (kind, entity) = (command.kind(), command.entity());
-        tracing::warn!(kind, %entity, "a command is refused");
-        self.refused.push((command, error));
+        let step = self.time.game.steps;
+        tracing::warn!(%command, step, "a command is refused");
+        self.refused.push(Refused {
+            command,
+            step,
+            error,
+        });
     }
 
     /// Real time and game time, as the frame's start set them.
@@ -131,7 +159,7 @@ impl Control {
     ///
     /// # Panics
     ///
-    /// If `speed` is not a finite number above zero: [`pause`](Self::pause) stops game time.
+    /// If `speed` is not one of [`SPEEDS`](Self::SPEEDS): [`pause`](Self::pause) stops game time.
     pub fn set_speed(&mut self, speed: f64) {
         self.clock.set_speed(speed);
     }
@@ -186,17 +214,21 @@ impl Control {
         self.clock.asked()
     }
 
-    /// Queues `command`, which the host applies at the start of the next frame, after those sent
-    /// before it, or before the simulation stops when no frame comes: how what reads the world
-    /// without writing it, a presentation or a tool, changes it
-    /// (`docs/adr/0107-the-execution-model.md`).
+    /// Queues `command`, one of the engine's or of the game's own, which the host applies once the
+    /// frame's steps ran and its logic with them, before its image, game time paused or not, after
+    /// those sent before it; or before the simulation stops when no frame comes: how what reads the
+    /// world without writing it, a simulation's update, a presentation or a tool, changes it
+    /// (`docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md`). One
+    /// sent once the frame's are applied, as it is drawn, waits for the next frame, which it asks
+    /// for.
     ///
     /// # Errors
     ///
     /// [`QueueFull`], which hands the command back, when [`MAX_COMMANDS`] wait already. It never
     /// waits for room: the frame that makes room runs on the thread that sends. The next frame logs
     /// how many were refused.
-    pub fn send(&mut self, command: Command) -> Result<(), QueueFull> {
+    pub fn send(&mut self, command: impl Into<RunCommand>) -> Result<(), QueueFull> {
+        let command = command.into();
         if self.commands.len() >= MAX_COMMANDS {
             self.past_the_bound += 1;
             return Err(QueueFull(Box::new(command)));
@@ -205,12 +237,30 @@ impl Control {
         Ok(())
     }
 
-    /// The commands that the simulation refused at this frame's start
-    /// ([`Simulation::apply`](crate::Simulation::apply)), and why, in their order: each is logged
-    /// as a warning too. One that the queue refused is not among them: [`send`](Self::send) said
-    /// so.
-    pub fn refused(&self) -> &[(Command, AppError)] {
+    /// The commands that the simulation refused in this frame
+    /// ([`Simulation::apply`](crate::Simulation::apply),
+    /// [`Simulation::command`](crate::Simulation::command)), in their order: each is logged as a
+    /// warning too. One that the queue refused is not among them: [`send`](Self::send) said so.
+    pub fn refused(&self) -> &[Refused] {
         &self.refused
+    }
+
+    /// The input as the image has it: every action's latest value, and the changes since the last
+    /// frame.
+    pub fn input(&self) -> &Input {
+        self.input.frame()
+    }
+
+    /// Gives `action` the value `value` from this point of the run on, for the image and for the
+    /// next step: where a camera looks, or where a run loaded looks. A driver gives the input with
+    /// its times instead ([`Host::input_mut`](crate::Host::input_mut)).
+    pub fn set_input(&mut self, action: Action, value: f32) {
+        self.input.set_now(action, value);
+    }
+
+    /// What hands the simulation, from any thread, what work in the background made.
+    pub fn arrivals(&self) -> Arrivals {
+        self.arrivals.clone()
     }
 
     /// Asks the run to stop. The current frame finishes, then the simulation's

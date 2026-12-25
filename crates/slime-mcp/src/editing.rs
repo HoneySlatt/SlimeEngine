@@ -110,8 +110,8 @@ pub(crate) struct ReadProposal {
 #[tool_router(router = editing_tools, vis = "pub(crate)")]
 impl Server {
     #[tool(
-        description = "In an editor, makes a step of commands given as text, whole or not at all, at \
-                       the start of its next frame, and selects what the step gives to select."
+        description = "In an editor, makes a step of commands given as text, whole or not at all, in \
+                       its next frame, before its image, and selects what the step gives to select."
     )]
     async fn edit(
         &self,

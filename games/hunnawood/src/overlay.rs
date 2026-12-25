@@ -50,7 +50,7 @@ pub struct GameSpeed {
     pub speed: f64,
 }
 
-/// What the overlay asks of the game once built.
+/// What the overlay asks of the game, as the user did in it.
 #[derive(Default)]
 pub struct Asked {
     /// Whether its button asks to lose the GPU device, which the game then does once the frame is
@@ -60,8 +60,8 @@ pub struct Asked {
     /// frame is drawn, to check by hand that the run makes it again
     /// (`docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md`).
     pub lose_surface: bool,
-    /// The world panel's changes, which the game sends to its host, to apply at the next frame's
-    /// start.
+    /// The world panel's changes, which the game sends to its host, to apply before the frame's
+    /// image.
     pub commands: Vec<Command>,
     /// The speed of game time that its slider set, when it changed it.
     pub speed: Option<f64>,
@@ -124,19 +124,9 @@ impl DevOverlay {
         self.panel.refused(error);
     }
 
-    /// Reads what the user did since the last frame, then builds the overlay over the window, at the
-    /// size that the game's host gave its interface, with `stats`, the last frame's, the name of the
-    /// GPU's `adapter`, the game's `time`, the settings of the hero's view, which its editors
-    /// change, and the size it is drawn at, and the entities of `world`, and returns what it asks
-    /// of the game. [`DevOverlay::render`] draws it.
-    pub fn build(
-        &mut self,
-        stats: &RenderStats,
-        adapter: &str,
-        time: GameSpeed,
-        (settings, render_size): (&mut ViewSettings, Option<(u32, u32)>),
-        world: &World,
-    ) -> Asked {
+    /// Reads what the user did since the last frame, which may change the `settings` of the hero's
+    /// view, and returns what it asks of the game.
+    pub fn act(&mut self, settings: &mut ViewSettings) -> Asked {
         let mut asked = Asked::default();
         let mut actions = self.overlay.take_actions();
         asked.commands = self.panel.act(&mut actions);
@@ -160,19 +150,34 @@ impl DevOverlay {
                 _ => {}
             }
         }
+        asked
+    }
+
+    /// Builds the overlay over the window, at the size that the game's host gave its interface,
+    /// with `stats`, the last frame's, the name of the GPU's `adapter`, the game's `time`, the
+    /// settings of the hero's view and the size it is drawn at, and the entities of `world`.
+    /// [`DevOverlay::render`] draws it.
+    pub fn build(
+        &mut self,
+        stats: &RenderStats,
+        adapter: &str,
+        time: GameSpeed,
+        (settings, render_size): (&ViewSettings, Option<(u32, u32)>),
+        world: &World,
+    ) {
         if let Some(slot) = self.overlay.slot(self.world) {
             self.panel.build(self.overlay.ui_mut(), slot, world);
         }
         let Some(slot) = self.overlay.slot(self.statistics) else {
             self.built = None;
-            return asked;
+            return;
         };
         let [width, height] = self
             .overlay
             .ui()
             .target_size(TargetId::MAIN)
             .map_or([0; 2], |size| size.pixels());
-        let speed = asked.speed.unwrap_or(time.speed);
+        let speed = time.speed;
         let mut lines = vec![
             adapter.to_owned(),
             // The window's image, which the device may draw smaller than the window.
@@ -219,7 +224,6 @@ impl DevOverlay {
             self.view
                 .build(self.overlay.ui_mut(), view, "view", settings);
         }
-        asked
     }
 
     /// Draws over `target`, after the view, what [`DevOverlay::build`] made.
@@ -274,11 +278,12 @@ mod tests {
         for entity in entities {
             overlay.panel.select(entity);
             for _ in 0..2 {
-                let asked = overlay.build(
+                let asked = overlay.act(&mut settings);
+                overlay.build(
                     &RenderStats::default(),
                     "adapter",
                     time,
-                    (&mut settings, None),
+                    (&settings, None),
                     &world,
                 );
                 overlay.ui_mut().frame(uwui::host::TargetId::MAIN);

@@ -349,6 +349,13 @@ impl World {
         })
     }
 
+    /// Whether each entity's transform in the world is computed, so that
+    /// [`global_transform`](Self::global_transform) reads any at the cost of a lookup: true from
+    /// [`update_transforms`](Self::update_transforms) until a transform or a parent changes.
+    pub fn transforms_are_computed(&self) -> bool {
+        self.changes.stale.is_empty()
+    }
+
     /// Computes again where each entity whose transform, or an ancestor's, changed is in the world,
     /// each once, from the top of each stale subtree down. Reading a transform in the world is
     /// current without it; with it, reading costs no more than a lookup, until the next change.

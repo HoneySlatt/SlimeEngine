@@ -2292,9 +2292,9 @@ impl Offscreen {
             .map_err(|error| slime_app::error_chain(&*error))
     }
 
-    /// The core's part of a frame of the program: it answers what the window asked, and runs the
-    /// fixed steps of the time since its last frame, as the program runs them before the
-    /// window's.
+    /// The core's part of a frame of the program: it answers what the window asked in the last
+    /// [`Offscreen::frame`], and runs the fixed steps of the time since its own last frame. The
+    /// program has its window act first, and answers it in the same frame.
     pub fn update(&mut self) {
         let now = Instant::now();
         self.host
@@ -2304,8 +2304,8 @@ impl Offscreen {
 
     /// The window's part of a frame of the program, its viewports apart: the window acts on what
     /// the user did and builds, styles, lays out and gathers its interface into the display list
-    /// that [`Offscreen::draw`] draws. [`Offscreen::update`] runs the core's part first, as the
-    /// program does.
+    /// that [`Offscreen::draw`] draws. [`Offscreen::update`] runs the core's part, apart, so that
+    /// each is timed alone.
     pub fn frame(&mut self) -> InterfaceFrame {
         let world = self.host.world();
         // No agent reaches a window that no program runs.
@@ -2942,15 +2942,25 @@ impl Presentation for Window {
         self.model.as_mut().map(|model| &mut model.ui)
     }
 
+    fn update(&mut self, ctx: &mut Context, world: &World) {
+        // What the user asked is answered in this frame; what it opens, a menu, is drawn in it, and
+        // may ask for more in the next.
+        if let Some(model) = &mut self.model
+            && model.act(world, |origin| ctx.author(origin))
+        {
+            ctx.request_frame();
+        }
+    }
+
     fn extract(&mut self, ctx: &mut Context, world: &World) {
         let Some(model) = &mut self.model else {
             return;
         };
-        // What the user asked is answered, and what it opened shown, at the next frame.
-        let mut again = model.act(world, |origin| ctx.author(origin));
+        let mut again = false;
         if let Some(window) = ctx.window() {
             self.display = Some(model.frame(world).0);
-            // What the interface did as it laid out, a submenu opened by the pointer's rest.
+            // What the interface did as it laid out, a submenu opened by the pointer's rest, and
+            // what the core asked the window to run: answered, and shown, at the next frame.
             again |= model.act(world, |origin| ctx.author(origin));
             if let Some(choice) = model.dialog_wanted() {
                 model.dialog_opened(window.choose_file(choice), Instant::now());
@@ -4439,7 +4449,7 @@ mod tests {
             Ok(())
         }
 
-        fn update(&mut self, _: &mut slime_app::SimulationContext<'_>, world: &mut World) {
+        fn update(&mut self, _: &mut slime_app::SimulationContext<'_>, world: &World) {
             self.tell(world);
             self.frames += 1;
             if self.frames == 50 && self.assets.join("crash").exists() {

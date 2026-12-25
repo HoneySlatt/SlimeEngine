@@ -57,7 +57,7 @@ impl Simulation for Announcer {
         Ok(())
     }
 
-    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &mut World) {
+    fn update(&mut self, ctx: &mut SimulationContext<'_>, _world: &World) {
         let first = ctx.time().real().index() == 0;
         if self.block_first_frame && first {
             thread::sleep(Duration::from_secs(30));

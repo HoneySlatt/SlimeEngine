@@ -6845,6 +6845,41 @@ What a clean build compiles, and how long it takes, disturbed:
 
 Not measured: the time to control and a frame on a machine at rest; the game on Windows.
 
+## M7.2b1, input to present, before and after
+
+On 2026-12-25, on the measuring machine, a Ryzen 7 7800X3D and an RX 9070 XT through RADV, its clock at
+`auto`: release builds of `main` at `294de1df`, before, and of M7.2b1 at `37ea8c12`, after, each given a
+person's input by `scripts/input-to-present.sh --gpu --programs <directory>` in a headless Yuna whose
+output refreshes at 240 Hz. **Disturbed:** other sessions built and tested all along; the last column
+gives how busy the processor was over the run, what is measured included. The runs were taken in turns,
+in the order of the table. Median and 99th percentile, in milliseconds:
+
+| Run | *Hunna Wood*, apart | in a row | The editor, apart | in a row | Processor busy |
+|---|---|---|---|---|---|
+| before, 1 | 9.1, 34.1 | 14.6, 21.5 | 1.4, 20.3 | 14.3, 55.4 | 13 to 99 % |
+| after, 1 | 10.4, 21.9 | 15.0, 20.9 | 1.3, 744.1 | 13.1, 27.5 | 37 to 99 % |
+| before, 2 | 6.6, 9.5 | 16.6, 20.6 | 1.0, 17.0 | 11.5, 17.2 | 12 to 95 % |
+| after, 2 | 9.8, 26.9 | 16.4, 20.1 | 1.9, 76.2 | 16.1, 19.8 | 38 to 99 % |
+| after, 3 | 7.7, 11.7 | 16.6, 17.2 | 1.0, 18.1 | 13.0, 13.2 | 23 to 63 % |
+| before, 3 | 11.0, 14.4 | 13.8, 17.7 | 1.1, 3.9 | 16.6, 18.1 | 13 to 88 % |
+| after, 4 | 8.2, 83.6 | 15.0, 33.3 | 1.4, 42.3 | 12.6, 19.0 | 19 to 97 % |
+| before, 4 | 14.8, 20.2 | 14.5, 24.3 | 1.3, 64.3 | 11.9, 18.4 | 33 to 99 % |
+
+What it says: no difference shows between before and after, whose runs overlap in each column. In
+*Hunna Wood*, the medians of the inputs apart go from 6.6 to 14.8 ms before, from 7.7 to 10.4 ms after: an
+input every 100 ms falls each time at the same place of a frame, six images later, so that a run's median
+is mostly where it began. The 99th percentiles follow the load. A smaller difference than these gaps
+would not be seen; to be taken again on a machine at rest before a budget is judged by it.
+
+What it does not say: when a press acts. The interval ends at the next image, whether or not a step read
+the press; the steps' wait is worked out apart, in
+[ADR-0381](adr/0381-an-input-a-named-value-placed-in-its-step-a-games-own-commands-and-the-frame-after-a-change.md#consequences).
+
+The same day, on the same machine, as loaded: 4,096 entities deleted in one frame from a world of 100,000
+where a component type may refer to an entity
+(`cargo test --release -p slime-world --test commands -- --ignored`): 9.9 s through `World::apply`, which
+records what would undo each, 2.6 ms through `World::carry_out`, which a run uses.
+
 ## M6d.8a2, X11's clipboard
 
 A text given to another program, read from one, and copied then pasted within one program, under Xvfb,

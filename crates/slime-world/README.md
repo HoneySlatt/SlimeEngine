@@ -176,8 +176,8 @@ assert_eq!(world.get::<Velocity>(cart).expect("held").0, 5.0);
   which names its entities by their persistent identities: a value set at a property path of a
   component, an entity created, a prefab placed, an entity deleted with its descendants, a parent
   and a rank given, a component attached or detached, and what a deletion took out restored.
-  `World::apply` applies one, as the simulation's host does at the start of each frame with those
-  queued since the last one, and as the editor does, and gives back the command that undoes it:
+  `World::carry_out` applies one, as the simulation's host does between two fixed steps with those
+  queued; `World::apply` does too, as the editor does, and gives back the command that undoes it:
   a deletion gives back `Command::Restore`, which holds what it took out (`Deleted`), its values
   referring to entities by identity. `Command::write` and `Command::read` give a command's text,
   its entities by their identities (`Identities`)

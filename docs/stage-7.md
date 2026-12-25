@@ -26,7 +26,9 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
 - Beside it, a track of its own, [levels of several files](stage-6c.md#m6c6--levels-of-several-files-and-links),
   whose first part, M6c.6a1, is done.
 - The simulation's host is a crate of its own: [M7.2a](#m72a--the-simulations-host-apart).
-- Next: [M7.2b1](#m72b1--steps-and-commands-alone-change-the-world).
+- A game's steps, and commands between two of them, alone change its world:
+  [M7.2b1](#m72b1--steps-and-commands-alone-change-the-world).
+- Next: [M7.2b2](#m72b2--the-same-bits-on-every-system).
 
 ## The order
 
@@ -298,6 +300,23 @@ part not merged when M6d.10a is ready follows the move, but M7.2b1: M6d.11 waits
 - **How to test.** `cargo test --workspace`; `scripts/check.sh`.
 - **Measured.** Input to present in *Hunna Wood*, before and after.
 - **Debt settled.** What `update` writes, `fixed_step` reads.
+- **Result.** Done on 2026-12-25
+  ([ADR-0381](adr/0381-an-input-a-named-value-placed-in-its-step-a-games-own-commands-and-the-frame-after-a-change.md)):
+  - A frame runs its steps, the updates, the commands, then the tools' requests, before its image.
+    A game that writes in `update` does not compile, a test says.
+  - An input is the value of a named action, and a step reads those of its own span of time, each with
+    its place. The keys fill them by a table in the game's code.
+  - A game sends commands of its own, one enum: *Hunna Wood* starts again, saves, loads and takes up its
+    cooked data by four; the editor answers its window and Play by one.
+  - One script of inputs gives *Hunna Wood* the same world at 40 and at 240 images a second, at any
+    speed of game time.
+  - A run at rest draws one image more after a change made once its updates ran.
+  - `slime-sim` depends on `slime-input` no longer, and `scripts/check.sh` refuses it.
+  - What changes for the player: a press acts later by 2 ms on average at 240 images a second, by 8 ms at
+    60; a rest by the fire asked while the dev overlay pauses the game acts no longer at once.
+  - Measured ([`measurements.md`](measurements.md#m72b1-input-to-present-before-and-after)): input to present, on a
+    loaded machine, shows no difference before and after in *Hunna Wood* nor in the editor; 4,096 deletions
+    of a run go from 9.9 s to 2.6 ms.
 
 ### M7.2b2 — The same bits on every system
 
@@ -326,7 +345,11 @@ part not merged when M6d.10a is ready follows the move, but M7.2b1: M6d.11 waits
 - **Delivers.** The recording by inputs of
   [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md): its file, versioned,
   what it holds, the version that proves it, and the first step that differs on another; written while a
-  game is played, played back in its window or without one, with the world's hash at each step.
+  game is played, played back in its window or without one, with the world's hash at each step. What
+  *Hunna Wood*'s load reads, a save's file, comes in its command; a reload of cooked data ends the
+  recording ([ADR-0381](adr/0381-an-input-a-named-value-placed-in-its-step-a-games-own-commands-and-the-frame-after-a-change.md)).
+  Two things are missing for it: the list of a game's actions, by which a name read in a file is one of
+  them; and the count of the steps before each command, which only a refused one has.
 - **Done when.** A run of *Hunna Wood* recorded on Linux gives the same hashes in CI on Windows; a
   changed rule is found at its step; a damaged or a cut recording is refused, never a crash; CI is green.
 - **How to test.** `cargo test -p slime-sim`; the program on the committed recording.
