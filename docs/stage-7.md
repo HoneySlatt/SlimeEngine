@@ -175,8 +175,8 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   ADR says which is and why; this file holds the stage's milestones. If
   [D1](stage-6d.md#d1--the-decisions-consolidated) is done first, these ADRs follow its topics.
 - **Where it stands**, on 2026-12-25: the field surveyed, a proposal written, then attacked by two
-  reviewers. Decisions 1, 2, 4 and half of 5 are taken; 3 waits for its trial. The decisions, in the order in
-  which they are put to the owner:
+  reviewers. Decisions 1, 2, 4 and 5 are taken; 3 and 6 wait for their trial. The decisions, in the
+  order in which they are put to the owner:
   1. **decided**: the world changes in its steps, and by commands applied between two of them, alone.
      At each image, a game reads the world and sends commands, applied at once, before the image; the
      editor's edits are such commands;
@@ -190,7 +190,9 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   5. the save's file, **decided**: compact, not text, in parts of one same instant (a region, a person,
      the story's facts), each read alone, written in the background, with a tool that shows it in clear;
      what a version does not know is kept and written back; today's saves are converted, the old one
-     kept. Going back: to ask;
+     kept. Going back, **decided**: an exact copy at every step for small worlds; a large one goes back
+     to a save, or shows its past by poses and speeds, and is copied exactly once a second in
+     development alone;
   6. the physics library;
   7. the skeleton that a game's characters share;
   8. the face's controls, and the file of a performance;
