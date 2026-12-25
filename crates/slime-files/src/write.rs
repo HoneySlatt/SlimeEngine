@@ -207,7 +207,7 @@ pub(crate) fn make_directories(directory: &Path) -> io::Result<()> {
 }
 
 /// Forces `directory`'s names to the disk, where the system allows it ([`write()`]).
-fn sync_directory(directory: &Path) -> io::Result<()> {
+pub(crate) fn sync_directory(directory: &Path) -> io::Result<()> {
     match open_directory(directory).and_then(|directory| directory.sync_all()) {
         Err(error)
             if matches!(
