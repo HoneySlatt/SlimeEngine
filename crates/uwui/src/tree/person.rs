@@ -58,6 +58,19 @@ pub(super) struct PersonRoots {
     /// The person's actions on these roots, which the host takes ([`Ui::take_person_actions`]),
     /// never the program.
     actions: Vec<Action>,
+    /// The elements of the program's that ask something of the person alone.
+    guards: Vec<Guard>,
+}
+
+/// An element that asks something of the person alone ([`Element::guarded`](super::Element::guarded)).
+#[derive(Clone, Copy, Debug)]
+struct Guard {
+    element: ElementId,
+    /// Where its target's last frame showed it.
+    rect: Rect,
+    /// The time from which the person's presses act on what it holds; none until a frame shows it
+    /// with what it asks now.
+    from: Option<Instant>,
 }
 
 impl Ui {
@@ -128,10 +141,14 @@ impl Ui {
         done
     }
 
-    /// Whether an action of `origin` reaches `id`: any element that is not the person's alone; an
-    /// element of a person's root, for the person, once its half second has passed, which the
-    /// window's focus does not count again for one that takes a right away.
+    /// Whether an action of `origin` reaches `id`: any element that is not the person's alone; one
+    /// of a person's root, or under a guarded element ([`Element::guarded`](super::Element::guarded)),
+    /// for the person, once its half second has passed, which the window's focus does not count
+    /// again for one of a root that takes a right away.
     pub(super) fn takes_action(&self, id: ElementId, origin: Origin) -> bool {
+        if let Some(guard) = self.guard_of(id) {
+            return !origin.is_agent() && guard.from.is_some_and(|from| self.now >= from);
+        }
         let Some(root) = self.person_root_of(id) else {
             return true;
         };
@@ -140,9 +157,89 @@ impl Ui {
         !origin.is_agent() && from.is_some_and(|from| self.now >= from)
     }
 
-    /// Whether an agent may give `id` the focus: any element but those of a person's root.
+    /// Whether an agent may give `id` the focus: any element but those of a person's root, and
+    /// those guarded.
     pub(super) fn agent_reaches(&self, id: ElementId) -> bool {
-        !self.interaction.origin.is_agent() || !self.is_persons(id)
+        !self.interaction.origin.is_agent() || !(self.is_persons(id) || self.is_guarded(id))
+    }
+
+    /// Whether `id` is guarded, or lies under an element that is
+    /// ([`Element::guarded`](super::Element::guarded)): no agent acts on it.
+    pub fn is_guarded(&self, id: ElementId) -> bool {
+        self.guard_of(id).is_some()
+    }
+
+    /// The nearest guard of `id`, its own or that of an element above it.
+    fn guard_of(&self, id: ElementId) -> Option<&Guard> {
+        // Most interfaces guard nothing: no walk to the root then.
+        if self.persons.guards.is_empty() {
+            return None;
+        }
+        let mut at = Some(id);
+        while let Some(id) = at {
+            if let Some(guard) = self.persons.guards.iter().find(|each| each.element == id) {
+                return Some(guard);
+            }
+            at = self.node(id)?.parent;
+        }
+        None
+    }
+
+    /// `id` asks `answer` of the person alone, or nothing: it takes no action until the next frame
+    /// of its target, then for half a second.
+    pub(super) fn guard_given(&mut self, id: ElementId, answer: Option<u64>) {
+        let at = self
+            .persons
+            .guards
+            .iter()
+            .position(|each| each.element == id);
+        match (at, answer) {
+            (Some(at), Some(_)) => self.persons.guards[at].from = None,
+            (Some(at), None) => {
+                self.persons.guards.swap_remove(at);
+            }
+            (None, Some(_)) => self.persons.guards.push(Guard {
+                element: id,
+                rect: Rect::default(),
+                from: None,
+            }),
+            (None, None) => {}
+        }
+    }
+
+    /// `target`'s frame laid its roots out: what it guards takes no action for half a second where
+    /// this frame shows it first, elsewhere, or with another answer asked.
+    pub(super) fn guards_laid_out(&mut self, target: TargetId) {
+        let ready = self.frame_time(target).max(self.now) + PERSON_ROOT_DELAY;
+        for at in 0..self.persons.guards.len() {
+            let Guard {
+                element,
+                rect,
+                from,
+            } = self.persons.guards[at];
+            if self.target_of(element) != Some(target) {
+                continue;
+            }
+            let shown = self.rect(element).unwrap_or_default();
+            let guard = &mut self.persons.guards[at];
+            if from.is_none() || shown != rect {
+                guard.from = Some(ready);
+            }
+            guard.rect = shown;
+        }
+    }
+
+    /// `target`'s window took the focus: what it guards takes no action for half a second again, so
+    /// that the click that brought the window forward answers nothing.
+    pub(super) fn guards_focused(&mut self, target: TargetId) {
+        let again = self.now + PERSON_ROOT_DELAY;
+        for at in 0..self.persons.guards.len() {
+            if self.target_of(self.persons.guards[at].element) == Some(target)
+                && let Some(from) = &mut self.persons.guards[at].from
+            {
+                *from = again.max(*from);
+            }
+        }
     }
 
     /// Whether `id` lies in a root of the person's alone ([`RootSettings::person`]), which no

@@ -108,7 +108,9 @@ impl Asked {
     }
 }
 
-const BEFORE: Duration = PERSON_ROOT_DELAY.checked_sub(Duration::from_millis(1)).unwrap();
+const BEFORE: Duration = PERSON_ROOT_DELAY
+    .checked_sub(Duration::from_millis(1))
+    .unwrap();
 
 #[test]
 fn the_person_s_click_reaches_the_program_once_half_a_second_passed() {
@@ -246,8 +248,13 @@ fn no_agent_answers_it() {
         limit: None,
         bytes: None,
     };
-    let read =
-        crate::agents::answer(&mut asked.ui, &elements, AGENT, Page::new(100, 1 << 20), || false);
+    let read = crate::agents::answer(
+        &mut asked.ui,
+        &elements,
+        AGENT,
+        Page::new(100, 1 << 20),
+        || false,
+    );
     assert!(format!("{read:?}").contains("main/ask/keep"), "{read:?}");
 }
 

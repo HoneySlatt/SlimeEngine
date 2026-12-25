@@ -120,6 +120,7 @@ impl Ui {
             Input::Focus(true) => {
                 self.interaction.activate(t);
                 self.person_roots_focused(t);
+                self.guards_focused(t);
                 false
             }
             Input::Focus(false) => {
