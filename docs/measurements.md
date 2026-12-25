@@ -6395,12 +6395,13 @@ change not kept, medians of 30 frames:
 
 ## M7.0b, the trial of physics and of the world's copies, Ryzen 7 7800X3D
 
-On 2026-12-25, for [M7.0b](stage-7.md#m70b--the-trial): Rapier 0.36.1 (Apache-2.0) and Jolt 5.7.0
-(MIT, through a thin layer of C++ of the trial's own), on code that `main` never takes. It lives on
-the branch `m7-0b`, in `trial/`, at commit `67b59e61`; it runs no CI. There, `LIMITS.md` holds each
-limit and each question, committed before any run, and what changed since; `answers.txt` and
-`times.tsv` hold the results, `review/` further probes. Linux 7.3.9, rustc 1.100.0, both libraries built for `x86-64-v3`,
-Rust's code as a game ships, Jolt's without optimisation across its files, and in the mode that each names for the same bits everywhere.
+On 2026-12-25, for [M7.0b](stage-7.md#m70b--the-trial): Rapier 0.36.1 (Apache-2.0) and Jolt 5.7.0 (MIT,
+through a thin layer of C++ of the trial's own), on code that `main` never takes. It lives on the
+branch `m7-0b`, in `trial/`, at commit `67b59e61`; it runs no CI. There, `LIMITS.md` holds each limit
+and each question, committed before any run, and what changed since; `answers.txt` and `times.tsv` hold
+the results, `review/` further probes. Linux 7.3.9, rustc 1.100.0, both libraries built for
+`x86-64-v3`, Rust's code as a game ships, Jolt's without optimisation across its files, and in the mode
+that each names for the same bits everywhere.
 
 **The times are disturbed, and no reference.** The first ones measured faults of the trial's own, since
 corrected. The second were taken while other programs worked: five rounds, of which each measure keeps
@@ -6413,11 +6414,11 @@ How to read them:
 - *Usual* is the median of a run's samples, *worst* their 99th percentile; each is the median of three
   rounds. The worst is judged: a frame is lost by its worst step. **Over** is a usual time over the
   limit too; **over at worst**, the worst alone, in every round taken. Both are a no. *Open* is a worst
-  time that the rounds do not agree on: a busy machine lengthens the worst first. In L6, L14 and L15 a sample is a mean over the steps or sub-steps of one run, which hides the
-  worst of them.
-- What several threads take in L1 and L3, the million things and the game's state alone are from the first runs, on
-  a quiet machine, `times-first.tsv`: the review's corrections do not touch them, but for Jolt, which
-  they can only make faster.
+  time that the rounds do not agree on: a busy machine lengthens the worst first. In L6, L14 and L15 a
+  sample is a mean over the steps or sub-steps of one run, which hides the worst of them.
+- What several threads take in L1 and L3, the million things and the game's state alone are from the
+  first runs, on a quiet machine, `times-first.tsv`: the review's corrections do not touch them, but
+  for Jolt, which they can only make faster.
 - Every figure is from a cache of 96 MB: nothing here speaks for a small one.
 
 The words of the trial: a *led* body goes where the game puts it and pushes the others (kinematic); a
