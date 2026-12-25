@@ -14,13 +14,14 @@ machines.
 
 These have a desktop, a keyboard and a pointer that a program may drive, and Direct3D 12 on the
 processor. [H1](../stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) made the checks
-there, found two faults of uwui's, and says what those machines cannot tell.
+there, found faults that no test had, and says what those machines cannot tell.
 
 ## Decision
 
 - **A check of Windows by hand is made on a hosted machine**, `windows-2025`, by the milestone that
   asks it, from a throwaway branch: the program driven by `SendInput` and UI Automation, each result
-  read in a capture, a window's title, a trace or the log.
+  read in a capture, a window's title, a trace or the log
+  ([how](../../CONTRIBUTING.md#checking-windows-on-a-hosted-machine)).
 - **What must hold from then on becomes a test** of CI's Windows jobs, each within 20 minutes.
 - **What those machines cannot tell waits for the owner**, in [`PLAN.md`](../PLAN.md#checks-by-hand-waiting-for-the-owner),
   for a Windows PC: a real driver and speed, two displays, Windows 11 itself, Narrator's voice, a

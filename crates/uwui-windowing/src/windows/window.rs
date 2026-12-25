@@ -749,7 +749,7 @@ impl Window {
                 size,
                 fullscreen,
                 maximized: !fullscreen && self.zoomed(),
-                // Windows tells no window snapped beside another.
+                // Not read: the frame is Windows', which shapes a snapped window's itself.
                 tiled: Tiled::default(),
                 active: self.active.get(),
                 host_bar: true,

@@ -108,7 +108,8 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 - **A Windows PC with a graphics card, where there is one** (H1): speed and a real driver, sixteen
   passes to a submission included; the raw motion and the cursor held; displays of two scales and
   rates; Windows 11 itself, Win+V and Game Bar; Narrator reading the editor's hierarchy, one title bar, and a password never spelled; a sleep
-  and a hibernation, their time told in the log; a restart with the example open; a touch screen and a pen.
+  and a hibernation, their time told in the log; a restart with the example open; a touch screen and a pen;
+  the system's firewall as Play starts the game; how the editor feels ([Checkpoint A](stage-6c.md#checkpoint-a--the-owner-tries-the-editor)).
 
 - **The very modest laptop** (M6d.0c): its inventory, given on 2026-11-06 from `lshw -short` and
   `inxi -CGmSz`, lacks its display's size and rate, its storage and its Vulkan driver, which

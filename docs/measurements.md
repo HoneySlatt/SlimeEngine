@@ -6193,8 +6193,8 @@ the files that start it.
 
 ## H1, CI's Windows jobs
 
-On GitHub's hosted runners, on 2026-12-25, on `a2e88127`: CI's run 51711521138, with the two tests
-that H1 adds to the desktop host's, Alt+Tab over a covered window and the display's scale changed.
+On GitHub's hosted runners, on 2026-12-25, on `a2e88127`: CI's run 51711521138, with what H1
+adds to the desktop host's tests: the display's scale changed, and Alt+Tab over a covered window.
 
 | Job | Time |
 |---|---|

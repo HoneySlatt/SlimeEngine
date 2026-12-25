@@ -399,8 +399,9 @@ pub(crate) enum Event {
     /// person's hand.
     Located,
     /// What can only uncover the window: a window that covered it went, hid, was minimized or
-    /// cloaked; a view of the windows' live previews showed; the window itself raised, moved or sized, its display's state or the system
-    /// resumed; the pointer found on it. Released at once, then a walk soon.
+    /// cloaked; a view of the windows' live previews showed; the window itself raised, moved or
+    /// sized, its display's state or the system resumed; the pointer found on it. Released at once,
+    /// then a walk soon.
     Uncovered,
     /// The person began to move or size another window, which counts not until it ends; it covered
     /// the window, or not.

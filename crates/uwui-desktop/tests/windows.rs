@@ -18,8 +18,9 @@
 //! holds the foreground, makes the window cover its display without a frame; pressed again, it
 //! brings the window back, framed, at its place and size.
 //!
-//! Another changes the display's scale, three times there and back, where `UWUI_TEST_SETS_SCALE` is
-//! set, as in CI: the window's client area keeps its size in logical pixels.
+//! Another sets the display's resolution, then changes its scale, three times there and back, where
+//! `UWUI_TEST_SETS_SCALE` is set, as in CI: the window's client area keeps its size in logical
+//! pixels, and snapped to a side, its half of the display.
 //!
 //! Another reads uwui's bar in Windows' frame
 //! (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`):
@@ -161,9 +162,10 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
-    MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, SendInput,
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
+    MOUSEEVENTF_RIGHTUP, MOUSEINPUT, SendInput,
 };
 use windows_sys::Win32::UI::Input::Pointer::{
     InitializeTouchInjection, InjectSyntheticPointerInput, InjectTouchInput, POINTER_FLAG_DOWN,
@@ -683,16 +685,20 @@ impl Drop for Keys {
 }
 
 /// Sends one input of the keyboard, the key `scan` pressed, or released with `KEYEVENTF_KEYUP`:
-/// whether Windows took it. The keys here lie in the keyboard's main block, none of those that
-/// `KEYEVENTF_EXTENDEDKEY` marks.
+/// whether Windows took it. A scan code that begins by `0xE0` is an extended key's.
 fn scan_input(scan: u16, flags: u32) -> bool {
+    let extended = if scan >> 8 == 0xE0 {
+        KEYEVENTF_EXTENDEDKEY
+    } else {
+        0
+    };
     send_input(INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: 0,
-                wScan: scan,
-                dwFlags: flags | KEYEVENTF_SCANCODE,
+                wScan: scan & 0xFF,
+                dwFlags: flags | KEYEVENTF_SCANCODE | extended,
                 time: 0,
                 dwExtraInfo: 0,
             },
@@ -1707,6 +1713,40 @@ fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
         );
         println!("scale: {:?} at {} dpi", client(), dpi());
     }
+
+    // Snapped to the left, its place gives its size: half of the display at every scale, but for a
+    // few pixels of its frame, where its size in logical pixels kept would make it three quarters.
+    let mut keys = Keys::default();
+    // SAFETY: the example's live window.
+    unsafe { SetForegroundWindow(window) };
+    keys.press(SCAN_WINDOWS);
+    keys.tap(SCAN_LEFT);
+    keys.release(SCAN_WINDOWS);
+    let half = |client: [i32; 2]| (client[0] - 1920 / 2).abs() <= SNAPPED_WITHIN;
+    assert!(
+        within(FOREGROUND, || half(client())),
+        "the window was not snapped to half of the display: {:?}",
+        client()
+    );
+    // Windows offers the other windows for the other half: turned down.
+    keys.tap(SCAN_ESCAPE);
+    for step in [scale.before + 2, scale.before] {
+        let from = dpi();
+        assert!(scale.set(step), "the scale was not changed to step {step}");
+        assert!(
+            within(FOREGROUND, || dpi() != from),
+            "the snapped window did not follow the display's scale to step {step}"
+        );
+        // Windows places it again a moment after.
+        std::thread::sleep(STILL);
+        assert!(
+            half(client()),
+            "the window snapped to half of the display takes {:?} at {} dpi",
+            client(),
+            dpi()
+        );
+        println!("scale: snapped, {:?} at {} dpi", client(), dpi());
+    }
     example.close();
     let (success, _) = example.ended();
     assert!(success, "the example did not end with success");
@@ -1714,6 +1754,14 @@ fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
 
 /// The scan code of Escape, which closes a menu, and Alt+Tab's view.
 const SCAN_ESCAPE: u16 = 0x01;
+
+/// The scan codes of the Windows key and of the left arrow, extended keys.
+const SCAN_WINDOWS: u16 = 0xE05B;
+const SCAN_LEFT: u16 = 0xE04B;
+
+/// How far from half of the display a snapped window's client area may be wide, in pixels: its
+/// frame's borders, which Windows lays outside of the half, and what it rounds.
+const SNAPPED_WITHIN: i32 = 8;
 
 /// The scan codes of Alt and Tab.
 const SCAN_ALT: u16 = 0x38;
@@ -1918,9 +1966,9 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
 /// the button.
 const SNAP_LAYOUTS: Duration = Duration::from_secs(5);
 
-/// Where Windows' Snap Layouts lie on the screen, as `bounds` gives it, while the shell shows them:
-/// a window of the shell's own, which `EnumWindows` passes over.
-fn snap_layouts() -> Option<[i32; 4]> {
+/// Where the shell's view lies on the screen, as `bounds` gives it, while it shows one, Windows' Snap
+/// Layouts or Alt+Tab's: a window of the shell's own, which `EnumWindows` passes over.
+fn shells_view() -> Option<[i32; 4]> {
     let class: Vec<u16> = "XamlExplorerHostIslandWindow\0".encode_utf16().collect();
     let mut window: HWND = std::ptr::null_mut();
     loop {
@@ -1948,7 +1996,7 @@ fn snap_layouts() -> Option<[i32; 4]> {
 }
 
 #[test]
-fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
+fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_shells_view() {
     let example = Example::start("buttons", &[]);
     let window = window_of(example.pid());
     let caption = on_screen(window, [200.0, f64::from(BAR_HEIGHT) / 2.0]);
@@ -2008,7 +2056,7 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
     // and takes them away as it leaves; a click with them open maximizes still.
     move_mouse(caption);
     assert!(
-        within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+        within(SNAP_LAYOUTS, || shells_view().is_none()),
         "Snap Layouts show with the pointer on the caption"
     );
     let over = |what: &str| {
@@ -2016,7 +2064,7 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
         move_mouse(maximize);
         let mut shown = None;
         within(SNAP_LAYOUTS, || {
-            shown = snap_layouts();
+            shown = shells_view();
             shown.is_some()
         });
         assert!(
@@ -2034,7 +2082,7 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
             );
             move_mouse(caption);
             assert!(
-                within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+                within(SNAP_LAYOUTS, || shells_view().is_none()),
                 "Snap Layouts stay once the pointer left the button"
             );
             over("hovered again");
@@ -2048,7 +2096,7 @@ fn the_bars_buttons_hover_press_and_let_go_and_windows_shows_snap_layouts() {
         "a click on the button of maximizing, Snap Layouts open, did not maximize the window"
     );
     assert!(
-        within(SNAP_LAYOUTS, || snap_layouts().is_none()),
+        within(SNAP_LAYOUTS, || shells_view().is_none()),
         "Snap Layouts stay once the window is maximized"
     );
     example.close();
@@ -3099,9 +3147,6 @@ impl Example {
 /// walks made while it is held, the first two seconds after, that a missed event leaves to.
 const EVENTS_TOLD: Duration = Duration::from_millis(1500);
 
-/// How long Alt+Tab's view is given to open where nothing tells the test that it did.
-const PREVIEWS_OPEN: Duration = Duration::from_secs(1);
-
 #[test]
 fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     let mut example = Example::start("covered", &["--commands"]);
@@ -3150,7 +3195,10 @@ fn a_window_covered_by_others_holds_its_frames_and_draws_again_once_seen() {
     // told its cover's thread, which heard none at rest.
     keys.press(SCAN_ALT);
     keys.tap(SCAN_TAB);
-    std::thread::sleep(PREVIEWS_OPEN);
+    assert!(
+        within(FOREGROUND, || shells_view().is_some()),
+        "Alt+Tab shows no view within {FOREGROUND:?}"
+    );
     example.command("spin", "spinning");
     example.draws("once started while Alt+Tab previews it", None);
     keys.tap(SCAN_ESCAPE);
