@@ -368,9 +368,11 @@ tools still reaching the editor ([ADR-0165](docs/adr/0165-editing-while-playing.
 A program that you start yourself listens for agents once you turn it on: `UWUI_AGENTS=listen` as
 it starts, in the editor, File > Listen for agents, or, in uwui-desktop's `application` example
 built with `--features agents`, its button *Agents*. The server's `list_programs` finds it, and
-`attach_program` attaches, once you answer the program's prompt; *Always allow this agent* lets
-that agent in again later without asking
-([ADR-0321](docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+`attach_program` attaches, once you answer the program's prompt, where you choose whether the agent
+may look alone or act; *Always allow this agent* lets it in again later without asking. The mark in
+the program's window names it; there you change what it may do, or detach it
+([ADR-0321](docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+[ADR-0360](docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 The program keeps the grants in its folder of your state directory, the server in its own: give a
 program run by hand its own `XDG_STATE_HOME`, as for the editor.
 

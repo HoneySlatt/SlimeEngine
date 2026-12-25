@@ -84,6 +84,7 @@ color {
     agents_button $raised
     agents_button_hover $hover
     agents_focus $focus
+    agents_asked $accent_text
     agents_backdrop $scrim
 }
 

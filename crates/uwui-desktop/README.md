@@ -212,8 +212,9 @@ where uwui draws the frame: the window's geometry, input and opaque regions and 
 protocol. This one, the bar's and the scale's force the frame's shadow on lavapipe
 (`UWUI_FRAME_SHADOW=1`). One
 more, built with the feature `agents`, where the compositor takes input: *Agents* clicked, a tool
-that attaches, the prompt's *Allow this time* clicked, the tool then pressing *Agents* without
-effect, finding and pressing *Add*, a capture refused, at rest with the mark shown, and the mark's *Detach* clicked, which ends the
+that attaches, *Act* then *Allow this time* clicked in the prompt, the tool then pressing *Agents*
+without effect, finding and pressing *Add*, a capture refused, at rest with the mark shown, and the
+mark's *Detach* clicked, which ends the
 tool's connection. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
@@ -263,9 +264,9 @@ top at the window's, Windows' hit test read at its border, the bar's top edge, c
 and the content, three buttons found along the bar, a double click on the caption maximizing the
 window over its display's work area and restoring it, a secondary click showing the system menu,
 the buttons maximizing, restoring and minimizing it, a drag of the caption moving it and its
-button of closing ending the example; with the feature `agents`, *Agents* and the prompt's *Allow
-this time* clicked for a tool that attaches, and the mark's *Detach*, as `rest` does; the blank
-window keeping Windows' caption; the images' times read from DXGI while the bar of
+button of closing ending the example; with the feature `agents`, *Agents*, then *Act* and *Allow
+this time* in the prompt clicked for a tool that attaches, and the mark's *Detach*, as `rest` does;
+the blank window keeping Windows' caption; the images' times read from DXGI while the bar of
 progress draws, across a surface made again, where it gives them, and where it does not,
 `the images' times: not told by DXGI` written, or a failure where `UWUI_TEST_EXPECTS_SHOWN` asks for
 them, as on CI's `windows-2022`; the bar's buttons, which answer Windows' codes, lit as the pointer

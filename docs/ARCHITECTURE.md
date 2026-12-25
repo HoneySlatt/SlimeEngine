@@ -2526,7 +2526,8 @@ editor's requests ([ADR-0135](adr/0135-the-editors-program.md)).
 
 A program already running listens for agents that the person allows once the person turned it on
 ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
-[ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)):
+[ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md),
+[ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)):
 
 ```text
 tool (slime-mcp)                                 program, UWUI_AGENTS=listen or
@@ -2541,10 +2542,13 @@ Client::attach(address, grant or none) ────────▶ judged by the
                                                  meanwhile an agent's keys and captures are
                                                  refused, and its acts on the prompt's window,
                                                  on every window under uwui's desktop host
-welcome, with a grant for Always ◀────────────── at the level Act (ADR-0343);
-                                                 the grant's hash kept with the executable;
-Keys::keep(program, agent, grant)                the Mark names Listener::attached; Detach and
-                                                 Forget are decisions too
+welcome, with its level, and a grant for ◀────── at the level that the person chose, Look or Act;
+  Always                                         the grant's hash kept with the executable and
+Keys::keep(program, agent, grant)                the level; the Mark names Listener::attached and
+                                                 the level of each; Look, Act, Detach and Forget
+                                                 there are decisions too; what one takes away
+                                                 goes to Simulation::limit_agent, which an
+                                                 editor passes on to the game that it plays
 a capture ◀───────────────────────────────────── the image of Ui::frame, read before the host draws
                                                  the person's roots over it, Ui::person_frame
 ```

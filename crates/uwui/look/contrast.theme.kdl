@@ -38,6 +38,7 @@ color {
     accent_hover "lighten($accent, 0.1)"
     accent_soft "alpha(lighten($accent, 0.1), 35%)"
     focus "#FFFFFF"
+    accent_text "lighten($accent, 0.1)"
     selection "alpha(lighten($accent, 0.1), 55%)"
 
     track $neutral_5

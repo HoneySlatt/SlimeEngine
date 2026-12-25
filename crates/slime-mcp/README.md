@@ -114,10 +114,13 @@ The tools, each described to the agent by the server itself, with its parameters
   name, its process and its address; `attach_program` takes the address, waits while the program
   asks its person, ten minutes at most, and makes the program the server's game; a grant that the
   person gave this agent lets it in at once. `stop_game` detaches from it, and it runs on. One
-  program at a time, started or attached to. An attached program lets the agent do what a person
-  could do in its window: it refuses a command by its name, `save_game`, `load_game` and
-  `minimize_game`, which only the server that started the program may ask
-  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+  program at a time, started or attached to. An attached program lets the agent look alone, or act
+  as a person could in its window, as the person chose: `attach_program` says which, and the person
+  changes it at any time at the mark in the program's window. It refuses a command by its name,
+  `save_game`, `load_game` and `minimize_game`, which only the server that started the program may
+  ask
+  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
+  [ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 - `game_state`, `pause`, `resume`, `step` and `set_speed`: the host's controls of game time, and the
   views that the game's last frame drew, with their settings; a step answers once its steps have
   run.

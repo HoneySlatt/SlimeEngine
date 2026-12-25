@@ -137,7 +137,10 @@ editor's other panels come with Stage 6c's next milestones.
   (`docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md`),
   its log in a console below the viewports (`docs/adr/0164-play.md`); the steps made,
   undone and done again while it runs reach it, the game's refusals told
-  (`docs/adr/0165-editing-while-playing.md`). Play builds the game with cargo as `Program::build`
+  (`docs/adr/0165-editing-while-playing.md`), and so does what the person takes away from an agent
+  at the editor's mark
+  (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
+  Play builds the game with cargo as `Program::build`
   says, as it starts it and again as its code changes while it plays, the game then starting again
   on a save of its run (`Played::resume`), a build that fails told
   (`docs/adr/0166-building-the-game-again.md`); the editor's log says how long the game took to give

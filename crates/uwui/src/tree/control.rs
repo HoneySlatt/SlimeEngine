@@ -462,6 +462,22 @@ impl Ui {
         }
     }
 
+    /// Chooses the segment at `place` of the control of segments `bar` as the program does: no
+    /// action says so. What it shows then is the program's, whatever the user chose since the
+    /// program last gave it.
+    #[cfg(feature = "agents")]
+    pub(crate) fn set_chosen(&mut self, bar: ElementId, place: usize) {
+        let Some(Control::Choice { chosen, .. }) =
+            self.node_mut(bar).and_then(|node| node.control.as_mut())
+        else {
+            return;
+        };
+        if *chosen != place {
+            *chosen = place;
+            self.mark_chosen(bar);
+        }
+    }
+
     /// Shows which tab of `bar`, a bar of tabs, is chosen, in its tabs' states.
     pub(crate) fn mark_chosen(&mut self, bar: ElementId) {
         let Some(chosen) = self.chosen(bar) else {
@@ -485,9 +501,16 @@ impl Ui {
         Some((bar, place))
     }
 
-    /// Chooses the tab `tab`, as a press on it does.
+    /// Chooses the tab `tab`, as a press on it does. A segment of the person's that is chosen
+    /// already says that it was pressed: the person chose it again, as an answer to an agent that
+    /// asks for more.
     pub(crate) fn press_tab(&mut self, tab: ElementId) {
-        if let Some((bar, place)) = self.tab_place(tab) {
+        let Some((bar, place)) = self.tab_place(tab) else {
+            return;
+        };
+        if self.chosen(bar) == Some(place) && self.is_persons(tab) {
+            self.queue(Some(tab), ActionKind::Press);
+        } else {
             self.choose_tab(bar, place);
         }
     }
@@ -517,10 +540,16 @@ impl Ui {
             NamedKey::End => last,
             _ => return false,
         };
-        self.choose_tab(bar, target);
-        if let Some(&chosen) = self.children(bar).get(target) {
-            self.focus_on(t, Some(chosen));
+        // One of the person's that takes no action yet, or no action of an agent's, keeps what it
+        // shows.
+        let Some(&chosen) = self.children(bar).get(target) else {
+            return true;
+        };
+        if !self.takes_action(chosen, self.interaction.origin) {
+            return true;
         }
+        self.choose_tab(bar, target);
+        self.focus_on(t, Some(chosen));
         true
     }
 

@@ -1,6 +1,8 @@
 # 0336. M6d.9a3a2c2b: the person's roots drawn apart, one consent for both hosts, in the look's colors
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [0360](0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)
+  (the colors that the look gives)
 - Date: 2026-12-24
 
 ## Context

@@ -713,10 +713,12 @@ bloom's passes summed) with the CPU time of its part of the call (`slime_render:
 
 **Grant (agents).** The credential of 128 bits that the person gives an agent by *Always allow
 this agent* on the *prompt*: the welcome gives it the tool, which gives it as its hello's secret in
-a later run to be welcomed without a prompt, from the executable that it was given to; the program
-keeps its hash by BLAKE3 (`uwui_channel::Grants`), the tool the grant itself (`uwui_channel::Keys`)
+a later run to be welcomed without a prompt, from the executable and under the names that it was
+given to; the program keeps its hash by BLAKE3 with the *level (agents)* that it gives back
+(`uwui_channel::Grants`), the tool the grant itself (`uwui_channel::Keys`)
 ([ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
-[ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
+[ADR-0333](adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md),
+[ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 
 **Graphics API.** The interface between programs and GPU drivers: Vulkan (the engine's choice on
 Linux) and Direct3D 12 (on Windows). wgpu translates the engine's calls into one of them.
@@ -1009,8 +1011,10 @@ would take.
 **Level (agents).** What an agent's session may ask of a program, each level holding those before
 it: *look*, every request that changes nothing; *act*, what a person could do in the program's
 window; *everything*, which only the tool that started the program has, as a command by any
-name. The program refuses a request past it (`uwui_agent::Level`,
-[ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+name. The person chooses *look* or *act* on the *prompt*, and changes it at the *mark*; the program
+refuses a request past it (`uwui_agent::Level`,
+[ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
+[ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 
 **Levels of life (characters).** How fully a game's characters live, each level lighter than the
 one before: *visible*, drawn in the crowd; *alive*, near the player, each with a schedule,
@@ -1072,10 +1076,13 @@ light (`illuminance`); about 100 000 for direct sunlight, 400 at sunrise.
 and size, and the IDs it needs to load ([ADR-0069](adr/0069-the-asset-pipeline.md)).
 
 **Mark (agents).** What a program shows while an agent is attached: a *person's root* that names
-each agent, numbered where two give one name, with *Detach*, and *Forget this agent* for one
+each agent, numbered where two give one name, with its *level (agents)*, *Look* or *Act*, which the
+person changes there, *Detach*, which holds for the rest of the run, and *Forget this agent* for one
 *granted*; the tool that drives the program for the person, let in by the *pass* for it, is not
-named; it stands on each window, in no agent's capture
-(`uwui::agents::consent::Mark`, `uwui_channel::Listener::attached`, [ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+named; it stands on each window, in no agent's capture (`uwui::agents::consent::Mark`,
+`uwui_channel::Listener::attached`,
+[ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+[ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 
 **Marquee (editor).** A rectangle that the user drags over the *viewport* with the left button, which
 selects what is drawn inside it, the outermost *placement* of each, as the GPU's *picking* finds it:
@@ -1347,8 +1354,9 @@ at any depth, its tuples, lists and options whole: what changed of a value, as a
 *upgrade* brings it forward, told that it is partial ([ADR-0086](adr/0086-serialization.md)).
 
 **Pass (agents).** A secret drawn from a program's *token (development channel)*, which lets in
-whom it says and leads to neither the token nor another pass: an agent at a *level (agents)*, or
-the tool that drives the program for the person, as the editor the game that it plays
+whom it says and leads to neither the token nor another pass: an agent at a *level (agents)*, by its
+names and its client's, or the tool that drives the program for the person, as the editor the game
+that it plays
 (`uwui_channel::Token::for_agent`, `Token::for_the_person`, [ADR-0343](adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
 
 **Pass (plan).** Milestones between two stages that fix or decide rather than add a stage's
@@ -1394,7 +1402,8 @@ editor is decided, not built yet ([ADR-0109](adr/0109-stable-references-and-undo
 **Person's root.** A root of an interface that is the person's alone (`RootSettings::person`): it
 stands above the program's roots, no agent lists, finds, waits on, captures or acts on it, by an
 element or through the focus, and its elements take no action in the half second after its first
-frame or its window's focus, a modal one's buttons disabled meanwhile. The person's actions on it
+frame or its window's focus, a modal one's buttons disabled meanwhile; in the mark, what
+takes a right away does not wait for the focus. The person's actions on it
 are its host's (`Ui::take_person_actions`), never the program's, and the host draws it in a list
 of its own, `Ui::person_frame`, after an agent's captures read the image
 ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)). The
@@ -1514,9 +1523,10 @@ the GPU go class by class, then in the order the loads started
 **Prompt (agents).** The *person's root*, modal on its target, by which a program asks the person
 whether an agent may drive it, naming the agent and its client as they name themselves and the
 executable as the system does: *Refuse*, which refuses that agent for the rest of the run, *Allow
-this time*, or *Always allow this agent*, which gives a *grant*, in that order
-(`uwui::agents::consent::Prompt`,
-[ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+this time*, or *Always allow this agent*, which gives a *grant*, in that order, at the *level
+(agents)* chosen there, *Look* unless the person takes *Act* (`uwui::agents::consent::Prompt`,
+[ADR-0321](adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+[ADR-0360](adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 
 **Prompt image.** An image of uwui's desktop host whose frame started at the display's signal and was
 ready half a period or more before the refresh that it aimed at: no frame drawn sooner would have

@@ -9,8 +9,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use uwui_agent::{
-    AgentError, CORE_VERSION, Family, Fault, FromProgram, Hello, Limits, Named, Reader, Refusal,
-    ToolSession, Value, Welcome,
+    AgentError, CORE_VERSION, Family, Fault, FromProgram, Hello, Level, Limits, Named, Reader,
+    Refusal, ToolSession, Value, Welcome,
 };
 
 use crate::address::Address;
@@ -69,6 +69,8 @@ pub struct Client<F: Families> {
     events: Vec<String>,
     /// The families that the tool spoke and the program does not serve, as its welcome listed them.
     refused: Vec<Refusal>,
+    /// The level at which its session started, as its welcome told it.
+    level: Option<Level>,
     families: PhantomData<fn() -> F>,
 }
 
@@ -294,6 +296,7 @@ impl<F: Families> Client<F> {
         let program = welcome.program.clone();
         let events = welcome.events.clone();
         let refused = welcome.refused.clone();
+        let level = welcome.starts_at();
         Ok((
             Self {
                 shared,
@@ -302,6 +305,7 @@ impl<F: Families> Client<F> {
                 program,
                 events,
                 refused,
+                level,
                 families: PhantomData,
             },
             welcome,
@@ -311,6 +315,13 @@ impl<F: Families> Client<F> {
     /// The program's name, as its welcome gave it.
     pub fn program(&self) -> &str {
         &self.program
+    }
+
+    /// The level at which the session started, which the person may have changed since: a request
+    /// past it is refused, [`Fault::NOT_ALLOWED`](uwui_agent::Fault::NOT_ALLOWED). None where the
+    /// program told none, as one of before levels.
+    pub fn level(&self) -> Option<Level> {
+        self.level
     }
 
     /// The families that the client speaks and the program does not serve, each with the program's

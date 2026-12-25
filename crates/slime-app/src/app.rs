@@ -682,6 +682,8 @@ mod tests {
                 session: 1,
             },
             granted: false,
+            level: slime_channel::Level::Act,
+            asked_to_act: false,
         };
         (host, Shown(ui), Person::new("a game"), [attached])
     }
