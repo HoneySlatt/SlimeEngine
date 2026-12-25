@@ -536,6 +536,8 @@ pub struct Document<'a> {
     root: Vec<(String, Value)>,
     /// The versions of the types that the document says at its top, by the names it gives them.
     versions: HashMap<String, u32>,
+    /// Whether it says some at its top, of types that the registry does not hold included.
+    says_versions: bool,
     /// Those that its tables say of what they hold, by the tables' keys from the root
     /// ([`Document::versions_at`]).
     held_versions: VersionsWithin,
@@ -639,6 +641,7 @@ impl<'a> Document<'a> {
             source,
             root,
             versions: HashMap::new(),
+            says_versions: false,
             held_versions: VersionsWithin::default(),
             mode,
             warnings: Vec::new(),
@@ -681,6 +684,7 @@ impl<'a> Document<'a> {
     /// Reads `$versions`, and takes it out of the root.
     fn versions(&mut self) -> Result<(), ReadError> {
         if let Some(table) = take(&mut self.root, VERSIONS) {
+            self.says_versions = !matches!(&table, Value::Struct(types) if types.is_empty());
             self.versions = self.read_versions(table, &Path::default().field(VERSIONS))?;
         }
         Ok(())
@@ -689,7 +693,7 @@ impl<'a> Document<'a> {
     /// Whether the document says types' versions at its top, under `$versions`, rather than in its
     /// tables ([`Document::versions_at`]).
     pub fn has_versions(&self) -> bool {
-        !self.versions.is_empty()
+        self.says_versions
     }
 
     /// Reads the versions of the types of the values within the table at `holder` that it says
@@ -1156,4 +1160,37 @@ fn position_after(
         _ => (if line == 0 { 0 } else { breaks[line - 1] + 1 }, 1),
     };
     (offset, line, column + text[from..offset].chars().count())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_document_has_its_tables_in_one_order() {
+        let number = |key: &str| (key.to_owned(), Value::Int(1));
+        let table = |key: &str| (key.to_owned(), Value::Struct(vec![number("x")]));
+        let same = |a: Vec<_>, b: Vec<_>| same_document(&Value::Struct(a), &Value::Struct(b));
+        let wall = vec![table("wall"), number("height"), table("gate")];
+        assert!(same(
+            wall.clone(),
+            vec![number("height"), table("wall"), table("gate")]
+        ));
+        assert!(!same(
+            wall.clone(),
+            vec![number("height"), table("gate"), table("wall")]
+        ));
+        assert!(!same(wall.clone(), vec![table("wall"), table("gate")]));
+        let other = ("height".to_owned(), Value::Int(2));
+        assert!(!same(wall, vec![other, table("wall"), table("gate")]));
+    }
+
+    #[test]
+    fn a_document_that_would_not_read_back_the_same_is_not_given() {
+        // A text holds floats of 64 bits alone.
+        let narrower = |_| Ok(vec![("lamp".to_owned(), Value::F32(0.1))]);
+        let error = upgrade_text("lamp = 0.1\n", &[], narrower, <[String]>::to_vec);
+        let error = error.expect_err("lost").to_string();
+        assert!(error.contains("would not read back the same"), "{error}");
+    }
 }

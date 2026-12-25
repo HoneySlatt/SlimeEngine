@@ -1415,6 +1415,52 @@ fn tables_hold_the_versions_of_their_own_values() {
 }
 
 #[test]
+fn a_type_whose_version_is_said_under_two_names_is_refused() {
+    let registry = lamps();
+    let text = "\"$versions\" = { \"test::Lamp\" = 2, \"test::Lantern\" = 1 }\n";
+    for mode in [Mode::Strict, Mode::Lenient] {
+        let error = Document::parse(&registry, text, mode)
+            .err()
+            .expect("twice")
+            .to_string();
+        assert!(
+            error.contains("`test::Lantern` and `test::Lamp` are one type"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_document_says_that_it_has_versions_of_types_that_no_registry_holds() {
+    let registry = Registry::new();
+    let has = |text| {
+        Document::parse(&registry, text, Mode::Lenient)
+            .expect("TOML")
+            .has_versions()
+    };
+    assert!(has("\"$versions\" = { \"test::Lamp\" = 2 }\n"));
+    assert!(!has("\"$versions\" = {}\n"));
+    assert!(!has("lamp = 2\n"));
+}
+
+#[test]
+fn each_key_is_found_in_a_table_of_any_length() {
+    let mut registry = Registry::new();
+    registry.register::<f32>();
+    for length in [1, 15, 16, 17, 40] {
+        let text: String = (0..length)
+            .map(|key| format!("key{key} = {key}.0\n"))
+            .collect();
+        let mut document = Document::parse(&registry, &text, Mode::Strict).expect("TOML");
+        for key in 0..length {
+            let read = document.read(&[&format!("key{key}")], "f32", None);
+            assert_eq!(read.expect("a number"), Some(Value::F32(key as f32)));
+        }
+        assert_eq!(document.read(&["key"], "f32", None).expect("none"), None);
+    }
+}
+
+#[test]
 fn a_comment_after_a_mark_of_the_byte_order_is_kept() {
     let text = "\u{feff}# The lamps.\nporch = 1.0\n";
     let kept = slime_serialize::keep_comments(text, "porch = 1.0\n");
