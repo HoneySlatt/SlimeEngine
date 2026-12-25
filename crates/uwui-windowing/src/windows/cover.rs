@@ -47,8 +47,8 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CHILDID_SELF, DispatchMessageW, EnumWindows, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
-    GetClassNameW, GetClientRect, GetForegroundWindow, GetLayeredWindowAttributes,
+    CHILDID_SELF, DispatchMessageW, EnumWindows, FindWindowExW, GA_ROOT, GWL_EXSTYLE, GWL_STYLE,
+    GetAncestor, GetClassNameW, GetClientRect, GetForegroundWindow, GetLayeredWindowAttributes,
     GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     IsZoomed, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE,
     PeekMessageW, QS_ALLINPUT, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
@@ -61,7 +61,7 @@ use crate::WindowId;
 use crate::clock;
 use crate::win32_cover::{
     self as rules, Class, Display, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE,
-    EVENT_SYSTEM_CAPTUREEND, Event, Handle, Rect, Region, Walked, Watch,
+    EVENT_SYSTEM_CAPTUREEND, Event, Handle, Rect, Region, Walked, Watch, Window as _,
 };
 
 /// The variable that, set to a value neither empty nor `0`, keeps a covered window drawing.
@@ -551,13 +551,20 @@ impl Thread<'_> {
         let order = top_level(&due);
         // SAFETY: a call without arguments.
         let foreground = unsafe { GetForegroundWindow() };
+        // Asked once, and only where a window is covered.
+        let previewed = OnceCell::new();
         let mut told = Vec::new();
         for watched in &mut self.watched {
             if !watched.watch.due(now) {
                 continue;
             }
             let walked = walk_above(watched, &order, &displays, foreground);
-            told.push((watched.id, watched.watch.walked(walked.covered, now)));
+            let change = if walked.covered && *previewed.get_or_init(|| previews_show(foreground)) {
+                watched.watch.previewed(now)
+            } else {
+                watched.watch.walked(walked.covered, now)
+            };
+            told.push((watched.id, change));
             watched.covers = walked.covers;
         }
         for (id, told) in told {
@@ -850,6 +857,37 @@ fn top_level(wanted: &[HWND]) -> Order {
     }
 }
 
+/// The most windows of one class of the previews' that [`previews_show`] reads.
+const MOST_PREVIEWS: usize = 64;
+
+/// Whether a view of the windows' live previews shows, asked of Windows rather than kept from its
+/// events, which tell no view already open as the hooks go, and may be lost. `EnumWindows` passes
+/// over these windows, which are found by their classes.
+fn previews_show(foreground: HWND) -> bool {
+    rules::PREVIEWS.into_iter().any(|class| {
+        let class: Vec<u16> = class.encode_utf16().chain([0]).collect();
+        let mut last: HWND = std::ptr::null_mut();
+        for _ in 0..MOST_PREVIEWS {
+            // SAFETY: a class's name ended by a null, live during the call; the window before is
+            // one that the call gave, and one gone since ends the search.
+            last = unsafe {
+                FindWindowExW(std::ptr::null_mut(), last, class.as_ptr(), std::ptr::null())
+            };
+            if last.is_null() {
+                return false;
+            }
+            let view = Read::new(last, foreground);
+            if view.visible()
+                && view.outer().is_some_and(|outer| !outer.is_empty())
+                && !view.cloaked()
+            {
+                return true;
+            }
+        }
+        false
+    })
+}
+
 /// A top-level window, read from Win32 as the rule asks: its class, its rectangle and its display
 /// once.
 struct Read {
@@ -994,7 +1032,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::win32_cover::{self as ours, Window as _};
+    use crate::win32_cover as ours;
 
     /// The top-level windows above `ours`, from the topmost down, and whether `ours` was found.
     fn windows_above(ours: HWND) -> (Vec<HWND>, bool) {

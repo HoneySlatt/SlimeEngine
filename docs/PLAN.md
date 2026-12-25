@@ -25,8 +25,9 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.9a3b1; next, [M6d.9a3b2](stage-6d.md#m6d9a3b2--the-persons-choice);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
-    done to M6d.7c3b, with [F1](stage-6d.md#f1--images-that-never-queue-up); next, what is left of
-    [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines).
+    done to M6d.7c3b, with [F1](stage-6d.md#f1--images-that-never-queue-up) and
+    [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines); next,
+    [M6d.8](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility).
   - Track C, macOS, likewise: done to [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one);
     the rest waits for uwui's 1.0.
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; M7.1 done,
@@ -56,7 +57,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
 | [V1, S1a to S1c, R1 — Documents versioned, saves migrated, Rust 1.100](stage-6d.md#v1--uwuis-documents-versioned) | Done |
 | [F1 — Images that never queue up](stage-6d.md#f1--images-that-never-queue-up) | Done |
-| [H1 — Windows' checks by hand, on hosted machines](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) | First part done |
+| [H1 — Windows' checks by hand, on hosted machines](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) | Done |
 | [E1 — The element's contract](stage-6d.md#e1--the-elements-contract) | Planned |
 | [M6d.10a — What the move needs](stage-6d.md#m6d10a--what-the-move-needs) | Planned |
 | [D1 — The decisions consolidated](stage-6d.md#d1--the-decisions-consolidated) | Planned |
@@ -96,10 +97,9 @@ made leaves the list, its result in its milestone, then in [`history.md`](histor
 runs with `--new --save <a file of its own>`. After Stage 6e's first milestone, a check naming
 *Hunna Wood* runs on `games/open-world` ([ADR-0219](adr/0219-test-games-in-place-of-hunna-wood.md)).
 
-No virtual machine for Windows (the owner, 2026-12-24), but for the first measure below: hosted machines make its checks,
-[H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines) saying which are made and which
-are left. Where a line below or a card names the Windows virtual machine, H1 answers it. The owner
-keeps what they cannot tell.
+No virtual machine for Windows (the owner, 2026-12-24), but for the first measure below: hosted machines made its checks,
+in [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines), which answers each card that
+names that virtual machine. The owner keeps what those machines cannot tell.
 
 - **Frames just in time on Windows** (M6d.7c3b): on a graphics card, in the virtual machine that the
   owner offered on 2026-12-24 to give it to, and starts alone, the other sessions' work pushed first.
@@ -108,7 +108,9 @@ keeps what they cannot tell.
   ([ADR-0341](adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 - **A Windows PC with a graphics card, where there is one** (H1): speed and a real driver, sixteen
   passes to a submission included; the raw motion and the cursor held; displays of two scales and
-  rates; Windows 11 itself; Narrator's voice; a sleep and a hibernation; a touch screen and a pen.
+  rates; Windows 11 itself, Win+V and Game Bar; Narrator reading the editor's hierarchy, one title bar, and a password never spelled; a sleep
+  and a hibernation, their time told in the log; a restart with the example open; a touch screen and a pen;
+  the system's firewall as Play starts the game; how the editor feels ([Checkpoint A](stage-6c.md#checkpoint-a--the-owner-tries-the-editor)).
 
 - **The very modest laptop** (M6d.0c): its inventory, given on 2026-11-06 from `lshw -short` and
   `inxi -CGmSz`, lacks its display's size and rate, its storage and its Vulkan driver, which
@@ -124,17 +126,14 @@ keeps what they cannot tell.
 - **The handles** (M6c.3a): their feel, their hit areas and the snapping, in the yard and the zone.
 - **Creating and arranging** (M6c.3b): creating, duplicating, copying between the yard and the
   zone, grouping and nudging, on Linux.
-- **Placing prefabs and the history panel** (M6c.3c), with agents' names: in the yard and the zone,
-  and in the Windows virtual machine.
+- **Placing prefabs and the history panel** (M6c.3c), with agents' names: in the yard and the zone, on Linux.
 - **Play, and edits while playing** (M6c.4a, M6c.4b): Play, Pause, Step and Stop with *Hunna
   Wood* and the yard, on Linux.
 - **Building the game again** (M6c.4c): a change of *Hunna Wood*'s rules built and started again,
   on Linux.
-- **The hierarchy** (M6c.5a): on the zone; read by Orca on Linux and by Narrator in the Windows
-  virtual machine.
+- **The hierarchy** (M6c.5a): on the zone; read by Orca on Linux.
 - **Reparenting by drags** (M6c.5b): on the zone.
-- **Hiding and locking** (M6c.5c): parts of the zone; a drop
-  onto what is hidden or locked, end to end, which tests check through the casts alone.
+- **Hiding and locking** (M6c.5c): parts of the zone, on Linux.
 - **The regions of tabs** (M6c.5d): resized and rearranged, on Linux.
 - **Layouts kept, floating and closed panels** (M6c.5e): a layout kept across starts, a panel
   floated, moved and sized by its bar and its corner, closed and opened again where it was, on
@@ -143,29 +142,24 @@ keeps what they cannot tell.
   machine, `⇧⌘Z` and Apple's symbols; ⌘C, ⌘V and ⌘Z, Option and the arrows, and Option typing a
   character, in a field; Blender's `Alt+A`, whose logical key Option changes; Option alone, which
   opens the bar of menus.
-- **Layouts migrated** (M6d.3c2): the editor's layout as kept before 0.7, on Linux and in the
-  Windows virtual machine, shown as it was at the first start of an editor of 0.7, then kept in
+- **Layouts migrated** (M6d.3c2): the editor's layout as kept before 0.7, on Linux, shown as it was at the first start of an editor of 0.7, then kept in
   `<program's name>.layout.kdl`; an editor before 0.7 started after it, which keeps its own.
 - **Input methods as the host's outputs** (M6d.5c1): on the owner's Linux desktop with an input
-  method of Japanese or Chinese, and in the Windows virtual machine with Microsoft's: a
-  composition in a field of the editor, its window beside the moving caret; the focus moved to
+  method of Japanese or Chinese: a composition in a field of the editor, its window beside the moving caret; the focus moved to
   another field and back, mid-composition, each composition ended and the next starting clean.
-- **The clipboard through the outputs** (M6d.5c2): on the owner's Linux desktop and in the Windows
-  virtual machine, copy, cut and paste in a field of the editor, by the keys and between it and
+- **The clipboard through the outputs** (M6d.5c2): on the owner's Linux desktop, copy, cut and paste in a field of the editor, by the keys and between it and
   another program; the editor's own copy and paste of entities; on macOS, whether ⌘V asks the
   person before the engine reads, in a field and for the editor's paste.
-- **A suspend counted** (M6d.5b): the editor on Linux and in the Windows virtual machine, a
+- **A suspend counted** (M6d.5b): the editor on Linux, a
   notification shown, the machine suspended for a minute, the pointer moved as it wakes: the
   notification gone at that frame, and the log telling the time suspended.
 - **Play by events** (M6d.9a1b2): `play.zone` on the owner's desktop, its time to control now from
-  the first `play/time` whose `held` is false; in the Windows virtual machine, Play's toolbar
-  following a pause made from the dev overlay, and Stop, the game's end seen at once.
+  the first `play/time` whose `held` is false.
 - **A covered window at rest** (M6d.5c3b): *Hunna Wood* paused, its dev overlay open, the pointer
-  leaving its window as another covers it, in the Windows virtual machine, the macOS one and on
+  leaving its window as another covers it, on macOS and on
   bare X11 (M6d.5e1): no frame asked while covered, drawn again once shown.
-- **Each window's size and scale** (M6d.5e2): the editor in the Windows virtual machine moved
-  between screens of two scales, and its scale changed while it runs: laid out again at once,
-  sharp; minimized and restored as it was.
+- **Each window's size and scale** (M6d.5e2): the editor moved between a Windows PC's displays of
+  two scales: laid out again at once, sharp.
 - **An application on uwui's desktop host** (M6d.7a1 to M6d.7e2c2): `UWUI_TRACE=<file> cargo run
   -p uwui-desktop --example application -- --commands` on the owner's desktop: its window and bar,
   pointer on its buttons, list and dialog, rest; two windows, the bar:
@@ -177,21 +171,10 @@ keeps what they cannot tell.
   On Xwayland (`env -u WAYLAND_DISPLAY`): pointer, wheel, rest; resized mid-scroll, `shown`
   lagging its frame as before; typing, layouts, cursors, `Xft.dpi` 144, touch.
   Suspended, deep then s2idle, at rest, Wayland, Xwayland: `resumed after <seconds> s`.
-  In the Windows virtual machine,
-  [M6d.7c1 to M6d.7c4](stage-6d.md#m6d7c1--windows-window-frames-and-pointer)'s, in their cards;
-  [M6d.7e1b](stage-6d.md#m6d7e1b--several-windows-on-windows)'s and
-  [M6d.7e2c1](stage-6d.md#m6d7e2c1--windows-frame-around-uwuis-bar)'s, in their cards.
   On the owner's Windows devices, [M6d.7e2c2](stage-6d.md#m6d7e2c2--windows-buttons-and-snap-layouts)'s.
-- **Attaching** (M6d.9a3a2c2a, M6d.9a3a2c2b): in the Windows virtual machine, the `interface`
-  example, `UWUI_AGENTS=listen`, and `application`, `--features agents`, *Agents* clicked:
-  `attach_program`, the prompt legible, clicked, *Detach*.
-- **A secret field heard** (M6d.9a3a1): the `interface` example's, by Orca and by Narrator in the
-  Windows virtual machine: a password, nothing spelled.
-- **The interface's waits** (M6d.9a2c4b): in the Windows virtual machine, `wait_for_elements`
-  until the editor's *Open a level…* dialog, or paused *Hunna Wood*'s world panel, closes.
-- **Focus, a lost surface** (M6d.5e1): the editor on Linux and in the Windows virtual machine,
-  left by Alt and Tab, Alt held or mid-drag: no bar in focus, nothing dropped; *Hunna Wood*'s
-  button that loses the surface, on Direct3D 12: drawn again.
+- **A secret field heard** (M6d.9a3a1): the `interface` example's, by Orca: a password, nothing spelled.
+- **Focus** (M6d.5e1): the editor on Linux, left by Alt and Tab, Alt held or mid-drag: no bar in
+  focus, nothing dropped.
 
 ## Known debt
 

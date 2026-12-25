@@ -50,6 +50,7 @@ uwui = { workspace = true, features = ["editor-look"] }
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { workspace = true, features = [
     "Wdk_System_Threading",
+    "Win32_Devices_Display",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
