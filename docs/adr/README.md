@@ -466,3 +466,4 @@ the ADR linking to it.
 | [0380](0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md) | M6d.8 cut by subject in five; the middle button's paste with the desktop's settings | Accepted; supersedes in part 0270 |
 | [0381](0381-an-input-a-named-value-placed-in-its-step-a-games-own-commands-and-the-frame-after-a-change.md) | An input a named value placed in its step, a game's own commands, and the frame after a change | Accepted; supersedes in part 0378 |
 | [0382](0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md) | The declared action: a name, typed parameters, the person's by default, checked against three systems | Accepted; supersedes in part 0293 |
+| [0383](0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md) | A level of several files saved whole, through a record beside it | Accepted |

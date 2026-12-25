@@ -33,7 +33,8 @@ static NEXT_PART: AtomicU64 = AtomicU64::new(0);
 /// last renamed wins. The file beside it does not outlive an error; a crash or a power cut half-way
 /// leaves it beside `path`, where nothing reads it. A symbolic link at `path` is replaced by the
 /// file, not followed, and the file takes a new file's permissions, not those of the file it
-/// replaces.
+/// replaces. On Windows, where a file that another program has open cannot be replaced, the rename
+/// is tried again for 71 ms.
 ///
 /// # Errors
 ///
@@ -42,6 +43,21 @@ static NEXT_PART: AtomicU64 = AtomicU64::new(0);
 /// file is renamed but its directory cannot be synced: `path` holds `bytes`, which a power cut may
 /// still undo.
 pub fn write(path: &Path, bytes: &[u8]) -> Result<(), WriteError> {
+    write_if(path, bytes, || Ok(()))
+}
+
+/// As [`write()`], once `still` allows it: it is called when `bytes` are on the disk, just before
+/// they take the place of what `path` holds, for a caller that writes over a text that it knows and
+/// no other.
+///
+/// # Errors
+///
+/// As [`write()`], and `still`'s, as [`WriteError::NotWritten`].
+pub fn write_if(
+    path: &Path,
+    bytes: &[u8],
+    still: impl FnOnce() -> io::Result<()>,
+) -> Result<(), WriteError> {
     let not_written = |source| WriteError::NotWritten {
         path: path.to_owned(),
         source,
@@ -62,7 +78,8 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), WriteError> {
             // On the disk before the rename, which a file system may otherwise put there first.
             file.sync_all()
         })
-        .and_then(|()| fs::rename(&part, path));
+        .and_then(|()| still())
+        .and_then(|()| rename(&part, path));
     if let Err(error) = written {
         let _ = fs::remove_file(&part);
         return Err(not_written(error));
@@ -71,6 +88,47 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), WriteError> {
         path: path.to_owned(),
         source,
     })
+}
+
+/// Removes the file `path`, and forces that to the disk, where the system allows it
+/// ([`write()`]): a program that goes on past it is sure that the file does not come back.
+///
+/// # Errors
+///
+/// The file system's, the file removed or not.
+pub fn remove(path: &Path) -> io::Result<()> {
+    fs::remove_file(path)?;
+    sync_directory(parent(path))
+}
+
+/// Renames `from` to `to`.
+#[cfg(not(windows))]
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)
+}
+
+/// Renames `from` to `to`, tried again for 71 ms while another program has one of them open: an
+/// antivirus or an indexer that reads a file just written holds it for some milliseconds.
+#[cfg(windows)]
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    /// `ERROR_ACCESS_DENIED`, `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`.
+    const HELD: [i32; 3] = [5, 32, 33];
+    let mut waits = [0, 1, 10, 20, 40].into_iter();
+    loop {
+        match fs::rename(from, to) {
+            Err(error)
+                if error
+                    .raw_os_error()
+                    .is_some_and(|code| HELD.contains(&code)) =>
+            {
+                let Some(wait) = waits.next() else {
+                    return Err(error);
+                };
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+            }
+            renamed => return renamed,
+        }
+    }
 }
 
 /// Why [`write()`] did not write a file whole and durably.
@@ -165,7 +223,7 @@ pub(crate) fn make_directories(directory: &Path) -> io::Result<()> {
 }
 
 /// Forces `directory`'s names to the disk, where the system allows it ([`write()`]).
-fn sync_directory(directory: &Path) -> io::Result<()> {
+pub(crate) fn sync_directory(directory: &Path) -> io::Result<()> {
     match open_directory(directory).and_then(|directory| directory.sync_all()) {
         Err(error)
             if matches!(
@@ -201,6 +259,49 @@ fn open_directory(directory: &Path) -> io::Result<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_removed_is_gone_and_one_that_is_not_there_is_an_error() {
+        let directory = crate::test_directory("remove");
+        let file = directory.join("file");
+        write(&file, b"text").expect("written");
+        remove(&file).expect("removed");
+        assert_eq!(names(&directory), [""; 0]);
+        let error = remove(&file).expect_err("nothing to remove");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        fs::remove_dir_all(&directory).expect("removed");
+    }
+
+    /// Another program that reads the file, without sharing it, for less than the tries last.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_another_program_holds_for_a_moment_is_written() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let directory = crate::test_directory("held-for-a-moment");
+        let file = directory.join("file");
+        write(&file, b"before").expect("written");
+        let hold = || {
+            let mut options = File::options();
+            options.read(true).share_mode(0).open(&file).expect("held")
+        };
+        let held = hold();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            drop(held);
+        });
+        write(&file, b"after").expect("written once it is free");
+        release.join().expect("released");
+        assert_eq!(fs::read(&file).expect("read"), b"after");
+        let held = hold();
+        assert!(
+            !write(&file, b"never")
+                .expect_err("held for good")
+                .is_written()
+        );
+        drop(held);
+        assert_eq!(fs::read(&file).expect("read"), b"after");
+        fs::remove_dir_all(&directory).expect("removed");
+    }
 
     /// The files in `directory`, by name, sorted.
     fn names(directory: &Path) -> Vec<String> {
@@ -241,6 +342,26 @@ mod tests {
         );
         write(&file, b"").expect("emptied");
         assert_eq!(fs::read(&file).expect("read"), b"");
+        fs::remove_dir_all(&directory).expect("removed");
+    }
+
+    #[test]
+    fn a_file_is_replaced_only_if_the_caller_still_allows_it_once_the_new_text_is_beside() {
+        let directory = crate::test_directory("still");
+        let file = directory.join("save.toml");
+        write(&file, b"before").expect("written");
+        let refuse = || {
+            // Another program writes the file while the new text is forced to the disk.
+            assert_eq!(names(&directory).len(), 2);
+            fs::write(&file, "another's")?;
+            Err(io::Error::other("changed"))
+        };
+        let error = write_if(&file, b"after", refuse).expect_err("refused");
+        assert!(!error.is_written() && error.to_string().ends_with("changed"));
+        assert_eq!(fs::read(&file).expect("read"), b"another's");
+        assert_eq!(names(&directory), ["save.toml"]);
+        write_if(&file, b"after", || Ok(())).expect("written");
+        assert_eq!(fs::read(&file).expect("read"), b"after");
         fs::remove_dir_all(&directory).expect("removed");
     }
 

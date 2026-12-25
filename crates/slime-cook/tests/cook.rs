@@ -845,6 +845,25 @@ fn two_parts_of_a_level_that_give_one_former_identity_are_refused() {
     assert!(error.to_string().contains(says), "{error}");
 }
 
+/// The record of a save that a crash cut stands beside the level: its files may not be of one save.
+#[test]
+fn a_level_whose_save_was_cut_is_refused_until_the_save_ends() {
+    let root = directory("level-cut").join("sources");
+    let output = root.with_file_name("cooked");
+    level_of_parts(&root);
+    let record = scan::saving_path(&root.join("yard.scene"));
+    assert_eq!(record, root.join("yard.scene.writing"));
+    fs::write(&record, "version = 1\nfiles = []\n").expect("the record is written");
+    let error = cook(&root, &output).expect_err("a save cut").to_string();
+    assert!(
+        error.contains("yard.scene: a save of it was cut")
+            && error.contains("open it in the editor"),
+        "{error}"
+    );
+    fs::remove_file(&record).expect("the save ended");
+    cook(&root, &output).expect("cooked");
+}
+
 #[test]
 fn a_level_of_several_files_is_cooked_and_its_files_checked_together() {
     let root = directory("level").join("sources");

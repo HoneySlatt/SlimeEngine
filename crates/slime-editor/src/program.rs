@@ -184,7 +184,9 @@ pub(crate) struct Options {
 /// journal; `--discard` starts from the file instead, the journal set aside beside it, as
 /// `<journal>.discarded`, or `.discarded.2` and on ([`slime_files::set_aside`]). A journal that
 /// cannot be read or played again stops the start, kept as it was, with a message that names
-/// `--discard`, and one that cannot be written stops the program.
+/// `--discard`, and one that cannot be written stops the program. `--discard` also gives up a save of
+/// the level that was cut and cannot be ended
+/// ([`Editor::give_up_saving`](crate::Editor::give_up_saving)).
 ///
 /// The levels that it opened last, which its File menu lists, are kept in `slime-editor/<program's
 /// name>.recent` in the user's state directory ([`slime_files::state_directory`]); the first run,

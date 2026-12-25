@@ -162,6 +162,7 @@ fn light_the_well(world: &mut World, editor: &mut Editor) -> PersistentId {
                     entity: torch.clone(),
                     parent: Some(id("yard")),
                     rank: Some(2),
+                    file: None,
                     components: vec![("Name".to_owned(), Name("torch".to_owned()).to_value())],
                 },
                 Command::Delete {
@@ -199,12 +200,13 @@ fn a_level_changed_written_and_opened_again_holds_the_changes_and_its_comments()
                 entity: placed.clone(),
                 parent: Some(id("yard")),
                 rank: None,
+                file: None,
                 prefab: lamp,
             }],
             None,
         )
         .expect("made");
-    let left_out = editor.write(&mut world).expect("written");
+    let left_out = editor.write(&mut world).expect("written").left_out;
     assert!(left_out.is_empty(), "{left_out:?}");
     let written = read(&yard.file());
     let (own, placed_own) = (&torch.parts()[1], &placed.parts()[1]);
@@ -445,6 +447,7 @@ fn a_command_that_would_change_what_is_not_under_the_level_s_root_is_refused() {
                 entity: id("yard/torch-0rdx"),
                 parent: None,
                 rank: None,
+                file: None,
                 components: Vec::new(),
             },
         ),
@@ -454,6 +457,7 @@ fn a_command_that_would_change_what_is_not_under_the_level_s_root_is_refused() {
                 entity: id("cellar/torch-0rdx"),
                 parent: Some(id("yard")),
                 rank: None,
+                file: None,
                 components: Vec::new(),
             },
         ),
@@ -463,6 +467,7 @@ fn a_command_that_would_change_what_is_not_under_the_level_s_root_is_refused() {
                 entity: id("yard/well"),
                 parent: None,
                 rank: None,
+                file: None,
             },
         ),
         (id("yard"), Command::Delete { entity: id("yard") }),
@@ -472,6 +477,7 @@ fn a_command_that_would_change_what_is_not_under_the_level_s_root_is_refused() {
                 entity: id("yard"),
                 parent: Some(id("yard/well")),
                 rank: None,
+                file: None,
             },
         ),
     ];
@@ -545,6 +551,7 @@ Signature::person(),
                 entity: id("yard/well"),
                 parent: Some(id("yard/gate")),
                 rank: Some(0),
+                file: None,
             }],
             None,
         )
@@ -556,7 +563,7 @@ Signature::person(),
     );
     let expected = level(&mut world, &editor);
     let text = read(&journal);
-    assert!(text.starts_with("# journal 2\n# level\n"), "{text}");
+    assert!(text.starts_with("# journal 3\n# level\n"), "{text}");
 
     // The editor crashed: the file holds what it last wrote, the journal what it did since.
     let (mut again, mut recovered) = yard.recover(&text).expect("recovered");
@@ -628,14 +635,30 @@ fn a_journal_names_its_version_first_and_one_without_it_reads_as_version_1() {
     let journal = two_steps_written_after_the_first(&yard, "journal");
     let (version, entries) = journal.split_once('\n').expect("its first line");
     assert_eq!(version, format!("# journal {}", Editor::JOURNAL_VERSION));
-    assert_eq!(Editor::JOURNAL_VERSION, 2);
+    assert_eq!(Editor::JOURNAL_VERSION, 3);
     let crlf = format!("{version}\r\n{entries}");
-    // As version 1 wrote them: its steps were not signed.
-    let unsigned: String = entries
+    // As versions 1 and 2 wrote them: the level's text in its entry, no fingerprint, and, in
+    // version 1, no signature.
+    let before = |text: &str| -> String {
+        let kept = |line: &&str| {
+            ![
+                "scene = ",
+                "path = \"yard",
+                "files = ",
+                "fingerprints = ",
+                "# file",
+            ]
+            .iter()
+            .any(|start| line.starts_with(start))
+        };
+        text.split_inclusive('\n').filter(kept).collect()
+    };
+    let second = format!("# journal 2\n{}", before(entries));
+    let unsigned: String = before(entries)
         .split_inclusive('\n')
         .filter(|line| !line.starts_with("at = ") && !line.starts_with("author = "))
         .collect();
-    for text in [journal.as_str(), &unsigned, &crlf] {
+    for text in [journal.as_str(), &second, &unsigned, &crlf] {
         let (_, recovered) = yard.recover(text).expect("read");
         assert_eq!(
             labels(recovered.done()),
@@ -647,9 +670,9 @@ fn a_journal_names_its_version_first_and_one_without_it_reads_as_version_1() {
 
     // A later version is refused whatever its line holds after it, and nothing more is read.
     for (later, expected) in [
-        ("# journal 3\n", 3),
-        ("# journal 3 more\n", 3),
-        ("# journal 4\nnot a journal\n", 4),
+        ("# journal 4\n", 4),
+        ("# journal 4 more\n", 4),
+        ("# journal 5\nnot a journal\n", 5),
     ] {
         let refused = yard.recover(&format!("{later}{entries}"));
         assert!(
@@ -659,11 +682,11 @@ fn a_journal_names_its_version_first_and_one_without_it_reads_as_version_1() {
         );
     }
     let message = yard
-        .recover(&format!("# journal 3\n{entries}"))
+        .recover(&format!("# journal 4\n{entries}"))
         .err()
         .expect("refused")
         .to_string();
-    assert!(message.contains("version 3, later than 2"), "{message}");
+    assert!(message.contains("version 4, later than 3"), "{message}");
 
     // A version written wrongly, or a version's line past the first, is no journal.
     for wrong in [
@@ -715,6 +738,17 @@ fn of_yard(journal: &str, yard: &Yard) -> String {
     journal.replace("{yard}", &quoted)
 }
 
+/// `journal`, of version 1 or 2 and of the yard, as the editor writes it in version 3: its level's
+/// text in an entry of its own, its steps as they were.
+fn of_version_3(journal: &str) -> String {
+    let entries = journal
+        .strip_prefix("# journal 1\n")
+        .or_else(|| journal.strip_prefix("# journal 2\n"))
+        .unwrap_or(journal);
+    let entries = entries.replacen("\ntext = ", "\n# file\nscene = \"00000000-0000-0000-0000-000000000001\"\npath = \"yard.scene\"\ntext = ", 1);
+    format!("# journal 3\n{entries}")
+}
+
 /// The agent that names itself `name`, in the session numbered `session`.
 fn agent(name: &str, session: u64) -> Agent {
     Agent {
@@ -749,10 +783,10 @@ fn signatures(editor: &Editor) -> Vec<(String, Signature, Option<Signature>)> {
         .collect()
 }
 
-/// The journal of version 1 is read, each step of an unknown author, and goes on as version 2, its
-/// entries as they were; what is done then is signed, and recovered with it.
+/// The journal of version 1 is read, each step of an unknown author, and goes on as version 3, its
+/// steps as they were; what is done then is signed, and recovered with it.
 #[test]
-fn a_journal_of_version_1_is_recovered_of_unknown_authors_and_goes_on_as_version_2() {
+fn a_journal_of_version_1_is_recovered_of_unknown_authors_and_goes_on_as_version_3() {
     for (name, before, done, undone) in [
         (
             "unnamed",
@@ -783,14 +817,7 @@ fn a_journal_of_version_1_is_recovered_of_unknown_authors_and_goes_on_as_version
             assert_eq!(moved, was_undone.then_some(Signature::UNKNOWN), "{label}");
         }
         assert_eq!(recovered.unwritten(), done.len());
-        assert_eq!(
-            read(&journal),
-            format!(
-                "# journal 2\n{}",
-                before.strip_prefix("# journal 1\n").unwrap_or(&before)
-            ),
-            "its version's line alone changed"
-        );
+        assert_eq!(read(&journal), of_version_3(&before));
 
         // Signed from now on, and recovered again, the unknown still unknown.
         let by = signed(Author::Agent(agent("claude-code", 7)), 1_798_761_600_000);
@@ -813,7 +840,7 @@ fn a_journal_of_version_1_is_recovered_of_unknown_authors_and_goes_on_as_version
 }
 
 #[test]
-fn a_journal_of_version_2_is_recovered_with_its_authors_and_stays_as_it_was() {
+fn a_journal_of_version_2_is_recovered_with_its_authors_and_goes_on_as_version_3() {
     let yard = Yard::new("version-2");
     let before = of_yard(VERSION_2, &yard);
     let journal = yard.directory.join("journal");
@@ -837,7 +864,7 @@ fn a_journal_of_version_2_is_recovered_with_its_authors_and_stays_as_it_was() {
             )
         ]
     );
-    assert_eq!(read(&journal), before);
+    assert_eq!(read(&journal), of_version_3(&before));
 }
 
 /// Who made, undid and did again each step comes back from the journal, whatever an agent calls
@@ -1016,11 +1043,11 @@ fn a_journal_of_version_1_that_cannot_be_written_again_stays_as_it_was() {
     );
     // Once it can be, it is.
     yard.keep_on(&journal).expect("recovered");
-    assert!(read(&journal).starts_with("# journal 2\n# level\n"));
+    assert!(read(&journal).starts_with("# journal 3\n# level\n"));
 }
 
 /// A step of version 1 that holds part of a signature, written there by hand, is refused: the
-/// journal of version 2 that would recover it would hold it as true, or not be read again.
+/// journal of version 3 that would recover it would hold it as true, or not be read again.
 #[test]
 fn a_journal_of_version_1_that_is_signed_is_refused_as_it_was() {
     let yard = Yard::new("by hand");
@@ -1084,7 +1111,7 @@ fn a_level_written_whose_journal_lost_its_mark_is_recovered_as_written() {
     drop(editor);
     // A crash once the level's file was renamed, before the journal's mark.
     let marked = read(&journal);
-    let unmarked = marked.strip_suffix("# written\n").expect("the mark last");
+    let (unmarked, _) = marked.split_at(marked.rfind("# written\n").expect("the mark last"));
     let (mut again, recovered) = yard.recover(unmarked).expect("recovered");
     assert_eq!(recovered.unwritten(), 0);
     assert_eq!(labels(recovered.done()), ["Name the well a"]);
@@ -1173,19 +1200,6 @@ fn a_level_of_an_earlier_layout_is_left_as_it_is_then_recovered_once_converted()
     let (mut world, mut editor) = yard.recover(&journal).expect("recovered");
     assert!(editor.unwritten() > 0);
     editor.write(&mut world).expect("written");
-}
-
-#[test]
-fn a_level_of_several_files_is_refused_and_left_as_it_is() {
-    let yard = Yard::new("several");
-    let text = format!(
-        "layout = 2\n\n[assets]\nnorth = {{ id = \"{LAMP}\" }}\n\n[parts.north]\nscene = \"north\"\n"
-    );
-    fs::write(yard.file(), &text).expect("written");
-    let opened = Editor::open(&mut Yard::world(), Yard::scenes(), &yard.file(), "yard");
-    let error = opened.err().expect("of several files");
-    assert!(matches!(error, EditError::SeveralFiles(_)), "{error}");
-    assert_eq!(read(&yard.file()), text);
 }
 
 /// A level whose directory cannot be synced is written, and written again: the file holds what
@@ -1419,7 +1433,7 @@ fn what_is_copied_is_pasted_as_one_step_under_new_identities_each_time() {
     let copied = editor
         .copy(&world, &[id("yard/gate"), id("yard/sign")])
         .expect("copied");
-    assert!(copied.starts_with("# journal 2\n# do\n"), "{copied}");
+    assert!(copied.starts_with("# journal 3\n# do\n"), "{copied}");
     assert!(copied.contains("# command\n"), "{copied}");
     // A copy without its version's line is of version 1, as a journal is; a later one is refused.
     let unnamed = copied.split_once('\n').expect("its first line").1;
@@ -1437,7 +1451,7 @@ fn what_is_copied_is_pasted_as_one_step_under_new_identities_each_time() {
             &mut world,
             Signature::person(),
             "Paste",
-            &format!("# journal 3\n{unnamed}")
+            &format!("# journal 4\n{unnamed}")
         ),
         Err(EditError::Paste(_))
     ));

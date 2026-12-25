@@ -119,6 +119,11 @@ operations! {
         "Opens the level of a scene file in place of the one open, whose steps its journal keeps.";
     FileSave: "file.save", "Save", File,
         "Writes the level to its scene file.";
+    // The files of a level (`docs/adr/0362-levels-of-several-files.md`).
+    FileNewPart: "file.new_part", "Make a file of the level", Level,
+        "Adds a file to the level, empty, which the next save makes beside the level's own.";
+    FileNamePart: "file.name_part", "Make a file of the level…", Window,
+        "Asks for the name of a file to add to the level.";
     // The person's door to agents that the editor did not start: each that comes is asked about
     // (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
     FileListenForAgents: "file.listen_for_agents", "Listen for agents", Agents,
@@ -221,6 +226,10 @@ operations! {
         "Moves what is selected out of its parent, after it.";
     HierarchyIndent: "hierarchy.indent", "Move into the sibling above", Level,
         "Moves what is selected into its previous sibling, last.";
+    HierarchyMoveToFile: "hierarchy.move_to_file", "Move to a file of the level", Level,
+        "Moves what is selected, children of the level's root, to another file of the level.";
+    HierarchyChooseFile: "hierarchy.choose_file", "Move to a file of the level…", Window,
+        "Opens the palette on the files of the level that what is selected can move to.";
     ViewSplit: "view.split", "Two viewports", Window,
         "Shows the level in two viewports, or in one again.";
     ViewMovePanel: "view.move_panel", "Move a panel", Window,
@@ -322,6 +331,14 @@ impl Operation {
         let panels = || PANELS.iter().map(|&(name, _)| name);
         match self {
             Self::FileOpen => vec![Parameter::path("path", "The level's scene file.")],
+            Self::FileNewPart => vec![Parameter::text(
+                "name",
+                "The file's name in the level, `north` for north.scene.",
+            )],
+            Self::HierarchyMoveToFile => vec![Parameter::text(
+                "file",
+                "The file's name in the level, or `.` for the level's own.",
+            )],
             Self::EditPlace => vec![Parameter::text(
                 "prefab",
                 "The prefab's asset ID, or its name: the source file that it is cooked from.",

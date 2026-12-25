@@ -30,6 +30,26 @@ pub enum WorldError {
     /// No scene is spawned under the key ([`World::unload_scene`](crate::World::unload_scene)).
     #[error("no scene is spawned under `{0}`")]
     NoScene(String),
+    /// A file of a level that an entity is not to be put in: one that the level does not have, or
+    /// that is not that of its parent ([`Command::Reparent`](crate::Command)).
+    #[error("`{entity}` cannot be put in the file `{file}`: {reason}")]
+    NoFile {
+        /// The entity, by its persistent identity.
+        entity: PersistentId,
+        /// The file, as the command names it.
+        file: String,
+        /// Why.
+        reason: &'static str,
+    },
+    /// A part that a level cannot be given, or that cannot be taken out of it
+    /// ([`Command::AddPart`](crate::Command)).
+    #[error("the part `{part}`: {reason}")]
+    Part {
+        /// Its ID.
+        part: String,
+        /// Why.
+        reason: String,
+    },
     /// The entity is not one that a scene spawned under a key, or a placement, gave, but its root:
     /// what adopting it would take out of its scene
     /// ([`World::adopt`](crate::World::adopt)).

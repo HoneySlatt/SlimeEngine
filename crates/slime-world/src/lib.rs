@@ -12,6 +12,7 @@ mod error;
 mod hierarchy;
 mod identity;
 mod library;
+mod parts;
 mod query;
 mod reflection;
 mod scene;
@@ -38,6 +39,7 @@ pub use library::PLAY_SCENES_ENV_VAR;
 pub use library::{
     MAX_ENTITIES, MAX_NESTING, MAX_SCENE_SIZE, Placement, ResolvedScene, SceneError, SceneLibrary,
 };
+pub use parts::Part;
 pub use query::{Query, QueryIter, QueryMut};
 pub use scene_file::{OutlineAsset, OutlineEntity, OutlinePart, SceneOutline, outline};
 pub use scene_upgrade::upgrade_scene;

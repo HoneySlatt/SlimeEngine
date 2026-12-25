@@ -1593,8 +1593,9 @@ which nothing else changes meanwhile.
 
 ```text
 Editor::open(world, scenes, file, key)
-├── slime_cook::metadata::read(<file>.meta)          the level's asset ID
-├── scenes.insert_file(id, name, text)               the level's text, its prefabs cooked
+├── Editor::finish_saving(file)                      a save that a crash cut, ended first
+├── slime_cook::metadata::read(<file>.meta)          the level's asset ID, and each part's
+├── scenes.insert_file(id, name, text)               the text of each file, the prefabs cooked
 └── world.spawn_scene(key, resolved)                 the key that the game spawns it under
 
 editor.apply(world, by, label, commands, selection)  a step, whole or not at all, signed by who
@@ -1611,26 +1612,33 @@ editor.undo(world, by) / editor.redo(world, by)      the step's commands applied
                                                      give back kept to go the other way; the
                                                      selection before or after it restored
 editor.write(world)
-├── world.write_scene(root)                          the level as a scene file
-├── slime_serialize::keep_comments(opened, written)  the comments of the file put back
-└── slime_files::write(file, text)                   whole or not at all
+├── world.write_scene(root)                          the level as its scene files
+├── slime_serialize::keep_comments_among(…)          the comments put back, an entity's in the
+│                                                    file that holds it now
+├── the journal forced to the disk
+└── for the files whose text changed
+    ├── one: slime_files::write(file, text)          whole or not at all
+    └── several: <file>.writing written, then each   the record of the save, removed at its end
 ```
 
 Before a command of a step is applied, the editor refuses it if it would change what is not under
 the level's root. The journal, when the editor keeps one, starts with the line that names its
-format's version, then the level's entry, its key, its file's whole path and its text, then holds
-each step as made, undone and done again, each signed by the person or the agent who did it, each
-selection made apart from a step, and each writing of the level; `Editor::recover` refuses a later
-version, opens the level from the journal's text and plays every entry again, the writings without
-writing, then checks that the file is what the journal last wrote, or what writing the level played
-again gives, a writing whose entry a crash lost. A journal of version 1, which holds no author,
-comes back with authors unknown and is written again as version 2
+format's version, then the level's entry, its key and its file's whole path, then the text of each
+of its files, then holds each step as made, undone and done again, each signed by the person or the
+agent who did it, each selection made apart from a step, and each writing of the level;
+`Editor::recover` refuses a later version, opens the level from the journal's texts and plays every
+entry again, the writings without writing, then checks that each file is what the journal last
+wrote, or what writing the level played again gives, a writing whose entry a crash lost. A journal
+of version 1, which holds no author, comes back with authors unknown, and is written again as
+version 3, as one of version 2 is
 ([ADR-0340](adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md)).
-The editor writes its level only while the file is the text that it read or last wrote, and never
-over another program's changes. A tool reads the journal by
-pages of whole lines, each read from the file by seek on the editor's thread, within the entries
-that the journal wrote whole; each journal made or resumed draws a number of the process that binds its
-cursors, so that a level opened makes them stale
+The editor writes a file of its level only while it is the text that it read or last wrote, and never
+over another program's changes. A save of several files is made once its record is written beside the
+level: what cuts it is ended by the next save or the next opening, or given up with `--discard` where
+another program changed a file since, and the cooker refuses the level until then ([ADR-0383](adr/0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md)).
+A tool reads the journal by pages of whole lines, each read from the file by seek on the editor's
+thread, within the entries that the journal wrote whole; each journal made or resumed draws a number
+of the process that binds its cursors, so that a level opened makes them stale
 ([ADR-0265](adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md)).
 
 The editor's program, `slime_editor::run`, is an application of `slime-app` whose simulation holds
@@ -1830,7 +1838,7 @@ driving it, so that a game that builds or hangs never holds the window
 ```text
 play.start (F5, the toolbar)
 ├── Play's directory, new, in the system's temporary files: <the level's asset ID>.scene, the
-│   level's text as writing it would give (Editor::text); save.toml
+│   level's texts as writing them would give (Editor::texts), a file each; save.toml
 └── Play's threads (play.rs)
     ├── with Program::build: cargo build --message-format=json-render-diagnostics, in the
     │   editor's profile → the program built (serde_json), its sources listed beside it (.d);

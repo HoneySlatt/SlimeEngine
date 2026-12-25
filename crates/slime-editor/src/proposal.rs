@@ -73,6 +73,8 @@ pub(crate) struct Trial {
     made: HashSet<Entity>,
     deleted: HashSet<Entity>,
     changed: HashSet<Entity>,
+    /// How many files the commands add to the level.
+    files: usize,
     /// The roots of what was made.
     made_roots: Vec<Entity>,
     /// How many entities the commands made, deleted and changed, each time counted.
@@ -92,8 +94,9 @@ pub(crate) struct Expected {
     hash: u64,
     /// The value that it replaces, written, when it is a number, a text or a boolean.
     value: Option<String>,
-    /// The entity's parent before it.
+    /// The entity's parent before it, and the file of the level that held it.
     parent: Option<Entity>,
+    file: Option<String>,
     /// Whether the entity holds already the component that it puts in it, whole.
     replaces: bool,
 }
@@ -146,6 +149,9 @@ impl Trial {
             _ => {
                 self.count(1)?;
                 expected.parent = found.and_then(|entity| draft.parent(entity));
+                expected.file = found
+                    .and_then(|entity| draft.file_of(entity))
+                    .map(str::to_owned);
             }
         }
         Ok(expected)
@@ -193,16 +199,23 @@ impl Trial {
                     hash: expected.hash,
                 }
             }
-            // Its rank changes with each sibling that the person adds: its parent alone counts.
+            // Not a change of the level's root, which the command names.
+            Command::AddPart { .. } => {
+                self.files += 1;
+                Before::New
+            }
+            // Its rank changes with each sibling that the person adds: its parent and its file
+            // alone count.
             Command::Reparent { .. } => {
                 self.changed.extend(entity);
                 Before::Held {
                     what: named(command),
-                    hash: hashed(
-                        &expected
+                    hash: hashed(&(
+                        expected
                             .parent
                             .and_then(|parent| draft.persistent_id(parent)),
-                    ),
+                        &expected.file,
+                    )),
                     value: None,
                 }
             }
@@ -358,7 +371,10 @@ fn named(command: &Command) -> String {
         Command::SetProperty { component, .. }
         | Command::Insert { component, .. }
         | Command::Remove { component, .. } => format!("{} of {entity}", one_line(component)),
-        Command::Reparent { .. } => format!("parent of {entity}"),
+        Command::Reparent { .. } => format!("parent or file of {entity}"),
+        Command::AddPart { part, .. } | Command::RemovePart { part, .. } => {
+            format!("the file {}", shown_name(part))
+        }
         _ => entity,
     }
 }
@@ -367,7 +383,12 @@ fn named(command: &Command) -> String {
 /// long, since neighbours differ at their end. An agent may choose it: one that could read as a
 /// sentence of the editor's, by its spaces or its signs, stands between quotes.
 fn entity_name(entity: &PersistentId) -> String {
-    let name = uwui::agents::consent::shown_path(&entity.to_string());
+    shown_name(&entity.to_string())
+}
+
+/// `name`, an entity's or a file's of the level, as [`entity_name`] says.
+fn shown_name(name: &str) -> String {
+    let name = uwui::agents::consent::shown_path(name);
     let plain = |c: char| c.is_alphanumeric() || "/_-.#…".contains(c);
     if name.chars().all(plain) {
         isolated(name)
@@ -395,8 +416,17 @@ pub(crate) fn isolated(text: String) -> String {
 /// `Light.intensity of yard/lamp: 400 → 500`, `deletes yard/gate and 2 under it`.
 fn done(command: &Command, expected: &Expected) -> String {
     let what = named(command);
+    let in_file = |file: &String| match file.as_str() {
+        "." => " in the level's own file".to_owned(),
+        part => format!(" in the file {}", shown_name(part)),
+    };
     match command {
-        Command::Create { .. } | Command::Place { .. } => format!("adds {what}"),
+        Command::Create { file, .. } | Command::Place { file, .. } => {
+            let file = file.as_ref().map(in_file).unwrap_or_default();
+            format!("adds {what}{file}")
+        }
+        Command::AddPart { .. } => format!("adds {what} to the level"),
+        Command::RemovePart { .. } => format!("takes {what} out of the level"),
         Command::Delete { .. } => match expected.deleted.len().saturating_sub(1) {
             0 => format!("deletes {what}"),
             under => format!("deletes {what} and {under} under it"),
@@ -408,9 +438,18 @@ fn done(command: &Command, expected: &Expected) -> String {
         Command::Insert { .. } if expected.replaces => format!("replaces {what}"),
         Command::Insert { .. } => format!("adds {what}"),
         Command::Remove { .. } => format!("removes {what}"),
-        Command::Reparent { entity, parent, .. } => {
+        Command::Reparent {
+            entity,
+            parent,
+            file,
+            ..
+        } => {
             let parent = parent.as_ref().map(entity_name).unwrap_or_default();
-            format!("moves {} under {parent}", entity_name(entity))
+            let file = file
+                .as_ref()
+                .filter(|file| expected.file.as_ref() != Some(file));
+            let file = file.map(in_file).unwrap_or_default();
+            format!("moves {} under {parent}{file}", entity_name(entity))
         }
         Command::Restore(_) => format!("restores {what}"),
     }
@@ -479,6 +518,8 @@ pub(crate) struct Effects {
     pub(crate) deleted: usize,
     pub(crate) changed: usize,
     pub(crate) made: usize,
+    /// How many files it adds to the level.
+    pub(crate) files: usize,
     /// What its first commands do, a sentence each, those that delete some of the level before the
     /// others, and how many more it holds.
     pub(crate) first: Vec<String>,
@@ -504,6 +545,12 @@ impl Effects {
                 (count, true) => said.push(format!("{verb} {count} entities")),
                 (count, false) => said.push(format!("{verb} {count}")),
             }
+        }
+        // With its verb always: after `deletes 3 entities`, `1 file` alone would be deleted.
+        match self.files {
+            0 => {}
+            1 => said.push("adds 1 file".to_owned()),
+            count => said.push(format!("adds {count} files")),
         }
         if said.is_empty() {
             return "changes nothing".to_owned();
@@ -1005,6 +1052,7 @@ fn effects(trial: &Trial, before: &[Before]) -> Effects {
         deleted: trial.deleted.len(),
         changed: trial.changed.len(),
         made: trial.made.len(),
+        files: trial.files,
         more: trial.before.len() - first.len(),
         first,
         moved: moved.collect(),
@@ -1024,6 +1072,24 @@ mod tests {
         at: Option<Entity>,
     }
     impl slime_world::Component for Gaze {}
+
+    #[test]
+    fn a_file_added_is_never_told_as_deleted() {
+        let said = |deleted, changed, made, files| {
+            let effects = Effects {
+                deleted,
+                changed,
+                made,
+                files,
+                ..Effects::default()
+            };
+            effects.said()
+        };
+        assert_eq!(said(3, 0, 0, 1), "deletes 3 entities, adds 1 file");
+        assert_eq!(said(0, 1, 2, 2), "changes 1 entity, adds 2, adds 2 files");
+        assert_eq!(said(0, 0, 0, 1), "adds 1 file");
+        assert_eq!(said(0, 0, 0, 0), "changes nothing");
+    }
 
     /// An entity deleted, then made again by an undo, has another number: what names it holds the
     /// same; another entity named is a change.

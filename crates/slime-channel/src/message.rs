@@ -515,11 +515,23 @@ pub enum Reply {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         lossy: bool,
     },
-    /// An editor's level written back to its file: what the file could not hold as the editor's
-    /// world holds it, each as a sentence; none when it holds all of it.
+    /// An editor's level written back to its files, all of them or none.
     Written {
-        /// What was left out.
+        /// What the files could not hold as the editor's world holds it, each as a sentence; none
+        /// when they hold all of it.
         left_out: Vec<String>,
+        /// The files that the save changed, made or withdrew, paths on the editor's machine: of a
+        /// level of several files, those alone whose entities changed.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+        /// The files that the system refused to write, each as a sentence: the save is made, and
+        /// the next one writes them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        waiting: Vec<String>,
+        /// The files that another program changed, each as a sentence, which the save left as they
+        /// are.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        apart: Vec<String>,
     },
     /// Where the game that an editor plays listens, and a pass drawn from its token.
     Played {
@@ -578,12 +590,27 @@ pub struct OperationSummary {
     pub changes: String,
 }
 
+/// A file of an editor's level.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct EditorFile {
+    /// How a command names it, as `Reparent`'s `file` does: the part's ID, `north`, or `.` for the
+    /// level's own.
+    pub id: String,
+    /// Its path on the editor's machine.
+    pub path: String,
+}
+
 /// An editor's level, history and selection, as [`Reply::History`] gives them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct EditorHistory {
-    /// The level's file, a path on the editor's machine.
+    /// The level's file, a path on the editor's machine: its own, in a level of several.
     pub level: String,
+    /// The files that hold the level's entities, its own first, with those that the next save
+    /// makes; empty from an editor that did not say them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<EditorFile>,
     /// The labels of the steps done, the oldest first.
     pub done: Vec<String>,
     /// The labels of the steps undone, the next to be done again first.
@@ -1149,6 +1176,10 @@ mod tests {
             Reply::History {
                 history: EditorHistory {
                     level: text("/levels/yard.scene"),
+                    files: vec![EditorFile {
+                        id: text("north"),
+                        path: text("/levels/north.scene"),
+                    }],
                     done: vec![text("Move the door")],
                     undone: vec![text("Light the yard")],
                     selection: vec![text("zone/door")],
@@ -1199,6 +1230,9 @@ mod tests {
             },
             Reply::Written {
                 left_out: vec![text("zone/door: a component of no known type")],
+                files: vec![text("/levels/yard.scene")],
+                waiting: vec![text("/levels/north.scene waits: in use")],
+                apart: vec![text("/levels/south.scene changed apart from the editor")],
             },
             Reply::Played {
                 address: text("/run/user/1000/uwui-agents/hunnawood-41899.sock"),
