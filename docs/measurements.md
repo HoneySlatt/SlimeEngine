@@ -5961,6 +5961,10 @@ debug build. Two runs on each, but for the second and the third lines, of one.
 While it animates full screen, macOS says that the window does not show, which then draws nothing.
 Without a window, the application rests: none of its threads ran in 10 s.
 
+On macOS 15.8.3, one run of the whole test then three of its part on the sizes: 124 frames a second of
+two windows together against 61 of one, and 558 to 582 ms at most without a frame while the system
+animates full screen.
+
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
 How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,

@@ -3303,7 +3303,7 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
     device made again for a window opened after none; an agent attached acts on nothing while no
     window shows its mark. `uwui`: what is told while no window is open
     waits for the next one.
-  - Tried on macOS 26 and 27; the test `macos` holds nineteen checks, seven of them new, one of which
+  - Tried on macOS 15, 26 and 27; the test `macos` holds nineteen checks, seven of them new, one of which
     reads the display while the system changes the window's size.
   - Found on the hosted Macs: AppKit gives two sizes in one call on the way to full screen, and its
     animation could show the first one's image, small over white. The last size alone draws now.
