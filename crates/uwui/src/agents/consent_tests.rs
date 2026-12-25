@@ -1389,6 +1389,22 @@ fn the_words_of_the_prompt_stand_out_in_every_theme() {
         }
         let apart = contrast(paint(&ui, chosen).0, paint(&ui, other).0);
         assert!(apart >= 3.0, "{name}: the chosen one, {apart}");
+        // What the mark says of an agent that asked to act calls the eye, and reads as the rest.
+        let waits = Attached {
+            agent: agent("claude", AGENT),
+            granted: false,
+            level: Level::Look,
+            asked_to_act: true,
+        };
+        Mark::new().show(&mut ui, TargetId::MAIN, &[waits]);
+        ui.frame(TargetId::MAIN);
+        let [says, named] = ["asked", "name"].map(|key| {
+            let shown = element(&ui, &format!("agents-mark/panel/#{AGENT}/{key}"));
+            paint(&ui, shown).1
+        });
+        let words = contrast(ground, says);
+        assert!(words >= 4.5, "{name}: asked to act, {words}");
+        assert_ne!(says, named, "{name}: told by its color");
     }
 }
 

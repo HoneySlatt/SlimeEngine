@@ -33,7 +33,8 @@ before the others, then the two choices: a key pressed by habit refuses, and let
 **The mark shows each agent's level and changes it at once**, by the same two choices beside the
 agent's name, with *Detach* and *Forget this agent*. Each choice says a level, so a click made twice
 gives nothing back. An agent refused for its level has *asked to act* beside its name until the
-person chooses its level again; no dialog opens. An agent at *Everything* shows as *Act*.
+person chooses its level again, in a color of its own that every look gives (`agents_asked`); no
+dialog opens. An agent at *Everything* shows as *Act*.
 
 **What the person takes away lasts; what they give lasts for the session:**
 
@@ -110,5 +111,5 @@ mark; a game started again asks the editor afresh.
   given by other names; in a headless Yuna, an agent let in to look that changes nothing until the
   person clicks *Act* in the mark, a grant that gives *Act* back in the next run, and an agent
   lowered in the editor that the played game then refuses.
-- Assumed: that a person reads *asked to act* in the mark without being called to it. Agents often
+- Assumed: that a person sees *asked to act* in the mark by its color, nothing moving. Agents often
   left waiting there would reopen a sign that calls.

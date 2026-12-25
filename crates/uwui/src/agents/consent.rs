@@ -17,9 +17,9 @@
 //! of their texts and nothing else, and a font that the rules forget is taken from those that the
 //! program registered. Their colors are the look's, by the tokens of this module, which the core
 //! declares with the feature `agents` ([`AGENTS_PANEL`], [`AGENTS_BORDER`], [`AGENTS_TEXT`],
-//! [`AGENTS_MUTED`], [`AGENTS_BUTTON`], [`AGENTS_BUTTON_HOVER`], [`AGENTS_FOCUS`],
-//! [`AGENTS_BACKDROP`]). Themes that lack one of them, as an application's own, leave them all to their fallbacks, light text on a
-//! dark opaque panel, legible over anything
+//! [`AGENTS_MUTED`], [`AGENTS_BUTTON`], [`AGENTS_BUTTON_HOVER`], [`AGENTS_FOCUS`], [`AGENTS_ASKED`],
+//! [`AGENTS_BACKDROP`]). Themes that lack one of them, as an application's own, leave them all to
+//! their fallbacks, light text on a dark opaque panel, legible over anything
 //! (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
 
 use icu_properties::CodePointSetData;
@@ -68,6 +68,10 @@ pub const AGENTS_BUTTON_HOVER: Token<Color> =
 /// The border of the button that holds the keyboard's focus; a light blue when the themes lack it.
 pub const AGENTS_FOCUS: Token<Color> = Token::new("agents_focus", Fallback::Srgb(0x8A_B4_F8));
 
+/// What the mark says of an agent that asked to act, *asked to act*, which calls the eye beside its
+/// other texts; a light blue when the themes lack it.
+pub const AGENTS_ASKED: Token<Color> = Token::new("agents_asked", Fallback::Srgb(0x8A_B4_F8));
+
 /// What dims the program below the prompt, which takes no input while it asks; a translucent black
 /// when the themes lack it.
 pub const AGENTS_BACKDROP: Token<Color> = Token::new(
@@ -85,6 +89,7 @@ pub(crate) const AGENTS_TOKENS: Tokens = Tokens::new(&[
     &AGENTS_BUTTON,
     &AGENTS_BUTTON_HOVER,
     &AGENTS_FOCUS,
+    &AGENTS_ASKED,
     &AGENTS_BACKDROP,
 ]);
 
@@ -415,7 +420,7 @@ impl Mark {
                             |_| {},
                         );
                         if each.asked_to_act {
-                            let asked = Element::label("asked to act").style(drawn_text);
+                            let asked = Element::label("asked to act").style(drawn_asked);
                             children.add("asked", asked, |_| {});
                         }
                         let name_of_choice = format!("What {name} may do");
@@ -643,6 +648,12 @@ fn drawn_text(s: StyleBuilder) -> StyleBuilder {
 /// How the words that explain are drawn.
 fn drawn_muted(s: StyleBuilder) -> StyleBuilder {
     drawn_text(s).text_color(AGENTS_MUTED)
+}
+
+/// How the mark's words of an agent that waits for the person to let it act are drawn: they call the
+/// eye by their color alone, and nothing moves.
+fn drawn_asked(s: StyleBuilder) -> StyleBuilder {
+    drawn_text(s).text_color(AGENTS_ASKED)
 }
 
 /// How a line of texts and controls is laid out, on several where the width asks it.
