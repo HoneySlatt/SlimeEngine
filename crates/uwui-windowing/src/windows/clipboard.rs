@@ -26,7 +26,8 @@ use windows_sys::Win32::System::Memory::{
 };
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, HWND_MESSAGE, KillTimer, SetTimer,
+    CreateWindowExW, DestroyWindow, HWND_MESSAGE, KillTimer, MSG, PM_NOREMOVE, PeekMessageW,
+    SetTimer,
 };
 
 use super::timer::Poster;
@@ -179,11 +180,19 @@ impl Clipboard {
         self.refused.borrow().is_some()
     }
 
-    /// The program ends: tries the copy that waits until its time passes, blocking.
+    /// The program ends: tries the copy that waits until its time passes, blocking. The program that
+    /// holds the clipboard may itself wait for `owner` to be told that its earlier copy goes: what
+    /// other threads send is taken between two tries.
     pub(super) fn end(&self, owner: HWND) {
         while let Some(refused) = self.refused.take() {
             if put(owner, &refused.text).is_err() && clock::now() < refused.until {
                 self.refused.replace(Some(refused));
+                // SAFETY: a structure of numbers and pointers, zero and null being values of
+                // theirs, which the call fills; the window is this thread's.
+                unsafe {
+                    let mut posted: MSG = std::mem::zeroed();
+                    PeekMessageW(&raw mut posted, owner, 0, 0, PM_NOREMOVE);
+                }
                 std::thread::sleep(AGAIN);
             }
         }
@@ -331,4 +340,40 @@ pub(super) fn taken() -> Option<String> {
     // Closed before the text is made: another program may wait for it.
     drop(opened);
     text_of_wide(&units)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program that copies asks the last one that did to let its copy go, and waits until its
+    /// thread takes the message.
+    #[test]
+    #[ignore = "writes the user's clipboard: CI's Windows job alone runs it, by its name"]
+    fn the_end_holds_up_no_other_program_that_copies() {
+        let window = Reader::new().expect("a window");
+        let (clipboard, wakes) = (Clipboard::default(), Wakes::default());
+        clipboard.write(window.0, &wakes, "first");
+        assert!(!clipboard.waits(), "the clipboard is ours");
+        let (held, holds) = std::sync::mpsc::channel();
+        let other = std::thread::spawn(move || {
+            let window = Reader::new().expect("a window");
+            let opened = Opened::by(window.0).expect("opened");
+            held.send(()).expect("told");
+            // Until the end waits below.
+            std::thread::sleep(Duration::from_millis(50));
+            // SAFETY: the clipboard that this thread holds open.
+            assert_ne!(unsafe { EmptyClipboard() }, 0);
+            drop(opened);
+        });
+        holds.recv().expect("held");
+        clipboard.write(window.0, &wakes, "last");
+        assert!(clipboard.waits(), "the copy is refused");
+        let from = clock::now();
+        clipboard.end(window.0);
+        let took = clock::now().saturating_duration_since(from);
+        other.join().expect("ended");
+        assert!(took < TRIED / 2, "the end took {took:?}");
+        assert_eq!(taken().as_deref(), Some("last"));
+    }
 }
