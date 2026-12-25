@@ -52,7 +52,7 @@
 //!   and above, as a turn on a slow processor's GPU does: `slowing`.
 //! - `where <path>` finds the element at a path of the interface, the prompt's buttons and the
 //!   mark's among them: `at <x> <y> enabled`, or `disabled`, its middle in pixels of its window's
-//!   image, or `nowhere`.
+//!   image, or `nowhere`, as before the first frame that shows it.
 //! - On Windows, `cloak` hides its window as Windows hides one on another virtual desktop, and
 //!   `uncloak` shows it again (`DWMWA_CLOAK`): `cloaking`, `uncloaking`.
 //!
@@ -627,7 +627,9 @@ fn build(
 fn place(ui: &Ui, path: &str) -> String {
     let found = ui
         .element_by_path(path)
-        .and_then(|element| Some((ui.rect(element)?, ui.meaning_of(element)?)));
+        .and_then(|element| Some((ui.rect(element)?, ui.meaning_of(element)?)))
+        // Added since the last frame, it lies nowhere yet.
+        .filter(|(rect, _)| rect.width > 0.0 && rect.height > 0.0);
     let Some((rect, meaning)) = found else {
         return "nowhere".to_owned();
     };
