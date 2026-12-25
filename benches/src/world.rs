@@ -260,7 +260,7 @@ pub fn deep(_context: &mut Context) -> Result<Vec<Row>, String> {
 /// A scene file that places a lamp, a prefab of a post and its light, `count` times, each lamp's
 /// light changed: 2 000, then 8 000 placements, resolved three times each.
 pub fn placements(_context: &mut Context) -> Result<Vec<Row>, String> {
-    let lamp = "[entities.post.components]\nName = \"post\"\n\
+    let lamp = "layout = 2\n\n[entities.post.components]\nName = \"post\"\n\
                 Transform = { translation = { x = 0.0, y = 1.0, z = 0.0 } }\n\n\
                 [entities.light]\nparent = \"post\"\n\n[entities.light.components]\n\
                 Light = { Point = { color = { r = 1.0, g = 0.8, b = 0.6, a = 1.0 }, \
@@ -269,13 +269,11 @@ pub fn placements(_context: &mut Context) -> Result<Vec<Row>, String> {
     let registry = World::new();
     let mut rows = Vec::new();
     for count in [2_000, 8_000] {
-        let mut yard = format!("[assets]\nlamp = {{ id = \"{lamp_id}\" }}\n\n");
-        for index in 0..count {
-            yard.push_str(&format!("[entities.lamp{index}]\nprefab = \"lamp\"\n\n"));
-        }
+        let mut yard = format!("layout = 2\n\n[assets]\nlamp = {{ id = \"{lamp_id}\" }}\n\n");
         for index in 0..count {
             yard.push_str(&format!(
-                "[changed.\"lamp{index}/light\".Light.Point]\nintensity = 10.0\n\n"
+                "[entities.lamp{index}]\nprefab = \"lamp\"\n\n\
+                 [entities.lamp{index}.changed.light.Light.Point]\nintensity = 10.0\n\n"
             ));
         }
         let mut times = Vec::new();
