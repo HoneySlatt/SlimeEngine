@@ -3,8 +3,8 @@
 # Usage, inside `nix develop`: trial/run.sh <single|double|fast|plain> <the trial's arguments ...>
 #   single  Jolt in single precision, each library in its mode of the same bits
 #   double  Jolt with positions in double precision
-#   fast    neither library in its mode of the same bits
-#   plain   Rapier built without threads
+#   fast    neither library in its mode of the same bits, Rapier without threads
+#   plain   Rapier built without threads: what its times on one thread are taken with
 set -euo pipefail
 cd "$(dirname "$0")"
 build=$1; shift
@@ -12,7 +12,7 @@ export TRIAL_JOLT=single RUSTFLAGS="-C target-cpu=x86-64-v3 -C link-arg=-fuse-ld
 features=()
 case $build in
     double) export TRIAL_JOLT=double ;;
-    fast) export TRIAL_JOLT=fast; features=(--no-default-features --features threads) ;;
+    fast) export TRIAL_JOLT=fast; features=(--no-default-features --features wide) ;;
     plain) features=(--no-default-features --features same) ;;
 esac
 export CARGO_TARGET_DIR="$PWD/target/$build" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-5}"

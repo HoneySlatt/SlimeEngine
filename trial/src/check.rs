@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use glam::{DQuat, DVec3, Quat, Vec3};
 
-use crate::car::{Car, HALF, InWorld, MASS, Presses};
+use crate::car::{ground, Car, HALF, InWorld, MASS, Presses};
 use crate::person::Mood;
 use crate::phys::{Desc, Kind, Phys};
 use crate::sim::{DT, GRAVITY, Sim, at_start, drive, hill, large, mid, shooter, small, track};
@@ -66,7 +66,7 @@ fn lap<P: Phys>(w: &P, rate: u32, steps: u64) -> (Vec<DVec3>, bool) {
     (path, sound)
 }
 
-/// How many rays of a car found no ground.
+/// How many rays of a car lost a ground that was there, and found it when cast again.
 pub static MISSED: AtomicU32 = AtomicU32::new(0);
 
 fn apart(a: &[DVec3], b: &[DVec3]) -> f64 {
@@ -77,9 +77,9 @@ fn car_alone<P: Phys>() {
     let w = on_track::<P>();
     MISSED.store(0, Ordering::Relaxed);
     let (reference, _) = lap(&w, 17 * 16, 600);
-    say::<P>("Q1", None, format!("the reference, 16 times finer: {} rays missed the ground, ends at {:.4?}", MISSED.load(Ordering::Relaxed), reference[599]));
+    say::<P>("Q1", None, format!("the reference, 16 times finer: {} rays lost, cast again, ends at {:.4?}", MISSED.load(Ordering::Relaxed), reference[599]));
     let length: f64 = reference.windows(2).map(|p| (p[1] - p[0]).length()).sum();
-    // The same car on the same track, its rays cast by Rapier, which misses none.
+    // The same car on the same track, its rays cast by Rapier, which loses none.
     let (other, _) = lap(&on_track::<crate::single::World>(), 17 * 16, 600);
     for rate in [1, 4, 7, 16, 17, 34] {
         MISSED.store(0, Ordering::Relaxed);
@@ -87,7 +87,7 @@ fn car_alone<P: Phys>() {
         let missed = MISSED.load(Ordering::Relaxed);
         let error = apart(&path, &reference);
         let yes = (rate == 17).then_some(sound && error < 0.1);
-        say::<P>("Q1", yes, format!("{rate} sub-steps, {}/s: {:.4} m from 16 times finer over {length:.0} m in 10 s, sound {sound}, {missed} rays missed the ground; {:.4} m from Rapier's, 16 times finer", rate * 60, error, apart(&path, &other)));
+        say::<P>("Q1", yes, format!("{rate} sub-steps, {}/s: {:.4} m from 16 times finer over {length:.0} m in 10 s, sound {sound}, {missed} rays lost, cast again; {:.4} m from Rapier's, 16 times finer", rate * 60, error, apart(&path, &other)));
     }
 }
 
@@ -110,10 +110,7 @@ impl<P: Phys> Fast<P> {
     pub fn sub_step(&mut self, presses: &Presses, h: f64) {
         let Self { w, car, body } = self;
         let (force, torque) = {
-            let mut ray = |from: DVec3, to: DVec3| {
-                let hit = w.ray(from, to.as_vec3(), *body, true)?;
-                Some((f64::from(hit.fraction) * to.length(), hit.normal.as_dvec3()))
-            };
+            let mut ray = |from: DVec3, to: DVec3| ground(w, from, to, *body);
             car.road(presses, h, &mut ray)
         };
         w.push(*body, force.as_vec3(), torque.as_vec3());
@@ -133,8 +130,8 @@ fn car_in_fast_world<P: Phys>() {
     let w = on_track::<P>();
     MISSED.store(0, Ordering::Relaxed);
     let (reference, _) = lap(&w, 17 * 16, 600);
-    say::<P>("Q1", None, format!("the reference, 16 times finer: {} rays missed the ground, ends at {:.4?}", MISSED.load(Ordering::Relaxed), reference[599]));
-    let run = |rate: u32| {
+    say::<P>("Q1", None, format!("the reference, 16 times finer: {} rays lost, cast again, ends at {:.4?}", MISSED.load(Ordering::Relaxed), reference[599]));
+    fn run<P: Phys>(rate: u32) -> (Vec<DVec3>, bool) {
         let mut fast = Fast::<P>::new(20.0, |_| {});
         let mut path = Vec::new();
         let mut sound = true;
@@ -146,13 +143,18 @@ fn car_in_fast_world<P: Phys>() {
             path.push(fast.car.p);
         }
         (path, sound)
-    };
-    let (finest, _) = run(17 * 16);
-    for rate in [17, 34] {
-        let (path, sound) = run(rate);
-        let (own, other) = (apart(&path, &finest), apart(&path, &reference));
-        let yes = (rate == 17).then_some(sound && own < 0.1);
-        say::<P>("Q2", yes, format!("{rate} steps of the fast world: {own:.4} m from itself 16 times finer, {other:.4} m from the car's own code, sound {sound}"));
+    }
+    MISSED.store(0, Ordering::Relaxed);
+    let (finest, _) = run::<P>(17 * 16);
+    say::<P>("Q2", None, format!("the finest run of the fast world: {} rays lost, cast again", MISSED.load(Ordering::Relaxed)));
+    // Rapier's finest run in single precision drifts by its rounding: the same in double is the reference.
+    let (exact, _) = run::<crate::double::World>(17 * 16);
+    for rate in [17, 34, 68] {
+        let (path, sound) = run::<P>(rate);
+        let (own, twice, other) = (apart(&path, &finest), apart(&path, &exact), apart(&path, &reference));
+        let judged = if P::NAME == "rapier" { twice } else { own };
+        let yes = (rate == 17).then_some(sound && judged < 0.1);
+        say::<P>("Q2", yes, format!("{rate} steps of the fast world: {own:.4} m from itself 16 times finer, {twice:.4} m from Rapier in double 16 times finer, {other:.4} m from the car's own code, sound {sound}"));
     }
 }
 
@@ -505,7 +507,7 @@ fn pulled<P: Phys>() {
         aside = aside.max((p[1].p.x - 0.5 * 9.81 * t * t).abs());
     }
     let quiet = rest == plain;
-    say::<P>("Q11", Some(exact < 0.01 && quiet), format!("a tenth of the pull for 60 steps: {exact:.4} m from the closed form, {stepped:.4} m from the same sum made by whole steps; a \"down\" of its own along x, 1.5 s at full pull: {aside:.4} m; the others undisturbed {quiet}"));
+    say::<P>("Q11", Some(exact < 0.01 && aside < 0.01 && quiet), format!("a tenth of the pull for 60 steps: {exact:.4} m from the closed form, {stepped:.4} m from the same sum made by whole steps; a \"down\" of its own along x, 1.5 s at full pull: {aside:.4} m; the others undisturbed {quiet}"));
 }
 
 fn alone_again<P: Phys>() {
@@ -522,11 +524,11 @@ fn alone_again<P: Phys>() {
     let (mut same, mut near, mut worst, mut worst_near, mut runs, mut touched) = (0, 0, 0.0f64, 0.0f64, 0, 0);
     let read = |sim: &Sim<P>| (0..sim.w.given()).filter_map(|id| sim.w.get(id)).collect::<Vec<_>>();
     seen.push(read(&sim));
-    for _ in 0..300 {
+    for _ in 0..3913 {
         sim.step();
         seen.push(read(&sim));
     }
-    for start in (0..280).step_by(13) {
+    for start in (0..3900).step_by(13) {
         for &o in &others {
             let b = seen[start][o as usize];
             solo.w.set_pose(o, b.p, b.q);
@@ -567,12 +569,7 @@ fn alone_again<P: Phys>() {
 
 /// Loose bodies for the image alone, in a world of their own against the same walls.
 pub fn rubble<P: Phys>(threads: usize, count: usize) -> Sim<P> {
-    let mut sim = crate::sim::street_scene::<P>(threads, 18_000 + count, count, 0);
-    // None led: all of them loose.
-    for m in std::mem::take(&mut sim.movers) {
-        let _ = m;
-    }
-    sim
+    crate::sim::heaps_in_street(threads, 18_000, count)
 }
 
 fn loose_apart<P: Phys>() {
@@ -780,5 +777,19 @@ fn far<P: Phys>() {
         let jointed = near.iter().zip(&there).flat_map(|(a, b)| a[..28].iter().zip(&b[..28])).map(|(a, b)| (*a - *b).length()).fold(0.0, f64::max);
         say::<P>("Q22", Some(far < 0.001), format!("the small world at {name} from the origin, 60 steps: {far:.6} m from itself at the origin at most, its jointed bodies {jointed:.6} m"));
     }
+    // Three places say little of a heap that a rounding tips: a hundred more, at no round number.
+    let places = 100;
+    let (mut heaps, mut jointed) = (Vec::new(), 0.0f64);
+    for n in 0..places {
+        let at = 10f64.powf(6.0 * (f64::from(n) + 0.37) / f64::from(places));
+        let there = run(DVec3::new(at, 0.0, at * 0.71));
+        let far = |from: usize, to: usize| near.iter().zip(&there).flat_map(|(a, b)| a[from..to].iter().zip(&b[from..to])).map(|(a, b)| (*a - *b).length()).fold(0.0, f64::max);
+        heaps.push(far(28, near[0].len()));
+        jointed = jointed.max(far(0, 28));
+    }
+    let over = heaps.iter().filter(|&&far| far >= 0.001).count();
+    let worst = heaps.iter().copied().fold(0.0, f64::max);
+    say::<P>("Q22", Some(jointed < 0.001), format!("at {places} places from 1 m to 1,000 km: the jointed bodies {jointed:.6} m from themselves at most"));
+    say::<P>("Q22", Some(over == 0), format!("at {places} places from 1 m to 1,000 km: the loose heap over 1 mm at {over} of them, {worst:.6} m at most"));
     let _ = (MASS, DQuat::IDENTITY);
 }

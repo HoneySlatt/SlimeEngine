@@ -265,7 +265,8 @@ impl Phys for World {
             if copy.size <= room {
                 return;
             }
-            copy.bytes.resize(copy.size, 0);
+            // Room for the contacts to come, or each copy that has grown would be made twice.
+            copy.bytes.resize(if room == 0 { copy.size } else { copy.size * 5 / 4 }, 0);
         }
     }
     fn restore(&mut self, copy: &Copy) {

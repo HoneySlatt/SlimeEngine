@@ -15,23 +15,26 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CAP = 6_000_000 * 1024
 PARTS = ["small", "tried", "mid", "large", "solo", "loose", "car"]
 PIN = "0-3"
+ONE = {"rapier": "plain", "jolt": "single"}
 
 
 def runs():
     for library in ["rapier", "jolt"]:
         for part in PARTS:
-            yield "single", ["time", library, "1", part], None
-            yield "single", ["time", library, "1", part], PIN
+            # Rapier built with its threads hands each step to another, even for one thread.
+            yield ONE[library], ["time", library, "1", part], None
+            yield ONE[library], ["time", library, "1", part], PIN
         for part in ["small", "mid", "large", "loose"]:
             yield "single", ["time", library, "8", part], None
             yield "single", ["time", library, "4", part], PIN
         for part in ["small", "mid", "large", "loose", "car"]:
             yield "fast", ["time", library, "1", part], None
     for part in ["small", "mid", "large", "loose", "car"]:
-        yield "single", ["time", "rapier-f64", "1", part], None
+        yield "plain", ["time", "rapier-f64", "1", part], None
         yield "double", ["time", "jolt", "1", part], None
-    yield "single", ["time", "flat"], None
-    yield "single", ["time", "flat"], PIN
+    for build in ["plain", "single"]:
+        yield build, ["time", "flat"], None
+        yield build, ["time", "flat"], PIN
     for threads in ["1", "8", "0"]:
         yield "single", ["million", threads], None
     for threads in ["1", "4"]:

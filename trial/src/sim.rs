@@ -207,6 +207,21 @@ pub fn street<P: Phys>(w: &mut P, fixed: usize) {
     }
 }
 
+/// Loose bodies alone, in heaps along the street of `walls` that never move.
+pub fn heaps_in_street<P: Phys>(threads: usize, walls: usize, loose: usize) -> Sim<P> {
+    let mut sim = Sim::<P>::empty((walls + loose) as u32 + 2048, threads, 0, walls + loose);
+    street(&mut sim.w, walls);
+    heaps_between_walls(&mut sim, loose);
+    sim.w.settle();
+    sim
+}
+
+/// The heaps stand on the street's grid of 6 m, between its walls.
+fn heaps_between_walls<P: Phys>(sim: &mut Sim<P>, loose: usize) {
+    let corner = -((loose as f64 / 5.0).sqrt().ceil() / 2.0).floor() * 6.0;
+    heaps(sim, loose, DVec3::new(corner, 0.0, corner), 6.0);
+}
+
 /// `bodies` in all, `awake` of them awake: people and cars led, the others loose, in heaps.
 pub fn street_scene<P: Phys>(threads: usize, bodies: usize, awake: usize, bytes: usize) -> Sim<P> {
     let mut sim = Sim::<P>::empty(bodies as u32 + 2048, threads, bytes, bodies);
@@ -225,10 +240,7 @@ pub fn street_scene<P: Phys>(threads: usize, bodies: usize, awake: usize, bytes:
         sim.movers.push(mover);
     }
     let loose = awake - people - cars;
-    let side = (loose as f64 / 5.0).sqrt().ceil();
-    // The heaps stand on the street's grid of 6 m, between its walls.
-    let corner = -(side / 2.0).floor() * 6.0;
-    heaps(&mut sim, loose, DVec3::new(corner, 0.0, corner), 6.0);
+    heaps_between_walls(&mut sim, loose);
     sim.w.settle();
     sim
 }

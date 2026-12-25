@@ -60,11 +60,7 @@ pub fn all<P: Phys>(args: &[String]) {
 }
 
 fn weigh<P: Phys>(sim: &Sim<P>) -> usize {
-    let before = crate::held();
-    let copy = sim.w.copy();
-    let bytes = crate::held() - before;
-    drop(copy);
-    bytes
+    crate::weigh(|| sim.w.copy())
 }
 
 fn small_world<P: Phys>(threads: usize) {

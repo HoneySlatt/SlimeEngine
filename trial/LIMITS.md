@@ -114,3 +114,25 @@ changed. The scenes did, where the first version tested itself and not the libra
 **2026-12-25, the timed runs.** Taken once, from 03:54 to 04:01, the other sessions paused: three rounds
 of every measure, in `times.tsv`, each line with the cores that other programs used meanwhile (1.9 at
 most). `take-times.py` made them; `answers.txt` holds the answers that need no clock.
+
+**2026-12-25, after the closing review, before the second timed runs.** The review found that five answers
+came from the trial and not from the libraries. No limit changed. What did:
+
+- **Jolt's copy** is written straight into the copy's memory, where the trial's layer wrote it in a buffer
+  that grew, then copied it; a copy that has grown keeps a quarter of room more. Jolt is compiled
+  without the flags that Nix's compiler adds to harden a program, which Rust's code never had.
+- **Rapier on one thread** is built without its threads: with them, a pool of one thread takes each step from
+  the caller, which waits.
+- **Both** are linked as the engine's games ship: one unit of code for each crate, optimised together.
+- **The build without the same bits** gives Rapier its wide instructions, which that mode forbids.
+- **A wheel's ray that finds nothing** is cast again a millimetre aside: Jolt loses one in some 160,000, on
+  the edge between two triangles. How many is told.
+- **Q2's reference** is also taken in double precision for Rapier in single, whose own finest run drifts by
+  its rounding. Both figures are given; the second is judged.
+- **Q11** is judged on the body's own "down" too, as the question says: it was left out.
+- **Q12** is asked 300 times, from 22.
+- **Q22** is asked at a hundred more places, from 1 m to 1,000 km: three said nothing of a heap that a
+  rounding tips.
+- **Q14 and L10:** the million things are put back and run again, the step's number with them; the copy of what
+  three steps change is timed too, the most that a frame of that game holds.
+- **L13's** loose bodies are all moved by forces: a sixth of them were led.

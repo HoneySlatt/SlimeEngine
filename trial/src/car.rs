@@ -55,6 +55,21 @@ fn grip(slip: f64) -> f64 {
     (c * (x - e * (x - x.atan())).atan()).sin()
 }
 
+/// The distance and the normal of the ground along a wheel's ray. One that finds nothing is cast again a
+/// millimetre aside: Jolt loses some on the edge between two triangles.
+pub fn ground<P: Phys>(world: &P, from: DVec3, to: DVec3, skip: Id) -> Option<(f64, DVec3)> {
+    for (n, (x, z)) in [(0.0, 0.0), (0.001, 0.0005), (-0.0005, 0.001), (-0.001, -0.0005)].into_iter().enumerate() {
+        if let Some(hit) = world.ray(from + DVec3::new(x, 0.0, z), to.as_vec3(), skip, true) {
+            // Lost: the ground was there, well within reach. Others only just fell short of it.
+            if n > 0 && (from + to * 0.98).y < crate::sim::hill(from.x, from.z) - 0.01 {
+                crate::check::MISSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            return Some((f64::from(hit.fraction) * to.length(), hit.normal.as_dvec3()));
+        }
+    }
+    None
+}
+
 impl Car {
     pub fn new(p: DVec3, speed: f64) -> Self {
         let wheel = Wheel { spin: speed / RADIUS, ..Wheel::default() };
@@ -124,15 +139,7 @@ impl Car {
     /// `steps` sub-steps of `dt` in all, on the fixed bodies of `world`.
     pub fn drive<P: Phys>(&mut self, world: &P, presses: &Presses, gravity: DVec3, dt: f64, steps: u32) {
         let h = dt / f64::from(steps);
-        let mut ray = |from: DVec3, to: DVec3| {
-            let hit = world.ray(from, to.as_vec3(), Id::MAX >> 9, true);
-            // The ground is there, well within reach, and the ray did not find it.
-            if hit.is_none() && (from + to * 0.98).y < crate::sim::hill(from.x, from.z) - 0.01 {
-                crate::check::MISSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-            let hit = hit?;
-            Some((f64::from(hit.fraction) * to.length(), hit.normal.as_dvec3()))
-        };
+        let mut ray = |from: DVec3, to: DVec3| ground(world, from, to, Id::MAX >> 9);
         for _ in 0..steps {
             let (force, torque) = self.road(presses, h, &mut ray);
             self.go(force, torque, gravity, h);

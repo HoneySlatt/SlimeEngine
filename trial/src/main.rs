@@ -26,33 +26,47 @@ mod double {
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Counts what Rust holds, so as to weigh a copy whose library gives no size.
 struct Counting;
 static HELD: AtomicUsize = AtomicUsize::new(0);
+/// It counts only while a copy is weighed, not while one is timed.
+static WEIGHING: AtomicBool = AtomicBool::new(false);
+fn count(more: usize, less: usize) {
+    if WEIGHING.load(Ordering::Relaxed) {
+        HELD.fetch_add(more, Ordering::Relaxed);
+        HELD.fetch_sub(less, Ordering::Relaxed);
+    }
+}
 // SAFETY: passes every call to the system's allocator unchanged.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        HELD.fetch_add(layout.size(), Ordering::Relaxed);
+        count(layout.size(), 0);
         unsafe { System.alloc(layout) }
     }
     unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
-        HELD.fetch_sub(layout.size(), Ordering::Relaxed);
+        count(0, layout.size());
         unsafe { System.dealloc(at, layout) }
     }
     unsafe fn realloc(&self, at: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        HELD.fetch_add(size, Ordering::Relaxed);
-        HELD.fetch_sub(layout.size(), Ordering::Relaxed);
+        count(size, layout.size());
         unsafe { System.realloc(at, layout, size) }
     }
 }
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-pub fn held() -> usize {
-    HELD.load(Ordering::Relaxed)
+/// The bytes that `work` leaves held.
+pub fn weigh<T>(work: impl FnOnce() -> T) -> usize {
+    HELD.store(0, Ordering::Relaxed);
+    WEIGHING.store(true, Ordering::Relaxed);
+    let kept = work();
+    WEIGHING.store(false, Ordering::Relaxed);
+    let bytes = HELD.load(Ordering::Relaxed);
+    drop(kept);
+    bytes
 }
 
 /// What the whole program holds of its heap, a C++ library's part included.

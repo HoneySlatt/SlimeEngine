@@ -134,7 +134,8 @@ pub fn time_jolt() {
 }
 
 pub fn time() {
-    for threads in [1, 4] {
+    // Without its threads, Rapier has one alone: `plain` takes that time, the other builds the second.
+    for threads in if cfg!(feature = "threads") { [4].as_slice() } else { &[1] }.iter().copied() {
         let mut w = room(300, threads);
         let mut s = Samples::new();
         for n in 0..1100 {

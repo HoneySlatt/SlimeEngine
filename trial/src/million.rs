@@ -232,6 +232,12 @@ pub fn run(args: &[String]) {
                 }
             }
             println!("Q14  million    {} movers side by side {grouped}: a copy brought up to date by what changed is the world", if exact { "yes" } else { "NO " });
+            // Put back, the number of its step with it, it runs on as it did.
+            let (kept, at) = (w.now.clone(), w.step);
+            let run = |w: &mut Million| (0..8).map(|_| { w.step(4); w.hash() }).collect::<Vec<_>>();
+            let first = run(&mut w);
+            (w.now, w.step) = (kept, at);
+            println!("Q17  million    {} movers side by side {grouped}: put back, its eight steps run again are the same", if run(&mut w) == first { "yes" } else { "NO " });
             assert!(w.moves(0));
         }
         return;
@@ -254,6 +260,12 @@ pub fn run(args: &[String]) {
             time(&mut step, &mut || w.step(threads));
             time(&mut changed, &mut || bytes = w.copy_changed(&mut kept, w.step - 1));
         }
+        let (mut three, mut bytes_three) = (Samples::new(), 0);
+        for _ in 0..200 {
+            let since = w.step;
+            (0..3).for_each(|_| w.step(threads));
+            time(&mut three, &mut || bytes_three = w.copy_changed(&mut kept, since));
+        }
         let mut bytes_second = 0;
         for _ in 0..40 {
             let since = w.step;
@@ -272,11 +284,11 @@ pub fn run(args: &[String]) {
                 kept.facts.copy_from_slice(&w.now.facts);
             });
         }
-        let middle = whole.at(0.5);
         tell("L2", "million", threads, &format!("{name}: a step"), step, 1140.0);
         tell("L10", "million", threads, &format!("{name}: a copy kept up to date at each step, {bytes} bytes"), changed, 1000.0);
+        tell("L10", "million", threads, &format!("{name}: a copy of what three steps changed, {bytes_three} bytes"), three, 1000.0);
         tell("L10", "million", threads, &format!("{name}: a copy of what a second changed, {bytes_second} bytes"), second, 1000.0);
-        tell("L10", "million", threads, &format!("{name}: a whole copy, {:.1} GB/s", 128_000_000.0 / middle / 1000.0), whole, 0.0);
+        tell("L10", "million", threads, &format!("{name}: a whole copy"), whole, 0.0);
         tell("-", "million", threads, &format!("{name}: put back whole"), back, 0.0);
     }
 }

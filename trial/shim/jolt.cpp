@@ -3,6 +3,7 @@
 // It keeps, beside each body, what Jolt's own copy (`PhysicsSystem::SaveState`) leaves out: how the
 // body was made, so that one removed since a copy is made again under its number, its kind and its
 // pull, which Jolt counts as settings.
+#include <cstdlib>
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/JobSystemSingleThreaded.h>
@@ -71,16 +72,14 @@ struct Rec {
     bool alive = false;
 };
 
-// Reads and writes a flat buffer.
+// Reads a flat buffer.
 struct Flat final : StateRecorder {
-    std::vector<uint8_t> *out = nullptr;
     const uint8_t *in = nullptr;
     size_t at = 0, size = 0;
     bool failed = false;
     void WriteBytes(const void *d, size_t n) override {
-        size_t old = out->size();
-        out->resize(old + n);
-        std::memcpy(out->data() + old, d, n);
+        (void)d; (void)n;
+        failed = true;
     }
     void ReadBytes(void *d, size_t n) override {
         if (at + n > size) { failed = true; std::memset(d, 0, n); return; }
@@ -89,6 +88,19 @@ struct Flat final : StateRecorder {
     }
     bool IsEOF() const override { return at >= size; }
     bool IsFailed() const override { return failed; }
+};
+
+// Writes straight into the copy's own memory, and only counts once it is full.
+struct Straight final : StateRecorder {
+    uint8_t *to = nullptr, *end = nullptr;
+    size_t at = 0;
+    void WriteBytes(const void *d, size_t n) override {
+        if (size_t(end - to) >= n) { std::memcpy(to, d, n); to += n; } else end = to;
+        at += n;
+    }
+    void ReadBytes(void *, size_t) override {}
+    bool IsEOF() const override { return true; }
+    bool IsFailed() const override { return false; }
 };
 
 // Leaves out of a copy the bodies that nothing moves.
@@ -102,7 +114,14 @@ struct World {
     PhysicsSystem system;
     std::vector<Rec> bodies;
     std::vector<Ref<SixDOFConstraint>> joints;
-    std::vector<uint8_t> scratch;
+    // What Jolt leaves out, kept up to date: alive, kind, pull, 6 bytes a body.
+    std::vector<uint8_t> side;
+    void note(uint32_t id) {
+        if (side.size() < bodies.size() * 6) side.resize(bodies.size() * 6);
+        const Rec &r = bodies[id];
+        side[6 * id] = r.alive; side[6 * id + 1] = uint8_t(r.desc.kind);
+        std::memcpy(&side[6 * id + 2], &r.desc.pull, 4);
+    }
     ~World() { delete jobs; }
 };
 
@@ -141,6 +160,7 @@ void make(World *w, uint32_t id) {
     (void)body;
     b.AddBody(bid, d.kind == 0 ? EActivation::DontActivate : EActivation::Activate);
     r.alive = true;
+    w->note(id);
 }
 
 void unmake(World *w, uint32_t id) {
@@ -149,6 +169,7 @@ void unmake(World *w, uint32_t id) {
     b.RemoveBody(bid);
     b.DestroyBody(bid);
     w->bodies[id].alive = false;
+    w->note(id);
 }
 
 } // namespace
@@ -214,7 +235,10 @@ void jw_add(World *w, uint32_t id, const Desc *d, const Shape *shape) {
 }
 void jw_remove(World *w, uint32_t id) { unmake(w, id); }
 void jw_settle(World *w) { w->system.OptimizeBroadPhase(); }
-void jw_step(World *w, float dt) { w->system.Update(dt, 1, &w->temp, w->jobs); }
+void jw_step(World *w, float dt) {
+    // An error says that contacts were dropped for want of room: the trial would measure another world.
+    if (w->system.Update(dt, 1, &w->temp, w->jobs) != EPhysicsUpdateError::None) std::abort();
+}
 
 // Position, rotation, linear and angular velocity, and whether it is awake.
 int jw_get(const World *w, uint32_t id, double *p, float *r) {
@@ -239,10 +263,12 @@ void jw_lead(World *w, uint32_t id, const double *p, const float *q, float dt) {
 }
 void jw_set_kind(World *w, uint32_t id, uint32_t kind) {
     w->bodies[id].desc.kind = kind;
+    w->note(id);
     w->system.GetBodyInterfaceNoLock().SetMotionType(BodyID(id, 0), motion(kind), EActivation::Activate);
 }
 void jw_set_pull(World *w, uint32_t id, float pull) {
     w->bodies[id].desc.pull = pull;
+    w->note(id);
     w->system.GetBodyInterfaceNoLock().SetGravityFactor(BodyID(id, 0), pull);
 }
 void jw_push(World *w, uint32_t id, const float *f, const float *t) {
@@ -318,21 +344,17 @@ void jw_joint_lead(World *w, uint32_t j, const float *q, const float *spin, floa
 
 // The copy: what Jolt keeps, then what it leaves out.
 uint64_t jw_save(World *w, uint8_t *out, uint64_t room, uint32_t moving_only) {
-    w->scratch.clear();
-    Flat f;
-    f.out = &w->scratch;
+    Straight f;
+    f.to = out;
+    f.end = out + room;
     MovingOnly filter;
     w->system.SaveState(f, EStateRecorderState::All, moving_only ? &filter : nullptr);
+    uint64_t body = f.at;
     uint32_t n = uint32_t(w->bodies.size());
     f.WriteBytes(&n, 4);
-    for (const Rec &r : w->bodies) {
-        uint8_t alive = r.alive, kind = uint8_t(r.desc.kind);
-        f.WriteBytes(&alive, 1); f.WriteBytes(&kind, 1); f.WriteBytes(&r.desc.pull, 4);
-    }
-    uint64_t body = w->scratch.size() - (4 + 6ull * n);
+    f.WriteBytes(w->side.data(), 6ull * n);
     f.WriteBytes(&body, 8);
-    if (w->scratch.size() <= room) std::memcpy(out, w->scratch.data(), w->scratch.size());
-    return w->scratch.size();
+    return f.at;
 }
 int jw_restore(World *w, const uint8_t *in, uint64_t size) {
     uint64_t at;
@@ -354,6 +376,7 @@ int jw_restore(World *w, const uint8_t *in, uint64_t size) {
         }
     }
     w->bodies.resize(n);
+    w->side.resize(6ull * n);
     Flat f;
     f.in = in;
     f.size = at;

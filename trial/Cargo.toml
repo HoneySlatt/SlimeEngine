@@ -14,6 +14,8 @@ default = ["same", "threads"]
 same = ["rapier3d/enhanced-determinism", "rapier3d-f64/enhanced-determinism", "rapier2d/enhanced-determinism"]
 # Rapier's step on several threads; Jolt chooses at run time.
 threads = ["rapier3d/parallel", "rapier3d-f64/parallel", "rapier2d/parallel"]
+# Rapier's wide instructions, which the mode of the same bits forbids.
+wide = ["rapier3d/simd8"]
 
 [dependencies]
 glam = "0.34.1"
@@ -23,5 +25,8 @@ rapier3d-f64 = "=0.36.1"
 rayon = "1"
 slime-tasks = { path = "../crates/slime-tasks" }
 
+# As the engine's games ship.
 [profile.release]
 debug = 1
+lto = "fat"
+codegen-units = 1

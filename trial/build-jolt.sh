@@ -8,6 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 rev=$(python3 -c 'import json; print(json.load(open("../flake.lock"))["nodes"]["nixpkgs"]["locked"]["rev"])')
 source=$(nix-build ./jolt.nix -I "nixpkgs=https://github.com/NixOS/nixpkgs/archive/$rev.tar.gz" --no-out-link)
+# Nix's compiler adds flags that harden a program and slow it; Rust's code has none of them.
+export NIX_HARDENING_ENABLE=""
 for variant in "${@:-single}"; do
     double=OFF; same=ON
     [ "$variant" = double ] && double=ON
