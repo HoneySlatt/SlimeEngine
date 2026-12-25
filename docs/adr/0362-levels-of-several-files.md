@@ -86,8 +86,8 @@ games and by the cooker; an error in it names no line. A file that does not say 
 key of layout 2 is refused, as a merge that lost the line makes one.
 
 Nothing converts a file unasked: `slime-cook upgrade` converts a folder, comments kept, what is written
-compared with what was read, and a copy of each old file left beside it. The editor refuses a level of layout 1 and names the command, until it
-proposes the conversion itself.
+compared with what was read, and a copy of each old file left beside it. The editor refuses a level of
+layout 1 and names the command, until it proposes the conversion itself.
 
 **The layout may still change** until M6c.6a's last part ends: its editor tries it first.
 
