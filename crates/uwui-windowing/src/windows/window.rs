@@ -640,6 +640,19 @@ impl Window {
         self.outer_at(pixels, self.dpi.get())
     }
 
+    /// The window's outer size that keeps its client area's size in logical pixels on a display of
+    /// `dpi` dots an inch; none where its place gives its size: filling its display, maximized or
+    /// minimized.
+    fn outer_scaled(&self, dpi: u32) -> Option<[i32; 2]> {
+        if self.restore.get().is_some() || self.zoomed() || self.hiding.get().has(Hidden::Minimized)
+        {
+            return None;
+        }
+        let scale = self.scale();
+        let logical = self.client_pixels().map(|side| f64::from(side) / scale);
+        Some(self.outer_at(pixels_at(logical, f64::from(dpi) / DPI_OF_ONE), dpi))
+    }
+
     /// The window's outer size that gives a client area of `pixels`, its frame drawn for a display
     /// of `dpi` dots an inch.
     fn outer_at(&self, pixels: [u32; 2], dpi: u32) -> [i32; 2] {
@@ -1033,23 +1046,16 @@ impl Window {
             // rest, whose borders are not proportional to the scale, and each change of scale would
             // take a pixel or two from the client area, or give them.
             WM_GETDPISCALEDSIZE => {
-                if self.restore.get().is_some()
-                    || self.zoomed()
-                    || self.hiding.get().has(Hidden::Minimized)
-                {
-                    return None;
-                }
-                let dpi = u32::try_from(wparam).unwrap_or(self.dpi.get());
-                let logical = self
-                    .client_pixels()
-                    .map(|side| f64::from(side) / self.scale());
-                let [cx, cy] = self.outer_at(pixels_at(logical, f64::from(dpi) / DPI_OF_ONE), dpi);
+                let [cx, cy] = self.outer_scaled(u32::try_from(wparam).ok()?)?;
                 // SAFETY: Windows gives the size to fill, live during the message.
                 unsafe { *(lparam as *mut SIZE) = SIZE { cx, cy } };
                 Some(1)
             }
             WM_DPICHANGED => {
-                self.dpi.set(u32::from((wparam >> 16) as u16));
+                let dpi = u32::from((wparam >> 16) as u16);
+                // Asked again: DWM's visible border, a part of the height, is now the new scale's.
+                let scaled = self.outer_scaled(dpi);
+                self.dpi.set(dpi);
                 if self.restore.get().is_some() {
                     // Filling its display, the window keeps filling it, whatever Windows suggests:
                     // neither raised nor activated by Windows' notice, nor moved while minimized.
@@ -1068,6 +1074,10 @@ impl Window {
                     && let Some(within) = self.maximized_within(&suggested)
                 {
                     suggested = within;
+                }
+                if let Some([width, height]) = scaled {
+                    suggested.right = suggested.left + width;
+                    suggested.bottom = suggested.top + height;
                 }
                 // SAFETY: the live window, which the call moves and sizes, sending its messages.
                 unsafe {

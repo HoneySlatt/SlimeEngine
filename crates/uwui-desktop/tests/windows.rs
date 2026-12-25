@@ -1652,29 +1652,26 @@ fn a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels() {
         [right - left, bottom - top]
     };
     let (first_dpi, first) = (dpi(), client());
-    // Three times there and back: a pixel lost at each change would add up.
-    for turn in 1..=3 {
-        assert!(scale.set(scale.before + 1), "the scale was not changed");
+    // Up by one step, and by two where the display takes two, then back, three times: a pixel lost
+    // at each change would add up.
+    let steps = scale.before + 1..=scale.most.min(scale.before + 2);
+    for step in std::iter::repeat_n(steps.chain([scale.before]), 3).flatten() {
+        let from = dpi();
+        assert!(scale.set(step), "the scale was not changed to step {step}");
         assert!(
-            within(FOREGROUND, || dpi() > first_dpi),
-            "the window did not follow the display's scale"
+            within(FOREGROUND, || dpi() != from),
+            "the window did not follow the display's scale to step {step}"
         );
         let expected = first
             .map(|side| (f64::from(side) * f64::from(dpi()) / f64::from(first_dpi)).round() as i32);
         assert!(
             within_two_seconds(|| client() == expected),
-            "turn {turn}: {first:?} at {first_dpi} dpi became {:?} at {} dpi, not {expected:?}",
+            "{first:?} at {first_dpi} dpi became {:?} at {} dpi, not {expected:?}",
             client(),
             dpi()
         );
-        assert!(scale.set(scale.before), "the scale was not put back");
-        assert!(
-            within(FOREGROUND, || dpi() == first_dpi) && within_two_seconds(|| client() == first),
-            "turn {turn}: {first:?} came back as {:?}",
-            client()
-        );
+        println!("scale: {:?} at {} dpi", client(), dpi());
     }
-    println!("scale: {first:?} at {first_dpi} dpi, kept across three changes and back");
     example.close();
     let (success, _) = example.ended();
     assert!(success, "the example did not end with success");
