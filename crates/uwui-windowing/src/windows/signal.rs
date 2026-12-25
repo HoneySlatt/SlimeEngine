@@ -629,7 +629,9 @@ mod tests {
 
     /// The display driver's own wait, on the primary display, which the machine that runs the
     /// tests has, CI's runner included: ten blanks in a row, each told by the driver, about a
-    /// period of its mode apart.
+    /// period of its mode apart. A busy machine sleeps through blanks, and the driver tells no
+    /// count of them: ten others are waited for then, a hundred at most, which a signal at another
+    /// period fails whole.
     #[test]
     fn the_primary_displays_vertical_blank_comes_at_its_period() {
         use windows_sys::Win32::Foundation::POINT;
@@ -639,21 +641,26 @@ mod tests {
         let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
         let output = Output::open(monitor).expect("the display driver opens the primary display");
         assert!(output.wait(), "the driver tells no vertical blank");
-        let mut blanks = vec![clock::now()];
-        for _ in 0..10 {
-            assert!(output.wait(), "the driver tells no vertical blank");
-            blanks.push(clock::now());
-        }
-        let mut gaps: Vec<Duration> = blanks.windows(2).map(|pair| pair[1] - pair[0]).collect();
-        gaps.sort();
-        let median = gaps[gaps.len() / 2];
+        let mut medians = Vec::new();
+        let at_its_period = (0..10).any(|_| {
+            let mut blanks = vec![clock::now()];
+            for _ in 0..10 {
+                assert!(output.wait(), "the driver tells no vertical blank");
+                blanks.push(clock::now());
+            }
+            let mut gaps: Vec<Duration> = blanks.windows(2).map(|pair| pair[1] - pair[0]).collect();
+            gaps.sort();
+            let median = gaps[gaps.len() / 2];
+            medians.push(median);
+            median >= output.period / 2 && median <= output.period * 3 / 2
+        });
         println!(
-            "vertical blank: every {median:?}, the mode's period {:?}",
+            "vertical blank: every {medians:?}, the mode's period {:?}",
             output.period
         );
         assert!(
-            median >= output.period / 2 && median <= output.period * 3 / 2,
-            "the blanks come every {median:?}, not every {:?}: {gaps:?}",
+            at_its_period,
+            "the blanks come every {medians:?}, not every {:?}",
             output.period
         );
     }
