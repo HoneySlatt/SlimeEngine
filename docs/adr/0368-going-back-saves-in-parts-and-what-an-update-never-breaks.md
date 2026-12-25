@@ -49,7 +49,7 @@ facts. It stays a difference from the scenes, by identity
   that wrote it: a component, a field, a piece of a mod that is absent.
 - Its end is marked: a save cut short is refused.
 - A tool shows it as text, for people and for agents.
-- A body's place and speed are the engine's components, saved like any other: nothing works them out
+- A loose body's place and speed are the engine's components, saved like any other: nothing works them out
   again, so that they are never marked *driven*
   ([ADR-0124](0124-driven-components-keys-and-created-entities-in-levels.md)). Of the physics library's
   own memory, a save holds nothing.
@@ -66,8 +66,9 @@ them all. Before its first release, a game may make them again. Cooked data is m
 
 **A recording by inputs** holds the state that it starts from, the seed, each step's inputs, the
 commands, what arrived and when, the changes of speed, the settings that rules read, the image's shape,
-and the world's hash at each step. A run forgets its contacts at the step where a recording begins,
-since no file holds them. It is exact on the version that made it, engine, game, content and mods, on
+and the world's hash at each step. A run forgets its contacts at the step where a recording
+begins, since no file holds them: a command of that step, the same on every machine that runs the
+simulation. It is exact on the version that made it, engine, game, content and mods, on
 any system. Another version plays it with a warning, and names the first step that differs; a game may
 refuse it to its players. A match to be watched for ever is turned into poses.
 

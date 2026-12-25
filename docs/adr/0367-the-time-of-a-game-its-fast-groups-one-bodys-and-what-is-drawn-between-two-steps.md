@@ -24,17 +24,20 @@ decision of 2026-12-25. Images are not limited, whatever the count of steps.
 - A person is moved on by the part of a step that has passed, in the space of what carries them: on a
   truck or in a ship, they stay where they stand.
 - What the player drives or rides is run one whole step ahead, once a step, and drawn between the last
-  step and that one. In a small world, everything is.
-- What passes fast beside it is drawn along its own speed, so that two cars touch where they are seen
-  to touch.
-- What a shock corrects, or a server, glides there; it does not jump.
+  step and that one. In a fighting, 2D or platform game,
+  everything is.
+- What passes fast beside it is drawn along its own speed, so that two cars touch where they are seen to
+  touch: a race's other cars are.
+- What a shock corrects, a server or a late input, glides there; it does not jump.
 - What a command, a teleport or a birth puts somewhere is drawn there at once, with what it carries.
-  While game time is paused, everything is drawn where the last step left it, unless a command moves it.
-- Between two steps, a place is a straight line, a rotation the shortest arc, and what a moving thing
-  carries stays on it. A thing given another parent goes from where it was to where it goes. A stretch
+  While game time is paused, the image stays as the pause found it, but for what a command or a step asked
+  for moves.
+- Between two steps, a place is a straight line, a rotation the shortest arc, a scale in between, and
+  what a moving thing carries stays on it. A frame without a step keeps the last two; one with several
+  takes the last of them. A thing given another parent goes from where it was to where it goes. A stretch
   jumps.
-- What is run ahead has a bound: the player's own body or vehicle and what is fixed to it. Loose loads
-  are drawn by their place in it. The milestone that draws the first one measures its cost.
+- Elsewhere, what is run ahead has a bound: the player's own body or vehicle and what is fixed to it.
+  Loose loads are drawn by their place in it. The milestone that draws the first one measures its cost.
 - A game's interface keeps its own clock ([ADR-0227](0227-the-time-that-motion-reads.md)).
 
 **One step for the whole world,** 60 a second by default. A game chooses its rate once, a whole

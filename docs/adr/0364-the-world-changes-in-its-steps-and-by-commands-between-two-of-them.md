@@ -34,7 +34,7 @@ A frame runs in this order:
 | 1. Input | the devices' events become the engine's named actions, each with its time; the game turns them into the look | read only |
 | 2. Steps | the steps that game time asks: none, one or several | changed by the simulation |
 | 3. The frame's logic | menus, the camera, a game's own; it sends commands, and inputs for the next steps | read only |
-| 4. Commands | those queued and tools' requests, in the order in which they came | changed by the host |
+| 4. Commands | those queued, in the order in which they came; then tools' requests | changed by the host |
 | 5. Transforms | what moved, computed | changed by the engine alone |
 | 6. Extraction | the presentation makes what it draws and what sounds | read only |
 | 7. Render and present | the image | not read |
@@ -49,14 +49,19 @@ made or destroyed; a game registers others, which may replace the whole world, a
 does. The editor's edits, the dev overlay's, an agent's and hot reload's are commands. A refusal is
 logged and handed back to who asked. Each is numbered by the step that it follows.
 
-**A tool's request** through the development channel takes its turn among the commands, in phase 4: what
-it changes shows in the image of its frame, what it reads is the world after the frame's steps.
+**A tool's request** through the development channel is answered in phase 4, after the commands: what it
+changes shows in the image of its frame, what it reads is the world after the frame's steps. Requests
+keep the turns and the budget of time of
+[ADR-0250](0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md),
+and no command of the game waits for them. The keys that a tool sends and the steps that it asks for
+come in phase 1, as a device's do.
 
 **What arrives from work in the background** enters as a step begins, never within one. Played alone, it
 is the first step where it is ready, which a recording notes.
 [ADR-0217](0217-worlds-by-density-generated-and-destroyed.md) had that step chosen by the simulation: a
 wait for a step fixed ahead would stop the image on a slow disk. Where every machine runs the whole
-simulation from the inputs alone, they fix the step when they ask, and wait for it.
+simulation from the inputs alone, they fix the step when they ask, and wait for it. A server takes it as
+one who plays alone does, and tells the others. What serves the image alone arrives when it is ready.
 
 **An input** is the value of a named action, never a key.
 
@@ -68,11 +73,10 @@ simulation from the inputs alone, they fix the step when they ask, and wait for 
 - The image's own view turns with the latest look, without waiting for a step.
 
 **What a step must never read,** since it differs from one machine to another: a clock; the system's
-randomness, identities drawn from it included; the light drawn, pixels, the sound that comes out; a
+randomness, from which it draws no identity either; the light drawn, pixels, the sound that comes out; a
 tier's settings; the count of threads. How lit a place is, or whether a door is in sight, is worked out
 by the simulation. A setting that a rule reads is a value of the world, changed by a command. CI runs
-one recording with two tiers' settings and compares
-([ADR-0366](0366-the-same-bits-on-every-system-by-default.md)).
+one recording with two tiers' settings and compares, from M7.6.
 
 **A run is a value:** a world, its physics, its seed, its count of steps. A process holds several, and
 they share nothing but the pool of tasks and what never changes, cooked assets and shapes. The host that

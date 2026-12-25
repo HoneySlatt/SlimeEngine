@@ -193,9 +193,10 @@ part not merged when M6d.10a is ready follows the move.
   | The figures | [ADR-0372](adr/0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md) |
   | The stage's order and its cut | [ADR-0373](adr/0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md) |
 
-  - Read against every minute of play, then again by the closing review, the contract blocks no profile. It
-    declines two needs, and says what serves instead: two lengths of step for one body, asked by online
-    worlds, and a planet that turns under what stands on it. [Each need has its answer](minutes-of-play.md#what-the-questions-leave-out).
+  - Read against every minute of play, then again by the closing review, the contract blocks no profile.
+    It declines two needs, and says what serves instead: two lengths of step for one body, asked by
+    online worlds, and a planet that turns under what stands on it. [Each need has its
+    answer](minutes-of-play.md#what-the-questions-leave-out).
   - Tried on code thrown away, on hosted machines: the same bits on four systems, and Jolt with its last
     corrections ([figures](measurements.md#m70c-the-same-bits-on-four-systems-hosted-machines)).
   - A target that the trial missed: 1,500 and 2,000 bodies in physics' share of a step
@@ -348,13 +349,14 @@ its golden hashes.
   compiled by Clippy for Windows on Linux.
 - **Done when.** These questions of [the trial](measurements.md#the-questions), with its limits, are tests
   of the engine, and pass: Q3 to Q8, Q12, Q13's hash, Q15 to Q17, Q19's flight and wall, Q20 to Q22 but
-  for the loose heap. A wall of 10 cm holds against a body at 83 m/s, and against a long one that spins.
+  for the loose heap. The trial's car, walker and box come with them, as code of the tests; what has a limit in
+  time is measured by hand. A wall of 10 cm holds against a body at 83 m/s.
   Hashes
   are the same on Linux and Windows, over births, deaths, joints and changed settings between a copy and
   its return; rays and swept bodies hold up to 10 million kilometres from the origin; ten crates stay
   piled for a minute, awake.
 - **How to test.** `cargo test -p slime-physics`.
-- **Measured.** On a quiet machine: the large step on one thread, on four cores and on eight threads, in
+- **Measured.** On a quiet machine: the large step on one thread, on four cores, on six and on eight threads, in
   double precision, against
   [ADR-0372](adr/0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md)'s three counts,
   which the trial missed but for the first; the build from nothing, and CI's job `windows`.
@@ -362,9 +364,11 @@ its golden hashes.
 ### M7.5b — Clips, their map and their blending
 
 - **Goal.** A walk made for one body is computed for another, without a renderer.
-- **Crates.** `slime-animation`, new, its importers in it. `slime-cook`'s importer of glTF makes the clips
-  itself once this crate is merged, since two importers never share an extension
-  ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
+- **Crates.** `slime-animation`, new, for the kind of asset, its reader and its compression: a game
+  links it, never the cooker
+  ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)). A small crate beside it,
+  on `slime-cook`, for the importers. `slime-cook` takes them in at M7.10, part 1; until then, a test
+  reads glTF's clips by their function, since the cooker has an importer of that extension.
 - **Delivers.**
   [ADR-0370](adr/0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md)'s
   list of bones and its map; clips imported from glTF, then FBX and BVH, compressed; keys held, linear
@@ -372,14 +376,15 @@ its golden hashes.
 - **Done when.** A clip on two bodies of unlike heights puts each foot on the ground within 1 cm on a
   steady walk; a cooked clip is within 0.1 mm of its source at the skin, on clips that the milestone
   names; damaged files are refused.
-- **How to test.** `cargo test -p slime-animation`.
+- **How to test.** `cargo test` on the two crates.
 - **Measured.** A character of 60 bones, four clips blended; a clip's size.
 - **From the owner.** The clips and bodies tried, their licences.
 
 ### M7.5c — The importer of sound and its mixer
 
 - **Goal.** Sounds are imported, mixed and heard in a test, without a device.
-- **Crates.** `slime-audio`, new, its importer in it.
+- **Crates.** `slime-audio`, new, for the kind of asset and the mixer; its importer beside M7.5b's, taken in by
+  `slime-cook` at M7.11, part 1.
 - **Delivers.** First the ADR of the library of sound, against
   [ADR-0098](adr/0098-the-games-the-engine-aims-at.md)'s needs, put to the owner, which also says why
   a mixer computes on a thread of its own, where
@@ -388,7 +393,7 @@ its golden hashes.
   tests.
 - **Done when.** A mix of 64 voices among 500 is written with no gap; a sound asked at a moment starts at
   the sample of that moment; a missing or a late file gives silence and a warning.
-- **How to test.** `cargo test -p slime-audio`.
+- **How to test.** `cargo test` on the two crates.
 - **Measured.** 64 voices placed, of one core; the memory of 500.
 
 ### M7.5d — The shader's three layers, designed
@@ -473,16 +478,18 @@ target, first and third person changed at any moment, a cockpit, a camera worn o
 
 **M7.10 — Animation.** `games/stylised` begins: a hero, three enemies, a blow that holds, slows and lifts.
 
-1. Skinning, after M7.5d; skeletons in the world, bones that things are attached to. A walk in
+1. Skinning, after M7.5d; clips imported by `slime-cook`; skeletons in the world, bones that things are
+   attached to. A walk in
    `games/open-world`.
 2. Poses within the step: a blow, a body struck that falls and rises. `games/stylised`'s first fight.
 3. Getting into a car and riding, with their animations, in `games/open-world`.
-4. Faces, then a performance played by two unlike heads in grey, one track replaced, the corrections kept.
+4. A character's recipe, its fields marked to be written even at their default; faces, then a
+   performance played by two unlike heads in grey, one track replaced, the corrections kept.
 5. Springs for hair, clothes and soft parts, measured, their figure put to the owner.
 
 **M7.11 — Sound in a game.** ★ In `games/open-world`, then `games/metroidvania`.
 
-1. Events by step, a listener, sounds placed around the head, steps by surface.
+1. Sounds imported by `slime-cook`; events by step, a listener, sounds placed around the head, steps by surface.
 2. Rooms, walls that muffle.
 3. Music that follows the action and its beat.
 

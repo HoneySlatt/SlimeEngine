@@ -52,12 +52,13 @@ them (ADR-0215).
 
 ## Consequences
 
-- The counts of bodies are proportions of the trial's scene, not measures of a tier's machine. **The trial
-  holds the first alone:** with 2,000 bodies, its step is over by 1.8 times usually and 2.2 at worst on
-  four cores, by 1.3 and 1.5 on eight threads; by proportion, 908 and 1,350 bodies pass at worst. Its
-  machine was disturbed and its Jolt older. M7.5a measures again on a quiet one; what is still missed is
-  worked on, then put to the owner.
-- 1,000 loose bodies are over at worst too, on eight threads; 500 pass.
+- The counts of bodies are proportions of the trial's scene, not measures of a tier's machine. **The
+  trial holds the first alone:** with 2,000 bodies, its step is over by 1.8 times usually and 2.2 at
+  worst on four cores, by 1.3 and 1.5 on eight threads; by proportion, 908 and 1,350 bodies pass at
+  worst. Those figures were taken on a quiet machine, before corrections that can only make Jolt faster.
+  M7.5a measures again, on six cores too, which are the modest tier's; what is still missed is worked
+  on, then put to the owner.
+- 1,000 loose bodies are over at worst too, on eight threads, on a busy machine; 500 pass.
 - The figure of sound depends on the codec: from one to another, 64 voices cost 1.6 to 6.9 % of a
   2009 processor's time in the manual of FMOD 2.03.16, a library of sound. The milestone of sound names it.
 - A clip's error depends on its movement: the milestone of clips names the clips judged.

@@ -42,10 +42,10 @@ into one operation unless written so.
 touches it, and with macOS once a game runs there.
 
 **Randomness is a function, never a shared generator.** A draw is made from the run's seed and a key
-that the game gives, by default the use's name, the step and the entity's identity, never its handle:
-a blow and a drop drawn for one entity in one step are two draws. A street uses
-its place, a try among thousands its number. The order of threads cannot matter. Online, a draw whose
-result a player must not foresee uses a second seed, which the server alone holds.
+that the game gives, by default the use's name, the step, the entity's identity and the draw's rank in
+that use, never its handle: a blow and a drop drawn for one entity in one step are two draws. A street
+uses its place, a try among thousands its number. The order of threads cannot matter. Online, a draw
+whose result a player must not foresee uses a second seed, which the server alone holds.
 
 **An identity drawn at random is drawn outside the run,** by who sends the command that holds it, as the
 editor does for what a person creates; so that a run again finds the same. What a step creates is

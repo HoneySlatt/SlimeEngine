@@ -12,7 +12,7 @@ by physics, worlds in double precision and a simulation that runs the same way t
 
 M7.0b's trial asked the same questions of Rapier 0.36.1 and Jolt 5.7.0
 ([figures](../measurements.md#m70b-the-trial-of-physics-and-of-the-worlds-copies-ryzen-7-7800x3d)).
-Its times were disturbed; what follows does not turn on them.
+Most of its times were taken on a busy machine; the choice does not turn on them.
 
 | | Jolt | Rapier |
 |---|---|---|

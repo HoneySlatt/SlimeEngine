@@ -30,10 +30,10 @@ Settled by the design session of 2026-12-25, told to the owner.
   whether it burns, conducts or floats. A system adds its column without a change of the shapes.
 - **A character is a component of the world, not a format:** a base, numbered parameters by name, parts
   by asset, colours. Every value is written, those left as they were too, so that a new default changes
-  nobody: its type asks it with a mark on its fields, which the writers of scenes and saves gain, since
-  they leave out a field at its default ([ADR-0089](0089-scenes-and-prefabs.md)). It has a component's
-  saves, upgrades and inspector. A name that is not known is kept and set aside. A car and its colours
-  are written so too.
+  nobody: its type asks it with a mark on its fields, which the writer of scenes gains, since it leaves
+  out a field at its default ([ADR-0089](0089-scenes-and-prefabs.md)). It has a component's saves,
+  upgrades and inspector. A name that is not known is kept and set aside. A car and its colours are
+  written so too.
 
 ## Alternatives considered
 
