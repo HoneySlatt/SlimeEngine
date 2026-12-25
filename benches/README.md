@@ -129,6 +129,9 @@ after.
 - The figures of lavapipe are not those of a GPU: the gains of the renderer are measured on a GPU,
   in a section of its own.
 - A figure compares with a figure of the same machine, driver and build only.
+- On the measuring machine, a figure of the GPU's time is taken with the GPU's clock at `profile_peak`
+  ([ADR-0358](../docs/adr/0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md)),
+  which the owner sets: at `high` and `auto`, the RX 9070 XT slows down between these short frames.
 - `editor.window`'s times compare with the editor's interface's budget on the high tier
   ([`ROADMAP.md`](../docs/ROADMAP.md#4-quality-bar)), the CPU of a frame whole. On a GPU whose
   memory that the CPU maps is small, without resizable BAR, the canvas's draw stalls once other

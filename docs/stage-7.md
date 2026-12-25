@@ -105,7 +105,7 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
 - **How to test.** The trial's own runs, each repeated, their commands in the report.
 - **Measured.** The time of a step, of a copy, of a restore and of eight steps run again; the
   car's cost at each rate; the memory of a copy. On the measuring machine, and pinned to 4 cores of
-  it, recorded as uncalibrated until its calibration, which the owner starts
+  it, checked through [its calibration](measurements.md#calibration-rx-9070-xt-and-ryzen-7-7800x3d)
   ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md),
   [`debt.md`](debt.md)).
 - **What it cannot say.** Across platforms, the hash stays unknown until CI runs it on Windows.

@@ -171,7 +171,8 @@ across the game's crates ([ADR-0221](adr/0221-compiling-within-its-budgets.md)).
 [ADR-0152](adr/0152-the-dev-overlay-on-the-engines-interface.md)).
 
 **Calibration ratio.** A benchmark's median on the *reference pair* over its median on the
-*measuring machine*, the same commit, build and settings, for the GPU's time, the CPU's time or a
+*measuring machine*, the same commit, build and settings, the GPU's clock at `profile_peak`
+([ADR-0358](adr/0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md)), for the GPU's time, the CPU's time or a
 compiling step apart. A figure taken on the measuring machine is checked against its budget once
 multiplied by it, never by less than 1 ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
 

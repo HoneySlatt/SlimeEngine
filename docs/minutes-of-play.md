@@ -612,9 +612,9 @@ over the steps that the fullest frame holds.
 ### The limits that come out
 
 The tightest line for each thing that M7.0b measures. The last column is what to read beside a time
-on the Ryzen 7 5800X; the measuring machine is another, faster and not calibrated
+on the Ryzen 7 5800X; the measuring machine is another, whose [calibration](measurements.md#calibration-rx-9070-xt-and-ryzen-7-7800x3d) gives the ratios
 ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)):
-a time there passes for sure only with room to spare.
+a time there passes once multiplied by its ratio, 1.66 for a new benchmark of the CPU.
 
 | What | The minute that asks the most | Its time there | On the Ryzen 7 5800X |
 |---|---|---|---|

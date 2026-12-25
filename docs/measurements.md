@@ -5,7 +5,7 @@ What the engine's builds and benchmarks measured, one section per milestone or m
 its machine, which a figure compares with only: the same benchmark on the same machine, driver and
 build. A change that claims a gain shows the section before it and the section after it.
 A figure taken on the measuring machine checks a budget only through its calibration ratio to the
-RX 6900 XT and the Ryzen 7 5800X, which a calibration's section gives ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
+RX 6900 XT and the Ryzen 7 5800X, which [the calibration](#calibration-rx-9070-xt-and-ryzen-7-7800x3d) gives, the GPU's clock at `profile_peak` ([ADR-0358](adr/0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md), [ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
 
 [`scripts/measure.sh`](../scripts/measure.sh) writes a section:
 
@@ -6190,3 +6190,189 @@ On GitHub's hosted runners, on 2026-12-24, on `96a5f864`, the code of this miles
 
 Every job stays within its limit of 20 minutes. Compositors did not run: the milestone changes none of
 the files that start it.
+
+## Calibration, RX 9070 XT and Ryzen 7 7800X3D
+
+On 2026-12-25, the first calibration of the *measuring machine*
+([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md),
+[ADR-0358](adr/0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md)): each benchmark built again at the commit
+that recorded it on the reference pair, in release, rustc 1.99.0. Linux 7.3.9, Mesa 26.3.2 (RADV),
+the GPU's memory mapped whole by the CPU, the owner's desktop at rest, no other session building;
+offscreen, as the reference. Each figure is the median of its rounds, five for what draws, three for the
+rest, one benchmark at a time. What draws ran at `profile_peak`, the core clock sampled between 2,343
+and 2,377 MHz. A ratio below 1 counts as 1; where two commits give a benchmark's ratio, the larger
+counts.
+
+What it says:
+
+- **The CPU** takes 1.16 times less at the median. What walks much memory gains most, up to 1.66
+  times; laying text out gains 2 to 16 %. Four figures of 73 are slower, and count as 1,
+  the nine frames that mix both processors apart.
+- **The GPU's passes** gain nothing: every ratio of the scenes is below 1, and the interface's are
+  0.79 to 1.03. The GPU's figures are therefore checked as they are.
+- **Compiling** takes 1.04 to 1.43 times less, one step apart, which was disturbed.
+- A benchmark without a ratio takes the largest of its kind: 1.03 for the GPU's time, 1.66 for the
+  CPU's, 1.43 for compiling.
+
+### The GPU's time
+
+| Commit | Benchmark | Measure | Reference pair | Measuring machine | Its rounds | Ratio |
+|---|---|---|---|---|---|---|
+| `6fc0c78` | `render.instances.10k` | passes on the GPU, summed at 1280 × 800 | 151.6 µs | 250.2 µs | 250.0 µs to 250.5 µs | 0.61 |
+| `6fc0c78` | `render.instances.10k` | passes on the GPU, summed at 1920 × 1080 | 220.5 µs | 414.7 µs | 414.2 µs to 414.8 µs | 0.53 |
+| `6fc0c78` | `render.instances.10k` | passes on the GPU, summed at 3840 × 2160 | 637.0 µs | 1.73 ms | 1.73 ms to 1.73 ms | 0.37 |
+| `6fc0c78` | `render.unseen.10k` | passes on the GPU, summed at 1280 × 800 | 113.5 µs | 162.3 µs | 162.2 µs to 162.6 µs | 0.70 |
+| `6fc0c78` | `render.unseen.10k` | passes on the GPU, summed at 1920 × 1080 | 168.3 µs | 268.5 µs | 268.0 µs to 268.9 µs | 0.63 |
+| `6fc0c78` | `render.unseen.10k` | passes on the GPU, summed at 3840 × 2160 | 480.3 µs | 1.30 ms | 1.29 ms to 1.30 ms | 0.37 |
+| `6fc0c78` | `render.instances.100k` | passes on the GPU, summed at 1280 × 800 | 268.3 µs | 494.2 µs | 492.8 µs to 495.4 µs | 0.54 |
+| `6fc0c78` | `render.instances.100k` | passes on the GPU, summed at 1920 × 1080 | 359.3 µs | 751.9 µs | 748.1 µs to 757.6 µs | 0.48 |
+| `6fc0c78` | `render.instances.100k` | passes on the GPU, summed at 3840 × 2160 | 941.7 µs | 2.46 ms | 2.45 ms to 2.47 ms | 0.38 |
+| `6fc0c78` | `render.canvas` | canvas on the GPU, the editor's screen at 1280 × 800 | 44.5 µs | 52.4 µs | 52.0 µs to 52.9 µs | 0.85 |
+| `6fc0c78` | `render.canvas` | canvas on the GPU, the game's menu at 1280 × 800 | 30.7 µs | 32.3 µs | 32.2 µs to 32.4 µs | 0.95 |
+| `6fc0c78` | `render.canvas` | canvas on the GPU, the editor's screen at 1920 × 1080 | 76.0 µs | 86.1 µs | 85.6 µs to 86.5 µs | 0.88 |
+| `6fc0c78` | `render.canvas` | canvas on the GPU, the game's menu at 1920 × 1080 | 60.1 µs | 62.4 µs | 61.8 µs to 62.4 µs | 0.96 |
+| `6fc0c78` | `render.canvas` | canvas on the GPU, the editor's screen at 3840 × 2160 | 274.7 µs | 315.8 µs | 315.2 µs to 317.5 µs | 0.87 |
+| `6fc0c78` | `render.canvas` | canvas on the GPU, the game's menu at 3840 × 2160 | 223.7 µs | 228.5 µs | 226.9 µs to 228.9 µs | 0.98 |
+| `5291eb1` | `render.canvas` | canvas on the GPU, the editor's screen at 3840 × 2160 | 258.7 µs | 294.0 µs | 293.6 µs to 295.1 µs | 0.88 |
+| `5291eb1` | `render.canvas` | canvas on the GPU, the game's menu at 3840 × 2160 | 221.4 µs | 214.8 µs | 213.6 µs to 216.4 µs | 1.03 |
+| `5291eb1` | `ui.draw.menu` | canvas on the GPU at 3840 × 2160 | 198.7 µs | 196.4 µs | 196.1 µs to 197.5 µs | 1.01 |
+| `5291eb1` | `render.canvas` | what the interface adds to a frame over a view, on the GPU, the editor's screen at 3840 × 2160 | 260.4 µs | 330.2 µs | 324.7 µs to 337.4 µs | 0.79 |
+| `5291eb1` | `render.canvas` | what the interface adds to a frame over a view, on the GPU, the game's menu at 3840 × 2160 | 222.2 µs | 229.9 µs | 216.5 µs to 236.6 µs | 0.97 |
+| `5291eb1` | `ui.draw.menu` | what the interface adds to a frame over a view, on the GPU, at 3840 × 2160 | 199.4 µs | 208.4 µs | 200.8 µs to 214.0 µs | 0.96 |
+
+### The CPU's time
+
+A frame timed until the GPU finished it mixes both processors: its ratio serves it alone.
+
+| Commit | Benchmark | Measure | Reference pair | Measuring machine | Its rounds | Ratio |
+|---|---|---|---|---|---|---|
+| `5b7b05d` | `world.children` | a parent of 10000 children emptied, once | 91.9 µs | 61.1 µs | 61.0 µs to 61.3 µs | 1.50 |
+| `5b7b05d` | `world.children` | a parent of 20000 children emptied, once | 188.8 µs | 118.5 µs | 118.3 µs to 119.0 µs | 1.59 |
+| `5b7b05d` | `world.placements` | 2000 placements resolved | 31.97 ms | 23.56 ms | 23.54 ms to 23.88 ms | 1.36 |
+| `5b7b05d` | `world.placements` | 8000 placements resolved | 161.18 ms | 105.65 ms | 102.93 ms to 110.36 ms | 1.53 |
+| `ad246f0` | `world.frame.100k` | `FrameBuilder::build` | 10.37 ms | 10.76 ms | 10.76 ms to 10.85 ms | 0.96 |
+| `ad246f0` | `world.transforms.100k` | `World::update_transforms` after 1 000 parents moved | 3.44 ms | 3.08 ms | 3.05 ms to 3.30 ms | 1.12 |
+| `ad246f0` | `world.changes.100k` | 1 000 lights changed through `World::get_mut` | 8.6 µs | 13.7 µs | 13.0 µs to 13.9 µs | 0.63 |
+| `ad246f0` | `world.changes.100k` | a reader that compares each light with its copy, the 1 000 found | 3.39 ms | 2.04 ms | 2.04 ms to 2.05 ms | 1.66 |
+| `ad246f0` | `world.changes.100k` | a reader that asks for the lights changed since it last read, the 1 000 found | 18.2 µs | 13.8 µs | 13.5 µs to 14.1 µs | 1.32 |
+| `ad246f0` | `world.changes.100k` | the same, the 1 000 side by side | 4.2 µs | 4.1 µs | 3.9 µs to 4.1 µs | 1.02 |
+| `b5cb3fa` | `loading.textures` | cooked data opened | 23.6 µs | 22.1 µs | 21.8 µs to 26.6 µs | 1.07 |
+| `b5cb3fa` | `loading.textures` | first frame that draws them whole, from the opening | 215.03 ms | 140.41 ms | 132.80 ms to 176.71 ms | 1.53 |
+| `b5cb3fa` | `loading.textures` | CPU of `Renderer::render` while they load | 338.2 µs | 244.5 µs | 236.2 µs to 263.2 µs | 1.38 |
+| `b5cb3fa` | `loading.textures` | CPU of `Renderer::render` once they are loaded | 342.3 µs | 309.2 µs | 283.6 µs to 335.1 µs | 1.11 |
+| `b5cb3fa` | `loading.zone` | cooked zone opened | 59.8 µs | 54.6 µs | 54.0 µs to 55.3 µs | 1.10 |
+| `b5cb3fa` | `loading.zone` | first frame that draws them whole, from the opening | 45.85 ms | 33.96 ms | 28.55 ms to 88.62 ms | 1.35 |
+| `b5cb3fa` | `loading.zone` | CPU of `Renderer::render` while they load | 544.7 µs | 420.4 µs | 282.0 µs to 445.4 µs | 1.30 |
+| `b5cb3fa` | `loading.zone` | CPU of `Renderer::render` once they are loaded | 407.3 µs | 322.1 µs | 317.6 µs to 336.9 µs | 1.26 |
+| `97a0815` | `ui.text.labels.1k` | 1 000 labels laid out | 7.45 ms | 7.16 ms | 7.12 ms to 7.18 ms | 1.04 |
+| `97a0815` | `ui.text.paragraphs` | a paragraph of 2123 characters of english laid out | 357.9 µs | 346.7 µs | 346.1 µs to 349.3 µs | 1.03 |
+| `97a0815` | `ui.text.paragraphs` | a paragraph of 2025 characters of arabic laid out | 810.0 µs | 724.0 µs | 723.2 µs to 736.5 µs | 1.12 |
+| `97a0815` | `ui.text.paragraphs` | a paragraph of 2102 characters of hindi laid out | 868.9 µs | 776.0 µs | 771.7 µs to 791.3 µs | 1.12 |
+| `97a0815` | `ui.text.paragraphs` | a paragraph of 2028 characters of thai laid out | 576.6 µs | 541.3 µs | 540.9 µs to 541.4 µs | 1.07 |
+| `97a0815` | `ui.text.paragraphs` | a paragraph of 2026 characters of japanese laid out | 1.16 ms | 1.13 ms | 1.13 ms to 1.13 ms | 1.03 |
+| `97a0815` | `ui.text.paragraphs` | a paragraph of 2003 characters of chinese laid out | 490.1 µs | 466.2 µs | 461.3 µs to 469.5 µs | 1.05 |
+| `97a0815` | `ui.text.paragraphs` | a paragraph of 2069 characters of emoji laid out | 621.9 µs | 606.3 µs | 581.9 µs to 607.7 µs | 1.03 |
+| `97a0815` | `ui.text.paragraphs` | the English paragraph's lines broken again in another width | 71.4 µs | 69.7 µs | 66.0 µs to 70.0 µs | 1.02 |
+| `97a0815` | `ui.text.raster` | a Latin letter rasterized at 14 pixels | 1.2 µs | 1.1 µs | 1.0 µs to 1.1 µs | 1.09 |
+| `97a0815` | `ui.text.raster` | a Latin letter rasterized at 32 pixels | 1.9 µs | 1.5 µs | 1.4 µs to 1.5 µs | 1.27 |
+| `97a0815` | `ui.text.raster` | a Latin letter rasterized at 64 pixels | 3.1 µs | 2.2 µs | 2.1 µs to 2.3 µs | 1.41 |
+| `97a0815` | `ui.text.raster` | a Chinese character rasterized at 14 pixels | 4.0 µs | 2.9 µs | 2.7 µs to 2.9 µs | 1.38 |
+| `97a0815` | `ui.text.raster` | a Chinese character rasterized at 32 pixels | 6.7 µs | 4.4 µs | 3.9 µs to 4.4 µs | 1.52 |
+| `97a0815` | `ui.text.raster` | a Chinese character rasterized at 64 pixels | 10.9 µs | 9.9 µs | 9.1 µs to 10.2 µs | 1.10 |
+| `97a0815` | `ui.text.raster` | an emoji rasterized at 14 pixels | 201.6 µs | 191.9 µs | 174.6 µs to 199.8 µs | 1.05 |
+| `97a0815` | `ui.text.raster` | an emoji rasterized at 32 pixels | 262.9 µs | 226.5 µs | 225.8 µs to 234.5 µs | 1.16 |
+| `97a0815` | `ui.text.raster` | an emoji rasterized at 64 pixels | 377.2 µs | 325.9 µs | 325.6 µs to 328.0 µs | 1.16 |
+| `6fc0c78` | `render.instances.10k` | CPU of `Renderer::render` at 1280 × 800 | 2.28 ms | 2.06 ms | 2.05 ms to 2.09 ms | 1.11 |
+| `6fc0c78` | `render.instances.10k` | frame, until the GPU finished it, at 1280 × 800 | 2.65 ms | 2.41 ms | 2.40 ms to 2.44 ms | 1.10 |
+| `6fc0c78` | `render.instances.10k` | CPU of `Renderer::render` at 1920 × 1080 | 2.23 ms | 2.11 ms | 2.10 ms to 2.11 ms | 1.06 |
+| `6fc0c78` | `render.instances.10k` | frame, until the GPU finished it, at 1920 × 1080 | 2.62 ms | 2.72 ms | 2.72 ms to 2.72 ms | 0.96 |
+| `6fc0c78` | `render.instances.10k` | CPU of `Renderer::render` at 3840 × 2160 | 2.40 ms | 2.10 ms | 2.09 ms to 2.10 ms | 1.14 |
+| `6fc0c78` | `render.instances.10k` | frame, until the GPU finished it, at 3840 × 2160 | 3.23 ms | 4.04 ms | 4.01 ms to 4.05 ms | 0.80 |
+| `6fc0c78` | `render.unseen.10k` | CPU of `Renderer::render` at 1280 × 800 | 1.65 ms | 1.19 ms | 1.18 ms to 1.19 ms | 1.39 |
+| `6fc0c78` | `render.unseen.10k` | frame, until the GPU finished it, at 1280 × 800 | 1.80 ms | 1.36 ms | 1.35 ms to 1.37 ms | 1.32 |
+| `6fc0c78` | `render.unseen.10k` | CPU of `Renderer::render` at 1920 × 1080 | 1.34 ms | 1.24 ms | 1.23 ms to 1.24 ms | 1.08 |
+| `6fc0c78` | `render.unseen.10k` | frame, until the GPU finished it, at 1920 × 1080 | 1.51 ms | 1.59 ms | 1.58 ms to 1.59 ms | 0.95 |
+| `6fc0c78` | `render.unseen.10k` | CPU of `Renderer::render` at 3840 × 2160 | 1.42 ms | 1.25 ms | 1.25 ms to 1.27 ms | 1.14 |
+| `6fc0c78` | `render.unseen.10k` | frame, until the GPU finished it, at 3840 × 2160 | 2.06 ms | 3.21 ms | 3.20 ms to 3.22 ms | 0.64 |
+| `6fc0c78` | `render.instances.100k` | CPU of `Renderer::render` at 1280 × 800 | 19.14 ms | 15.34 ms | 15.32 ms to 15.35 ms | 1.25 |
+| `6fc0c78` | `render.instances.100k` | frame, until the GPU finished it, at 1280 × 800 | 19.85 ms | 15.95 ms | 15.93 ms to 15.97 ms | 1.24 |
+| `6fc0c78` | `render.instances.100k` | CPU of `Renderer::render` at 1920 × 1080 | 21.34 ms | 13.96 ms | 13.95 ms to 14.00 ms | 1.53 |
+| `6fc0c78` | `render.instances.100k` | frame, until the GPU finished it, at 1920 × 1080 | 22.09 ms | 15.03 ms | 15.01 ms to 15.07 ms | 1.47 |
+| `6fc0c78` | `render.instances.100k` | CPU of `Renderer::render` at 3840 × 2160 | 21.42 ms | 14.10 ms | 14.05 ms to 14.15 ms | 1.52 |
+| `6fc0c78` | `render.instances.100k` | frame, until the GPU finished it, at 3840 × 2160 | 23.30 ms | 17.07 ms | 17.06 ms to 17.19 ms | 1.36 |
+| `6fc0c78` | `render.shaders` | pipelines made again, shaders unchanged | 11.92 ms | 7.88 ms | 7.83 ms to 7.90 ms | 1.51 |
+| `6fc0c78` | `render.shaders` | pipelines made again after an edit of the scene's shader | 11.67 ms | 7.85 ms | 7.80 ms to 7.89 ms | 1.49 |
+| `6fc0c78` | `render.canvas` | CPU of `Renderer::draw_canvas`, the editor's screen at 1280 × 800 | 659.6 µs | 571.6 µs | 570.4 µs to 572.4 µs | 1.15 |
+| `6fc0c78` | `render.canvas` | CPU of `Renderer::draw_canvas`, the game's menu at 1280 × 800 | 207.5 µs | 167.1 µs | 165.7 µs to 167.1 µs | 1.24 |
+| `6fc0c78` | `render.canvas` | CPU of `Renderer::draw_canvas`, the editor's screen at 1920 × 1080 | 646.8 µs | 567.6 µs | 566.4 µs to 569.5 µs | 1.14 |
+| `6fc0c78` | `render.canvas` | CPU of `Renderer::draw_canvas`, the game's menu at 1920 × 1080 | 198.8 µs | 167.1 µs | 165.5 µs to 168.2 µs | 1.19 |
+| `6fc0c78` | `render.canvas` | CPU of `Renderer::draw_canvas`, the editor's screen at 3840 × 2160 | 647.5 µs | 568.0 µs | 566.7 µs to 570.6 µs | 1.14 |
+| `6fc0c78` | `render.canvas` | CPU of `Renderer::draw_canvas`, the game's menu at 3840 × 2160 | 204.0 µs | 167.8 µs | 166.7 µs to 168.8 µs | 1.22 |
+| `f70f42a` | `ui.tree.editor` | a frame after one value of the inspector changed | 3.74 ms | 4.08 ms | 4.06 ms to 4.08 ms | 0.92 |
+| `f70f42a` | `ui.tree.editor` | a frame with nothing changed | 529.3 µs | 448.2 µs | 440.5 µs to 458.3 µs | 1.18 |
+| `f70f42a` | `ui.tree.list.100k` | a frame scrolled by 7 pixels | 68.7 µs | 54.2 µs | 53.9 µs to 54.8 µs | 1.27 |
+| `f70f42a` | `devui.world_panel.100k` | a frame after an entity was renamed | 1.66 ms | 1.46 ms | 1.43 ms to 1.47 ms | 1.14 |
+| `f70f42a` | `editor.hierarchy.100k` | a frame scrolled by a row | 278.7 µs | 344.5 µs | 343.2 µs to 344.9 µs | 0.81 |
+| `f70f42a` | `editor.hierarchy.100k` | a frame that runs a search | 5.54 ms | 5.39 ms | 5.38 ms to 5.41 ms | 1.03 |
+| `f70f42a` | `editor.hierarchy.100k` | a frame after an entity was spawned | 1.16 ms | 957.3 µs | 926.6 µs to 1.00 ms | 1.21 |
+| `f70f42a` | `world.transforms.100k` | `World::update_transforms` after 1 000 parents moved | 3.97 ms | 3.06 ms | 3.05 ms to 3.08 ms | 1.30 |
+| `f70f42a` | `world.save.100k` | save of 100000 entities | 7.01 ms | 5.50 ms | 5.50 ms to 6.12 ms | 1.27 |
+| `f70f42a` | `world.undo.1k` | deleted then restored | 2.78 ms | 2.44 ms | 2.44 ms to 2.44 ms | 1.14 |
+| `f70f42a` | `ui.text.labels.1k` | 1 000 labels laid out | 7.87 ms | 6.77 ms | 6.68 ms to 6.83 ms | 1.16 |
+| `f70f42a` | `editor.window.zone` | a frame standing still, its CPU whole | 161.8 µs | 130.0 µs | 128.5 µs to 132.1 µs | 1.24 |
+| `f70f42a` | `editor.window.zone` | a frame after the selection changed, its CPU whole | 183.3 µs | 160.0 µs | 157.2 µs to 161.1 µs | 1.15 |
+| `f70f42a` | `editor.window.zone` | a frame after a step, its CPU whole | 471.6 µs | 435.1 µs | 431.2 µs to 448.5 µs | 1.08 |
+| `f70f42a` | `editor.window.entities` | a frame standing still, its CPU whole, 10k | 198.6 µs | 147.8 µs | 147.1 µs to 149.8 µs | 1.34 |
+| `f70f42a` | `editor.window.entities` | a frame after the selection changed, its CPU whole, 10k | 227.6 µs | 177.6 µs | 173.5 µs to 178.0 µs | 1.28 |
+| `f70f42a` | `editor.window.entities` | a frame after a step, its CPU whole, 10k | 603.2 µs | 525.0 µs | 521.1 µs to 529.7 µs | 1.15 |
+| `f70f42a` | `editor.window.entities` | a frame standing still, its CPU whole, 100k | 196.6 µs | 144.8 µs | 143.9 µs to 145.6 µs | 1.36 |
+| `f70f42a` | `editor.window.entities` | a frame after the selection changed, its CPU whole, 100k | 229.7 µs | 175.9 µs | 174.9 µs to 178.0 µs | 1.31 |
+| `f70f42a` | `editor.window.entities` | a frame after a step, its CPU whole, 100k | 598.7 µs | 523.3 µs | 519.1 µs to 526.8 µs | 1.14 |
+
+### Compiling
+
+`scripts/compile-times.sh` at `fb2be2ab`, the changes of [C1](#c1-after-ryzen-7-5800x) once committed;
+7 runs of each change, 3 from nothing. The copy was built on btrfs, the reference's on ext4.
+**Disturbed**: the session's own short commands ran beside it, so that the ranges of the small changes
+are wide. The step slower than its reference counts as 1, to be taken again.
+
+| Step | Reference pair | Measuring machine | Its range | Ratio |
+|---|---|---|---|---|
+| the workspace from nothing | 61.96 s | 45.23 s | 41.97 to 47.97 s | 1.37 |
+| then the game's editor | 36.44 s | 28.26 s | one run | 1.29 |
+| then the game as Play builds it | 1.83 s | 1.42 s | one run | 1.29 |
+| then the examples' editor | 49.68 s | 34.80 s | one run | 1.43 |
+| then its game as Play builds it | 2.30 s | 1.67 s | one run | 1.38 |
+| a function's body changed in the game | 1.05 s | 0.78 s | 0.74 to 1.02 s | 1.35 |
+| a function's body changed in `slime-world`, the game's editor | 1.71 s | 2.10 s | 1.29 to 3.79 s | 0.81 |
+| then the game as Play builds it, after that change | 0.73 s | 0.57 s | 0.55 to 0.62 s | 1.28 |
+| a function's body changed in `slime-world`, the examples' editor | 1.82 s | 1.75 s | 1.41 to 2.93 s | 1.04 |
+| then its game as Play builds it, after that change | 0.86 s | 0.69 s | 0.64 to 1.87 s | 1.25 |
+| a public function added to `slime-input` | 1.96 s | 1.68 s | 1.45 to 3.16 s | 1.17 |
+| the game for shipping from nothing | 86.70 s | 62.49 s | 62.16 to 62.54 s | 1.39 |
+
+### Why the GPU's scenes take longer
+
+`render.unseen.10k` and `render.instances.10k` at `6fc0c78`, at 3840 × 2160, each pass timed apart by a
+change not kept, medians of 30 frames:
+
+| Scene | Setting | Shadows | Scene | Sky | Resolve | Bloom | Tone mapping |
+|---|---|---|---|---|---|---|---|
+| 10 000 cubes | four samples | 56.7 µs | 537.4 µs | 336.5 µs | 460.0 µs | 172.8 µs | 169.8 µs |
+| 10 000 cubes | one sample | 59.6 µs | 157.6 µs | 51.6 µs | none | 176.7 µs | 168.8 µs |
+| none in view | four samples | 72.0 µs | 172.0 µs | 242.7 µs | 459.0 µs | 179.1 µs | 168.8 µs |
+| none in view | one sample | 74.8 µs | 42.2 µs | 60.8 µs | none | 162.9 µs | 167.9 µs |
+
+- **Multisampling is most of it.** With one sample, the passes of the 10 000 cubes sum to 0.61 ms,
+  against 1.73 ms with four; the RX 6900 XT took 0.64 ms with four.
+- **The resolve is bound by memory.** It reads four samples of 8 bytes a pixel, 265 MB, in 460 µs:
+  576 GB/s, what clpeak 3.1.0 measures of the card, 529 to 581 GB/s. With the clock on `auto`, it takes
+  402 to 476 µs, while bloom and tone mapping follow the clock.
+- **Two differences of the hardware fit that.** RADV gives no FMASK, which spares reading the samples
+  of a pixel that are alike, to GPUs after RDNA 2 (`has_fmask` in Mesa 26.3.2's `ac_gpu_info.c`); and
+  the last cache holds 64 MB, against 128 MB (AMD's specifications). Their shares were not measured,
+  the RX 6900 XT being gone.
+- **Ruled out:** the driver, Mesa 26.2.4, the reference's, giving the same times; the desktop, under
+  0.2 % of the GPU; the card, which computes 35 TFLOPS at this clock.
+- **Not explained:** that bloom, tone mapping and the interface gain nothing. No figure of each pass on
+  the RX 6900 XT is left at this commit to compare with.
