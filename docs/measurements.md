@@ -6015,9 +6015,9 @@ of the threads that ran, read from within the program by a library that it loade
 | AppKit lays the title bar out again, as macOS tells its appearance again to every program | now and then, once in a program's life at most | 9 to 24 ms | yes |
 
 A few wakes, of a system's worker alone or with the main thread, up to 1.8 ms, were not named: the
-calls were over when read. None of the calls read came from a timer, a source or a thread of uwui's: its observer of the
-main run loop, called each time that something else wakes the loop, saw that nothing came and turned
-nothing. The reading library's own work is counted in these times.
+calls were over when read. None of the calls read came from a timer, a source or a thread of uwui's:
+its observer of the main run loop, called each time that something else wakes the loop, saw that
+nothing came and turned nothing. The reading library's own work is counted in these times.
 
 uwui refuses the first alone since `45f16137`. With the state kept, AppKit wrote it in each of four
 runs of the example; refused, in none of four. The test that reads the log for it passed on macOS 15
@@ -6030,7 +6030,7 @@ second write. What the main thread ran in it:
 | CI's runs before, the state kept | 8 | 1.5 ms | 4.3 ms | 10.3 ms |
 | Three rounds on two Macs, refused | 6 | 0.5 ms | 0.6 ms | 1.5 ms |
 
-How often the tests of rest fail is not seen to change. On a new Mac, a watch made again saw something
+How often the tests of rest fail was not seen to change by that alone. On a new Mac, a watch made again saw something
 run 4 times of 15 before, 3 of 13 after. The six rounds passed; so had 21 of CI's 27 runs before.
 
 In those 27 runs, more ran where an agent is attached: in 18 of 33 watches made again, up to 28 ms,
@@ -6050,6 +6050,12 @@ These are four lives: they show no part of the agent's, and do not prove that it
 A longer interval for `FramePacing` changed nothing, asked by the program's defaults (six intervals,
 up to a year) or by the variable that its own text names, `FRAMEPACING_AGGREGATION_WINDOW_IN_SECONDS`
 (an hour). Nothing shows that it read either.
+
+Until then, a test of rest asked for 6 s still, then for a watch of 10 s, made again three times at most: a
+wake lost a whole watch. Since, it seeks 16 s in a row from whichever wake they follow, within the
+same time. Played on 14 of the lives recorded above, from each second of each, the first failed 14
+times of 1,180, the second none of 1,191. On the hosted Macs, 35 rests of 35 were then found, four
+rounds of seven on macOS 26 and one on macOS 15, the longest in 62.5 s.
 
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
