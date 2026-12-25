@@ -29,7 +29,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines); next,
     [M6d.8a2](stage-6d.md#m6d8a2--copy-and-paste-on-x11) to [M6d.8d](stage-6d.md#m6d8d--screen-readers-on-linux-and-windows), by subject.
   - Track C, macOS, likewise: done to [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one);
-    the rest waits for uwui's 1.0.
+    the rest waits for uwui's 1.0. [What wakes a program at rest](measurements.md#what-wakes-a-program-at-rest-on-macos) found.
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; its
     design and M7.1 done; next, [M7.2a](stage-7.md#m72a--the-simulations-host-apart).
   - Track E, levels of several files, beside Track D: M6c.6a1 done; next,
