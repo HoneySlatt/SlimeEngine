@@ -392,10 +392,9 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
   which takes it by `play/limit_agent` from the tool that drives it for the person alone
   (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
   The log says what an agent changed in the world, in an editor or on the interface, with the
-  agent's
-  name and session, never the values or the text that it gave; it says nothing of the keys that an
-  agent puts down, nor of what it does to the run. `Context::author` gives the author of an action
-  of the interface from its origin
+  agent's name and session, never the values or the text that it gave; it says nothing of the keys
+  that an agent puts down, nor of what it does to the run. `Context::author` gives the author of an
+  action of the interface from its origin
   (`docs/adr/0340-the-authors-of-an-editors-steps-kept-a-number-for-the-time-agents-alone-named-in-the-panel-the-log-without-values.md`). The
   `slime-channel` crate holds the protocol and its limits; `tests/channel.rs` drives a headless run through it.
 - The `accessibility` feature: a windowed run gives screen readers its window's tree, whole when a
