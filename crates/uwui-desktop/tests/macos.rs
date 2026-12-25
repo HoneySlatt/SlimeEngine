@@ -36,9 +36,9 @@
 //!
 //! A program at rest leaves its waits for nothing: macOS counts each thread's time on the processor
 //! (`proc_pidinfo`), which reading does not wake. macOS itself wakes any program with a window, uwui
-//! or not (`docs/measurements.md`, "What wakes a program at rest on macOS"): for the 30 s that
-//! follow its images, to tell that they showed; and now and then for its news, another program that
-//! starts, a preference that changes. The watch starts once the program is still, and one where
+//! or not (`docs/measurements.md`, "What wakes a program at rest on macOS"): for the 30 s after its
+//! launch and once 30 s after its surface is made again, to tell that its images showed; and now and
+//! then for its news, another program that starts, a preference that changes. The watch starts once the program is still, and one where
 //! something ran is made again, three times at most, a whole watch where nothing runs still asked.
 //! So a program that woke by itself every 13 seconds or more could pass; one that wakes more often,
 //! or draws, does not. What ran is written, each thread with its name.
@@ -102,8 +102,8 @@ const LONGEST_GAP: Duration = Duration::from_millis(500);
 /// What the example writes as it ends, asked to close.
 const ENDED: [&str; 3] = ["closing asked", "stopped", "dropped"];
 
-/// Each thread by its number, which the system gives to no later one, and which `sample` and the
-/// system's log write too.
+/// Each thread by its number, which the system gives to no later one, and which `sample` writes too,
+/// and the system's log in hexadecimal.
 type Threads = BTreeMap<u64, Thread>;
 
 /// A thread, as it is read.
@@ -128,7 +128,8 @@ fn process_info<T>(pid: i32, flavor: i32, about: u64) -> Option<T> {
 /// The threads of the process `pid`, each by its number, with what the system tells of it.
 fn threads_info(pid: i32) -> Vec<(u64, libc::proc_threadinfo)> {
     /// `PROC_PIDLISTTHREADIDS` and `PROC_PIDTHREADID64INFO`, which the `libc` crate does not
-    /// declare.
+    /// declare. The first is in the kernel's private header alone, so a later macOS may change it: no
+    /// thread would be read then, and each test of rest would fail.
     const LIST: i32 = 28;
     const INFO: i32 = 15;
     let ids: [u64; 256] = process_info(pid, LIST, 0).unwrap_or([0; 256]);
@@ -190,16 +191,39 @@ fn sampled(pid: i32) -> String {
         .unwrap_or_default()
 }
 
-/// What AppKit told the system's log of the process `pid`, in the last three minutes.
-fn told_by_appkit(pid: i32) -> String {
+/// Whether AppKit wrote a state of the windows of the process `pid`, as it told the system's log.
+fn state_written(pid: i32) -> bool {
     let told = Command::new("log")
-        .args(["show", "--last", "3m", "--style", "compact", "--predicate"])
+        .args(["show", "--last", "10m", "--style", "compact", "--predicate"])
         .arg(format!(
             r#"processIdentifier == {pid} AND subsystem == "com.apple.AppKit""#
         ))
         .output()
         .expect("the system's log reads");
-    String::from_utf8_lossy(&told.stdout).into_owned()
+    let errors = String::from_utf8_lossy(&told.stderr);
+    assert!(told.status.success(), "the system's log: {errors}");
+    String::from_utf8_lossy(&told.stdout).contains("flushAllChanges")
+}
+
+/// The person's own setting that has AppKit keep the state of the windows of the application that
+/// [`Example::open`] names after a run, taken back as this is dropped.
+struct StateKept(String);
+
+impl StateKept {
+    fn of(run: &str) -> Self {
+        let application = format!("dev.uwui.test.{run}");
+        let kept = Command::new("defaults")
+            .args(["write", &application, "ApplePersistence", "-bool", "YES"])
+            .status();
+        assert!(kept.is_ok_and(|status| status.success()), "not set");
+        Self(application)
+    }
+}
+
+impl Drop for StateKept {
+    fn drop(&mut self) {
+        let _ = Command::new("defaults").args(["delete", &self.0]).status();
+    }
 }
 
 /// The process whose executable is `path`, if it runs.
@@ -1305,13 +1329,6 @@ fn an_application_that_stays_open_rests_without_a_window_and_opens_another_from_
         );
         if closed == 0 {
             example.rests("without a window");
-            // AppKit would by now, 15 s and 30 s after the window closed.
-            let told = told_by_appkit(example.pid);
-            assert!(told.contains("[com.apple.AppKit:"), "no log: {told}");
-            assert!(
-                !told.contains("flushAllChanges"),
-                "AppKit keeps a state of its windows:\n{told}"
-            );
         }
         let before = example.frames();
         example.open_again();
@@ -1330,6 +1347,25 @@ fn an_application_that_stays_open_rests_without_a_window_and_opens_another_from_
     assert_eq!(example.line("the close"), "window 2 closed");
     tap(KEY_Q, CGEventFlags::MaskCommand);
     assert_eq!(example.ended(), ENDED);
+}
+
+/// AppKit writes one 15 s after the launch: shown by a second example, opened later, whose person asks
+/// for it, so that a system that tells its log otherwise fails the test too.
+#[test]
+fn appkit_keeps_no_state_of_its_windows_unless_the_person_asks() {
+    park_mouse();
+    let refused = Example::open("state-refused");
+    let _kept = StateKept::of("state-kept");
+    let kept = Example::open("state-kept");
+    std::thread::sleep(Duration::from_secs(15));
+    assert!(
+        within_patience(|| state_written(kept.pid)),
+        "AppKit wrote no state where the person asks for it"
+    );
+    assert!(
+        !state_written(refused.pid),
+        "AppKit wrote a state of its windows"
+    );
 }
 
 #[test]

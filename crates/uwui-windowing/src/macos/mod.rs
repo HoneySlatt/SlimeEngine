@@ -19,7 +19,9 @@
 //!   the front once launched, which macOS may refuse; its menu bar (`menu`); its icon in the Dock
 //!   clicked while it has no window told to the host; its Quit told to the host as a termination
 //!   is; the session's end, a restart, a shutdown or a log-off, never refused: the host's last
-//!   call, [`Turn::session_ends`], then the process's end.
+//!   call, [`Turn::session_ends`], then the process's end. AppKit is refused the state that it would keep of
+//!   the windows, which none restores and whose writes wake a program at rest, by a setting that
+//!   Apple does not document and that WebKit uses too: ignored one day, it costs those wakes alone.
 //! - *A panic* in a call of AppKit's is held, the run ended, and the panic resumed once AppKit's run
 //!   returned: it never unwinds through AppKit. An exception of Objective-C's is not caught, and
 //!   ends the process, as in any program that does not catch it.
