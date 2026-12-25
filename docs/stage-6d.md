@@ -4937,6 +4937,8 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
     slide *Act* under a click for *Detach*, that a double click on *Detach* reached the next agent,
     that a newcomer refused in the editor took the first out of the game, and rules that no test
     held: settled, each with its test.
+  - How long CI's jobs took is in
+    [`measurements.md`](measurements.md#m6d9a3b2-the-persons-choice).
   - Left for later ([`debt.md`](debt.md)): two runs of one program share their grants' file, not a
     lowering made meanwhile.
 

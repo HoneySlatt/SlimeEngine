@@ -239,8 +239,12 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   found the cursor still Windows' own after the border: a resize's modal loop starved of the
   button's release, as the drag's was of the mouse's moves, would leave it so, which W1's fix
   would cover; not confirmed.
-  Both tests now name the cursor shown and the window under it. Followed at the next failure of
-  either, from what it tells.
+  Both tests now name the cursor shown and the window under it.
+  On 2026-12-25, on M6d.9a3b2's run of `94bd0d68`, the second test failed so again, and named
+  Windows' cursor of a program that starts (`IDC_APPSTARTING`), not an arrow of resizing, over the
+  example's own window: the feedback that Windows gives as a process starts may explain it, not the
+  resize; not confirmed. Followed by H1: whether the example, or the test that starts it, turns that
+  feedback off.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
   Each window's swap chain holds its images: the memory of several windows at 4K, and the turns and wakes of ten windows that move, are not measured; the quality bar sets no figure for them.
