@@ -1670,7 +1670,8 @@ impl Ui {
 
     /// Moves `t`'s focus as `intent` says, among the elements of its root, or of the top modal
     /// root. Without a focus, among those of the top root of `t` that has any: Tab gives it to the
-    /// first, Shift+Tab to the last, and the arrows, which a game moves with, give it to none.
+    /// first, or to a prompt's first button ([`Ui::first_focus`]), Shift+Tab to the last, and the
+    /// arrows, which a game moves with, give it to none.
     fn move_focus(&mut self, t: TargetId, intent: Intent) {
         let focus = self.interaction.of(t).focus;
         let scopes: Vec<ElementId> = match self.interaction.of(t).modals.last() {
@@ -1708,9 +1709,12 @@ impl Ui {
         };
         let Some(at) = focus.and_then(|focus| candidates.iter().position(|&id| id == focus)) else {
             let first = match intent {
-                Intent::Next => candidates[0],
-                Intent::Previous => candidates[candidates.len() - 1],
+                Intent::Next => self.first_focus(&candidates),
+                Intent::Previous => candidates.last().copied(),
                 _ => return,
+            };
+            let Some(first) = first else {
+                return;
             };
             self.focus_on(t, Some(first));
             self.scroll_into_view(first);

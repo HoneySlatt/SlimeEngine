@@ -1543,7 +1543,7 @@ fn bar_button(origin: [f64; 2], width: f64, place: f64) -> [f64; 2] {
 #[cfg(feature = "agents")]
 #[test]
 fn an_agent_attaches_as_the_person_allows_it() {
-    use common::agents::{self, ALLOW_ONCE, DETACH, LISTEN};
+    use common::agents::{self, ACT, ALLOW_ONCE, DETACH, LISTEN};
 
     if display() == Display::X11 {
         println!("agents: not run, the window's place is read in Wayland's protocol");
@@ -1569,6 +1569,8 @@ fn an_agent_attaches_as_the_person_allows_it() {
         "listening for agents"
     );
     let attaching = agents::attaching(example.pid());
+    let act = agents::enabled("the prompt's choice", || example.place(ACT));
+    click_at(on_output(act));
     let allow = agents::enabled("the prompt", || example.place(ALLOW_ONCE));
     assert!(
         !attaching.is_finished(),

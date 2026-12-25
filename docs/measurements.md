@@ -6057,6 +6057,35 @@ CI's run 51624418522 and Compositors' run 51624418657.
 Every job stays within its limit of 20 minutes. `macos` found no
 machine in 37 minutes, then in 15 more.
 
+## M6d.9a3b2, the person's choice
+
+How long CI's jobs took for M6d.9a3b2, on GitHub's hosted runners, on 2026-12-25, on `94bd0d68`:
+CI's run 51714780100 and Compositors' run 51714780072. The test that failed under `windows (host)`,
+of the cursor after a resize, is in [`debt.md`](debt.md).
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 8 min 27 s |
+| `check (headless)` | 15 min 48 s |
+| `check (windowed)` | 12 min 42 s |
+| `check (game)` | 10 min 13 s |
+| `check (gles)` | 4 min 1 s |
+| `windows (tests)` | 17 min 55 s |
+| `windows (render)` | 7 min 12 s |
+| `windows (game)` | 5 min 54 s |
+| `windows (host)` | 8 min 33 s, one test failed |
+| `windows (times)` | 4 min 30 s |
+| `windows-release` | 12 min 3 s |
+| `macos` | 11 min 42 s |
+| `compositors (yuna)` | 14 min 29 s |
+| `compositors (sway)` | 19 min 11 s |
+| `compositors (mutter)` | 15 min 19 s |
+| `compositors (kwin)` | 17 min 20 s |
+| `compositors (x11)` | 20 min 32 s |
+
+`compositors (x11)` passed the limit of 20 minutes by 32 s; this milestone adds nothing to what it
+runs but the prompt's choice clicked in the agents' test.
+
 ## F1, images that never queue up
 
 What issue 38 was, then what [ADR-0344](adr/0344-images-that-never-queue-up.md) made of it. A

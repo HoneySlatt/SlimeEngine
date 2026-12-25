@@ -448,9 +448,11 @@ if runs windowed; then
         SLIME_COMPOSITOR_INPUT="$runtime/input" timeout -k 10 180 cargo test --locked -p uwui-desktop --features agents --test rest -- --test-threads=1 ||
         { cat "$runtime/yuna_input.log"; exit 1; }
     # Agents attach to the `interface` example, started listening as a person would, through the
-    # MCP server: the person allows one by the keys through the seat, refuses another, whose
-    # prompt an attached agent's `accept` leaves as it is, and grants the first always, which lets
-    # it in again once the example runs again (ADR-0321, ADR-0333).
+    # MCP server: the person allows one to look by the keys through the seat, then to act by a click
+    # in the mark, refuses another, whose prompt an attached agent's `accept` leaves as it is, and
+    # grants the first always, which lets it in again, to act, once the example runs again; then an
+    # agent that the person lowers in the `editor` example is refused by the game that it plays
+    # (ADR-0321, ADR-0333, ADR-0360).
     env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" \
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" SLIME_COMPOSITOR_INPUT="$runtime/input" \
         timeout -k 10 600 cargo test --locked -p slime-mcp --test attach -- "$cooked/first" ||
