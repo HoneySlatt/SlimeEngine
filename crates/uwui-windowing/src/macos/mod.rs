@@ -670,6 +670,7 @@ impl Platform {
             return Err(cannot("uwui needs macOS 15 or later"));
         }
         autoreleasepool(|_| {
+            application::keep_no_state();
             let run = Rc::new(Run::new(mtm));
             if run.app.isRunning() {
                 return Err(cannot("the application already runs"));
