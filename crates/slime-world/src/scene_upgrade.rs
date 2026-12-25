@@ -1,5 +1,5 @@
 //! Scene files of an earlier layout brought to the layout now: a document as it is read, and a text
-//! with its comments (`docs/adr/0359-levels-of-several-files.md`).
+//! with its comments (`docs/adr/0362-levels-of-several-files.md`).
 
 use slime_reflect::{Problem, Value};
 use slime_serialize::{ReadError, upgrade_text};

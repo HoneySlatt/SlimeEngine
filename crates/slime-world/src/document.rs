@@ -648,7 +648,7 @@ impl World {
     ///
     /// An entity that the save names by an identity that it no longer has, and that its scene file
     /// says it had, renamed or moved into a prefab since, is found by it
-    /// (`docs/adr/0359-levels-of-several-files.md`).
+    /// (`docs/adr/0362-levels-of-several-files.md`).
     ///
     /// What the run created outside scenes, its entities and its placements, takes the numbers that
     /// follow this world's count, whatever the start creates now; what the start of the run created
@@ -1634,7 +1634,7 @@ impl World {
 
     /// The entity of the identity `id`, or the one that has it no more and that the files of its
     /// scene, or of the prefabs that it places, say had it before
-    /// (`docs/adr/0359-levels-of-several-files.md`): what a save, a run carried or a link made before
+    /// (`docs/adr/0362-levels-of-several-files.md`): what a save, a run carried or a link made before
     /// a change of identity still names.
     pub(crate) fn find_now(&self, id: &PersistentId) -> Option<Entity> {
         self.find(id)

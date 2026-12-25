@@ -156,7 +156,7 @@ fn check_tables(files: &[SceneFile<'_>], cooking: &mut Cooking<'_>) -> Result<()
     Ok(())
 }
 
-/// Checks the parts of the levels among `files` (`docs/adr/0359-levels-of-several-files.md`): each a
+/// Checks the parts of the levels among `files` (`docs/adr/0362-levels-of-several-files.md`): each a
 /// scene file that says nothing but entities, of one level, which nothing places; and an ID of one
 /// entity in all the files of a level.
 fn check_parts(files: &[SceneFile<'_>], cooking: &Cooking<'_>) -> Result<(), CookError> {

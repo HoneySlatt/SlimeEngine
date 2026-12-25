@@ -44,7 +44,7 @@ pub(crate) const NO_RECORD: u64 = u64::MAX;
 ///
 /// A scene file is a TOML document, which `slime-serialize` reads as its conventions say
 /// ([`slime_serialize::format`]). Its layout is made for people who change one level at once
-/// (`docs/adr/0359-levels-of-several-files.md`): all that a file says of an entity is under that
+/// (`docs/adr/0362-levels-of-several-files.md`): all that a file says of an entity is under that
 /// entity's header, and a level may be cut in several files. Its keys:
 ///
 /// - `layout`: the version of its layout, 2; a later one is refused.
@@ -675,7 +675,7 @@ impl ResolvedScene {
 
     /// The scene files that hold the scene's entities beside its own, a level's parts, in the order
     /// in which its file names them; none for a scene of one file
-    /// (`docs/adr/0359-levels-of-several-files.md`).
+    /// (`docs/adr/0362-levels-of-several-files.md`).
     pub fn parts(&self) -> impl ExactSizeIterator<Item = AssetId> + '_ {
         self.0.parts.iter().map(|part| part.scene)
     }

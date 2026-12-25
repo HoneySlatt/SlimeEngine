@@ -1,5 +1,5 @@
 //! Scene files of an earlier layout, converted where they are
-//! (`docs/adr/0359-levels-of-several-files.md`).
+//! (`docs/adr/0362-levels-of-several-files.md`).
 
 use std::fs;
 use std::path::{Path, PathBuf};

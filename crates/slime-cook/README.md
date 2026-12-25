@@ -56,7 +56,7 @@ one of its files changes, for games that load their data again while they run
   refuses, by file and line, an asset of their table that the sources do not make, a prefab that is
   not a scene, a parent missing, entities that would be each other's ancestors and scene files that
   place each other; checks the files of a level together
-  ([ADR-0359](../../docs/adr/0359-levels-of-several-files.md)): a part is a scene file that holds
+  ([ADR-0362](../../docs/adr/0362-levels-of-several-files.md)): a part is a scene file that holds
   entities alone, of one level, which nothing places, and an ID is of one entity in all of them;
   warns of a path that a table gives where the source is not; writes their
   binary encoding, which needs the assets of their table.

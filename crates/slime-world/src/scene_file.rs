@@ -103,7 +103,7 @@ impl Files<'_> {
 }
 
 /// The indices of a scene's records, by their paths from its root, `.` for the root, and the paths
-/// that named them before (`docs/adr/0359-levels-of-several-files.md`).
+/// that named them before (`docs/adr/0362-levels-of-several-files.md`).
 #[derive(Default)]
 struct Paths {
     index: HashMap<String, u32>,
