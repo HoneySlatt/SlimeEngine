@@ -13,7 +13,7 @@ one exact commit of uwui until uwui's 1.0, and left apart how often the engine m
   Stage 7 wait for it ([`ROADMAP.md`](../ROADMAP.md#uwuis-stages)).
 - uwui's road to its 1.0 is long: its first stage, the foundations and four programs ported, then
   the rest of its library, its platforms and its tools, cut into stages at M6d.10
-  ([uwui's roadmap](https://github.com/HoneySlatt/uwui/blob/main/docs/ROADMAP.md#4-stages)).
+  ([uwui's roadmap](https://github.com/Slime-Corp/uwui/blob/main/docs/ROADMAP.md#4-stages)).
 - From its 1.0, uwui keeps semantic versioning: a change that its API then needs costs a major
   release.
 - The editor is uwui's most demanding client: docked panels, lists of 100,000 rows, a viewport

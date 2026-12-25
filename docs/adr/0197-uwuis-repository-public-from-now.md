@@ -27,7 +27,7 @@ moved at M6d.11. A new project starts with its roadmap and its quality bar, befo
 
 The owner's decisions of 2026-11-06.
 
-**`HoneySlatt/uwui`, public from now, unannounced,** under MIT OR Apache-2.0. It holds at once
+**`Slime-Corp/uwui`, public from now, unannounced,** under MIT OR Apache-2.0. It holds at once
 what is uwui's and exists nowhere else twice: its README, its licences, its `AGENTS.md`, its
 roadmap with its quality bar, the applications' machines and budgets among them, its open
 decisions, a plan that points to SlimeEngine's Stage 6d, an index of ADRs that points here, and a
