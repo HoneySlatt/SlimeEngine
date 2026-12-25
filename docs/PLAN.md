@@ -25,9 +25,9 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.9a3b2; next, [M6d.9a3b3](stage-6d.md#m6d9a3b3--previews-in-the-editor);
     after M6d.9b, [E1](stage-6d.md#e1--the-elements-contract), before M6d.10a.
   - Track B, Windows, on hosted machines:
-    done to M6d.7c3b, with [F1](stage-6d.md#f1--images-that-never-queue-up) and
+    done to M6d.7c3b and M6d.8a1, with [F1](stage-6d.md#f1--images-that-never-queue-up) and
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines); next,
-    [M6d.8](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility).
+    [M6d.8a2](stage-6d.md#m6d8a2--copy-and-paste-on-x11) to [M6d.8d](stage-6d.md#m6d8d--screen-readers-on-linux-and-windows), by subject.
   - Track C, macOS, likewise: done to [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one);
     the rest waits for uwui's 1.0.
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; its
@@ -52,7 +52,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
 | [M6d.7a1 to M6d.7e2c2 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
 | [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | M6d.7d1 and M6d.7d2 done; M6d.7d3 and M6d.7d4 after uwui's 1.0 |
-| [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
+| [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | M6d.8a1 done; M6d.8a2 to M6d.8d planned |
 | [M6d.9a1a to M6d.9a3b2 — The wire to the person's choice](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3b3 — Previews in the editor](stage-6d.md#m6d9a3b3--previews-in-the-editor) | Planned |
 | [M6d.9b — Actions declared once](stage-6d.md#m6d9b--actions-declared-once) | Planned |
@@ -124,6 +124,8 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 - **Flying and orbiting in the zone** (M6c.2a): on the owner's Linux desktop and through XWayland.
 - **Picking in the zone** (M6c.2b): on the owner's Linux desktop and X11 through XWayland; Alt and a click
   with a mouse of a fine resolution, which must not read it as an orbit.
+- **Copy and paste in uwui's `application` example** (M6d.8a1): with the owner's own programs, on the Linux
+  desktop; on Windows 11, the text found by Win+V.
 - **Two viewports and Blender's way** (M6c.2c): on Linux.
 - **The handles** (M6c.3a): their feel, their hit areas and the snapping, in the yard and the zone.
 - **Creating and arranging** (M6c.3b): creating, duplicating, copying between the yard and the

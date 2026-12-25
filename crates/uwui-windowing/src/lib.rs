@@ -26,9 +26,10 @@
 //! Its *core*, which knows no platform, is tested without a window on every platform: the run that
 //! calls the handler back on a platform's window and lets go of both in order (`running`), the
 //! anchor of the events' times (`anchor`), a touch screen's fingers each a pointer, cancelled all
-//! at once or one by one (`fingers`), the wakes of other threads and the termination signals (`wake`), and the host lent
+//! at once or one by one (`fingers`), the clipboard's text (`clipboard`), the wakes of other threads and the termination signals (`wake`), and the host lent
 //! to the system's calls on Windows and macOS, a panic held meanwhile (`lent`). Linux has two layers, Wayland's (`wayland`) and X11's (`x11`), which share the loop's
-//! wait (`wait`), the host's clock (`clock`) and the keyboard's code of libxkbcommon (`xkb`).
+//! wait (`wait`), the host's clock (`clock`) and the keyboard's code of libxkbcommon (`xkb`); the
+//! clipboard's text goes through pipes within that wait (`transfer`), on Wayland.
 //! Windows has its own, on Win32 (`windows`), which shares the clock; its keyboard's translation
 //! (`win32_keys`) knows Win32 by its numbers alone, so that every platform tests it
 //! (`docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md`).

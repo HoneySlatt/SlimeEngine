@@ -2303,7 +2303,7 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
             pointer's, each finger's and the keyboard's events with their times anchored on the
             host's clock (anchor), each key through libxkbcommon (xkb), its repeat due (repeat);
             each window's image sized at its scale, which the surface is asked before the present;
-            the outputs and the seat that come or go followed
+            the outputs and the seat that come or go followed; the clipboard's reads answered
           ─▶ Handler::opened(each window sized since), the host: its surface on the device
           ─▶ Handler::turn(Happened), the host:
             each window's presentations ─▶ its Pacing::presented (period, lag, a frame that
@@ -2322,6 +2322,9 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
             the person's input ─▶ Ui::event on its window's target, each window's pointers' last
               move held while its frame waits for its signal or its start just in time; the
               cursor's shape that the outputs ask ─▶ Layer::set_cursor ─▶ wp_cursor_shape_v1;
+              the text copied ─▶ Layer::write_clipboard, each read asked ─▶
+              Layer::read_clipboard, answered in a later Happened::clipboard ─▶
+              Input::ClipboardText;
               what the frame asks ─▶ Layer::start_move, start_resize, show_menu (the press's
               serial), set_maximized, minimize, or a close ─▶ App::close_requested
             App::step, once; the windows that it opened ─▶ Layer::open; those that close while
@@ -2341,7 +2344,8 @@ run ─▶ uwui_windowing::run, the layer: connects (WAYLAND_DISPLAY), binds the
             layer destroys the window
           the layer waits: poll on the socket, the eventfd, a timerfd on CLOCK_BOOTTIME, armed
             for the earliest of the host's deadline and the key's repeat, and the kernel's notice,
-            a timerfd on CLOCK_REALTIME that a resume or a clock set cancels (ADR-0315)
+            a timerfd on CLOCK_REALTIME that a resume or a clock set cancels (ADR-0315); the
+            clipboard's pipes moved meanwhile, without a turn (ADR-0377)
      ─▶ Handler::closing(each window left): the host drops its surface, and its device with the
         last; the layer destroys the windows
      ─▶ App::stop, the interface whole, after a failure of the host too; the process exits with 0,

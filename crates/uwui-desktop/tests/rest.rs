@@ -27,6 +27,10 @@
 //! run ends with status 101, without another call, each with its report. The third keeps the
 //! window open when asked to close: a second termination signal ends it with status 130.
 //!
+//! On Wayland where the compositor takes a person's input, one runs the example twice and copies
+//! and pastes between the two, by the keys in a field and as a program does; it writes `clipboard:
+//! copied and pasted, kept after its program's end`, or `lost`, or why it did not run.
+//!
 //! Where the compositor draws no bar and takes a person's input, one more moves the example's
 //! window by uwui's bar, resizes it by its corner from its frame's margin, clicks in the margin
 //! beyond the edges' reach, which passes through, maximizes it, without margins, restores and

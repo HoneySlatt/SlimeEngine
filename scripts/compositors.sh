@@ -14,7 +14,7 @@
 # which scripts/compositor-input.py gives; runs the agents'
 # sessions of the editor and of the game, which find them at rest, and minimizes the game
 # (slime-mcp's `edit_window` and `drive`); runs uwui's desktop host's example, at rest, typed
-# into, and reads who draws its bar and how its cursor is set;
+# into, and reads who draws its bar and how its cursor is set; copies and pastes between two of it;
 # where uwui draws the bar, moves, resizes, maximizes, restores, minimizes and closes the window
 # by it; then reads the window's scale, the engine's and the host's, on an output at a fractional
 # scale. What it observes must match the compositor's column of docs/compositors.md, or
@@ -316,6 +316,13 @@ run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocap
     the_last_window_closed_ends_the_run 2>"$report/application-windows.log" ||
     { cat "$report/application-windows.log"; exit 1; }
 observe "uwui's host's windows" "two at rest, closed one by one"
+# A text copied and pasted between two programs (ADR-0377), and whether the compositor keeps it once
+# its program ended.
+run timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
+    a_text_is_copied_and_pasted_between_programs \
+    2>"$report/application-clipboard.log" | tee "$work/application-clipboard.txt" ||
+    { cat "$report/application-clipboard.log"; exit 1; }
+observe "uwui's host's clipboard" "$(sed -n 's/^clipboard: //p' "$work/application-clipboard.txt")"
 if [ "$name" != x11 ]; then
     # uwui's frame, its shadow forced on lavapipe (ADR-0328): its margins, geometry, input and
     # opaque regions and its image's alpha, read in its protocol.

@@ -3032,7 +3032,7 @@ The second part of M6d.7c ([ADR-0317](adr/0317-m6d7c-cut-in-three-windows-on-win
     back and touch untried in CI, the ADR behind the code; all fixed, with tests.
   - Measured ([`measurements.md`](measurements.md#m6d7c2-windows-keyboard-focus-and-touch)): every
     CI job within 20 minutes, `windows (host)` 5 min 12 s.
-  - Left for later ([`debt.md`](debt.md)): an input method's composition at M6d.8; the pen's
+  - Left for later ([`debt.md`](debt.md)): an input method's composition at M6d.8c; the pen's
     pressure and tilt at uwui's first stage; the first of two Shift keys let go told late; a
     pointer whose capture Windows changes to the window itself; what CI's runner cannot show, the
     person's layouts, AltGr, dead keys, a touch screen, a pen, the media keys, by hand.
@@ -3846,16 +3846,90 @@ check no longer waits for the owner nor for a virtual machine.
 ### M6d.8 — The desktop host: clipboard, input methods, accessibility
 
 - **Goal.** Copying and pasting, typing through an input method, and screen readers work on every
-  compositor of the series.
+  compositor of the series, and on Windows.
 - **Crates.** uwui's desktop host; `uwui`.
-- **Delivers.** A clipboard that every compositor serves, its design in an ADR; input methods;
-  AccessKit's adapter.
-- **Done when.** Copy and paste are tested on each compositor, Mutter's included; CI is
-  green.
-- **How to test.** The series' job.
-- **By hand.** Orca on the owner's desktop, Narrator on a Windows PC. macOS's part,
-  VoiceOver among it, comes with M6d.7d3, after uwui's 1.0
+- **Done when.** Its five parts are done; CI is green.
+- **Cut by subject in five** at its start, on 2026-12-25, the owner's choice
+  ([ADR-0378](adr/0378-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)),
+  each part in a session of its own.
+- **Left out.** Input methods on X11 ([`debt.md`](debt.md)); the middle button's paste and the
+  desktop's order of a bar's buttons, at uwui's first stage with the desktop's settings; images,
+  files, rich text, drag and drop. macOS's part, VoiceOver among it, comes with M6d.7d3, after uwui's 1.0
   ([ADR-0353](adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
+
+### M6d.8a1 — Copy and paste on Wayland and Windows
+
+- **Goal.** A text copied in an application on uwui's desktop host is pasted in any other program, and
+  back, on every Wayland compositor of the series and on Windows.
+- **Crates.** `uwui-windowing`, `uwui-desktop`.
+- **Delivers.** The layer's contract, `write_clipboard` and `read_clipboard`, their answers told with a
+  turn; Wayland's data device; Windows' clipboard; the run's end, which lets a desktop keep the last
+  copy ([ADR-0377](adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md)).
+  Windows' cursor of a program that starts, ended as the first window opens.
+- **Done when.** A text goes between two programs in Yuna, sway, KWin and Mutter, and with another
+  program on CI's Windows; a program that never answers holds nothing; CI is green.
+- **How to test.** `cargo test -p uwui-windowing`; `uwui-desktop`'s tests `rest`, in the series, and
+  `windows`, in CI.
+- **By hand.** Between uwui's example and the owner's own programs; Windows 11's Win+V.
+@@RESULT@@
+
+### M6d.8a2 — Copy and paste on X11
+
+- **Goal.** The same between an application on uwui's desktop host and any program on X11.
+- **Crates.** `uwui-windowing`, `uwui-desktop`'s tests.
+- **Delivers.** X11's `CLIPBOARD`, owned by a window that is never shown; the targets that programs
+  ask (`TARGETS`, `TIMESTAMP`, `MULTIPLE`, `SAVE_TARGETS`, and the text's names); a long text in pieces
+  (`INCR`), both ways; the times of the events, never the server's current one; the copy handed over to
+  the desktop's manager as the run ends, 1 second at most.
+- **Done when.** The series' test of the clipboard passes under Xvfb, in place of *not run*; a text
+  longer than X11's largest request goes both ways; CI is green.
+- **To know.** The wait of `x11/mod.rs` sets its deadline once, before its loop: a transfer's own
+  deadline needs it set at each step, as Wayland's.
+
+### M6d.8b — Input methods on Wayland
+
+- **Goal.** A text composed through an input method shows in the field as it is composed, and enters it
+  as the person accepts it.
+- **Crates.** `uwui-windowing`, `uwui-desktop`; `uwui` for its contract.
+- **Begins with** a throwaway trial on Wayland and on Windows' TSF, which fixes one contract for both.
+- **Delivers.** `text-input-v3`: the composition, its caret, the text around it told after each change,
+  the deletion around the caret, the place of the input method's window; what each compositor gives.
+- **Done when.** A text is composed and accepted, then dropped, in each compositor of the series that
+  gives an input method to a test; CI is green.
+- **To know.**
+  - What an input method does with a composition that the focus leaves is its own: Microsoft's of
+    Chinese and Japanese drop it. The contract promises no text kept.
+  - TSF asks for the text in the middle of the layer's own calls, where `lent` forbids to reach the
+    host: the text it needs must be the layer's.
+  - Mutter 50 and KWin 6.7 give version 2 of the protocol, the others version 1.
+  - Yuna's seat of agents gives text input, and an input method that a test drives through `yuna mcp`
+    alone.
+
+### M6d.8c — Input methods on Windows
+
+- **Goal.** The same on Windows, with Microsoft's methods, the emoji panel and dictation.
+- **Crates.** `uwui-windowing`, `uwui-desktop`.
+- **Begins with** a question to the owner: the `windows` crate, which wraps TSF, a direct dependency; it
+  is in the lockfile through `wgpu-hal`. IMM32, older and simpler, is the way back if TSF fails.
+- **Done when.** Microsoft's Japanese and Chinese methods, and the emoji panel, type in the example on a
+  hosted machine; what must hold becomes a test of CI's Windows; CI is green.
+
+### M6d.8d — Screen readers on Linux and Windows
+
+- **Goal.** A screen reader reads an application on uwui's desktop host and acts in it, as in the engine's.
+- **Crates.** `uwui-desktop`, `uwui-windowing`.
+- **Begins with** a question to the owner: AccessKit's adapters `accesskit_unix` and `accesskit_windows`,
+  new direct dependencies. The first adds some 67 crates and a thread: the start is measured before
+  the choice of a default.
+- **Done when.** The example's tree is read, and its button pressed, over AT-SPI on a private bus and
+  through UI Automation on CI's Windows; CI is green.
+- **By hand.** Orca on the owner's desktop, Narrator on a Windows PC.
+- **To know.**
+  - Windows asks for the tree (`WM_GETOBJECT`) at any time: the layer answers without the host, and
+    tells a window before it shows.
+  - `accesskit_unix` calls its activation under a lock; `blocking` stays under 1.7.
+  - `scripts/check.sh` refuses `uwui-desktop` a platform's crate: its rule changes, or the adapters
+    live in the layer.
 
 ### M6d.9 — Agents reach an application
 

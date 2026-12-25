@@ -570,6 +570,10 @@ pub trait App {
     /// Nor is it called when a second termination signal ends the process at once
     /// ([`EXIT_TERMINATED`](crate::EXIT_TERMINATED)).
     ///
+    /// It comes once the windows closed, and up to a second later where the program just copied a
+    /// text, which other programs may read meanwhile
+    /// (`docs/adr/0377-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md`).
+    ///
     /// On Windows and macOS, the session's end, a restart, a shutdown or a log-off, calls it with the windows
     /// still open, without [`close_requested`](App::close_requested), which the end never waits
     /// for; the process then ends at once, the application never dropped. Windows offers the
