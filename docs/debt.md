@@ -479,6 +479,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   These tests run halfway through the window, which probes find first (`slime-gfx`'s `tests/common/memory_budget.rs`).
   Memory that moves by a third of the window while one runs still fails it.
   On 2026-10-22, `a_view_whose_new_size_does_not_fit_keeps_no_targets` failed twice locally and once in CI, run at the window's lower end; it now runs alone in its binary, `slime-render`'s `tests/oversize.rs`.
+  On 2026-12-25, beside other sessions that built, it failed 5 times in 26, on `main` as on a branch, the memory available moving by gigabytes while it ran.
   Each of its probes makes a renderer: about 15 s on lavapipe, a minute or more on WARP.
 - **A test of the uploads' ranks races the clock** (`crates/slime-gfx/tests/uploads.rs`).
   `the_copies_of_the_lowest_rank_go_first_and_a_rank_changes_while_they_wait` raises a rank within the time that a budget lasts: a machine so busy that the thread stops there meanwhile sees another order.
