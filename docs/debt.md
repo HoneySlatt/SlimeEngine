@@ -10,7 +10,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   `slime-gfx`'s `Gpu::new` keeps wgpu's default hint, `MemoryHints::Performance`, whose allocator reserves its blocks at their largest.
   A game fills them; a small program that draws only an interface never does, and pays for them in video memory.
   uwui's desktop host opens its own device with `MemoryHints::MemoryUsage` since M6d.7a1 ([ADR-0270](adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md)): an application on uwui no longer pays; its video memory against the blank window is measured by M6d.7a2c's tool.
-  Smaller blocks may cost a game allocations in more pieces: not measured; followed at Stage 7's planning, with one memory budget for every load and renderer.
+  Smaller blocks may cost a game allocations in more pieces: not measured; followed at Stage 7's planning, with one memory budget for every load and renderer, [M7.6](stage-7.md#what-follows-cut-when-it-begins)'s, part 2.
 - **What a load reads waits in staging memory until its copies are submitted** ([ADR-0118](adr/0118-the-task-pool-and-the-copies-to-the-gpu.md)).
   The renderer's uploader sends at most a budget of bytes per frame; nothing holds back loads that read faster.
   A load of many hundreds of megabytes keeps them in the CPU's memory while it lasts.
@@ -581,21 +581,22 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **A file written during play or editing stops the frame while it is written** ([ADR-0297](adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md)).
   `slime_files::write` syncs the file, then its directory, on the caller's thread: *Hunna Wood*'s save on F5, in its simulation's step, and the editor's level, its speeds at the end of each flight and its layout, on the editor's main thread.
   The directory's sync more than doubles a small write ([`measurements.md`](measurements.md#s1a-safe-files), measured under load), against ADR-0297's assumption that it is cheap beside the write; whether it costs a game's main thread or the editor's frame of 4.17 ms is to be measured again at rest, then put to the owner, as ADR-0297 says.
-  Followed by that measure; writing off the frame's thread is Stage 7's job system's.
+  Followed by that measure; a save is written in the background by [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 4.
 - **A save cut short may load in part** (ADR-0087).
   A save is a document of sections: one cut at a section's boundary is still a document, and loads what it holds without an error.
   *Hunna Wood* writes its saves whole or not at all (ADR-0088), as every game that writes saves must.
-  A layout of saves that ends with a marker would refuse it; left out of S1 by the owner ([ADR-0297](adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md)), for the next layout of saves.
+  A layout of saves that ends with a marker would refuse it; left out of S1 by the owner ([ADR-0297](adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md)), for the next layout of saves,
+  that of [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md), which [M7.6](stage-7.md#what-follows-cut-when-it-begins) builds, part 4.
 - **A load that warned drops what it did not know, if the game then saves** ([ADR-0297](adr/0297-one-crate-of-safe-files-and-the-editors-journal-versioned-built-by-s1.md)).
   `World::load` leaves out a component or a field it does not know with a warning (`crates/slime-world/src/document.rs`); scene files refuse them.
   *Hunna Wood* refuses to resume such a save and sets it aside; a game that saves after a load that warned loses that data without a word.
-  Refusing by default was left out of S1 by the owner; for the next milestone that changes the saves.
+  Refusing by default was left out of S1 by the owner. [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) keeps what is unknown and writes it back: followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 4.
 - **A save is text, of limited size** (ADR-0087, ADR-0102).
   Saving refuses a save larger, or of more values, than what `slime-serialize` reads: about 22 000 entities that have a name and a transform.
   A value is counted for each `=`, `,`, `[`, `{` and `.` of the text, a float's point included.
   Loading costs more than saving, much of it parsing the text; the rustdoc of `World::save` and `World::load` has the figures.
   *Hunna Wood*'s saves are far below the limit.
-  Saves stay text until a measurement asks, though the binary encoding exists (ADR-0089): a larger world needs saves in the binary encoding, or read in parts.
+  A larger world needs saves that are compact and read in parts, which [ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md) decides: followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 4.
 - **An entity that a run created, wrote into its level and destroyed since comes back when the run is carried into the file cooked again** ([ADR-0124](adr/0124-driven-components-keys-and-created-entities-in-levels.md)).
   The save no longer names it, and the file holds it.
   A save that names the written identities of what the run destroyed would settle it.
@@ -1194,7 +1195,7 @@ The audit did not cover NVIDIA and Intel GPUs, X11, a game outside the workspace
 - **Masked foliage loses its coverage in its smaller mip levels** (G30, medium; Stage 9a).
   The cooker averages alpha from one level to the next: the share of texels above the cutoff falls in the levels drawn far away, down to none, and trees fade in the distance.
   Preserving coverage per level for textures that a masked material reads is to do before large exteriors.
-- **Between two fixed steps, the children of a turning parent cut the arc's chord while their siblings stay on it** (G38, low; Stage 7).
+- **Between two fixed steps, the children of a turning parent cut the arc's chord while their siblings stay on it** (G38, low; [M7.8](stage-7.md#what-follows-cut-when-it-begins), part 2).
   A child moved by its parent is drawn in a straight line between its two positions.
   Interpolating through the hierarchy is to decide before skeletal animation turns many hierarchies.
 - **A camera target farther than about 2 × 10¹⁹ m draws nothing, without a message** (G44, low; later): `view_from_eye` squares the direction in `f32`.
@@ -1234,11 +1235,12 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   `Simulation::fixed_step` takes `&mut World`, as do 119 parameters of the engine and its games.
   `World::new_id` draws from `RandomState::new()` (`crates/slime-world/src/scene.rs`); queries walk in no particular order, which changes as components come and go.
   [ADR-0208](adr/0208-the-engines-promises-and-systems.md) promises a simulation that runs in parallel and replays bit for bit, its randomness seeded by the engine.
-  Each system written before these rules is one more to change; Stage 7's design session settles them, and meanwhile a simulation reads no clock and no randomness of the system ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
+  Each system written before these rules is one more to change; meanwhile a simulation reads no clock and no randomness of the system ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
+  Decided by [ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md) and [ADR-0366](adr/0366-the-same-bits-on-every-system-by-default.md); followed at [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system) for identities, randomness and order, at [M7.6](stage-7.md#what-follows-cut-when-it-begins) for the cores.
 - **`slime-app` always builds the GPU, the window and uwui.**
   Its manifest takes `slime-gfx` with wgpu, `slime-platform`, `uwui` and `uwui-render` in every build.
   A server, or the replay check that ADR-0208 puts in CI, would build them all.
-  Followed at Stage 7's design session ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
+  Followed at [M7.2a](stage-7.md#m72a--the-simulations-host-apart).
 - **The editor's operations are names, and one without a request compiles.**
   Its 60 operations are strings (`crates/slime-editor/src/operation.rs`), matched in six places.
   A name that `Session` cannot answer ends on `unreachable!` at run time (`session.rs`); the test that runs every operation covers those of the selection and the window.
@@ -1359,19 +1361,19 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
 - **The process's threads and queues have no end and, most, no bound.**
   `slime-tasks`' pool starts its threads once for the process and never stops them, its count fixed, its two queues unbounded (`crates/slime-tasks/src/lib.rs`); the renderer's lane of loads, `Context`'s commands and the asset cache's loads are unbounded too.
   The threads that read standard input, the system's dialogs and Play's log are not joined; the channel's thread that accepts connections ends with its `Listener` since M6d.9a3a2b, but is not joined either (`crates/uwui-channel/src/listener.rs`).
-  Followed at Stage 7's design session ([`ROADMAP.md`](ROADMAP.md#stage-7--runtime-systems--08)), whose job system grows from the pool.
+  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2, for the pool, its queues and the loads; at [M7.2a](stage-7.md#m72a--the-simulations-host-apart) and [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world) for the commands. No milestone holds the threads that are not joined yet.
 - **The pool takes only work that owns its data.**
   `slime_tasks::map` and `run` ask for `'static` work (`crates/slime-tasks/src/lib.rs`): a system that walks the world on every core cannot borrow it there, and would copy it or share it by reference counts.
   M7.0b's trial went round it with `unsafe`, which no crate should.
-  Followed at Stage 7's design session, [M7.0c](stage-7.md#m70c--the-contracts-decided).
+  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2 ([ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md)).
 - **What `update` writes, `fixed_step` reads.**
   *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
   Its rules also work in `f32` on the world's `f64` translations, and transforms compose their rotations in `f32` (`crates/slime-world/src/transform.rs`).
-  Followed at Stage 7's design session, among ADR-0345's questions.
+  Followed at [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world) ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)); the precision and the arithmetic, at [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system).
 - **Six public functions return their errors as text.**
   Three of `slime-assets` and three of the editor's window return `Result<_, String>`, against [ADR-0282](adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md); a caller cannot tell their cases apart.
   Followed by each milestone that touches one of them; a check once none is left.
 - **The cooker never removes what no source makes any more.**
   The directory of cooked data grows with every change of a source (`crates/slime-cook/src/cook.rs`).
-  Followed at Stage 7's importer of audio, which changes the cooker.
+  Followed at [M7.5c](stage-7.md#m75c--the-importer-of-sound-and-its-mixer), which changes the cooker.
 

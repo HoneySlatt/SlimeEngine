@@ -29,8 +29,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines); next,
     [M6d.8](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility).
   - Track C, macOS, likewise: done to M6d.7d2a; next, [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one).
-  - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; M7.1 done,
-    [M7.0b](stage-7.md#m70b--the-trial) too; next, [M7.0c](stage-7.md#m70c--the-contracts-decided).
+  - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; its
+    design and M7.1 done; next, [M7.2a](stage-7.md#m72a--the-simulations-host-apart).
   - Track E, levels of several files, beside Track D: M6c.6a1 done; next,
     [M6c.6a2](stage-6c.md#m6c6--levels-of-several-files-and-links).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
@@ -64,9 +64,10 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.11 — The move](stage-6d.md#m6d11--the-move) | Planned |
 | [M6d.10b — uwui's first stage planned](stage-6d.md#m6d10b--uwuis-first-stage-planned) | Planned |
 | [M6d.12 — The audit of Stage 6d](stage-6d.md#m6d12--the-audit-of-stage-6d) | Planned |
-| [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | M7.0a, M7.0b done |
+| [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | Done |
 | [M7.1 — An asset kind in one place](stage-7.md#m71--an-asset-kind-in-one-place) | Done |
-| [M7.2 and M7.3 — The simulation's host apart, what agents compare](stage-7.md#the-foundations) | Planned |
+| [M7.2a to M7.3 — The simulation's host apart, its contract, what agents compare](stage-7.md#the-foundations) | Planned |
+| [M7.5a to M7.16 — The systems of Stage 7](stage-7.md#the-new-crates-during-uwuis-move) | Planned |
 
 ## Decisions for the owner's review
 
