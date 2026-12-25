@@ -27,7 +27,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
   - Track B, Windows, on hosted machines:
     done to M6d.7c3b, with [F1](stage-6d.md#f1--images-that-never-queue-up); next, what is left of
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines).
-  - Track C, macOS, likewise: done to M6d.7d2a; next, [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one).
+  - Track C, macOS, likewise: done to [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one);
+    the rest waits for uwui's 1.0.
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; M7.1 done,
     [the minutes of play](minutes-of-play.md) written; next, [M7.0b](stage-7.md#m70b--the-trial),
     and beside the design [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links).
@@ -48,7 +49,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
 | [M6d.7a1 to M6d.7e2c2 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
-| [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | M6d.7d1 and M6d.7d2a done; M6d.7d2b planned; M6d.7d3 and M6d.7d4 after uwui's 1.0 |
+| [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | M6d.7d1 and M6d.7d2 done; M6d.7d3 and M6d.7d4 after uwui's 1.0 |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3b1 — The wire to agents' levels](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3b2, M6d.9a3b3 — The person's choice, and previews](stage-6d.md#m6d9a3b2--the-persons-choice) | Planned |

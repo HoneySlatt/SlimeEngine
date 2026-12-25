@@ -5942,6 +5942,25 @@ a time. The times of `macos` and `windows (host)` are those of their second atte
 for the first within 19 minutes, and `windows (host)` failed once on a menu that this milestone does
 not touch ([`debt.md`](debt.md)).
 
+## M6d.7d2b, macOS's sizes and several windows
+
+What the test `macos` of `uwui-desktop` wrote on GitHub's hosted Macs on 2026-12-25, on a throwaway
+branch: macOS 26.7.3 and 27.0.1, as [M6d.7d2a](#m6d7d2a-one-whole-window-on-macos)'s, the example in a
+debug build. Two runs on each, but for the second and the third lines, of one.
+
+| What | macOS 26 | macOS 27 |
+|---|---|---|
+| Frames a second of two windows together, a bar of progress moving in each | 122 to 123 | 122 |
+| Opened again from the Dock while no window is open, to its first frame | 100 ms | 113 ms |
+| Longest time without a frame while the system animates full screen, there or back | 675 ms | 571 to 775 ms |
+| Longest time without a frame while its button zooms the window | 24 to 27 ms | 25 to 47 ms |
+| Frames in the momentum of a trackpad's scroll | 8 | 8 |
+| Frames a second while the border is dragged | 89 to 91 | 84 to 88 |
+| From the mouse over *Add* to its hover drawn | 30 to 39 ms | 30 to 39 ms |
+
+While it animates full screen, macOS says that the window does not show, which then draws nothing.
+Without a window, the application rests: none of its threads ran in 10 s.
+
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
 How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,
