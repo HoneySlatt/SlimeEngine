@@ -59,15 +59,17 @@ jobs:
       # The development shell, Yuna fetched from GitHub's cache where a run kept its build.
       - uses: ./.github/actions/nix-shell
       # The sample game's zone, which scripts/fetch-assets.sh fetches from its mirror for the checks
-      # to cook, kept from one run to the next while its list is unchanged; the metadata files come
-      # from the checkout (docs/adr/0070-the-sample-games-source-assets.md). Only the `game` part
-      # reads it.
+      # to cook, kept from one run to the next while its list is unchanged; the metadata files and the
+      # scene come from the checkout (docs/adr/0070-the-sample-games-source-assets.md), which the cache
+      # would put back as they were. Its paths name files: from a path that names a directory, the
+      # action keeps the whole of it, whatever is excluded. Only the `game` part reads it.
       - if: matrix.part == 'game'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            games/hunnawood/assets/zone
+            games/hunnawood/assets/zone/**/*.*
             !games/hunnawood/assets/zone/**/*.meta
+            !games/hunnawood/assets/zone/**/*.scene
           key: hunnawood-zone-${{ hashFiles('games/hunnawood/assets/sources.tsv') }}
       # The zone cooked, kept from one run to the next while what makes its bytes is unchanged: its
       # sources and their metadata, the crates of the cooker, the packages it is built from at the
@@ -216,8 +218,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            games/hunnawood/assets/zone
+            games/hunnawood/assets/zone/**/*.*
             !games/hunnawood/assets/zone/**/*.meta
+            !games/hunnawood/assets/zone/**/*.scene
           key: hunnawood-zone-${{ hashFiles('games/hunnawood/assets/sources.tsv') }}
       # The zone cooked, kept as in the Linux jobs.
       - name: What makes the cooked zone's bytes
@@ -299,8 +302,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            games/hunnawood/assets/zone
+            games/hunnawood/assets/zone/**/*.*
             !games/hunnawood/assets/zone/**/*.meta
+            !games/hunnawood/assets/zone/**/*.scene
           key: hunnawood-zone-${{ hashFiles('games/hunnawood/assets/sources.tsv') }}
       - name: What makes the cooked zone's bytes
         id: cooker
