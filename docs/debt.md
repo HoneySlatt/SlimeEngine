@@ -1361,10 +1361,10 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
 - **The process's threads and queues have no end and, most, no bound.**
   `slime-tasks`' pool starts its threads once for the process and never stops them, its count fixed, its two queues unbounded (`crates/slime-tasks/src/lib.rs`); the renderer's lane of loads, `Context`'s commands and the asset cache's loads are unbounded too.
   The threads that read standard input, the system's dialogs and Play's log are not joined; the channel's thread that accepts connections ends with its `Listener` since M6d.9a3a2b, but is not joined either (`crates/uwui-channel/src/listener.rs`).
-  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2, for the pool, its queues and the loads; at [M7.2a](stage-7.md#m72a--the-simulations-host-apart) and [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world) for the commands. No milestone holds the threads that are not joined yet.
+  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2, for the pool, its queues and the loads; at [M7.2a](stage-7.md#m72a--the-simulations-host-apart) for the commands. No milestone holds the threads that are not joined yet.
 - **The pool takes only work that owns its data.**
   `slime_tasks::map` and `run` ask for `'static` work (`crates/slime-tasks/src/lib.rs`): a system that walks the world on every core cannot borrow it there, and would copy it or share it by reference counts.
-  M7.0b's trial went round it with `unsafe`, which no crate should.
+  M7.0b's trial went round it with `unsafe`: that code, or a library that holds it, belongs in the pool alone, and is put to the owner first ([ADR-0005](adr/0005-lints-and-unsafe-policy.md)).
   Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2 ([ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md)).
 - **What `update` writes, `fixed_step` reads.**
   *Hunna Wood* turns where the hero looks in `update`, at real time, and its fixed step moves the hero along it (`games/hunnawood/src/simulation.rs`): a replay of fixed steps alone would move the hero otherwise.
@@ -1375,5 +1375,5 @@ A review of the engine's architecture of 2026-11-17, read-only too, added these:
   Followed by each milestone that touches one of them; a check once none is left.
 - **The cooker never removes what no source makes any more.**
   The directory of cooked data grows with every change of a source (`crates/slime-cook/src/cook.rs`).
-  Followed at [M7.5c](stage-7.md#m75c--the-importer-of-sound-and-its-mixer), which changes the cooker.
+  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2.
 

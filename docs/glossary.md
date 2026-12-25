@@ -1364,6 +1364,10 @@ so that several people change one level at once. It is storage alone: no file is
 *persistent identity*, a part is of one level, and what several share is a *prefab*
 ([ADR-0362](adr/0362-levels-of-several-files.md)). The editor does not change a level of several files yet.
 
+**Part (save).** What a *save* holds of one region, one person or the story's facts, read, checked and put
+back alone; the parts of a save are of one same step. Decided, not built yet
+([ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md)).
+
 **Partial value.** A *value* that leaves some of its fields out, those of its structs and variants
 at any depth, its tuples, lists and options whole: what changed of a value, as a save holds it. An
 *upgrade* brings it forward, told that it is partial ([ADR-0086](adr/0086-serialization.md)).
@@ -1513,6 +1517,11 @@ colors are ([ADR-0137](adr/0137-the-canvas.md)).
 
 **Present (an image).** Hand a drawn image to the window, which shows it at one of the display's
 next refreshes, as the *present mode* says.
+
+**Present (drawing).** The moment at which an image is made, later than the last *fixed step*: what the
+player drives is drawn there, moved on from that step for the image alone, the rest between the last two
+steps. Decided, not built yet
+([ADR-0367](adr/0367-the-time-of-a-game-its-fast-groups-one-bodys-and-what-is-drawn-between-two-steps.md)).
 
 **Present mode.** How a window shows the images presented to it (`slime_gfx::PresentMode`). With
 *Mailbox*, the engine's default, each image replaces the one waiting to be shown and presenting
@@ -1716,9 +1725,11 @@ bounded count of characters, through which a screen reader reads the text and fo
 each character's length, place and width, and where its words start (`uwui::tree::TextRun`,
 [ADR-0146](adr/0146-screen-readers.md)). Not a run of *glyphs*.
 
-**Run.** Two things. The running of a game by `slime_app::run`, from its `start` methods to its
+**Run.** Several things. The running of a game by `slime_app::run`, from its `start` methods to its
 `stop` methods; and, in a game, a play from a new game on, which R starts again, a *save* holds and
-a resume goes on with.
+a resume goes on with. Decided, not built yet, a third: a run as a value, a world with its physics, its
+seed and its count of steps, of which one process holds several
+([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)).
 
 **Sample (multisampling).** One of the points of a pixel at which *multisample anti-aliasing*
 tests coverage and depth; not the *sample* of a stage.
@@ -2022,6 +2033,10 @@ up, which stops the run, when that fails or when it is lost again each time
 **Surface (matter).** What a triangle of a shape is made of, wet stone or thick glass: a name whose row
 in one table of the game says its friction, the sound of a step on it, what it muffles. Decided, not
 built yet ([ADR-0371](adr/0371-what-the-files-of-the-runtime-hold-units-names-surfaces-a-characters-recipe.md)).
+
+**System (simulation).** A function of a game or of the engine that a step runs, in the order in which the
+game writes them, and that says by its signature what it reads and writes of the world. Decided, not built
+yet ([ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md)).
 
 **Tangent.** A direction in a surface, along which the texture's u coordinate grows. With the
 normal and the *handedness* w (±1, −1 where the texture is mirrored on the surface), it gives the

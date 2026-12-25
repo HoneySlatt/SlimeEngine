@@ -13,12 +13,10 @@ to [`history.md`](history.md) and this file is removed; its text stays in git.
   ([ADR-0346](adr/0346-three-games-lead-realistic-in-two-views-stylised-action-2d-a-minute-of-play-for-the-others.md));
   characters and their performances
   ([ADR-0347](adr/0347-one-performance-system-for-every-style-characters-made-in-blender-acted-and-retouched-in-the-engine.md));
-  the level of each system
-  ([ADR-0348](adr/0348-the-engine-its-official-modules-and-the-game.md)); what each system brings
-  with it
+  the level of each system ([ADR-0348](adr/0348-the-engine-its-official-modules-and-the-game.md)); what
+  each system brings with it
   ([ADR-0349](adr/0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md));
-  what the genres ask
-  ([ADR-0350](adr/0350-what-the-genres-ask-written-into-the-roadmap.md)).
+  what the genres ask ([ADR-0350](adr/0350-what-the-genres-ask-written-into-the-roadmap.md)).
 - The minutes of play are written ([`minutes-of-play.md`](minutes-of-play.md)); the eight needs that
   no stage served are placed
   ([ADR-0352](adr/0352-the-needs-that-no-stage-served-found-by-the-minutes-of-play.md)).
@@ -94,10 +92,10 @@ part not merged when M6d.10a is ready follows the move.
     added since the copy;
   - what [the minutes of play](minutes-of-play.md#what-the-questions-leave-out) found missing here: a
     body whose time runs at a fifth of its neighbours', struck by a fast one, both held for some steps;
-    another struck upwards and kept in the air by a pull of its own;
-    one body put back and run again alone, the others where they stood at each step; loose bodies for
-    the image alone, out of the world that is copied, against the same walls; a step, the
-    copy and the restore again on a world of ~8 MB and on one of a million things, larger than the processor's cache;
+    another struck upwards and kept in the air by a pull of its own; one body put back and run again
+    alone, the others where they stood at each step; loose bodies for the image alone, out of the world
+    that is copied, against the same walls; a step, the copy and the restore again on a world of ~8 MB
+    and on one of a million things, larger than the processor's cache;
   - the same runs on Rapier and on Jolt, on the cases that the
     [roadmap](ROADMAP.md#stage-7--runtime-systems--08) lists: free flight, walking inside a moving
     vehicle, 2D, positions in double precision;
@@ -107,9 +105,9 @@ part not merged when M6d.10a is ready follows the move.
   the world's hash is the same on one thread and on every core, at 40 and at 240 frames a second,
   and after a restore, or the trial says for which library and which case it is not.
 - **How to test.** The trial's own runs, each repeated, their commands in the report.
-- **Measured.** The time of a step, of a copy, of a restore and of eight steps run again; the
-  car's cost at each rate; the memory of a copy. On the measuring machine, and pinned to 4 cores of
-  it, checked through [its calibration](measurements.md#calibration-rx-9070-xt-and-ryzen-7-7800x3d)
+- **Measured.** The time of a step, of a copy, of a restore and of eight steps run again; the car's cost
+  at each rate; the memory of a copy. On the measuring machine, and pinned to 4 cores of it, checked
+  through [its calibration](measurements.md#calibration-rx-9070-xt-and-ryzen-7-7800x3d)
   ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md),
   [`debt.md`](debt.md)).
 - **What it cannot say.** Across platforms, the hash stays unknown until CI runs it on Windows.
@@ -195,11 +193,13 @@ part not merged when M6d.10a is ready follows the move.
   | The figures | [ADR-0372](adr/0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md) |
   | The stage's order and its cut | [ADR-0373](adr/0373-stage-7s-order-its-beginning-cut-the-rest-when-it-starts.md) |
 
-  - Read against every minute of play, the contract blocks no profile. It declines two needs, and says what
-    serves instead: two lengths of step for one body, asked by online worlds, and a planet that turns under
-    what stands on it. [Each need has its answer](minutes-of-play.md#what-the-questions-leave-out).
+  - Read against every minute of play, then again by the closing review, the contract blocks no profile. It
+    declines two needs, and says what serves instead: two lengths of step for one body, asked by online
+    worlds, and a planet that turns under what stands on it. [Each need has its answer](minutes-of-play.md#what-the-questions-leave-out).
   - Tried on code thrown away, on hosted machines: the same bits on four systems, and Jolt with its last
     corrections ([figures](measurements.md#m70c-the-same-bits-on-four-systems-hosted-machines)).
+  - A target that the trial missed: 1,500 and 2,000 bodies in physics' share of a step
+    ([ADR-0372](adr/0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md)).
   - Not measured, for want of a quiet machine: what the same bits cost in time, which M7.2b2 measures
     first, and the large step again, M7.5a's.
 
@@ -248,29 +248,33 @@ part not merged when M6d.10a is ready follows the move.
 ### M7.2a — The simulation's host apart
 
 - **Goal.** A game's simulation runs without a window, a GPU or uwui in its build.
-- **Crates.** `slime-sim`, new; `slime-app`, agreed with Tracks A and B first.
+- **Crates.** `slime-sim`, new; `slime-app` and `slime-platform`, agreed with Tracks A and B first.
 - **Delivers.** The loop that runs a simulation's steps, its two times, its input as data and its queue of
-  commands moved out of `slime-app`, which keeps the window, the frames and the interface; a run as a
-  value, several in one process
-  ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)). Nothing
-  changes in what a game does.
+  commands, now bounded, moved out of `slime-app`, which keeps the window, the frames and the interface;
+  a run as a value, several in one process
+  ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)). The input
+  is `slime_platform::Input` today, beside winit, on keys that `slime-input` names and that leave with
+  uwui: where it lives is settled at the start. Nothing changes in what a game does.
 - **Done when.** `cargo tree` shows neither wgpu, winit nor uwui under `slime-sim`, checked by
   `scripts/check.sh`; two runs side by side in one test never meet; every game and example runs as
   before; CI is green.
 - **How to test.** `cargo test -p slime-sim -p slime-app`; `scripts/check.sh`.
 - **Measured.** The time to control and a game's frame, before and after; `slime-sim`'s build time.
-- **Debt settled.** `slime-app` always builds the GPU, the window and uwui ([`debt.md`](debt.md)).
+- **Debt settled.** `slime-app` always builds the GPU, the window and uwui; the queue of commands without
+  a bound ([`debt.md`](debt.md)).
 
 ### M7.2b1 — Steps and commands alone change the world
 
 - **Goal.** What a game shows at each image no longer changes what happens in it.
 - **Crates.** `slime-sim`, `slime-world` for commands, `slime-app`; *Hunna Wood*, the examples;
   `slime-editor`'s `session.rs`, agreed with Track A first.
-- **Delivers.** [ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md):
-  the frame's order, `update` given `&World`, commands applied before the image, a game's own commands;
+- **Delivers.**
+  [ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md): the
+  frame's order, `update` given `&World`, commands applied before the image, a game's own commands;
   inputs by step, each with its place in it, and the look as an input; an input that did not come told
-  from one not pressed. Keys and buttons become values by a table in the game's code: named actions,
-  their files and gamepads are M7.7's.
+  from one not pressed; what arrives from work in the background taken as a step begins; a tool's
+  requests answered among the commands. Keys and buttons become values by a table in the game's code:
+  named actions, their files and gamepads are M7.7's.
 - **Done when.** A game that writes in `update` does not compile; a menu's command shows in the image of
   its frame, paused or not; *Hunna Wood* and the editor play, load and restart as before; one script of
   inputs, run at 40 and at 240 images a second, gives the same world; CI is green.
@@ -281,10 +285,12 @@ part not merged when M6d.10a is ready follows the move.
 ### M7.2b2 — The same bits on every system
 
 - **Goal.** One script of inputs gives the same world on Linux and on Windows.
-- **Crates.** One new, for the engine's mathematics, that depends on nothing; `slime-sim`, `slime-world`.
+- **Crates.** One new, for the engine's mathematics, that depends on nothing; `slime-sim`, `slime-world`;
+  `slime-tasks`, for its threads' flags; *Hunna Wood*, whose rules call the system's mathematics.
 - **Delivers.** [ADR-0366](adr/0366-the-same-bits-on-every-system-by-default.md): the functions of
   mathematics with their golden hashes, vectors and rotations by plain arithmetic, the lints, the
-  threads' floating-point flags; draws from a seed and a key; `created/<n>` given by the step; queries
+  threads' floating-point flags; the world's hash at a step; draws from a seed and a key; `created/<n>`
+  given by the step, and `World::new_id` refused there; queries
   that walk in the order of the first type named
   ([ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md)).
 - **First,** on a quiet machine: what these functions and plain arithmetic cost a large step. Over a tenth
@@ -293,7 +299,8 @@ part not merged when M6d.10a is ready follows the move.
   a debug and a release build; each lint refuses its case in a test; the golden hashes hold on both.
 - **How to test.** `cargo test --workspace`; `scripts/check.sh`.
 - **Measured.** The cost above; `slime-world`'s benchmarks of queries, before and after.
-- **Debt settled.** What the entry on determinism in [`debt.md`](debt.md) says of randomness and order.
+- **Debt settled.** What the entry on determinism in [`debt.md`](debt.md) says of randomness and order;
+  the rules in `f32` on places in `f64`.
 
 ### M7.2b3 — Recordings
 
@@ -311,7 +318,8 @@ part not merged when M6d.10a is ready follows the move.
 ### M7.3 — What agents compare and find
 
 - **Goal.** An agent sees by itself what its change did to an image or to a time, and finds an asset
-  without reading folders ([ADR-0349](adr/0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md)).
+  without reading folders
+  ([ADR-0349](adr/0349-each-system-arrives-whole-its-format-its-preview-its-tools-for-agents-and-its-check.md)).
 - **Crates.** `slime-mcp`, `slime-channel`; `slime-assets` for the search.
 - **Delivers.** Three tools, whose answers serve without seeing an image: two captures compared,
   where they differ and by how much; two runs' performance compared, each pass and counter, with
@@ -324,8 +332,10 @@ part not merged when M6d.10a is ready follows the move.
 ## The new crates, during uwui's move
 
 From M6d.10a to M6d.12, on their branch, nothing merged: each stands alone, on `slime-tasks`,
-`slime-assets` and the engine's mathematics at most, and is tried by its own tests. They may run side by
-side. Each puts its dependencies to the owner first.
+`slime-assets`, `slime-cook`'s `Cooker` and the engine's mathematics at most, and changes no crate that
+exists. Each is tried by its own tests, and they may run side by side. Each puts its dependencies to the
+owner first. If M7.2b2 has not built the engine's mathematics, that crate comes first here, alone, with
+its golden hashes.
 
 ### M7.5a — The layer over Jolt
 
@@ -336,39 +346,49 @@ side. Each puts its dependencies to the owner first.
   motors, exact queries, a step on the engine's pool, a copy taken and put back; shapes made, changed and
   removed while running. The floor of processor on x86-64, named. C++ built within CI's times, and none
   compiled by Clippy for Windows on Linux.
-- **Done when.** The trial's questions that the layer answers are tests of the engine, and pass; hashes
+- **Done when.** These questions of [the trial](measurements.md#the-questions), with its limits, are tests
+  of the engine, and pass: Q3 to Q8, Q12, Q13's hash, Q15 to Q17, Q19's flight and wall, Q20 to Q22 but
+  for the loose heap. A wall of 10 cm holds against a body at 83 m/s, and against a long one that spins.
+  Hashes
   are the same on Linux and Windows, over births, deaths, joints and changed settings between a copy and
   its return; rays and swept bodies hold up to 10 million kilometres from the origin; ten crates stay
   piled for a minute, awake.
 - **How to test.** `cargo test -p slime-physics`.
 - **Measured.** On a quiet machine: the large step on one thread, on four cores and on eight threads, in
-  double precision; the build from nothing, and CI's job `windows`.
+  double precision, against
+  [ADR-0372](adr/0372-the-figures-of-physics-sound-and-animation-and-of-light-games.md)'s three counts,
+  which the trial missed but for the first; the build from nothing, and CI's job `windows`.
 
 ### M7.5b — Clips, their map and their blending
 
 - **Goal.** A walk made for one body is computed for another, without a renderer.
-- **Crates.** `slime-animation`, new; `slime-cook`, for the importers.
-- **Delivers.** [ADR-0370](adr/0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md)'s
-  list of bones and its map; clips imported from glTF, then FBX and BVH, compressed; keys held, linear and
-  curved; poses blended and added; the hips' travel scaled.
+- **Crates.** `slime-animation`, new, its importers in it. `slime-cook`'s importer of glTF makes the clips
+  itself once this crate is merged, since two importers never share an extension
+  ([ADR-0351](adr/0351-an-asset-kind-by-its-name-declared-by-its-importer.md)).
+- **Delivers.**
+  [ADR-0370](adr/0370-a-list-of-bones-a-faces-intents-and-controls-and-the-file-of-a-performance.md)'s
+  list of bones and its map; clips imported from glTF, then FBX and BVH, compressed; keys held, linear
+  and curved; poses blended and added; the hips' travel scaled.
 - **Done when.** A clip on two bodies of unlike heights puts each foot on the ground within 1 cm on a
   steady walk; a cooked clip is within 0.1 mm of its source at the skin, on clips that the milestone
   names; damaged files are refused.
-- **How to test.** `cargo test -p slime-animation -p slime-cook`.
+- **How to test.** `cargo test -p slime-animation`.
 - **Measured.** A character of 60 bones, four clips blended; a clip's size.
 - **From the owner.** The clips and bodies tried, their licences.
 
 ### M7.5c — The importer of sound and its mixer
 
 - **Goal.** Sounds are imported, mixed and heard in a test, without a device.
-- **Crates.** `slime-audio`, new; `slime-cook`.
+- **Crates.** `slime-audio`, new, its importer in it.
 - **Delivers.** First the ADR of the library of sound, against
-  [ADR-0098](adr/0098-the-games-the-engine-aims-at.md)'s needs, put to the owner. Then: the importer, the
+  [ADR-0098](adr/0098-the-games-the-engine-aims-at.md)'s needs, put to the owner, which also says why
+  a mixer computes on a thread of its own, where
+  [ADR-0107](adr/0107-the-execution-model.md) sends such work to the pool. Then: the importer, the
   codec named; sources, buses, streaming; the mixer on a thread that never waits; its output to a file in
   tests.
-- **Done when.** A mix of 64 voices among 500 is written with no gap; a sound asked at a step starts within
-  its sample; a missing or a late file gives silence and a warning.
-- **How to test.** `cargo test -p slime-audio -p slime-cook`.
+- **Done when.** A mix of 64 voices among 500 is written with no gap; a sound asked at a moment starts at
+  the sample of that moment; a missing or a late file gives silence and a warning.
+- **How to test.** `cargo test -p slime-audio`.
 - **Measured.** 64 voices placed, of one core; the memory of 500.
 
 ### M7.5d — The shader's three layers, designed
@@ -379,8 +399,8 @@ side. Each puts its dependencies to the owner first.
 - **Crates.** None: a design session.
 - **Delivers.** The ADR of the three layers, of the system of modules that joins them, and of each layer's
   position at the previous frame. Before it, the very modest laptop measured on ADR-0216's common floor.
-- **Done when.** The owner has decided; the renderer's change is cut into milestones, the first before
-  M7.10.
+- **Done when.** The owner has decided; the renderer's change is cut into milestones, which take
+  their place in the order below, what skinning needs before M7.10.
 
 ## The systems
 
@@ -414,19 +434,22 @@ beside another. Stage 6c's milestones that draw no panel, M6c.Q3 and M6c.Q4, may
 1. The trace, read as text and by agents: processor, tasks, memory, GPU, frames. Its panel comes in the
    last part. After it: a build guided by its profile, and an allocator where it shows a cost.
 2. The pool: work that borrows, dependencies, an end, bounds
-   ([ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md)); one memory budget for
-   every load and renderer.
-3. Systems declared, loops on every core, deferred changes, hooks, messages.
-4. The save's file, in parts ([ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md)):
-   written in the background, several saves, checkpoints, what is unknown kept, by the means that M6c.6a3
-   gives; a game suspended or its surface lost.
+   ([ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md)), its `unsafe` code or
+   the library that holds it put to the owner first; one memory budget for every load and renderer; the
+   cooked files that no source makes any more, removed.
+3. Systems declared, loops on every core, deferred changes, hooks, messages; the world's hour.
+4. The save's file, in parts
+   ([ADR-0368](adr/0368-going-back-saves-in-parts-and-what-an-update-never-breaks.md)): written in the
+   background, several saves, checkpoints, what is unknown kept, by the means that M6c.6a3 gives; a game
+   suspended or its surface lost.
 5. Identities compact in memory; the exact copy, steps run again, a development build rewound.
-6. Recorded runs replayed at each push, and the commit found that breaks or slows one.
+6. Recorded runs replayed at each push, one with two tiers' settings, and the commit found that breaks or
+   slows one.
 7. The renderer's thread, decided by measure
    ([ADR-0111](adr/0111-the-frame-contract.md)).
 
 **M7.7 — Actions and gamepads.** `games/metroidvania` begins: a hero who is a box, a room, a lift, the
-engine's casts on boxes.
+engine's casts on boxes, in `slime-physics`.
 
 1. Named actions in files, remapped by the player; a press a little early or late forgiven.
 2. Gamepads, their vibrations; the hero drawn at the present
@@ -439,8 +462,10 @@ engine's casts on boxes.
    queries, layers; bodies in 2D.
 2. A person who walks, "down" by the place, on moving floors, drawn at the present; what moves drawn
    through the hierarchy, decided here (G38 in [`debt.md`](debt.md)).
-3. Joints, motors, one body's own time and pull; bodies for the image alone.
-4. A car whole, 960 times a second; an official module once a second game needs it.
+3. Joints, motors, one body's own time, its blows and its pull, which the trial did not answer; bodies
+   for the image alone.
+4. A car whole, 960 times a second, which a wall of 10 cm stops; an official module once a second game
+   needs it.
 5. Seats and mounts: a door, a seat, a back, without their animations.
 
 **M7.9 — Cameras of play.** In `games/open-world`: one that follows and stays out of walls, locks on a
@@ -466,7 +491,7 @@ target, first and third person changed at any moment, a cockpit, a camera worn o
 | Line of [Stage 7](ROADMAP.md#stage-7--runtime-systems--08) | Milestone |
 |---|---|
 | Job system | M7.6, 2 |
-| The rule of arrival | M7.2b1; M7.6, 2 |
+| The rule of arrival | M7.2b1 |
 | A render thread | M7.6, 7 |
 | Hooks, messages, deferred changes | M7.6, 3 |
 | Memory | M7.6, 1 and 2 |
@@ -481,7 +506,7 @@ target, first and third person changed at any moment, a cockpit, a camera worn o
 | Input action mapping | M7.7; its other devices and several players, M7.14 |
 | UI of games | M7.13 |
 | Physics', sound's and animation's criteria | M7.0c; M7.16 |
-| Registry of operations, tester agents | M7.3; M7.15 |
+| Registry of operations, tester agents | M7.15 |
 | Several saves, checkpoints, a game suspended | M7.6, 4 |
 | Each system with its format, preview, tools and check | each; previews, M7.12 |
 | The design session | M7.0a to M7.0c |
@@ -499,8 +524,8 @@ Cut when each begins, after the stage of uwui's that it needs
 - **M7.13 — Interfaces of games.** After uwui's Stage 2, focus driven by gamepads and drawing in the host's
   pass, and before uwui's 1.0 freezes its core. A HUD and a pause menu driven by a gamepad alone; subtitles
   and accessibility; interfaces on surfaces in the world, 3D within them; the foundations of menus.
-- **M7.14 — Devices.** ★ Wheels with force feedback, flight sticks, gyroscopes; several players on one
-  machine.
+- **M7.14 — Devices.** ★ Wheels with force feedback, how late the force is measured, flight sticks,
+  gyroscopes; several players on one machine.
 - **M7.15 — Agents play.** They send mouse, gamepad and text, record images in sequence and sound, read a
   trace; games get the registry of operations; tester agents play the test games end to end.
 - **M7.16 — The stage judged.** Stage 6e's tools and figures; CI's runners on the Steam Deck and on a

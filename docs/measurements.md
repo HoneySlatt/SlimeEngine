@@ -6556,7 +6556,7 @@ What it says:
 |---|---|---|---|
 | Q1, a car of its own code, 1,020 sub-steps a second, within 10 cm of itself 16 times finer | Yes | Yes | 2.8 cm; 2.9 cm |
 | Q2, the same car in a faster world of the library | Yes | Yes | 3.1 cm from its finest run in double precision, 13 cm from the one in single, which drifts by its rounding; double 3.6 cm. Jolt 4.8 cm, double 4.6 cm; but 32 cm from Rapier's finest run, for want of a force, below |
-| Q3, the car meets the world once a step: loose bodies pushed, a wall not passed through | Yes | Yes | Launched at 83 m/s, both ways of making the car; it strikes the wall at some 67 m/s, slowed by the loose bodies |
+| Q3, the car meets the world once a step: loose bodies pushed, a wall not passed through | Yes | Yes | Launched at 83 m/s, both ways of making the car; it strikes the wall at some 67 m/s, slowed by the loose bodies. In one run in single precision, its farthest corner enters the wall, 1 m thick, by 1 cm with Rapier and 20 cm with Jolt, each turned another way; in the faster world, by 2 cm with both |
 | Q4, a jointed body follows a clip, 5 cm and 10° | Yes | Yes | 99.1 % of steps, double 96.5 %; Jolt 99.5 % |
 | Q5, struck, it gives way and rises | Yes | Yes | Back on the clip 1.4 s after it starts to rise; double and Jolt 1.1 s |
 | Q6, Q17, a copy put back is exact, a body added since | Yes | Yes | Six scenes, each copied at two moments; Jolt also without the bodies that never move |
@@ -6703,13 +6703,14 @@ on GitHub's machines `ubuntu-24.04` (x86-64), `ubuntu-24.04-arm`, `windows-2025`
 `macos-15` (ARM). Rapier 0.36.1; Jolt 5.7.0 and its commit `cdd8a157201f`; each in its mode of the same
 bits, in single and double precision. **No time was measured:** a hosted machine tells none.
 
-Six scenes, on one thread and on four, 600 steps, their hashes compared at several steps, 85 lines in all:
+Six scenes, on one thread and on four, 600 steps, their hashes compared at several steps, 84 in all. Jolt
+5.7.0 did not run on Linux on ARM; its commit ran on the four.
 
 | The mathematics of the simulation | Against Linux on x86-64 |
 |---|---|
-| The system's functions | Every system differs: 64 to 68 lines on Windows, 60 on macOS, 10 on Linux on ARM |
-| The crate `libm`'s, with `glam`'s vector instructions | Windows is the same; ARM differs on 10 lines |
-| The crate `libm`'s, with `glam`'s plain arithmetic | **Every line the same on the four**, by both libraries, in both precisions |
+| The system's functions | Every system differs: 64 to 68 hashes on Windows, 60 to 68 on macOS, 10 on Linux on ARM |
+| The crate `libm`'s, with `glam`'s vector instructions | Windows is the same; ARM differs on 10 |
+| The crate `libm`'s, with `glam`'s plain arithmetic | **Every hash the same**, by both libraries, in both precisions |
 
 Function by function, over 22 lines of results: the square root and the multiply and add in one operation
 are the same everywhere; the 18 lines of the others differ between systems, 4 of them between Linux on
