@@ -1,6 +1,7 @@
 //! Where an element shows, as the engine's MCP server lists it.
 
-/// Where the element of `line`, one that `find_elements` lists, shows in its window: its left column, top row, width and height.
+/// Where the element of `line`, one that `find_elements` lists, shows in its window: its left
+/// column, top row, width and height.
 pub fn bounds(line: &str) -> [u32; 4] {
     let at = line
         .split("; at (")
