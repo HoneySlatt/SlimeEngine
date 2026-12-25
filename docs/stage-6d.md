@@ -5245,6 +5245,9 @@ goes on ([ADR-0294](adr/0294-the-elements-contract-designed-by-e1-before-m6d10-o
     selection that reaches rows not built; one view shown twice; two roots, each with its gamepad
     and its focus; a group slanted and masked, which moves and is clicked; a chip in a field's line
     while an input method composes there.
+  - What Yuna's hosting asks of the contract ([ADR-0359](adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md)): a `Ui`
+    dropped after a panic at any point, without panicking, what several share left whole; the
+    renderer made again without touching a `Ui`; a move of an interactive box known to the host.
   - The contract's ADRs, put to the owner: a widget written outside uwui, measured, laid out,
     drawn, taking input and the focus, giving its meaning and actions, carrying a theme's parts and
     states; its kind registered for layouts and style sheets, its styles declared outside uwui;
