@@ -194,10 +194,11 @@ fn scalar(value: &Value) -> bool {
 
 /// Writes the document whose root table holds `fields`: each table's values written on their
 /// keys' lines first, in their order, then the tables under headers of their own, in their order,
-/// a blank line before each header; LF line endings, and one at the end.
-pub(crate) fn print(fields: &[(String, Value)]) -> String {
+/// a blank line before each header; LF line endings, and one at the end. The tables that a table of
+/// `headed` holds, each named by its keys from the root, all go under headers of their own.
+pub(crate) fn print(fields: &[(String, Value)], headed: &[Vec<String>]) -> String {
     let mut out = String::new();
-    body(&mut out, &[], fields);
+    body(&mut out, &[], fields, headed);
     out
 }
 
@@ -205,15 +206,16 @@ pub(crate) fn print(fields: &[(String, Value)]) -> String {
 /// the tables after it go under headers too, small ones included, so that a table's tables keep
 /// their order, which the entities of a scene file need; numbers, booleans, texts and arrays that hold
 /// no table stay on their keys' lines, before the first header, as TOML wants them.
-fn placements(fields: &[(String, Value)]) -> Vec<Place> {
-    let first = fields
-        .iter()
-        .position(|(_, value)| place(value) != Place::Inline);
+/// With `headed`, every table goes under a header.
+fn placements(fields: &[(String, Value)], headed: bool) -> Vec<Place> {
+    let first = fields.iter().position(|(_, value)| {
+        place(value) != Place::Inline || headed && matches!(value, Value::Struct(_))
+    });
     fields
         .iter()
         .enumerate()
         .map(|(index, (_, value))| {
-            let after = first.is_some_and(|first| index > first);
+            let after = first.is_some_and(|first| index >= first);
             match (place(value), value) {
                 (Place::Inline, Value::Struct(_)) if after => Place::Section,
                 (Place::Inline, Value::List(elements))
@@ -231,8 +233,9 @@ fn placements(fields: &[(String, Value)]) -> Vec<Place> {
         .collect()
 }
 
-fn body(out: &mut String, header: &[&str], fields: &[(String, Value)]) {
-    let placed = placements(fields);
+fn body(out: &mut String, header: &[&str], fields: &[(String, Value)], headed: &[Vec<String>]) {
+    let has_headers = |path: &[&str]| headed.iter().any(|held| held.as_slice() == path);
+    let placed = placements(fields, has_headers(header));
     for ((key, value), place) in fields.iter().zip(&placed) {
         if *place == Place::Inline {
             out.push_str(&key_text(key));
@@ -248,18 +251,20 @@ fn body(out: &mut String, header: &[&str], fields: &[(String, Value)]) {
             // A table that holds nothing but tables under headers of their own has no header: theirs
             // name it. One that holds nothing has one, which makes it.
             (Place::Section, Value::Struct(inner)) => {
-                if inner.is_empty() || placements(inner).contains(&Place::Inline) {
+                if inner.is_empty()
+                    || placements(inner, has_headers(&path)).contains(&Place::Inline)
+                {
                     gap(out);
                     let _ = writeln!(out, "[{}]", named.join("."));
                 }
-                body(out, &path, inner);
+                body(out, &path, inner, headed);
             }
             (Place::Sections, Value::List(elements)) => {
                 for element in elements {
                     if let Value::Struct(inner) = element {
                         gap(out);
                         let _ = writeln!(out, "[[{}]]", named.join("."));
-                        body(out, &path, inner);
+                        body(out, &path, inner, headed);
                     }
                 }
             }
@@ -471,7 +476,7 @@ mod tests {
         ];
         // Before the light, on their keys' lines; after it, under headers, so that they come after it.
         assert_eq!(
-            print(&root),
+            print(&root, &[]),
             "name = \"lantern\"\n\
              \n\
              [light.Spot]\n\
@@ -489,7 +494,7 @@ mod tests {
         );
         let small_first = vec![root[2].clone(), root[1].clone()];
         assert_eq!(
-            print(&small_first),
+            print(&small_first, &[]),
             "at = { x = 1.0 }\n\n[light.Spot]\ncolor = { x = 1.0 }\nintensity = 140.0\n"
         );
     }

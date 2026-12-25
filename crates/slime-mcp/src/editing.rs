@@ -41,7 +41,7 @@ pub(crate) struct EditStep {
     /// parent, rank, components), `Place` (entity, parent, rank, prefab, its asset ID), `Delete`
     /// (entity), `Reparent` (entity, parent, rank), `Insert` (entity, component, value), `Remove`
     /// (entity, component). An entity that a command creates is named under the level's key,
-    /// `yard/<a name and four letters or digits>`; entities are under the level's root.
+    /// `yard/<a name and six letters or digits>`; entities are under the level's root.
     commands: Vec<String>,
     /// The entities to select after the step, by persistent identity; left out to keep the
     /// selection.

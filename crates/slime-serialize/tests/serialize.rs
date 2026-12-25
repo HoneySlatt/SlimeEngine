@@ -679,11 +679,24 @@ fn errors_say_where_the_value_is_wrong() {
             (1, 12),
             "300 is not from 0 to 255",
         ),
+        ("\"$value\" = -1", "u8", (1, 12), "-1 is not from 0 to 255"),
         (
             "\"$value\" = -1",
             "u64",
             (1, 12),
-            "a value of `u64` is expected, not an integer",
+            "-1 is not from 0 to 18446744073709552000",
+        ),
+        (
+            "\"$value\" = \"18446744073709551616\"",
+            "u64",
+            (1, 12),
+            "18446744073709551616 is past 18446744073709551615",
+        ),
+        (
+            "\"$value\" = \"\"",
+            "u64",
+            (1, 12),
+            "a value of `u64` is expected, not text",
         ),
         (
             "\"$value\" = \"zz\"",
@@ -1284,6 +1297,271 @@ fn a_document_larger_or_deeper_than_a_reader_reads_is_not_written() {
         .expect("a text");
     let text = composer.finish().expect("as deep as a reader reads");
     assert!(Document::parse(&registry, &text, slime_serialize::Mode::Lenient).is_ok());
+}
+
+#[test]
+fn a_document_that_a_reader_refuses_is_not_written() {
+    let mut registry = Registry::new();
+    registry.register::<String>();
+    registry.register::<Tint>();
+    let text = Value::Text("a".to_owned());
+    let mut composer = Composer::new(&registry);
+    for place in [&["$format"][..], &["$versions", "String"], &["$later"]] {
+        let error = composer.put(place, "String", &text).unwrap_err();
+        assert!(error.to_string().contains("the format's"), "{error}");
+        let error = composer.table(place).unwrap_err();
+        assert!(error.to_string().contains("the format's"), "{error}");
+    }
+    composer
+        .put(&["lamps", "$porch"], "String", &text)
+        .expect("only the root's keys are the format's");
+    let twice = Value::Struct(
+        ["r", "g", "b", "g"]
+            .map(|name| (name.to_owned(), Value::F32(0.5)))
+            .to_vec(),
+    );
+    for partial in [false, true] {
+        let error = if partial {
+            composer.put_part(&["tint"], "test::Tint", &twice)
+        } else {
+            composer.put(&["tint"], "test::Tint", &twice)
+        }
+        .unwrap_err();
+        assert!(
+            matches!(error.problem(), Problem::DuplicateField(name) if name == "g"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn tables_hold_the_versions_of_their_own_values() {
+    let registry = lamps();
+    let lamp = Lamp {
+        power: 60.0,
+        tint: Tint {
+            r: 1.0,
+            g: 0.5,
+            b: 0.25,
+        },
+        lit: true,
+    };
+    let mut composer = Composer::new(&registry).with_headers(&["lamps"]);
+    for name in ["porch", "gate"] {
+        composer
+            .versions_at(&["lamps", name], "versions")
+            .expect("a table");
+    }
+    composer
+        .put(&["lamps", "porch", "is"], "test::Lamp", &lamp.to_value())
+        .expect("a lamp");
+    composer
+        .put(
+            &["lamps", "gate", "is"],
+            "test::Tint",
+            &lamp.tint.to_value(),
+        )
+        .expect("a tint");
+    composer.table(&["lamps", "shed"]).expect("an empty table");
+    assert!(
+        composer
+            .put(
+                &["lamps", "gate", "versions", "f32"],
+                "f32",
+                &Value::F32(1.0)
+            )
+            .is_err()
+    );
+    let text = composer.finish().expect("small");
+    assert_eq!(
+        text,
+        "[lamps.porch]\nversions = { \"test::Lamp\" = 2 }\n\n[lamps.porch.is]\npower = 60.0\n\
+         tint = { r = 1.0, g = 0.5, b = 0.25 }\nlit = true\n\n[lamps.gate]\n\
+         is = { r = 1.0, g = 0.5, b = 0.25 }\n\n[lamps.shed]\n"
+    );
+    // A lamp of version 1 beside it, as a merge of two branches gives: each is read as it was
+    // written, whatever the document says at its top.
+    let merged = format!(
+        "\"$versions\" = {{ \"test::Lamp\" = 2 }}\n\n{text}\n[lamps.old.is]\nwatts = 40.0\n\
+         tint = [1.0, 1.0, 1.0]\nlit = false\n"
+    );
+    let bytes = slime_serialize::encode(&merged).expect("TOML");
+    for mut document in [
+        Document::parse(&registry, &merged, Mode::Strict).expect("TOML"),
+        Document::parse_binary(&registry, &bytes, Mode::Strict).expect("encoded"),
+    ] {
+        assert!(document.has_versions());
+        for name in ["porch", "old"] {
+            document
+                .versions_at(&["lamps", name], "versions")
+                .expect("versions");
+        }
+        let read = |document: &mut Document<'_>, name| {
+            let value = document
+                .read(&["lamps", name, "is"], "test::Lamp", None)
+                .expect("a lamp")
+                .expect("held");
+            Lamp::from_value(&value).expect("a lamp")
+        };
+        assert_eq!(read(&mut document, "porch"), lamp);
+        assert_eq!(read(&mut document, "old").power, 40.0);
+    }
+    let later = text.replace("= 2", "= 3");
+    let mut document = Document::parse(&registry, &later, Mode::Strict).expect("TOML");
+    let error = document
+        .versions_at(&["lamps", "porch"], "versions")
+        .unwrap_err();
+    assert_eq!(error.line_and_column(), Some((2, 29)), "{error}");
+}
+
+#[test]
+fn a_type_whose_version_is_said_under_two_names_is_refused() {
+    let registry = lamps();
+    let text = "\"$versions\" = { \"test::Lamp\" = 2, \"test::Lantern\" = 1 }\n";
+    for mode in [Mode::Strict, Mode::Lenient] {
+        let error = Document::parse(&registry, text, mode)
+            .err()
+            .expect("twice")
+            .to_string();
+        assert!(
+            error.contains("`test::Lantern` and `test::Lamp` are one type"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_document_says_that_it_has_versions_of_types_that_no_registry_holds() {
+    let registry = Registry::new();
+    let has = |text| {
+        Document::parse(&registry, text, Mode::Lenient)
+            .expect("TOML")
+            .has_versions()
+    };
+    assert!(has("\"$versions\" = { \"test::Lamp\" = 2 }\n"));
+    assert!(!has("\"$versions\" = {}\n"));
+    assert!(!has("lamp = 2\n"));
+}
+
+#[test]
+fn each_key_is_found_in_a_table_of_any_length() {
+    let mut registry = Registry::new();
+    registry.register::<f32>();
+    for length in [1, 15, 16, 17, 40] {
+        let text: String = (0..length)
+            .map(|key| format!("key{key} = {key}.0\n"))
+            .collect();
+        let mut document = Document::parse(&registry, &text, Mode::Strict).expect("TOML");
+        for key in 0..length {
+            let read = document.read(&[&format!("key{key}")], "f32", None);
+            assert_eq!(read.expect("a number"), Some(Value::F32(key as f32)));
+        }
+        assert_eq!(document.read(&["key"], "f32", None).expect("none"), None);
+    }
+}
+
+#[test]
+fn a_comment_after_a_mark_of_the_byte_order_is_kept() {
+    let text = "\u{feff}# The lamps.\nporch = 1.0\n";
+    let kept = slime_serialize::keep_comments(text, "porch = 1.0\n");
+    assert_eq!(kept, "# The lamps.\nporch = 1.0\n");
+}
+
+#[test]
+fn versions_go_where_they_were_asked_for_whatever_is_put_after() {
+    let registry = lamps();
+    let lamp = Lamp {
+        power: 60.0,
+        tint: Tint {
+            r: 1.0,
+            g: 0.5,
+            b: 0.25,
+        },
+        lit: true,
+    }
+    .to_value();
+    let mut composer = Composer::new(&registry);
+    let number = Value::F32(1.0);
+    composer
+        .put(&["yard", "wide"], "f32", &number)
+        .expect("free");
+    composer.versions_at(&["yard"], "versions").expect("free");
+    // A holder in a holder, both with versions, and one between them whose types have none.
+    for (holder, versioned) in [("shed", false), ("porch", true)] {
+        let place = ["yard", holder];
+        composer.versions_at(&place, "versions").expect("a table");
+        let (ty, value) = if versioned {
+            ("test::Lamp", &lamp)
+        } else {
+            ("f32", &number)
+        };
+        composer
+            .put(&["yard", holder, "is"], ty, value)
+            .expect("free");
+    }
+    composer
+        .put(&["yard", "is"], "test::Lamp", &lamp)
+        .expect("a lamp");
+    // One place for the versions of a table, where nothing else goes.
+    for key in ["versions", "others"] {
+        assert!(composer.versions_at(&["yard"], key).is_err());
+    }
+    assert!(composer.versions_at(&["yard", "shed"], "is").is_err());
+    assert!(composer.versions_at(&[], "versions").is_err());
+    assert!(composer.versions_at(&["$yard"], "versions").is_err());
+    assert!(composer.put(&["yard", "versions"], "f32", &number).is_err());
+    let is = "power = 60.0\ntint = { r = 1.0, g = 0.5, b = 0.25 }\nlit = true\n";
+    let versions = "versions = { \"test::Lamp\" = 2 }\n";
+    assert_eq!(
+        composer.finish().expect("small"),
+        format!(
+            "[yard]\nwide = 1.0\n{versions}shed = {{ is = 1.0 }}\n\n\
+             [yard.porch]\n{versions}\n[yard.porch.is]\n{is}\n[yard.is]\n{is}"
+        )
+    );
+}
+
+#[test]
+fn a_text_is_brought_to_a_later_layout_with_its_comments() {
+    use slime_serialize::upgrade_text;
+
+    let text = "# The yard's lamps.\n\n[lamps]\n# By the door.\nporch = { watts = 0.10 } # dim\n\n\
+                # Turned.\n[changed.porch]\nTurn = { y = 1.0, at = [1, 2] }\n";
+    let nest = |fields: Vec<(String, Value)>| {
+        let [(_, Value::Struct(mut lamps)), (_, Value::Struct(changed))] =
+            <[_; 2]>::try_from(fields).expect("two tables")
+        else {
+            panic!("tables");
+        };
+        let Value::Struct(porch) = &mut lamps[0].1 else {
+            panic!("a table");
+        };
+        let (_, turned) = changed.into_iter().next().expect("the porch's");
+        porch.push(("changed".to_owned(), turned));
+        Ok(vec![("lamps".to_owned(), Value::Struct(lamps))])
+    };
+    let moved = |keys: &[String]| match keys {
+        [changed, lamp, rest @ ..] if changed == "changed" => {
+            let mut to = vec!["lamps".to_owned(), lamp.clone(), "changed".to_owned()];
+            to.extend_from_slice(rest);
+            to
+        }
+        _ => keys.to_vec(),
+    };
+    let upgraded = upgrade_text(text, &[&["lamps"]], nest, moved).expect("TOML");
+    assert_eq!(
+        upgraded,
+        "# The yard's lamps.\n\n# By the door.\n[lamps.porch] # dim\nwatts = 0.1\n\n\
+         # Turned.\n[lamps.porch.changed.Turn]\ny = 1.0\nat = [1, 2]\n"
+    );
+    let error = upgrade_text(
+        text,
+        &[],
+        |_| Err(Problem::Invalid("no lamp".to_owned())),
+        <[String]>::to_vec,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("no lamp"), "{error}");
 }
 
 /// Names one asset, `lamp`, whose ID is 7, as a scene file names the assets of its table; no entity.

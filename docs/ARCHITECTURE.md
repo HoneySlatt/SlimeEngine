@@ -1115,7 +1115,9 @@ slime-cook cook <sources> <output>                     the cooker's program, bef
     ├── for each scene file: slime_world::outline      its layout, without its values' types;
     │   │                                              refused, by line, for an asset that no
     │   │                                              source makes, a prefab that is not a
-    │   │                                              scene, scene files that place each other
+    │   │                                              scene, scene files that place each other,
+    │   │                                              or files of a level that do not hold
+    │   │                                              together (ADR-0362)
     │   └── slime_serialize::encode                    its binary encoding, written to
     │                                                  output/<name>.scenefile unless the file
     │                                                  there holds it; it needs the assets of
@@ -1292,15 +1294,18 @@ library.resolve(world.registry(), id)               slime-world
 └── a scene file, read strictly                     slime-serialize's Document, from its text or
     │                                               its binary encoding, as cooked
     ├── layout                                      [assets], [root], [entities]: IDs, parents,
-    │                                               prefabs
+    │                                               prefabs, former identities; one of layout 1
+    │                                               upgraded as it is read
+    ├── each file that [parts] names                its entities, the level's own as the others:
+    │                                               one set of IDs, one space of paths (ADR-0362)
     ├── each prefab resolved first, recursively     a cycle refused; nesting and the entities
     │                                               made limited
     ├── records                                     the file's entities, and each placement's
     │                                               prefab's records under its ID
     ├── components                                  read whole, references as paths from the
     │                                               file's root, assets by the table's names
-    └── overrides                                   [removed], [added], [changed], applied to the
-                                                    values in a save's order; what the prefab no
+    └── overrides                                   removed, added, changed, in the placement's
+                                                    record, in a save's order; what the prefab no
                                                     longer has set aside, and kept, as are
                                                     references and parents into it
 
@@ -1313,10 +1318,12 @@ world.spawn_scene(key, &resolved)                   all or nothing: identities k
 world.spawn_placement(&prefab, parent)              a placement made while the world runs:
                                                     created/N, its entities created/N/ID
 
-world.write_scene(root)                             the subtree back as a scene file (ADR-0092)
+world.write_scene(root)                             the subtree back as a scene file (ADR-0092), or
+│                                                   as the level's files, each entity in the one
+│                                                   that held it, or its parent's (ADR-0362)
 ├── records                                         the root's components, then the entities of
 │                                                   its scene and those created since, which get
-│                                                   IDs that they keep, in the order of a walk,
+│                                                   IDs that they keep, in the order of the file,
 │                                                   and the identities that they take in the file,
 │                                                   which saves say (ADR-0124); a driven component
 │                                                   as the scene's record holds it

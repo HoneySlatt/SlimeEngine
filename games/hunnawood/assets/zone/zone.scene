@@ -4,53 +4,67 @@
 # x east, y up, z south, in metres; a lantern's arm reaches north, along -z, before its placement
 # turns it about y.
 
+layout = 2
+
 [assets]
 land = { id = "0fa4aff1-e13f-4fcb-af87-eba0c5e34184", path = "land.gltf" }
 lantern = { id = "c4baa651-b4a9-450b-bd92-b4df00260898", path = "lantern.gltf" }
 
-[entities]
-land = { prefab = "land" }
-"lantern 1" = { prefab = "lantern" }
-"lantern 2" = { prefab = "lantern" }
-"lantern 3" = { prefab = "lantern" }
-"lantern 4" = { prefab = "lantern" }
-"lantern 5" = { prefab = "lantern" }
-"lantern 6" = { prefab = "lantern" }
+[entities.land]
+prefab = "land"
 
+[entities.land.changed.moon.Light]
 # The moon shows in the night's sky, where the day's sun stays behind the clouds: glTF cannot say it.
-[changed."land/moon".Light.Directional]
-in_sky = true
+Directional = { in_sky = true }
+
+[entities."lantern 1"]
+prefab = "lantern"
 
 # By the path south of the gully, west of it, their arms reaching east over it.
-[changed."lantern 1".Transform]
+[entities."lantern 1".changed.".".Transform]
 translation = { x = -1.7, z = 40.0 }
 rotation = { y = -0.70710677, w = 0.70710677 }
 
-[changed."lantern 2".Transform]
+[entities."lantern 2"]
+prefab = "lantern"
+
+[entities."lantern 2".changed.".".Transform]
 translation = { x = -0.3, z = 22.6 }
 rotation = { y = -0.70710677, w = 0.70710677 }
 
+[entities."lantern 3"]
+prefab = "lantern"
+
 # North of the bridge, east of the path, reaching west over it; its light is old, and lights less.
-[changed."lantern 3".Transform]
+[entities."lantern 3".changed.".".Transform]
 translation = { x = 4.3, z = 7.4 }
 rotation = { y = 0.70710677, w = 0.70710677 }
 
-[changed."lantern 3/light".Light.Spot]
-intensity = 50.0
+[entities."lantern 3".changed.light.Light]
+Spot = { intensity = 50.0 }
+
+[entities."lantern 4"]
+prefab = "lantern"
 
 # Where the branch to the campfire leaves the path, reaching north.
-[changed."lantern 4".Transform]
+[entities."lantern 4".changed.".".Transform]
 translation = { x = -4.6, z = -6.4 }
+
+[entities."lantern 5"]
+prefab = "lantern"
 
 # On each side of the chapel's portal, reaching towards it; the west one is broken, without its
 # light and its glass.
-[changed."lantern 5".Transform]
+[entities."lantern 5".changed.".".Transform]
 translation = { x = -3.2, z = -21.8 }
 rotation = { y = -0.70710677, w = 0.70710677 }
 
-[changed."lantern 6".Transform]
+[entities."lantern 5".removed]
+entities = ["light", "glass"]
+
+[entities."lantern 6"]
+prefab = "lantern"
+
+[entities."lantern 6".changed.".".Transform]
 translation = { x = 3.2, z = -21.8 }
 rotation = { y = 0.70710677, w = 0.70710677 }
-
-[removed]
-entities = ["lantern 5/light", "lantern 5/glass"]

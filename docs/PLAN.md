@@ -31,8 +31,9 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
   - Track C, macOS, likewise: done to [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one);
     the rest waits for uwui's 1.0.
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; M7.1 done,
-    [M7.0b](stage-7.md#m70b--the-trial) too; next, [M7.0c](stage-7.md#m70c--the-contracts-decided),
-    and beside the design [M6c.6a](stage-6c.md#m6c6--levels-of-several-files-and-links).
+    [M7.0b](stage-7.md#m70b--the-trial) too; next, [M7.0c](stage-7.md#m70c--the-contracts-decided).
+  - Track E, levels of several files, beside Track D: M6c.6a1 done; next,
+    [M6c.6a2](stage-6c.md#m6c6--levels-of-several-files-and-links).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
   - Timed measures and shared files: one session at a time.
@@ -178,4 +179,4 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 
 ## Known debt
 
-The open known debt, 269 items, is in [`debt.md`](debt.md).
+The open known debt, 271 items, is in [`debt.md`](debt.md).

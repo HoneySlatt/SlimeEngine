@@ -12,7 +12,7 @@ use slime_serialize::{Document, Mode, ReadError};
 
 use crate::components::{Extras, Light, Meshes, Name};
 use crate::document::SetAside;
-use crate::scene_file;
+use crate::scene_file::{self, followed, valid_id};
 use crate::transform::{GlobalTransform, Transform, split};
 
 /// How deep placements nest, prefabs placed in prefabs placed in a scene: 16 scenes from the one
@@ -43,30 +43,54 @@ pub(crate) const NO_RECORD: u64 = u64::MAX;
 /// # The layout of a scene file
 ///
 /// A scene file is a TOML document, which `slime-serialize` reads as its conventions say
-/// ([`slime_serialize::format`]), the versions of the types past version 1 under `$versions` at its
-/// top (`docs/adr/0091-scene-documents-and-placements.md`). Its keys:
+/// ([`slime_serialize::format`]). Its layout is made for people who change one level at once
+/// (`docs/adr/0362-levels-of-several-files.md`): all that a file says of an entity is under that
+/// entity's header, and a level may be cut in several files. Its keys:
 ///
-/// - `layout`: the version of its layout, 1, which the file may leave out; a later one is refused.
+/// - `layout`: the version of its layout, 2; a later one is refused.
 /// - `[assets]`: the assets that its values and its placements name, each under a short name, `lamp
 ///   = { id = "<UUID>", path = "lamp.scene" }`. The ID decides; the path, relative to the file's
 ///   directory and written with `/`, is a hint, which the cooker checks.
-/// - `[root.components]`: the components of the scene's root, by their types' names.
-/// - `[entities]`: the entities that the file makes and its placements, each under an ID of the
-///   file, which is not empty, holds no `/`, does not start with `#` and is not `.`; their order is
-///   that of siblings. An entity's record holds its `parent`, another entity's ID, a path into a
-///   placement, `porch/post`, or `.`, the root, which a record without a parent has; and its
-///   `components`, by their types' names. A placement's record holds `prefab`, the short name of a
-///   scene of the table, and may hold a parent, but no components: its entities are known through
-///   it, `porch/light`.
-/// - The overrides of the placements, in the sections of a save ([`World::save`](crate::World)):
-///   `[changed."<path>".<type>]` holds the parts of a component that the file changes,
-///   `[added."<path>"]` the components that it adds, whole, and `[removed]` what it removes,
-///   `entities = ["<path>"]` and `components = { "<path>" = ["<type>"] }`.
+/// - `[parts.<ID>]`: another file of the level, `scene` its short name in the table of assets.
+/// - `[root]`: the scene's root, its `components` by their types' names.
+/// - `[entities.<ID>]`: an entity that the file makes, or a placement, under an ID which is not
+///   empty, takes at most 255 bytes, holds no `/`, does not start with `#` and is neither `.` nor
+///   `..`; their order is that of siblings. An entity's record may hold:
+///   - `parent`: another entity's ID, a path into a placement, `porch/post`, or `.`, the root,
+///     which a record without a parent has;
+///   - `former`: the identities it had before, `["door"]`, which saves and links may still name,
+///     and which no other entity of the files has or had; for a placement, a table where its
+///     entities have some too, by their paths from it. One that a prefab gives an entity of its own
+///     since is set aside ([`ResolvedScene::set_aside`]);
+///   - `versions`: the versions of the types past version 1 that its values are of. The root's
+///     record says its own;
+///   - `components`, by their types' names, if the file makes it;
+///   - `prefab`, the short name of a scene of the table, if it is a placement, whose entities are
+///     known through it, `porch/light`; and what it overrides of these, by their paths from it, `.`
+///     for itself: `changed`, `[entities.porch.changed.light.Light]`, the parts of a component that
+///     the file changes; `added`, the components that it adds, whole; `removed`, what it removes,
+///     `entities = ["<path>"]` and `components = { "<path>" = ["<type>"] }`.
 ///
-/// A value names an entity by its path from the file's root, `.` for the root and `""` for no
+/// A value names an entity by its path from the scene's root, `.` for the root and `""` for no
 /// entity, and an asset by its short name. The cooker cooks a scene file into the binary encoding
 /// of the same document (`docs/adr/0095-cooked-scene-files.md`), which a library reads as it reads
 /// the text.
+///
+/// # A level of several files
+///
+/// The files that `[parts]` names hold the level's entities as its own does, and nothing else: no
+/// root, no parts. They make one scene. No file is in an entity's name, `zone/lamp` whichever holds
+/// it, so an ID is of one entity of the level, and an entity moved to another file stays the same. A
+/// file names the entities of another as its own, but its parents: an entity is in the file of its
+/// parent. The root's children come in the order of the files: the level's own, then its parts'.
+///
+/// # Files of layout 1
+///
+/// A file without `layout` is of layout 1, which is still read: the overrides of its placements are
+/// at its top, by their paths from the root, `[changed."porch/light".Light]`, and the versions of
+/// its types under `$versions`. [`upgrade_scene`](crate::upgrade_scene) converts it. An error of a
+/// value names no line of such a file. One that holds a key of layout 2 is refused: it lost its
+/// `layout`.
 ///
 /// ```
 /// use slime_assets::AssetId;
@@ -75,10 +99,14 @@ pub(crate) const NO_RECORD: u64 = u64::MAX;
 /// let (yard, lamp) = (AssetId::from_u128(1), AssetId::from_u128(2));
 /// let mut scenes = SceneLibrary::new();
 /// scenes.insert_file(lamp, "lamp", r#"
+/// layout = 2
+///
 /// [entities.light.components]
 /// Light = { Point = { color = { r = 1.0, g = 0.8, b = 0.6, a = 1.0 }, intensity = 40.0, range = 8.0 } }
 /// "#);
 /// scenes.insert_file(yard, "yard", r#"
+/// layout = 2
+///
 /// [assets]
 /// lamp = { id = "00000000-0000-0000-0000-000000000002", path = "lamp.scene" }
 ///
@@ -88,7 +116,7 @@ pub(crate) const NO_RECORD: u64 = u64::MAX;
 /// [entities.gate]
 /// prefab = "lamp"
 ///
-/// [changed."gate/light".Light.Point]
+/// [entities.gate.changed.light.Light.Point]
 /// intensity = 10.0
 /// "#);
 /// let mut world = World::new();
@@ -318,11 +346,7 @@ impl SceneLibrary {
             }
             return Ok(resolved.clone());
         }
-        if !self.sources.contains_key(&id)
-            && let Some(source) = self.read(id)?
-        {
-            self.sources.insert(id, source);
-        }
+        self.hold(id)?;
         let source = self.sources.get(&id).ok_or_else(|| SceneError::Missing {
             id,
             placed_by: chain.last().map(|(_, name)| name.clone()),
@@ -355,6 +379,39 @@ impl SceneLibrary {
 }
 
 impl SceneLibrary {
+    /// The scene file `id`, a part of the level named `level`, and its scene's name; `None` for a
+    /// glTF scene.
+    ///
+    /// # Errors
+    ///
+    /// [`SceneError::Missing`] and [`SceneError::Load`], as [`SceneLibrary::resolve`].
+    pub(crate) fn file(
+        &mut self,
+        id: AssetId,
+        level: &str,
+    ) -> Result<Option<(String, SceneFile)>, SceneError> {
+        self.hold(id)?;
+        match self.sources.get(&id) {
+            Some(Source::File { name, file }) => Ok(Some((name.clone(), file.clone()))),
+            Some(Source::Cooked(_)) => Ok(None),
+            None => Err(SceneError::Missing {
+                id,
+                placed_by: Some(level.to_owned()),
+            }),
+        }
+    }
+
+    /// Holds the source of the scene `id`, read from the cooked data, unless it is held, or is not
+    /// there.
+    fn hold(&mut self, id: AssetId) -> Result<(), SceneError> {
+        if !self.sources.contains_key(&id)
+            && let Some(source) = self.read(id)?
+        {
+            self.sources.insert(id, source);
+        }
+        Ok(())
+    }
+
     /// The scene `id` of the cooked data that the library reads, if it lists one by that ID.
     ///
     /// # Errors
@@ -429,6 +486,38 @@ pub(crate) struct Resolved {
     pub(crate) set_aside: Vec<SetAside>,
     /// The scene file's table of assets, in its order; none for a glTF scene.
     pub(crate) assets: Vec<AssetName>,
+    /// The other files that hold its entities, in their order, for a level of several.
+    pub(crate) parts: Vec<PartFile>,
+    /// What the files say of some of the entities that they make, or place, by their IDs: of those
+    /// that a part holds, or that had another identity.
+    pub(crate) entries: HashMap<String, EntryFacts>,
+    /// The paths from its root that its files say named entities before, each with the one that
+    /// stands for it.
+    pub(crate) former: HashMap<String, Arc<str>>,
+    /// The prefab of each of its placements whose files, or its own prefabs', say such paths, by the
+    /// placement's ID: followed there rather than copied for each placement.
+    pub(crate) following: HashMap<String, ResolvedScene>,
+}
+
+/// A part of a level: a scene file that holds some of its entities.
+#[derive(Clone, Debug)]
+pub(crate) struct PartFile {
+    /// Its ID in the level's table of parts.
+    pub(crate) id: String,
+    pub(crate) scene: AssetId,
+    /// The scene's name, for messages.
+    pub(crate) name: String,
+    /// Its table of assets, in its order.
+    pub(crate) assets: Vec<AssetName>,
+}
+
+/// What a level's files say of an entity that they make, or place, but its values.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct EntryFacts {
+    /// The index of the part that holds it, among the level's; `None` for the level's own file.
+    pub(crate) part: Option<usize>,
+    /// The paths from the level's root that named it before.
+    pub(crate) former: Vec<String>,
 }
 
 /// About the bytes that `records` and `set_aside` take in memory, as [`MAX_SCENE_SIZE`] counts
@@ -468,6 +557,23 @@ pub(crate) fn placed_size(scene: &ResolvedScene, under: &str) -> usize {
         .0
         .size
         .saturating_add(scene.0.records.len().saturating_mul(repeated))
+}
+
+/// How many entities a scene holds, its root included, whose entries are `placed`, each its ID and
+/// the prefab that it places, if it is a placement; `None` past what a scene may hold: more than
+/// [`MAX_ENTITIES`], or placements' copies of their prefabs that take more than [`MAX_SCENE_SIZE`].
+pub(crate) fn entity_count<'a>(
+    placed: impl IntoIterator<Item = (&'a str, Option<&'a ResolvedScene>)>,
+) -> Option<usize> {
+    let mut entities = 1_usize;
+    let mut copied = 0_usize;
+    for (id, prefab) in placed {
+        entities = entities.saturating_add(prefab.map_or(1, |prefab| prefab.0.records.len()));
+        if let Some(prefab) = prefab {
+            copied = copied.saturating_add(placed_size(prefab, id));
+        }
+    }
+    (entities <= MAX_ENTITIES && copied <= MAX_SCENE_SIZE).then_some(entities)
 }
 
 /// About the bytes that `value` takes in memory, what it holds included.
@@ -531,6 +637,8 @@ pub(crate) struct Overrides {
     pub(crate) removed_components: Vec<(Vec<String>, Vec<String>)>,
     pub(crate) added: Vec<(Vec<String>, String, Value)>,
     pub(crate) changed: Vec<(Vec<String>, String, Value)>,
+    /// The paths from the placing scene's root that named an entity of the prefab before.
+    pub(crate) former: Vec<(Vec<String>, Vec<String>)>,
 }
 
 impl Placement {
@@ -552,6 +660,7 @@ impl Placement {
             removed_components,
             added,
             changed,
+            former: _,
         } = &self.overrides;
         removed.len()
             + removed_components
@@ -564,14 +673,33 @@ impl Placement {
 }
 
 impl ResolvedScene {
+    /// The path that stands now for `path`, which named an entity of the scene before, as its files
+    /// and those of its prefabs say; `None` if nothing says it.
+    pub(crate) fn followed(&self, path: &str) -> Option<String> {
+        // The scene's own first: a prefab's leads to an entity that the scene may have moved since.
+        followed(&self.0.former, path).or_else(|| {
+            let (id, inner) = path.split_once('/')?;
+            let now = self.0.following.get(id)?.followed(inner)?;
+            Some(format!("{id}/{now}"))
+        })
+    }
+
+    /// The scene files that hold the scene's entities beside its own, a level's parts, in the order
+    /// in which its file names them; none for a scene of one file
+    /// (`docs/adr/0362-levels-of-several-files.md`).
+    pub fn parts(&self) -> impl ExactSizeIterator<Item = AssetId> + '_ {
+        self.0.parts.iter().map(|part| part.scene)
+    }
+
     /// The scene of `scene`, a glTF scene as the cooker makes it, whose asset ID is `id`.
     ///
     /// Each node becomes an entity, child of its parent's, the scene's root nodes children of the
     /// root, in the scene's order. Each holds a [`Transform`] from its node's matrix, its [`Name`]
     /// if it has one, the [`Meshes`] and the [`Light`] it places, and its [`Extras`]; the root
     /// holds [`Transform::IDENTITY`]. Its ID in the scene is the node's name, or its index, `#12`,
-    /// with a warning, when the name is missing, starts with `#` as indices do, holds `/`, which
-    /// joins the parts of an identity, or another node has it too: an export that reorders the nodes
+    /// with a warning, when the name is missing, is not an ID that an entity can have, as it starts
+    /// with `#` as indices do, holds `/`, which joins the parts of an identity, or takes more than
+    /// 255 bytes, or another node has it too: an export that reorders the nodes
     /// keeps them, a node renamed loses its own. No two entities of a scene get the same ID.
     ///
     /// A node's matrix gives its transform as `docs/adr/0079-the-engines-own-world.md` says: three
@@ -680,12 +808,16 @@ impl ResolvedScene {
         Ok(Self(Arc::new(Resolved {
             id,
             name: scene.name.clone(),
-            fingerprint: fingerprint(0xcbf2_9ce4_8422_2325, &scene.to_bytes()),
+            fingerprint: fingerprint(FINGERPRINT_START, &scene.to_bytes()),
             depth: 1,
             size: size(&records, &[]),
             records,
             set_aside: Vec::new(),
             assets: Vec::new(),
+            parts: Vec::new(),
+            entries: HashMap::new(),
+            former: HashMap::new(),
+            following: HashMap::new(),
         })))
     }
 
@@ -762,7 +894,10 @@ fn typed(
     Ok(())
 }
 
-/// Folds `bytes` into the FNV-1a hash `hash`, from `0xcbf2_9ce4_8422_2325`: a fingerprint of a
+/// What an FNV-1a hash starts from.
+pub(crate) const FINGERPRINT_START: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// Folds `bytes` into the FNV-1a hash `hash`, from [`FINGERPRINT_START`]: a fingerprint of a
 /// scene that a save keeps, the same on every platform and with every version of Rust.
 pub(crate) fn fingerprint(hash: u64, bytes: &[u8]) -> u64 {
     bytes.iter().fold(hash, |hash, &byte| {
@@ -771,8 +906,8 @@ pub(crate) fn fingerprint(hash: u64, bytes: &[u8]) -> u64 {
 }
 
 /// Each node's ID within its scene: its name, or `#<index>` with a warning when the name is
-/// missing, starts with `#`, which would let it be taken for another node's index, holds `/`,
-/// which separates the parts of an identity, or is repeated. No two nodes get the same ID.
+/// missing, not an ID that an entity can have ([`valid_id`]), such as one that starts with `#`, which
+/// would let it be taken for another node's index, or is repeated. No two nodes get the same ID.
 fn local_ids(scene: &CookedScene) -> Vec<String> {
     let mut uses: HashMap<&str, usize> = HashMap::new();
     for node in &scene.nodes {
@@ -784,8 +919,7 @@ fn local_ids(scene: &CookedScene) -> Vec<String> {
         .enumerate()
         .map(|(index, node)| {
             if !node.name.is_empty()
-                && !node.name.starts_with('#')
-                && !node.name.contains('/')
+                && valid_id(&node.name).is_ok()
                 && uses[node.name.as_str()] == 1
             {
                 node.name.clone()

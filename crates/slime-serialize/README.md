@@ -40,12 +40,17 @@ comments of the levels that it writes again (`crates/slime-editor`,
   place what it finds wrong at its line and column, as a world reads a scene file;
   `Document::upgrade` brings a document of an earlier layout to the reader's before it is read, as
   a world reads a save of an earlier layout, after which its errors name their path and no line;
+  `upgrade_text` does so for a text, and gives the text of its layout now, as a cooker converts scene
+  files. `Composer::versions_at` writes the versions of the types that a table holds in that table
+  rather than at the document's top, so that two people's changes stay apart, and
+  `Document::versions_at` reads them; `Document::has_versions` tells whether some are at the top.
+  `Composer::with_headers` gives each table of a table a header of its own.
   `Composer::table` makes a table that holds nothing yet, and `Composer::without_defaults` leaves
   out the fields that hold their defaults, as a world writes a scene file.
 - `encode` and `Document::parse_binary`: the same documents in the engine's binary encoding,
   without their types, encoded from a text, a composer's too, by a program that knows no type such
   as a cooker, and read through the same reader as text, strict and lenient alike; errors name the
-  byte. The module `format` lays out its bytes.
+  byte. `is_binary` tells them from a text. The module `format` lays out its bytes.
 - `keep_comments`: the comments of a document written by hand, put back where they were in the
   document that a program writes in its place, as the editor writes a level again
   (`docs/adr/0134-the-editors-core.md`).

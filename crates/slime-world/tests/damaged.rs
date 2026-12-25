@@ -136,3 +136,114 @@ fn a_damaged_scene_file_is_refused_or_spawned_never_a_panic() {
         }
     });
 }
+
+/// A lamp, whose light was called a bulb.
+const LAMP: &str = "layout = 2\n[entities.post.components]\nName = \"post\"\n\n\
+                    [entities.light]\nparent = \"post\"\nformer = [\"bulb\"]\n\n\
+                    [entities.light.components]\n\"test::Aim\" = { at = \"post\" }\n";
+
+/// A level of two files, one damaged: refused, or spawned and written back in files that read as the
+/// same level.
+fn damaged_level(file: usize) {
+    let [lamp, zone, part] = [2, 3, 4].map(AssetId::from_u128);
+    let texts = [
+        format!(
+            "layout = 2\n[assets]\nlamp = {{ id = \"{lamp}\" }}\nnorth = {{ id = \"{part}\" }}\n\n\
+             [parts.north]\nscene = \"north\"\n\n[entities.gate]\nprefab = \"lamp\"\n\
+             former = {{ \".\" = [\"door\"], post = [\"pole\"] }}\n\n\
+             [entities.gate.changed.bulb]\n\"test::Aim\" = {{ at = \"sign\" }}\n\n\
+             [entities.gate.removed.components]\npost = [\"Name\"]\n"
+        ),
+        format!(
+            "layout = 2\n[assets]\nlamp = {{ id = \"{lamp}\" }}\n\n[entities.sign]\n\
+             former = [\"board\"]\n\n[entities.sign.components]\n\
+             \"test::Aim\" = {{ at = \"door/light\" }}\n\n\
+             [entities.arrow]\nparent = \"board\"\n\n[entities.porch]\nprefab = \"lamp\"\n\n\
+             [entities.porch.added.\".\"]\nHidden = {{}}\n\n\
+             [entities.porch.removed]\nentities = [\"light\"]\n"
+        ),
+    ];
+    let mut scenes = SceneLibrary::new();
+    scenes.insert_file(lamp, "lamp", LAMP);
+    for (id, text) in [zone, part].into_iter().zip(&texts) {
+        scenes.insert_file(id, "level", text.clone());
+    }
+    let types = start();
+    let resolved = scenes.resolve(types.registry(), zone).expect("resolved");
+    assert_eq!(resolved.set_aside().len(), 0);
+    damage(texts[file].as_bytes(), |bytes| {
+        let ids = [zone, part];
+        for (id, text) in ids.into_iter().zip(&texts) {
+            scenes.insert_file(id, "level", text.clone());
+        }
+        scenes.insert_file(ids[file], "level", String::from_utf8_lossy(bytes));
+        let Ok(scene) = scenes.resolve(types.registry(), zone) else {
+            return;
+        };
+        let mut world = start();
+        let Ok(root) = world.spawn_scene("level", &scene) else {
+            return;
+        };
+        let Ok(written) = world.write_scene(root) else {
+            return;
+        };
+        scenes.insert_file(zone, "level", written.text.clone());
+        for part in &written.parts {
+            scenes.insert_file(part.scene, "level", part.text.clone());
+        }
+        let again = scenes
+            .resolve(types.registry(), zone)
+            .unwrap_or_else(|error| panic!("{error}\n{written:?}"));
+        if written.left_out.is_empty() && scene.set_aside().is_empty() {
+            let mut same = start();
+            same.spawn_scene("level", &again).expect("spawned");
+            assert_eq!(world.first_difference(&same), None, "{written:?}");
+        }
+    });
+}
+
+#[test]
+fn a_level_whose_file_is_damaged_is_refused_or_written_back_the_same() {
+    damaged_level(0);
+}
+
+#[test]
+fn a_level_whose_part_is_damaged_is_refused_or_written_back_the_same() {
+    damaged_level(1);
+}
+
+#[test]
+fn a_damaged_file_of_layout_1_is_refused_or_converted_into_one_that_says_the_same() {
+    let yard = format!(
+        "# The yard.\n\"$versions\" = {{ \"test::Aim\" = 1 }}\n[assets]\n\
+         lamp = {{ id = \"{}\" }}\n\n[entities]\n# The gate.\ngate = {{ prefab = \"lamp\" }}\n\n\
+         [entities.sign.components]\n\"test::Aim\" = {{ at = \"gate/light\" }} # there\n\n\
+         [changed.\"gate/light\".\"test::Aim\"]\nat = \"sign\"\n\n\
+         [removed.components]\n\"gate/post\" = [\"Name\"]\n",
+        AssetId::from_u128(2)
+    );
+    let types = start();
+    let mut scenes = SceneLibrary::new();
+    scenes.insert_file(AssetId::from_u128(2), "lamp", LAMP);
+    let mut world_of = |text: &str| {
+        scenes.insert_file(AssetId::from_u128(3), "yard", text);
+        let scene = scenes.resolve(types.registry(), AssetId::from_u128(3));
+        scene.ok().map(|scene| {
+            let mut world = start();
+            world.spawn_scene("placed", &scene).expect("spawned");
+            world
+        })
+    };
+    assert!(world_of(&yard).is_some());
+    damage(yard.as_bytes(), |bytes| {
+        let text = String::from_utf8_lossy(bytes);
+        let Ok(Some(new)) = slime_world::upgrade_scene("yard", &text) else {
+            return;
+        };
+        match (world_of(&text), world_of(&new)) {
+            (Some(old), Some(new)) => assert_eq!(old.first_difference(&new), None),
+            (None, None) => {}
+            (old, _) => panic!("one is refused, the old: {}\n{text}\n{new}", old.is_none()),
+        }
+    });
+}

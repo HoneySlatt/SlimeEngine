@@ -160,7 +160,7 @@ fn sources(name: &str) -> (PathBuf, PathBuf) {
         &root,
         "yard.scene",
         YARD,
-        &format!("[assets]\nbell = {{ id = \"{BELL}\", path = \"bell.chime\" }}\n"),
+        &format!("layout = 2\n[assets]\nbell = {{ id = \"{BELL}\", path = \"bell.chime\" }}\n"),
     );
     (root, output)
 }
@@ -250,7 +250,7 @@ fn a_cooker_without_the_importer_leaves_its_sources_alone() {
     assert_eq!(result.problems, unread);
     let error = cook(&root, &output).expect_err("refused").to_string();
     assert!(
-        error.contains("yard.scene: line 2: the asset `bell`")
+        error.contains("yard.scene: line 3: the asset `bell`")
             && error.ends_with("is of `bell.chime`, for which this cooker has no importer"),
         "{error}"
     );
@@ -367,7 +367,7 @@ fn a_scene_file_names_an_asset_of_any_importer() {
         &root,
         "yard.scene",
         YARD,
-        &format!("[assets]\ndark = {{ id = \"{BELL}\", path = \"dark.theme.kdl\" }}\n"),
+        &format!("layout = 2\n[assets]\ndark = {{ id = \"{BELL}\", path = \"dark.theme.kdl\" }}\n"),
     );
     let unused = Each(&["chime"], |_: &Source, _: &mut Cooking<'_>| Ok(()));
     let cooked = Cooker::new().with(unused).cook(&root, &output);
