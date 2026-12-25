@@ -3,10 +3,12 @@
 //! and read a document of one value through them.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
 use slime_reflect::{Path, Problem, ReflectError, Registry, Step, Value};
 
+use crate::comments::keep_comments_moved;
 use crate::document::{Failure, Reader, Writer};
 use crate::error::{ReadError, ReadProblem};
 use crate::{
@@ -43,10 +45,17 @@ const PLACED: usize = 1000;
 /// ```
 pub struct Composer<'a> {
     writer: Writer<'a>,
+    /// The versions of the types past version 1 that the top of the document says.
+    versions: BTreeMap<String, u32>,
     root: Vec<(String, Value)>,
     /// Each place that holds something, by its keys from the root: where it is in its table, and
     /// whether it is a table that the composer made to lead to a value, which a value can go into.
     places: HashMap<Vec<String>, (usize, bool)>,
+    /// The versions of the types of the values put within each table that holds its own, by the
+    /// table's keys from the root, and the key that they go under ([`Composer::versions_at`]).
+    held_versions: HashMap<Vec<String>, (String, BTreeMap<String, u32>)>,
+    /// The tables whose tables each go under a header of their own ([`Composer::with_headers`]).
+    headed: Vec<Vec<String>>,
 }
 
 impl<'a> Composer<'a> {
@@ -61,8 +70,11 @@ impl<'a> Composer<'a> {
                 partial: false,
                 defaults: true,
             },
+            versions: BTreeMap::new(),
             root: Vec::new(),
             places: HashMap::new(),
+            held_versions: HashMap::new(),
+            headed: Vec::new(),
         }
     }
 
@@ -86,6 +98,78 @@ impl<'a> Composer<'a> {
     pub fn without_defaults(mut self) -> Self {
         self.writer.defaults = false;
         self
+    }
+
+    /// Writes each table that the table at `place` holds under a header of its own, however small:
+    /// one that grows then changes the lines of no other, as the entities of a scene file must
+    /// ([`format`](mod@crate::format)).
+    #[must_use]
+    pub fn with_headers(mut self, place: &[&str]) -> Self {
+        self.headed
+            .push(place.iter().map(|&key| key.to_owned()).collect());
+        self
+    }
+
+    /// Holds the versions of the types of the values put within the table at `holder`, from now on,
+    /// in that table, under `key`, rather than at the top of the document: at the place that they
+    /// have in it now, or nowhere if every type stays at version 1. A reader is told the same
+    /// ([`Document::versions_at`]). What the table holds can then move to another document, or be
+    /// merged into one, without a version that the other gives its types.
+    ///
+    /// ```
+    /// use slime_reflect::{Path, Reflect, Registry, Value};
+    /// use slime_serialize::{Composer, Document, Mode};
+    ///
+    /// /// A door, whose opening was in degrees at version 1.
+    /// #[derive(Reflect)]
+    /// #[reflect(name = "Door", version = 2, upgrade = upgrade)]
+    /// struct Door {
+    ///     opening: f32,
+    /// }
+    ///
+    /// fn upgrade(_from: u32, mut value: Value, _partial: bool) -> Result<Value, String> {
+    ///     if let Some(Value::F64(opening)) = value.get_mut(&Path::default().field("opening")) {
+    ///         *opening = opening.to_radians();
+    ///     }
+    ///     Ok(value)
+    /// }
+    ///
+    /// let mut registry = Registry::new();
+    /// registry.register::<Door>();
+    /// let mut composer = Composer::new(&registry);
+    /// composer.versions_at(&["gate"], "versions").expect("a table");
+    /// let door = Door { opening: 1.5 }.to_value();
+    /// composer.put(&["gate", "door"], "Door", &door).expect("a door");
+    /// let text = composer.finish().expect("small");
+    /// assert_eq!(text, "[gate]\nversions = { Door = 2 }\ndoor = { opening = 1.5 }\n");
+    ///
+    /// let mut document = Document::parse(&registry, &text, Mode::Strict).expect("TOML");
+    /// document.versions_at(&["gate"], "versions").expect("versions");
+    /// let read = document.read(&["gate", "door"], "Door", None).expect("a door");
+    /// assert_eq!(read, Some(door));
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`Composer::table`], for `holder`; and when it holds something under `key` already.
+    pub fn versions_at(&mut self, holder: &[&str], key: &str) -> Result<(), ReflectError> {
+        let mut place = holder.to_vec();
+        place.push(key);
+        self.table(holder)?;
+        let keys: Vec<String> = place.iter().map(|&key| key.to_owned()).collect();
+        if self.places.contains_key(&keys) {
+            return Err(occupied(&place));
+        }
+        self.table(&place)?;
+        // No value goes into it but the versions.
+        if let Some((_, made)) = self.places.get_mut(&keys) {
+            *made = false;
+        }
+        self.held_versions.insert(
+            keys[..holder.len()].to_vec(),
+            (key.to_owned(), BTreeMap::new()),
+        );
+        Ok(())
     }
 
     /// Puts `value`, a whole value of the type named `ty`, at `place`, as [`write`](crate::write)
@@ -124,14 +208,7 @@ impl<'a> Composer<'a> {
     /// When `place` is empty, holds a value put, or goes through one, or when its first key starts
     /// with `$`.
     pub fn table(&mut self, place: &[&str]) -> Result<(), ReflectError> {
-        let occupied = || {
-            place.iter().rev().fold(
-                ReflectError::new(Problem::Invalid(
-                    "the place holds a value already, or goes through one".to_owned(),
-                )),
-                |error, key| error.within(Step::Field((*key).to_owned())),
-            )
-        };
+        let occupied = || occupied(place);
         if place.is_empty() {
             return Err(occupied());
         }
@@ -175,11 +252,16 @@ impl<'a> Composer<'a> {
             .writer
             .value(ty, value, &Path::default(), None)
             .map_err(within)?;
-        let occupied = || {
-            within(ReflectError::new(Problem::Invalid(
-                "the place holds a value already, or goes through one".to_owned(),
-            )))
-        };
+        if !self.writer.versions.is_empty() {
+            let keys: Vec<String> = place.iter().map(|&key| key.to_owned()).collect();
+            let holder = (1..keys.len())
+                .rev()
+                .find(|&length| self.held_versions.contains_key(&keys[..length]));
+            let held = holder.and_then(|length| self.held_versions.get_mut(&keys[..length]));
+            held.map_or(&mut self.versions, |(_, versions)| versions)
+                .append(&mut self.writer.versions);
+        }
+        let occupied = || occupied(place);
         let Some((last, parents)) = place.split_last() else {
             if !self.root.is_empty() {
                 return Err(occupied());
@@ -234,16 +316,31 @@ impl<'a> Composer<'a> {
     ///
     /// When the text would be larger than [`MAX_SIZE`], hold more than [`MAX_VALUES`] values, or
     /// nest deeper than [`MAX_DEPTH`], which a reader refuses: what is written can be read.
-    pub fn finish(self) -> Result<String, ReflectError> {
+    pub fn finish(mut self) -> Result<String, ReflectError> {
+        // The innermost first: a table of versions left out moves the places beside it alone.
+        let mut held: Vec<_> = self.held_versions.into_iter().collect();
+        held.sort_by_key(|(holder, _)| Reverse(holder.len()));
+        for (holder, (key, versions)) in held {
+            let mut table = &mut self.root;
+            for length in 1..=holder.len() {
+                let (index, _) = self.places[&holder[..length]];
+                let Value::Struct(inner) = &mut table[index].1 else {
+                    unreachable!("the holder is a table that the composer made");
+                };
+                table = inner;
+            }
+            let mut place = holder;
+            place.push(key);
+            let (index, _) = self.places[&place];
+            if versions.is_empty() {
+                table.remove(index);
+            } else {
+                table[index].1 = versions_table(versions);
+            }
+        }
         let mut root = Vec::new();
-        if !self.writer.versions.is_empty() {
-            let versions = self
-                .writer
-                .versions
-                .into_iter()
-                .map(|(name, version)| (name, Value::Int(i64::from(version))))
-                .collect();
-            root.push((VERSIONS.to_owned(), Value::Struct(versions)));
+        if !self.versions.is_empty() {
+            root.push((VERSIONS.to_owned(), versions_table(self.versions)));
         }
         root.extend(self.root);
         let depth = 1 + root
@@ -256,7 +353,7 @@ impl<'a> Composer<'a> {
                 "the document would nest {depth} levels deep, past the {MAX_DEPTH} that a reader reads"
             ))));
         }
-        let text = text::print(&root);
+        let text = text::print(&root, &self.headed);
         if text.len() > MAX_SIZE {
             return Err(ReflectError::new(Problem::Invalid(format!(
                 "the document would be {} bytes, past the {MAX_SIZE} that a reader reads",
@@ -274,6 +371,26 @@ impl<'a> Composer<'a> {
     }
 }
 
+/// The error of a value put at `place`, which holds one already, or goes through one.
+fn occupied(place: &[&str]) -> ReflectError {
+    place.iter().rev().fold(
+        ReflectError::new(Problem::Invalid(
+            "the place holds a value already, or goes through one".to_owned(),
+        )),
+        |error, key| error.within(Step::Field((*key).to_owned())),
+    )
+}
+
+/// The table that a document says `versions` in.
+fn versions_table(versions: BTreeMap<String, u32>) -> Value {
+    Value::Struct(
+        versions
+            .into_iter()
+            .map(|(name, version)| (name, Value::Int(i64::from(version))))
+            .collect(),
+    )
+}
+
 /// Refuses `key`, one of the root's, if a reader keeps it for the format: those that start with `$`.
 fn not_reserved(key: &str) -> Result<(), ReflectError> {
     if !key.starts_with('$') {
@@ -283,6 +400,82 @@ fn not_reserved(key: &str) -> Result<(), ReflectError> {
         "the keys of a document's root that start with `$` are the format's".to_owned(),
     ))
     .within(Step::Field(key.to_owned())))
+}
+
+/// `text`, a document of an earlier layout of the program that reads it, brought to its layout now:
+/// its root's fields, `$format` and `$versions` among them, as `upgrade` gives them back, which
+/// takes and gives values as [`Document::upgrade`] says, written as a [`Composer`] writes them, the
+/// tables that a table of `headed` holds each under a header of its own
+/// ([`Composer::with_headers`]). The comments of `text` are kept
+/// ([`keep_comments`](crate::keep_comments)), each where `moved` says that the place it went with is
+/// now, both named by their keys from the root. No type is needed: the values are left as they are,
+/// but for the digits of a float, written the shortest way that reads back the same.
+///
+/// ```
+/// use slime_reflect::Value;
+/// use slime_serialize::upgrade_text;
+///
+/// let porch = "# By the door.\nporch = 30.0\n";
+/// let text = upgrade_text(
+///     porch,
+///     &[],
+///     |fields| Ok(vec![("lamps".to_owned(), Value::Struct(fields))]),
+///     |keys| [&["lamps".to_owned()], keys].concat(),
+/// );
+/// assert_eq!(text.expect("TOML"), "# By the door.\nlamps = { porch = 30.0 }\n");
+/// ```
+///
+/// # Errors
+///
+/// As [`Document::parse`] of a text too large, of too many values, too deep or not TOML; the problem
+/// that `upgrade` returns, at the document's root; and a problem there when what is written would
+/// not be read, or would not read back as what `upgrade` gave.
+pub fn upgrade_text(
+    text: &str,
+    headed: &[&[&str]],
+    upgrade: impl FnOnce(Vec<(String, Value)>) -> Result<Vec<(String, Value)>, Problem>,
+    moved: impl Fn(&[String]) -> Vec<String>,
+) -> Result<String, ReadError> {
+    let refused = |problem| ReadError::new(None, Path::default(), ReadProblem::Value(problem));
+    let headed: Vec<Vec<String>> = headed
+        .iter()
+        .map(|place| place.iter().map(|&key| key.to_owned()).collect())
+        .collect();
+    let root = upgrade(parsed(text)?.root).map_err(refused)?;
+    let written = keep_comments_moved(text, &text::print(&root, &headed), moved);
+    if !same_document(&Value::Struct(parsed(&written)?.root), &Value::Struct(root)) {
+        return Err(refused(Problem::Invalid(
+            "written in its layout now, the document would not read back the same".to_owned(),
+        )));
+    }
+    Ok(written)
+}
+
+/// Whether `a` and `b` are one document's values: tables of the same keys and values, their tables in
+/// the same order; the numbers and texts beside them, which a writer puts first, in any order.
+fn same_document(a: &Value, b: &Value) -> bool {
+    let (Value::Struct(a), Value::Struct(b)) = (a, b) else {
+        return match (a, b) {
+            (Value::List(a), Value::List(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_document(a, b))
+            }
+            _ => a.same(b),
+        };
+    };
+    fn tables(fields: &[(String, Value)]) -> impl Iterator<Item = &String> {
+        fields
+            .iter()
+            .filter(|(_, value)| matches!(value, Value::Struct(_)))
+            .map(|(key, _)| key)
+    }
+    let others: HashMap<&String, &Value> = b.iter().map(|(key, value)| (key, value)).collect();
+    a.len() == b.len()
+        && tables(a).eq(tables(b))
+        && a.iter().all(|(key, value)| {
+            others
+                .get(key)
+                .is_some_and(|other| same_document(value, other))
+        })
 }
 
 /// How deep `value` nests, as a reader counts it: 1 for a value that holds no other, one more for
@@ -328,8 +521,11 @@ pub struct Document<'a> {
     registry: &'a Registry,
     source: Source<'a>,
     root: Vec<(String, Value)>,
-    /// The versions of the types that the document says, by the names it gives them.
+    /// The versions of the types that the document says at its top, by the names it gives them.
     versions: HashMap<String, u32>,
+    /// Those that its tables say of what they hold, by the tables' keys from the root
+    /// ([`Document::versions_at`]).
+    held_versions: HashMap<Vec<String>, HashMap<String, u32>>,
     mode: Mode,
     /// The first [`MAX_WARNINGS`] warnings.
     warnings: Vec<ReadError>,
@@ -419,6 +615,7 @@ impl<'a> Document<'a> {
             source,
             root,
             versions: HashMap::new(),
+            held_versions: HashMap::new(),
             mode,
             warnings: Vec::new(),
             left_out: 0,
@@ -459,19 +656,58 @@ impl<'a> Document<'a> {
 
     /// Reads `$versions`, and takes it out of the root.
     fn versions(&mut self) -> Result<(), ReadError> {
-        let Some(table) = take(&mut self.root, VERSIONS) else {
-            return Ok(());
+        if let Some(table) = take(&mut self.root, VERSIONS) {
+            self.versions = self.read_versions(table, &Path::default().field(VERSIONS))?;
+        }
+        Ok(())
+    }
+
+    /// Whether the document says types' versions at its top, under `$versions`, rather than in its
+    /// tables ([`Document::versions_at`]).
+    pub fn has_versions(&self) -> bool {
+        !self.versions.is_empty()
+    }
+
+    /// Reads the versions of the types of the values within the table at `holder` that it says
+    /// under `key`, as [`Composer::versions_at`] writes them: the values within it are read with
+    /// them from now on, a type that they leave out at version 1, whatever the document says at its
+    /// top.
+    ///
+    /// # Errors
+    ///
+    /// What [`Document::parse`] refuses of the versions at a document's top.
+    pub fn versions_at(&mut self, holder: &[&str], key: &str) -> Result<(), ReadError> {
+        let mut place = holder.to_vec();
+        place.push(key);
+        let versions = match self.at(&place).cloned() {
+            Some(table) => {
+                let at = place.iter().fold(Path::default(), |at, key| at.field(*key));
+                self.read_versions(table, &at)?
+            }
+            None => HashMap::new(),
         };
-        let at = Path::default().field(VERSIONS);
+        let holder = holder.iter().map(|&key| key.to_owned()).collect();
+        self.held_versions.insert(holder, versions);
+        Ok(())
+    }
+
+    /// The versions that `table`, at `at` in the document, says of types, by the names that it gives
+    /// them.
+    fn read_versions(
+        &mut self,
+        table: Value,
+        at: &Path,
+    ) -> Result<HashMap<String, u32>, ReadError> {
         let Value::Struct(entries) = table else {
             return Err(self.locate(Failure {
                 path: Path::default(),
-                at,
+                at: at.clone(),
                 problem: ReadProblem::Value(Problem::Invalid(
                     "the types' versions are a table".to_owned(),
                 )),
             }));
         };
+        let mut versions = HashMap::new();
         for (name, version) in entries {
             let at = at.clone().field(name.clone());
             let fail = |problem| Failure {
@@ -514,9 +750,9 @@ impl<'a> Document<'a> {
                     known,
                 })));
             }
-            self.versions.insert(name, version);
+            versions.insert(name, version);
         }
-        Ok(())
+        Ok(versions)
     }
 
     /// The keys of the table at `place`, in the document's order: the root's, but `$format` and
@@ -676,7 +912,7 @@ impl<'a> Document<'a> {
         let mut reader = Reader {
             registry: self.registry,
             references,
-            versions: &self.versions,
+            versions: self.versions_of(&at),
             mode: self.mode,
             partial,
             warnings: Vec::new(),
@@ -691,6 +927,26 @@ impl<'a> Document<'a> {
             }
         }
         read.map_err(|failure| self.locate(failure))
+    }
+
+    /// The versions of the types of the value at `at`: those that the innermost table that holds it
+    /// says, if one does, those at the document's top otherwise.
+    fn versions_of(&self, at: &Path) -> &HashMap<String, u32> {
+        if self.held_versions.is_empty() {
+            return &self.versions;
+        }
+        let keys: Vec<String> = at
+            .steps()
+            .iter()
+            .map_while(|step| match step {
+                Step::Field(key) => Some(key.clone()),
+                Step::Index(_) => None,
+            })
+            .collect();
+        (1..=keys.len())
+            .rev()
+            .find_map(|length| self.held_versions.get(&keys[..length]))
+            .unwrap_or(&self.versions)
     }
 
     /// Adds `warning` to what the document warns of ([`Document::warnings`]), as a reader that

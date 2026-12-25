@@ -10,7 +10,8 @@ use std::collections::HashMap;
 /// A comment goes back before what it preceded in `before`, a header or a key, found in `after`
 /// by its path of keys, whichever way each text writes it: `[changed."lamp 1".Transform]` and a key
 /// `Transform` of the table `[changed."lamp 1"]` are one place, and the comment goes before that
-/// key's line even when the header that holds it now comes right above. The comment of a key that
+/// key's line even when the header that holds it now comes right above. The comment of a table that
+/// `after` names in the headers of what it holds alone goes before the first of them. The comment of a key that
 /// `after` holds within a value written on its parent's line, `translation.x` within
 /// `translation = { x = 4.0 }`, goes before that line. The comments at the top of `before`, before
 /// a blank line and any key, stay at the top, and those at its end after every key, at the end. A
@@ -35,19 +36,53 @@ use std::collections::HashMap;
 /// );
 /// ```
 pub fn keep_comments(before: &str, after: &str) -> String {
-    let kept = Kept::of(before);
+    put_back(Kept::of(before), before.len(), after)
+}
+
+/// As [`keep_comments`], for a program that moved what `before` held: `moved` gives, for the keys
+/// that lead to a place of `before`, those that lead to it in `after`.
+pub(crate) fn keep_comments_moved(
+    before: &str,
+    after: &str,
+    moved: impl Fn(&[String]) -> Vec<String>,
+) -> String {
+    let mut kept = Kept::of(before);
+    for path in kept
+        .blocks
+        .iter_mut()
+        .map(|block| &mut block.path)
+        .chain(kept.ends.iter_mut().map(|(path, _)| path))
+    {
+        *path = moved(path);
+    }
+    put_back(kept, before.len(), after)
+}
+
+/// `after` with the comments `kept`, of a text of `length` bytes, before and at the end of their
+/// places.
+fn put_back(kept: Kept<'_>, length: usize, after: &str) -> String {
     if kept.is_empty() {
         return after.to_owned();
     }
     let lines: Vec<Line<'_>> = scan(after);
-    // The first line of each place that `after` holds, and whether it is a header's.
+    // The first line of each place that `after` holds, and whether it is a header's: its own, or
+    // that of the first table within it, which names it.
     let mut places: HashMap<&[String], (usize, bool)> = HashMap::new();
     for (index, line) in lines.iter().enumerate() {
         match &line.kind {
-            Kind::Header(path) => places.entry(path).or_insert((index, true)),
-            Kind::Key(path) => places.entry(path).or_insert((index, false)),
-            _ => continue,
-        };
+            Kind::Header(path) => {
+                for length in (1..=path.len()).rev() {
+                    if places.contains_key(&path[..length]) {
+                        break;
+                    }
+                    places.insert(&path[..length], (index, true));
+                }
+            }
+            Kind::Key(path) => {
+                places.entry(path).or_insert((index, false));
+            }
+            _ => {}
+        }
     }
     // The line of `after` that a comment of the place `path` goes with: the place's own, or the key
     // whose value holds it on one line.
@@ -80,7 +115,7 @@ pub fn keep_comments(before: &str, after: &str) -> String {
             ends.entry(index).or_default().push(comment);
         }
     }
-    let mut out = String::with_capacity(before.len() + after.len());
+    let mut out = String::with_capacity(length + after.len());
     for line in &kept.top {
         out.push_str(line);
         out.push('\n');

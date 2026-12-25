@@ -1334,6 +1334,129 @@ fn a_document_that_a_reader_refuses_is_not_written() {
     }
 }
 
+#[test]
+fn tables_hold_the_versions_of_their_own_values() {
+    let registry = lamps();
+    let lamp = Lamp {
+        power: 60.0,
+        tint: Tint {
+            r: 1.0,
+            g: 0.5,
+            b: 0.25,
+        },
+        lit: true,
+    };
+    let mut composer = Composer::new(&registry).with_headers(&["lamps"]);
+    for name in ["porch", "gate"] {
+        composer
+            .versions_at(&["lamps", name], "versions")
+            .expect("a table");
+    }
+    composer
+        .put(&["lamps", "porch", "is"], "test::Lamp", &lamp.to_value())
+        .expect("a lamp");
+    composer
+        .put(
+            &["lamps", "gate", "is"],
+            "test::Tint",
+            &lamp.tint.to_value(),
+        )
+        .expect("a tint");
+    composer.table(&["lamps", "shed"]).expect("an empty table");
+    assert!(
+        composer
+            .put(
+                &["lamps", "gate", "versions", "f32"],
+                "f32",
+                &Value::F32(1.0)
+            )
+            .is_err()
+    );
+    let text = composer.finish().expect("small");
+    assert_eq!(
+        text,
+        "[lamps.porch]\nversions = { \"test::Lamp\" = 2 }\n\n[lamps.porch.is]\npower = 60.0\n\
+         tint = { r = 1.0, g = 0.5, b = 0.25 }\nlit = true\n\n[lamps.gate]\n\
+         is = { r = 1.0, g = 0.5, b = 0.25 }\n\n[lamps.shed]\n"
+    );
+    // A lamp of version 1 beside it, as a merge of two branches gives: each is read as it was
+    // written, whatever the document says at its top.
+    let merged = format!(
+        "\"$versions\" = {{ \"test::Lamp\" = 2 }}\n\n{text}\n[lamps.old.is]\nwatts = 40.0\n\
+         tint = [1.0, 1.0, 1.0]\nlit = false\n"
+    );
+    let bytes = slime_serialize::encode(&merged).expect("TOML");
+    for mut document in [
+        Document::parse(&registry, &merged, Mode::Strict).expect("TOML"),
+        Document::parse_binary(&registry, &bytes, Mode::Strict).expect("encoded"),
+    ] {
+        assert!(document.has_versions());
+        for name in ["porch", "old"] {
+            document
+                .versions_at(&["lamps", name], "versions")
+                .expect("versions");
+        }
+        let read = |document: &mut Document<'_>, name| {
+            let value = document
+                .read(&["lamps", name, "is"], "test::Lamp", None)
+                .expect("a lamp")
+                .expect("held");
+            Lamp::from_value(&value).expect("a lamp")
+        };
+        assert_eq!(read(&mut document, "porch"), lamp);
+        assert_eq!(read(&mut document, "old").power, 40.0);
+    }
+    let later = text.replace("= 2", "= 3");
+    let mut document = Document::parse(&registry, &later, Mode::Strict).expect("TOML");
+    let error = document
+        .versions_at(&["lamps", "porch"], "versions")
+        .unwrap_err();
+    assert_eq!(error.line_and_column(), Some((2, 29)), "{error}");
+}
+
+#[test]
+fn a_text_is_brought_to_a_later_layout_with_its_comments() {
+    use slime_serialize::upgrade_text;
+
+    let text = "# The yard's lamps.\n\n[lamps]\n# By the door.\nporch = { watts = 0.10 } # dim\n\n\
+                # Turned.\n[changed.porch]\nTurn = { y = 1.0, at = [1, 2] }\n";
+    let nest = |fields: Vec<(String, Value)>| {
+        let [(_, Value::Struct(mut lamps)), (_, Value::Struct(changed))] =
+            <[_; 2]>::try_from(fields).expect("two tables")
+        else {
+            panic!("tables");
+        };
+        let Value::Struct(porch) = &mut lamps[0].1 else {
+            panic!("a table");
+        };
+        let (_, turned) = changed.into_iter().next().expect("the porch's");
+        porch.push(("changed".to_owned(), turned));
+        Ok(vec![("lamps".to_owned(), Value::Struct(lamps))])
+    };
+    let moved = |keys: &[String]| match keys {
+        [changed, lamp, rest @ ..] if changed == "changed" => {
+            let mut to = vec!["lamps".to_owned(), lamp.clone(), "changed".to_owned()];
+            to.extend_from_slice(rest);
+            to
+        }
+        _ => keys.to_vec(),
+    };
+    let upgraded = upgrade_text(text, &[&["lamps"]], nest, moved).expect("TOML");
+    assert_eq!(
+        upgraded,
+        "# The yard's lamps.\n\n# By the door.\n[lamps.porch] # dim\nwatts = 0.1\n\n\
+         # Turned.\n[lamps.porch.changed.Turn]\ny = 1.0\nat = [1, 2]\n"
+    );
+    let error = upgrade_text(
+        text,
+        &[],
+        |_| Err(Problem::Invalid("no lamp".to_owned())),
+        <[String]>::to_vec,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("no lamp"), "{error}");
+}
+
 /// Names one asset, `lamp`, whose ID is 7, as a scene file names the assets of its table; no entity.
 struct Table;
 
