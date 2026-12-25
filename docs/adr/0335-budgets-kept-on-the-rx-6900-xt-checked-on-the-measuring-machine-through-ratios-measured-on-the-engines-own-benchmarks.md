@@ -1,7 +1,8 @@
 # 0335. Budgets kept on the RX 6900 XT, checked on the measuring machine through ratios measured on the engine's own benchmarks
 
 - Status: Accepted; supersedes in part [0114](0114-hardware-tiers-and-the-gpus-limits.md) (where
-  budgets are checked)
+  budgets are checked); superseded in part by
+  [0358](0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md) (the GPU's clock setting, and the reference commit)
 - Date: 2026-12-18
 
 ## Context

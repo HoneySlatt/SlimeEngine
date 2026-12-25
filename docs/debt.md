@@ -49,7 +49,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   Followed at uwui's Stage 1, where one small crate of uwui's writes and reads such files for the others.
 - **Two measures still run in a headless sway, three others have no baseline in Yuna** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
   `scripts/input-to-present.sh` and `scripts/host-cost.py` start sway, and move to Yuna at their next measure, against a new baseline.
-  `scripts/start-times.sh`, `scripts/resources.sh` and `slime-mcp`'s `answer` test, run by hand, run in Yuna; the figures in [`measurements.md`](measurements.md) were taken in Weston, and none compares across compositors: their new baselines are taken as the new machine is calibrated ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
+  `scripts/start-times.sh`, `scripts/resources.sh` and `slime-mcp`'s `answer` test, run by hand, run in Yuna; the figures in [`measurements.md`](measurements.md) were taken in Weston, and none compares across compositors: their new baselines on the measuring machine are not taken yet ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
 - **No compositor of the series lacks the protocols that Weston lacked** ([ADR-0337](adr/0337-yuna-in-westons-place.md)).
   Weston gave integer scales alone, `CLOCK_MONOTONIC_RAW` as its presentation's clock, and neither `wp_cursor_shape_v1` nor `xdg_activation_v1`.
   An image drawn at an integer scale, and a time of that clock placed on the host's, are tested in `uwui-windowing` without a compositor.
@@ -539,10 +539,11 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   The ratios that scale the hardware tiers' budgets to the RX 6900 XT are estimates from public benchmarks until the tiers' machines are measured ([ADR-0114](adr/0114-hardware-tiers-and-the-gpus-limits.md)).
   The handheld's ratio, a tenth, may be generous for the interface's canvas, whose cost lies more in writing pixels than in computing them: the Steam Deck writes them about twenty times slower than the RX 6900 XT ([ADR-0137](adr/0137-the-canvas.md)).
   The owner's GPU also draws the owner's desktop, whose work moves its figures ([`benches/README.md`](../benches/README.md#reading-the-figures)).
-- **The measuring machine is not calibrated yet** ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)).
-  Since 2026-12-18 the owner's machine is an RX 9070 XT and a Ryzen 7 7800X3D, faster than the RX 6900 XT and the Ryzen 7 5800X that the budgets are stated against.
-  Until a calibration measures its ratio to them on the engine's benchmarks, its figures are recorded as uncalibrated and check no budget.
-  The calibration waits for a session of the machine at rest, on the owner's go ([`PLAN.md`](PLAN.md#current)).
+- **The scenes' passes take an RX 9070 XT 1.4 to 2.7 times what they took the RX 6900 XT, multisampling most of it** ([its measure](measurements.md#calibration-rx-9070-xt-and-ryzen-7-7800x3d), [ADR-0060](adr/0060-resolving-the-samples-weighed-by-their-brightness.md)).
+  At 3840 × 2160, resolving four samples of 8 bytes a pixel takes 0.46 ms, bound by the GPU's memory; the passes of 10 000 cubes sum to 1.73 ms, and to 0.61 ms without multisampling. Every GPU of RDNA 3 and RDNA 4 is probably concerned, the RX 7800 XT of the high tier among them: only the RX 9070 XT was measured, and NVIDIA's and Intel's are not known.
+  A colour of 4 bytes a pixel would halve what is read; temporal anti-aliasing, at Stage 9a, would replace the samples. Neither was tried.
+- **The calibration of the measuring machine is partial** ([ADR-0335](adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md), [ADR-0358](adr/0358-a-calibration-at-profile-peak-each-benchmark-at-the-commit-that-recorded-it.md)).
+  A change of `slime-world` built for the game's editor came out slower than on the Ryzen 7 5800X in a disturbed run, and counts as 1 until it is taken again. `world.deep`, `ui.tree.look`, `render.frame`, `loading.batch` and Play's times have no ratio of their own. Why bloom, tone mapping and the interface gain nothing on the RX 9070 XT is not known.
 - **The environment is computed on the CPU, in every process that draws a sky** (ADR-0039).
   It takes 23 ms in a release build on the owner's 16 threads, 162 ms on one core, and the BRDF table once (15 ms).
   It takes about eight times longer in a debug build, which every test that draws a sky with a gradient or a sun pays.
