@@ -1,0 +1,90 @@
+# M7.0b, the trial: its limits, written before its runs
+
+This branch is never merged. Written on 2026-12-25 from
+[`docs/minutes-of-play.md`](../docs/minutes-of-play.md#the-limits-that-come-out), before any run and
+before any code of the trial. What changes here afterwards is added below, dated, never rewritten.
+
+## How a time is read
+
+- The minutes give each limit on the Ryzen 7 5800X. The measuring machine is a Ryzen 7 7800X3D: a new
+  benchmark of the CPU passes there once multiplied by **1.66** (ADR-0335). The column *raw* is the
+  limit divided by 1.66: a time read off the measuring machine passes at or under it.
+- **What is judged is the 99th percentile** of a run's samples, the median of three runs of it; the
+  median is given beside it. A frame is lost by its worst step, not by its middle one.
+- Each run is made twice: on the whole machine, and pinned to 4 of its cores (`taskset`), which stands
+  for the handheld tier's count of cores. The minutes' figures already count that tier's cores as half
+  as fast. The last cache stays 96 MB when pinned, against 4 MB on the Steam Deck: a pinned run says
+  nothing of a small cache, which is why a world larger than 96 MB is run too.
+- A step is judged on **one thread**, since a game alone fills one (the minutes' assumption); on every
+  core it is given beside, as a margin.
+
+## The limits
+
+| # | What | The trial's world | 5800X | Raw |
+|---|---|---|---|---|
+| L1 | A step, a large world | ~8 MB of a game's state and 20,000 bodies, 2,000 awake | 2.2 ms | 1.33 ms |
+| L2 | A step, a million things | 128 MB in dense arrays, 100,000 that move, a share of the others looked at | 1.9 ms | 1.14 ms |
+| L3 | A step, while time runs faster | ~2 MB, 5,000 bodies, 200 awake | 0.9 ms | 0.54 ms |
+| L4 | A step, a small world, its copy included | ~100 kB, two jointed bodies led by clips, 20 loose ones | 0.3 ms | 0.18 ms |
+| L5 | Put back, eight steps run again, then the present one, copies included | the same | 2.9 ms | 1.75 ms |
+| L6 | One body run again alone, a step | the shooter's: 10 players, 200 thrown things, a map | 0.09 ms | 0.054 ms |
+| L7 | A copy, a small world | that of L4 | 0.03 ms | 0.018 ms |
+| L8 | A copy, for a try among thousands | ~1 MB | 0.1 ms | 0.060 ms |
+| L9 | A copy, a large world, out of the cache | that of L1 | 0.8 ms, 10 GB/s | 0.48 ms, 16.6 GB/s |
+| L10 | A copy of what changed, a million things | that of L2 | 1.67 ms | 1.0 ms |
+| L11 | Put back, a small world | that of L4 | 0.05 ms | 0.030 ms |
+| L12 | Put back, a large world, out of the cache | that of L1 | 25 ms | 15 ms |
+| L13 | Loose bodies for the image alone, a frame | 1,000 awake, against L1's walls | 0.8 ms | 0.48 ms |
+| L14 | A sub-step of a car, among 31 | the car's code, on the library's static track | 7 µs | 4.2 µs |
+| L15 | A sub-step of a car, alone in its world | the same; and the car in a faster world of the library | 13 µs | 7.8 µs |
+| L16 | Memory of a copy, a small world, ~30 kept | that of L8 | 1 MB each | the same |
+| L17 | Memory of a copy, a large world, ~10 kept | that of L1 | 8 MB each | the same |
+
+Set here, since the minutes give no figure:
+
+- **L10** is a tenth of the modest tier's frame of 16.7 ms, as the minutes give a large world's copy.
+- **The library's share.** L1, L3 and L4 hold the whole step: the game's rules, its state and the
+  physics. The trial has no game. A library that takes **more than half** of a limit alone is reported
+  as over its share, though within the limit.
+- **L6, a body that rests on physics.** Setting the others where they stood counts in the time.
+
+## The questions, and what counts as yes
+
+Each is asked of Rapier and of Jolt apart, unless it says otherwise.
+
+| # | Question | Yes, when |
+|---|---|---|
+| Q1 | Does one step hold a car's fast group, on the library's static track? | 17 sub-steps in a step of 1/60 s, 1,020 a second, within L15; the car stays within 10 cm of the same car at 16 times the rate after a lap's 10 s driven under grip; no NaN, no wheel through the track |
+| Q2 | Does the same car hold in a second, faster world of the library? | The same, within L15 for each sub-step of the whole fast world |
+| Q3 | Does the car meet the rest of the world once a step without harm? | It pushes loose bodies and stops against a wall at 83 m/s without passing through it |
+| Q4 | Can a body of jointed parts follow a clip within the step? | Standing and walking on the spot: each part within 5 cm and 10 degrees of the clip of the same step, 95 % of the time |
+| Q5 | Struck, does it give way and rise? | A blow moves the part struck at least 10 cm from the clip; the body is within Q4's bounds again at most 2 s after it starts to rise; nothing explodes, no joint opens by over 2 cm once it has risen |
+| Q6 | Is a copy exact, a body added since? | Copied at step N, a body added at N+2, run to N+8, put back, run again with the same addition: the hash of each of the eight steps is the same; run again without it: the same as a run that never had it |
+| Q7 | Eight steps again within a frame? | L5 |
+| Q8 | Does a body at a fifth of its neighbours' time keep its own path? | Falling, bouncing and sliding alone, it is within 1 cm of the body at full speed, read at the same moment of its own time |
+| Q9 | Is it struck by a fast one without breaking the rules? | What the slow body and the fast one do after the blow is told in figures by two ways of slowing; yes when one way keeps the momentum within 5 % and sends the slow body, in its own time, as a full-speed one would go |
+| Q10 | Can two bodies be held for some steps? | Held 6 steps at the blow and let go, they go on with the bits that they would have had without the hold, alone; the others are not disturbed |
+| Q11 | Kept in the air by its own pull? | Its height stays within 1 cm of the closed form over 60 steps; the others' pull is unchanged; "down" of each body's own too |
+| Q12 | One body put back and run again alone? | 13 steps, the others set at each step where they stood: the same bits as the first run when it touches none of them, within 5 cm when it does; L6 |
+| Q13 | Loose bodies out of the copied world, against the same walls? | The main world's hash does not change with them; L13; the walls are not held twice in memory |
+| Q14 | A step, a copy, a restore, on ~8 MB and on a million things? | L1, L2, L9, L10, L12 |
+| Q15 | The same hash on one thread and on every core? | At each of 600 steps, in every scene |
+| Q16 | The same hash at 40 and at 240 frames a second? | At each step, the same presses given at the same steps; and with the presses read when a frame falls, what differs is told |
+| Q17 | The same hash after a restore? | Q6, in every scene |
+| Q18 | One system on every core, against one thread? | The same hash, its deferred changes included; at least 4 times faster on 8 cores and 2.5 times on 4, on the million things |
+| Q19 | Free flight? | A ship at 3,000 m/s over 10 s: within 1 cm of the closed form; a wall 1 m thick struck at 300 m/s is not passed through |
+| Q20 | Walking inside a moving vehicle? | A walker on a truck that starts, turns and brakes: standing still, slides under 1 cm in 10 s; walking, arrives within 5 cm of the same walk in a truck at rest |
+| Q21 | 2D? | A box led exactly, neither bounced nor pushed, stops at a wall within 0.001 of a unit and rides a lift; 300 awake bodies within a step of 5.8 ms on a processor of 2015, counted here as 3 times slower than the 5800X: 1.9 ms, raw 1.16 ms |
+| Q22 | Double precision? | The scene of L4 set at 10 km, 1,000 km and 10⁷ km from the origin: within 1 mm of itself at the origin after 60 steps; what it costs against single precision |
+
+A question whose answer is no says for which library and which case. Q15 to Q17 are answered on one
+build and one platform: Windows waits for CI.
+
+## The runs
+
+- 60 steps a second. Three runs of each measure, each on a new process. Every run has a cap on its
+  memory (`ulimit -v`).
+- Both libraries are built with the same optimisation and the same instructions, and in the mode that
+  each names for the same bits everywhere, since that is what the roadmap asks; what this mode costs is
+  measured beside it.
+- The trial needs no window and no GPU. The clips, the bodies and the track are made in code.
