@@ -3837,7 +3837,8 @@ check no longer waits for the owner nor for a virtual machine.
   windows, as its events alone would miss a view open already, or its end.
 - **Three faults left**, in [`debt.md`](debt.md): a window seen through a translucent Windows Terminal is
   held; the engine's own host draws while covered, a paused game the images alone that its window's
-  events ask; a snapped window may come up to 21 pixels short of its place as the scale changes.
+  events ask; a window may keep a wrong size after two changes of scale close to each other, as
+  Windows then sizes it once more by itself.
 - **The owner's.** What [`PLAN.md`](PLAN.md#checks-by-hand-waiting-for-the-owner) lists for a Windows PC:
   no hosted machine has a graphics card, a second display, a touch screen, a pen, Windows 11's Win+V
   and Game Bar, a sleep, or a restart that the job survives.
