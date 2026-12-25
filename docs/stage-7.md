@@ -175,8 +175,8 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   ADR says which is and why; this file holds the stage's milestones. If
   [D1](stage-6d.md#d1--the-decisions-consolidated) is done first, these ADRs follow its topics.
 - **Where it stands**, on 2026-12-25: the field surveyed, a proposal written, then attacked by two
-  reviewers. Decisions 1, 2, 4, 5 and 7 are taken; 3 and 6 wait for their trial. The decisions, in the
-  order in which they are put to the owner:
+  reviewers. Decisions 1, 2, 4, 5, 7 and half of 8 are taken; 3 and 6 wait for their trial. The
+  decisions, in the order in which they are put to the owner:
   1. **decided**: the world changes in its steps, and by commands applied between two of them, alone.
      At each image, a game reads the world and sends commands, applied at once, before the image; the
      editor's edits are such commands;
@@ -196,7 +196,20 @@ A milestone of the design may change those that follow: M7.0c cuts the stage for
   6. the physics library;
   7. **decided**: a list of 55 named bones, 15 of them required, that each person maps its own skeleton
      onto, keeping its own bones beside; a list for each family of creatures when a game needs it;
-  8. the face's controls, and the file of a performance;
+  8. the face, **decided**: intents (joy, anger, sadness, fear, surprise, disgust, calm, the 15 mouths of
+     speech, blinking) over 61 controls named after the muscles, in which each of ARKit's 52 but the
+     looks has its place; gaze apart, a point or a direction; each character maps them its own way and
+     may add its own. The 61, `L/R` for each side:
+     - brows: lower, pinch, raise inner, raise outer, L/R;
+     - eyes: close, squint, widen, pupil, L/R;
+     - nose: wrinkle, flare the nostrils, L/R;
+     - cheeks: puff, suck in, raise, L/R;
+     - jaw: open, forward, left, right, clench;
+     - lips, L/R: smile, frown, dimple, stretch, press, raise the upper, lower the lower;
+     - lips whole: close, funnel, pucker, left, right, roll and shrug, each upper and lower;
+     - tongue: out, up, sideways, curl;
+     - neck: tighten L/R, swallow.
+     The file of a performance: to ask;
   9. what a game's update never breaks;
   10. the figures of physics, sound and animation;
   11. the stage's milestones.
