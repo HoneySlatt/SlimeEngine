@@ -93,8 +93,7 @@ mod window;
 use std::any::Any;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::num::NonZeroIsize;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::ptr::NonNull;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Waker;
@@ -138,6 +137,7 @@ use self::timer::{Deadlines, Poster};
 use self::window::Window;
 use crate::anchor::Anchor;
 use crate::clock::{self, Suspends};
+use crate::lent::Lent;
 use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::win32_cover as rules;
@@ -250,18 +250,15 @@ struct Run {
     locked: Cell<bool>,
     /// Whether the session's end was handled, once for the process.
     session_ended: Cell<bool>,
-    /// The host, lent by the layer's wait while it lasts, which a modal loop turns.
-    host: Cell<Option<NonNull<dyn Turn>>>,
+    /// The host, lent by the layer's wait while it lasts, which a modal loop turns, and a panic in
+    /// a procedure, resumed once the layer has its thread back.
+    lent: Lent,
     /// Win32's modal loops running, each with its window, innermost last.
     modal: RefCell<Vec<(HWND, Modal)>>,
-    /// Whether the host's turn runs, which a procedure must not turn again.
-    turning: Cell<bool>,
     /// Whether a turn within a modal loop waits for the timer that comes once input is read.
     put_off: Cell<bool>,
     /// A turn from within a modal loop ended the run.
     ended: Cell<bool>,
-    /// A panic in a procedure, resumed once the layer has its thread back.
-    panic: RefCell<Option<Box<dyn Any + Send>>>,
 }
 
 impl Run {
@@ -289,12 +286,10 @@ impl Run {
             last_active: Cell::new(None),
             locked: Cell::new(false),
             session_ended: Cell::new(false),
-            host: Cell::new(None),
+            lent: Lent::default(),
             modal: RefCell::default(),
-            turning: Cell::new(false),
             put_off: Cell::new(false),
             ended: Cell::new(false),
-            panic: RefCell::new(None),
         }
     }
 
@@ -367,24 +362,59 @@ impl Run {
         }
     }
 
-    /// Resumes a panic that a procedure held.
-    fn resume_panic(&self) {
-        if let Some(payload) = self.panic.take() {
-            resume_unwind(payload);
+    /// The layer's wait, the host lent meanwhile: the thread's messages handled, until something
+    /// came or `deadline` passed, or a turn within a modal loop ended the run.
+    fn wait(&self, deadline: Option<Instant>) -> Waited {
+        let mut message = MSG::default();
+        loop {
+            // SAFETY: a live message, which the calls fill, then read, of this thread's queue.
+            while unsafe { PeekMessageW(&raw mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) }
+                != 0
+            {
+                // SAFETY: the message just taken.
+                unsafe {
+                    TranslateMessage(&raw const message);
+                    DispatchMessageW(&raw const message);
+                }
+                self.lent.resume();
+                if self.ended.get() {
+                    return Waited::Ended;
+                }
+            }
+            // A sent message, which `PeekMessageW` hands the procedure itself, may have ended the
+            // run or panicked too.
+            self.lent.resume();
+            if self.ended.get() {
+                return Waited::Ended;
+            }
+            if self.pending.get() || self.due() {
+                return Waited::Ready;
+            }
+            self.waits(deadline);
+            // SAFETY: no handle: the wait ends with a message in the queue, seen or not.
+            unsafe {
+                MsgWaitForMultipleObjectsEx(
+                    0,
+                    std::ptr::null(),
+                    windows_sys::Win32::System::Threading::INFINITE,
+                    QS_ALLINPUT,
+                    MWMO_INPUTAVAILABLE,
+                );
+            }
         }
     }
 
     /// Holds a panic of a procedure, the first of them, and ends the modal loops, so that the
     /// layer's wait has its thread back to resume it.
     fn hold_panic(&self, payload: Box<dyn Any + Send>) {
-        if self.panic.replace(Some(payload)).is_none() {
+        if self.lent.hold(payload) {
             self.end_modal();
         }
     }
 
     /// What came since the last turn.
     fn happened(&self) -> Happened {
-        self.resume_panic();
+        self.lent.resume();
         // Before the events read from here on are timed: their anchor is made again after a
         // suspend.
         let resumed = self.suspends.borrow_mut().resumed();
@@ -414,6 +444,7 @@ impl Run {
             terminated: asks.is_some_and(|asks| asks.take_terminated()),
             woken: asks.is_some_and(|asks| asks.take_woken()),
             resumed,
+            reopened: false,
         }
     }
 
@@ -508,48 +539,37 @@ impl Run {
     /// layer holds a panic, which a clean end would hide: the end is then left to Windows, with a
     /// warning, the run's marker kept.
     fn end_host(&self, hwnd: HWND) -> Option<i32> {
-        if self.panic.borrow().is_some() {
+        if self.lent.panicked() {
             tracing::warn!(
                 "the session ends on a panic of the layer: the application is not stopped"
             );
             return None;
         }
-        let Some(mut host) = self.host.get().filter(|_| !self.turning.get()) else {
+        if !self.lent.ready() {
             tracing::warn!(
                 "the session ends while the host is not waiting: the application is not stopped"
             );
             return None;
-        };
+        }
         let reason = wide("Saving its work");
         // SAFETY: a live window of this thread, and a reason ended by a null that lives during the
         // call.
         unsafe { ShutdownBlockReasonCreate(hwnd, reason.as_ptr()) };
-        let status = {
-            self.turning.set(true);
-            let _turning = Turning(self);
-            // SAFETY: the host is lent by the layer's wait, which this procedure runs within, and
-            // which uses it not while it lends it; no turn runs now to hold it.
-            unsafe { host.as_mut() }.session_ends()
-        };
+        let status = self.lent.call(|host| host.session_ends());
         // SAFETY: as above.
         unsafe { ShutdownBlockReasonDestroy(hwnd) };
-        Some(status)
+        status
     }
 
     /// What the host tells of the point `at` of `window`'s bar ([`crate::Handler::point`]): the
     /// client's while the host's own turn runs, no wait lends it, the run ended, or a panic is held.
     fn point(&self, window: WindowId, at: [f32; 2]) -> Region {
-        if self.ended.get() || self.panic.borrow().is_some() {
+        if self.ended.get() {
             return Region::Client;
         }
-        let Some(mut host) = self.host.get().filter(|_| !self.turning.get()) else {
-            return Region::Client;
-        };
-        self.turning.set(true);
-        let _turning = Turning(self);
-        // SAFETY: the host is lent by the layer's wait, which this procedure runs within, and
-        // which uses it not while it lends it; no turn runs now to hold it.
-        unsafe { host.as_mut() }.point(window, at)
+        self.lent
+            .call(|host| host.point(window, at))
+            .unwrap_or(Region::Client)
     }
 
     /// Arms the deadline, none to disarm it.
@@ -649,27 +669,16 @@ impl Run {
     /// to the procedure, which would hold it and end the modal loop again, by a message that would
     /// come back here, and so on until the stack ran out.
     fn turn_within(self: &Rc<Self>) {
-        if !self.in_modal()
-            || self.turning.get()
-            || self.ended.get()
-            || self.panic.borrow().is_some()
-        {
+        if !self.in_modal() || self.ended.get() || !self.lent.ready() {
             return;
         }
-        let Some(mut host) = self.host.get() else {
-            return;
-        };
         if !self.pending.get() && !self.due() {
             return;
         }
         let happened = self.happened();
-        let control = {
-            self.turning.set(true);
-            let _turning = Turning(self);
-            let mut view = View(self);
-            // SAFETY: the host is lent by the layer's wait, which this procedure runs within, and
-            // which uses it not while it lends it; no turn runs now to hold it.
-            unsafe { host.as_mut() }.turn(&mut view, happened)
+        let turned = self.lent.call(|host| host.turn(&mut View(self), happened));
+        let Some(control) = turned else {
+            return;
         };
         match control {
             Control::Wait(deadline) => {
@@ -756,7 +765,7 @@ impl Run {
         if hwnd.is_null() {
             let error = failed("the window could not open");
             if first {
-                self.resume_panic();
+                self.lent.resume();
             }
             return Err(error);
         }
@@ -765,7 +774,7 @@ impl Run {
         // run ends.
         self.windows.borrow_mut().push(Rc::clone(&window));
         if first {
-            self.resume_panic();
+            self.lent.resume();
         }
         // SAFETY: the live window.
         window.dpi.set(unsafe { GetDpiForWindow(hwnd) }.max(1));
@@ -812,7 +821,7 @@ impl Run {
         // SAFETY: the live window.
         unsafe { ShowWindow(hwnd, show) };
         if first {
-            self.resume_panic();
+            self.lent.resume();
         }
         window.tell_size();
         Ok(id)
@@ -1256,7 +1265,13 @@ impl running::Platform for View<'_> {
     fn show_menu(&mut self, _: WindowId, _: Pointer, _: [f32; 2]) {}
 
     fn set_maximized(&mut self, window: WindowId, maximized: bool) {
-        self.command(window, if maximized { SC_MAXIMIZE } else { SC_RESTORE });
+        if self
+            .0
+            .window(window)
+            .is_some_and(|window| window.to_maximize(maximized))
+        {
+            self.command(window, if maximized { SC_MAXIMIZE } else { SC_RESTORE });
+        }
     }
 
     fn minimize(&mut self, window: WindowId) {
@@ -1330,7 +1345,7 @@ impl Platform {
         };
         if messages.is_null() {
             let error = failed("the layer's window of messages could not open");
-            run.resume_panic();
+            run.lent.resume();
             return Err(error);
         }
         run.messages.set(messages);
@@ -1374,51 +1389,7 @@ impl running::Platform for Platform {
     fn wait(&mut self, deadline: Option<Instant>, host: &mut dyn Turn) -> Result<Waited, Error> {
         let run = &*self.run;
         run.arm(deadline);
-        // SAFETY: the lifetime of the host is erased while it is lent; the guard takes it back
-        // before this wait returns, a panic's unwinding included, and the procedures reach it
-        // only within the wait.
-        let lent: NonNull<dyn Turn> = unsafe {
-            std::mem::transmute::<NonNull<dyn Turn + '_>, NonNull<dyn Turn>>(NonNull::from(host))
-        };
-        run.host.set(Some(lent));
-        let _lent = Lent(run);
-        let mut message = MSG::default();
-        loop {
-            // SAFETY: a live message, which the calls fill, then read, of this thread's queue.
-            while unsafe { PeekMessageW(&raw mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) }
-                != 0
-            {
-                // SAFETY: the message just taken.
-                unsafe {
-                    TranslateMessage(&raw const message);
-                    DispatchMessageW(&raw const message);
-                }
-                run.resume_panic();
-                if run.ended.get() {
-                    return Ok(Waited::Ended);
-                }
-            }
-            // A sent message, which `PeekMessageW` hands the procedure itself, may have ended the
-            // run or panicked too.
-            run.resume_panic();
-            if run.ended.get() {
-                return Ok(Waited::Ended);
-            }
-            if run.pending.get() || run.due() {
-                return Ok(Waited::Ready);
-            }
-            run.waits(deadline);
-            // SAFETY: no handle: the wait ends with a message in the queue, seen or not.
-            unsafe {
-                MsgWaitForMultipleObjectsEx(
-                    0,
-                    std::ptr::null(),
-                    windows_sys::Win32::System::Threading::INFINITE,
-                    QS_ALLINPUT,
-                    MWMO_INPUTAVAILABLE,
-                );
-            }
-        }
+        Ok(run.lent.during(host, || run.wait(deadline)))
     }
 
     fn sized(&mut self) -> Vec<(WindowId, Drawn)> {
@@ -1494,25 +1465,6 @@ impl running::Platform for Platform {
     }
 }
 
-/// The host lent to the procedures, taken back as the wait ends.
-struct Lent<'a>(&'a Run);
-
-impl Drop for Lent<'_> {
-    fn drop(&mut self) {
-        self.0.host.set(None);
-    }
-}
-
-/// The host's turn from within a modal loop, marked while it runs, unmarked as it ends, a panic's
-/// unwinding included, which leaves the host held by no turn.
-struct Turning<'a>(&'a Run);
-
-impl Drop for Turning<'_> {
-    fn drop(&mut self) {
-        self.0.turning.set(false);
-    }
-}
-
 impl Drop for Platform {
     fn drop(&mut self) {
         let run = &*self.run;
@@ -1541,7 +1493,7 @@ impl Drop for Platform {
             UnregisterClassW(wide(MESSAGES_CLASS).as_ptr(), run.instance);
         }
         // A panic in a procedure during the windows' end is dropped: the layer is closing.
-        drop(run.panic.take());
+        drop(run.lent.take());
     }
 }
 
@@ -1807,22 +1759,19 @@ mod tests {
         let (run, _window) = a_run();
         // No wait lends the host: the client's.
         assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
-        let lent: NonNull<dyn Turn> = NonNull::<Host>::from(&mut host);
-        run.host.set(Some(lent));
-        assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Caption);
-        assert_eq!(
-            run.point(WindowId::FIRST, [5.0, 5.0]),
-            Region::Edge(Edge::TopLeft)
-        );
-        assert!(!run.turning.get(), "the answer ends as it returns");
-        // The host's own turn runs: never asked again within it.
-        run.turning.set(true);
-        assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
-        run.turning.set(false);
-        // A panic held: the host is asked nothing more.
-        run.hold_panic(Box::new("held"));
-        assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
-        run.host.set(None);
+        run.lent.during(&mut host, || {
+            assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Caption);
+            assert_eq!(
+                run.point(WindowId::FIRST, [5.0, 5.0]),
+                Region::Edge(Edge::TopLeft)
+            );
+            // The host's own turn runs: never asked again within it.
+            let within = run.lent.call(|_| run.point(WindowId::FIRST, [50.0, 5.0]));
+            assert_eq!(within, Some(Region::Client));
+            // A panic held: the host is asked nothing more.
+            run.hold_panic(Box::new("held"));
+            assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
+        });
     }
 
     #[test]
@@ -1842,21 +1791,18 @@ mod tests {
         // No wait lends the host: nothing to call.
         let none = std::ptr::null_mut();
         assert_eq!(run.end_host(none), None);
-        let lent: NonNull<dyn Turn> = NonNull::<Host>::from(&mut host);
-        run.host.set(Some(lent));
-        // Within the host's own turn: not called again within it.
-        run.turning.set(true);
-        assert_eq!(run.end_host(none), None);
-        assert_eq!(ends.get(), 0);
-        run.turning.set(false);
-        // A panic held by the layer: a clean end would hide it.
-        *run.panic.borrow_mut() = Some(Box::new("held"));
-        assert_eq!(run.end_host(none), None);
-        drop(run.panic.take());
-        // Lent: its last call, its status answered, the host free again.
-        assert_eq!(run.end_host(none), Some(0));
-        assert_eq!(ends.get(), 1);
-        assert!(!run.turning.get());
+        run.lent.during(&mut host, || {
+            // Within the host's own turn: not called again within it.
+            assert_eq!(run.lent.call(|_| run.end_host(none)), Some(None));
+            assert_eq!(ends.get(), 0);
+            // A panic held by the layer: a clean end would hide it.
+            run.lent.hold(Box::new("held"));
+            assert_eq!(run.end_host(none), None);
+            drop(run.lent.take());
+            // Lent: its last call, its status answered.
+            assert_eq!(run.end_host(none), Some(0));
+            assert_eq!(ends.get(), 1);
+        });
         // An installer's Restart Manager: the run ends, the host not called; once for the
         // process, as each window is told.
         assert_eq!(
@@ -2005,15 +1951,13 @@ mod tests {
         assert_eq!(run.happened().resumed, None);
     }
 
-    /// A run whose window runs Win32's modal loop, none made, something come for `host`, whom the
-    /// layer's wait lends: a procedure's next message turns it.
-    fn in_a_modal_loop(host: &mut Host) -> (Rc<Run>, Rc<Window>) {
+    /// `act` on a run whose window runs Win32's modal loop, none made, something come for `host`,
+    /// whom the layer's wait lends: a procedure's next message turns it.
+    fn in_a_modal_loop(host: &mut Host, act: impl FnOnce(&Rc<Run>, &Rc<Window>)) {
         let (run, window) = a_run();
         run.modal_entered(window.hwnd(), Modal::SizeMove);
         run.pending.set(true);
-        let lent: NonNull<dyn Turn> = NonNull::<Host>::from(host);
-        run.host.set(Some(lent));
-        (run, window)
+        run.lent.during(host, || act(&run, &window));
     }
 
     #[test]
@@ -2024,17 +1968,18 @@ mod tests {
             ends: Rc::new(Cell::new(0)),
             panics: false,
         };
-        let (run, _window) = in_a_modal_loop(&mut host);
-        // The test's thread holds no input: a wake, as the layer's threads post it, turns the
-        // host at once, as the timer of a turn put off does, which it then forgets.
-        assert!(!input_waits());
-        run.turn_within_after_input(std::ptr::null_mut(), WAKE, 0);
-        assert_eq!(turns.get(), 1);
-        run.pending.set(true);
-        run.put_off.set(true);
-        run.turn_within_after_input(std::ptr::null_mut(), WM_TIMER, PUT_OFF);
-        assert_eq!(turns.get(), 2);
-        assert!(!run.put_off.get());
+        in_a_modal_loop(&mut host, |run, _| {
+            // The test's thread holds no input: a wake, as the layer's threads post it, turns the
+            // host at once, as the timer of a turn put off does, which it then forgets.
+            assert!(!input_waits());
+            run.turn_within_after_input(std::ptr::null_mut(), WAKE, 0);
+            assert_eq!(turns.get(), 1);
+            run.pending.set(true);
+            run.put_off.set(true);
+            run.turn_within_after_input(std::ptr::null_mut(), WM_TIMER, PUT_OFF);
+            assert_eq!(turns.get(), 2);
+            assert!(!run.put_off.get());
+        });
     }
 
     #[test]
@@ -2045,18 +1990,19 @@ mod tests {
             ends: Rc::new(Cell::new(0)),
             panics: false,
         };
-        let (run, _window) = in_a_modal_loop(&mut host);
-        // A panic of the layer's own handling of a message, which the procedure holds.
-        *run.panic.borrow_mut() = Some(Box::new("held"));
-        // The modal loop's next message, the procedure's own `WM_CANCELMODE` that ends it among
-        // them, neither turns the host nor resumes the panic: the layer's wait does.
-        let turned = catch_unwind(AssertUnwindSafe(|| run.turn_within()));
-        assert!(turned.is_ok(), "the panic was resumed in the modal loop");
-        assert_eq!(turns.get(), 0);
-        assert!(run.panic.take().is_some(), "the panic is held no more");
-        // Once it is resumed, the modal loop turns the host again.
-        run.turn_within();
-        assert_eq!(turns.get(), 1);
+        in_a_modal_loop(&mut host, |run, _| {
+            // A panic of the layer's own handling of a message, which the procedure holds.
+            run.lent.hold(Box::new("held"));
+            // The modal loop's next message, the procedure's own `WM_CANCELMODE` that ends it among
+            // them, neither turns the host nor resumes the panic: the layer's wait does.
+            let turned = catch_unwind(AssertUnwindSafe(|| run.turn_within()));
+            assert!(turned.is_ok(), "the panic was resumed in the modal loop");
+            assert_eq!(turns.get(), 0);
+            assert!(run.lent.take().is_some(), "the panic is held no more");
+            // Once it is resumed, the modal loop turns the host again.
+            run.turn_within();
+            assert_eq!(turns.get(), 1);
+        });
     }
 
     #[test]
@@ -2067,18 +2013,19 @@ mod tests {
             panics: true,
             ends: Rc::new(Cell::new(0)),
         };
-        let (run, _window) = in_a_modal_loop(&mut host);
-        let payload = catch_unwind(AssertUnwindSafe(|| run.turn_within()))
-            .expect_err("the host's turn panics");
-        // The turn ended with its unwinding.
-        assert!(!run.turning.get(), "the turn is still marked as running");
-        // Held as the procedure holds it, which ends the modal loop: the message that ends it
-        // neither turns the host nor resumes the panic.
-        *run.panic.borrow_mut() = Some(payload);
-        run.pending.set(true);
-        let turned = catch_unwind(AssertUnwindSafe(|| run.turn_within()));
-        assert!(turned.is_ok(), "the panic was resumed in the modal loop");
-        assert_eq!(turns.get(), 1);
+        in_a_modal_loop(&mut host, |run, _| {
+            let payload = catch_unwind(AssertUnwindSafe(|| run.turn_within()))
+                .expect_err("the host's turn panics");
+            // The turn ended with its unwinding.
+            assert!(!run.lent.called(), "the turn is still marked as running");
+            // Held as the procedure holds it, which ends the modal loop: the message that ends it
+            // neither turns the host nor resumes the panic.
+            run.lent.hold(payload);
+            run.pending.set(true);
+            let turned = catch_unwind(AssertUnwindSafe(|| run.turn_within()));
+            assert!(turned.is_ok(), "the panic was resumed in the modal loop");
+            assert_eq!(turns.get(), 1);
+        });
     }
 
     #[test]
@@ -2089,23 +2036,24 @@ mod tests {
             panics: false,
             ends: Rc::new(Cell::new(0)),
         };
-        let (run, window) = in_a_modal_loop(&mut host);
-        // Its menu open within its move, as Alt+Space during a drag would.
-        run.modal_entered(window.hwnd(), Modal::Menu);
-        // The host closes it from a turn within that loop: its loops end with it, though Windows
-        // tells no `WM_EXITSIZEMOVE` of a window that went.
-        run.destroy_window(WindowId::FIRST);
-        assert!(
-            !run.in_modal(),
-            "the closed window's modal loops are still counted"
-        );
-        assert!(run.windows().is_empty());
-        // A message of the layer's own wait no longer turns the host from within a procedure.
-        run.turn_within();
-        assert_eq!(turns.get(), 0);
-        // A loop's end told after all, of a window that went: nothing to forget, nothing broken.
-        run.modal_exited(window.hwnd(), Modal::SizeMove);
-        assert!(!run.in_modal());
+        in_a_modal_loop(&mut host, |run, window| {
+            // Its menu open within its move, as Alt+Space during a drag would.
+            run.modal_entered(window.hwnd(), Modal::Menu);
+            // The host closes it from a turn within that loop: its loops end with it, though Windows
+            // tells no `WM_EXITSIZEMOVE` of a window that went.
+            run.destroy_window(WindowId::FIRST);
+            assert!(
+                !run.in_modal(),
+                "the closed window's modal loops are still counted"
+            );
+            assert!(run.windows().is_empty());
+            // A message of the layer's own wait no longer turns the host from within a procedure.
+            run.turn_within();
+            assert_eq!(turns.get(), 0);
+            // A loop's end told after all, of a window that went: nothing to forget, nothing broken.
+            run.modal_exited(window.hwnd(), Modal::SizeMove);
+            assert!(!run.in_modal());
+        });
     }
 
     #[test]

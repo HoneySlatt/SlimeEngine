@@ -5942,6 +5942,60 @@ a time. The times of `macos` and `windows (host)` are those of their second atte
 for the first within 19 minutes, and `windows (host)` failed once on a menu that this milestone does
 not touch ([`debt.md`](debt.md)).
 
+## M6d.7d2b, macOS's sizes and several windows
+
+What the test `macos` of `uwui-desktop` wrote on GitHub's hosted Macs on 2026-12-25, on a throwaway
+branch: macOS 26.7.3 and 27.0.1, as [M6d.7d2a](#m6d7d2a-one-whole-window-on-macos)'s, the example in a
+debug build. Two runs on each, but for the second and the third lines, of one.
+
+| What | macOS 26 | macOS 27 |
+|---|---|---|
+| Frames a second of two windows together, a bar of progress moving in each | 122 to 123 | 122 |
+| Opened again from the Dock while no window is open, to its first frame | 100 ms | 113 ms |
+| Longest time without a frame while the system animates full screen, there or back | 675 ms | 571 to 775 ms |
+| Longest time without a frame while its button zooms the window | 24 to 27 ms | 25 to 47 ms |
+| Frames in the momentum of a trackpad's scroll | 8 | 8 |
+| Frames a second while the border is dragged | 89 to 91 | 84 to 88 |
+| From the mouse over *Add* to its hover drawn | 30 to 39 ms | 30 to 39 ms |
+
+While it animates full screen, macOS says that the window does not show, which then draws nothing.
+Without a window, the application rests: none of its threads ran in 10 s.
+
+On macOS 15.8.3, one run of the whole test then three of its part on the sizes: 124 frames a second of
+two windows together against 61 of one, and 558 to 582 ms at most without a frame while the system
+animates full screen.
+
+How long CI's jobs took for M6d.7d2b, on GitHub's hosted runners, on 2026-12-25, on `27e71040`: CI's
+runs 51718915484 and 51718915468, the series'. Every job stays within its limit of 20 minutes;
+`windows (tests)` passed when run again, its test of the vertical blank failed once
+([`debt.md`](debt.md)).
+
+| Job | Time |
+|---|---|
+| `check (lint)` | 12 min 16 s |
+| `check (headless)` | 13 min 53 s |
+| `check (windowed)` | 15 min 31 s |
+| `check (game)` | 9 min 27 s |
+| `check (gles)` | 4 min 30 s |
+| `windows (tests)` | 15 min 42 s |
+| `windows (render)` | 5 min 12 s |
+| `windows (game)` | 8 min 2 s |
+| `windows (host)` | 10 min 15 s |
+| `windows (times)` | 3 min 15 s |
+| `windows-release` | 10 min 20 s |
+| `macos` | 12 min 34 s |
+| `compositors (yuna)` | 15 min 4 s |
+| `compositors (sway)` | 14 min 18 s |
+| `compositors (mutter)` | 15 min 38 s |
+| `compositors (kwin)` | 14 min 23 s |
+| `compositors (x11)` | 16 min 10 s |
+
+On the branch's last commit, `ec1adbde`, the same day (CI's run 51753295432 and the series'
+51753295364), `macos` took 15 min 31 s, and two jobs passed 20 minutes: `compositors (sway)`, 22 min
+30 s, and `compositors (kwin)`, 21 min 29 s, their series alone 1,256 s and 1,203 s against 787 s and
+786 s above. `main` at `1a48eee4`, without this milestone, took as long, minutes before:
+`compositors (x11)` 23 min, `compositors (sway)` 22 min.
+
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
 How long CI's jobs took for M6d.7e2c2, on GitHub's hosted runners, on 2026-12-24, on `c8b3cbfc`,

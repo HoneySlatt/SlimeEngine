@@ -74,6 +74,10 @@
 //! told by DXGI` and passes, but fails where `UWUI_TEST_EXPECTS_SHOWN` is set, as in CI on
 //! `windows-2022`.
 //!
+//! Another has the example maximize, restore, minimize and fill the display with its window: each
+//! holds, and neither a maximize nor a restore moves a window that fills its display, nor brings
+//! back one that is minimized.
+//!
 //! Another test loses the example's GPU device on purpose, then its surface, through its commands
 //! on its standard input, and finds frames drawn after each, then the example at rest; it writes how
 //! long each took, `lose device: drawn again in 120 ms`.
@@ -1543,6 +1547,49 @@ fn f11_fills_the_display_then_brings_the_window_back_at_its_place_and_size() {
         style(window)
     );
     println!("fullscreen: left");
+
+    example.close();
+    let (success, _) = example.ended();
+    assert!(success, "the example did not end with success");
+}
+
+#[test]
+fn the_program_maximizes_minimizes_and_fills_the_display_with_its_window() {
+    let mut example = Example::start("asked", &["--commands"]);
+    let window = window_of(example.pid());
+    let opened = bounds(window);
+    let is = |what: &str, wanted: &dyn Fn() -> bool| {
+        assert!(within_two_seconds(wanted), "{what}: {:?}", bounds(window));
+        // Then stays so.
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(wanted(), "{what}, then not: {:?}", bounds(window));
+    };
+    // SAFETY: the example's live window.
+    let minimized = || unsafe { IsIconic(window) } != 0;
+    let fills = || bounds(window) == display_bounds(window) && !zoomed(window);
+    let back = || bounds(window) == opened && !zoomed(window) && !minimized();
+
+    example.command("maximize", "maximizing");
+    is("not maximized", &|| zoomed(window));
+    example.command("restore", "restoring");
+    is("not restored", &back);
+    example.command("restore", "restoring");
+    is("restored twice", &back);
+    // Neither breaks the place of a window that fills its display.
+    example.command("fill", "filling");
+    is("not filling its display", &fills);
+    example.command("maximize", "maximizing");
+    is("maximized as it fills its display", &fills);
+    example.command("restore", "restoring");
+    is("restored as it fills its display", &fills);
+    example.command("unfill", "unfilling");
+    is("not back from its display", &back);
+    // Nor brings back one that is minimized.
+    example.command("minimize", "minimizing");
+    is("not minimized", &minimized);
+    example.command("maximize", "maximizing");
+    example.command("restore", "restoring");
+    is("brought back", &minimized);
 
     example.close();
     let (success, _) = example.ended();

@@ -28,7 +28,8 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     done to M6d.7c3b, with [F1](stage-6d.md#f1--images-that-never-queue-up) and
     [H1](stage-6d.md#h1--windows-checks-by-hand-made-on-hosted-machines); next,
     [M6d.8](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility).
-  - Track C, macOS, likewise: done to M6d.7d2a; next, [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one).
+  - Track C, macOS, likewise: done to [M6d.7d2b](stage-6d.md#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one);
+    the rest waits for uwui's 1.0.
   - Track D, the runtime: [`stage-7.md`](stage-7.md), its order and rules; its
     design and M7.1 done; next, [M7.2a](stage-7.md#m72a--the-simulations-host-apart).
   - Track E, levels of several files, beside Track D: M6c.6a1 done; next,
@@ -50,7 +51,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.0a to M6d.3c3, and C1](stage-6d.md#where-it-stands) | Done |
 | [M6d.4, M6d.5, M6d.6 — The canvas, the host's API, the compositors](stage-6d.md#m6d4--the-canvas-in-uwui-on-wgpu) | Done |
 | [M6d.7a1 to M6d.7e2c2 — The host: core, Wayland, X11, Windows, several windows, uwui's frame](stage-6d.md#m6d7a1--the-hosts-core-and-its-wayland-window) | Done |
-| [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | M6d.7d1 and M6d.7d2a done; M6d.7d2b planned; M6d.7d3 and M6d.7d4 after uwui's 1.0 |
+| [M6d.7d — The rest of M6d.7](stage-6d.md#m6d7d--macos) | M6d.7d1 and M6d.7d2 done; M6d.7d3 and M6d.7d4 after uwui's 1.0 |
 | [M6d.8 — The desktop host: clipboard, input methods, accessibility](stage-6d.md#m6d8--the-desktop-host-clipboard-input-methods-accessibility) | Planned |
 | [M6d.9a1a to M6d.9a3b2 — The wire to the person's choice](stage-6d.md#m6d9a1a--the-new-wire-under-todays-meaning) | Done |
 | [M6d.9a3b3 — Previews in the editor](stage-6d.md#m6d9a3b3--previews-in-the-editor) | Planned |
@@ -67,7 +68,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | Done |
 | [M7.1 — An asset kind in one place](stage-7.md#m71--an-asset-kind-in-one-place) | Done |
 | [M7.2a to M7.3 — The simulation's host apart, its contract, what agents compare](stage-7.md#the-foundations) | Planned |
-| [M7.5a to M7.16 — The systems of Stage 7](stage-7.md#the-new-crates-during-uwuis-move) | Planned |
+| [M7.4 to M7.16 — The systems of Stage 7](stage-7.md#the-order) | Planned |
 
 ## Decisions for the owner's review
 
@@ -179,4 +180,4 @@ names that virtual machine. The owner keeps what those machines cannot tell.
 
 ## Known debt
 
-The open known debt, 272 items, is in [`debt.md`](debt.md).
+The open known debt, 271 items, is in [`debt.md`](debt.md).

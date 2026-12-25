@@ -124,11 +124,13 @@ impl Interaction {
             self.removed.push(target);
         }
         if self.active == target {
+            // One removed has an input again where something was asked of it while none was left.
+            let mut known = self.targets.iter().map(|(each, _)| *each);
             let left = self
                 .recent
                 .last()
                 .copied()
-                .or_else(|| self.targets.first().map(|(each, _)| *each))
+                .or_else(|| known.find(|&each| !self.is_removed(each)))
                 .or_else(|| (!self.is_removed(TargetId::MAIN)).then_some(TargetId::MAIN));
             if let Some(left) = left {
                 self.active = left;
@@ -1211,7 +1213,8 @@ impl Ui {
     /// names no element follows it: the focus that [`Ui::focus`] reads and [`Ui::set_focus`] takes; the modifiers held ([`Ui::held_modifiers`]); the palette of
     /// commands and the sheet of shortcuts, which open over its first root; the program's clipboard
     /// ([`Ui::write_clipboard`], [`Ui::read_clipboard`]); an action without an element
-    /// ([`Ui::act`]). A focus that the program gives does not change it
+    /// ([`Ui::act`]). While every target is removed ([`Ui::remove_target`]), it stays the last one,
+    /// on which no root can be added. A focus that the program gives does not change it
     /// (`docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md`).
     pub fn active_target(&self) -> TargetId {
         self.interaction.active()

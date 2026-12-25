@@ -9,6 +9,9 @@
 //! again, and one more is drawn. The window's first image is drawn the same way, before the window
 //! shows, so that it never shows empty.
 //!
+//! *Full screen* is the system's own, in a space of its own, asked of AppKit once the change before
+//! it ended: AppKit refuses one asked meanwhile. The last that the host asked is kept until then.
+//!
 //! The images of one transaction wait for its commit, and the layer has three: a size draws at once
 //! only where no other did since the last commit, and the last of several that AppKit gives in a
 //! row is drawn just before the commit. More would wait for good, for wgpu waits for a free image
@@ -23,19 +26,21 @@ use objc2::{
     AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
 };
 use objc2_app_kit::{
-    NSBackingStoreType, NSEvent, NSEventModifierFlags, NSTrackingArea, NSTrackingAreaOptions,
-    NSView, NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy, NSWindow,
-    NSWindowDelegate, NSWindowOcclusionState, NSWindowStyleMask,
+    NSBackingStoreType, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition,
+    NSEvent, NSEventModifierFlags, NSTrackingArea, NSTrackingAreaOptions, NSView,
+    NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy, NSWindow, NSWindowDelegate,
+    NSWindowOcclusionState, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSNotification, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize,
     NSString,
 };
 use objc2_quartz_core::{CADisplayLink, CALayer, CAMetalLayer};
+use slime_input::CursorShape;
 use uwui_time::Instant;
 
 use super::Run;
-use super::run_loop::ZOOM_MODE;
+use super::run_loop::{RunLoop, ZOOM_MODE};
 use crate::appkit_pointer::{Mouse, scrolled};
 use crate::{Configured, Drawn, Input, Opening, WindowHappened, WindowId, clock};
 
@@ -76,6 +81,15 @@ pub(super) struct Window {
     /// Whether the last tick came too late to be told.
     late: Cell<bool>,
     mouse: RefCell<Mouse>,
+    /// The shape that the host asked while the pointer lies in the window.
+    cursor: Cell<CursorShape>,
+    /// Whether the window fills the display, or goes there.
+    filling: Cell<bool>,
+    /// The size of the window's frame as AppKit began to take it to full screen, or back; none
+    /// while it does not.
+    passing: Cell<Option<NSSize>>,
+    /// The host's last wish of full screen, until it is asked of AppKit.
+    wanted: Cell<Option<bool>>,
     /// Whether the host was told that the window opened.
     pub(super) told_sized: Cell<bool>,
     /// What the host is told at its next turn.
@@ -83,8 +97,14 @@ pub(super) struct Window {
 }
 
 impl Window {
-    /// The window `id`, made as `opening` says, not shown yet.
-    pub(super) fn new(run: &Rc<Run>, id: WindowId, opening: &Opening) -> Rc<Self> {
+    /// The window `id`, made as `opening` says, not shown yet: below and right of `used`, the one
+    /// in use, or in the display's middle.
+    pub(super) fn new(
+        run: &Rc<Run>,
+        id: WindowId,
+        opening: &Opening,
+        used: Option<&NSWindow>,
+    ) -> Rc<Self> {
         let mtm = run.mtm;
         let [width, height] = opening.size.map(|side| f64::from(side.max(1)));
         let content = NSRect::new(NSPoint::ZERO, NSSize::new(width, height));
@@ -107,6 +127,9 @@ impl Window {
         ns.setRestorable(false);
         ns.setTitle(&NSString::from_str(&opening.title));
         ns.center();
+        if let Some(used) = used {
+            place_after(&ns, used);
+        }
         let layer = CAMetalLayer::new();
         let view = View::new(mtm, content, Rc::downgrade(run), id, layer.clone());
         ns.setDelegate(Some(ProtocolObject::from_ref(&*view)));
@@ -127,6 +150,10 @@ impl Window {
             last_tick: Cell::new(None),
             late: Cell::new(false),
             mouse: RefCell::default(),
+            cursor: Cell::default(),
+            filling: Cell::new(false),
+            passing: Cell::new(None),
+            wanted: Cell::new(opening.fullscreen.then_some(true)),
             told_sized: Cell::new(false),
             told: RefCell::default(),
         });
@@ -150,7 +177,7 @@ impl Window {
     fn configured(&self) -> Configured {
         let NSSize { width, height } = self.size.get();
         let size = [width, height].map(|side| side.round().max(1.0) as u32);
-        Configured::drawn_by_platform(size, false)
+        Configured::drawn_by_platform(size, self.filling.get())
     }
 
     pub(super) fn drawn(&self) -> Drawn {
@@ -186,6 +213,11 @@ impl Window {
         let image = self.images.get();
         self.images.set(image + 1);
         image
+    }
+
+    /// Whether the window was asked to show, its first image drawn.
+    pub(super) fn is_shown(&self) -> bool {
+        self.shown.get()
     }
 
     /// Whether the window has its first image and was not asked to show: once.
@@ -320,6 +352,19 @@ impl Window {
         self.drew_at_once.set(false);
     }
 
+    /// Whether the size that AppKit just gave draws at once, rather than before Core Animation
+    /// commits: the first since it last did, for each image drawn meanwhile keeps one of the
+    /// surface's three. On the way to full screen or back, AppKit first gives the content another
+    /// size within the same frame, with or without its title bar, then the one that its animation
+    /// shows, all in one call: that last one alone draws. Of two images given within one commit, the
+    /// animation may show the first, whose size leaves some of the window bare.
+    fn draws_at_once(&self) -> bool {
+        if self.passing.get() == Some(self.ns.frame().size) {
+            return false;
+        }
+        !self.drew_at_once.replace(true)
+    }
+
     /// Whether some of the window shows on a display, or none of it, as AppKit tells: as it shows,
     /// its link is made again, and the host draws, since an image given to a hidden window may
     /// have been dropped.
@@ -343,19 +388,119 @@ impl Window {
         }
     }
 
+    /// Shows `shape` while the pointer lies in the window.
+    pub(super) fn set_cursor(&self, shape: CursorShape) {
+        if self.cursor.replace(shape) != shape {
+            self.ns.invalidateCursorRectsForView(&self.view);
+        }
+    }
+
+    /// Keeps the host's wish that the window fills the display, or no longer.
+    pub(super) fn want_fullscreen(&self, fullscreen: bool) {
+        self.wanted.set(Some(fullscreen));
+    }
+
+    /// Asks AppKit the full screen that the host last asked, once the window shows and no other
+    /// change of it is under way, whose end comes back here.
+    pub(super) fn settle_fullscreen(&self) {
+        if !self.shown.get() || self.passing() {
+            return;
+        }
+        let Some(wanted) = self.wanted.take() else {
+            return;
+        };
+        if wanted == self.filling.get() {
+            return;
+        }
+        if self.ns.isMiniaturized() {
+            // Come back first, whose notice settles again.
+            self.wanted.set(Some(wanted));
+            self.ns.deminiaturize(None);
+            return;
+        }
+        self.ns.toggleFullScreen(None);
+    }
+
+    /// Whether AppKit takes the window to full screen, or back.
+    pub(super) fn passing(&self) -> bool {
+        self.passing.get().is_some()
+    }
+
+    /// AppKit takes the window to full screen, or back, while it is `passing`; the window then
+    /// fills the display as `filling` says.
+    fn passes(&self, passing: bool, filling: bool) {
+        self.passing.set(passing.then(|| self.ns.frame().size));
+        if self.filling.replace(filling) != filling {
+            self.told.borrow_mut().configured = Some(self.configured());
+        }
+    }
+
+    /// Zooms the window to the size that suits the display, or back, where it is not so already;
+    /// nothing while it fills the display or is minimized. AppKit holds the thread meanwhile, in a
+    /// loop of its own.
+    pub(super) fn set_maximized(&self, maximized: bool) {
+        let rests = self.filling.get() || self.ns.isMiniaturized();
+        if !rests && self.ns.isZoomed() != maximized {
+            self.ns.zoom(None);
+        }
+    }
+
     /// Whether a change of size by the person holds the thread within AppKit's own loop.
     pub(super) fn resizing(&self) -> bool {
         self.view.inLiveResize()
     }
 
-    /// Lets go of what the window gives the layer, at once: from now on, nothing of AppKit's
-    /// reaches the host through it. The window itself is closed by the caller, once no call of
-    /// AppKit's runs on it.
+    /// Lets go of what the window gives the layer, at once: the run no longer holds the window,
+    /// and nothing of AppKit's reaches the host through it. The window itself is closed by the
+    /// caller, once no call of AppKit's runs on it ([`Self::close`]).
     pub(super) fn let_go(&self) {
         if let Some(link) = self.link.take() {
             link.invalidate();
         }
+    }
+
+    /// Closes the window, let go of before.
+    pub(super) fn close(&self) {
         self.ns.setDelegate(None);
+        self.ns.orderOut(None);
+        self.ns.close();
+    }
+}
+
+/// Places `window` below and right of `used`, as far as AppKit cascades windows: at the top left of
+/// the display's part that windows may use where it would pass its edge.
+fn place_after(window: &NSWindow, used: &NSWindow) {
+    // Its frame but in full screen or in a tile, where it is the one that it comes back to.
+    let from = used.cascadingReferenceFrame();
+    // Moves nothing: the point below and right of the one given, a title bar's height away.
+    window.setFrameTopLeftPoint(NSPoint::new(from.min().x, from.max().y));
+    let next = window.cascadeTopLeftFromPoint(NSPoint::ZERO);
+    window.setFrameTopLeftPoint(next);
+    let Some(screen) = used.screen() else {
+        return;
+    };
+    let (usable, frame) = (screen.visibleFrame(), window.frame());
+    if frame.max().x > usable.max().x || frame.min().y < usable.min().y {
+        window.setFrameTopLeftPoint(NSPoint::new(usable.min().x, usable.max().y));
+    }
+}
+
+/// macOS' cursor of `shape`.
+fn cursor(shape: CursorShape) -> Retained<NSCursor> {
+    let corner = |position| {
+        NSCursor::frameResizeCursorFromPosition_inDirections(
+            position,
+            NSCursorFrameResizeDirections::All,
+        )
+    };
+    match shape {
+        CursorShape::Text => NSCursor::IBeamCursor(),
+        CursorShape::ResizeHorizontal => NSCursor::columnResizeCursor(),
+        CursorShape::ResizeVertical => NSCursor::rowResizeCursor(),
+        CursorShape::ResizeDiagonalDown => corner(NSCursorFrameResizePosition::TopLeft),
+        CursorShape::ResizeDiagonalUp => corner(NSCursorFrameResizePosition::TopRight),
+        // The arrow, for a shape that `slime-input` gained too.
+        _ => NSCursor::arrowCursor(),
     }
 }
 
@@ -402,6 +547,44 @@ define_class!(
                 window.visible.get()
             });
         }
+
+        #[unsafe(method(windowWillEnterFullScreen:))]
+        fn will_fill(&self, _: &NSNotification) {
+            self.passes(true, true);
+        }
+
+        #[unsafe(method(windowDidEnterFullScreen:))]
+        fn filled(&self, _: &NSNotification) {
+            self.passes(false, true);
+        }
+
+        #[unsafe(method(windowDidFailToEnterFullScreen:))]
+        fn not_filled(&self, _: &NSWindow) {
+            tracing::warn!("macOS did not take the window to full screen");
+            self.passes(false, false);
+        }
+
+        #[unsafe(method(windowWillExitFullScreen:))]
+        fn will_come_back(&self, _: &NSNotification) {
+            self.passes(true, false);
+        }
+
+        #[unsafe(method(windowDidExitFullScreen:))]
+        fn came_back(&self, _: &NSNotification) {
+            self.passes(false, false);
+        }
+
+        #[unsafe(method(windowDidFailToExitFullScreen:))]
+        fn not_come_back(&self, _: &NSWindow) {
+            tracing::warn!("macOS did not take the window out of full screen");
+            self.passes(false, true);
+        }
+
+        /// A full screen asked while the window was minimized.
+        #[unsafe(method(windowDidDeminiaturize:))]
+        fn shown_again(&self, _: &NSNotification) {
+            self.on_window(|run, _| run.on_loop(RunLoop::perform));
+        }
     }
 
     impl View {
@@ -429,6 +612,15 @@ define_class!(
             // SAFETY: `NSView`'s own method, as this one is called.
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
             self.at_once(|window| window.resized(size));
+        }
+
+        /// The host's shape over the whole view, which AppKit shows while the window has the
+        /// keyboard, as macOS' own windows do.
+        #[unsafe(method(resetCursorRects))]
+        fn reset_cursor_rects(&self) {
+            self.on_window(|_, window| {
+                self.addCursorRect_cursor(self.bounds(), &cursor(window.cursor.get()));
+            });
         }
 
         #[unsafe(method(viewWillStartLiveResize))]
@@ -601,6 +793,23 @@ impl View {
         });
     }
 
+    /// AppKit takes the window to full screen, or back, as [`Window::passes`] says: one that the
+    /// host let go of meanwhile too, which waits for it to close.
+    fn passes(&self, passing: bool, filling: bool) {
+        let holds = self.ivars();
+        let Some(run) = holds.run.upgrade() else {
+            return;
+        };
+        run.guarded(|| {
+            if let Some(window) = run.window_or_closing(holds.window) {
+                window.passes(passing, filling);
+                run.tell();
+            }
+            // What the host asked meanwhile.
+            run.on_loop(RunLoop::perform);
+        });
+    }
+
     /// What `act` reads of the window, told to the host where it answers so.
     fn told(&self, act: impl FnOnce(&Window) -> bool) {
         self.on_window(|run, window| {
@@ -617,7 +826,7 @@ impl View {
         self.on_window(|run, window| {
             if act(window) {
                 run.tell();
-                if !window.drew_at_once.replace(true) {
+                if window.draws_at_once() {
                     run.turn();
                 }
             }

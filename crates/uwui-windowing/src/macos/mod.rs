@@ -7,26 +7,26 @@
 //!   as it is about to wait (`run_loop`), where something came or the deadline passed; and at once
 //!   by a window's new size. A turn never nests: what comes during one waits for the next.
 //! - *What the host asks of AppKit* that may call the layer back, or run a loop of its own, a window
-//!   shown or brought to the front, is done once its turn is off the stack; a window let go of
-//!   closes once no loop of AppKit's own runs on it either, and the person, who may drag it, let
-//!   go of the mouse's button.
+//!   shown, brought to the front, zoomed, minimized or given the whole display, is done once its
+//!   turn is off the stack; a window let go of closes once no loop of AppKit's own runs on it
+//!   either, the person, who may drag it, let go of the mouse's button, and its change to full
+//!   screen or back ended.
 //! - *The windows* (`window`): a window of AppKit's with its own title bar, whose view the host
 //!   draws into through a Metal layer; its size drawn within its change; its frames' signal, the
 //!   display's link, paused while no image waits for it; the mouse; its closing told to the host
 //!   rather than done.
 //! - *The application* (`application`): in the Dock, unless its bundle says otherwise, and asking for
-//!   the front once launched, which macOS may refuse; its Quit told to the
-//!   host as a termination is; the session's end, a restart, a shutdown or a log-off, never refused:
-//!   the host's last call, [`Turn::session_ends`], then the process's end.
+//!   the front once launched, which macOS may refuse; its menu bar (`menu`); its icon in the Dock
+//!   clicked while it has no window told to the host; its Quit told to the host as a termination
+//!   is; the session's end, a restart, a shutdown or a log-off, never refused: the host's last
+//!   call, [`Turn::session_ends`], then the process's end.
 //! - *A panic* in a call of AppKit's is held, the run ended, and the panic resumed once AppKit's run
 //!   returned: it never unwinds through AppKit. An exception of Objective-C's is not caught, and
 //!   ends the process, as in any program that does not catch it.
 //! - *The clock*: `CLOCK_MONOTONIC_RAW`, which counts sleep; the times that AppKit gives, on the
 //!   clock that stops during one, placed on it (`crate::clock`).
 //!
-//! Not here yet: full screen, the zoom and the minimized window asked by the host, later windows'
-//! places, the cursor's shapes and the menu bar (M6d.7d2b); the keyboard, the focus and the wake
-//! told by the system (M6d.7d3).
+//! Not here yet: the keyboard, the focus and the wake told by the system (M6d.7d3).
 //!
 //! The run and each window change only through cells, and no borrow is held across a call of AppKit
 //! that may call the layer back.
@@ -34,12 +34,12 @@
 #![expect(unsafe_code, reason = "AppKit's calls, through objc2")]
 
 mod application;
+mod menu;
 mod run_loop;
 mod window;
 
-use std::any::Any;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -64,6 +64,7 @@ use self::application::Delegate;
 use self::run_loop::RunLoop;
 use self::window::{Window, primary_held};
 use crate::clock::{self, Suspends, Uptime};
+use crate::lent::Lent;
 use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
 use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, WindowId};
@@ -71,6 +72,14 @@ use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, W
 /// How long the windows that the host let go of wait before their close is tried again, while the
 /// person holds the mouse's button, whose release macOS may not tell.
 const HELD_AGAIN: Duration = Duration::from_millis(50);
+
+/// What the host asks of a window, done once its turn is off the stack.
+#[derive(Clone, Copy, Debug)]
+enum Request {
+    Activate(Activation),
+    Maximize(bool),
+    Minimize,
+}
 
 /// What belongs to the run, not to one window.
 struct Run {
@@ -93,20 +102,23 @@ struct Run {
     quit: Cell<bool>,
     /// Whether AppKit launched the application: what the host asked of it waits until then.
     launched: Cell<bool>,
-    /// What the host asked of the front, by window, done once its turn is off the stack.
-    activations: RefCell<Vec<(WindowId, Activation)>>,
+    /// Whether the person opened the application again, while it had no window, since the last turn.
+    reopened: Cell<bool>,
+    /// What the host asked of its windows, in order.
+    requests: RefCell<Vec<(WindowId, Request)>>,
+    /// Whether they are being done ([`Run::perform`]).
+    performing: Cell<bool>,
+    /// Whether the loop came to do them meanwhile, from within one of them.
+    perform_again: Cell<bool>,
     /// The windows that the host let go of, which close once no loop of AppKit's own may run on them
     /// and the person holds no button of the mouse's: alive until then, their views with them.
     closing: RefCell<Vec<Rc<Window>>>,
     deadline: Cell<Option<Instant>>,
-    /// The host, lent by the layer's wait while it lasts.
-    host: Cell<Option<NonNull<dyn Turn>>>,
-    /// Whether the host's turn runs, which no call of AppKit's must turn again.
-    turning: Cell<bool>,
+    /// The host, lent by the layer's wait while it lasts, and a panic in a call of AppKit's,
+    /// resumed once the layer has its thread back.
+    lent: Lent,
     /// The run ended: by a turn, or by a panic held.
     ended: Cell<bool>,
-    /// A panic in a call of AppKit's, resumed once the layer has its thread back.
-    panic: RefCell<Option<Box<dyn Any + Send>>>,
 }
 
 impl Run {
@@ -125,13 +137,14 @@ impl Run {
             quit: Cell::new(false),
             // An earlier run of the process had it launched, which AppKit tells once.
             launched: Cell::new(NSRunningApplication::currentApplication().isFinishedLaunching()),
-            activations: RefCell::default(),
+            reopened: Cell::new(false),
+            requests: RefCell::default(),
+            performing: Cell::new(false),
+            perform_again: Cell::new(false),
             closing: RefCell::default(),
             deadline: Cell::new(None),
-            host: Cell::new(None),
-            turning: Cell::new(false),
+            lent: Lent::default(),
             ended: Cell::new(false),
-            panic: RefCell::new(None),
         }
     }
 
@@ -146,6 +159,14 @@ impl Run {
             .iter()
             .find(|window| window.id == id)
             .cloned()
+    }
+
+    /// The window `id`, one that the host let go of and that is not closed yet too.
+    fn window_or_closing(&self, id: WindowId) -> Option<Rc<Window>> {
+        self.window(id).or_else(|| {
+            let closing = self.closing.borrow();
+            closing.iter().find(|window| window.id == id).cloned()
+        })
     }
 
     /// `act` on the layer's part of the run loop, where it is added.
@@ -189,17 +210,8 @@ impl Run {
     /// them, it ends the run, whose wait resumes it.
     fn guarded(&self, act: impl FnOnce()) {
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| autoreleasepool(|_| act()))) {
-            if self.panic.borrow().is_none() {
-                self.panic.replace(Some(payload));
-            }
+            self.lent.hold(payload);
             self.end();
-        }
-    }
-
-    /// Resumes a panic held.
-    fn resume_panic(&self) {
-        if let Some(payload) = self.panic.take() {
-            resume_unwind(payload);
         }
     }
 
@@ -223,6 +235,7 @@ impl Run {
             terminated: quit || terminated,
             woken: asks.is_some_and(|asks| asks.take_woken()),
             resumed,
+            reopened: self.reopened.take(),
         }
     }
 
@@ -267,23 +280,21 @@ impl Run {
     /// Turns the host, from within AppKit's run, where something came or the deadline passed; never
     /// from within its own turn, nor once the run ended.
     fn turn(self: &Rc<Self>) {
-        if self.turning.get() || self.ended.get() {
-            return;
-        }
-        let Some(mut host) = self.host.get() else {
-            return;
-        };
-        if !self.pending.get() && !self.due() {
+        if self.ended.get() || !self.lent.ready() || !(self.pending.get() || self.due()) {
             return;
         }
         let happened = self.happened();
-        let control = {
-            self.turning.set(true);
-            let _turning = Turning(self);
-            // SAFETY: the host is lent by the layer's wait, which this call runs within, and which
-            // uses it not while it lends it; no turn runs now to hold it.
-            unsafe { host.as_mut() }.turn(&mut View(self), happened)
+        let turned = self.lent.call(|host| host.turn(&mut View(self), happened));
+        let Some(control) = turned else {
+            return;
         };
+        // What the turn asked, which the loop may have come to do within it.
+        if !self.requests.borrow().is_empty() {
+            self.on_loop(RunLoop::perform);
+        }
+        if !self.closing.borrow().is_empty() {
+            self.on_loop(|run_loop| run_loop.close(Duration::ZERO));
+        }
         match control {
             Control::Wait(deadline) => {
                 self.arm(deadline);
@@ -297,14 +308,19 @@ impl Run {
         }
     }
 
-    /// Shows the windows whose first image is drawn, then does what the host asked of the front, in
-    /// the order that it asked. Waits for the host's turn to end, which has the loop come back here,
-    /// and for AppKit to launch the application.
+    /// Shows the windows whose first image is drawn, takes those that the host asked to full screen
+    /// or back, then does what else it asked of its windows, in the order that it asked, but for one
+    /// that does not show yet or that AppKit takes to full screen or back, whose requests wait.
+    /// Waits for the host's turn to end, which has the loop come back here, and for AppKit to launch
+    /// the application.
     fn perform(self: &Rc<Self>) {
-        if !self.launched.get() {
+        if !self.launched.get() || self.lent.called() {
             return;
         }
-        if self.turning.get() {
+        // AppKit's loop within a request, as a zoom's, may come here: a second zoom within the
+        // first would start from a size on its way.
+        if self.performing.replace(true) {
+            self.perform_again.set(true);
             return;
         }
         for window in self.windows() {
@@ -313,36 +329,65 @@ impl Run {
                 window.show();
             }
         }
-        let activations = std::mem::take(&mut *self.activations.borrow_mut());
-        for (window, activation) in activations {
-            self.activate(window, activation);
+        for window in self.windows() {
+            window.settle_fullscreen();
         }
+        // Each request taken as it is done: a turn within one may ask others.
+        while let Some((window, request)) = self.next_request() {
+            match request {
+                Request::Activate(activation) => self.activate(&window, activation),
+                Request::Maximize(maximized) => window.set_maximized(maximized),
+                // Refused by AppKit in full screen, as its own button is.
+                Request::Minimize => window.ns.miniaturize(None),
+            }
+        }
+        self.performing.set(false);
+        if self.perform_again.take() {
+            self.on_loop(RunLoop::perform);
+        }
+    }
+
+    /// Has `request` of `window` done once the host's turn is off the stack.
+    fn request(&self, window: WindowId, request: Request) {
+        self.requests.borrow_mut().push((window, request));
+        self.on_loop(RunLoop::perform);
+    }
+
+    /// Takes the first request of a window that shows and that AppKit does not take to full screen
+    /// or back, whose end has the loop come back to it; those of windows gone are forgotten.
+    fn next_request(&self) -> Option<(Rc<Window>, Request)> {
+        let mut requests = self.requests.borrow_mut();
+        requests.retain(|&(window, _)| self.window(window).is_some());
+        let (at, window) = requests.iter().enumerate().find_map(|(at, &(window, _))| {
+            let window = self.window(window)?;
+            (window.is_shown() && !window.passing()).then_some((at, window))
+        })?;
+        Some((window, requests.remove(at).1))
     }
 
     /// Closes the windows that the host let go of: called in the loop's default mode alone, which no
     /// loop of AppKit's own on a window runs in, and never within a turn. Tried again while the
     /// person holds the mouse's button, wherever: they may drag one of these windows, which macOS
     /// moves by itself, and which gone meanwhile would leave the application without any event of
-    /// the mouse. Nothing tells which window is dragged, and the pointer may lie outside it.
+    /// the mouse. Nothing tells which window is dragged, and the pointer may lie outside it. Tried
+    /// again too while AppKit takes one of them to full screen, or back.
     fn close_windows(&self) {
-        if self.turning.get() || self.closing.borrow().is_empty() {
+        if self.lent.called() || self.closing.borrow().is_empty() {
             return;
         }
-        if primary_held() {
+        let passes = self.closing.borrow().iter().any(|window| window.passing());
+        if passes || primary_held() {
             self.on_loop(|run_loop| run_loop.close(HELD_AGAIN));
             return;
         }
         for window in self.closing.take() {
-            close(&window.ns);
+            window.close();
         }
     }
 
     /// Brings `window` to the front, or asks the person's attention for the application, whose
     /// windows macOS tells apart nowhere in the Dock.
-    fn activate(&self, window: WindowId, activation: Activation) {
-        let Some(window) = self.window(window) else {
-            return;
-        };
+    fn activate(&self, window: &Window, activation: Activation) {
         match activation {
             Activation::Front => {
                 window.to_front();
@@ -357,19 +402,20 @@ impl Run {
 
     /// AppKit launched the application: it takes its place in the Dock, which a program without a
     /// bundle must ask, and a bundle says itself, not before its launch, which would leave its menu
-    /// bar dead; it asks for the front, which macOS gives or not; then what the host asked
-    /// meanwhile is done.
+    /// bar dead; it takes its menu bar; it asks for the front, which macOS gives or not; then what
+    /// the host asked meanwhile is done.
     fn launched(&self) {
         if self.app.activationPolicy() == NSApplicationActivationPolicy::Prohibited {
             self.app
                 .setActivationPolicy(NSApplicationActivationPolicy::Regular);
         }
+        menu::set(&self.app, self.mtm);
         self.app.activate();
         self.launched.set(true);
         self.on_loop(RunLoop::perform);
     }
 
-    /// The person quits the application, by the Dock: the host is asked, as by a termination, but
+    /// The person quits the application, by its menu bar or the Dock: the host is asked, as by a termination, but
     /// never ended by a second one.
     fn quit_asked(&self) {
         self.quit.set(true);
@@ -377,28 +423,30 @@ impl Run {
         self.on_loop(RunLoop::again);
     }
 
+    /// The person opened the application again: the host is told where no window is open.
+    fn reopened(&self) {
+        if self.windows.borrow().is_empty() {
+            self.reopened.set(true);
+            self.tell();
+            self.on_loop(RunLoop::again);
+        }
+    }
+
     /// The session ends: the host's last call, then the process's end with the status that it
     /// answers. Left to AppKit, with a warning, while the host's own turn runs, while no wait lends
     /// it, or while the layer holds a panic, which a clean end would hide.
     fn session_ends(&self) {
-        if self.panic.borrow().is_some() {
+        if self.lent.panicked() {
             tracing::warn!(
                 "the session ends on a panic of the layer: the application is not stopped"
             );
             return;
         }
-        let Some(mut host) = self.host.get().filter(|_| !self.turning.get()) else {
+        let Some(status) = self.lent.call(|host| host.session_ends()) else {
             tracing::warn!(
                 "the session ends while the host is not waiting: the application is not stopped"
             );
             return;
-        };
-        let status = {
-            self.turning.set(true);
-            let _turning = Turning(self);
-            // SAFETY: the host is lent by the layer's wait, which this call runs within, and which
-            // uses it not while it lends it; no turn runs now to hold it.
-            unsafe { host.as_mut() }.session_ends()
         };
         std::process::exit(status);
     }
@@ -456,10 +504,20 @@ impl Run {
     fn open_window(self: &Rc<Self>, opening: &Opening) -> WindowId {
         let id = self.next.get();
         self.next.set(id.next());
-        let window = Window::new(self, id, opening);
+        let window = Window::new(self, id, opening, self.window_in_use().as_deref());
         self.windows.borrow_mut().push(window);
         self.tell();
         id
+    }
+
+    /// The window that the next is placed after: the last asked open and not shown yet, else the one
+    /// that has the keyboard, else the last shown.
+    fn window_in_use(&self) -> Option<Retained<NSWindow>> {
+        let windows = self.windows.borrow();
+        let last = windows.last()?;
+        let key = windows.iter().find(|window| window.ns.isKeyWindow());
+        let used = key.filter(|_| last.is_shown()).unwrap_or(last);
+        Some(used.ns.clone())
     }
 
     /// Lets go of the window `id`: it leaves the run at once, and closes once no call nor loop of
@@ -479,37 +537,6 @@ impl Run {
         }
         self.closing.borrow_mut().push(window);
         self.on_loop(|run_loop| run_loop.close(Duration::ZERO));
-    }
-}
-
-/// Closes `window`, whose view and delegate no longer reach the host.
-fn close(window: &NSWindow) {
-    window.orderOut(None);
-    window.close();
-}
-
-/// The host's turn runs, until this is dropped.
-struct Turning<'a>(&'a Run);
-
-impl Drop for Turning<'_> {
-    fn drop(&mut self) {
-        self.0.turning.set(false);
-        // What the turn asked, which the loop may have come to do within it.
-        if !self.0.activations.borrow().is_empty() {
-            self.0.on_loop(RunLoop::perform);
-        }
-        if !self.0.closing.borrow().is_empty() {
-            self.0.on_loop(|run_loop| run_loop.close(Duration::ZERO));
-        }
-    }
-}
-
-/// The host lent to the run, until this is dropped.
-struct Lent<'a>(&'a Run);
-
-impl Drop for Lent<'_> {
-    fn drop(&mut self) {
-        self.0.host.set(None);
     }
 }
 
@@ -583,9 +610,29 @@ impl running::Platform for View<'_> {
         false
     }
 
+    fn set_fullscreen(&mut self, window: WindowId, fullscreen: bool) {
+        if let Some(window) = self.0.window(window) {
+            window.want_fullscreen(fullscreen);
+            self.0.on_loop(RunLoop::perform);
+        }
+    }
+
     fn activate(&mut self, window: WindowId, activation: Activation) {
-        self.0.activations.borrow_mut().push((window, activation));
-        self.0.on_loop(RunLoop::perform);
+        self.0.request(window, Request::Activate(activation));
+    }
+
+    fn set_maximized(&mut self, window: WindowId, maximized: bool) {
+        self.0.request(window, Request::Maximize(maximized));
+    }
+
+    fn minimize(&mut self, window: WindowId) {
+        self.0.request(window, Request::Minimize);
+    }
+
+    fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
+        if let Some(window) = self.0.window(window) {
+            window.set_cursor(shape);
+        }
     }
 
     fn ask_signal(&mut self, window: WindowId) -> u64 {
@@ -599,12 +646,6 @@ impl running::Platform for View<'_> {
         }
         image
     }
-
-    // M6d.7d2b's.
-    fn set_fullscreen(&mut self, _: WindowId, _: bool) {}
-    fn set_maximized(&mut self, _: WindowId, _: bool) {}
-    fn minimize(&mut self, _: WindowId) {}
-    fn set_cursor(&mut self, _: WindowId, _: CursorShape) {}
 
     // macOS draws the bar, moves, resizes and shows the menu of its windows itself.
     fn start_move(&mut self, _: WindowId, _: Pointer) {}
@@ -665,18 +706,8 @@ impl running::Platform for Platform {
     fn wait(&mut self, deadline: Option<Instant>, host: &mut dyn Turn) -> Result<Waited, Error> {
         let run = &*self.run;
         run.arm(deadline);
-        // SAFETY: the lifetime of the host is erased while it is lent; the guard takes it back
-        // before this wait returns, a panic's unwinding included, and the calls of AppKit's reach
-        // it only within the wait.
-        let lent: NonNull<dyn Turn> = unsafe {
-            std::mem::transmute::<NonNull<dyn Turn + '_>, NonNull<dyn Turn>>(NonNull::from(host))
-        };
-        run.host.set(Some(lent));
-        {
-            let _lent = Lent(run);
-            autoreleasepool(|_| run.app.run());
-        }
-        run.resume_panic();
+        run.lent.during(host, || autoreleasepool(|_| run.app.run()));
+        run.lent.resume();
         Ok(if run.ended.get() {
             Waited::Ended
         } else {
@@ -752,10 +783,10 @@ impl Drop for Platform {
         run.app.setDelegate(None);
         for window in run.windows.take() {
             window.let_go();
-            close(&window.ns);
+            window.close();
         }
         for window in run.closing.take() {
-            close(&window.ns);
+            window.close();
         }
     }
 }

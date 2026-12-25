@@ -9,11 +9,12 @@
 //! turn, in this order: what came to a window from outside asks it a frame even while it holds its
 //! frames, and a wake, a termination signal or a resume asks every window
 //! (`docs/adr/0187-a-hidden-window-at-rest.md`); a closing asked goes to the application, a
-//! termination signal once for every window; the platform's signal paces each window's frames;
+//! termination signal once for every window, and so does an application opened again without a
+//! window; the platform's signal paces each window's frames;
 //! each window's size and scale reach its surface; the person's input reaches the interface on its
 //! window's target, each window's pointers' moves gathered; the application steps once; the
 //! windows that it opened are asked of the layer, those that close told to it and their targets
-//! removed, the last ending the run; each window's requests are made; a device lost is replaced and
+//! removed, the last ending the run unless the application stays open; each window's requests are made; a device lost is replaced and
 //! a surface given up made again, within their budget (`recovery`); uwui's frame of each window is
 //! told its title and whether it is solid, where they changed; each window whose pacing says so
 //! draws a frame, its shape given to the layer before its image is taken, the signal asked just
@@ -162,15 +163,15 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     host.end_application(ran, true)
 }
 
-/// How `window` opens, its settings' requests taken.
+/// How `window` opens: the requests that its opening makes taken, the others left for the turn.
 fn opening_of(window: &mut Window) -> Opening {
-    let requests = window.take_requests();
+    let fullscreen = window.take_opening_requests();
     Opening {
         title: window.title().to_owned(),
         app_id: window.app_id().to_owned(),
         size: window.size(),
         min_size: window.min_size(),
-        fullscreen: requests.fullscreen == Some(true),
+        fullscreen,
         bar: BAR_HEIGHT as u32,
     }
 }
@@ -347,7 +348,8 @@ struct Host<A> {
     /// Each window that the layer opens or opened, in their order. Their surfaces go before the
     /// device, as wgpu asks.
     windows: Vec<Shown>,
-    /// The windows' device, from the first window's opening until the last closes.
+    /// The windows' device, from the first window's opening until the last closes; a new one with
+    /// the next, for an application that stays open without a window.
     device: Option<Device>,
     /// The devices that replaced lost ones, within the budget's window.
     devices: Budget,
@@ -462,7 +464,7 @@ impl<A: App> Host<A> {
     }
 
     /// `window` opened, its images drawn at `drawn`: its surface made; the device made with the
-    /// first window's, and the application started.
+    /// first window's, or again where none was open, and the application started with the first.
     fn open(
         &mut self,
         layer: &mut Layer<'_>,
@@ -494,7 +496,7 @@ impl<A: App> Host<A> {
             shown.pacing.host_changed();
             return Ok(());
         }
-        if self.waiting.is_none() {
+        if self.waiting.is_none() && self.session.is_none() {
             return Err(Stopped);
         }
         #[expect(unsafe_code, reason = "the device draws on the window's raw handles")]
@@ -504,7 +506,12 @@ impl<A: App> Host<A> {
         let (device, surface) = match made {
             Ok(made) => made,
             Err(cause) => {
-                self.failure = Some(Failure::Device(failed("the window's device", cause)));
+                let error = failed("the window's device", cause);
+                self.failure = Some(if self.session.is_some() {
+                    Failure::Run(error)
+                } else {
+                    Failure::Device(error)
+                });
                 return Err(Stopped);
             }
         };
@@ -514,6 +521,11 @@ impl<A: App> Host<A> {
         self.device = Some(device);
         self.windows[at].surface = Some(surface);
         self.windows[at].drawn = drawn;
+        if self.session.is_some() {
+            // The application runs already, and had no window: its device went with the last.
+            self.windows[at].pacing.host_changed();
+            return Ok(());
+        }
         let (waker, now) = (layer.waker(), layer.now());
         self.trace = match Trace::from_env(now) {
             Some(Ok(trace)) => Some(trace),
@@ -569,6 +581,7 @@ impl<A: App> Host<A> {
             terminated,
             woken,
             resumed,
+            reopened,
         } = happened;
         let everywhere = woken || terminated || resumed.is_some();
         for shown in &mut self.windows {
@@ -623,7 +636,7 @@ impl<A: App> Host<A> {
                 self.missed(target, missed);
             }
         }
-        let (Some(session), Some(_)) = (&mut self.session, &self.device) else {
+        let Some(session) = &mut self.session else {
             return Ok(Control::Exit);
         };
         let now = layer.now();
@@ -678,6 +691,9 @@ impl<A: App> Host<A> {
         }
         if session.ending() {
             return Ok(Control::Exit);
+        }
+        if reopened {
+            session.reopened();
         }
         // The inputs' own times, which an input that waited behind a long frame keeps.
         if let Some(trace) = &mut self.trace {
@@ -743,7 +759,7 @@ impl<A: App> Host<A> {
             return Ok(Control::Exit);
         }
         self.open_and_close(layer, now);
-        let (Some(session), Some(device)) = (&mut self.session, &mut self.device) else {
+        let Some(session) = &mut self.session else {
             return Ok(Control::Exit);
         };
         if session.ending() {
@@ -765,7 +781,10 @@ impl<A: App> Host<A> {
             agents.tend(&mut session.ui, &mut session.windows, &shown);
         }
         for shown in &mut self.windows {
-            if let Some(window) = session.windows.get_mut(shown.target)
+            // Without a device, until the first window opened after a while without one is sized,
+            // its requests wait.
+            if let (Some(window), Some(device)) =
+                (session.windows.get_mut(shown.target), &mut self.device)
                 && make_requests(window, layer, shown, device)
             {
                 shown.pacing.host_changed();
@@ -1251,6 +1270,12 @@ fn make_requests(
     if let Some(fullscreen) = requests.fullscreen {
         layer.set_fullscreen(on, fullscreen);
     }
+    if let Some(maximized) = requests.maximized {
+        layer.set_maximized(on, maximized);
+    }
+    if requests.minimize {
+        layer.minimize(on);
+    }
     if let Some(activation) = requests.activation {
         layer.activate(on, activation);
     }
@@ -1484,6 +1509,29 @@ mod tests {
     use uwui_windowing::Input as Given;
 
     use super::*;
+
+    /// What an application asks of a window in the step that opens it is asked of the system: what
+    /// the opening itself does once, the rest after it.
+    #[test]
+    fn what_is_asked_of_a_window_as_it_opens_is_kept() {
+        let settings = WindowSettings::new("a window", "org.example.Test");
+        let mut windows = Windows::new(settings);
+        let window = windows.get_mut(TargetId::MAIN).expect("its window");
+        window.set_title("another title");
+        window.set_min_size(Some([200, 100]));
+        window.set_fullscreen(true);
+        window.set_maximized(true);
+        window.minimize();
+        window.bring_to_front();
+        let opening = opening_of(window);
+        assert_eq!(opening.title, "another title");
+        assert_eq!(opening.min_size, Some([200, 100]));
+        assert!(opening.fullscreen);
+        let left = window.take_requests();
+        assert!(!left.title && !left.min_size && left.fullscreen.is_none());
+        assert_eq!(left.maximized, Some(true));
+        assert!(left.minimize && left.activation.is_some());
+    }
 
     /// An application that writes down its calls and its drop.
     struct Calls(Rc<RefCell<Vec<&'static str>>>);

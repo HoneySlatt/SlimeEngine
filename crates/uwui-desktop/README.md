@@ -22,7 +22,9 @@ MIT OR Apache-2.0.
   process at once. Each call takes the application's `Windows`: each window shows one target of
   the interface, the first `TargetId::MAIN`, each that `Windows::open` opens a new number, never
   used again; as a window closes while another stays, its target goes from the interface
-  (`Ui::remove_target`). The run ends with its last window; a termination signal asks the
+  (`Ui::remove_target`). The run ends with its last window, unless the application stays open
+  without one, on macOS alone (`App::stays_open`), which its icon in the Dock then opens again
+  (`App::reopened`; [ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); a termination signal asks the
   application once, for every window
   ([ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   On Windows and macOS, the session's end, a restart, a shutdown or a log-off, gives the
@@ -67,7 +69,9 @@ MIT OR Apache-2.0.
     ends.
   - `session`: the application's run, its interface and its windows, in the order of its calls:
     a close asked of a window or of the whole program, the windows that close while another stays
-    told and their targets removed, the run's end with the last.
+    told and their targets removed, the run's end with the last, or its going on without one on
+    macOS, where the application stays open
+    ([ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
   - `crash`: what it keeps of the runs that did not end well, in the application's crash
     directory under the user's state directory
     ([ADR-0306](../../docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)):
@@ -120,7 +124,8 @@ MIT OR Apache-2.0.
   where the surface offers it and Fifo elsewhere, and draws each frame's display list with
   `uwui-render` into the window's image. A lost device is replaced through the same wgpu
   instance, every surface and every object of the old one gone first, each window's surface made
-  again on the new one.
+  again on the new one. The device goes with the last window of an application that stays open; the
+  next window opened makes another.
 - Writes a trace of its windows' frames, of when each image showed, of the frames that missed
   their refresh, and of each input to present, each event naming its window's target, where
   `UWUI_TRACE` names a file
@@ -140,7 +145,7 @@ MIT OR Apache-2.0.
   tells it; `UWUI_COVERED_DRAWS`, set neither empty nor `0`, keeps such a window drawing
   ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
-What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d2b and M6d.7d3
+What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d3
 ([`uwui-windowing`](../uwui-windowing/README.md)); the clipboard, input methods and screen readers (M6d.8).
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
@@ -165,8 +170,10 @@ application with a token of its own.
   and state once `F11` was pressed; with `--commands`, the losses, a panic, a window kept open, an
   endless bar of progress (`spin`), each step made longer than a refresh (`slow`), another window
   opened (`window`) and a window closed
-  (`close <n>`), an element's place by its path, the prompt's buttons among them (`where <path>`),
-  and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
+  (`close <n>`), its first window filling the display, maximized, minimized or brought back
+  (`fill`, `unfill`, `maximize`, `restore`, `minimize`, `front`), the application staying open
+  without a window (`stay`), an element's place by its path, the prompt's buttons among them
+  (`where <path>`), and, on Windows, its window cloaked (`cloak`, `uncloak`) taken on its standard
   input. Built with the feature `agents`, its bar holds *Agents*, which has it listen for agents,
   or stop.
 - `examples/blank.rs`: a *blank window* on the platform layer alone and wgpu, which clears its
@@ -288,12 +295,18 @@ a time, opened as a person opens an application, in a bundle of its own by the s
 rest after its start, by each thread's time on the processor; the mouse posted onto *Add*, its hover
 drawn, at rest again; the wheel over its list; closed by its window's button; its bar of progress
 at the display's rate, and while its border is dragged, held still and dragged past its smallest
-width, the display captured meanwhile; its buttons that zoom it, minimize it and fill the display;
-a second window closed while its title is dragged; SIGTERM within a drag of the border or the title,
+width, the display captured meanwhile; its buttons that zoom it, minimize it and fill the display,
+then the same asked by the application, its image whole in captures of the display, the last asked
+held, from the Dock too; a window closed in full screen and on its way there; a second window closed while
+its title is dragged; a second and a third placed below and right of the one in use, one closed, the
+others drawing on; the application staying open without a window, at rest, then opened again as the
+Dock does; ⌘M, ⌃⌘F, ⌘H, ⌘W and ⌘Q through its menu bar; the cursor over a field and over a button;
+a trackpad's scroll and its momentum, then at rest; SIGTERM within a drag of the border or the title,
 the button held; SIGTERM without a bundle, with status 0; the Dock's Quit, allowed, and refused
 twice by an application that keeps its window; the session's end; a panic in the application's step;
 its device then its surface lost; with the feature `agents`, a tool allowed by clicks on *Agents* and the prompt, then
-detached ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
+detached ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md),
+[ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
 CI's `macos` job runs it; `scripts/check.sh lint` lints it for macOS.
 
 ## Dependencies
@@ -306,7 +319,8 @@ pointers; on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,
 moves the mouse, sends keys, injects touch and the pen and sends the session's notices, and the `application`
 example cloaks its own window; and on macOS, `libc` and bindings to Apple's frameworks, `objc2`'s,
-through which its macOS test does the like: the threads, the window's place, the mouse, the quit.
+through which its macOS test does the like: the threads, the window's place, the
+mouse, the keys and the trackpad posted, the cursor and the display read, the quit.
 
 ## Must not
 

@@ -1536,6 +1536,7 @@ impl Ui {
         self.person_root_added(id, settings);
         // A target's input is kept from its first root, so that what its host was told outlives it.
         self.interaction.of_mut(settings.target);
+        self.leave_removed_active(settings.target);
         self.restyled.push(id);
         self.changed_on(settings.target);
         self.top_changed_on(settings.target);
@@ -1543,6 +1544,18 @@ impl Ui {
             self.opened_modal(id);
         }
         id
+    }
+
+    /// Once every target was removed, the active one is one of them: `target`, the first to have a
+    /// root since, becomes active, and what waited without a window, the notifications and the
+    /// program's text and reads of the clipboard, moves to it.
+    fn leave_removed_active(&mut self, target: TargetId) {
+        let gone = self.interaction.active();
+        if self.interaction.is_removed(gone) {
+            self.interaction.activate(target);
+            self.clipboard.move_to(gone, target);
+            self.move_notices(gone);
+        }
     }
 
     /// `key`, or, when an open root holds it, the first of its variants that none holds, as
@@ -1677,7 +1690,9 @@ impl Ui {
     /// record and what waits in its outputs, which a host reads before ([`Ui::outputs`]). The
     /// program's reads of the clipboard asked there are told on the active target's outputs, and
     /// its notifications move there. Once the active target is removed, the active one is the
-    /// latest active of those left.
+    /// latest active of those left; where none is left, what waits, with the notifications and the
+    /// clipboard's text and reads that the program gives meanwhile, goes to the next target that
+    /// has a root.
     ///
     /// The target is refused from then on: an event there is not taken, a size or a time given
     /// there changes nothing, its frame gives an empty list, and a root added or moved there

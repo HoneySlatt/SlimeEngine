@@ -250,8 +250,10 @@ in git.
   ([ADR-0338](adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)): done,
   [M6d.7d1](#m6d7d1--uwui-tested-on-macos-its-channel-there), that day; then
   [M6d.7d2](#m6d7d2--macoss-window-frames-and-pointer), cut in two that day
-  ([ADR-0342](adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)): its first part is
-  [M6d.7d2a](#m6d7d2a--one-whole-window-on-macos).
+  ([ADR-0342](adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)): done,
+  [M6d.7d2a](#m6d7d2a--one-whole-window-on-macos), that day, and
+  [M6d.7d2b](#m6d7d2b--macoss-sizes-several-windows-and-an-application-without-one), on 2026-12-25.
+  M6d.7d3 and M6d.7d4 wait for uwui's 1.0.
 - Stage 6c, paused since 2026-11-06, M6c.Q2e its last milestone done: its plan is in
   [`stage-6c.md`](stage-6c.md), with what each milestone left waits for
   ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
@@ -3291,6 +3293,25 @@ It follows the rules of [every milestone of the stage](#stage-6d--uwui-leaves-th
 - **Done when.** In CI on macOS, the example fills the display and comes back, is zoomed and
   minimized, its image whole on the screen meanwhile; an example of two windows closes one and draws
   on in the other; one that stays open without a window opens another from the Dock; CI is green.
+- **Result.** Done on 2026-12-25 ([ADR-0361](adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)):
+  - Three decisions put to the owner: staying open without a window on macOS alone, a Mac's usual
+    menus, pinch and rotation left for uwui's first stage.
+  - `uwui-windowing`: the layer on AppKit does what the card asks; the host lent to the system's calls
+    by one type, for Windows and macOS (`lent`), which keeps the first of two panics, where Windows'
+    layer kept the last; X11's window manager asked to maximize and to
+    minimize a window.
+  - `uwui-desktop`: `App::stays_open`, `App::reopened`, `Window::set_maximized`, `Window::minimize`; a
+    device made again for a window opened after none; an agent attached acts on nothing while no
+    window shows its mark. `uwui`: what is told while no window is open
+    waits for the next one.
+  - Tried on macOS 15, 26 and 27; the test `macos` holds nineteen checks, seven of them new, one of which
+    reads the display while the system changes the window's size.
+  - Found on the hosted Macs: AppKit gives two sizes in one call on the way to full screen, and its
+    animation could show the first one's image, small over white. The last size alone draws now.
+  - The clicks left unanswered were the test's: before the prompt's first frame, the example said that
+    its button lay at the window's corner, and the test clicked there.
+  - Not checked: that the GPU's device is freed while no window is open, which no test reads.
+  - Measured ([`measurements.md`](measurements.md#m6d7d2b-macoss-sizes-and-several-windows)).
 - **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](debt.md)):
   the trackpad, full screen's animation, ⌘Q, ⌘H and ⌘W.
 

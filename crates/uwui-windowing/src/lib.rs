@@ -26,8 +26,8 @@
 //! Its *core*, which knows no platform, is tested without a window on every platform: the run that
 //! calls the handler back on a platform's window and lets go of both in order (`running`), the
 //! anchor of the events' times (`anchor`), a touch screen's fingers each a pointer, cancelled all
-//! at once or one by one (`fingers`), and the wakes of other threads and the termination signals
-//! (`wake`). Linux has two layers, Wayland's (`wayland`) and X11's (`x11`), which share the loop's
+//! at once or one by one (`fingers`), the wakes of other threads and the termination signals (`wake`), and the host lent
+//! to the system's calls on Windows and macOS, a panic held meanwhile (`lent`). Linux has two layers, Wayland's (`wayland`) and X11's (`x11`), which share the loop's
 //! wait (`wait`), the host's clock (`clock`) and the keyboard's code of libxkbcommon (`xkb`).
 //! Windows has its own, on Win32 (`windows`), which shares the clock; its keyboard's translation
 //! (`win32_keys`) knows Win32 by its numbers alone, so that every platform tests it
@@ -64,6 +64,15 @@ mod appkit_pointer;
     allow(dead_code, reason = "no Mac has a touch screen")
 )]
 mod fingers;
+// The host lent to the system's own calls: compiled and tested on every platform.
+#[cfg_attr(
+    target_os = "linux",
+    allow(
+        dead_code,
+        reason = "Win32 and AppKit alone call the layer back from within its wait"
+    )
+)]
+mod lent;
 mod running;
 mod wake;
 // Whether other windows cover a window on Windows, by their rectangles: compiled and tested on
@@ -140,7 +149,7 @@ pub struct Opening {
     pub size: [u32; 2],
     /// The smallest that the person may make it, in logical pixels.
     pub min_size: Option<[u32; 2]>,
-    /// Whether it opens filling the screen, without borders: not on macOS yet (M6d.7d2b).
+    /// Whether it opens filling the screen, without borders: on macOS, once its first image shows.
     pub fullscreen: bool,
     /// The height, in logical pixels, of the bar that the host draws itself where the platform
     /// draws none, which the layer adds to `size` and `min_size` there, so that they stay the
@@ -433,7 +442,7 @@ pub struct Happened {
     pub windows: Vec<(WindowId, WindowHappened)>,
     /// A termination signal came: SIGTERM, SIGINT or SIGHUP, or on Windows the console's Ctrl+C or
     /// Ctrl+Break; the first alone, a second that insists ending the process
-    /// ([`EXIT_TERMINATED`]); on macOS, the application's Quit too, the Dock's, each time that it is
+    /// ([`EXIT_TERMINATED`]); on macOS, the application's Quit too, its menu bar's or the Dock's, each time that it is
     /// asked. Closing the console is not asked reliably: Windows ends the process as
     /// soon as the handler returns, without a clean end (`crates/slime-app/src/signal.rs`, ADR-0012).
     pub terminated: bool,
@@ -450,6 +459,9 @@ pub struct Happened {
     /// on Modern Standby
     /// (`docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md`).
     pub resumed: Option<Duration>,
+    /// The person opened the application again while it had no window, by its icon in macOS' Dock:
+    /// never told elsewhere.
+    pub reopened: bool,
 }
 
 /// What came to one window since the host's last turn.
@@ -635,8 +647,8 @@ impl Layer<'_> {
         self.has(window) && self.platform.set_min_size(window, size)
     }
 
-    /// Asks the platform to fill the screen with `window`, without borders, or to stop. Nothing on
-    /// macOS yet (M6d.7d2b).
+    /// Asks the platform to fill the screen with `window`, without borders, or to stop. On macOS, in
+    /// a space of the system's own, once the change that the system makes ends.
     pub fn set_fullscreen(&mut self, window: WindowId, fullscreen: bool) {
         if self.has(window) {
             self.platform.set_fullscreen(window, fullscreen);
@@ -653,7 +665,7 @@ impl Layer<'_> {
     }
 
     /// Shows `shape` while a pointer lies in `window`, where the platform shows shapes: on macOS,
-    /// the arrow alone yet (M6d.7d2b).
+    /// while the window has the keyboard, the arrow otherwise.
     pub fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
         if self.has(window) {
             self.platform.set_cursor(window, shape);
@@ -687,16 +699,16 @@ impl Layer<'_> {
         }
     }
 
-    /// Maximizes `window`, or restores it: on Windows, after the host's turn. Nothing on macOS yet
-    /// (M6d.7d2b).
+    /// Maximizes `window`, or restores it: on Windows and macOS, whose zoom it is, after the
+    /// host's turn, and nothing while the window fills the screen or is minimized.
     pub fn set_maximized(&mut self, window: WindowId, maximized: bool) {
         if self.has(window) {
             self.platform.set_maximized(window, maximized);
         }
     }
 
-    /// Minimizes `window`, on Windows after the host's turn; the platform may not tell when it
-    /// shows again. Nothing on macOS yet (M6d.7d2b).
+    /// Minimizes `window`, on Windows and macOS after the host's turn; the platform may not tell
+    /// when it shows again. On macOS, nothing while the window fills the screen.
     pub fn minimize(&mut self, window: WindowId) {
         if self.has(window) {
             self.platform.minimize(window);

@@ -35,6 +35,14 @@ define_class!(
             false
         }
 
+        /// The person clicked the application's icon in the Dock, or opened it again: AppKit brings
+        /// back a window minimized where none shows; the host is told where it has none.
+        #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
+        fn reopened(&self, _: &NSApplication, _: bool) -> bool {
+            self.on_run(|run| run.reopened());
+            true
+        }
+
         /// The application keeps no state of AppKit's: said, for macOS warns of what does not say.
         #[unsafe(method(applicationSupportsSecureRestorableState:))]
         fn restores_securely(&self, _: &NSApplication) -> bool {
@@ -42,7 +50,7 @@ define_class!(
         }
 
         /// The session's end is never refused: the host's last call, then the process ends here.
-        /// Any other quit, the Dock's, asks the host, whose run ends by itself if it agrees.
+        /// Any other quit, the menu bar's or the Dock's, asks the host, whose run ends by itself if it agrees.
         #[unsafe(method(applicationShouldTerminate:))]
         fn should_terminate(&self, _: &NSApplication) -> NSApplicationTerminateReply {
             if ends_session(quit_reason()) {
