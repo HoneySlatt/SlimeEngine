@@ -752,13 +752,23 @@ impl Example {
         });
         assert!(reached, "{what}: {frame:?}");
         std::thread::sleep(Duration::from_secs(1));
-        self.frame()
+        let frame = self.frame();
+        assert!(wanted(frame), "{what}, a second later: {frame:?}");
+        frame
+    }
+
+    /// Its frames in the next second.
+    fn frames_in_a_second(&self) -> usize {
+        let before = self.frames();
+        std::thread::sleep(Duration::from_secs(1));
+        self.frames() - before
     }
 
     /// Checks what the display shows for a second and a half, as the system takes the window from a
     /// size to another: on the right of the display, past the window as it opens, the desktop or the
     /// interface, both dark, and never the light ground of a window whose image does not cover it.
-    fn stays_drawn(&self, what: &str) {
+    /// Gives how many captures began within the system's animation, half a second and more.
+    fn stays_drawn(&self, what: &str) -> usize {
         let start = Instant::now();
         let mut captures = Vec::new();
         while start.elapsed() < Duration::from_millis(1500) {
@@ -769,6 +779,8 @@ impl Example {
             captures.push(at);
         }
         println!("{what}: drawn whole in the captures begun after {captures:?} ms");
+        let animated = captures.iter().filter(|&&at| (1..700).contains(&at));
+        animated.count()
     }
 
     /// What the whole display shows.
@@ -1074,14 +1086,15 @@ fn the_program_fills_the_display_with_its_window_zooms_and_minimizes_it() {
     let started = example.frames();
     let desktop = example.display().bare();
     assert!(desktop.is_none(), "no dark desktop: {desktop:?}");
+    let mut captures = 0;
 
     example.command("fill", "filling");
-    example.stays_drawn("filling");
+    captures += example.stays_drawn("filling");
     example.framed("not filling the display", fills);
     let before = example.frames();
     example.drawn_after(before, "the window that fills the display");
     example.command("unfill", "unfilling");
-    example.stays_drawn("unfilling");
+    captures += example.stays_drawn("unfilling");
     example.framed("not back", |frame| frame == opened);
     example.shows_its_interface("back from the whole display");
     // Asked while the system still takes it there: the last asked holds.
@@ -1091,9 +1104,15 @@ fn the_program_fills_the_display_with_its_window_zooms_and_minimizes_it() {
     example.framed("the last asked is not held", fills);
     example.command("unfill", "unfilling");
     example.framed("not back again", |frame| frame == opened);
+    // The other way round, asked as the system has begun.
+    example.command("fill", "filling");
+    let begun = within_patience(|| frame_of(example.pid) != Some(opened));
+    assert!(begun, "the display is never filled");
+    example.command("unfill", "unfilling");
+    example.framed("the last asked, back, is not held", |frame| frame == opened);
 
     example.command("maximize", "maximizing");
-    example.stays_drawn("maximizing");
+    captures += example.stays_drawn("maximizing");
     example.framed("not zoomed", |frame| frame.width > opened.width);
     example.shows_its_interface("zoomed");
     example.command("maximize", "maximizing");
@@ -1101,26 +1120,78 @@ fn the_program_fills_the_display_with_its_window_zooms_and_minimizes_it() {
     // As wide as the display already.
     let zoomed = example.frame();
     example.command("fill", "filling");
-    example.stays_drawn("filling from the zoom");
+    captures += example.stays_drawn("filling from the zoom");
     example.framed("not filling the display from the zoom", fills);
     example.command("unfill", "unfilling");
-    example.stays_drawn("unfilling to the zoom");
+    captures += example.stays_drawn("unfilling to the zoom");
     example.framed("not zoomed again", |frame| frame == zoomed);
     example.command("restore", "restoring");
     example.framed("not restored", |frame| frame == opened);
+    // Asked while the system still zooms it.
+    example.command("maximize", "maximizing");
+    example.command("restore", "restoring");
+    example.framed("not restored at once", |frame| frame == opened);
+    // A slow machine takes none within one of the five changes, not within all.
+    assert!(captures >= 5, "{captures} captures within the changes");
     let gap = example.longest_gap(started);
     println!("asked: {} ms at most between two frames", gap.as_millis());
 
-    example.command("minimize", "minimizing");
-    assert!(
-        within_patience(|| frames_of(example.pid).is_empty()),
-        "not minimized"
-    );
+    let minimize = |example: &mut Example| {
+        example.command("minimize", "minimizing");
+        let gone = within_patience(|| frames_of(example.pid).is_empty());
+        assert!(gone, "not minimized");
+        std::thread::sleep(Duration::from_secs(1));
+    };
+    minimize(&mut example);
+    example.command("fill", "filling");
+    example.framed("minimized, it does not fill the display", fills);
+    example.command("unfill", "unfilling");
+    example.framed("not back from there", |frame| frame == opened);
+    minimize(&mut example);
     example.command("front", "asking for the front");
     example.framed("not come back", |frame| frame == opened);
     example.shows_its_interface("come back from the Dock");
     signal(example.pid, libc::SIGTERM);
     assert_eq!(example.ended(), ENDED);
+}
+
+#[test]
+fn a_window_closed_in_full_screen_or_on_its_way_there_goes_and_the_other_draws_on() {
+    park_mouse();
+    let display = CGDisplayBounds(CGMainDisplayID()).size;
+    let fills = |frame: Frame| frame.width == display.width && frame.height == display.height;
+    for (run, arrived) in [("close-on-the-way", false), ("close-filling", true)] {
+        let mut example = Example::open(run);
+        let first = example.frame();
+        example.command("window", "opened window 1");
+        assert!(
+            within_patience(|| frames_of(example.pid).len() == 2),
+            "the second window did not show"
+        );
+        let second = example.frame();
+        example.command("spin", "spinning");
+        // The first window's, which lies behind.
+        example.command("fill", "filling");
+        if arrived {
+            example.framed("not filling the display", fills);
+        } else {
+            let begun = within_patience(|| !frames_of(example.pid).contains(&first));
+            assert!(begun, "the display is never filled");
+        }
+        example.command("close 0", "closing window 0");
+        assert_eq!(example.line("the close"), "window 0 closed");
+        assert!(
+            within_patience(|| frames_of(example.pid) == [second]),
+            "{run}: {:?} on the display, not {second:?} alone",
+            frames_of(example.pid)
+        );
+        // Shown again a little after the system says where it lies.
+        std::thread::sleep(Duration::from_secs(1));
+        let before = example.frames();
+        example.drawn_after(before, "the window left");
+        signal(example.pid, libc::SIGTERM);
+        assert_eq!(example.ended(), ENDED);
+    }
 }
 
 #[test]
@@ -1151,15 +1222,17 @@ fn each_window_opens_below_and_right_of_the_one_in_use_and_goes_alone() {
     );
     // The first, which lies behind, in part under the last.
     example.command("spin", "spinning");
-    let before = example.frames();
-    std::thread::sleep(Duration::from_secs(1));
-    let drew = example.frames() - before;
-    println!("two windows: {drew} frames in a second");
-    assert!(drew > 90, "{drew} frames in a second, in two windows");
+    let two = example.frames_in_a_second();
     tap(KEY_W, CGEventFlags::MaskCommand);
     assert_eq!(example.line("Command and W"), "closing window 2 asked");
     assert_eq!(example.line("Command and W"), "window 2 closed");
     assert!(within_patience(|| frames_of(example.pid) == [frames[0]]));
+    let one = example.frames_in_a_second();
+    println!("frames in a second: {two} in two windows, {one} in one");
+    assert!(
+        2 * two > 3 * one,
+        "{two} frames in a second in two windows, {one} in one"
+    );
     example.shows_its_interface("the others closed");
     signal(example.pid, libc::SIGTERM);
     assert_eq!(example.ended(), ENDED);

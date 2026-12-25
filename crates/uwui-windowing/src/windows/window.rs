@@ -35,8 +35,8 @@ use windows_sys::Win32::UI::Shell::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, EnableMenuItem, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMessageExtraInfo,
     GetMessageTime, GetSystemMenu, GetWindowLongPtrW, GetWindowPlacement, HCURSOR, HTCAPTION,
-    HTCLIENT, HWND_TOP, IsZoomed, MF_BYCOMMAND, MF_DISABLED, MF_ENABLED, MF_GRAYED, MINMAXINFO,
-    NCCALCSIZE_PARAMS, OBJID_TITLEBAR, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+    HTCLIENT, HWND_TOP, IsIconic, IsZoomed, MF_BYCOMMAND, MF_DISABLED, MF_ENABLED, MF_GRAYED,
+    MINMAXINFO, NCCALCSIZE_PARAMS, OBJID_TITLEBAR, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
     PBT_POWERSETTINGCHANGE, PT_POINTER, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE,
     SC_RESTORE, SC_SIZE, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SM_CXPADDEDBORDER, SM_CXSIZEFRAME,
     SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
@@ -1250,6 +1250,13 @@ impl Window {
                 SWP_FRAMECHANGED | SWP_NOOWNERZORDER | flags,
             );
         }
+    }
+
+    /// Whether the window can be maximized or restored: while it fills its display or is minimized,
+    /// Windows would do it all the same, and break its place or bring it back.
+    pub(super) fn can_maximize(&self) -> bool {
+        // SAFETY: the live window.
+        self.restore.get().is_none() && unsafe { IsIconic(self.hwnd()) } == 0
     }
 
     /// Fills or leaves the window's display.

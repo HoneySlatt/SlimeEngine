@@ -1264,7 +1264,13 @@ impl running::Platform for View<'_> {
     fn show_menu(&mut self, _: WindowId, _: Pointer, _: [f32; 2]) {}
 
     fn set_maximized(&mut self, window: WindowId, maximized: bool) {
-        self.command(window, if maximized { SC_MAXIMIZE } else { SC_RESTORE });
+        if self
+            .0
+            .window(window)
+            .is_some_and(|window| window.can_maximize())
+        {
+            self.command(window, if maximized { SC_MAXIMIZE } else { SC_RESTORE });
+        }
     }
 
     fn minimize(&mut self, window: WindowId) {

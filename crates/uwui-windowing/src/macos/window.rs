@@ -435,10 +435,12 @@ impl Window {
         }
     }
 
-    /// Zooms the window to the size that suits the display, or back, where it is not so already.
-    /// AppKit holds the thread meanwhile, in a loop of its own.
+    /// Zooms the window to the size that suits the display, or back, where it is not so already;
+    /// nothing while it fills the display or is minimized. AppKit holds the thread meanwhile, in a
+    /// loop of its own.
     pub(super) fn set_maximized(&self, maximized: bool) {
-        if !self.filling.get() && self.ns.isZoomed() != maximized {
+        let rests = self.filling.get() || self.ns.isMiniaturized();
+        if !rests && self.ns.isZoomed() != maximized {
             self.ns.zoom(None);
         }
     }

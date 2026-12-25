@@ -26,8 +26,8 @@
 //! Its *core*, which knows no platform, is tested without a window on every platform: the run that
 //! calls the handler back on a platform's window and lets go of both in order (`running`), the
 //! anchor of the events' times (`anchor`), a touch screen's fingers each a pointer, cancelled all
-//! at once or one by one (`fingers`), and the wakes of other threads and the termination signals
-//! (`wake`). Linux has two layers, Wayland's (`wayland`) and X11's (`x11`), which share the loop's
+//! at once or one by one (`fingers`), the wakes of other threads and the termination signals (`wake`), and the host lent
+//! to the system's calls on Windows and macOS, a panic held meanwhile (`lent`). Linux has two layers, Wayland's (`wayland`) and X11's (`x11`), which share the loop's
 //! wait (`wait`), the host's clock (`clock`) and the keyboard's code of libxkbcommon (`xkb`).
 //! Windows has its own, on Win32 (`windows`), which shares the clock; its keyboard's translation
 //! (`win32_keys`) knows Win32 by its numbers alone, so that every platform tests it
@@ -442,7 +442,7 @@ pub struct Happened {
     pub windows: Vec<(WindowId, WindowHappened)>,
     /// A termination signal came: SIGTERM, SIGINT or SIGHUP, or on Windows the console's Ctrl+C or
     /// Ctrl+Break; the first alone, a second that insists ending the process
-    /// ([`EXIT_TERMINATED`]); on macOS, the application's Quit too, the Dock's, each time that it is
+    /// ([`EXIT_TERMINATED`]); on macOS, the application's Quit too, its menu bar's or the Dock's, each time that it is
     /// asked. Closing the console is not asked reliably: Windows ends the process as
     /// soon as the handler returns, without a clean end (`crates/slime-app/src/signal.rs`, ADR-0012).
     pub terminated: bool,
@@ -700,7 +700,7 @@ impl Layer<'_> {
     }
 
     /// Maximizes `window`, or restores it: on Windows and macOS, whose zoom it is, after the
-    /// host's turn; on macOS, nothing while the window fills the screen.
+    /// host's turn, and nothing while the window fills the screen or is minimized.
     pub fn set_maximized(&mut self, window: WindowId, maximized: bool) {
         if self.has(window) {
             self.platform.set_maximized(window, maximized);

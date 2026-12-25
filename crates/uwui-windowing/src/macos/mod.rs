@@ -106,6 +106,10 @@ struct Run {
     reopened: Cell<bool>,
     /// What the host asked of its windows, in order.
     requests: RefCell<Vec<(WindowId, Request)>>,
+    /// Whether they are being done ([`Run::perform`]).
+    performing: Cell<bool>,
+    /// Whether the loop came to do them meanwhile, from within one of them.
+    perform_again: Cell<bool>,
     /// The windows that the host let go of, which close once no loop of AppKit's own may run on them
     /// and the person holds no button of the mouse's: alive until then, their views with them.
     closing: RefCell<Vec<Rc<Window>>>,
@@ -135,6 +139,8 @@ impl Run {
             launched: Cell::new(NSRunningApplication::currentApplication().isFinishedLaunching()),
             reopened: Cell::new(false),
             requests: RefCell::default(),
+            performing: Cell::new(false),
+            perform_again: Cell::new(false),
             closing: RefCell::default(),
             deadline: Cell::new(None),
             lent: Lent::default(),
@@ -302,12 +308,19 @@ impl Run {
         }
     }
 
-    /// Shows the windows whose first image is drawn, then does what the host asked of its windows,
-    /// in the order that it asked, but for one that does not show yet, whose requests wait. Waits
-    /// for the host's turn to end, which has the loop come back here, and for AppKit to launch the
-    /// application.
+    /// Shows the windows whose first image is drawn, takes those that the host asked to full screen
+    /// or back, then does what else it asked of its windows, in the order that it asked, but for one
+    /// that does not show yet or that AppKit takes to full screen or back, whose requests wait.
+    /// Waits for the host's turn to end, which has the loop come back here, and for AppKit to launch
+    /// the application.
     fn perform(self: &Rc<Self>) {
         if !self.launched.get() || self.lent.called() {
+            return;
+        }
+        // AppKit's loop within a request, as a zoom's, may come here: a second zoom within the
+        // first would start from a size on its way.
+        if self.performing.replace(true) {
+            self.perform_again.set(true);
             return;
         }
         for window in self.windows() {
@@ -316,7 +329,10 @@ impl Run {
                 window.show();
             }
         }
-        // Each request taken as it is done: AppKit's loop within one may come back here.
+        for window in self.windows() {
+            window.settle_fullscreen();
+        }
+        // Each request taken as it is done: a turn within one may ask others.
         while let Some((window, request)) = self.next_request() {
             match request {
                 Request::Activate(activation) => self.activate(&window, activation),
@@ -325,8 +341,9 @@ impl Run {
                 Request::Minimize => window.ns.miniaturize(None),
             }
         }
-        for window in self.windows() {
-            window.settle_fullscreen();
+        self.performing.set(false);
+        if self.perform_again.take() {
+            self.on_loop(RunLoop::perform);
         }
     }
 
@@ -336,13 +353,14 @@ impl Run {
         self.on_loop(RunLoop::perform);
     }
 
-    /// Takes the first request of a window that shows; those of windows gone are forgotten.
+    /// Takes the first request of a window that shows and that AppKit does not take to full screen
+    /// or back, whose end has the loop come back to it; those of windows gone are forgotten.
     fn next_request(&self) -> Option<(Rc<Window>, Request)> {
         let mut requests = self.requests.borrow_mut();
         requests.retain(|&(window, _)| self.window(window).is_some());
         let (at, window) = requests.iter().enumerate().find_map(|(at, &(window, _))| {
             let window = self.window(window)?;
-            window.is_shown().then_some((at, window))
+            (window.is_shown() && !window.passing()).then_some((at, window))
         })?;
         Some((window, requests.remove(at).1))
     }
@@ -397,7 +415,7 @@ impl Run {
         self.on_loop(RunLoop::perform);
     }
 
-    /// The person quits the application, by the Dock: the host is asked, as by a termination, but
+    /// The person quits the application, by its menu bar or the Dock: the host is asked, as by a termination, but
     /// never ended by a second one.
     fn quit_asked(&self) {
         self.quit.set(true);

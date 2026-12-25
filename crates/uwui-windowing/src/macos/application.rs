@@ -50,7 +50,7 @@ define_class!(
         }
 
         /// The session's end is never refused: the host's last call, then the process ends here.
-        /// Any other quit, the Dock's, asks the host, whose run ends by itself if it agrees.
+        /// Any other quit, the menu bar's or the Dock's, asks the host, whose run ends by itself if it agrees.
         #[unsafe(method(applicationShouldTerminate:))]
         fn should_terminate(&self, _: &NSApplication) -> NSApplicationTerminateReply {
             if ends_session(quit_reason()) {

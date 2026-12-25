@@ -27,10 +27,10 @@ onto it.
   (`Layer::close`), destroying it once that returns; as the run ends, `Handler::closing` for each
   window still open. The host answers each turn with a `Control`, when to call it again, and makes
   its requests on the `Layer`, window by window: the title, minimum size, fullscreen, activation,
-  cursor; where the host draws the bar, a move, a resize, the window's menu, a maximize, a
-  minimize, and the frame's shape before each image, which answers the image's size with its
-  margins, all of which X11's layer leaves, its system drawing the bar, and Windows' but the
-  maximize and the minimize, Windows moving and resizing the window by the host's bar itself; and the
+  cursor, a maximize, a minimize; where the host draws the bar, a move, a resize, the window's
+  menu, and the frame's shape before each image, which answers the image's size with its margins,
+  all of which X11's and macOS's layers leave, their system drawing the bar, and Windows' too,
+  Windows moving and resizing the window by the host's bar itself; and the
   platform's signal asked before each present, which numbers the window's image;
   `Happened` tells the inputs in their order, each naming its window, and for each window its size
   and states as the platform configures it, who draws its bar, whether the platform keeps a frame
@@ -291,6 +291,7 @@ them. It checks:
 - a click, the wheel, Shift or a status written on the root window elsewhere turning nothing, and
   a close asked, the frames' signal, an exposure and a ping each handled at rest;
 - each cursor's shape as XFixes shows it, made again only when the X resources change;
+- the maximize, the restore and the minimize asked of a window manager;
 - the scale and the smallest size that the X resources' `Xft.dpi` gives.
 
 ## Depends on
