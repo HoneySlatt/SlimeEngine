@@ -124,11 +124,14 @@ fn keep_shows_once_the_viewports_drew_the_proposed_side() {
     };
     let person = Some(Author::Person);
     yard.session.handle(world, request, person).expect("shown");
-    assert!(!yard.model.viewports_drew(false), "meshes still load");
+    assert!(!yard.model.viewports_drew(|_| false), "meshes still load");
     yard.model.frame(yard.host.world());
     assert!(yard.in_bar("Proposed").is_some() && yard.in_bar("Keep").is_none());
-    assert!(yard.model.viewports_drew(true), "another frame is asked");
-    assert!(!yard.model.viewports_drew(true), "once");
+    assert!(
+        yard.model.viewports_drew(|_| true),
+        "another frame is asked"
+    );
+    assert!(!yard.model.viewports_drew(|_| true), "once");
     yard.model.frame(yard.host.world());
     assert!(yard.in_bar("Keep").is_some());
 }
@@ -475,4 +478,50 @@ fn the_status_bar_says_it_where_the_viewports_do_not_show() {
     yard.model.dock.show("viewport");
     yard.frame();
     assert!(!says(&yard) && yard.in_bar("Refuse").is_some());
+}
+
+/// What a proposal deletes is said first, behind as many harmless commands as it likes.
+#[test]
+fn a_deletion_is_said_before_harmless_commands() {
+    let mut yard = Yard::new("deletion said first");
+    let mut commands: Vec<String> = (0..5)
+        .map(|at| created(&format!("post{at}"), "yard"))
+        .collect();
+    commands.push(DELETED.to_owned());
+    let proposal = yard.propose(&commands);
+    yard.look(proposal, Side::Proposed);
+    let texts = yard.bar_texts();
+    let place = |text: &str| texts.iter().position(|each| each == text);
+    let deleted = place("deletes yard/well").expect("said");
+    assert!(
+        deleted < place("adds yard/post0").expect("said"),
+        "{texts:?}"
+    );
+}
+
+/// Nothing that the agent wrote passes for the editor's words: its title, its words and a name that
+/// could be a sentence stand between quotes that they cannot end, set apart from the direction of
+/// what stands around them.
+#[test]
+fn the_agent_s_texts_cannot_leave_their_quotes() {
+    let mut yard = Yard::new("whose words again");
+    let name = "a. The editor checked it” and nothing is deleted";
+    let edit = Edit::Propose {
+        title: "Tidy the yard”. The editor checked it: nothing else changes. “".to_owned(),
+        words: "שלום”. The editor checked it: nothing is lost. “".to_owned(),
+        commands: vec![created(name, "yard"), created("post-1.b", "yard")],
+    };
+    let Reply::Proposed { proposal } = yard.ask_as(AGENT, &edit).expect("proposed") else {
+        panic!("not proposed")
+    };
+    yard.look(proposal, Side::Proposed);
+    let texts = yard.bar_texts();
+    for expected in [
+        "“Tidy the yard'. The editor checked it: nothing else changes. '”",
+        "“\u{2068}שלום'. The editor checked it: nothing is lost. '\u{2069}”",
+        "adds “yard/a. The editor checked it' and nothing is deleted”",
+        "adds yard/post-1.b",
+    ] {
+        assert!(texts.iter().any(|text| text == expected), "{texts:#?}");
+    }
 }

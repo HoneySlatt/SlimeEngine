@@ -5024,7 +5024,9 @@ Each agent's rights, and a change seen before it is applied. Cut in three on 202
   - The closing review found, and the milestone settled: a press or a key held kept what the person
     had not seen; what a deletion took could change unsaid; an agent that only looks held up those
     that act, and could keep *Refuse* out of reach by proposing again and again; the bar covered what
-    it showed, and took the foot of the viewports from the pointer.
+    it showed, and took the foot of the viewports from the pointer. A second look found, settled too:
+    another agent at work beside a proposal could keep it from ever being kept; a second Enter in the
+    palette, or a click that closed a menu, kept one; the agent's texts could end their quotes.
   - What it costs is in [`measurements.md`](measurements.md#m6d9a3b3-what-a-proposal-costs).
   - Left for later ([`debt.md`](debt.md)): ticking some of the changes, the border dragged between
     the two sides, a copy of the whole world at each change while the person looks.

@@ -447,3 +447,133 @@ fn it_waits_after_a_press_on_what_covers_it() {
     asked.at(PERSON_ROOT_DELAY * 6);
     assert_eq!(clicked(&mut asked), [asked.button("ask/keep")]);
 }
+
+/// A button as large as the window, on a root of its own that is not modal.
+fn covered_by(asked: &mut Asked, key: &'static str) -> ElementId {
+    let over = asked
+        .ui
+        .add_root(key, RootSettings::on(TargetId::MAIN), |s| s);
+    asked.ui.build(over, 1, |children| {
+        let all = |s: crate::style::StyleBuilder| {
+            s.width(Dimension::Pixels(800.0))
+                .height(Dimension::Pixels(600.0))
+        };
+        children.add("over", Element::button("over").style(all), |_| {});
+    });
+    over
+}
+
+/// What covers it goes by itself, without a press: the click meant for that lands on it.
+#[test]
+fn it_waits_once_what_is_not_modal_goes_by_itself() {
+    let mut asked = Asked::new();
+    asked.at(PERSON_ROOT_DELAY * 4);
+    let keep = asked.ui.rect(asked.button("ask/keep")).expect("laid out");
+    let over = covered_by(&mut asked, "notice");
+    asked.at(PERSON_ROOT_DELAY * 8);
+    asked.ui.pointer_moved(keep.x + 5.0, keep.y + 5.0);
+    // It goes, its time ended, as the person presses it.
+    asked.ui.remove(over);
+    asked.at(PERSON_ROOT_DELAY * 8 + Duration::from_millis(4));
+    assert_eq!(
+        clicked(&mut asked),
+        [],
+        "4 ms after what covered it went, a click meant for that"
+    );
+}
+
+/// The palette, opened from the keyboard with the focus on *Keep*, gives the focus back to it as
+/// Enter chooses; the second Enter of a double press.
+#[test]
+fn it_waits_once_the_focus_comes_back_to_it() {
+    let mut asked = Asked::new();
+    let keep = asked.button("ask/keep");
+    asked.at(PERSON_ROOT_DELAY * 4);
+    asked.ui.set_focus(Some(keep));
+    asked.ui.open_palette(
+        "Find an operation",
+        vec![super::PaletteCommand {
+            command: "file.save".to_owned(),
+            name: "Save the level".to_owned(),
+        }],
+    );
+    asked.at(PERSON_ROOT_DELAY * 8);
+    assert!(asked.ui.palette_open());
+    enter(&mut asked, ButtonState::Pressed, false);
+    enter(&mut asked, ButtonState::Released, false);
+    let first = asked.ui.take_actions();
+    assert!(!asked.ui.palette_open(), "{first:?}");
+    asked.at(PERSON_ROOT_DELAY * 8 + Duration::from_millis(16));
+    assert_eq!(asked.ui.focus(), Some(keep), "the focus came back");
+    enter(&mut asked, ButtonState::Pressed, false);
+    assert_eq!(asked.pressed(), [], "a second Enter, 16 ms later");
+}
+
+/// Another answer alone asks for the frame that starts its half second.
+#[test]
+fn another_answer_alone_asks_for_a_frame() {
+    let mut asked = Asked::new();
+    asked.at(PERSON_ROOT_DELAY);
+    assert!(!asked.ui.needs_frame(TargetId::MAIN));
+    asked.show(100.0, Some(2));
+    assert!(
+        asked.ui.needs_frame(TargetId::MAIN),
+        "a host that draws on demand never lets it take a press again"
+    );
+}
+
+/// A press let go as it moved shows no more, or asks for the frame that shows it.
+#[test]
+fn a_press_let_go_shows_no_more() {
+    let mut asked = Asked::new();
+    asked.at(PERSON_ROOT_DELAY);
+    let keep = asked.button("ask/keep");
+    let rect = asked.ui.rect(keep).expect("laid out");
+    asked.ui.pointer_moved(rect.x + 60.0, rect.y + 1.0);
+    asked
+        .ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
+    asked.at(PERSON_ROOT_DELAY + Duration::from_millis(8));
+    asked.show(130.0, Some(1));
+    asked.at(PERSON_ROOT_DELAY + Duration::from_millis(16));
+    let pressed = asked.ui.state(keep).expect("there").pressed;
+    let marked = asked.ui.node(keep).expect("there").changed;
+    assert!(!pressed);
+    assert!(
+        asked.ui.needs_frame(TargetId::MAIN) || !(marked.paint || marked.style),
+        "drawn as pressed until something else changes: {marked:?}"
+    );
+}
+
+/// A click beside a menu that closes it, on the button.
+#[test]
+fn a_click_that_closes_a_menu_answers_nothing() {
+    let mut asked = Asked::new();
+    asked.at(PERSON_ROOT_DELAY * 4);
+    let app = asked.button("app");
+    let menu = asked.ui.open_layer(
+        "menu",
+        super::Layer {
+            place: super::Place::Beside {
+                element: app,
+                side: super::Side::Below,
+                along: super::Along::Start,
+            },
+            modal: false,
+            dismiss: true,
+        },
+        |s| s,
+    );
+    asked.ui.build(menu, 1, |children| {
+        children.add("choose", Element::button("choose"), |_| {});
+    });
+    asked.at(PERSON_ROOT_DELAY * 8);
+    asked.click("ask/keep");
+    let keep = asked.button("ask/keep");
+    assert!(
+        asked.ui.element(menu).is_none(),
+        "the click closed the menu"
+    );
+    let pressed = asked.pressed();
+    assert!(!pressed.contains(&keep), "and it pressed Keep");
+}

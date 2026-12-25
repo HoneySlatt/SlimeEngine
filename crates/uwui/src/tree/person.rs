@@ -71,9 +71,17 @@ struct Guard {
     /// The time from which the person's presses act on what it holds; none until a frame shows it
     /// with what it asks now.
     from: Option<Instant>,
-    /// Whether a modal root kept its target's last frame from it: once it goes, the next key or
-    /// click may still be meant for it.
-    covered: bool,
+    /// What lay over it in its target's last frame: once that goes or uncovers more of it, the next
+    /// key or click may still be meant for that.
+    covered: Covered,
+}
+
+/// What lies over a guarded element: a modal root, wherever it stands, and the box of it that the
+/// other roots above its own hide, together.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Covered {
+    modal: bool,
+    by_others: Rect,
 }
 
 impl Ui {
@@ -200,6 +208,8 @@ impl Ui {
             (Some(at), Some(_)) => {
                 self.persons.guards[at].from = None;
                 self.drop_press_in(id);
+                // Its half second starts at a frame, which nothing else may ask for.
+                self.mark_paint(id);
             }
             (Some(at), None) => {
                 self.persons.guards.swap_remove(at);
@@ -208,7 +218,7 @@ impl Ui {
                 element: id,
                 rect: Rect::default(),
                 from: None,
-                covered: false,
+                covered: Covered::default(),
             }),
             (None, None) => {}
         }
@@ -263,9 +273,10 @@ impl Ui {
     }
 
     /// `target`'s frame laid its roots out: what it guards takes no action for half a second where
-    /// this frame shows it first, elsewhere, with another answer asked, or once the modal root that
-    /// kept the person from it went.
-    pub(super) fn guards_laid_out(&mut self, target: TargetId) {
+    /// this frame shows it first, elsewhere, with another answer asked, or once what lay over it
+    /// went or moved. Gives whether a press held was let go, which the next frame shows.
+    pub(super) fn guards_laid_out(&mut self, target: TargetId) -> bool {
+        let held = self.interaction.of(target).captured;
         let ready = self.frame_time(target).max(self.now) + PERSON_ROOT_DELAY;
         for at in 0..self.persons.guards.len() {
             let Guard {
@@ -278,20 +289,54 @@ impl Ui {
                 continue;
             }
             let shown = self.rect(element).unwrap_or_default();
-            let covers = !self.in_scope(element);
+            let covers = Covered {
+                modal: !self.in_scope(element),
+                by_others: self.hidden_by_others(target, element, shown),
+            };
             let guard = &mut self.persons.guards[at];
             guard.rect = shown;
             guard.covered = covers;
-            if from.is_none() || shown != rect || (covered && !covers) {
+            let uncovered = covered.modal && !covers.modal
+                || covered.by_others != Rect::default() && covered.by_others != covers.by_others;
+            if from.is_none() || shown != rect || uncovered {
                 guard.from = Some(ready);
                 self.drop_press_in(element);
             }
         }
+        held.is_some() && self.interaction.of(target).captured.is_none()
     }
 
-    /// `target`'s window took the focus: what it guards takes no action for half a second again, so
-    /// that the click that brought the window forward answers nothing.
-    pub(super) fn guards_focused(&mut self, target: TargetId) {
+    /// The box of `rect`, where `element` shows on `t`, that the roots above its own hide, tooltips
+    /// aside, which the pointer passes through: all that they hide, in one box; empty for none.
+    fn hidden_by_others(&self, t: TargetId, element: ElementId, rect: Rect) -> Rect {
+        let tooltip = self.interaction.of(t).tooltip;
+        let own = self.root_of(element);
+        self.roots_on(t)
+            .into_iter()
+            .skip_while(|&root| Some(root) != own)
+            .skip(1)
+            .filter(|&root| Some(root) != tooltip)
+            .filter_map(|root| {
+                let over = self.rect(root)?;
+                let (left, top) = (over.x.max(rect.x), over.y.max(rect.y));
+                let right = (over.x + over.width).min(rect.x + rect.width);
+                let bottom = (over.y + over.height).min(rect.y + rect.height);
+                (left < right && top < bottom)
+                    .then(|| Rect::new(left, top, right - left, bottom - top))
+            })
+            .reduce(|one, other| {
+                let (left, top) = (one.x.min(other.x), one.y.min(other.y));
+                let right = (one.x + one.width).max(other.x + other.width);
+                let bottom = (one.y + one.height).max(other.y + other.height);
+                Rect::new(left, top, right - left, bottom - top)
+            })
+            .unwrap_or_default()
+    }
+
+    /// `target`'s window took the focus, or a layer of its closed by the person's act or gave the
+    /// focus back: what it guards takes no action for half a second again, so that the click that
+    /// brought the window forward or closed a menu, or a second press of Enter, answers nothing.
+    pub(super) fn guards_wait_again(&mut self, target: TargetId) {
         let again = self.now + PERSON_ROOT_DELAY;
         for at in 0..self.persons.guards.len() {
             if self.target_of(self.persons.guards[at].element) == Some(target)

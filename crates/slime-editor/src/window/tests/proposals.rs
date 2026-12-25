@@ -10,6 +10,7 @@ use crate::shared::ShownLook;
 
 mod bar;
 mod look;
+mod meant;
 
 /// The command that gives the well `name`.
 fn named(name: &str) -> String {
@@ -24,6 +25,9 @@ fn created(name: &str, parent: &str) -> String {
 }
 
 const DELETED: &str = "[Delete]\nentity = \"yard/well\"\n";
+
+/// What gives a place in the scene to the entity that a command makes, added to its text.
+const PLACED: &str = "\n[Create.components]\nTransform = {}\n";
 
 /// What a proposal of `commands` asks.
 fn proposed(commands: &[String]) -> Edit {
@@ -79,6 +83,26 @@ impl Yard {
             .map_err(|error| slime_app::error_chain(&*error));
         self.frame();
         answer
+    }
+
+    /// Another agent, which may act, changes the level itself by `command`.
+    fn agent_steps(&mut self, command: String) {
+        let edit = Edit::Step {
+            label: "Change the yard".to_owned(),
+            commands: vec![command],
+            selection: None,
+        };
+        self.ask_as(7, &edit).expect("made");
+    }
+
+    /// The person makes the step of `commands`.
+    fn person_steps(&mut self, commands: Vec<String>) {
+        self.person(Request::Step {
+            label: "Change the yard".to_owned(),
+            commands,
+            selection: None,
+        })
+        .expect("made");
     }
 
     fn look(&mut self, proposal: u64, side: Side) {
