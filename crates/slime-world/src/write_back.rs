@@ -272,7 +272,7 @@ impl World {
     /// on a Ryzen 7 7800X3D: a world of a thousand placements of a prefab of 10 entities, 11 001
     /// entities, is written in 0.07 s; of a prefab of 100 entities, 101 001 entities, in 0.52 s,
     /// both files 163 kB, the prefab's entities placed, not copied; 10 000 entities created outside
-    /// scenes, in 0.03 s, 568 kB; 80 000, in 0.41 s, 4.7 MB.
+    /// scenes, in 0.03 s, 568 kB; 80 000, in 0.38 s, 4.7 MB.
     ///
     /// ```
     /// use slime_assets::AssetId;
