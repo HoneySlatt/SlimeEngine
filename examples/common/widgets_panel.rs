@@ -258,7 +258,11 @@ impl WidgetsPanel {
         let mut fonts = Fonts::new();
         look::register_fonts(&mut fonts);
         let mut ui = Ui::new(fonts);
-        let declared = COMMANDS.map(|(label, name)| Declaration::new(name, label, "example"));
+        let declared = COMMANDS.map(|(label, name)| {
+            Declaration::new(name, label, "example")
+                .described(format!("{label}, in the example's panel."))
+                .for_agents()
+        });
         ui.set_actions(Actions::new(declared).expect("the example's actions make a set"));
         ui.set_shortcuts(&[Shortcuts::from_text("widgets.keys", KEYS)])
             .expect("the example's shortcuts are valid");

@@ -510,13 +510,13 @@ impl State {
 /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
 fn agent_actions(ui: &Ui, meaning: &Meaning) -> impl Iterator<Item = ElementAction> {
     let secret = meaning.role == Role::PasswordInput;
-    // The focus too, which the person's next key would press.
-    let persons = ui.runs_for_the_person(meaning.id);
+    // Nothing on what asks something of the person alone ([`Ui::is_guarded`]), as `act` refuses it.
+    let guarded = ui.is_guarded(meaning.id);
     meaning
         .actions
         .iter()
         .copied()
-        .filter(move |&action| !(secret && action == ElementAction::SetValue || persons))
+        .filter(move |&action| !(secret && action == ElementAction::SetValue || guarded))
 }
 
 /// What `meaning` says, as the family gives it, each of its texts cut to `text_bytes` of JSON. A

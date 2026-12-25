@@ -363,8 +363,12 @@ impl Interface {
         let keys =
             Shortcuts::from_text(name(KEYS), String::from_utf8(self.assets.shortcuts(KEYS)?)?);
         let declared = [
-            Declaration::new("open", "Open the dialog", "example").for_agents(),
-            Declaration::new("switch-theme", "Switch the theme", "example").for_agents(),
+            Declaration::new("open", "Open the dialog", "example")
+                .described("Opens the example's dialog.")
+                .for_agents(),
+            Declaration::new("switch-theme", "Switch the theme", "example")
+                .described("Draws the interface in the other of its two themes, dark and light.")
+                .for_agents(),
         ];
         self.ui.set_actions(Actions::new(declared)?);
         self.ui.set_shortcuts(&[keys])?;

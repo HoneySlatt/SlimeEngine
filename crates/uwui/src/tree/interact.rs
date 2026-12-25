@@ -1435,14 +1435,6 @@ impl Ui {
         self.queue(Some(id), runs.map_or(ActionKind::Press, ActionKind::Run));
     }
 
-    /// Whether a press of `id` runs an action that asks the person ([`Asks::Person`]), which no
-    /// agent gives.
-    pub(crate) fn runs_for_the_person(&self, id: ElementId) -> bool {
-        self.node(id)
-            .and_then(|node| node.element.runs.as_ref())
-            .is_some_and(|call| !self.may_run(call, Origin::Agent(0)))
-    }
-
     /// Whether `origin` may have the program run `call`: one that this interface's set declares,
     /// and, for an agent, that does not ask the person ([`Asks::Person`]).
     pub(crate) fn may_run(&self, call: &Call, origin: Origin) -> bool {
