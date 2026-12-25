@@ -516,6 +516,9 @@ impl Ui {
             .of(t)
             .focus
             .is_some_and(|focus| self.root_of(focus) == Some(root));
+        if (dismissed || focused_inside) && self.interaction.of(t).tooltip != Some(root) {
+            self.guards_wait_again(t);
+        }
         self.remove(root);
         if focused_inside {
             // A floating panel took the focus from no one as it opened, and gives it to no one.

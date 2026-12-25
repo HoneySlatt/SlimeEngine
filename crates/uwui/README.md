@@ -188,8 +188,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   [ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)). An element
   of the program's may ask something of the person alone too (`Element::guarded`): no agent acts on
   it or on what it holds, nor moves the focus into it, and it takes no press in the half second after
-  it showed, moved, asked for another answer, its window took the focus or what covered it went, nor
-  one begun before, nor a key held
+  it showed, moved, asked for another answer, its window took the focus, what covered it moved or
+  went, or a layer of its window closed, nor one begun before, nor a key held
   ([ADR-0377](../../docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)). An element's
   description, its tooltip, and whether a press opens a layer beside it, are part of what it means.
 - `shortcuts::Shortcuts` is a table of shortcuts, a document of KDL: chords of the keys' meaning

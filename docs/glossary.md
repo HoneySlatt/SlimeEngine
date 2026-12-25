@@ -745,8 +745,8 @@ and memory that runs out as errors, any other error of wgpu a panic, and submits
 **Guarded element.** An element of a program on uwui that asks something of the person alone, such
 as keeping what an agent proposes (`Element::guarded`): no agent acts on it nor on what it holds,
 and it takes no press in the half second after it showed, moved, asked for another answer, its window
-took the focus or what covered it went, nor one begun before. A *person's root* is apart from the program's interface; a guarded element is
-part of it ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
+took the focus, what covered it moved or went, or a menu or a dialog closed, nor one begun before. A
+*person's root* is apart from the program's interface; a guarded element is part of it ([ADR-0377](adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
 
 **Half-precision float.** A 16-bit floating-point number (IEEE 754 binary16): 11 significant bits,
 values up to ±65 504. The channels of `Rgba16Float` render targets, which the engine converts to

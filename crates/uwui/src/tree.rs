@@ -1017,10 +1017,10 @@ impl Element {
     /// change that an agent proposes, to keep or to refuse. No agent acts on it nor on what it
     /// holds, nor moves the focus into it, though it reads them as any element. The person's
     /// presses there act only once half a second passed ([`PERSON_ROOT_DELAY`]) since it first
-    /// showed, moved, asked for another answer, since its window took the focus, or since what
-    /// covered it was pressed or went, so that a click or a key meant for what stood there before
-    /// answers nothing: nor does a press begun before then, however late it is let go, nor a key
-    /// held. `answer` names what is asked: the program gives another number whenever what a press
+    /// showed, moved, asked for another answer, since its window took the focus, since what
+    /// covered it was pressed, moved or went, or since a layer of its window, a tooltip aside, was
+    /// dismissed or gave the focus back, so that a click or a key meant for something else answers
+    /// nothing: nor does a press begun before then, however late it is let go, nor a key held. `answer` names what is asked: the program gives another number whenever what a press
     /// would answer changes, or what the element holds moves inside it. One guarded element may
     /// hold another, which then counts its own half second alone.
     ///
@@ -2231,7 +2231,7 @@ impl Ui {
         }
         // What takes a right away from an agent waits again where this frame moved it.
         self.person_roots_laid_out(t);
-        self.guards_laid_out(t);
+        let let_go = self.guards_laid_out(t);
         for list in lists {
             self.update_rows(list);
         }
@@ -2246,6 +2246,9 @@ impl Ui {
         list.set_window(self.window_primitive(t));
         stats.visited += self.gather(t, false, &mut list);
         self.drew(t);
+        if let_go {
+            self.changed_on(t);
+        }
         stats.animating = self.animating(t) || self.next_frame_due(t).is_some();
         (list, stats)
     }
