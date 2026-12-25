@@ -257,7 +257,7 @@ and its hexadecimal code (`uwui::tree::Kind::ColorWell`,
 *overlay*, a tool, a load, a *presentation* or the *simulation*'s own update, queued by the *host*,
 up to a bound, and applied between two steps, before the image of its frame, *game time* paused or
 not ([ADR-0364](adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)). A
-game's own is a name with its data (`slime_sim::GameCommand`), as a restart; the engine's is a
+game's own is a variant of its enum of commands (`slime_sim::GameCommand`), as a restart; the engine's is a
 value that names its entities by their *persistent identities* (`slime_world::Command`,
 [ADR-0109](adr/0109-stable-references-and-undo.md),
 [ADR-0134](adr/0134-the-editors-core.md)): a property set, an entity created, a prefab placed, an

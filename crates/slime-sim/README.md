@@ -9,8 +9,10 @@ A run is a value: a process holds as many as it wants. The world changes within 
 commands between two of them, nowhere else
 ([ADR-0364](../../docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)):
 the same inputs at the same times give the same world at any number of images a second, on one
-machine. Between machines, and for a run recorded and played again, the rest of the contract comes
-with M7.2b2 and M7.2b3 ([`stage-7.md`](../../docs/stage-7.md)).
+machine. Two things follow the images still: a frame longer than the steps that it may run, whose late
+ones are dropped, and when a pause, a speed or a command acts, between two frames' steps. Between
+machines, and for a run recorded and played again, the rest of the contract comes with M7.2b2 and
+M7.2b3 ([`stage-7.md`](../../docs/stage-7.md)).
 
 ## Role
 
@@ -70,7 +72,7 @@ assert_eq!(walk.steps, 3);
 - `Action`, `InputQueue` and `Input`: what a player can do, by name; where a driver puts its values,
   with their times; what a step, or an image, reads of them.
 - `Arrivals`: hands the simulation, from any thread, what work in the background made, as a step
-  begins.
+  begins, or while the game holds game time.
 - `Waker` and `Stopper`: a frame asked for, or the run stopped, from any thread.
 - `time`: real time, game time and the fixed step.
 

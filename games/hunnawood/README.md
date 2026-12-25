@@ -157,7 +157,7 @@ test sets it aside as a save of an earlier version of the engine, and a new run 
 |---|---|
 | W, A, S, D (Z, Q, S, D on a French keyboard) | Move, relative to where the player looks |
 | Left and right arrows | Turn where the player looks, and the camera around the hero, on real time: the game paused or slowed down too |
-| E | Rest, by the campfire: the day turns to night, the night to day; paused, at the next step |
+| E | Rest, by the campfire: the day turns to night, the night to day; while F3 pauses the game, only with a step that F4 runs |
 | R | Start again: the hero at the start, the key in its place, the door closed, at the time the game started at |
 | F5 | Save the run |
 | F9 | Load the save, in place of the run |
@@ -189,9 +189,9 @@ components, its rules and its saves, and the two parts that the engine's host ru
 [ADR-0121](../../docs/adr/0121-a-game-as-a-simulation-and-a-presentation.md)): its rules as a
 simulation, `HunnaWood`, which changes the world on game time from the player's actions, without a
 GPU or a window, and what the player sees as a presentation, `Screen`, which reads the world and
-never writes it. The rules change the world in their fixed steps, and by three commands of the
-game's, applied between two of them: starting again, loading the save, and taking up the zone cooked
-again
+never writes it. The rules change the world in their fixed steps, and by commands of the
+game's, applied between two of them: starting again, saving, loading the save, and taking up the zone
+cooked again
 ([ADR-0364](../../docs/adr/0364-the-world-changes-in-its-steps-and-by-commands-between-two-of-them.md)). The program, `src/main.rs`, reads the command line, makes the run and runs both with
 `slime_app::run`. Tests run the rules through a host of their own for hundreds of steps, the actions
 set by script, without a GPU: one plays the same script at 40 and at 240 images a second, and finds
