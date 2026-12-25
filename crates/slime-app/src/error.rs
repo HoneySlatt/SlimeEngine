@@ -2,14 +2,7 @@
 
 use slime_gfx::GfxError;
 use slime_platform::PlatformError;
-
-/// The error that a game returns from a `start` method
-/// ([`Simulation::start`](crate::Simulation::start),
-/// [`Presentation::start`](crate::Presentation::start)) when it cannot start, or passes to
-/// [`Context::exit_with_error`](crate::Context::exit_with_error) to stop a run: any error type,
-/// boxed. The `?` operator converts other errors into it, and so does `.into()` for a message
-/// (`Err("no save file".into())`).
-pub type AppError = Box<dyn std::error::Error + Send + Sync>;
+use slime_sim::AppError;
 
 /// Why [`run`](crate::run) failed. The underlying error is available through
 /// [`std::error::Error::source`].

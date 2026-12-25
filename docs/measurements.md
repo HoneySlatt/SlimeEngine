@@ -6015,9 +6015,9 @@ of the threads that ran, read from within the program by a library that it loade
 | AppKit lays the title bar out again, as macOS tells its appearance again to every program | now and then, once in a program's life at most | 9 to 24 ms | yes |
 
 A few wakes, of a system's worker alone or with the main thread, up to 1.8 ms, were not named: the
-calls were over when read. None of the calls read came from a timer, a source or a thread of uwui's: its observer of the
-main run loop, called each time that something else wakes the loop, saw that nothing came and turned
-nothing. The reading library's own work is counted in these times.
+calls were over when read. None of the calls read came from a timer, a source or a thread of uwui's:
+its observer of the main run loop, called each time that something else wakes the loop, saw that
+nothing came and turned nothing. The reading library's own work is counted in these times.
 
 uwui refuses the first alone since `45f16137`. With the state kept, AppKit wrote it in each of four
 runs of the example; refused, in none of four. The test that reads the log for it passed on macOS 15
@@ -6030,7 +6030,7 @@ second write. What the main thread ran in it:
 | CI's runs before, the state kept | 8 | 1.5 ms | 4.3 ms | 10.3 ms |
 | Three rounds on two Macs, refused | 6 | 0.5 ms | 0.6 ms | 1.5 ms |
 
-How often the tests of rest fail is not seen to change. On a new Mac, a watch made again saw something
+How often the tests of rest fail was not seen to change by that alone. On a new Mac, a watch made again saw something
 run 4 times of 15 before, 3 of 13 after. The six rounds passed; so had 21 of CI's 27 runs before.
 
 In those 27 runs, more ran where an agent is attached: in 18 of 33 watches made again, up to 28 ms,
@@ -6050,6 +6050,12 @@ These are four lives: they show no part of the agent's, and do not prove that it
 A longer interval for `FramePacing` changed nothing, asked by the program's defaults (six intervals,
 up to a year) or by the variable that its own text names, `FRAMEPACING_AGGREGATION_WINDOW_IN_SECONDS`
 (an hour). Nothing shows that it read either.
+
+Until then, a test of rest asked for 6 s still, then for a watch of 10 s, made again three times at most: a
+wake lost a whole watch. Since, it seeks 16 s in a row from whichever wake they follow, within the
+same time. Played on 14 of the lives recorded above, from each second of each, the first failed 14
+times of 1,180, the second none of 1,191. On the hosted Macs, 35 rests of 35 were then found, four
+rounds of seven on macOS 26 and one on macOS 15, the longest in 62.5 s.
 
 ## M6d.7e2c2, Windows' buttons and Snap Layouts
 
@@ -6807,3 +6813,34 @@ world too, in memory that the process had already.
 A check may take 50 ms past the copy, a look tried again twice that. After each, the next of its kind
 waits nine times as long as it took: proposals take a tenth of the editor's time at most, and a look
 that follows the level another. The edits wait for neither. Without a look open, a proposal that waits costs nothing.
+
+## M7.2a, the simulation's host apart
+
+*Hunna Wood* before the milestone (`1b75d580`) and after it (`f4b8cb21`, but the corrections of its
+review), on 2026-12-25, on the Ryzen 7 7800X3D and the RX 9070 XT, in a headless Yuna on the GPU.
+Other sessions built meanwhile, the load between 7 and 50 for 16 threads: **the times are
+disturbed**, and only the processor's work compares. The two programs ran in turns.
+
+| What | Before | After |
+|---|---|---|
+| to the zone drawn, instructions, median of 5 | 5,732 million | 5,735 million |
+| 600 frames, the start included, instructions, median of 5 | 8,221 million | 8,216 million |
+| the first image, median of 60, disturbed | 142.8 ms | 141.0 ms |
+| time to control, the zone drawn, median of 60, disturbed | 396.9 ms | 416.6 ms |
+| the same, another series of 60, disturbed | 420.9 ms | 383.3 ms |
+| a frame, median of 8 runs' medians, disturbed | 936 µs | 917 µs |
+| of it, the fixed step | 14.9 µs | 13.7 µs |
+| of it, the update | 1.3 µs | 1.3 µs |
+
+The time to control changed sign between series: by 3 to 39 ms more in three, by 38 ms less in the
+fourth, medians compared. Its spread, 270 to 840 ms, is the machine's; the instructions say that the
+work is the same.
+
+What a clean build compiles, and how long it takes, disturbed:
+
+| What | Crates | Debug | Release |
+|---|---|---|---|
+| `slime-sim` | 28 | 7.4 to 13.6 s, 3 builds | 9.2 to 16.8 s, 3 builds |
+| `slime-app` | 201 | 53.3 s, 1 build | 59.0 s, 1 build |
+
+Not measured: the time to control and a frame on a machine at rest; the game on Windows.

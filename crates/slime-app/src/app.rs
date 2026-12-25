@@ -5,16 +5,20 @@ use std::time::{Duration, Instant};
 
 use slime_gfx::{GfxError, Gpu, PresentMode, RenderTarget, Surface, TextureFormat};
 use slime_platform::WindowConfig;
+use slime_sim::{HostConfig, Simulation};
 use uwui::host::TargetId;
 use uwui::tree::Ui;
 
+use crate::context::{AppHost, ExitReason};
 use crate::diagnostics::{error_chain, init_diagnostics};
 use crate::drawing::InterfaceRenderer;
+#[cfg(feature = "development")]
+use crate::editing::Editing;
+use crate::editing::Rules;
 use crate::error::RunError;
-use crate::game::{Presentation, Simulation};
-use crate::host::{Context, ExitReason, Host};
+use crate::game::Presentation;
+use crate::runs::InProgress;
 use crate::signal;
-use crate::wake;
 use crate::windowed::{next_due, run_windowed};
 
 /// How [`run`] runs a game.
@@ -43,13 +47,8 @@ pub struct AppConfig {
     /// or minimized on Windows, runs none of its own, and the run does not reach its limit until
     /// the window shows (`docs/adr/0187-a-hidden-window-at-rest.md`).
     pub frame_limit: Option<u64>,
-    /// The duration of one fixed step of game time, at every speed. Default: 1/60 s, rounded to
-    /// 16 666 667 ns.
-    pub fixed_step: Duration,
-    /// The largest number of fixed steps run in one frame; the rest is dropped. Default: 8.
-    pub max_fixed_steps_per_frame: u32,
-    /// The longest time one frame can represent. Default: 250 ms.
-    pub max_frame_delta: Duration,
+    /// How the simulation's host cuts time into frames and fixed steps.
+    pub host: HostConfig,
     /// With a window, the highest average number of frames per second that the engine asks for:
     /// frames are scheduled at this rate and the loop sleeps between them. This schedule paces the
     /// frames (`docs/adr/0021-frame-pacing.md`); the windowing system can ask for more, for
@@ -75,16 +74,16 @@ pub struct AppConfig {
     /// window, a request of the development channel or its work that waits for a frame, the
     /// presentation's interface while it needs the next frame
     /// ([`Ui::needs_frame`](uwui::tree::Ui::needs_frame)) and once its next frame is due
-    /// ([`Ui::next_frame_due`](uwui::tree::Ui::next_frame_due)),
-    /// the program through [`Context::request_frame`] or, from another thread, a
+    /// ([`Ui::next_frame_due`](uwui::tree::Ui::next_frame_due)), the program through
+    /// [`Control::request_frame`](crate::Control::request_frame) or, from another thread, a
     /// [`Waker`](crate::Waker); a termination signal and the end of the tool that started the
     /// program wake it too, to stop. The frames asked one after another are scheduled at
     /// [`AppConfig::max_frame_rate`], with a window or without; without one, each still represents
     /// one fixed step. With a window, the frame that ends a wait represents the time since what
     /// asked for it, not the wait, and the program changes this setting while it runs
-    /// ([`Context::set_on_demand`]). Default: `false`: a windowed run schedules its frames whether
-    /// anything changed or not, as a game does, and a headless one runs them back to back, as
-    /// tests and benchmarks do.
+    /// ([`Context::set_on_demand`](crate::Context::set_on_demand)). Default: `false`: a windowed
+    /// run schedules its frames whether anything changed or not, as a game does, and a headless one
+    /// runs them back to back, as tests and benchmarks do.
     pub on_demand: bool,
 }
 
@@ -93,9 +92,7 @@ impl Default for AppConfig {
         Self {
             window: None,
             frame_limit: None,
-            fixed_step: Duration::from_nanos(16_666_667),
-            max_fixed_steps_per_frame: 8,
-            max_frame_delta: Duration::from_millis(250),
+            host: HostConfig::default(),
             max_frame_rate: 60,
             present_mode: PresentMode::default(),
             restore_lost_device: false,
@@ -105,17 +102,20 @@ impl Default for AppConfig {
 }
 
 /// Runs a game, its `simulation` and its `presentation`, until it stops, then returns: the host of
-/// a game's program (`docs/adr/0107-the-execution-model.md`), which drives a [`Host`] with the
-/// window's events and draws its frames. A program with no rules passes `&mut ()` as its
-/// simulation, and one that shows nothing `&mut ()` as its presentation.
+/// a game's program (`docs/adr/0107-the-execution-model.md`), which drives a
+/// [`Host`](crate::Host) with the window's events and draws its frames. A program with no rules
+/// passes `&mut ()` as its simulation, and one that shows nothing `&mut ()` as its presentation.
+/// An editor runs by `run_editor`, with the `development` feature: run here, it refuses what tools
+/// ask of an editor, as a game does.
 ///
 /// It first calls [`init_diagnostics`], so logging works from the first line of a `start`, and
 /// installs a handler for termination signals. It then calls [`Simulation::start`] and, with a
-/// window, [`Presentation::start`], runs frames until the game requests an exit, the window is
-/// closed, the process receives a termination signal, the tool that started it with a token ends
-/// (with the `development` feature, below) or [`AppConfig::frame_limit`] is reached, and calls
-/// [`Presentation::stop`] then [`Simulation::stop`]. An exit requested during a `start`
-/// runs no frame; an error returned by a `start` runs no frame and no `stop`.
+/// window, [`Presentation::start`], runs frames until the game requests an exit, another thread
+/// stops the run ([`Stopper`](crate::Stopper)), the window is closed, the process receives a
+/// termination signal, the tool that started it with a token ends (with the `development` feature,
+/// below) or [`AppConfig::frame_limit`] is reached, and calls [`Presentation::stop`] then
+/// [`Simulation::stop`]. An exit requested during a `start` runs no frame; an error returned by a
+/// `start` runs no frame and no `stop`.
 ///
 /// Termination signals are SIGINT (Ctrl+C in a terminal), SIGTERM (a service manager stopping the
 /// process) and SIGHUP (the terminal closing). The first one stops the run cleanly, like an exit
@@ -149,13 +149,14 @@ impl Default for AppConfig {
 ///   left to finish, no frame runs but, without an image, for a wake or the development channel,
 ///   every 100 ms at most, and the end of the run waits for those images for one second at most
 ///   (`docs/adr/0344-images-that-never-queue-up.md`). Each frame runs the host's phases
-///   ([`Host::frame`]), then [`Presentation::extract`] and, when the window can show a new image,
-///   [`Presentation::render`], whose image the engine then shows as [`AppConfig::present_mode`]
-///   says. Between frames, the loop sleeps until the next frame is due or an event arrives. On
-///   Wayland, a frame also waits for the compositor's signal that the window can show a new image.
-///   While that signal has not come, as for a hidden window, while the window's size is zero, as a
-///   minimized window's on Windows, while the system says that it is covered whole, on X11
-///   without a compositing manager and on macOS, or while its surface is given up, the window
+///   ([`Host::frame`](crate::Host::frame)), then [`Presentation::extract`] and, when the window can
+///   show a new image, [`Presentation::render`], whose image the engine then shows as
+///   [`AppConfig::present_mode`] says. Between frames, the loop sleeps until the next frame is due
+///   or an event arrives. On Wayland, a frame also waits for the compositor's signal that the
+///   window can show a new image. While that signal has not come, as for a hidden window, while the
+///   window's size is zero, as a minimized window's on Windows, while the system says that it is
+///   covered whole, on X11 without a compositing manager and on macOS, or while its surface is
+///   given up, the window
 ///   *holds its frames*: the loop wakes on no schedule of its own, but to make the surface again,
 ///   and runs a frame only for what asks from outside, an event, a wake or the development
 ///   channel, after a short wait, each such frame, and the one that ends the hold, representing one
@@ -184,7 +185,8 @@ impl Default for AppConfig {
 ///   it, nor let a `Drop` of theirs do so. A panic inside the windowing layer itself is not caught:
 ///   in `slime_platform`'s making of the window, its translation of events and its accessibility
 ///   adapter, or in the windowing library, as below.
-/// - [`RunError::App`] if the game passed an error to [`Context::exit_with_error`] or
+/// - [`RunError::App`] if the game passed an error to
+///   [`Context::exit_with_error`](crate::Context::exit_with_error) or
 ///   [`SimulationContext::exit_with_error`](crate::SimulationContext::exit_with_error), from any
 ///   method; it is returned even when the GPU device or the window's surface was lost too, but for
 ///   an error that the device's loss causes, which the run handles as its own loss.
@@ -223,34 +225,59 @@ impl Default for AppConfig {
 ///
 /// # Panics
 ///
-/// If `config.fixed_step`, `config.max_fixed_steps_per_frame` or `config.max_frame_delta` is
-/// zero. With a window, or [`AppConfig::on_demand`], also if `config.max_frame_rate` is zero.
-/// With a window, also if the window's width or height is zero or above 16 384 logical pixels, if
-/// its title contains a NUL byte, or if `run` is not called from the main thread. On Linux, also
-/// when the windowing library cannot load libxkbcommon, or libxkbcommon-x11 on X11 (see
-/// [`slime_platform::run_event_loop`]); on Wayland, this can happen during the run, when a keyboard
-/// first appears.
+/// If a field of `config.host` is zero. With a window, or [`AppConfig::on_demand`], also if
+/// `config.max_frame_rate` is zero. With a window, also if the window's width or height is zero or
+/// above 16 384 logical pixels, if its title contains a NUL byte, or if `run` is not called from
+/// the main thread. On Linux, also when the windowing library cannot load libxkbcommon, or
+/// libxkbcommon-x11 on X11 (see [`slime_platform::run_event_loop`]); on Wayland, this can happen
+/// during the run, when a keyboard first appears.
 pub fn run(
     simulation: &mut impl Simulation,
+    presentation: &mut impl Presentation,
+    config: &AppConfig,
+) -> Result<(), RunError> {
+    run_rules(Rules::Game(simulation), presentation, config)
+}
+
+/// Runs an editor, its `simulation` and its `presentation`, as [`run`] does a game: with the
+/// development channel, which its simulation also answers ([`Editing`]).
+///
+/// # Errors
+///
+/// As [`run`].
+///
+/// # Panics
+///
+/// As [`run`].
+#[cfg(feature = "development")]
+pub fn run_editor(
+    simulation: &mut impl Editing,
+    presentation: &mut impl Presentation,
+    config: &AppConfig,
+) -> Result<(), RunError> {
+    run_rules(Rules::Editor(simulation), presentation, config)
+}
+
+fn run_rules(
+    mut rules: Rules<'_>,
     presentation: &mut impl Presentation,
     config: &AppConfig,
 ) -> Result<(), RunError> {
     init_diagnostics();
     signal::install_handler();
     let result = match &config.window {
-        None => run_headless(simulation, config),
-        Some(window) => run_windowed(simulation, presentation, config, window),
+        None => run_headless(&mut rules, config),
+        Some(window) => run_windowed(rules, presentation, config, window),
     };
-    wake::set_current(None);
     if let Err(error) = &result {
         tracing::error!("the run failed: {}", error_chain(error));
     }
     result
 }
 
-fn run_headless(simulation: &mut impl Simulation, config: &AppConfig) -> Result<(), RunError> {
-    let mut host = Host::new(config);
-    let mut frames = Frames::new(config, &host.context);
+fn run_headless(rules: &mut Rules<'_>, config: &AppConfig) -> Result<(), RunError> {
+    let mut host = AppHost::new(config);
+    let mut frames = Frames::new(config, &host);
 
     let period = config.on_demand.then(|| {
         assert!(
@@ -263,7 +290,7 @@ fn run_headless(simulation: &mut impl Simulation, config: &AppConfig) -> Result<
     // A panic ends the run where it is, without `stop`: the state that panicked is never handed
     // back to be kept (ADR-0298). Nothing that the closure held is used after one but to drop it.
     panic::catch_unwind(AssertUnwindSafe(|| {
-        run_headless_frames(simulation, config, &mut host, &mut frames, period)
+        run_headless_frames(rules, config, &mut host, &mut frames, period)
     }))
     .unwrap_or_else(|payload| Err(RunError::panicked(&*payload)))
 }
@@ -271,26 +298,25 @@ fn run_headless(simulation: &mut impl Simulation, config: &AppConfig) -> Result<
 /// The frames of a headless run, from its `start` to its `stop`, at `period` when it runs on
 /// demand.
 fn run_headless_frames(
-    simulation: &mut impl Simulation,
+    rules: &mut Rules<'_>,
     config: &AppConfig,
-    host: &mut Host,
+    host: &mut AppHost,
     frames: &mut Frames,
     period: Option<Duration>,
 ) -> Result<(), RunError> {
-    host.start(simulation).map_err(RunError::Init)?;
-    let waker = host.context.waker();
+    host.sim.start(rules.simulation()).map_err(RunError::Init)?;
     let mut due = Instant::now();
     // The first frame runs at once.
     let mut wanted = true;
     let reason = loop {
-        if let Some(reason) = frames.check_stop(&mut host.context, false) {
+        if let Some(reason) = frames.check_stop(host, false) {
             break reason;
         }
         if let Some(period) = period {
-            wanted |= waker.take() | host.context.take_frame_request();
+            wanted |= host.sim.take_wake() | host.sim.take_frame_request();
             if !wanted {
                 // A signal, the tool's end or a request wakes it, which the loop then sees.
-                waker.wait();
+                host.sim.wait_for_wake();
                 continue;
             }
             let now = Instant::now();
@@ -299,19 +325,22 @@ fn run_headless_frames(
             }
             due = next_due(due, Instant::now(), period);
         }
-        frames.run_one(host, simulation, &mut (), config.fixed_step, None, false);
-        wanted = host.context.take_frame_request() || frames.waiting();
+        frames.run_one(host, rules, &mut (), config.host.fixed_step, None, false);
+        wanted = host.sim.take_frame_request() || frames.waiting();
     };
     tracing::info!(frames = frames.count(), "stopping: {reason}");
     frames.stop(&mut ());
-    host.stop(simulation);
-    host.context
+    host.sim.stop(rules.simulation());
+    host.sim
         .take_error()
         .map_or(Ok(()), |error| Err(RunError::App(error)))
 }
 
 /// The frame logic shared by every driver: the frames counted, drawing, and when to stop.
 pub(crate) struct Frames {
+    /// The run named among those in progress, which a signal or the end of the tool that started
+    /// the program stops.
+    _in_progress: InProgress,
     count: u64,
     limit: Option<u64>,
     /// The development channel, when the environment gave a token.
@@ -330,16 +359,19 @@ pub(crate) struct Frames {
 }
 
 impl Frames {
-    /// The frames of a run whose context is `ctx`, whose waker the development channel's listener
-    /// wakes as a request comes, and which a signal or the end of the tool that started the
-    /// program wakes from now on.
-    pub(crate) fn new(config: &AppConfig, ctx: &Context) -> Self {
-        wake::set_current(Some(ctx.waker()));
+    /// The frames of the run of `host`, whose waker the development channel's listener wakes as a
+    /// request comes, and which a signal or the end of the tool that started the program stops from
+    /// now on.
+    pub(crate) fn new(config: &AppConfig, host: &AppHost) -> Self {
         Self {
+            _in_progress: InProgress::new(host.sim.control().stopper()),
             count: 0,
             limit: config.frame_limit,
             #[cfg(feature = "development")]
-            channel: crate::channel::DevChannel::open(ctx.waker(), config.window.is_some()),
+            channel: crate::channel::DevChannel::open(
+                host.sim.control().waker(),
+                config.window.is_some(),
+            ),
             person: None,
             person_failed: false,
             shown: crate::interface::Shown::default(),
@@ -358,17 +390,17 @@ impl Frames {
         self.count
     }
 
-    /// Listens for agents, or stops, as the program asked of `ctx` since the last frame, opening
-    /// the channel for the person if the run has none; then tells `ctx` whether it listens.
+    /// Listens for agents, or stops, as the program asked of `host` since the last frame, opening
+    /// the channel for the person if the run has none; then tells `host` whether it listens.
     #[cfg(feature = "development")]
-    fn listen_as_asked(&mut self, ctx: &mut Context) {
-        if let Some(listen) = ctx.take_agents_asked() {
+    fn listen_as_asked(&mut self, host: &mut AppHost) {
+        if let Some(listen) = host.shell.take_agents_asked() {
             match &mut self.channel {
                 Some(channel) => channel.set_listening(listen),
                 None if listen => {
                     self.channel = crate::channel::DevChannel::open_for_the_person(
-                        ctx.waker(),
-                        ctx.window().is_some(),
+                        host.sim.control().waker(),
+                        host.shell.window().is_some(),
                     );
                 }
                 None => {}
@@ -378,7 +410,7 @@ impl Frames {
             .channel
             .as_ref()
             .is_some_and(crate::channel::DevChannel::listening);
-        ctx.set_agents_listening(listening);
+        host.shell.set_agents_listening(listening);
     }
 
     /// Whether work of the run waits for the next frame: what the development channel was asked,
@@ -460,13 +492,13 @@ impl Frames {
     /// captures read of it, then the person's roots over it.
     fn render(
         &mut self,
-        host: &mut Host,
+        host: &mut AppHost,
         presentation: &mut impl Presentation,
         target: &RenderTarget,
     ) {
         {
             let _span = tracing::trace_span!("render").entered();
-            presentation.render(&mut host.context, target);
+            presentation.render(&mut host.context(), target);
         }
         // Again once it drew, where an overlay frames its interface.
         #[cfg(feature = "development")]
@@ -475,18 +507,18 @@ impl Frames {
         }
         // What changed in what the interface means, while a screen reader reads the window.
         #[cfg(feature = "accessibility")]
-        if let Some(window) = host.context.window() {
+        if let Some(window) = host.shell.window() {
             self.screen_readers.update(window, presentation.ui());
         }
         #[cfg(feature = "development")]
-        if let (Some(channel), Some(gpu)) = (&mut self.channel, host.context.gpu())
+        if let (Some(channel), Some(gpu)) = (&mut self.channel, host.shell.gpu())
             && channel.wants_capture()
         {
             let views = presentation.views();
             channel.capture(gpu, target, &views, presentation.ui().as_deref());
         }
         // Over the image that the captures read.
-        let again = match (host.context.gpu(), host.context.surface_format()) {
+        let again = match (host.shell.gpu(), host.shell.surface_format()) {
             (Some(gpu), Some(format)) => {
                 let ui = presentation.ui();
                 self.draw_person(gpu, target, format, ui.as_deref())
@@ -494,7 +526,7 @@ impl Frames {
             _ => false,
         };
         if again {
-            host.context.request_frame();
+            host.sim.control_mut().request_frame();
         }
     }
 
@@ -504,29 +536,36 @@ impl Frames {
     }
 
     /// Why no further frame must run, if that is the case. A termination signal received since the
-    /// last check, or the loss of the GPU, is recorded in `ctx` first, as the reason the run
-    /// stops; not the loss of the GPU when the run can still replace it, as `restorable` says,
-    /// which it does before the next frame. A window's surface given up is the windowed driver's
-    /// to make again, which records it here once it gives up. From then on, the game also sees a
-    /// loss as an exit request; it sees a signal as one as soon as it arrives
-    /// (`Context::exit_requested`).
-    pub(crate) fn check_stop(&self, ctx: &mut Context, restorable: bool) -> Option<&'static str> {
+    /// last check, a stop from another thread, or the loss of the GPU, is recorded in `host` first,
+    /// as the reason the run stops; not the loss of the GPU when the run can still replace it, as
+    /// `restorable` says, which it does before the next frame. A window's surface given up is the
+    /// windowed driver's to make again, which records it here once it gives up. From then on, the
+    /// game also sees a loss as an exit request; it sees a signal as one as soon as it arrives
+    /// (`Control::exit_requested`).
+    pub(crate) fn check_stop(&self, host: &mut AppHost, restorable: bool) -> Option<&'static str> {
+        // Read first: a signal and the tool's end are recorded, then stop the run through its `Stopper`
+        // too, so that one that comes meanwhile is told as what it is.
+        let stopped = host.sim.control().stopper().stopped();
         if signal::received() {
-            ctx.exit_because(ExitReason::Signal);
+            host.exit_because(ExitReason::Signal);
         }
         #[cfg(feature = "development")]
         if crate::channel::tool_ended() {
-            ctx.exit_because(ExitReason::ToolEnded);
+            host.exit_because(ExitReason::ToolEnded);
         }
-        if !restorable && ctx.gpu().is_some_and(|gpu| gpu.check().is_err()) {
-            ctx.exit_because(ExitReason::DeviceLost);
+        if stopped {
+            host.exit_because(ExitReason::Stopped);
         }
-        match ctx.exit_reason() {
+        if !restorable && host.shell.gpu().is_some_and(|gpu| gpu.check().is_err()) {
+            host.exit_because(ExitReason::DeviceLost);
+        }
+        match host.exit_reason() {
             Some(ExitReason::Requested) => Some("the application requested an exit"),
             Some(ExitReason::WindowClosed) => Some("the window was closed"),
             Some(ExitReason::Signal) => Some("a termination signal was received"),
             #[cfg(feature = "development")]
             Some(ExitReason::ToolEnded) => Some("the tool that started the game ended"),
+            Some(ExitReason::Stopped) => Some("the run was stopped from another thread"),
             Some(ExitReason::DeviceLost) => Some("the GPU device was lost"),
             Some(ExitReason::SurfaceLost) => Some("the window's surface was lost"),
             Some(ExitReason::Failed) => Some("the application stopped with an error"),
@@ -543,8 +582,8 @@ impl Frames {
     /// image.
     pub(crate) fn run_one(
         &mut self,
-        host: &mut Host,
-        simulation: &mut impl Simulation,
+        host: &mut AppHost,
+        rules: &mut Rules<'_>,
         presentation: &mut impl Presentation,
         raw_delta: Duration,
         surface: Option<&mut Surface>,
@@ -554,30 +593,31 @@ impl Frames {
         let index = self.count;
         let _frame_span = tracing::trace_span!("frame", index).entered();
         #[cfg(feature = "development")]
-        self.listen_as_asked(&mut host.context);
+        self.listen_as_asked(host);
         #[cfg(feature = "development")]
         if let Some(channel) = &mut self.channel {
             channel.answer(
                 host,
-                simulation,
+                rules,
                 presentation,
                 index,
                 raw_delta,
                 surface.is_some(),
             );
         }
-        host.frame(simulation, raw_delta);
+        host.sim.frame(rules.simulation(), raw_delta);
         // What waits for a change of the simulation, as soon as its phases ran, before the frame
         // is drawn: nothing after them changes what it waits for.
         #[cfg(feature = "development")]
         if let Some(channel) = &mut self.channel {
-            channel.answer_waits(&*simulation);
+            channel.answer_waits(rules);
         }
         let mut presented = false;
         if let Some(surface) = surface {
             {
                 let _span = tracing::trace_span!("extract").entered();
-                presentation.extract(&mut host.context, &host.world);
+                let (world, mut ctx) = host.world_and_context();
+                presentation.extract(&mut ctx, world);
             }
             // The waits on the interface, once it framed it, as an editor's extraction does.
             #[cfg(feature = "development")]
@@ -596,8 +636,8 @@ impl Frames {
                 // On Wayland, the window's next redraw then waits for the compositor's signal,
                 // which a hidden window does not get (`docs/adr/0187-a-hidden-window-at-rest.md`).
                 // A device known to be lost presents nothing, and no signal would come.
-                if let Some(window) = host.context.window()
-                    && host.context.gpu().is_some_and(|gpu| gpu.check().is_ok())
+                if let Some(window) = host.shell.window()
+                    && host.shell.gpu().is_some_and(|gpu| gpu.check().is_ok())
                 {
                     window.pre_present_notify();
                 }
@@ -608,7 +648,7 @@ impl Frames {
         // How game time stands after all that changed it in the frame, for the tools subscribed.
         #[cfg(feature = "development")]
         if let Some(channel) = &mut self.channel {
-            channel.publish(&host.context);
+            channel.publish(host.sim.control());
         }
         self.count += 1;
         presented
@@ -633,22 +673,22 @@ mod tests {
             return;
         }
         let config = AppConfig::default();
-        let mut host = Host::new(&config);
-        let mut frames = Frames::new(&config, &host.context);
+        let mut host = AppHost::new(&config);
+        let mut frames = Frames::new(&config, &host);
         assert!(frames.channel.is_none(), "no token, no listening asked");
-        frames.listen_as_asked(&mut host.context);
-        assert!(!host.context.listens_for_agents());
-        host.context.listen_for_agents(true);
-        assert!(host.context.listens_for_agents(), "from the next frame");
-        frames.listen_as_asked(&mut host.context);
+        frames.listen_as_asked(&mut host);
+        assert!(!host.context().listens_for_agents());
+        host.context().listen_for_agents(true);
+        assert!(host.context().listens_for_agents(), "from the next frame");
+        frames.listen_as_asked(&mut host);
         assert!(frames.channel.is_some(), "opened for the person");
         assert!(
-            !host.context.listens_for_agents(),
+            !host.context().listens_for_agents(),
             "a run without a window asks no one"
         );
-        host.context.listen_for_agents(false);
-        frames.listen_as_asked(&mut host.context);
-        assert!(!host.context.listens_for_agents());
+        host.context().listen_for_agents(false);
+        frames.listen_as_asked(&mut host);
+        assert!(!host.context().listens_for_agents());
     }
 
     /// A presentation of an interface alone, which draws nothing in the frame's image.
@@ -664,11 +704,11 @@ mod tests {
 
     /// A frame's image and a host that draws in it, with the interface that a presentation shows
     /// and an agent attached to mark on it.
-    fn marked() -> (Host, Shown, Person, [Attached; 1]) {
+    fn marked() -> (AppHost, Shown, Person, [Attached; 1]) {
         let gpu =
             Gpu::new().expect("a GPU adapter must be available; CONTRIBUTING.md lists the drivers");
-        let mut host = Host::new(&AppConfig::default());
-        host.context
+        let mut host = AppHost::new(&AppConfig::default());
+        host.shell
             .set_gpu(Some(gpu), Some(TextureFormat::Rgba8UnormSrgb));
         let mut ui = Ui::new(Fonts::new());
         let size = TargetSize::new([SIDE, SIDE], 1.0).expect("a size");
@@ -688,8 +728,8 @@ mod tests {
         (host, Shown(ui), Person::new("a game"), [attached])
     }
 
-    fn image(host: &Host, format: TextureFormat) -> RenderTarget {
-        let gpu = host.context.gpu().expect("a GPU");
+    fn image(host: &AppHost, format: TextureFormat) -> RenderTarget {
+        let gpu = host.shell.gpu().expect("a GPU");
         gpu.create_render_target("a frame", SIDE, SIDE, format)
             .expect("an image")
     }
@@ -701,10 +741,10 @@ mod tests {
     #[test]
     fn the_frame_rendered_holds_the_mark() {
         let (mut host, mut shown, mut person, attached) = marked();
-        let mut frames = Frames::new(&AppConfig::default(), &host.context);
+        let mut frames = Frames::new(&AppConfig::default(), &host);
         let target = image(&host, TextureFormat::Rgba8UnormSrgb);
-        let read = |host: &Host| {
-            let gpu = host.context.gpu().expect("a GPU");
+        let read = |host: &AppHost| {
+            let gpu = host.shell.gpu().expect("a GPU");
             gpu.read_render_target(&target).expect("read").pixels
         };
         let blank = read(&host);
@@ -738,7 +778,7 @@ mod tests {
             changed += u32::from(before != after);
         }
         assert!(changed > 1000, "the mark shows: {changed} pixels");
-        assert!(!host.context.take_frame_request(), "drawn: no other frame");
+        assert!(!host.sim.take_frame_request(), "drawn: no other frame");
 
         person.show(&mut shown.0, &[TargetId::MAIN], None, &[]);
         shown.0.frame(TargetId::MAIN);
@@ -751,7 +791,7 @@ mod tests {
     #[test]
     fn a_mark_not_drawn_asks_for_one_frame_more() {
         let config = AppConfig::default();
-        let mut frames = Frames::new(&config, &Host::new(&config).context);
+        let mut frames = Frames::new(&config, &AppHost::new(&config));
         let failed = || Err(GfxError::SurfaceWithoutEncoding);
         assert!(frames.person_drawn(failed()));
         assert!(!frames.person_drawn(failed()), "once");

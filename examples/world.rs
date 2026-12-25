@@ -2,7 +2,7 @@
 //! `examples/assets/yard.scene`, that places the cooked sample scene and four lamps of
 //! `examples/assets/lamp.scene`, a prefab made of the sample's meshes, the second lamp red and the
 //! fourth without its light (`docs/adr/0095-cooked-scene-files.md`). Its rules, a simulation, spawn
-//! it in the world that `slime-app`'s host keeps, through a library of the cooked scenes
+//! it in the world that the simulation's host keeps, through a library of the cooked scenes
 //! (`Simulation::start`, `SceneLibrary::of`, `World::spawn_scene`). A presentation, which reads the
 //! world and never writes it, shows it: an asset cache asks for its meshes and loads them in the
 //! background, holding them while the world names them (`slime_render::AssetCache`,
@@ -332,7 +332,9 @@ impl YardView {
     fn build_overlay(&mut self, ctx: &mut Context, world: &World) {
         let mut actions = self.overlay.take_actions();
         for command in self.panel.act(&mut actions) {
-            ctx.send(command);
+            if let Err(full) = ctx.send(command) {
+                self.panel.refused(&full);
+            }
         }
         for (editor, settings) in self.editors.iter_mut().zip(&mut self.settings) {
             editor.apply(&actions, settings);

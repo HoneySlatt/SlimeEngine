@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use slime_app::{
-    AppConfig, AppError, Context, Host, InterfaceImage, InterfaceRenderer, PickAnswer,
+    AppError, Context, Host, HostConfig, InterfaceImage, InterfaceRenderer, PickAnswer,
     Presentation, Reflected, ShownView,
 };
 use slime_channel::Author;
@@ -2282,7 +2282,7 @@ impl Offscreen {
             None,
             crate::program::journals(),
         );
-        let mut host = Host::new(&AppConfig::default());
+        let mut host = Host::new(&HostConfig::default());
         host.start(&mut session)
             .map_err(|error| slime_app::error_chain(&*error))?;
         let mut model = Model::new(shared);
@@ -2372,7 +2372,9 @@ impl Offscreen {
     /// program does.
     pub fn frame(&mut self) -> InterfaceFrame {
         let world = self.host.world();
-        let act = |model: &mut Model| model.act(world, |origin| self.host.context().author(origin));
+        // No agent reaches a window that no program runs.
+        let person = |origin| matches!(origin, Origin::Person).then_some(Author::Person);
+        let act = |model: &mut Model| model.act(world, person);
         act(&mut self.model);
         let (display, stats) = self.model.frame(world);
         // What the interface did as it laid out, a submenu opened by the pointer's rest.
@@ -3201,7 +3203,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use slime_app::Simulation;
+    use slime_app::Editing;
     use slime_platform::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
     use slime_reflect::Reflect;
     use slime_world::{Command, PersistentId};
@@ -3337,7 +3339,7 @@ mod tests {
                 Some(directory.join("journals")),
             );
             session.check_proposals_within(Duration::MAX, 0);
-            let mut host = Host::new(&AppConfig::default());
+            let mut host = Host::new(&HostConfig::default());
             host.start(&mut session).expect("the yard opens");
             let mut model = Model::new(shared.clone());
             model.ui.set_preferences(Preferences {
@@ -4506,7 +4508,8 @@ mod tests {
             frames: 0,
             named: None,
         };
-        slime_app::run(&mut stub, &mut (), &AppConfig::default()).expect("the stub game runs");
+        slime_app::run(&mut stub, &mut (), &slime_app::AppConfig::default())
+            .expect("the stub game runs");
     }
 
     /// This test program, as the stub game on the cooked data that Play gives.

@@ -132,9 +132,10 @@ codegen-units = 1
 ```
 
 - `slime-app` runs the game: its rules as a `Simulation`, what the player sees as a `Presentation`.
-  [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#crates) gives each crate's role, and each crate's
-  README its entry points. The cooker cooks a game's source assets before it runs,
-  as [`games/hunnawood`](games/hunnawood/README.md) shows. [`examples/`](examples/README.md) holds
+  `slime-sim` runs the rules alone, without a window or a GPU in its build, as a server or a test
+  does. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#crates) gives each crate's role, and each
+  crate's README its entry points. The cooker cooks a game's source assets before it runs, as
+  [`games/hunnawood`](games/hunnawood/README.md) shows. [`examples/`](examples/README.md) holds
   programs to start from: `world` draws a world, `scene` drives the renderer by hand.
 - A game that tools and agents drive declares a `development` feature, on by default, which turns
   on `slime-app/development`, the *development channel* through which tools drive the game, and the

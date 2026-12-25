@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
-use slime_app::{AppError, Simulation, SimulationContext, Waker};
+use slime_app::{AppError, Editing, Simulation, SimulationContext, Waker};
 use slime_assets::{AssetId, CookedAssets};
 use slime_channel::page::Page;
 use slime_channel::{
@@ -426,7 +426,7 @@ impl Session {
     /// Answers `request`, made by `by`, whether the window or the development channel made it, and
     /// signs so the steps that it makes, undoes or does again: the one handler of the core
     /// (`docs/adr/0156-the-editors-window-and-its-operations.md`), but for a page of the journal,
-    /// which [`Simulation::edit`] reads apart, as it changes nothing. A journal that cannot be
+    /// which [`Editing::edit`] reads apart, as it changes nothing. A journal that cannot be
     /// written once the change is made stops the program, as [`Session::broke`] says.
     ///
     /// # Errors
@@ -1758,6 +1758,13 @@ impl Simulation for Session {
         self.apply_for(world, command, &Author::Person)
     }
 
+    /// The level's library, through which the commands that a tool sends as text place prefabs.
+    fn scenes(&mut self) -> Option<&mut SceneLibrary> {
+        self.editor.as_mut().map(Editor::scenes)
+    }
+}
+
+impl Editing for Session {
     /// A command that a tool sends is a step of the editor's history, its author's.
     fn apply_for(
         &mut self,
@@ -1880,11 +1887,6 @@ impl Simulation for Session {
         self.journal_page(cursor.as_deref(), *bytes, page, time_up)
             .map(Some)
     }
-
-    /// The level's library, through which the commands that a tool sends as text place prefabs.
-    fn scenes(&mut self) -> Option<&mut SceneLibrary> {
-        self.editor.as_mut().map(Editor::scenes)
-    }
 }
 
 /// The prefabs of `assets` that a level of the asset ID `level` can place: the scenes and the scene
@@ -1923,7 +1925,7 @@ fn prefabs(
 mod tests {
     use std::ffi::OsString;
 
-    use slime_app::{AppConfig, Host};
+    use slime_app::{Host, HostConfig};
     use slime_assets::AssetKind;
 
     use super::*;
@@ -2069,7 +2071,7 @@ mod tests {
                 None,
                 Some(self.directory.join("journals")),
             );
-            let mut host = Host::new(&AppConfig::default());
+            let mut host = Host::new(&HostConfig::default());
             host.start(&mut session)
                 .map_err(|error| error.to_string())?;
             Ok((host, session))

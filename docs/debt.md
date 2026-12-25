@@ -99,7 +99,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
 - **A page of the editor's journal is read on the editor's thread** ([ADR-0265](adr/0265-the-editors-journal-read-by-pages-its-number-drawn-by-the-journal-pages-of-whole-entries-on-the-editors-thread.md)).
   Its work stops once its share of the frame's start has passed, past a floor of 4 KiB of text, the first of its reads, but a read from a slow or remote disk, a NAS, may still take a frame; a file out of the system's cache costs more ([`measurements.md`](measurements.md#m6d9a1b3b2-the-editors-journal)).
   Pages that wait at the journal's end read nothing until it grows; then each page that they ask, those of the same cursor and bytes once, reads its floor in that frame ([ADR-0310](adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md)).
-  Reading it on another thread needs a `Simulation::edit` that answers later.
+  Reading it on another thread needs a `Editing::edit` that answers later.
   Followed at [M6c.Q2f](stage-6c.md#m6cq2f--the-editor-at-the-displays-rate), which holds the editor's frames to the display's rate.
 - **A host lets the waits on elements go itself** ([ADR-0312](adr/0312-waits-on-elements-kept-by-uwui-a-reader-for-waits-reads-what-a-condition-reads.md)).
   `uwui::agents::Waits` checks a target's waits only after its frames, and `Ui::remove_target`, which removes a target's roots, leaves the waits that a `Waits` holds on it, and the readers of meaning made on it, each one of the interface's 64 slots: a host of several windows cancels the waits of one that closes, and drops its readers, itself.
@@ -495,6 +495,7 @@ Items that a contributor could take on alone are also GitHub issues, linked from
   These tests run halfway through the window, which probes find first (`slime-gfx`'s `tests/common/memory_budget.rs`).
   Memory that moves by a third of the window while one runs still fails it.
   On 2026-10-22, `a_view_whose_new_size_does_not_fit_keeps_no_targets` failed twice locally and once in CI, run at the window's lower end; it now runs alone in its binary, `slime-render`'s `tests/oversize.rs`.
+  On 2026-12-25, beside other sessions that built, it failed 5 times in 26, on `main` as on a branch, the memory available moving by gigabytes while it ran.
   Each of its probes makes a renderer: about 15 s on lavapipe, a minute or more on WARP.
 - **A test of the uploads' ranks races the clock** (`crates/slime-gfx/tests/uploads.rs`).
   `the_copies_of_the_lowest_rank_go_first_and_a_rank_changes_while_they_wait` raises a rank within the time that a budget lasts: a machine so busy that the thread stops there meanwhile sees another order.
@@ -1264,10 +1265,14 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   [ADR-0208](adr/0208-the-engines-promises-and-systems.md) promises a simulation that runs in parallel and replays bit for bit, its randomness seeded by the engine.
   Each system written before these rules is one more to change; meanwhile a simulation reads no clock and no randomness of the system ([ADR-0345](adr/0345-the-engines-runtime-beside-uwuis-stages-its-design-and-a-trial-first.md)).
   Decided by [ADR-0365](adr/0365-systems-in-the-order-written-each-loop-on-every-core.md) and [ADR-0366](adr/0366-the-same-bits-on-every-system-by-default.md); followed at [M7.2b2](stage-7.md#m72b2--the-same-bits-on-every-system) for identities, randomness and order, at [M7.6](stage-7.md#what-follows-cut-when-it-begins) for the cores.
-- **`slime-app` always builds the GPU, the window and uwui.**
-  Its manifest takes `slime-gfx` with wgpu, `slime-platform`, `uwui` and `uwui-render` in every build.
-  A server, or the replay check that ADR-0208 puts in CI, would build them all.
-  Followed at [M7.2a](stage-7.md#m72a--the-simulations-host-apart).
+- **No game's rules are built without the window yet.**
+  *Hunna Wood*'s rules lie in one crate with its view, on `slime-app`: they take `slime_app::error_chain` (`games/hunnawood/src/saves.rs`), `slime_platform::KeyCode` and glam through `slime-render`.
+  `slime-sim` runs a simulation without a window, a GPU or uwui; a server of that game, or its replay in CI, would build them all.
+  Followed at [M7.2b3](stage-7.md#m72b3--recordings), which replays it.
+- **Entities deleted one by one walk the world once each.**
+  Once a component type may refer to an entity, each deletion looks for who refers to it among every entity (`crates/slime-world/src/deletion.rs`): 4,096 of them, the most that a frame applies, took 5.4 to 7.8 s in a world of 100,000, against 0.4 s without such a type, on a loaded machine.
+  No game nor example has such a type yet. One walk could serve all the deletions of a frame.
+  Followed at [M7.2b1](stage-7.md#m72b1--steps-and-commands-alone-change-the-world), which moves when commands are applied.
 - **The editor's operations are names, and one without a request compiles.**
   Its 60 operations are strings (`crates/slime-editor/src/operation.rs`), matched in six places.
   A name that `Session` cannot answer ends on `unreachable!` at run time (`session.rs`); the test that runs every operation covers those of the selection and the window.
@@ -1305,7 +1310,7 @@ How the engine follows uwui is [ADR-0276](adr/0276-the-engine-follows-uwui-by-on
   A key pressed is not read, nor sounds the system's alert. A timer armed before the Mac sleeps ends late by the length of the sleep, and the wake turns nothing by itself: the host learns of it at its next turn. Followed at M6d.7d3.
   A window covered then shown again within the second while something moves in it may hold the main thread up to a second, the application's other windows with it: images given to a hidden window wait for a display ([wgpu's 11001](https://github.com/gfx-rs/wgpu/issues/11001)). Not seen; followed at M6d.7d3.
   macOS wakes a program at rest that opened a window, uwui or not: about once a second in the 30 s after its launch, once 30 s after a surface made again, and now and then for news that it sends to every program ([measured](measurements.md#what-wakes-a-program-at-rest-on-macos), on macOS 26; macOS 15 wakes it for as long). No way to refuse these was found. More ran in CI where an agent is attached, which the measures do not explain by the agent.
-  The tests of rest watch again up to three times for it, and wait up to 60 s after a launch or a loss of the surface: a program kept awake for 30 to 60 s after a loss is not told. They may still fail by chance where such news come in a row ([issue 65](https://github.com/Slime-Corp/SlimeEngine/issues/65), [issue 66](https://github.com/Slime-Corp/SlimeEngine/issues/66)); a failure names the threads that ran.
+  The tests of rest therefore seek 16 s in a row without a thread that runs, from whichever wake they follow, for up to 108 s after a launch or a loss of the surface, 78 s elsewhere: a program kept awake for less is not told, nor one that wakes every 16 s or more. They may still fail by chance where such news come closer than that all along ([issue 65](https://github.com/Slime-Corp/SlimeEngine/issues/65), [issue 66](https://github.com/Slime-Corp/SlimeEngine/issues/66)); a failure names the threads that ran.
   After a stall while something moves without end, the images stay queued: each frame waits for one, some 16 ms at 60 Hz, holds the main thread meanwhile and shows a refresh or two late, for a second or more. Seen on hosted Macs, after a stall of 60 to 250 ms whose cause is not known. No frame is left out to empty the queue; followed at M6d.7d3, which reads when each image showed.
   macOS may slow a display of 120 Hz while a list scrolls at a steady speed, as it does for others whose frames are light: no hosted Mac has such a display. Checked by hand.
   Its crash reports and tallies are in `~/.local/state`, as on Linux, not in `~/Library/Application Support`, where macOS's own applications keep theirs (`crates/uwui-desktop/src/crash.rs`): a decision for uwui's packaging for macOS.
@@ -1384,9 +1389,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 A review of the engine's architecture of 2026-11-17, read-only too, added these:
 
 - **The process's threads and queues have no end and, most, no bound.**
-  `slime-tasks`' pool starts its threads once for the process and never stops them, its count fixed, its two queues unbounded (`crates/slime-tasks/src/lib.rs`); the renderer's lane of loads, `Context`'s commands and the asset cache's loads are unbounded too.
+  `slime-tasks`' pool starts its threads once for the process and never stops them, its count fixed, its two queues unbounded (`crates/slime-tasks/src/lib.rs`); the renderer's lane of loads and the asset cache's loads are unbounded too.
   The threads that read standard input, the system's dialogs and Play's log are not joined; the channel's thread that accepts connections ends with its `Listener` since M6d.9a3a2b, but is not joined either (`crates/uwui-channel/src/listener.rs`).
-  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2, for the pool, its queues and the loads; at [M7.2a](stage-7.md#m72a--the-simulations-host-apart) for the commands. No milestone holds the threads that are not joined yet.
+  Followed at [M7.6](stage-7.md#what-follows-cut-when-it-begins), part 2, for the pool, its queues and the loads. No milestone holds the threads that are not joined yet.
 - **The pool takes only work that owns its data.**
   `slime_tasks::map` and `run` ask for `'static` work (`crates/slime-tasks/src/lib.rs`): a system that walks the world on every core cannot borrow it there, and would copy it or share it by reference counts.
   M7.0b's trial went round it with `unsafe`: that code, or a library that holds it, belongs in the pool alone, and is put to the owner first ([ADR-0005](adr/0005-lints-and-unsafe-policy.md)).
