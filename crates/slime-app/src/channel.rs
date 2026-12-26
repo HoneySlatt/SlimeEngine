@@ -23,7 +23,7 @@ use slime_reflect::{Kind, Path, Registry, Value};
 use slime_serialize::{Composer, Document, Mode};
 use slime_sim::Control;
 use slime_world::{Command, Entity, Identities, Name, PersistentId, SceneLibrary, World};
-use uwui::agents::actions::{Offer, barred, called};
+use uwui::agents::actions::{Asked, Offer, barred};
 use uwui::agents::consent::Person;
 use uwui::agents::{Answer, WaitId, Waiting, Waits};
 use uwui::declaration::Actions;
@@ -966,6 +966,11 @@ impl DevChannel {
             // As a wake, which a hidden window heeds too.
             control.waker().wake();
         }
+        // While the person is asked, no agent changes what they look at, whichever way it asks; the
+        // editor goes on driving the game that it plays, for the person.
+        if changes_an_editor(request) && !incoming.for_the_person() && asks_person(presentation) {
+            return failed(ASKS_PERSON);
+        }
         match request {
             Request::State => Reply::State {
                 state: self.state(host, presentation, views, frames),
@@ -1488,39 +1493,20 @@ fn answer_actions(
             unavailable: HashMap::new(),
         },
     };
-    match request {
-        actions::Request::List {
-            text,
-            cursor,
-            limit,
-            bytes,
-        } => {
-            let page = page.within(*limit, *bytes);
-            uwui::agents::actions::list(&offer, text, cursor.as_deref(), page, time_up)
+    let (call, target) = match uwui::agents::actions::read(&offer, request, page, time_up)? {
+        Asked::Listed(reply) => return Ok(reply),
+        Asked::Run { call, target } => (call, target),
+    };
+    match presentation.ui() {
+        Some(ui) => {
+            barred(ui, call.name(), target)?;
         }
-        actions::Request::Run {
-            name,
-            arguments,
-            target,
-        } => {
-            let call = called(&offer, name, arguments)?;
-            match (presentation.ui(), target) {
-                (Some(ui), target) => {
-                    barred(ui, call.name(), *target)?;
-                }
-                (None, Some(_)) => return Err(Fault::new(Fault::REFUSED, NO_INTERFACE)),
-                (None, None) => {}
-            }
-            rules
-                .run(world, call, &Author::Agent(agent.clone()))
-                .map_err(|error| Fault::new(Fault::REFUSED, crate::error_chain(&*error)))
-        }
-        // One that the family gains later.
-        _ => Err(Fault::new(
-            Fault::NO_METHOD,
-            "the engine does not answer this request of the actions yet",
-        )),
+        None if target.is_some() => return Err(Fault::new(Fault::REFUSED, NO_INTERFACE)),
+        None => {}
     }
+    rules
+        .run(world, call, &Author::Agent(agent.clone()))
+        .map_err(|error| Fault::new(Fault::REFUSED, crate::error_chain(&*error)))
 }
 
 /// The part of the window's image where the element at `path` of `ui` shows, or why it shows
@@ -2733,6 +2719,11 @@ mod tests {
     /// What the listener answers a request that the game drops as it stops.
     const STOPPED: &str = "the program has stopped";
 
+    /// What an agent that comes without a pass gets: its connection, and the grant that the person
+    /// may give it.
+    type Attached =
+        Result<(slime_channel::Client, Option<slime_channel::Token>), slime_channel::ChannelError>;
+
     impl Bench {
         fn new() -> Self {
             Self::granting(Grants::for_the_run())
@@ -2759,6 +2750,19 @@ mod tests {
                 tool,
                 host: AppHost::new(&crate::AppConfig::default()),
             }
+        }
+
+        /// An agent named `name` that comes without a pass, once the channel holds it for the
+        /// person's answer, and what lets it in or not.
+        fn asks_the_person(&self, name: &'static str) -> std::thread::JoinHandle<Attached> {
+            let address = self.channel.listener.address().clone();
+            let attaching = std::thread::spawn(move || {
+                let agent = slime_channel::Named::new(name, "1");
+                let server = slime_channel::Named::new("an MCP server", "1");
+                slime_channel::Client::attach(&address, None, &agent, &server, |_| {})
+            });
+            self.until(|channel| channel.listener.asked().is_some());
+            attaching
         }
 
         /// Connects an agent named `name`, which the token's pass lets in at `level`, and gives
@@ -3427,6 +3431,63 @@ mod tests {
         }
     }
 
+    /// While the person is asked whether an agent may enter, nothing that another one asks reaches
+    /// the level, by whichever family.
+    #[test]
+    fn no_edit_of_an_agent_s_reaches_the_editor_while_the_person_is_asked() {
+        let mut bench = Bench::new();
+        let (agent, _) = bench.agent("acts", Level::Act);
+        bench.channel.set_listening(true);
+        let mut panel = Panel::new();
+        bench.start(&mut Journal, &mut panel);
+        let attaching = bench.asks_the_person("another");
+        bench.start(&mut Journal, &mut panel);
+        assert!(panel.ui.asks_person(TargetId::MAIN), "the prompt shows");
+        let selection = vec!["yard/well".to_owned()];
+        let edits = [
+            Edit::Undo,
+            Edit::Redo,
+            Edit::Write,
+            Edit::Select { selection },
+        ];
+        let applied = Request::Apply {
+            commands: vec!["[Delete]\nentity = \"yard/well\"\n".to_owned()],
+        };
+        let set = Request::SetProperty {
+            entity: "yard/well".to_owned(),
+            component: "Name".to_owned(),
+            path: "0".to_owned(),
+            value: "\"dry\"".to_owned(),
+        };
+        let edits = edits.map(|edit| Request::Edit { edit }).into_iter();
+        for request in edits.chain([applied, set]) {
+            let sent = agent.send(&request).expect("sent");
+            bench.take(&mut Journal, &mut panel);
+            match sent.wait() {
+                Ok((Reply::Failed { message, .. }, _)) => assert!(
+                    message.contains("asks the person"),
+                    "{request:?}: {message}"
+                ),
+                other => panic!("refused, not {other:?}"),
+            }
+        }
+        // What only reads is answered.
+        let read = agent
+            .send(&Request::Edit {
+                edit: Edit::History,
+            })
+            .expect("sent");
+        bench.take(&mut Journal, &mut panel);
+        assert!(!format!("{:?}", read.wait()).contains("asks the person"));
+        person_clicks(
+            &mut panel.ui,
+            "agents-prompt/panel/buttons/refuse",
+            Duration::from_secs(5),
+        );
+        bench.start(&mut Journal, &mut panel);
+        assert!(attaching.join().expect("it ends").is_err(), "refused");
+    }
+
     /// An agent without a token waits for the person: the prompt opens on the interface at the
     /// tools' turn; meanwhile an agent's keys are refused, and its `Accept` leaves the prompt as
     /// it is; the person's click on *Allow this time* welcomes it, and the mark names it until the
@@ -3445,17 +3506,7 @@ mod tests {
         let waited = bench.tool.send_call("actions/run", waited).expect("sent");
         bench.take(&mut editor, &mut panel);
         assert_eq!(bench.channel.edits.len(), 1);
-        let address = bench.channel.listener.address().clone();
-        let attaching = std::thread::spawn(move || {
-            let agent = slime_channel::Named::new("claude", "1");
-            let server = slime_channel::Named::new("an MCP server", "1");
-            slime_channel::Client::attach(&address, None, &agent, &server, |_| {})
-        });
-        let until = Instant::now() + PATIENCE;
-        while bench.channel.listener.asked().is_none() {
-            assert!(Instant::now() < until, "no agent asked");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        let attaching = bench.asks_the_person("claude");
         bench.start(&mut editor, &mut panel);
         assert!(panel.ui.asks_person(TargetId::MAIN), "the prompt shows");
         editor.busy = false;

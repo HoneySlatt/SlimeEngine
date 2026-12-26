@@ -209,7 +209,7 @@ slime-mcp ──▶ slime-channel (a game or an editor driven), slime-files (its
              interface's among them, a list's pages, faults as tools' errors), rmcp, tokio (the
              Model Context Protocol)
 
-uwui-mcp ──▶ uwui-agent (the core's messages, the interface's family), rmcp, tokio (the Model
+uwui-mcp ──▶ uwui-agent (the core's messages, uwui's two families), rmcp, tokio (the Model
              Context Protocol), png, base64 (captures), and no other crate of uwui's but uwui for
              its tests
 
@@ -235,13 +235,13 @@ uwui ──▶ parley, fontique (text laid out, fonts found), swash (glyphs rast
          a character), slime-color (the colors of the styles and the display list), uwui-kdl
          (its documents read), slime-input (the input it takes), uwui-macros (the styles'
          declarations and their readers derived), uwui-agent (feature agents: the messages of
-         the interface's family, which it answers), uwui-time (the host's times, given again
+         the interface's and the declared actions' families, which it answers), uwui-time (the host's times, given again
          as uwui::time)
 
 uwui-time ──▶ nothing (times, which uwui and the desktop host's platform layer share)
 
-uwui-agent ──▶ serde, serde_json (the messages, JSON-RPC, the interface's family's among them), and
-               no other crate of uwui's, so that a tool speaks the protocol without building
+uwui-agent ──▶ serde, serde_json (the messages, JSON-RPC, those of uwui's two families among them),
+               and no other crate of uwui's, so that a tool speaks the protocol without building
                uwui's text and layout
 
 uwui-channel ──▶ uwui-agent (the session that it carries), uwui-kdl (the grants' documents),
@@ -2636,7 +2636,8 @@ Client::attach(address, grant or none) ────────▶ judged by the
                                                  the host, each turn: Person::show, the Prompt
                                                  on the window used last; the person's press,
                                                  Person::decisions → Listener::decide;
-                                                 meanwhile an agent's keys and captures are
+                                                 meanwhile an agent's keys, its captures, the
+                                                 actions that it runs and its edits of a level are
                                                  refused, and its acts on the prompt's window,
                                                  on every window under uwui's desktop host
 welcome, with its level, and a grant for ◀────── at the level that the person chose, Look or Act;
@@ -2651,8 +2652,8 @@ a capture ◀──────────────────────�
 ```
 
 An application on uwui alone does the same with `uwui-desktop`'s feature `agents`:
-`Windows::listen_for_agents` turns it on, `uwui_channel::Interface` is its only family, answered by
-`uwui::agents` as [above](#what-an-agent-sees-of-an-interface) but for the captures, which it
+`Windows::listen_for_agents` turns it on; its families, `uwui_channel::Uwui`, are the interface's and
+the declared actions', answered by `uwui::agents` as [above](#what-an-agent-sees-of-an-interface) but for the captures, which it
 refuses ([ADR-0336](adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
 
 ### Threads

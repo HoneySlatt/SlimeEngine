@@ -11,8 +11,8 @@
 //! (`docs/adr/0150-layers.md`): it chooses the quality of shadows by the text of an option, reads
 //! the list's tooltip as its description, opens the bar's menus, shows the floating panel of
 //! statistics through an item that *View* holds, and opens a recent level through *File*'s submenu,
-//! whose menus then close; it gives a command that the example tells of in a notification, and
-//! finds a command in the palette of commands, which it gives, and opens and closes the sheet of
+//! whose menus then close; it runs an action that the example tells of in a notification, and
+//! finds an action in the palette of commands, which it runs, and opens and closes the sheet of
 //! shortcuts. It gives the light's color well a hexadecimal code
 //! (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
 //!

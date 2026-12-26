@@ -60,7 +60,10 @@ pub enum Request {
     /// [`Reply::Ran`]. Refused, saying why, for a name that the program does not declare, an action
     /// that is the person's alone, whatever the session's level, an argument missing, unknown or of
     /// another kind than its parameter's, an action that needs the program's window in a run without
-    /// one, one that cannot run now, and a target that the program does not show.
+    /// one, one that cannot run now, and a target that the program does not show; while the program
+    /// asks the person whether an agent may drive it, or for that very action; while the person
+    /// types in a field of the window that the action works on; and by a program that keeps what
+    /// each agent saw, for what would change what this one did not see.
     #[serde(rename = "actions/run")]
     Run {
         /// The action's name: `file.save`.
@@ -164,7 +167,8 @@ pub struct ActionSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters: Option<Value>,
     /// Whom it asks: `act`, an agent that may act, or `person`, the person alone, whom an agent can
-    /// tell to run it.
+    /// tell to run it. A tool shows any other, which a later program says, as an action that it does
+    /// not know how to run.
     pub asks: String,
     /// Whether the program's undo takes it back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

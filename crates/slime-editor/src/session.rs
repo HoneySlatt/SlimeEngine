@@ -543,8 +543,10 @@ impl Session {
             .is_none_or(|editor| editor.done().len() == 0 && editor.undone().len() == 0)
     }
 
-    /// Refuses `origin`, `by`, what `request` does to a history or a selection that it does not
-    /// know, as [`Agents`] says: `edit.repeat`, what it repeats.
+    /// Refuses `origin`, `by`, if it is an agent, what `request` does to a history or a selection
+    /// that it does not know, as [`Agents`] says: `edit.repeat`, what it repeats; and what changes
+    /// the level or what is selected while the person types in a field that it fills or may take
+    /// away ([`State::typing`]).
     fn known(
         &mut self,
         origin: Origin,
@@ -565,6 +567,27 @@ impl Session {
                 .and_then(|(_, last)| Operation::of(last)),
             operation => operation,
         };
+        let changes = match request {
+            Request::Step { .. }
+            | Request::Apply { .. }
+            | Request::Paste { .. }
+            | Request::Select(_) => true,
+            _ => operation.is_some_and(|operation| {
+                let changed = operation.changes();
+                operation == Operation::FileOpen
+                    || matches!(
+                        changed,
+                        Changes::History | Changes::Selection | Changes::Level
+                    )
+            }),
+        };
+        if changes && origin.is_agent() && self.shared.borrow().typing {
+            return Err(
+                "the person is typing in a field that shows the level: no agent changes it, nor \
+                 what is selected, until the field is done with"
+                    .into(),
+            );
+        }
         let Some(operation) = operation else {
             return Ok(());
         };
@@ -572,13 +595,20 @@ impl Session {
             let now = self.moment();
             self.agents.knows_the_history(origin, now)?;
         }
-        if operation.is_on_the_selection()
-            && let Some(editor) = &self.editor
-        {
-            self.agents
-                .knows_the_selection(origin, editor.selection())?;
+        if operation.is_on_the_selection() {
+            self.knows_the_selection(origin)?;
         }
         Ok(())
+    }
+
+    /// Refuses `origin`, if it is an agent, unless what is selected now is what it saw last.
+    fn knows_the_selection(&mut self, origin: Origin) -> Result<(), AppError> {
+        let opened = self.moment().opened;
+        let Some(editor) = &self.editor else {
+            return Ok(());
+        };
+        self.agents
+            .knows_the_selection(origin, opened, editor.selection())
     }
 
     fn answer(
@@ -754,8 +784,12 @@ impl Session {
             && reply.is_ok()
             && let Some(editor) = &self.editor
         {
-            self.agents
-                .saw_the_selection(origin_of(by.author.as_ref()), editor.selection());
+            let opened = self.shared.borrow().opened;
+            self.agents.saw_the_selection(
+                origin_of(by.author.as_ref()),
+                opened,
+                editor.selection(),
+            );
         }
         match reply {
             // What was asked is made: the program stops, as `broke` says.
@@ -1656,11 +1690,22 @@ impl Session {
                     done + undone
                 )
             })?;
-        for _ in steps..done {
-            self.answer(world, Request::Undo, by)?;
-        }
-        for _ in done..steps {
-            self.answer(world, Request::Redo, by)?;
+        for moved in 0..steps.abs_diff(done) {
+            let next = if steps < done {
+                Request::Undo
+            } else {
+                Request::Redo
+            };
+            if let Err(error) = self.answer(world, next, by) {
+                return Err(match moved {
+                    0 => error,
+                    _ => format!(
+                        "{moved} steps moved, then it stopped: {}",
+                        slime_app::error_chain(&*error)
+                    )
+                    .into(),
+                });
+            }
         }
         Ok(Reply::Done)
     }
@@ -1882,8 +1927,10 @@ fn step_moved(step: HistoryStep<'_>, undone: bool, asking: &Author) -> actions::
         undone,
         author: author_word(step.made).to_owned(),
         agent: agent.map(|agent| agent.agent.name.clone()),
-        yours: matches!((agent, asking), (Some(made), Author::Agent(asks))
-            if made.session == asks.session),
+        // The sessions' numbers start again at each run.
+        yours: !step.recovered
+            && matches!((agent, asking), (Some(made), Author::Agent(asks))
+                if made.session == asks.session),
     }
 }
 
@@ -2062,7 +2109,13 @@ impl Simulation for Session {
         self.follow_play(world);
         let requests = std::mem::take(&mut self.shared.borrow_mut().requests);
         for Asked { request, by } in requests {
-            if let Err(error) = self.handle(world, request, by) {
+            // What an agent changes through the window's panels, a value or a drag, it changes in
+            // what they show, which is what is selected.
+            let known = match request {
+                Request::Apply { .. } => self.knows_the_selection(origin_of(by.as_ref())),
+                _ => Ok(()),
+            };
+            if let Err(error) = known.and_then(|()| self.handle(world, request, by)) {
                 self.tell(true, error.to_string());
             }
             // What follows would go unjournaled: the program stops instead.
@@ -2162,8 +2215,8 @@ impl Editing for Session {
         })
     }
 
-    /// What came of an operation: `started` for a game that starts or stops and for the program
-    /// that quits, which are over later; `given` for one that the window runs at its next frame,
+    /// What came of an operation: `started` for what the game that plays is asked, which it does or
+    /// refuses later, and for the program that quits; `given` for one that the window runs at its next frame,
     /// which alone knows; the steps moved through the history, each with who made it, as an agent
     /// may have undone another's.
     fn run(
@@ -2178,9 +2231,8 @@ impl Editing for Session {
         let reply = self.handle(world, Request::Run(call), Some(author.clone()))?;
         let shared = self.shared.borrow();
         let outcome = match operation {
-            Some(Operation::PlayStart | Operation::PlayStop | Operation::FileQuit) => {
-                actions::STARTED
-            }
+            Some(Operation::FileQuit) => actions::STARTED,
+            Some(operation) if operation.changes() == Changes::Play => actions::STARTED,
             _ if shared.window_operations.len() > queued => actions::GIVEN,
             _ => actions::DONE,
         };
@@ -2195,7 +2247,7 @@ impl Editing for Session {
                 ..,
             ) => written_in_words(&left_out, &files, &waiting, &apart),
             (_, Some(Operation::PlayPause), Playing::Running { paused, .. }) => {
-                vec![if paused { "paused" } else { "resumed" }.to_owned()]
+                vec![if paused { "it pauses" } else { "it resumes" }.to_owned()]
             }
             _ => Vec::new(),
         };
@@ -2635,6 +2687,27 @@ mod tests {
         person(&mut host, &mut session, Request::Undo);
         let why = run(&mut host, &mut session, 1, "edit.redo", &[]).expect_err("not seen");
         assert!(why.to_string().contains("reads it again"), "{why}");
+    }
+
+    /// The sessions' numbers start again at each run: a step recovered is told as no agent's own,
+    /// though the one that made it had the number of the one that asks.
+    #[test]
+    fn a_step_of_an_earlier_run_is_no_agent_s_own() {
+        let yard = Yard::new("an earlier run");
+        let (mut host, mut session) = yard.start(&[]).expect("started");
+        run(&mut host, &mut session, 1, "edit.create", &[]).expect("made");
+        drop((host, session));
+        let (mut host, mut session) = yard.start(&[]).expect("started again");
+        let why = run(&mut host, &mut session, 1, "edit.undo", &[]).expect_err("not seen");
+        assert!(why.to_string().contains("reads it again"), "{why}");
+        read(&mut host, &mut session, 1);
+        let undone = run(&mut host, &mut session, 1, "edit.undo", &[]).expect("read");
+        assert_eq!(moved(&undone), [("Create an entity", true, false)]);
+        let again = run(&mut host, &mut session, 1, "edit.redo", &[]).expect("read");
+        assert_eq!(moved(&again), [("Create an entity", false, false)]);
+        run(&mut host, &mut session, 1, "edit.create", &[]).expect("made");
+        let undone = run(&mut host, &mut session, 1, "edit.undo", &[]).expect("its own");
+        assert_eq!(moved(&undone), [("Create an entity", true, true)]);
     }
 
     /// An agent changes and copies what is selected as it saw it last alone, by the operation that

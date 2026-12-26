@@ -78,7 +78,9 @@ pub enum Request {
         target: Option<u32>,
     },
     /// Does `action` in the interface, as a person's input would: the interface takes it at once,
-    /// and the program reads what it asks as it goes on. Refused for a path that names no element,
+    /// and the program reads what it asks as it goes on. Refused while the program asks the person
+    /// whether an agent may drive it, and, but for a scroll, while the person types in a field of
+    /// the same window; for a path that names no element,
     /// for an action that the element does not take now, as a disabled button's press, for an
     /// action that needs an element and names none, for a navigation intent that names one, for an
     /// offset that is not finite, and for a place in a target of drops outside 0 to 1.

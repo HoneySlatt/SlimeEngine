@@ -7,5 +7,6 @@
 - An agent of the editor undoes, redoes and changes what is selected only as it saw them last: when
   the person or another agent changed them since, it reads the history again first. It copies and
   pastes on a clipboard of its own (ADR-0386).
-- What an agent has a program open or focus takes nothing from a field that the person is typing in
-  (ADR-0386).
+- While the person types in a field, no agent acts on its window but to scroll it, nor runs an action
+  that works on it, nor changes in the editor the level or the selection that the field shows; and
+  while the person is asked whether an agent may enter, none edits the level (ADR-0386).

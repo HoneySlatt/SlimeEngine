@@ -22,7 +22,9 @@ pub(crate) struct Moment {
 #[derive(Debug, Default)]
 struct Seen {
     history: Moment,
-    selection: Vec<PersistentId>,
+    /// What was selected, and how many levels had been opened then: another level may hold
+    /// entities of the same identities.
+    selection: (u64, Vec<PersistentId>),
     /// What it copied last, which it alone pastes: the person's clipboard is theirs.
     clipboard: Option<String>,
 }
@@ -59,15 +61,16 @@ impl Agents {
         }
     }
 
-    /// Refuses `origin` what changes or copies what is selected, `now`, if it is an agent that saw
-    /// something else selected.
+    /// Refuses `origin` what changes or copies what is selected, `now`, in the level opened after
+    /// `opened` others, if it is an agent that saw something else selected.
     pub(crate) fn knows_the_selection(
         &mut self,
         origin: Origin,
+        opened: u64,
         now: &[PersistentId],
     ) -> Result<(), AppError> {
         match self.of(origin) {
-            Some(seen) if seen.selection != now => Err(
+            Some(seen) if (seen.selection.0, &*seen.selection.1) != (opened, now) => Err(
                 "what is selected is not what the agent that asks selected or read last: it reads \
                  the editor's history again first, which says it, or selects again"
                     .into(),
@@ -92,10 +95,10 @@ impl Agents {
         }
     }
 
-    /// `origin` read or chose what is selected, `now`.
-    pub(crate) fn saw_the_selection(&mut self, origin: Origin, now: &[PersistentId]) {
+    /// `origin` read or chose what is selected, `now`, in the level opened after `opened` others.
+    pub(crate) fn saw_the_selection(&mut self, origin: Origin, opened: u64, now: &[PersistentId]) {
         if let Some(seen) = self.of(origin) {
-            seen.selection = now.to_vec();
+            seen.selection = (opened, now.to_vec());
         }
     }
 

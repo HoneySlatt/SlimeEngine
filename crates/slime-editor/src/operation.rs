@@ -136,7 +136,7 @@ operations! {
     FileQuit: "file.quit", "Quit", Program,
         "Quits the editor; the steps not written to the level's file stay in its journal.";
     EditUndo: "edit.undo", "Undo", History,
-        "Undoes the last step, whoever made it; an agent that did not see the history as it is now is refused.";
+        "Undoes the last step, whoever made it.";
     EditRedo: "edit.redo", "Redo", History,
         "Does again the step undone last.";
     EditSelectNone: "edit.select_none", "Select nothing", Selection,
@@ -331,8 +331,8 @@ impl Operation {
             .map_err(|refused| refused.to_string())
     }
 
-    /// Whether it changes, copies or renames what is selected, whichever entities those are: an
-    /// agent runs it on the selection that it saw last alone.
+    /// Whether it changes, copies or renames what is selected, whichever entities those are, or
+    /// selects from there: an agent runs it on the selection that it saw last alone.
     pub(crate) fn is_on_the_selection(self) -> bool {
         matches!(
             self,
@@ -354,6 +354,10 @@ impl Operation {
                 | Self::HierarchyOutdent
                 | Self::HierarchyIndent
                 | Self::HierarchyMoveToFile
+                | Self::HierarchyPrevious
+                | Self::HierarchyNext
+                | Self::HierarchyFold
+                | Self::HierarchyUnfold
         )
     }
 
@@ -406,8 +410,16 @@ impl Operation {
     /// What the editor declares of it.
     fn declared(self) -> Declaration {
         let changes = self.changes();
-        let mut declared =
-            Declaration::new(self.name(), self.label(), changes.family()).described(self.does());
+        // What an agent must have seen, which the session asks (`crate::seen`).
+        let asked = if changes == Changes::History {
+            " An agent that did not see the history as it is now is refused."
+        } else if self.is_on_the_selection() {
+            " An agent that did not see what is selected now is refused."
+        } else {
+            ""
+        };
+        let mut declared = Declaration::new(self.name(), self.label(), changes.family())
+            .described(format!("{}{asked}", self.does()));
         for parameter in self.parameters() {
             declared = declared.takes(parameter);
         }

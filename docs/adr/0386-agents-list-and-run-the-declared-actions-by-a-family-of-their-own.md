@@ -50,7 +50,18 @@ own handler. An agent is refused, always with why:
 - one that cannot run now;
 - any while the person is asked whether an agent may enter, and one that the window asks of them now.
 
-What an agent has the program open or focus takes nothing from a field that the person is typing in.
+**An agent takes nothing from a field that the person is typing in**, until what they typed there is
+committed:
+
+- The interface refuses, on that window, every act but a scroll, and every action declared to work
+  on what the window shows (`Declaration::in_the_window`).
+- What an agent has the program open neither takes the focus nor replaces a palette that the person
+  opened.
+- The editor refuses what changes the level, what is selected or the level open while the person
+  types in a field that shows them: such a change builds the field again, or takes it away.
+
+While the person is asked whether an agent may enter, the editing and the world's families change
+nothing either, but for the editor that drives the game that it plays, for the person.
 
 **A program with an editor's core answers by itself** (`Editing::actions`, `Editing::run`), with or
 without a window, and says what came of the action. Any other is answered by its interface, whose
@@ -59,14 +70,20 @@ action joins the queue as a person's does, with the agent as its author.
 **An agent acts on what it saw** (`slime_editor`, `seen.rs`), the owner's choice. The editor keeps, for each agent, the
 history and the selection that it read or made last:
 
-- `edit.undo`, `edit.redo` and `history.go_to` are refused when the history changed since; what works
-  on the selection is refused when the selection did. The agent reads the history again, then asks
-  again. An agent that worked alone never meets it.
+- `edit.undo`, `edit.redo` and `edit.go_to_step` are refused when the history changed since; what works
+  on the selection is refused when the selection did, or when another level was opened. The agent reads
+  the history again, then asks again. One that works alone meets it after an undo or a redo, which
+  selects what was selected at that step.
+- What it changes through the window's panels, a value or a row dropped, follows the same rule: they
+  show what is selected, whichever entity that is.
+- A step that an earlier run made is no agent's own: the sessions' numbers start again at each run.
 - An agent's *Copy* and *Paste* use a clipboard of its own, never the person's.
 
 **The person's settings stay the person's**, the owner's choice: beside *Listen for agents*, the
-editor's *Reset layout*, *Keys of most editors* and *Keys of Blender*. They outlive the run, and no undo
-gives them back. Any program that declares such an action does the same, by saying nothing.
+editor's *Reset layout*, *Keys of most editors* and *Keys of Blender*. They replace at once what the
+person set, for every run to come, and no undo gives it back. A panel that an agent moves or closes
+stays so at the next run too, but one at a time, and the person puts it back as easily: agents keep
+those two. Any program that declares an action of the person's does the same, by saying nothing.
 
 **Which builds answer is each application's choice**, the owner's decision. The declaration is in every build. Answering
 agents is behind uwui's feature `agents`, which an application turns on for its shipped build or not;

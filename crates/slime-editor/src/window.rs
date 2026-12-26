@@ -273,6 +273,8 @@ impl Asks {
 /// dialog opens too, or the name of a file.
 struct Choosing {
     asks: Asks,
+    /// Who had it opened, for whom its field takes the focus.
+    by: Origin,
     layer: ElementId,
     field: ElementId,
     open: ElementId,
@@ -545,8 +547,24 @@ impl Model {
             }
         }
         let made = !requests.is_empty();
-        self.shared.borrow_mut().requests.extend(requests);
+        let typing = self.types_over_the_level();
+        let mut shared = self.shared.borrow_mut();
+        shared.typing = typing;
+        shared.requests.extend(requests);
+        drop(shared);
         took || made
+    }
+
+    /// Whether the person types in a field that is no search ([`State::typing`]).
+    ///
+    /// [`State::typing`]: crate::shared::State::typing
+    fn types_over_the_level(&self) -> bool {
+        self.ui.typing_in(TargetId::MAIN)
+            && self
+                .ui
+                .focus_in(TargetId::MAIN)
+                .and_then(|field| self.ui.meaning_of(field))
+                .is_none_or(|meaning| meaning.role != Role::SearchInput)
     }
 
     /// The requests that `actions` make, those of one origin, after the panels that take their own;
@@ -1122,6 +1140,7 @@ impl Model {
         self.ui.as_origin(by, |ui| ui.set_focus(Some(field)));
         self.choosing = Some(Choosing {
             asks,
+            by,
             layer,
             field,
             open,
@@ -1315,9 +1334,9 @@ impl Model {
             }
             None if now.saturating_duration_since(opened) < NO_DIALOG => {
                 choosing.dialog = None;
-                let (layer, field) = (choosing.layer, choosing.field);
+                let (by, layer, field) = (choosing.by, choosing.layer, choosing.field);
                 self.build_choosing(Asks::Level, layer, NO_DIALOG_SHOWED, 1);
-                self.ui.set_focus(Some(field));
+                self.ui.as_origin(by, |ui| ui.set_focus(Some(field)));
             }
             None => self.close_choosing(),
         }
@@ -1334,6 +1353,20 @@ impl Model {
             // What an agent opens moves no focus from what asks the person, nor has the person's
             // next key run what is the person's alone.
             let origin = origin_of(by.as_ref());
+            // The channel refuses it while the person types: this one is of a frame in which they
+            // started.
+            if origin.is_agent() && self.ui.typing_in(TargetId::MAIN) {
+                let mut shared = self.shared.borrow_mut();
+                shared.notices.push(Notice {
+                    failure: false,
+                    text: format!(
+                        "An agent asked for `{}` as you were typing: it was left out.",
+                        operation.label()
+                    ),
+                });
+                shared.revision += 1;
+                continue;
+            }
             match operation {
                 Operation::ViewPalette => {
                     self.ui
@@ -3278,6 +3311,7 @@ mod tests {
         assert!(drawn_whole(model.ui.fonts_mut()));
     }
 
+    mod agents;
     mod files;
     mod proposals;
 
@@ -4375,8 +4409,8 @@ mod tests {
         }
     }
 
-    /// A rename that an agent gives is its step, in the field in sight, and in one whose row the
-    /// search hid meanwhile, which renames once the focus goes elsewhere.
+    /// A rename that an agent gives, of what it saw selected, is its step, in the field in sight, and
+    /// in one whose row the search hid meanwhile, which renames once the focus goes elsewhere.
     #[test]
     fn a_rename_that_an_agent_gives_is_its_step() {
         let mut yard = Yard::new("agent renames");
@@ -4390,6 +4424,7 @@ mod tests {
             let select = Asked::by_person(Request::Select(vec![well]));
             yard.shared.borrow_mut().requests.push_back(select);
             yard.frame();
+            yard.ask(&slime_channel::Edit::History).expect("read");
             run(&mut yard, "edit.rename");
             yard.frame();
             let field = named(&yard, "rename").expect("the field that renames");

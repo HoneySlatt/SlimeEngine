@@ -116,9 +116,8 @@ The tools, each described to the agent by the server itself, with its parameters
   person gave this agent lets it in at once. `stop_game` detaches from it, and it runs on. One
   program at a time, started or attached to. An attached program lets the agent look alone, or act
   as a person could in its window, as the person chose: `attach_program` says which, and the person
-  changes it at any time at the mark in the program's window. It refuses a command by its name,
-  `save_game`, `load_game` and `minimize_game`, which only the server that started the program may
-  ask
+  changes it at any time at the mark in the program's window. It refuses `save_game`, `load_game`
+  and `minimize_game`, which only the server that started the program may ask
   ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
   [ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 - `game_state`, `pause`, `resume`, `step` and `set_speed`: the host's controls of game time, and the
@@ -170,7 +169,7 @@ The tools, each described to the agent by the server itself, with its parameters
   (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`), or drops one that drags onto
   another, at a place from its top to its bottom, as a row of the editor's hierarchy onto another
   (`docs/adr/0168-rearranging-the-hierarchy.md`); menus, their bar and floating
-  panels are pressed as buttons are; or it moves the focus, accepts, cancels or gives a command, as
+  panels are pressed as buttons are; or it moves the focus, accepts or cancels, as
   keys do; `capture_element` gives the part of the image where one shows; `element_style` says
   where the code that wrote an element's own style is, each call's file, line and column, with the
   fields that it set, each with its state and the theme's token that gives its value, if any.

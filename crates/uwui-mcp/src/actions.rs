@@ -95,13 +95,13 @@ pub fn actions_tools() -> [Tool; 2] {
 }
 
 /// What the family tells an agent among the server's instructions.
-pub const ACTIONS: &str = "A program declares its actions, what its menus, its shortcuts and its \
+const ACTIONS: &str = "A program declares its actions, what its menus, its shortcuts and its \
      palette run: `list_actions` names them, or tells whole those that a text finds, and \
      `run_action` runs one by its name, which reaches further and more surely than pressing \
      through the interface. Those that are the person's alone, no agent runs: ask the person.";
 
 /// What `list_actions` does and gives.
-pub const LIST_ACTIONS: &str = "The actions that the program declares, which `run_action` runs by \
+const LIST_ACTIONS: &str = "The actions that the program declares, which `run_action` runs by \
      their names. Without `text`, text of one line a family, `file: file.open, file.save`, then a \
      line for each reason why some cannot run now, with their names. With `text`, a line for each \
      action found: its name, its label, what it does, the JSON Schema of its arguments if it takes \
@@ -110,14 +110,19 @@ pub const LIST_ACTIONS: &str = "The actions that the program declares, which `ru
      that more follow starts with `next`, which `cursor` takes for the rest.";
 
 /// What `run_action` does and gives.
-pub const RUN_ACTION: &str = "Runs an action that the program declares, by its name, as a person \
+const RUN_ACTION: &str = "Runs an action that the program declares, by its name, as a person \
      does from a menu, a shortcut or the palette: whatever it changes, replaces or deletes. The \
      answer is text: first how far it is, `done`, `started` for what goes on after the answer, or \
      `given` to the program, which then shows what came of it; then what the program says of it, a \
      line each; then the steps that it undid or did again, each with who made it, as you may have \
      undone the person's. Refused, saying why: a name not declared, an argument missing or of \
      another kind, an action that is the person's alone, one that needs the program's window when \
-     it runs without one, and one that cannot run now.";
+     it runs without one, and one that cannot run now, as while the person types in the window or \
+     once what it works on changed since you read it.";
+
+/// The most bytes of JSON read of the actions of which the names alone are given, which take a small
+/// part of them: the agent sees every name at once.
+const NAMED_BYTES: u64 = 8 * PAGE_BYTES;
 
 /// The result of `list_actions` with `asked`, of the program that `carrier` reaches.
 pub async fn list_actions<C: Carrier>(
@@ -127,13 +132,14 @@ pub async fn list_actions<C: Carrier>(
 ) -> CallToolResult {
     let wanted = asked.text.unwrap_or_default();
     let whole = !wanted.is_empty();
+    let bytes = if whole { PAGE_BYTES } else { NAMED_BYTES };
     let first = Request::List {
         text: wanted,
         cursor: asked.cursor,
         limit: None,
-        bytes: Some(PAGE_BYTES),
+        bytes: Some(bytes),
     };
-    match gather(carrier, context, first, PAGE_BYTES).await {
+    match gather(carrier, context, first, bytes).await {
         Ok(page) => text(listed(&page, whole)),
         Err(failed) => failed,
     }
@@ -173,18 +179,18 @@ pub async fn run_action<C: Carrier>(
 
 /// A page of actions, as the family answers `actions/list`.
 #[derive(Debug)]
-pub struct Actions {
+pub struct ActionsPage {
     /// The actions, in the order of their declarations.
     pub actions: Vec<ActionSummary>,
     /// The cursor to the rest, while the list goes on.
     pub next: Option<String>,
     /// The names of the program's own undo and redo.
     pub undo: Option<String>,
-    /// As [`Actions::undo`].
+    /// As [`ActionsPage::undo`].
     pub redo: Option<String>,
 }
 
-impl Page for Actions {
+impl Page for ActionsPage {
     fn next(&self) -> Option<&str> {
         self.next.as_deref()
     }
@@ -205,7 +211,7 @@ impl Page for Actions {
 impl List for Request {
     type Request = Self;
     type Reply = Reply;
-    type Page = Actions;
+    type Page = ActionsPage;
 
     fn request(&self) -> &Self {
         self
@@ -226,14 +232,14 @@ impl List for Request {
         Some(request)
     }
 
-    fn page(reply: Reply) -> Result<Actions, Fault> {
+    fn page(reply: Reply) -> Result<ActionsPage, Fault> {
         match reply {
             Reply::Actions {
                 actions,
                 next,
                 undo,
                 redo,
-            } => Ok(Actions {
+            } => Ok(ActionsPage {
                 actions,
                 next,
                 undo,
@@ -249,7 +255,7 @@ impl List for Request {
 
 /// The text of `page`: a line for each action when they are told `whole`, their names by families
 /// otherwise.
-fn listed(page: &Actions, whole: bool) -> String {
+fn listed(page: &ActionsPage, whole: bool) -> String {
     let mut lines: Vec<String> = page.next.as_deref().map(next_line).into_iter().collect();
     for (what, name) in [
         ("undoes the last thing done", &page.undo),
@@ -302,10 +308,11 @@ fn names(actions: &[ActionSummary]) -> Vec<String> {
 
 /// Why no agent runs `action` now, if none does.
 fn barring(action: &ActionSummary) -> Option<&str> {
-    if action.asks == "person" {
-        return Some("the person's alone");
+    match action.asks.as_str() {
+        "act" => action.unavailable.as_deref(),
+        "person" => Some("the person's alone"),
+        _ => Some("it asks for more than this tool knows of"),
     }
-    action.unavailable.as_deref()
 }
 
 /// `action` on its line, whole.
@@ -372,7 +379,7 @@ mod tests {
     #[test]
     fn the_names_are_told_by_families_then_by_what_bars_them() {
         let none = Some("nothing is open".to_owned());
-        let page = Actions {
+        let page = ActionsPage {
             actions: vec![
                 action("file.open", "file"),
                 ActionSummary {

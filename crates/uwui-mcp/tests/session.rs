@@ -554,6 +554,22 @@ async fn a_call_that_its_agent_cancels_cancels_its_request_and_gives_no_answer()
     );
 }
 
+/// The names of a program's actions come at once, though what is said of them fills more than a
+/// page.
+#[tokio::test]
+async fn the_names_of_many_actions_come_at_once() {
+    let memory = Memory::paged(acting(500), Some(100));
+    let send: Sends = Arc::new(move |method, params| memory.send(method, params));
+    let mut agent = Agent::handshake(send, "a test").await;
+    let (said, _) = agent.tool("list_actions", json!({})).await;
+    assert!(!said[0].starts_with("next"), "{}", said[0]);
+    assert_eq!(said[0].matches("page.go_").count(), 500);
+    let (said, _) = agent
+        .tool("list_actions", json!({ "text": "page.go_" }))
+        .await;
+    assert!(said[0].starts_with("next"), "{}", said[0]);
+}
+
 /// The actions that a program declares: named by families, their pages gathered; one found, told
 /// whole; run by its name; and refused saying why.
 #[tokio::test]

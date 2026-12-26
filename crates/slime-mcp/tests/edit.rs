@@ -804,7 +804,7 @@ fn main() {
     session.tool("drive_played_game", json!({ "played": false }));
     played(&mut session, "Play: game time paused, at the speed 1");
     let (said, _) = session.tool("run_action", json!({ "name": "play.pause" }));
-    assert_eq!(said, ["done\nresumed"]);
+    assert_eq!(said, [format!("{STARTED}\nit resumes")]);
     played(&mut session, "Play: game time runs, at the speed 1");
     session.tool("drive_played_game", json!({ "played": true }));
     session.tool("resume", json!({}));
@@ -816,15 +816,15 @@ fn main() {
         "{in_editor}"
     );
     for (name, arguments, told) in [
-        ("play.pause", json!({}), "done\npaused"),
-        ("play.step", json!({}), "done"),
-        ("play.speed", json!({ "speed": 0.5 }), "done"),
+        ("play.pause", json!({}), "\nit pauses"),
+        ("play.step", json!({}), ""),
+        ("play.speed", json!({ "speed": 0.5 }), ""),
     ] {
         let (said, _) = session.tool(
             "run_action",
             json!({ "name": name, "arguments": arguments }),
         );
-        assert_eq!(said, [told], "{name}");
+        assert_eq!(said, [format!("{STARTED}{told}")], "{name}");
     }
     let (said, result) = session.try_tool(
         "run_action",

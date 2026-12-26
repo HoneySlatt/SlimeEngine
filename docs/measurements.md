@@ -6955,7 +6955,7 @@ figure is a median, with the quartiles where they differ from it.
 |---|---|---|
 | Server started and initialized | 1.36 ms (1.31 to 1.44) | 1.38 ms (1.34 to 1.44) |
 | Its tools listed, since the start | 1.67 ms (1.62 to 1.76) | 1.70 ms (1.65 to 1.76) |
-| The tools' list | 30,716 bytes | 32,786 bytes |
+| The tools' list | 30,716 bytes | 32,886 bytes |
 | The server's memory (Pss) | 4.88 MiB | 5.13 MiB |
 | `start_game` answered, the editor listening | 1.94 ms (1.87 to 1.99) | 1.96 ms (1.88 to 2.05) |
 | The editor's actions listed | 16.1 ms (15.9 to 16.3) | 16.3 ms (15.9 to 16.5) |
@@ -6964,7 +6964,7 @@ figure is a median, with the quartiles where they differ from it.
 
 The start is the same within its spread. The list waits for the editor's next frame, which its run
 without a window paces. The tools' list grows by the two tools' results, told in their descriptions,
-and by MCP's hints.
+and by MCP's hints; 100 of its bytes, which say more of what is refused, came after the runs.
 
 The feature `agents` adds 1,026.5 KiB, 6.9 %, to `uwui-desktop`'s `application` example, a release
 build stripped: from 15,338,560 to 16,389,728 bytes.

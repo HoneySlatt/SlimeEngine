@@ -51,6 +51,10 @@ pub(crate) struct State {
     pub(crate) unwritten: usize,
     /// What is selected.
     pub(crate) selection: Vec<PersistentId>,
+    /// Whether the person is typing in a field that what is selected, or the level, fills or may
+    /// take away: a name in the hierarchy, a value of the components panel; not a search. The core
+    /// keeps the agents from changing either meanwhile.
+    pub(crate) typing: bool,
     /// The levels opened last, the last first, by their whole paths.
     pub(crate) recent: Vec<PathBuf>,
     /// The file of the user's state directory that keeps which keys the user chose, Blender's way
@@ -474,6 +478,7 @@ mod tests {
                 label,
                 made,
                 moved: None,
+                recovered: false,
             });
             assert_eq!(ShownStep::follow(&mut shown, steps), changes, "{now:?}");
             if stays {

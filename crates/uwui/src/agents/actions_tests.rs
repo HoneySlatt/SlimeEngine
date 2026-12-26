@@ -3,15 +3,15 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value as Json, json};
-use slime_input::{ButtonState, Key, KeyCode, KeyEvent};
+use slime_input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
 use uwui_agent::Fault;
-use uwui_agent::actions::{ActionSummary, GIVEN, Reply};
+use uwui_agent::actions::{ActionSummary, GIVEN, Reply, Request as ActionsRequest};
 use uwui_agent::interface::{Action as AgentAction, Request};
 use uwui_agent::page::Page;
 
-use super::actions::{Offer, called, list, run};
+use super::actions::{Offer, called, list};
 use crate::action::{ActionKind, Origin};
-use crate::declaration::{Actions, Choice, Declaration, Parameter, Value};
+use crate::declaration::{Actions, Choice, Declaration, MAX_NAME, Parameter, Value};
 use crate::host::{Person as _, TargetId, TargetSize};
 use crate::text::Fonts;
 use crate::tree::{Element, RootSettings, Ui};
@@ -66,6 +66,23 @@ fn offer(actions: &Actions, windowed: bool) -> Offer<'_> {
 
 fn page() -> Page {
     Page::new(PROGRAM, usize::MAX)
+}
+
+/// What the agent of the session numbered `agent` is told once it runs the action `name` of the
+/// program of `ui`.
+fn run(
+    ui: &mut Ui,
+    name: &str,
+    arguments: &BTreeMap<String, Json>,
+    target: Option<u32>,
+    agent: u64,
+) -> Result<Reply, Fault> {
+    let request = ActionsRequest::Run {
+        name: name.to_owned(),
+        arguments: arguments.clone(),
+        target,
+    };
+    super::actions::answer(ui, &request, agent, page(), || false)
 }
 
 /// The actions listed, and the cursor to the rest.
@@ -327,6 +344,24 @@ fn a_call_is_refused_saying_why_and_never_what_it_was_given() {
     assert!(why.len() < 400, "{} bytes", why.len());
 }
 
+/// A name longer than the longest is told cut, and never taken for the one that it starts with.
+#[test]
+fn a_name_that_only_starts_as_a_declared_one_is_none() {
+    let longest = "a".repeat(MAX_NAME);
+    let actions = Actions::new([Declaration::new(longest.clone(), "A", "a")
+        .described("Does it.")
+        .takes(Parameter::whole(longest.clone(), "How often."))
+        .for_agents()])
+    .expect("a set");
+    let offer = offer(&actions, true);
+    let (longer, given) = (format!("{longest}.more"), arguments(json!({ &longest: 1 })));
+    called(&offer, &longest, &given).expect("its own names");
+    let why = refusal(called(&offer, &longer, &given));
+    assert!(why.contains("declares no action"), "{why}");
+    let why = refusal(called(&offer, &longest, &arguments(json!({ &longer: 1 }))));
+    assert!(why.contains(", not `"), "{why}");
+}
+
 /// An interface of a field, `field`, and a button, `beside`, on the main target, and of a button on
 /// target 2.
 fn interface() -> Ui {
@@ -437,6 +472,13 @@ fn an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in() {
     assert_eq!(ui.focus(), Some(field), "the person still types there");
     for (element, action) in [
         ("main/beside", AgentAction::Focus),
+        ("main/beside", AgentAction::Press),
+        (
+            "main/field",
+            AgentAction::SetValue {
+                value: "999".to_owned(),
+            },
+        ),
         ("", AgentAction::Next),
         ("", AgentAction::Accept),
         ("", AgentAction::Cancel),
@@ -449,6 +491,14 @@ fn an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in() {
         assert!(why.contains("the person is typing"), "{action:?}: {why}");
     }
     assert_eq!(ui.take_actions(), [], "nothing committed");
+    // Nor, by its name, an action that works on what the window shows; the others run.
+    let moving = arguments(json!({ "to": "left", "how": "fast" }));
+    for target in [None, Some(0), Some(2)] {
+        let why = refusal(run(&mut ui, "view.move", &moving, target, AGENT));
+        assert!(why.contains("the person is typing"), "on {target:?}: {why}");
+    }
+    run(&mut ui, "file.save", &BTreeMap::new(), None, AGENT).expect("it moves no field");
+    ui.take_actions();
     typed(&mut ui, "6");
     ui.set_focus(None);
     let committed: Vec<_> = ui
@@ -464,6 +514,54 @@ fn an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in() {
     assert!(committed[0].1.contains("56"), "{committed:?}");
     ui.as_origin(agent, |ui| ui.set_focus(Some(beside)));
     assert_eq!(ui.focus(), Some(beside), "done with the field");
+    run(&mut ui, "view.move", &moving, None, AGENT).expect("done with the field");
+}
+
+/// The palette that the person opened runs what they chose there: no agent writes in its field
+/// while they type, nor has the program put its own in its place.
+#[test]
+fn an_agent_leaves_the_palette_that_the_person_opened() {
+    let mut ui = interface();
+    let agent = Origin::Agent(AGENT);
+    ui.open_palette("Find");
+    ui.frame(TargetId::MAIN);
+    let field = ui.focus().expect("the palette's field");
+    let path = ui.meaning_of(field).expect("it means something").path;
+    ui.as_origin(agent, |ui| ui.open_palette("Another"));
+    assert_eq!(ui.focus(), Some(field), "nothing typed yet, and the same");
+    for letter in ["r", "e", "d", "o"] {
+        typed(&mut ui, letter);
+    }
+    ui.frame(TargetId::MAIN);
+    ui.take_actions();
+
+    let request = Request::Act {
+        element: path,
+        action: AgentAction::SetValue {
+            value: "save".to_owned(),
+        },
+    };
+    let why = refusal(super::answer(&mut ui, &request, AGENT, page(), || false));
+    assert!(why.contains("the person is typing"), "{why}");
+    ui.as_origin(agent, |ui| ui.open_palette("Another"));
+    ui.frame(TargetId::MAIN);
+    assert_eq!(ui.focus(), Some(field), "the person's own");
+    ui.key(&KeyEvent {
+        physical: KeyCode::Unidentified,
+        logical: Key::Named(NamedKey::Enter),
+        text: None,
+        state: ButtonState::Pressed,
+        repeat: false,
+    });
+    let ran: Vec<_> = ui
+        .take_actions()
+        .into_iter()
+        .filter_map(|action| match action.kind {
+            ActionKind::Run(call) => Some((call.name().to_owned(), action.origin)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ran, [("edit.redo".to_owned(), Origin::Person)]);
 }
 
 /// An `f64` that no JSON holds reaches no parameter, and the largest whole ones come whole.

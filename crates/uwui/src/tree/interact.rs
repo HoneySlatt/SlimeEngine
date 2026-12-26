@@ -1387,10 +1387,13 @@ impl Ui {
         }
     }
 
-    /// Whether the person is typing in the field that holds `t`'s focus: what they changed there, or
-    /// what an input method composes, is not committed yet.
-    pub(crate) fn typing_in(&self, t: TargetId) -> bool {
-        self.focus_in(t)
+    /// Whether the person is typing in the field that holds the focus of `target`: what they changed
+    /// there, or what an input method composes, is not committed yet. An agent's value, committed at
+    /// once, never counts. What a program does for an agent then leaves that field as it is: the
+    /// interface keeps its focus from an agent ([`Ui::as_origin`]), and the program, what would take
+    /// the field away.
+    pub fn typing_in(&self, target: TargetId) -> bool {
+        self.focus_in(target)
             .and_then(|focus| self.node(focus)?.field.as_ref())
             .is_some_and(|field| field.is_half_typed())
     }

@@ -951,7 +951,7 @@ impl Server {
                        changes something, and its person reads that it asked. Once attached, the \
                        game's tools drive it as one that \
                        `start_game` started, but the program does for this agent only what a person could \
-                       do in its window: it refuses commands by name, `save_game`, `load_game` and \
+                       do in its window: it refuses the person's own actions, `save_game`, `load_game` and \
                        `minimize_game`. `stop_game` detaches, leaving it running. The server \
                        never attaches again by itself: once the connection is lost, attach again. \
                        One program at a time."

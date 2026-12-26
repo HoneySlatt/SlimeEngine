@@ -12,8 +12,7 @@ mod pages;
 mod result;
 
 pub use actions::{
-    ACTIONS, Actions, LIST_ACTIONS, ListActions, RUN_ACTION, RunAction, actions_family,
-    actions_tools, list_actions, run_action,
+    ActionsPage, ListActions, RunAction, actions_family, actions_tools, list_actions, run_action,
 };
 pub use agent::{MAX_NAME, MAX_VERSION, agent_of};
 pub use carrier::{Answer, Carrier, MOST_WAIT, Sent, ask, request, waited};

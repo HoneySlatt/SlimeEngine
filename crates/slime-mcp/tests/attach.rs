@@ -7,8 +7,8 @@
 //! unless they choose *Act*: it changes nothing until the person's click on *Act* in the mark lets
 //! it, then drives it; a second agent's `attach_program` waits while the first, attached, sends
 //! `accept`, which leaves the prompt as it is, and is refused by the person, then refused at once
-//! for the run. The first gives no command by its name, nor saves nor minimizes the program, which
-//! it did not start. *Always allow this agent*, *Act* chosen, gives the first a grant, which lets
+//! for the run. The first runs the actions that the program declares for agents, and neither saves nor
+//! minimizes the program, which it did not start. *Always allow this agent*, *Act* chosen, gives the first a grant, which lets
 //! it in without a prompt, to act, once the example runs again; once the example ends under it, the
 //! server never attaches again by itself. A capture of the window leaves the mark out: the two that
 //! the agent takes, allowed this time then always, hold the same pixels where the mark lies, though

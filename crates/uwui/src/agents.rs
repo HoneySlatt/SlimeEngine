@@ -91,8 +91,9 @@ pub struct Shown {
 ///
 /// A [`Fault`] of the code `REFUSED` for a path that names no element, or an element of the
 /// person's alone, which no agent learns of, an element that does not show, an action on a target
-/// where the person is asked, or through a focus that the person's root holds or a field that the
-/// person is typing in, an action that the element does not take now, as a disabled button's press,
+/// where the person is asked, an action but a scroll on one where they are typing in a field
+/// ([`Ui::typing_in`]), an action through a focus that the person's root holds, an action that the
+/// element does not take now, as a disabled button's press,
 /// an action that needs an element and names none, a navigation intent that names one, an offset
 /// that is not finite, and a place in a target of drops outside 0 to 1; of the code
 /// `STALE` for a cursor of another process or interface, and `BAD_PARAMS` for one that does not
@@ -662,6 +663,11 @@ fn guarded(path: &str) -> String {
 const ASKS_PERSON: &str = "the program asks the person whether an agent may drive it: no agent acts on its window \
      meanwhile";
 
+/// Why no agent acts on a target where the person is typing in a field ([`Ui::typing_in`]): what the
+/// field holds would be replaced, or committed half typed, and the keys that follow go elsewhere.
+const PERSON_TYPES: &str = "the person is typing in a field: no agent acts on its window until the \
+                            field is done with";
+
 /// Does `action` in `ui`, on the element at `path`, or on none for an empty path, as a person's
 /// input would, for `origin`; or says why it cannot.
 fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<(), String> {
@@ -693,14 +699,10 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
                 .to_owned(),
         );
     }
-    // Nor while the person types there: what the field holds would be committed half typed, and the
-    // keys that follow go elsewhere.
-    if moves_focus && ui.typing_in(target) {
-        return Err(
-            "the person is typing in a field: no agent moves the focus or acts through it until \
-             the field is done with"
-                .to_owned(),
-        );
+    // Nor while the person types there, but to see more of the interface: a value may be for that
+    // very field, and what a press or a drop changes may take it away.
+    if !matches!(action, AgentAction::Scroll { .. }) && ui.typing_in(target) {
+        return Err(PERSON_TYPES.to_owned());
     }
     // The element of an action that needs one, which it takes now.
     let taking = |ui: &Ui, wanted: ElementAction| {

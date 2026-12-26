@@ -1386,6 +1386,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   An operation that works on the editor's window, and any action of a program without an editor's core, is answered `given`: whether it failed shows in the window alone. Followed when a program needs to tell uwui how an action ended.
   `editing/undo`, `editing/redo` and `editing/write` do what the actions `edit.undo`, `edit.redo` and `file.save` do, under the same rules: two ways, one of which goes when the family next changes its version.
   A program built with uwui's feature `agents` listens when `UWUI_AGENTS=listen` is in its environment, a shipped one too: who can set it can already run what they want as the person.
+  What the person put below an entity that an agent saw selected goes with it when the agent deletes it, unseen: the selection did not change. *Undo* gives it back. Followed when agents and people work on the same entities at once.
   To run one action, an agent is let read all that the program shows and do all that a person could: no level holds the declared actions alone.
 - **A windowed run that panics is checked under Wayland alone** ([ADR-0298](adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md)).
   `slime-app`'s windowed driver catches a panic in each call that the event loop makes of it (`crates/slime-app/src/windowed.rs`); `windowed_lifecycle.rs` checks it in a headless Yuna.

@@ -1063,7 +1063,13 @@ fn a_state_given_leaves_greyed_what_runs_an_action_that_cannot_run() {
 fn a_run_queued_for_an_agent_goes_once_its_action_is_the_person_s() {
     let mut declared = Declared::new();
     declared.ui.set_actions(Declared::actions(true));
-    crate::agents::actions::run(&mut declared.ui, "listen", &BTreeMap::new(), None, AGENT)
+    let listen = uwui_agent::actions::Request::Run {
+        name: "listen".to_owned(),
+        arguments: BTreeMap::new(),
+        target: None,
+    };
+    let page = uwui_agent::page::Page::new(1, usize::MAX);
+    crate::agents::actions::answer(&mut declared.ui, &listen, AGENT, page, || false)
         .expect("an agent's too");
     declared.ui.set_actions(Declared::actions(false));
     assert_eq!(

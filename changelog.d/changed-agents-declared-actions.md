@@ -5,5 +5,5 @@
   (ADR-0386).
 - No agent resets the editor's layout nor changes its set of keys: `view.reset_layout`,
   `view.keys_default` and `view.keys_blender` are the person's (ADR-0386).
-- **Breaking.** `uwui_channel::Uwui`, uwui's two families, takes the place of `uwui_channel::Interface`,
-  and `slime_app::Editing` gains `actions` and `run` (ADR-0386).
+- **Breaking.** `slime_app::Editing` gains `actions` and `run`, and `slime_editor::HistoryStep` says
+  whether an earlier run made the step (ADR-0386).

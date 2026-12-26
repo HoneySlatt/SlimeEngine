@@ -163,7 +163,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   action of the program's to run. The program reads them from a queue (`Ui::take_actions`); an agent sends
   them (`Ui::act`). Each carries its origin (`action::Origin`): the person, or an agent by the
   number of its session, which what follows from an action keeps, a field's commit after an
-  agent's `Accept` an agent's. The interface moves the focus itself, by Tab in the order of the tree and by the
+  agent's `Accept` an agent's. While the person types in a field (`Ui::typing_in`), no agent acts on
+  its window but to scroll it, nor takes its focus. The interface moves the focus itself, by Tab in the order of the tree and by the
   arrows to the nearest element on screen, within its scope, and by F6 from one root to the next,
   and from one pane to the next within a root (`Element::pane`,
   [ADR-0172](../../docs/adr/0172-regions-of-tabs.md)); a
