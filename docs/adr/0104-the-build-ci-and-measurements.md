@@ -11,7 +11,9 @@
   checked, their times not), [0189](0189-first-measures-of-time.md) (the trace holds the
   intervals from an input to the image after it) and
   [0221](0221-compiling-within-its-budgets.md) (dependencies optimised in debug builds), then by
-  [0228](0228-ci-split-again-each-job-within-20-minutes.md) (the Windows tests in three jobs)
+  [0228](0228-ci-split-again-each-job-within-20-minutes.md) (the Windows tests in three jobs);
+  superseded in part by [0385](0385-debug-builds-with-line-tables-only-a-profile-for-the-debugger.md)
+  (the debug information of debug builds)
 - Date: 2026-10-19
 
 ## Context

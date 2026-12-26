@@ -216,22 +216,32 @@ uwui-windowing = { path = "crates/uwui-windowing" }
 hunnawood = { path = "games/hunnawood" }
 hunnawood-editor = { path = "games/hunnawood-editor" }
 
-# Each crate compiled once, and dependencies with their line tables only
-# (docs/adr/0104-the-build-ci-and-measurements.md). The workspace's procedural macro is built with
-# the debug information of `dev` when it is built as a member, and of `build-override` when it is
-# built for the crates that use it: the two match, or `cargo test` after `cargo build` builds it
-# again, with every crate that depends on it.
+# Debug builds keep the tables that give a backtrace's frames their function, file and line, not the
+# rest of their debug information, which only a debugger reads
+# (docs/adr/0385-debug-builds-with-line-tables-only-a-profile-for-the-debugger.md).
+[profile.dev]
+debug = "line-tables-only"
+
+# The workspace's procedural macro is built with the debug information of `dev` when it is built as
+# a member, and of `build-override` when it is built for the crates that use it: the two match, or
+# `cargo test` after `cargo build` builds it again, with every crate that depends on it.
 [profile.dev.build-override]
+debug = "line-tables-only"
+
+# Dependencies are optimised, at the first level, which gave Play its control as soon as the higher
+# ones did, for less time to build (docs/adr/0221-compiling-within-its-budgets.md); the engine's
+# crates stay unoptimised, to be stepped through.
+[profile.dev.package."*"]
+opt-level = 1
+
+# For a debugger, `cargo build --profile debugging`: `dev` with all its debug information, the
+# dependencies' included, in `target/debugging`.
+[profile.debugging]
+inherits = "dev"
 debug = true
 
-# Dependencies keep the tables that give a backtrace's frames their file and line in them, not the
-# rest of their debug information, which made most of `target`. They are optimised, at the first
-# level, which gave Play its control as soon as the higher ones did, for less time to build
-# (docs/adr/0221-compiling-within-its-budgets.md); the engine's crates stay unoptimised, to be
-# stepped through.
-[profile.dev.package."*"]
-debug = "line-tables-only"
-opt-level = 1
+[profile.debugging.build-override]
+debug = true
 
 # A game's build for shipping, `cargo build --profile shipping -p <game> --no-default-features`:
 # release's, with each program optimised whole, across its crates, in one unit

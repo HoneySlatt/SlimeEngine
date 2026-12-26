@@ -6927,3 +6927,18 @@ lengths from 399,361 bytes to 16 MiB, the program at rest then drawing: whole 14
 ([ADR-0384](adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)).
 
 Not measured: a graphics card's X server, Xwayland, and a machine at rest.
+
+## Debug builds with line tables only, Ryzen 7 7800X3D
+
+`cargo test --workspace --no-run` from an empty target directory, in the Nix shell, with mold, at
+`c2e299e1`, on 2026-12-26; one run of each, the machine otherwise at rest. The two disks are
+btrfs without compression.
+
+| Debug information of the workspace's crates | First disk | Second disk | Processor | `target` |
+|---|---|---|---|---|
+| Whole, as before | 109.5 s | 182.7 s | 1,114 and 1,047 s | 26.8 GB |
+| Line tables only | 88.0 s | 135.2 s | 921 and 899 s | 15.4 GB |
+| None | 60.6 s | not measured | 881 s | 12.1 GB |
+
+`build-override` kept `debug = true` in these runs; [ADR-0385](adr/0385-debug-builds-with-line-tables-only-a-profile-for-the-debugger.md)
+gives it the line tables too, which was not timed apart.

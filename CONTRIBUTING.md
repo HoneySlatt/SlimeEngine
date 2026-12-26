@@ -559,12 +559,12 @@ log's `GPU adapter` line says which one the run took. The checks leave `--gpu` o
 with lavapipe. On a machine with two GPUs, `--gpu` alone takes the one that the firmware showed the
 boot on, and `--gpu=<render node>` another.
 
-Debug builds give the dependencies the tables that place a backtrace's frames in their source
-only, not the rest of their debug information. To step through a dependency in a debugger, build
-it with all of it:
+Debug builds hold the tables that place a backtrace's frames in their source only, not the rest of
+their debug information. To read variables in a debugger, or step through a dependency, build with
+all of it, into `target/debugging`:
 
 ```sh
-cargo build --config 'profile.dev.package."*".debug = true'
+cargo build --profile debugging
 ```
 
 ## Checks

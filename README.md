@@ -115,6 +115,10 @@ uwui-render = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0
 # The dev overlay, in a development build alone: `dep:slime-devui` in the game's feature.
 slime-devui = { git = "https://github.com/Slime-Corp/SlimeEngine", tag = "v0.6.0", optional = true }
 
+# Debug builds with what a backtrace needs, not a debugger: faster to build, in a smaller `target`.
+[profile.dev]
+debug = "line-tables-only"
+
 # The renderer computes a sky's lighting on the CPU, several times slower without optimizations.
 [profile.dev.package.slime-render]
 opt-level = 3

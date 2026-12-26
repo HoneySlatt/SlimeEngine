@@ -187,7 +187,7 @@ the ADR linking to it.
 | [0101](0101-saves-and-identities-that-never-mislead.md) | Saves and identities that never mislead | Accepted; superseded in part by 0368; amends 0080, 0085, 0087, 0088, 0089, 0092 and 0093; amended by 0109, 0112, 0124 and 0125 |
 | [0102](0102-a-damaged-file-gives-an-error.md) | A damaged file gives an error, never a crash | Accepted; amends 0042, 0069, 0071, 0076, 0086 and 0091; amended by 0176 |
 | [0103](0103-a-lost-device-is-recovered-wherever-the-loss-is-found.md) | A lost GPU device is recovered wherever the loss is found | Accepted; amends 0022, 0072 and 0075 |
-| [0104](0104-the-build-ci-and-measurements.md) | The build, CI and measurements | Accepted; amends 0004 and 0077; amended by 0114, 0123, 0144, 0175, 0186, 0189, 0221 and 0228 |
+| [0104](0104-the-build-ci-and-measurements.md) | The build, CI and measurements | Accepted; superseded in part by 0385; amends 0004 and 0077; amended by 0114, 0123, 0144, 0175, 0186, 0189, 0221 and 0228 |
 | [0105](0105-egui-fonts-ship-with-the-dev-overlay.md) | egui's fonts ship with the dev overlay | Superseded by 0152; amends 0031; amended by 0132 |
 | [0106](0106-the-measured-quick-wins.md) | The measured quick wins | Accepted; amends 0026, 0042, 0069, 0071, 0083 and 0084; amended by 0117 and 0126 |
 | [0107](0107-the-execution-model.md) | The execution model | Accepted; superseded in part by 0364; amends 0009, 0010, 0020, 0072, 0073, 0074, 0079 and 0097; amended by 0118, 0121, 0208, 0217 and 0227 |
@@ -468,3 +468,4 @@ the ADR linking to it.
 | [0382](0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md) | The declared action: a name, typed parameters, the person's by default, checked against three systems | Accepted; supersedes in part 0293 |
 | [0383](0383-a-level-of-several-files-saved-whole-through-a-record-beside-it.md) | A level of several files saved whole, through a record beside it | Accepted |
 | [0384](0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md) | X11's clipboard: a copy at the person's time, a read at the server's | Accepted |
+| [0385](0385-debug-builds-with-line-tables-only-a-profile-for-the-debugger.md) | Debug builds with line tables only, a profile for the debugger | Accepted; supersedes in part 0104 |
