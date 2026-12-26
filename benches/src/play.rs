@@ -5,13 +5,14 @@
 //! measures from the request to the first time that the game tells it no longer holds its time.
 //! The editor's log, the game's in it, is kept in the run's directory, `editor.log`.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use slime_channel::{Client, Edit, Named, Reply, Request, launch};
+use slime_channel::{Client, Named, Reply, Request, actions, launch};
 
 use crate::measure::{Context, Row};
 
@@ -224,16 +225,17 @@ fn plays(client: &mut Client) -> Result<[Vec<Duration>; 3], String> {
     Ok(times)
 }
 
-/// Runs the editor's operation `name` through `client`.
+/// Runs the editor's operation `name` through `client`: started, it may still be under way.
 fn operation(client: &mut Client, name: &str) -> Result<(), String> {
-    let request = Request::Edit {
-        edit: Edit::Run {
+    let request = Request::Actions {
+        request: actions::Request::Run {
             name: name.to_owned(),
-            arguments: Vec::new(),
+            arguments: BTreeMap::new(),
+            target: None,
         },
     };
     match client.request(&request) {
-        Ok((Reply::Done, _)) => Ok(()),
+        Ok((Reply::Actions { .. }, _)) => Ok(()),
         Ok((Reply::Failed { message, .. }, _)) => Err(format!("{name}: {message}")),
         Ok((reply, _)) => Err(format!("{name}: {reply:?}")),
         Err(error) => Err(format!("{name}: {error}")),

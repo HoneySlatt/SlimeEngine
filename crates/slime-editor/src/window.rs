@@ -53,7 +53,7 @@ use crate::program::Program;
 use crate::proposal::{self, Draft};
 use crate::proposal_bar::{self, ProposalBar};
 use crate::session::Session;
-use crate::shared::{Asked, BuildMark, Notice, Playing, Request, Shared, ShownStep};
+use crate::shared::{Asked, BuildMark, Notice, Playing, Request, Shared, ShownStep, origin_of};
 use crate::speeds;
 use crate::viewport::{self, Framing, Level, Marks, Viewport};
 
@@ -1333,12 +1333,7 @@ impl Model {
             };
             // What an agent opens moves no focus from what asks the person, nor has the person's
             // next key run what is the person's alone.
-            let origin = match &by {
-                Some(Author::Person) => Origin::Person,
-                Some(Author::Agent(agent)) => Origin::Agent(agent.session),
-                // Nobody that the editor knows: no one takes it for the person.
-                _ => Origin::Agent(0),
-            };
+            let origin = origin_of(by.as_ref());
             match operation {
                 Operation::ViewPalette => {
                     self.ui
@@ -1625,12 +1620,8 @@ impl Model {
     fn follow_the_core(&mut self, world: &World) {
         self.put_copy();
         let shared = self.shared.borrow();
-        for (operation, steps, why) in [
-            (Operation::EditUndo, &shared.done, "no step is to undo"),
-            (Operation::EditRedo, &shared.undone, "no step is undone"),
-        ] {
-            let why = steps.is_empty().then_some(why);
-            self.ui.set_unavailable(operation.name(), why);
+        for (name, why) in shared.unavailable() {
+            self.ui.set_unavailable(name, why);
         }
         if shared.opened != self.opened {
             self.opened = shared.opened;
@@ -3416,6 +3407,17 @@ mod tests {
             )
         }
 
+        /// What an agent is told once it ran the operation `name`, as through the development
+        /// channel.
+        fn run_as_an_agent(
+            &mut self,
+            name: &str,
+        ) -> Result<slime_channel::actions::Reply, slime_app::AppError> {
+            let call = Operation::named(name).expect("an operation").call();
+            let by = Author::Agent(agent("claude-code", AGENT));
+            self.session.run(self.host.world_mut(), call, &by)
+        }
+
         /// A frame of the program: the core answers what the window asked, then the host gives the
         /// window's size, and the window acts and lays out; then the host serves the clipboard that
         /// the frame asked, as `slime-app` does after each frame.
@@ -4158,9 +4160,10 @@ mod tests {
             .collect()
     }
 
-    /// What an agent does through the window's interface is its own step, a paste included, which
-    /// the window runs later and whose text the system gives later still; what the person does
-    /// beside it is the person's, and what an agent no longer known did is no one's.
+    /// What an agent does through the window's interface is its own step, a paste included, of what
+    /// it copied; what the person does beside it is the person's, their paste with it, which the
+    /// window runs later and whose text the system gives later still; and what an agent no longer
+    /// known did is no one's. What the person selected or did, the agent reads first.
     #[test]
     fn an_agent_s_acts_on_the_window_are_its_steps_and_the_person_s_beside_them_the_person_s() {
         let mut yard = Yard::new("agent acts");
@@ -4175,13 +4178,18 @@ mod tests {
                 origin,
             });
         };
+        command(&mut yard, "edit.nudge_right", Origin::Agent(AGENT));
+        yard.frame();
+        yard.frame();
+        assert!(shown_authors(&yard).is_empty(), "selected unseen");
+        yard.ask(&slime_channel::Edit::History).expect("read");
         // Three authors in one frame.
-        for origin in [
-            Origin::Agent(AGENT),
-            Origin::Person,
-            Origin::Agent(AGENT + 1),
+        for (name, origin) in [
+            ("edit.nudge_right", Origin::Agent(AGENT)),
+            ("edit.nudge_right", Origin::Person),
+            ("edit.create", Origin::Agent(AGENT + 1)),
         ] {
-            command(&mut yard, "edit.nudge_right", origin);
+            command(&mut yard, name, origin);
         }
         yard.frame();
         yard.frame();
@@ -4192,10 +4200,12 @@ mod tests {
             shown,
             [named("agent claude-code"), None, named("unknown author")]
         );
-        // Pasted by the agent, then by the person before the agent's text came back.
+        // Each pastes what they copied, the person's by the system's clipboard.
+        command(&mut yard, "edit.copy", Origin::Person);
+        yard.frame();
+        yard.frame();
+        yard.ask(&slime_channel::Edit::History).expect("read");
         command(&mut yard, "edit.copy", Origin::Agent(AGENT));
-        yard.frame();
-        yard.frame();
         command(&mut yard, "edit.paste", Origin::Agent(AGENT));
         command(&mut yard, "edit.paste", Origin::Person);
         for _ in 0..4 {
@@ -4207,7 +4217,8 @@ mod tests {
             [pasted(named("agent claude-code")), pasted(None)]
         );
         assert!(yard.model.pastes.is_empty(), "each answered");
-        // The agent undoes the person's paste, which stays the person's.
+        // The agent undoes the person's paste, which stays the person's, once it read it.
+        yard.ask(&slime_channel::Edit::History).expect("read");
         command(&mut yard, "edit.undo", Origin::Agent(AGENT));
         yard.frame();
         yard.frame();
@@ -6289,12 +6300,9 @@ mod tests {
             yard.rename(name);
         }
         assert_eq!(yard.history().0.len(), 3);
-        // By its name, as an agent runs it through the development channel.
-        yard.ask(&slime_channel::Edit::Run {
-            name: "edit.undo".to_owned(),
-            arguments: Vec::new(),
-        })
-        .expect("undone");
+        // By its name, as an agent runs it through the development channel, the steps read.
+        yard.ask(&slime_channel::Edit::History).expect("read");
+        yard.run_as_an_agent("edit.undo").expect("undone");
         yard.frame();
         assert_eq!(yard.history().1, ["Name the well c"]);
         // By its shortcut, Ctrl+Z.
@@ -6411,7 +6419,7 @@ mod tests {
         for operation in Operation::ALL.iter().filter(|operation| {
             matches!(
                 operation.changes(),
-                Changes::Selection | Changes::Window | Changes::Agents
+                Changes::Selection | Changes::Window | Changes::Settings | Changes::Agents
             ) && !operation.name().starts_with("hierarchy.")
         }) {
             // The ones that take arguments: a panel, moved to an edge.
@@ -6602,11 +6610,7 @@ mod tests {
         let mut yard = Yard::new("driven");
         yard.shared.borrow_mut().dialogs = false;
         // Run by its name through the development channel, as an agent runs it.
-        yard.ask(&slime_channel::Edit::Run {
-            name: "file.choose".to_owned(),
-            arguments: Vec::new(),
-        })
-        .expect("run");
+        yard.run_as_an_agent("file.choose").expect("run");
         yard.frame();
         assert!(
             yard.model.dialog_wanted().is_none(),

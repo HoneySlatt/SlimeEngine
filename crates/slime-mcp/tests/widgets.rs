@@ -302,18 +302,12 @@ fn main() {
     assert_eq!(menus, ["no element on this page"], "the menus closed");
 
     // A command that the example tells of in a notification, as a shortcut gives it.
-    let (said, _) = session.tool(
-        "act_on_interface",
-        json!({ "action": "command", "command": "save" }),
-    );
-    assert_eq!(said, ["done"]);
+    let (said, _) = session.tool("run_action", json!({ "name": "save" }));
+    assert!(said[0].starts_with("given"), "{said:?}");
     path_of(&mut session, "Status", "yard.scene is saved");
     // The palette of commands: what is given its field finds the commands, a press gives one.
-    let (said, _) = session.tool(
-        "act_on_interface",
-        json!({ "action": "command", "command": "palette" }),
-    );
-    assert_eq!(said, ["done"]);
+    let (said, _) = session.tool("run_action", json!({ "name": "palette" }));
+    assert!(said[0].starts_with("given"), "{said:?}");
     let field = path_of(&mut session, "SearchInput", "command");
     act(
         &mut session,
@@ -325,11 +319,8 @@ fn main() {
     act(&mut session, "press", &found, json!({}));
     told(&mut session, "statistics hidden");
     // The sheet of shortcuts, opened by its command, read, and closed as Escape closes it.
-    let (said, _) = session.tool(
-        "act_on_interface",
-        json!({ "action": "command", "command": "shortcuts" }),
-    );
-    assert_eq!(said, ["done"]);
+    let (said, _) = session.tool("run_action", json!({ "name": "shortcuts" }));
+    assert!(said[0].starts_with("given"), "{said:?}");
     path_of(&mut session, "Dialog", "Keyboard shortcuts");
     let (said, _) = session.tool("act_on_interface", json!({ "action": "cancel" }));
     assert_eq!(said, ["done"]);

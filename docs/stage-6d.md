@@ -5197,6 +5197,20 @@ Cut in two
   them; no argument in a log.
 - **Done when.** The rest of the card above holds.
 - **Measured.** The MCP server's start, before and after.
+- **Result.** Done on 2026-12-26
+  ([ADR-0386](adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)):
+  - The family `actions`, version 1, lists and runs what a program declares, in the editor with and
+    without its window, in games and in applications on uwui; `list_actions` and `run_action` are its
+    tools. The two ways before it are gone.
+  - A session test runs each of the editor's operations through the MCP server without a window, and
+    undoes each one that makes a step; those of the window and the person's are refused, saying why.
+  - The owner chose: each application says whether its shipped build answers agents; an agent that did
+    not see the last change of the history or of the selection reads it again before it undoes or
+    changes them; the editor's layout reset and its sets of keys are the person's alone.
+  - The design was attacked before it was finished. Found then: an agent could undo the person's step,
+    paste over what they had copied, and read `done` for what had only begun.
+  - The server starts as fast as before ([`measurements.md`](measurements.md#m6d9b2-the-declared-actions-as-tools)).
+  - Left for later ([`debt.md`](debt.md)): an operation of the window tells no outcome.
 
 ### V1 — uwui's documents versioned
 

@@ -125,8 +125,8 @@ fn main() {
         // Into the window, which a compositor places in the middle of its output or from its
         // corner, wide enough to hold the middle: the window then shows a cursor.
         input(&workspace, &["move-to", "960", "540"]);
-        let (said, _) = session.tool("run_operation", json!({ "name": "view.palette" }));
-        assert_eq!(said, ["done"]);
+        let (said, _) = session.tool("run_action", json!({ "name": "view.palette" }));
+        assert!(said[0].starts_with("given"), "{said:?}");
         let field = path_of(&mut session, "SearchInput", "command");
         // A key typed through the compositor reaches the field: without it, a paste that brings
         // nothing would say nothing of the clipboard.

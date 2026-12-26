@@ -1,6 +1,7 @@
 //! What a program asks of the person alone, among its own elements ([`Element::guarded`]): no agent
 //! answers it, and no press meant for what stood there before does.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
@@ -1062,8 +1063,8 @@ fn a_state_given_leaves_greyed_what_runs_an_action_that_cannot_run() {
 fn a_run_queued_for_an_agent_goes_once_its_action_is_the_person_s() {
     let mut declared = Declared::new();
     declared.ui.set_actions(Declared::actions(true));
-    let name = "listen".to_owned();
-    asks(&mut declared.ui, "", AgentAction::Command { name }).expect("an agent's too");
+    crate::agents::actions::run(&mut declared.ui, "listen", &BTreeMap::new(), None, AGENT)
+        .expect("an agent's too");
     declared.ui.set_actions(Declared::actions(false));
     assert_eq!(
         declared.ran(),

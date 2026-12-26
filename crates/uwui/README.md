@@ -363,6 +363,10 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   `uwui-render` draws it through its canvas.
 - `Rect` is the rectangle the framework speaks in, by its top left corner and its size, as
   `uwui-render`'s canvas gives its own.
+- `agents::actions`, with the same feature, answers the family of the declared actions,
+  `uwui_agent::actions`: an interface's own (`agents::actions::answer`), whose run joins the program's
+  queue as a person's does, or those of a program that runs without one and tells what came of each,
+  from the `Offer` that it makes (`docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md`).
 - `agents`, built only with the feature `agents`, answers the interface's family of uwui's core for
   agents, whose messages `uwui_agent::interface` holds
   (`docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md`).

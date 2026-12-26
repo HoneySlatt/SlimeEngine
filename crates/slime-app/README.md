@@ -135,6 +135,9 @@ if slime_app::run(&mut (), &mut Sky, &config).is_err() {
 - `Editing`, with the `development` feature: what the simulation of an editor answers besides, which
   `run_editor` runs in place of `run`. A game implements none of it: its run refuses what a tool
   asks of an editor. `edit` answers the requests (`docs/adr/0135-the-editors-program.md`);
+  `actions` tells what it declares and may run now, and `run` runs one for an agent and says what
+  came of it, where a game's are its interface's
+  (`docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md`);
   `edits_wait` says when those that change the level or the selection wait, with the values that
   tools set and the commands that they apply, as while a person drags a handle, the channel keeping
   them meanwhile (`docs/adr/0161-the-open-step-and-the-handles.md`); `wait` answers a request that

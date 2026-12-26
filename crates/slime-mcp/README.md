@@ -210,10 +210,13 @@ The tools, each described to the agent by the server itself, with its parameters
   changes nothing until they keep it, open to an agent that only looks; and what became of it, at
   once or, with `wait`, in seconds, at most 50, once they answered
   (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
-- `list_operations` and `run_operation`: an editor's operations, every action that its menus, its
-  shortcuts and its palette run, listed with their parameters and what they change, and one run
-  by its name with its arguments, as a person runs it
-  (`docs/adr/0156-the-editors-window-and-its-operations.md`). An editor that the server started
+- `list_actions` and `run_action`: the actions that the program declares, an editor's operations or
+  what a game's interface declares, listed by their names, or whole, with the schemas of their
+  arguments, for those that a text finds; and one run by its name, which tells whether it is done,
+  started or handed to the program, and the steps that an undo took back, with their authors. An
+  action of the person's alone is refused, and one of the window's in a run without one. `played:
+  true` asks the game that the editor plays, once `drive_played_game` drives it
+  (`docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md`). An editor that the server started
   opens no dialog of the system, which an agent could not see: *Open a level…* waits for the
   level's path, typed in its field, or the agent gives it `file.open`
   (`docs/adr/0157-dialogs-the-cursor-held-and-the-gpus-identity.md`).
