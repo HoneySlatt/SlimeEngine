@@ -290,7 +290,8 @@ of *Hunna Wood*'s zone, changes one of the game's components, creates an entity 
 another, undoes, redoes and writes the zone; it needs the zone cooked, and `scripts/check.sh` runs
 it with the tests that read the zone. `tests/compositor.rs` starts the `editor` example on a copy of the yard in a compositor of the
 series and, where the compositor takes input, moves the pointer into its window and makes a round
-trip through the system's clipboard with keys typed through the compositor
+trip through the system's clipboard with keys typed through the compositor, and
+checks that no agent changes the field meanwhile
 (`docs/adr/0195-a-series-of-headless-compositors.md`); `scripts/compositors.sh` runs it in each, and
 reads the editor's log, which it names. `tests/resources.rs` is a measure, not a check: it drives
 `hunnawood-editor` in a window on a copy of the zone, then the game, and reads their memory, their
