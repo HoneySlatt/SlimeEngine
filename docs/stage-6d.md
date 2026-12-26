@@ -5628,6 +5628,24 @@ Not a milestone of uwui's alone: every ADR of the repository, between M6d.10a an
   the engine's budgets are unchanged.
 - **Measured.** Both CIs' times; the engine's build time.
 
+### T1 — The tools, ready for agents that write scripts
+
+The owner's request of 2026-12-26: after [M6d.11](#m6d11--the-move), beside any other milestone, which it
+holds up in nothing.
+
+- **Goal.** An agent that calls the tools from a script it writes (*code mode*, which the agent's own
+  program gives) reads each result without guessing, and reads without asking the person.
+- **Crates.** uwui's MCP library, in uwui's repository; `slime-mcp`, in the engine's.
+- **Delivers.** Each tool's result told, and MCP's hints, reads only or may destroy, on every tool, as
+  `list_actions` and `run_action` have them since M6d.9b2; the library asking both of every tool that a
+  server declares. No tool that runs a script: agents bring their own.
+- **To settle.** How a result is told, in the description or by MCP's `outputSchema`: the owner's,
+  in an ADR, once it is checked that no agent loses a tool's images by it.
+- **Done when.** A test refuses a tool without its result told or its hints; one scenario of the editor,
+  its entities read, some changed, then undone, is played by Codex and by OpenCode from a script and
+  by direct calls; CI is green in both repositories.
+- **Measured.** That scenario's tokens, calls and time, each way; the tools' list, before and after.
+
 ### M6d.12 — The audit of Stage 6d
 
 - **Goal.** Both repositories examined in every dimension before Stage 6d closes.

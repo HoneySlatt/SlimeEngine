@@ -36,6 +36,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
     [M6c.6a2b](stage-6c.md#m6c6--levels-of-several-files-and-links).
   - M6d.10a, D1, M6d.11, M6d.10b and M6d.12 run alone, in this order
     ([ADR-0300](adr/0300-m6d10-cut-in-two-what-the-move-needs-before-it-uwuis-first-stage-planned-after.md)).
+  - After M6d.11, beside the others: [T1](stage-6d.md#t1--the-tools-ready-for-agents-that-write-scripts), the owner's request.
   - Timed measures and shared files: one session at a time.
 - Waiting for the owner: deleting the branches `m6d1b-bench`, `m6d4a-prototype` and
   `m6d5a-prototype`, the last two linked by measurements; the
@@ -62,6 +63,7 @@ and is checked on Windows ([ADR-0014](adr/0014-amend-roadmap-for-stage-2-and-win
 | [M6d.10a — What the move needs](stage-6d.md#m6d10a--what-the-move-needs) | Planned |
 | [D1 — The decisions consolidated](stage-6d.md#d1--the-decisions-consolidated) | Planned |
 | [M6d.11 — The move](stage-6d.md#m6d11--the-move) | Planned |
+| [T1 — The tools, ready for agents that write scripts](stage-6d.md#t1--the-tools-ready-for-agents-that-write-scripts) | Planned, after M6d.11 |
 | [M6d.10b — uwui's first stage planned](stage-6d.md#m6d10b--uwuis-first-stage-planned) | Planned |
 | [M6d.12 — The audit of Stage 6d](stage-6d.md#m6d12--the-audit-of-stage-6d) | Planned |
 | [M7.0a to M7.0c — Stage 7's design: minutes of play, a trial, the contracts](stage-7.md#the-design) | Done |
